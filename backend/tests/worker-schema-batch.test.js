@@ -48,3 +48,26 @@ test('Worker fails closed on metadata timeout',async()=>{
   assert.equal(result.status,'DATABASE_UNAVAILABLE');
   assert.equal(result.reason,'TIMEOUT');
 });
+
+test('independent Worker metadata reads overlap and still fail closed',async()=>{
+  const old=globalThis.__KTC_CLOUDFLARE_WORKER;
+  globalThis.__KTC_CLOUDFLARE_WORKER=true;
+  const db=executor();
+  const original=db.query.bind(db);
+  let columnsPending=false, overlapped=false;
+  db.query=async(sql,params)=>{
+    if(sql.includes('information_schema.columns')){
+      columnsPending=true;
+      try {await new Promise(resolve=>setImmediate(resolve));return await original(sql,params);}
+      finally{columnsPending=false;}
+    }
+    if(sql.includes('information_schema.statistics')) overlapped=columnsPending;
+    return original(sql,params);
+  };
+  try{
+    const result=await verifyDatabaseSchema({executor:db});
+    assert.equal(result.ready,true);
+    assert.equal(overlapped,true);
+    assert.equal(db.calls.length,4);
+  }finally{if(old===undefined)delete globalThis.__KTC_CLOUDFLARE_WORKER;else globalThis.__KTC_CLOUDFLARE_WORKER=old;}
+});
