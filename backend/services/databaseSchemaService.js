@@ -68,7 +68,7 @@ if (process.env.KTC_CLOUDFLARE_WORKER === 'true' && typeof getDb().promise === '
   };
 }
 
-async function verifyDatabaseSchema({ executor } = {}) {
+async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
   executor = executor || getDb().promise();
   try {
     const isWorker = process.env.KTC_CLOUDFLARE_WORKER === 'true' ||
@@ -79,7 +79,10 @@ async function verifyDatabaseSchema({ executor } = {}) {
     // the Worker bundle from loading Node-only migration code (fs/path/__dirname)
     // and prevents request-time migration subrequest explosions.
     const canonical = isWorker ? null : getCanonicalSchema();
-    const dbName = await currentDatabase(executor);
+    const fastStartup = isWorker && startupOnly;
+    const identityStartedAt = Date.now();
+    const dbName = await currentDatabase(executor, fastStartup);
+    const databaseLatencyMs = Date.now() - identityStartedAt;
 
     const [tableRows] = await executor.query(
       `SELECT TABLE_NAME
@@ -126,7 +129,7 @@ async function verifyDatabaseSchema({ executor } = {}) {
               WHERE table_schema = ? AND table_name IN (${placeholders})`,
             [dbName, ...tables],
           ),
-          executor.query(
+          fastStartup ? Promise.resolve([[]]) : executor.query(
             `SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
                FROM information_schema.statistics
               WHERE table_schema = ? AND table_name IN (${placeholders})`,
@@ -216,6 +219,8 @@ async function verifyDatabaseSchema({ executor } = {}) {
 
     return {
       ready,
+      databaseLatencyMs,
+      indexDiagnosticsCollected: !fastStartup,
       status: ready ? SCHEMA_STATUS.READY : SCHEMA_STATUS.CONTRACT_INVALID,
       missingTables,
       extraTables,
@@ -258,8 +263,13 @@ async function verifyDatabaseSchema({ executor } = {}) {
   }
 }
 
-async function currentDatabase(executor) {
-  const [rows] = await executor.query('SELECT DATABASE() AS db_name');
+async function currentDatabase(executor, checkHealth = false) {
+  const [rows] = await executor.query(checkHealth ? 'SELECT DATABASE() AS db_name, 1 AS ok' : 'SELECT DATABASE() AS db_name');
+  if (checkHealth && Number(rows[0]?.ok) !== 1) {
+    const error = new Error('TiDB health query did not return ok=1');
+    error.code = 'DATABASE_UNAVAILABLE';
+    throw error;
+  }
   const dbName = rows[0]?.db_name;
   if (!dbName) {
     const error = new Error('No active database selected');

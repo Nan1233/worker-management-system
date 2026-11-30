@@ -8,6 +8,8 @@ test('Worker startup retains database, schema and Excel recovery before readines
  const body=source.slice(source.indexOf('async function initializeRuntime()'),source.indexOf('async function start()'));
  assert.match(body,/await db\.testConnection\(\)/);
  assert.match(body,/await assertDatabaseSchemaReady\(\)/);
+ assert.match(body,/const fastStartup = isCloudflareWorker && process.env.KTC_ENVIRONMENT === "test"/);
+ assert.match(body,/if \(fastStartup\) \{[^}]*await assertDatabaseSchemaReady\(\{ startupOnly: true \}\)/);
  assert.match(body,/await excelExportJobQueue\.initialize\(\); runtimeReadiness\.ready = true/);
  assert.match(body,/if \(!isCloudflareWorker\) \{ startDatabaseKeepAlive\(\); void warmFrequentlyUsedMasterData\(\); void logProductionIndexAudit\(db\); startProductionIndexAuditScheduler\(db\); \}/);
  assert.doesNotMatch(body,/createRuntimeInitializationGate/);
