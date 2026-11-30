@@ -18,6 +18,9 @@ on:
       - 'frontend/src/hooks/useNotificationBadge.ts'
       - 'frontend/tests/transient-retry-policy.test.cjs'
       - '.github/workflows/test-overload-regression.yml'
+concurrency:
+  group: test-overload-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -32,6 +35,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --check scripts/testWorkerLoad.cjs
       - run: node --check server.js
@@ -47,6 +52,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test tests/transient-retry-policy.test.cjs
       - run: npm run typecheck
