@@ -1,0 +1,45 @@
+name: TEST overload regression (no deploy)
+on:
+  pull_request:
+    branches: [test]
+    paths:
+      - 'backend/config/db.js'
+      - 'backend/tests/cloudflare-tidb-write-metadata.test.js'
+      - 'backend/tests/test-worker-load.test.js'
+      - 'backend/scripts/testWorkerLoad.cjs'
+      - 'frontend/src/utils/transientRequestPolicy.ts'
+      - 'frontend/src/pages/manager/managerReportRetry.ts'
+      - 'frontend/src/hooks/useNotificationBadge.ts'
+      - 'frontend/tests/transient-retry-policy.test.cjs'
+      - '.github/workflows/test-overload-regression.yml'
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check scripts/testWorkerLoad.cjs
+      - run: node --test tests/cloudflare-tidb-write-metadata.test.js tests/f18-rate-limit-nat.test.js tests/test-worker-load.test.js
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/transient-retry-policy.test.cjs
+      - run: npm run typecheck

@@ -4,6 +4,8 @@ import { isAuthRefreshInProgress, refreshAccessToken } from "../services/api";
 import { getAccessToken } from "../utils/authStorage";
 
 const POLL_INTERVAL_MS = 30_000;
+const POLL_JITTER_MS = 10_000;
+const MIN_REFRESH_GAP_MS = 5_000;
 export const NOTIFICATION_COUNT_CHANGED_EVENT = "ktc:notification-count-changed";
 
 function readCachedCount(): number {
@@ -22,12 +24,14 @@ export function useNotificationBadge(enabled = true) {
     const loadingRef = useRef(false);
     const mountedRef = useRef(true);
     const pausedUntilRef = useRef(0);
+    const lastStartedRef = useRef(0);
 
     const refresh = useCallback(async () => {
         if (
             !enabled ||
             loadingRef.current ||
             Date.now() < pausedUntilRef.current ||
+            Date.now() - lastStartedRef.current < MIN_REFRESH_GAP_MS ||
             !navigator.onLine ||
             document.visibilityState !== "visible" ||
             isAuthRefreshInProgress() ||
@@ -37,13 +41,21 @@ export function useNotificationBadge(enabled = true) {
         }
 
         loadingRef.current = true;
+        lastStartedRef.current = Date.now();
         try {
             const count = await getUnreadNotificationCount();
             if (mountedRef.current) publishNotificationCount(count);
         } catch (error: any) {
             // 401 có thể xuất hiện trong khoảnh khắc backend vừa deploy. Tạm dừng
             // badge để không tạo bão request; interceptor giữ và refresh phiên.
-            if (Number(error?.response?.status) === 401) {
+            const status = Number(error?.response?.status);
+            if (status === 429 || status === 503) {
+                const retryAfter = Number(error?.response?.headers?.["retry-after"]);
+                const cooldownMs = Number.isFinite(retryAfter) && retryAfter > 0
+                    ? Math.max(POLL_INTERVAL_MS, retryAfter * 1000)
+                    : 60_000;
+                pausedUntilRef.current = Date.now() + cooldownMs + Math.floor(Math.random() * POLL_JITTER_MS);
+            } else if (status === 401) {
                 pausedUntilRef.current = Date.now() + 15_000;
                 try {
                     await refreshAccessToken(true);
@@ -68,8 +80,10 @@ export function useNotificationBadge(enabled = true) {
         const onVisible = () => {
             if (document.visibilityState === "visible") void refresh();
         };
+        let reconnectTimer: number | undefined;
         const onConnectionRestored = () => {
-            window.setTimeout(() => void refresh(), 300);
+            window.clearTimeout(reconnectTimer);
+            reconnectTimer = window.setTimeout(() => void refresh(), 300 + Math.floor(Math.random() * 4_700));
         };
 
         window.addEventListener(NOTIFICATION_COUNT_CHANGED_EVENT, onCountChanged);
@@ -77,11 +91,12 @@ export function useNotificationBadge(enabled = true) {
         document.addEventListener("visibilitychange", onVisible);
 
         void refresh();
-        const timer = window.setInterval(() => void refresh(), POLL_INTERVAL_MS);
+        const timer = window.setInterval(() => void refresh(), POLL_INTERVAL_MS + Math.floor(Math.random() * POLL_JITTER_MS));
 
         return () => {
             mountedRef.current = false;
             window.clearInterval(timer);
+            window.clearTimeout(reconnectTimer);
             window.removeEventListener(NOTIFICATION_COUNT_CHANGED_EVENT, onCountChanged);
             window.removeEventListener("ktc:connection-restored", onConnectionRestored);
             document.removeEventListener("visibilitychange", onVisible);

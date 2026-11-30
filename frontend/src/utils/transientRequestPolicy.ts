@@ -20,9 +20,11 @@ export function isRetryableTransientFailure(error: unknown): boolean {
 }
 
 export function transientRetryDelayMs(attempt = 0): number {
-    return Math.min(1500, 250 * Math.pow(2, Math.max(0, attempt)));
+    const base = Math.min(750, 250 * Math.pow(2, Math.max(0, attempt)));
+    return base + Math.floor(Math.random() * base);
 }
 
-export function waitForTransientRetry(attempt = 0): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, transientRetryDelayMs(attempt)));
+// api.ts already calculates and reports the delay in milliseconds.
+export function waitForTransientRetry(delayMs = 250): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
