@@ -54,3 +54,24 @@ test('DO product-only payloads keep per-row NG and canonical code without GC exe
     assert.equal(payload.extra_data.execution_method,'MANUAL');
   }
 });
+
+test('DO machine runs never reuse aggregate NG details from the shared form',()=>{
+  const first=line({machineCode:'13',productCode:'8UM',hours:'1',minutes:'30',ngQuantity:'77',defects:{a:'49',b:'20',c:'8'},selectedDefects:['a','b','c'],standardOutputPerHour:950});
+  const second=line({machineCode:'13',productCode:'8UM',ngQuantity:'338',defects:{a:'273',b:'45',c:'20'},selectedDefects:['a','b','c'],standardOutputPerHour:950});
+  const args={processId:3,processCode:'DO',clientRequestId:'test-machine',form:{workDate:'2026-11-29',shift:'C',machineNo:'13',productName:'8UM',ttNg:'415',ttOk:'1608',actualOutput:'2023',actualTime:'1.5',totalTime:'1.5',a:'322',b:'65',c:'28'},extraData:{},operationType:'CUT',isCutLongProcess:false,usesAnyMachine:true,usesMultiMachineLines:true,usesSingleMachine:false,machineLines:[first,second],machineOptions:[],productOptions:[{product_code:'8UM',standard_output:950}],activeNgOptions:[{key:'a',id:90271,code:'DO_NG_01',label:'Lớn'},{key:'b',id:90270,code:'DO_NG_02',label:'Nhỏ'},{key:'c',id:90272,code:'DO_NG_03',label:'Fure cao su'}],deductions:{},activeDeductionOptions:[]};
+  const payloads=buildProductionReportPayloads(args);
+  assert.equal(payloads.length,2);
+  for(const [index,p] of payloads.entries()){
+    const expected=[77,338][index];
+    assert.equal(p.machine_lines.length,1);
+    assert.equal(p.machine_lines[0].ng_quantity,expected);
+    assert.equal(p.defects.reduce((sum,d)=>sum+d.quantity,0),expected);
+    assert.equal(p.machine_lines[0].defects.reduce((sum,d)=>sum+d.quantity,0),expected);
+    assert.equal(p.client_request_id,'test-machine-D'+(index+1));
+  }
+  assert.equal(args.form.a,'322');
+  assert.equal(first.ngQuantity,'77');
+  const zero=buildProductionReportPayloads({...args,machineLines:[line({...first,ngQuantity:'0',defects:{},selectedDefects:[]})]})[0];
+  assert.equal(zero.defects.length,0);
+  assert.equal(zero.machine_lines[0].ng_quantity,0);
+});
