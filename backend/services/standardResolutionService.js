@@ -113,11 +113,11 @@ function createStandardResolver({query=defaultQuery}={}) {
         fallbackToProcessProduct=Boolean(selectedProduct);
       }
     }
-    // MAI worker forms may retain a legacy "-AUTO" product suffix even when
+    // MAI/DO worker forms may retain a legacy "-AUTO" product suffix even when
     // the submitted execution method is NON_AUTO. If no explicit AUTO standard
-    // exists, resolve the base MAI product standard instead of rejecting the
+    // exists, resolve the base MAI/DO product standard instead of rejecting the
     // entire multi-machine report. Exact AUTO standards always keep priority.
-    if(!selectedProduct && pid===2 && /-AUTO$/i.test(product) && !requestedVersionId){
+    if(!selectedProduct && [2,3].includes(pid) && /-AUTO$/i.test(product) && !requestedVersionId){
       const baseProduct=product.replace(/-AUTO$/i,'').trim();
       if(baseProduct){
         selectedProduct=await selectProductRow(pid,baseProduct,date,{allowAutoAlias:false,workType:normalizedWorkType,includeInactive:false});

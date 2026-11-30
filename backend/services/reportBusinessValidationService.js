@@ -22,7 +22,7 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
     const defectIds = uniquePositiveIds(defects, "defect_type_id");
     const deductionIds = uniquePositiveIds(deductions, "deduction_type_id");
 
-    const [assignments, machines, products, validDefectRows, validDeductionRows, processRows] = await Promise.all([
+    const [assignments, machines, productRows, validDefectRows, validDeductionRows, processRows] = await Promise.all([
         skipWorkerProcessAssignment ? Promise.resolve([{ assigned: 1 }]) : query(`SELECT 1 FROM worker_processes WHERE worker_id = ? AND process_id = ? LIMIT 1`, [workerId, processId]),
         normalizedMachineNo && !reuseValidatedMachine ? queryWithOptionalGcWorkType(query, (withType) => `SELECT id, machine_code${withType ? ', gc_work_type' : ''}, COALESCE(is_automatic, 0) AS is_automatic FROM machines WHERE process_id = ? AND status = 'active' AND machine_code = ? LIMIT 1`, [processId, normalizedMachineNo]) : Promise.resolve([]),
         requestedProductCodes.length && !reuseValidatedMachine ? query(
@@ -55,6 +55,15 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
     ]);
 
     const processCode = normalizeText(processRows?.[0]?.process_code).toUpperCase();
+    let products = productRows;
+    // Legacy queued DO drafts: exact active codes retain priority.
+    if (!reuseValidatedMachine && Number(processId) === 3 && !products.length && requestedProductCodes.length === 1 && /-AUTO$/i.test(normalizedProductName)) {
+        const baseCode = normalizedProductName.replace(/-AUTO$/i, "").trim();
+        if (baseCode) {
+            const baseRows = await query("SELECT ps.id, ps.product_code, ps.standard_output, p.process_code FROM product_standards ps JOIN processes p ON p.id=ps.process_id WHERE ps.process_id=? AND ps.status='active' AND UPPER(TRIM(ps.product_code))=UPPER(TRIM(?)) ORDER BY ps.id LIMIT 2", [processId, baseCode]);
+            if (baseRows.length === 1 && Number(baseRows[0].standard_output) > 0) products = baseRows;
+        }
+    }
     // Process ID 2 is the canonical MAI identity. Keep the manual multi-product
     // resolver independent from optional/legacy process_code values in the DB row.
     const isMaiProcess = Number(processId) === 2 || processCode === "MAI";

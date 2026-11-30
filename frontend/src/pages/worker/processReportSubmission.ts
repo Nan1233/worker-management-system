@@ -38,7 +38,7 @@ const resolveSubmittedProductCode = (
   products: ProductStandardOption[],
   processCode: string,
 ): string => {
-  const resolved = String(getFullProductCode(alias, products) || alias || "").trim();
+  const resolved = String(getFullProductCode(alias, products, processCode) || alias || "").trim();
   // AUTO suffix is a Gia công-only convention; Mài/Đo machine numbers are not GC automatic machines.
   if (String(processCode || "").trim().toUpperCase() !== "GC" || operationType !== "CUT" || !GC_AUTOMATIC_MACHINES.has(normalizeCode(machineCode))) return resolved;
   if (!resolved) return resolved;
@@ -60,7 +60,7 @@ export function buildProductionReportPayload(args: {
     if (noStandardLongWork && isNoStandardLongWork(productCode)) return 0;
     const current = Number(currentValue);
     if (Number.isFinite(current) && current > 0) return current;
-    const normalizedProduct = String(productCode || "").trim().toUpperCase();
+    const normalizedProduct = getFullProductCode(productCode, args.productOptions, args.processCode).toUpperCase();
     if (!normalizedProduct) return 0;
     const candidates = args.productOptions
       .filter((row) => String(row?.product_code || "").trim().toUpperCase() === normalizedProduct)
@@ -198,7 +198,7 @@ export function buildProductionReportPayload(args: {
   const actualTime=derivedWorkerActualTime, deductionTime=workerDeductionTime, totalTime=args.usesMultiMachineLines ? derivedWorkerActualTime + workerDeductionTime : parseHours(args.form.totalTime);
   const normalizedMachine = String(args.form.machineNo || lines[0]?.machine_code || "").trim().toUpperCase();
   const automaticCutMachines = new Set<string>(["C5", "C6", "C7", "C11"]);
-  const executionMethod = args.operationType === "CUT" ? (automaticCutMachines.has(normalizedMachine) ? "AUTO" : "NON_AUTO") : ((args.form.executionMethod === "MANUAL" || args.form.executionMethod === "MACHINE") ? args.form.executionMethod : (args.usesAnyMachine ? "MACHINE" : "MANUAL"));
+  const executionMethod = String(args.processCode || "").trim().toUpperCase() === "DO" ? (isMaiWithoutMachine ? "MANUAL" : (useMachineLinesPayload ? "MACHINE" : "MANUAL")) : args.operationType === "CUT" ? (automaticCutMachines.has(normalizedMachine) ? "AUTO" : "NON_AUTO") : ((args.form.executionMethod === "MANUAL" || args.form.executionMethod === "MACHINE") ? args.form.executionMethod : (args.usesAnyMachine ? "MACHINE" : "MANUAL"));
   const cvkWorkType = String(args.form.workType || args.extraData?.work_type || "").trim();
   const normalizeWorkTypeCode = (value: string) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const noStandardWorkType = new Set(["XUATNHAP", "KTCD", "TAIPP"]).has(normalizeWorkTypeCode(cvkWorkType));

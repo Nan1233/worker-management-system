@@ -134,7 +134,7 @@ import {
     updateMachineLineDefectValue,
 } from "./processMachineLineState";
 import { applyMachineAggregateToForm } from "./processMachineFormAggregation";
-import { filterProductsForSelection } from "./productSuggestionRules";
+import { filterProductsForSelection, getFullProductCode } from "./productSuggestionRules";
 
 import type {
     DeductionKey,
@@ -1195,8 +1195,9 @@ const updateDeductionValue = (
             const eligibleProducts = usesSingleMachine
                 ? getMachineProductOptions(form.machineNo)
                 : filterProductsForSelection({ products: scopedProductOptions, mode: "MANUAL", machineOptions, useEncodedMachineSuffix: processCode === "GC" });
+            const submittedCode = getFullProductCode(form.productName, eligibleProducts, processCode);
             const matchedProduct = eligibleProducts.find(
-                (item) => item.product_code.trim().toLowerCase() === form.productName.trim().toLowerCase()
+                (item) => item.product_code.trim().toLowerCase() === submittedCode.toLowerCase()
             );
             if (!matchedProduct) {
                 return "Sản phẩm không có trong danh mục. Vui lòng chọn lại từ danh sách gợi ý";
@@ -1212,9 +1213,11 @@ const updateDeductionValue = (
                 isMachineValid: (machineCode) => machineOptions.some(
                     (item) => item.machine_code.trim().toLowerCase() === machineCode.trim().toLowerCase()
                 ),
-                isProductValid: (machineCode, productCode) => getMachineProductOptions(machineCode).some(
-                    (item) => item.product_code.trim().toLowerCase() === productCode.trim().toLowerCase()
-                ),
+                isProductValid: (machineCode, productCode) => {
+                    const options = getMachineProductOptions(machineCode);
+                    const canonical = getFullProductCode(productCode, options, processCode);
+                    return options.some((item) => item.product_code.trim().toLowerCase() === canonical.toLowerCase());
+                },
             });
             if (machineLinesError) return machineLinesError;
         } else if (usesSingleMachine) {

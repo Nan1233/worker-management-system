@@ -58,6 +58,7 @@ export function useMachineLineStandardLookup({
                     normalizedProduct,
                     workDate,
                 ),
+                workDate,
             );
             if (!isCurrentRequest()) return;
             const output = Number(resolved.resolved_output_per_hour || 0);
