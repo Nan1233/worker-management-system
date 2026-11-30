@@ -117,18 +117,22 @@ async function verifyDatabaseSchema({ executor } = {}) {
       const tables = schemaTables.filter((table) => actualTables.has(table));
       if (tables.length) {
         const placeholders = tables.map(() => '?').join(', ');
-        const [columns] = await executor.query(
-          `SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA
-             FROM information_schema.columns
-            WHERE table_schema = ? AND table_name IN (${placeholders})`,
-          [dbName, ...tables],
-        );
-        const [indexes] = await executor.query(
-          `SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
-             FROM information_schema.statistics
-            WHERE table_schema = ? AND table_name IN (${placeholders})`,
-          [dbName, ...tables],
-        );
+        // Independent read-only queries: overlap network latency without
+        // changing validation or increasing the total number of queries.
+        const [[columns], [indexes]] = await Promise.all([
+          executor.query(
+            `SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA
+               FROM information_schema.columns
+              WHERE table_schema = ? AND table_name IN (${placeholders})`,
+            [dbName, ...tables],
+          ),
+          executor.query(
+            `SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
+               FROM information_schema.statistics
+              WHERE table_schema = ? AND table_name IN (${placeholders})`,
+            [dbName, ...tables],
+          ),
+        ]);
         for (const [rows, grouped] of [[columns, workerColumns], [indexes, workerIndexes]]) {
           for (const row of rows) {
             const table = String(row.TABLE_NAME).toLowerCase();
