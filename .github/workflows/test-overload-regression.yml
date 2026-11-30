@@ -5,6 +5,7 @@ on:
     paths:
       - 'backend/config/db.js'
       - 'backend/server.js'
+      - 'backend/wrangler.jsonc'
       - 'backend/services/runtimeInitializationGate.cjs'
       - 'backend/tests/runtime-initialization-gate.test.js'
       - 'backend/tests/worker-startup-maintenance.test.js'
