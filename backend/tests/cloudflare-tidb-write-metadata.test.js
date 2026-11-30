@@ -9,9 +9,13 @@ process.env.KTC_CLOUDFLARE_WORKER = 'true';
 process.env.TIDB_DATABASE_URL = 'mysql://unit:unit@localhost:4000/ktc_unit';
 let nextResult;
 let lastCall;
+let nextError;
+let executeCount = 0;
 let transactionCommitCount = 0;
 const execute = async (sql, params, options) => {
+  executeCount += 1;
   lastCall = { sql, params, options };
+  if (nextError) throw nextError;
   return nextResult;
 };
 globalThis.__KTC_TIDB_CONNECT = () => ({
@@ -92,4 +96,25 @@ test('approval shared query preserves affectedRows through transaction callback 
   } finally {
     await connection.release();
   }
+});
+
+
+test('TiDB throttling is propagated without retry, including nested status and timeout text', async () => {
+  for (const error of [Object.assign(new Error('network timeout'), {status:429}), Object.assign(new Error('network timeout'), {cause:{status:429}}), new Error('Too many subrequests: timeout')]) {
+    const before = executeCount;
+    nextError = error;
+    try {
+      await assert.rejects(db.promise().query('SELECT 1 AS ok'));
+      assert.equal(executeCount - before, 1);
+    } finally { nextError = undefined; }
+  }
+});
+
+test('write failures are never automatically retried', async () => {
+  const before = executeCount;
+  nextError = Object.assign(new Error('network timeout'), {status:503});
+  try {
+    await assert.rejects(db.promise().query('UPDATE sample SET id=1'));
+    assert.equal(executeCount - before, 1);
+  } finally { nextError = undefined; }
 });
