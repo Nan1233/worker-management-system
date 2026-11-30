@@ -30,8 +30,9 @@ jobs:
                   const content=await r.text();
                   let valid=r.status===endpoint.expect;
                   if(endpoint.name==='frontend') valid=valid&&/<html/i.test(content);
-                  if(endpoint.name==='readiness'){try{const body=JSON.parse(content);valid=valid&&body.success!==false;}catch{valid=false;}}
-                  console.log(JSON.stringify({check:endpoint.name,sample:i+1,status:r.status,ms:Math.round(performance.now()-started),pass:valid}));
+                  let readiness;
+                  if(endpoint.name==='readiness'){try{const body=JSON.parse(content);valid=valid&&body.success===true&&body.schemaReady===true&&body.database==='ok';readiness={startupMs:body.startupMs,databaseLatencyMs:body.databaseLatencyMs,schemaReady:body.schemaReady};}catch{valid=false;}}
+                  console.log(JSON.stringify({check:endpoint.name,sample:i+1,status:r.status,ms:Math.round(performance.now()-started),pass:valid,readiness}));
                   if(!valid) failed=true;
                 }catch(e){failed=true;console.log(JSON.stringify({check:endpoint.name,sample:i+1,error:e.name,cause:e.cause?.code||null}));}
               }
