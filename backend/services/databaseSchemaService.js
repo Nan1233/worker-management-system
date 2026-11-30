@@ -108,10 +108,41 @@ async function verifyDatabaseSchema({ executor } = {}) {
 
     const schemaTables = isWorker ? Object.keys(RUNTIME_REQUIRED_COLUMNS) : Object.keys(canonical.tables);
 
+    // Workers pay a network round trip for every metadata query. Batch only
+    // the Worker path, preserving the same minimum contract and drift output.
+    // Node's full canonical verification remains unchanged.
+    const workerColumns = new Map();
+    const workerIndexes = new Map();
+    if (isWorker) {
+      const tables = schemaTables.filter((table) => actualTables.has(table));
+      if (tables.length) {
+        const placeholders = tables.map(() => '?').join(', ');
+        const [columns] = await executor.query(
+          `SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA
+             FROM information_schema.columns
+            WHERE table_schema = ? AND table_name IN (${placeholders})`,
+          [dbName, ...tables],
+        );
+        const [indexes] = await executor.query(
+          `SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
+             FROM information_schema.statistics
+            WHERE table_schema = ? AND table_name IN (${placeholders})`,
+          [dbName, ...tables],
+        );
+        for (const [rows, grouped] of [[columns, workerColumns], [indexes, workerIndexes]]) {
+          for (const row of rows) {
+            const table = String(row.TABLE_NAME).toLowerCase();
+            if (!grouped.has(table)) grouped.set(table, []);
+            grouped.get(table).push(row);
+          }
+        }
+      }
+    }
+
     for (const table of schemaTables) {
       if (!actualTables.has(table)) continue;
 
-      const [columnRows] = await executor.query(
+      const [columnRows] = isWorker ? [workerColumns.get(table) || []] : await executor.query(
         `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA
            FROM information_schema.columns
           WHERE table_schema = ?
@@ -145,7 +176,7 @@ async function verifyDatabaseSchema({ executor } = {}) {
         }
       }
 
-      const [indexRows] = await executor.query(
+      const [indexRows] = isWorker ? [workerIndexes.get(table) || []] : await executor.query(
         `SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
            FROM information_schema.statistics
           WHERE table_schema = ?
