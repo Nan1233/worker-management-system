@@ -115,7 +115,9 @@ function isRetryableRead(sql, error) {
   const status = Number(error?.status ?? error?.statusCode ?? error?.cause?.status ?? error?.cause?.statusCode);
   const code = String(error?.code ?? error?.cause?.code ?? "").toUpperCase();
   const message = getErrorDetail(error).toLowerCase();
-  return [408, 425, 429, 500, 502, 503, 504, 520, 522, 524].includes(status)
+  // Do not amplify explicit provider throttling, even if the error mentions a timeout.
+  if (status === 429 || /too many subrequests/i.test(message)) return false;
+  return [408, 425, 500, 502, 503, 504, 520, 522, 524].includes(status)
     || ["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"].includes(code)
     || /network|fetch failed|connection reset|temporarily unavailable|timeout/.test(message);
 }
@@ -198,7 +200,9 @@ function createCloudflareConnection() {
             code: error?.code ?? error?.cause?.code ?? null,
             sql: String(sql || "").replace(/\s+/g, " ").trim().slice(0, 240),
           }));
-          await sleep(150 * (attempt + 1));
+          // Exponential backoff with jitter avoids synchronized retry bursts.
+          const baseDelay = 150 * (2 ** attempt);
+          await sleep(baseDelay + Math.floor(Math.random() * baseDelay));
         }
       }
     } catch (error) {
