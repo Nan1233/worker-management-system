@@ -25,7 +25,34 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          paths = subprocess.check_output(['git','diff','--name-only','-z',os.environ['BASE']+'...'+os.environ['HEAD']]).decode().split('\0')
+          paths = [p for p in paths if p]
+          # Only pure Worker deployment configuration and pure frontend tests may skip the opposite suite.
+          config_only = bool(paths) and all(p == 'backend/wrangler.jsonc' for p in paths)
+          frontend_test_only = bool(paths) and all(p.startswith('frontend/tests/') for p in paths)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('backend='+str(not frontend_test_only).lower()+'\n')
+              f.write('frontend='+str(not config_only).lower()+'\n')
+          PY
   backend:
+    needs: scope
+    if: needs.scope.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -43,6 +70,8 @@ jobs:
       - run: node --check server.js
       - run: node --test tests/cloudflare-tidb-write-metadata.test.js tests/f18-rate-limit-nat.test.js tests/test-worker-load.test.js tests/worker-schema-batch.test.js tests/runtime-initialization-gate.test.js tests/worker-startup-maintenance.test.js tests/database-schema-extra-drift.test.js tests/p0-release-hardening.contract.test.js
   frontend:
+    needs: scope
+    if: needs.scope.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
