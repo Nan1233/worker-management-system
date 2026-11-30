@@ -7,6 +7,7 @@ on:
       - 'backend/server.js'
       - 'backend/services/runtimeInitializationGate.cjs'
       - 'backend/tests/runtime-initialization-gate.test.js'
+      - 'backend/tests/worker-startup-maintenance.test.js'
       - 'backend/services/databaseSchemaService.js'
       - 'backend/tests/worker-schema-batch.test.js'
       - 'backend/tests/cloudflare-tidb-write-metadata.test.js'
@@ -34,7 +35,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --check scripts/testWorkerLoad.cjs
       - run: node --check server.js
-      - run: node --test tests/cloudflare-tidb-write-metadata.test.js tests/f18-rate-limit-nat.test.js tests/test-worker-load.test.js tests/worker-schema-batch.test.js tests/runtime-initialization-gate.test.js tests/database-schema-extra-drift.test.js tests/p0-release-hardening.contract.test.js
+      - run: node --test tests/cloudflare-tidb-write-metadata.test.js tests/f18-rate-limit-nat.test.js tests/test-worker-load.test.js tests/worker-schema-batch.test.js tests/runtime-initialization-gate.test.js tests/worker-startup-maintenance.test.js tests/database-schema-extra-drift.test.js tests/p0-release-hardening.contract.test.js
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
