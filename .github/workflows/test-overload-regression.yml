@@ -4,6 +4,8 @@ on:
     branches: [test]
     paths:
       - 'backend/config/db.js'
+      - 'backend/services/databaseSchemaService.js'
+      - 'backend/tests/worker-schema-batch.test.js'
       - 'backend/tests/cloudflare-tidb-write-metadata.test.js'
       - 'backend/tests/test-worker-load.test.js'
       - 'backend/scripts/testWorkerLoad.cjs'
@@ -28,7 +30,7 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --check scripts/testWorkerLoad.cjs
-      - run: node --test tests/cloudflare-tidb-write-metadata.test.js tests/f18-rate-limit-nat.test.js tests/test-worker-load.test.js
+      - run: node --test tests/cloudflare-tidb-write-metadata.test.js tests/f18-rate-limit-nat.test.js tests/test-worker-load.test.js tests/worker-schema-batch.test.js tests/database-schema-extra-drift.test.js tests/p0-release-hardening.contract.test.js
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
