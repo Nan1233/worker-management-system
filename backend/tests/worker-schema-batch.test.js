@@ -1,0 +1,50 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { verifyDatabaseSchema, RUNTIME_REQUIRED_COLUMNS } = require('../services/databaseSchemaService');
+function executor({ missingTable, missingColumn, fail } = {}) {
+  const calls = [];
+  const tables = Object.keys(RUNTIME_REQUIRED_COLUMNS).filter(t => t !== missingTable);
+  return {calls, async query(sql, params = []) {
+    calls.push({sql, params});
+    if (sql.includes('SELECT DATABASE()')) return [[{db_name:'worker_management_e2e'}]];
+    assert.equal(params[0], 'worker_management_e2e');
+    if (sql.includes('information_schema.tables')) return [[...tables.map(TABLE_NAME=>({TABLE_NAME})),{TABLE_NAME:'legacy'}]];
+    assert.deepEqual(params.slice(1), tables);
+    if (sql.includes('information_schema.columns')) {
+      if (fail) throw new Error('metadata query timeout');
+      return [[...tables.flatMap(TABLE_NAME=>RUNTIME_REQUIRED_COLUMNS[TABLE_NAME].filter(COLUMN_NAME=>TABLE_NAME+'.'+COLUMN_NAME!==missingColumn).map(COLUMN_NAME=>({TABLE_NAME,COLUMN_NAME}))),{TABLE_NAME:'users',COLUMN_NAME:'extra'}]];
+    }
+    if (sql.includes('information_schema.statistics')) return [[{TABLE_NAME:'users',INDEX_NAME:'idx_example',COLUMN_NAME:'id',SEQ_IN_INDEX:1,NON_UNIQUE:1}]];
+    throw new Error('Unexpected SQL');
+  }};
+}
+async function workerVerify(options) {
+  const old=globalThis.__KTC_CLOUDFLARE_WORKER;
+  globalThis.__KTC_CLOUDFLARE_WORKER=true;
+  const db=executor(options);
+  try{return {result:await verifyDatabaseSchema({executor:db}),calls:db.calls};}
+  finally{if(old===undefined)delete globalThis.__KTC_CLOUDFLARE_WORKER;else globalThis.__KTC_CLOUDFLARE_WORKER=old;}
+}
+test('Worker schema validation batches metadata into exactly four queries',async()=>{
+  const {result,calls}=await workerVerify();
+  assert.equal(result.ready,true);
+  assert.equal(calls.length,4);
+  assert.ok(result.extraTables.includes('legacy'));
+  assert.ok(result.extraColumns.includes('users.extra'));
+  assert.ok(result.extraIndexes.includes('users.idx_example'));
+});
+test('Worker still fails closed on missing tables and columns',async()=>{
+  const {result,calls}=await workerVerify({missingTable:'workers',missingColumn:'users.password'});
+  assert.equal(result.ready,false);
+  assert.equal(result.status,'DATABASE_CONTRACT_INVALID');
+  assert.deepEqual(result.missingTables,['workers']);
+  assert.deepEqual(result.missingColumns,['users.password']);
+  assert.equal(calls.length,4);
+});
+test('Worker fails closed on metadata timeout',async()=>{
+  const {result}=await workerVerify({fail:true});
+  assert.equal(result.ready,false);
+  assert.equal(result.status,'DATABASE_UNAVAILABLE');
+  assert.equal(result.reason,'TIMEOUT');
+});
