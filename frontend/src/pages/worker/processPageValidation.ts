@@ -138,15 +138,15 @@ export function validateMachineLines(args: {
     // the source of truth for whether that product is valid without a machine.
     // Other machine workflows still fail here because their product validator
     // returns false for an empty machine.
-    if (machineCode && ["GC", "MAI", "DO", "CAN", "EP", "K1", "K2", "XLBV", "SX3"].includes(String(args.processCode || "").trim().toUpperCase())) {
+    if ((machineCode || (String(args.processCode || "").trim().toUpperCase() === "DO" && productCode)) && ["GC", "MAI", "DO", "CAN", "EP", "K1", "K2", "XLBV", "SX3"].includes(String(args.processCode || "").trim().toUpperCase())) {
       const ng = Math.max(0, Math.trunc(Number(line.ngQuantity) || 0));
       // Reject invalid defect counts rather than truncating silently.
       if (Object.values(line.defects || {}).some(value => {
         const raw=String(value??"").trim();
         return raw!=="" && (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)));
-      })) return `Máy ${machineCode}: số lượng từng lỗi NG phải là số nguyên không âm`;
+      })) return `${machineLabel}: số lượng từng lỗi NG phải là số nguyên không âm`;
       const defectTotal = Object.values(line.defects || {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
-      if (defectTotal !== ng) return `Máy ${machineCode || "đang chọn"}: tổng chi tiết lỗi (${defectTotal}) phải bằng NG (${ng})`;
+      if (defectTotal !== ng) return `${machineLabel}: tổng chi tiết lỗi (${defectTotal}) phải bằng NG (${ng})`;
     }
     if (!args.allowZeroQuantity && Math.max(0, Number(line.okQuantity) || 0) + Math.max(0, Number(line.ngQuantity) || 0) <= 0) return `${machineLabel}: phải nhập OK hoặc NG lớn hơn 0`;
     if (!productCode && String(args.processCode || "").trim().toUpperCase() !== "CAN") return `${machineLabel}: thiếu mã sản phẩm`;

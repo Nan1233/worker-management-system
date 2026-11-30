@@ -195,6 +195,17 @@ export const resolveProductStandard = async (processId: number, machineCode: str
         };
     }
 
+    // DO uses the dated server resolver even when no machine is selected.
+    // Do not hide a business error with stale local data.
+    if (Number(processId) === 3 && workDate) {
+        const response = await api.get("/product-standards/resolve", {
+            params: { process_id: processId, machine_code: normalizedMachine, product_code: normalizedProduct, work_date: workDate },
+        });
+        const resolved = response.data?.data ?? response.data;
+        if (Number(resolved?.resolved_output_per_hour) > 0) return resolved;
+        throw new Error(resolved?.message || "Không có định mức hợp lệ cho " + normalizedProduct);
+    }
+
     let rows = await getCachedProcessProductRows(processId);
     const automaticVariant = await getAutomaticProductVariant(processId, normalizedMachine, normalizedProduct, rows);
     const lookupProduct = automaticVariant?.product_code ? String(automaticVariant.product_code).trim() : normalizedProduct;

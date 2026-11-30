@@ -74,11 +74,19 @@ export const normalizeProductCode = (value: unknown): string => normalize(value)
 // Alias is not an independent product identifier in KTC; use product_code only.
 export const getProductCode = (product: ProductStandardOption): string => normalizeProductCode(product.product_code);
 
-export const getFullProductCode = (productCode: string, products: ProductStandardOption[]): string => {
+export const getFullProductCode = (productCode: string, products: ProductStandardOption[], processCode?: string): string => {
     const normalizedCode = normalizeProductCode(productCode);
     if (!normalizedCode) return "";
     const exact = products.find((product) => normalize(product.product_code) === normalizedCode);
-    return String(exact?.product_code || normalizedCode).trim();
+    if (exact?.product_code) return String(exact.product_code).trim();
+    // DO legacy drafts may contain a GC-only AUTO suffix. Accept a base code
+    // only when its scoped master has exactly one positive standard.
+    if (normalize(processCode) === "DO" && /-AUTO$/i.test(normalizedCode)) {
+        const base = normalizedCode.replace(/-AUTO$/i, "").trim();
+        const candidates = products.filter((product) => normalize(product.product_code) === base);
+        if (candidates.length === 1 && Number(candidates[0].standard_output) > 0) return String(candidates[0].product_code).trim();
+    }
+    return normalizedCode;
 };
 
 const isGcAutomaticMachine = (machineCode: unknown): boolean => GC_AUTOMATIC_MACHINE_CODES.has(normalize(machineCode).replace(/\s+/g, ""));
