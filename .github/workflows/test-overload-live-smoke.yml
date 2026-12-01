@@ -1,0 +1,43 @@
+name: TEST post-deploy smoke (read only)
+on:
+  pull_request:
+    branches: [test]
+    paths: ['.github/workflows/test-overload-live-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check deployed TEST only
+        shell: bash
+        run: |
+          node <<'NODE'
+          const { performance } = require('node:perf_hooks');
+          const endpoints = [
+            {name:'frontend',url:'https://ktc-fe-test.nan978971.workers.dev/',expect:200},
+            {name:'readiness',url:'https://ktc-be-test.nan978971.workers.dev/api/health/ready',expect:200},
+            {name:'unauthenticated session',url:'https://ktc-be-test.nan978971.workers.dev/api/auth/session',expect:401},
+          ];
+          (async()=>{
+            let failed=false;
+            for(let i=0;i<3;i++){
+              for(const endpoint of endpoints){
+                const started=performance.now();
+                try{
+                  const r=await fetch(endpoint.url,{redirect:'error',signal:AbortSignal.timeout(12000),headers:{'cache-control':'no-cache'}});
+                  const content=await r.text();
+                  let valid=r.status===endpoint.expect;
+                  if(endpoint.name==='frontend') valid=valid&&/<html/i.test(content);
+                  let readiness;
+                  if(endpoint.name==='readiness'){try{const body=JSON.parse(content);valid=valid&&body.success===true&&body.schemaReady===true&&body.database==='ok';readiness={startupMs:body.startupMs,databaseLatencyMs:body.databaseLatencyMs,schemaReady:body.schemaReady};}catch{valid=false;}}
+                  console.log(JSON.stringify({check:endpoint.name,sample:i+1,status:r.status,ms:Math.round(performance.now()-started),pass:valid,readiness}));
+                  if(!valid) failed=true;
+                }catch(e){failed=true;console.log(JSON.stringify({check:endpoint.name,sample:i+1,error:e.name,cause:e.cause?.code||null}));}
+              }
+              await new Promise(r=>setTimeout(r,1000));
+            }
+            if(failed) process.exitCode=1;
+          })().catch(()=>{process.exitCode=1;});
+          NODE
