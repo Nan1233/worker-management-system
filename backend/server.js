@@ -153,6 +153,7 @@ mount("/api/governance", governanceRoutes, "governanceRoutes");
 mount("/api/excel-master-sync", excelMasterSyncRoutes, "excelMasterSyncRoutes");
 mount("/api", defectRoutes, "defectRoutes");
 mount("/api", deductionRoutes, "deductionRoutes");
+app.use("/mcp", globalApiLimiter, require("./routes/mcpReadOnlyRoutes"));
 app.get("/", (_req, res) => res.json({ success: true, message: "Backend is running" }));
 app.use((req, res) => res.status(404).json({ success: false, message: "API không tồn tại" }));
 app.use((error, req, res, next) => { if (res.headersSent) return next(error); console.error(JSON.stringify({ type: "api_error", requestId: req.requestId, method: req.method, path: req.originalUrl, code: error.code, message: error.message, stack: isProduction ? undefined : error.stack })); let status = Number(error?.status || error?.statusCode || 500); let code = error?.code || "INTERNAL_SERVER_ERROR"; let message; if (error?.type === "entity.too.large" || status === 413) { status = 413; code = "PAYLOAD_TOO_LARGE"; message = "Dữ liệu gửi lên vượt quá giới hạn cho phép"; } else if (error?.type === "entity.parse.failed" || (error instanceof SyntaxError && status === 400)) { status = 400; code = "INVALID_JSON"; message = "Dữ liệu JSON không hợp lệ"; } else message = error?.isPublic ? error.message : isProduction ? "Lỗi máy chủ" : error.message || "Lỗi máy chủ"; return res.status(status).json({ success: false, code, message, request_id: req.requestId }); });
