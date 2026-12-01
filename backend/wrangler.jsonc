@@ -19,12 +19,16 @@
   },
   "vars": {
     "KTC_CLOUDFLARE_WORKER": "true",
-    "KTC_EXPOSE_SCHEMA_DIAGNOSTICS": "true",
+    "KTC_EXPOSE_SCHEMA_DIAGNOSTICS": "false",
     "KTC_ENVIRONMENT": "test",
+    // TEST intentionally uses the existing production database. Connection credentials remain in Cloudflare secrets.
+    "DB_NAME": "worker_management",
     "KTC_FRONTEND_ORIGIN": "https://ktc-fe-test.nan978971.workers.dev",
     "CORS_ORIGINS": "https://ktc-fe-test.nan978971.workers.dev",
     // Keep this origin explicit so the TEST Worker never inherits production CORS.
     "KTC_RUN_MASTER_DATA_BOOTSTRAP": "false",
+    "KTC_RUN_BUILD_DB_MIGRATIONS": "false",
+    "KTC_RUN_KQD_REPAIR": "false",
     "NODE_ENV": "test"
   }
 }
