@@ -50,6 +50,7 @@
     "gc:remote-smoke": "node ../scripts/gcMachineTimeRemoteSmoke.cjs"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
     "@tidbcloud/serverless": "0.3.0",
     "bcrypt": "npm:bcryptjs@3.0.0",
     "cors": "2.8.6",

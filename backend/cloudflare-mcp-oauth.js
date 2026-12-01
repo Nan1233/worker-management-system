@@ -6,6 +6,8 @@ import db from './config/db.js';
 import mcpRoutes from './routes/mcpReadOnlyRoutes.js';
 import permissionService from './services/permissionService.js';
 
+// Preserve the original entrypoint's no-bootstrap policy.
+process.env.KTC_RUN_MASTER_DATA_BOOTSTRAP = 'false';
 const ORIGIN = 'https://ktc-be-test.nan978971.workers.dev';
 const RESOURCE = ORIGIN + '/mcp';
 const CLIENT = 'https://chatgpt.com/oauth/client.json';
@@ -29,6 +31,9 @@ function enabled(env) {
 }
 function trustedRequest(req) {
   return req.clientId === CLIENT && req.redirectUri === REDIRECT &&
+    req.resource === RESOURCE && req.issuer === ORIGIN && req.responseType === 'code' &&
+    req.codeChallengeMethod === 'S256' && typeof req.codeChallenge === 'string' &&
+    /^[A-Za-z0-9_-]{43}$/.test(req.codeChallenge) && typeof req.state === 'string' && req.state.length>0 &&
     Array.isArray(req.scope) && req.scope.length === 1 && req.scope[0] === SCOPE;
 }
 async function allowedUser(id,env) {
@@ -174,7 +179,10 @@ const provider=new OAuthProvider({
 export default {
   async fetch(request,env,ctx){
     const u=new URL(request.url);
-    if(!paths.has(u.pathname))return worker.fetch(request,env,ctx);
+    if(!paths.has(u.pathname)){
+      if(u.pathname.startsWith('/mcp/')||u.pathname.startsWith('/mcp-oauth/'))return plain('Not found',404);
+      return worker.fetch(request,env,ctx);
+    }
     if(u.origin!==ORIGIN||!enabled(env))return plain('Not found',404);
     return provider.fetch(request,env,ctx);
   }
