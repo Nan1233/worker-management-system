@@ -5,11 +5,15 @@
   "compatibility_date": "2026-09-21",
   "compatibility_flags": [
     "nodejs_compat",
-    "nodejs_compat_populate_process_env"
+    "nodejs_compat_populate_process_env",
+    "global_fetch_strictly_public"
   ],
   "workers_dev": true,
   "previews": {},
   "keep_vars": true,
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "fdea478c89e0412e8929de17249f593d" }
+  ],
   "secrets": {
     "required": ["JWT_SECRET", "DB_PASSWORD", "TIDB_DATABASE_URL"]
   },
@@ -21,6 +25,7 @@
     "KTC_CLOUDFLARE_WORKER": "true",
     "KTC_EXPOSE_SCHEMA_DIAGNOSTICS": "true",
     "KTC_ENVIRONMENT": "test",
+    "KTC_MCP_OAUTH_ENABLED": "false",
     "KTC_FRONTEND_ORIGIN": "https://ktc-fe-test.nan978971.workers.dev",
     "CORS_ORIGINS": "https://ktc-fe-test.nan978971.workers.dev",
     // Keep this origin explicit so the TEST Worker never inherits production CORS.
