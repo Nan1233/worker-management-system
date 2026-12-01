@@ -66,3 +66,4 @@ router.post('/',async(req,res)=>{
 });
 module.exports=router;
 module.exports.runTool=runTool;
+module.exports.toolDefinitions=tools;
