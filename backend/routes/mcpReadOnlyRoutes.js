@@ -32,7 +32,9 @@ async function runTool(name,args,query){
     const after=a.after_id??0;
     if(!Number.isSafeInteger(after)||after<0)throw new Error('Invalid after_id');
     const [rows]=await query("SELECT r.id,r.work_date,p.process_code,w.worker_code,r.shift,r.machine_no,r.product_name,r.total_time,r.actual_time,r.deduction_time,r.standard_output,r.actual_output,r.tt_ok,r.tt_ng,r.status FROM production_reports_temp r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id WHERE r.work_date=? AND p.process_code=? AND r.status='pending' AND r.id>? ORDER BY r.id LIMIT 101",[...params,after]);
-    return {rows:rows.slice(0,100),next_after_id:rows.length>100?rows[99].id:null};
+    const next = rows.length>100 ? Number(rows[99].id) : null;
+    if(next!==null && (!Number.isSafeInteger(next)||next<=after))throw new Error('Unsafe pagination cursor');
+    return {rows:rows.slice(0,100),next_after_id:next};
   }
   throw new Error('Unknown tool');
 }
@@ -57,7 +59,8 @@ router.post('/',async(req,res)=>{
   if(m.method!=='tools/call')return fail(-32601,'Method not found');
   if(!tools.some(t=>t.name===m.params?.name))return fail(-32602,'Unknown tool');
   try{
-    const data=await runTool(m.params.name,m.params.arguments,db.promise().query.bind(db.promise()));
+    const executor=db.promise();
+    const data=await runTool(m.params.name,m.params.arguments,executor.query.bind(executor));
     return send({content:[{type:'text',text:JSON.stringify(data)}]});
   }catch(_error){return send({isError:true,content:[{type:'text',text:'Query failed or invalid arguments'}]});}
 });
