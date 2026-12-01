@@ -116,13 +116,17 @@ export function buildProductionReportPayload(args: {
   });
 
   let defects = formDefects;
+  // DO submits one report per run. Its parent NG details must match that run,
+  // not the aggregate form shared by all runs.
+  const isDoRun = String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() === "DO" && lines.length === 1;
+
   const workerNg = Math.max(0, Math.trunc(num(args.form.ttNg)));
   const formDefectTotal = formDefects.reduce((sum, item) => sum + Math.max(0, Math.trunc(num(item.quantity))), 0);
   if ((args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
     defects = [{ ...formDefects[0], quantity: workerNg }];
   }
 
-  if (args.usesSingleMachine && !args.usesMultiMachineLines && args.form.machineNo.trim()) {
+  if (!isDoRun && args.usesSingleMachine && !args.usesMultiMachineLines && args.form.machineNo.trim()) {
     const selectedMachineLine = lines.find((line) =>
       String(line.machine_code || "").trim().toUpperCase() === args.form.machineNo.trim().toUpperCase()
     );
@@ -144,6 +148,16 @@ export function buildProductionReportPayload(args: {
     });
   }
 
+  if (isDoRun) {
+    defects = lines.flatMap((line) => line.defects).map((item) => ({
+      defect_type_id: item.defect_type_id,
+      defect_code: item.defect_code,
+      defect_name: item.defect_name,
+      custom_other: "custom_other" in item && item.custom_other === true,
+      quantity: item.quantity,
+    }));
+  }
+
   const deductions=args.activeDeductionOptions.map(o=>({ deduction_type_id:o.key === "__otherDeduction" ? undefined : Number(o.id||o.deduction_type_id||0)||undefined, deduction_code:o.key === "__otherDeduction" ? "" : String(o.code||""), deduction_name:o.key === "__otherDeduction" ? String(args.form.otherDeductionName || "").trim() : String(o.label||o.deduction_name||o.key||""), custom_other:o.key === "__otherDeduction", hours:num(args.deductions[String(o.key||"")])/60 })).filter(x=>x.hours>0);
   const isMaiWithoutMachine = ["MAI", "DO", "CAN"].includes(String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase())
     && lines.length > 0
@@ -159,7 +173,7 @@ export function buildProductionReportPayload(args: {
   // A parent-level deduction is only safely transferable when this is a
   // single-machine report. For multi-machine reports, assigning all parent
   // deductions to lines[0] silently misattributes time to the first machine.
-  if (args.usesSingleMachine && !args.usesMultiMachineLines && isMachineLineAccounting && lines.length && deductions.length) {
+  if (!isDoRun && args.usesSingleMachine && !args.usesMultiMachineLines && isMachineLineAccounting && lines.length && deductions.length) {
     const hasLineDeductions = lines.some((line) => Array.isArray(line.deductions) && line.deductions.length);
     if (!hasLineDeductions) {
       const machineDeductionHours = deductions.reduce((sum, item) => sum + num(item.hours), 0);

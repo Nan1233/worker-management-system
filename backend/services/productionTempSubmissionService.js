@@ -22,6 +22,7 @@ const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
 
 const { submissionQueueKey, runSerializedSubmission } = require('./productionSubmissionQueue');
 const { incomingDailyWorkHours } = require('./productionDailyHoursCalculation');
+const { selectReportDefects } = require("./productionTempDefectSource");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rollbackOrThrow = async (connection, originalError) => {
@@ -263,6 +264,14 @@ const validateChildTotals = (data, defects, deductions) => {
     const expectedNg = Math.max(0, Math.trunc(Number(data?.tt_ng || 0) || 0));
     const actualNg = defects.reduce((sum, item) => sum + Math.max(0, Math.trunc(Number(item.quantity) || 0)), 0);
     if (expectedNg !== actualNg) {
+        console.warn("[KTC][REPORT] child totals rejected", JSON.stringify({
+            code: "NG_DETAIL_TOTAL_MISMATCH",
+            process_id: Number(data?.process_id) || null,
+            process_code: data?.process_code || null,
+            expected_ng: expectedNg,
+            actual_ng: actualNg,
+            defect_rows: defects.length
+        }));
         const error = new Error(`Chi tiết NG (${actualNg}) không khớp TT NG (${expectedNg})`);
         error.status = 422; error.code = "NG_DETAIL_TOTAL_MISMATCH"; error.isPublic = true; error.details = { expected: expectedNg, actual: actualNg }; throw error;
     }
@@ -271,6 +280,13 @@ const validateChildTotals = (data, defects, deductions) => {
     // The form stores 70 minutes as 1.17 hours while the canonical detail is
     // 70/60 = 1.166666... . Compare rounded minutes, not raw decimals.
     if (Math.abs(expectedMinutes - actualMinutes) > 1) {
+        console.warn("[KTC][REPORT] child totals rejected", JSON.stringify({
+            code: "DEDUCTION_DETAIL_TOTAL_MISMATCH",
+            process_id: Number(data?.process_id) || null,
+            process_code: data?.process_code || null,
+            expected_minutes: expectedMinutes,
+            actual_minutes: actualMinutes
+        }));
         const error = new Error(`Chi tiết trừ giờ (${actualMinutes} phút) không khớp tổng trừ giờ (${expectedMinutes} phút)`);
         error.status = 422; error.code = "DEDUCTION_DETAIL_TOTAL_MISMATCH"; error.isPublic = true; error.details = { expectedMinutes, actualMinutes }; throw error;
     }
@@ -449,7 +465,11 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             defects = [];
             deductions = [];
         } else {
-            const resolved = await resolveMasterDetails(data.process_id, defectsInput, deductionsInput, db);
+            // The parent quantity is built from validated machine totals, even when
+            // there is only one line and no split. Resolve the matching line
+            // breakdown instead of the possibly empty/stale legacy parent array.
+            const reportDefects = selectReportDefects(machineLines, defectsInput);
+            const resolved = await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
             defects = resolved.defects;
             deductions = resolved.deductions;
             validateChildTotals(data, defects, deductions);
