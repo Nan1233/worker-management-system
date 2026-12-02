@@ -10,7 +10,7 @@ async function loadShiftLines(report: ProductionReport): Promise<MachineLine[]> 
     const code = String(report.worker_code || "").trim();
     const workerId = Number(report.worker_id);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !report.shift || (!code && !(workerId > 0))) throw new Error("Thiếu thông tin ca.");
-    const filters = { dateFrom: date, dateTo: date, shift: report.shift, processId: report.process_id, search: code || undefined, pageSize: 100, includeMeta: true };
+    const filters = { dateFrom: date, dateTo: date, shift: report.shift, processId: report.process_id, search: code || undefined, pageSize: 100, includeMeta: false };
     const entries: Array<{ id: number; source: "pending" | "approved" }> = [];
     const approvedTempIds = new Set<number>();
     const seen = new Set<string>();
@@ -108,19 +108,31 @@ function visibleRowWarnings(reports: ProductionReport[], visible: ProductionRepo
         const rows = groups.get(key) || [];
         rows.push(r); groups.set(key,rows);
     }
+    const visibleGroups = new Map<string, ProductionReport[]>();
+    for (const row of visible) {
+        const key = shiftGroup(row);
+        if (!key) continue;
+        const group = visibleGroups.get(key);
+        if (group) group.push(row);
+        else visibleGroups.set(key, [row]);
+    }
     const result = new Map<ProductionReport,string>();
-    for (const rows of groups.values()) {
+    for (const [key, rows] of groups) {
+        const visibleRows = visibleGroups.get(key);
+        if (!visibleRows?.length) continue;
         const lines: MachineLine[] = [];
         for (const r of rows) {
             if (r.machine_lines?.length) lines.push(...r.machine_lines);
-            else if (rowMachineCodes(r).length === 1 && (r.total_time ?? r.actual_time) != null) {
-                const machine = rowMachineCodes(r)[0];
+            else if ((r.total_time ?? r.actual_time) != null) {
+                const codes = rowMachineCodes(r);
+                if (codes.length !== 1) continue;
+                const machine = codes[0];
                 const hours = Number(r.total_time ?? r.actual_time);
                 if (Number.isFinite(hours) && hours >= 0) lines.push({machine_code:machine,machine_time_hours:hours} as MachineLine);
             }
         }
         const warnings = compareMachines(lines);
-        for (const r of visible.filter(item => shiftGroup(item) === shiftGroup(rows[0]))) {
+        for (const r of visibleRows) {
             const message = rowMachineCodes(r).map(code=>warnings[code] ? code + ": " + warnings[code] : "").filter(Boolean).join("; ");
             if (message) result.set(r,message);
         }
@@ -139,7 +151,7 @@ export async function loadListMachineHourContext(visible: ProductionReport[]): P
     for (let i=0;i<entries.length;i+=4) {
         const batches = await Promise.all(entries.slice(i,i+4).map(async r => {
             const date = String(r.work_date).slice(0,10);
-            const filters = {dateFrom:date,dateTo:date,shift:r.shift,processId:r.process_id,pageSize:100,includeMeta:true};
+            const filters = {dateFrom:date,dateTo:date,shift:r.shift,processId:r.process_id,pageSize:100,includeMeta:false};
             const sources = await Promise.all([getApprovedReports,getPendingReports].map(async fetchPage=>{
                 const first = await fetchPage({...filters,page:1});
                 const rows = [...first.data];

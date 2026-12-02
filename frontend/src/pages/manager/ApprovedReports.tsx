@@ -203,10 +203,10 @@ export default function ApprovedReports() {
         } finally { setReportImportBusy(false); }
     };
 
-    const detailKpi = detail ? kpi(detail) : null;
+    const detailKpi = useMemo(() => detail ? kpi(detail) : null, [detail]);
     const detailAny = detail as (ProductionReport & Record<string, unknown>) | null;
     const detailDeductions = Array.isArray(detailAny?.deductions) ? (detailAny?.deductions as any[]).filter(x => num(x.hours) > 0) : [];
-    const detailDefects = detail ? getAllReportDefects(detail).filter(x => num(x.quantity) > 0) : [];
+    const detailDefects = useMemo(() => detail ? getAllReportDefects(detail).filter(x => num(x.quantity) > 0) : [], [detail]);
     const detailMachineDefects = parseMachineDefects(detailAny);
 
     return (

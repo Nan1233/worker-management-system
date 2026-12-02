@@ -29,7 +29,8 @@ const processLabel = (report: ProductionReport) => {
         ? `${text(x.process_name || x.process_code)} · Công việc khác (${workType})`
         : text(x.process_name || x.process_code);
 };
-const fmt = (v: unknown) => num(v).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+const reportNumberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+const fmt = (v: unknown) => reportNumberFormat.format(num(v));
 const pct = (v: unknown) => `${fmt(v)}%`;
 const dateText = (v: unknown) => { const s = String(v || "").slice(0, 10); const [y, m, d] = s.split("-"); return y && m && d ? `${d}/${m}/${y}` : s || "—"; };
 const dateValue = (v: Date) => `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;

@@ -134,7 +134,8 @@ export default function Reports() {
     };
     const actionBusy = approving || bulkApproving || rejecting;
     const filtersDisabled = actionBusy || rejectDialogOpen;
-    const selectedVisibleCount = reports.filter(report => selectedIds.includes(Number(report.id))).length;
+    const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+    const selectedVisibleCount = useMemo(() => reports.filter(report => selectedIdSet.has(Number(report.id))).length, [reports, selectedIdSet]);
 
     const closeDetail = () => {
         detailRequestSeqRef.current += 1;
@@ -272,8 +273,8 @@ export default function Reports() {
         } finally { managerActionLockRef.current = false; setRejecting(false); }
     };
 
-    const visibleIds = reports.map(r => Number(r.id)).filter(id => Number.isInteger(id) && id > 0);
-    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedIds.includes(id));
+    const visibleIds = useMemo(() => reports.map(r => Number(r.id)).filter(id => Number.isInteger(id) && id > 0), [reports]);
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedIdSet.has(id));
     const toggleSelected = (id: number) => {
         if (loading || rejecting || approving || bulkApproving || managerActionLockRef.current) return;
         setSelectedIds(previous => previous.includes(id) ? previous.filter(x => x !== id) : [...previous, id]);
@@ -283,7 +284,7 @@ export default function Reports() {
         setSelectedIds(previous => allVisibleSelected ? previous.filter(id => !visibleIds.includes(id)) : [...new Set([...previous, ...visibleIds])]);
     };
     const approveBulk = async () => {
-        const targets = reports.filter(r => selectedIds.includes(Number(r.id)));
+        const targets = reports.filter(r => selectedIdSet.has(Number(r.id)));
         if (!targets.length || bulkApproving || loading || error || managerActionLockRef.current) return;
         if (!window.confirm(`Duyệt lần lượt ${targets.length} báo cáo đã chọn? Báo cáo lỗi sẽ được giữ lại để xử lý sau.`)) return;
         const detailRequestSeq = detailRequestSeqRef.current;
@@ -333,7 +334,7 @@ export default function Reports() {
         } finally { managerActionLockRef.current = false; setBulkApproving(false); setBulkProgress({ completed: 0, total: 0 }); }
     };
 
-    const detailKpi = detail ? kpi(detail) : null;
+    const detailKpi = useMemo(() => detail ? kpi(detail) : null, [detail]);
     const detailAny = detail as (ProductionReport & Record<string, unknown>) | null;
     const detailDeductions = Array.isArray(detailAny?.deductions) ? (detailAny?.deductions as any[]).filter(x => num(x.hours) > 0) : [];
     const detailDefects = Array.isArray(detailAny?.defects) ? (detailAny?.defects as any[]).filter(x => num(x.quantity) > 0) : [];
@@ -389,7 +390,7 @@ export default function Reports() {
                                         if (e.target !== e.currentTarget) return;
                                         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetail(r); }
                                     }} style={{ cursor: "pointer" }}>
-                                        <td className="select-col"><input type="checkbox" aria-label={`Chọn báo cáo ${r.id}`} checked={selectedIds.includes(Number(r.id))} disabled={loading || approving || bulkApproving || rejecting} onChange={() => toggleSelected(Number(r.id))} onClick={e => e.stopPropagation()} /></td><td className="report-worker-cell"><strong>{text(r.full_name || r.worker_name)}</strong><small>{text(r.worker_code)}</small></td><td>{processLabel(r)}</td><td className="report-code-cell">{reportCodes(r, "machine")}</td><td className="report-code-cell">{reportCodes(r, "product")}</td><td><span className="shift-chip">{text(r.shift)}</span></td><td>{dateText(r.work_date)}</td><td title={machineWarnings.get(r)} className={machineWarnings.has(r) ? "report-machine-hour-shorter" : undefined}>{machineWarnings.has(r) ? <span>{fmt(r.total_time || r.actual_time)}</span> : fmt(r.total_time || r.actual_time)}</td><td>{fmt(x.ok)}</td><td>{fmt(x.ng)}</td>
+                                        <td className="select-col"><input type="checkbox" aria-label={`Chọn báo cáo ${r.id}`} checked={selectedIdSet.has(Number(r.id))} disabled={loading || approving || bulkApproving || rejecting} onChange={() => toggleSelected(Number(r.id))} onClick={e => e.stopPropagation()} /></td><td className="report-worker-cell"><strong>{text(r.full_name || r.worker_name)}</strong><small>{text(r.worker_code)}</small></td><td>{processLabel(r)}</td><td className="report-code-cell">{reportCodes(r, "machine")}</td><td className="report-code-cell">{reportCodes(r, "product")}</td><td><span className="shift-chip">{text(r.shift)}</span></td><td>{dateText(r.work_date)}</td><td title={machineWarnings.get(r)} className={machineWarnings.has(r) ? "report-machine-hour-shorter" : undefined}>{machineWarnings.has(r) ? <span>{fmt(r.total_time || r.actual_time)}</span> : fmt(r.total_time || r.actual_time)}</td><td>{fmt(x.ok)}</td><td>{fmt(x.ng)}</td>
                                         <td className={`report-productivity-cell ${x.nangSuat <= 75 || x.nangSuat > 100 ? "is-low" : "is-normal"}`} title={x.standardMissing ? "Máy chưa có định mức hợp lệ trong báo cáo này" : undefined}><span>{x.standardMissing ? "Thiếu định mức" : pct(x.nangSuat)}</span></td><td className={`report-pp-cell ${x.pp === 0 ? "is-zero" : x.pp >= 1 ? "is-elevated" : "is-normal"}`}><span>{pct(x.pp)}</span></td>
                                     </tr>;
                                 })}
