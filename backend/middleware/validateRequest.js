@@ -1,4 +1,4 @@
-const positiveInt = value => Number.isInteger(Number(value)) && Number(value) > 0;
+const positiveInt = value => (typeof value === 'number' || typeof value === 'string') && Number.isSafeInteger(Number(value)) && Number(value) > 0;
 
 const validate = (schema) => {
   const fields = Object.entries(schema || {});

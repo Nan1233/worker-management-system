@@ -263,7 +263,19 @@ async function ensureCurrentMonthlyFolder() {
 // writable-root resolution happens when Excel export/sync is requested.
 process.env.KTC_EXPORT_ROOT = readConfiguredExportRoot();
 
-ipcMain.handle('ktc-get-export-root', async () => {
+const { assertTrustedIpcSender } = require('./securityPolicy.cjs');
+const launcherTrustedFiles = [
+  path.join(__dirname, '..', 'frontend', 'dist', 'index.html'),
+  path.join(__dirname, '..', 'assets', 'offline.html')
+];
+function handleTrustedIpc(channel, handler) {
+  ipcMain.handle(channel, (event, ...args) => {
+    assertTrustedIpcSender(event, launcherTrustedFiles);
+    return handler(event, ...args);
+  });
+}
+
+handleTrustedIpc('ktc-get-export-root', async () => {
   const configured = readConfiguredExportRoot();
   const resolved = resolveWritableExportRoot(configured);
   if (resolved.fallback) {
@@ -276,14 +288,14 @@ ipcMain.handle('ktc-get-export-root', async () => {
   return resolved.root;
 });
 
-ipcMain.handle('ktc-reset-export-root', async () => {
+handleTrustedIpc('ktc-reset-export-root', async () => {
   const root = await saveConfiguredExportRoot(DEFAULT_EXPORT_ROOT);
   const resolved = resolveWritableExportRoot(root);
   await ensureCurrentMonthlyFolder();
   return resolved.root;
 });
 
-ipcMain.handle('ktc-choose-export-root', async () => {
+handleTrustedIpc('ktc-choose-export-root', async () => {
   const current = normalizeExportRoot(process.env.KTC_EXPORT_ROOT || DEFAULT_EXPORT_ROOT);
   const result = await dialog.showOpenDialog({
     title: 'Chọn thư mục lưu Excel KTC',
@@ -299,7 +311,7 @@ ipcMain.handle('ktc-choose-export-root', async () => {
   return { canceled: false, exportRoot };
 });
 
-ipcMain.handle('ktc-save-statistics-excel', async (_event, payload = {}) => {
+handleTrustedIpc('ktc-save-statistics-excel', async (_event, payload = {}) => {
   const content = String(payload.content || '');
   if (!content) throw new Error('Không có dữ liệu thống kê để xuất Excel.');
   if (Buffer.byteLength(content, 'utf8') > 20 * 1024 * 1024) throw new Error('File thống kê vượt quá giới hạn 20 MB.');

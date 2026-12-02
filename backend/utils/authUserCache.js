@@ -2,6 +2,7 @@ const { TtlCache } = require("./cache");
 
 const authUserCache = new TtlCache({ maxEntries: 1000 });
 const pendingLoads = new Map();
+// Retain the diagnostic export for compatibility; no per-user tombstones needed.
 const invalidationEpochs = new Map();
 const defaultAuthCacheTtl =
   String(process.env.NODE_ENV || '').toLowerCase() === 'production'
@@ -42,9 +43,9 @@ function setCachedAuthUser(user, ttlMs = AUTH_USER_TTL_MS) {
 
 function deleteCachedAuthUser(userId) {
   const cacheKey = keyFor(userId);
-  authUserCache.deleteByPrefix(cacheKey);
+  authUserCache.delete(cacheKey);
   pendingLoads.delete(cacheKey);
-  invalidationEpochs.set(cacheKey, (invalidationEpochs.get(cacheKey) || 0) + 1);
+  // The identity of the pending Promise is the invalidation fence.
 }
 
 async function getOrLoadAuthUser(userId, loader) {
@@ -54,12 +55,11 @@ async function getOrLoadAuthUser(userId, loader) {
 
   if (pendingLoads.has(cacheKey)) return pendingLoads.get(cacheKey);
 
-  const loadEpoch = invalidationEpochs.get(cacheKey) || 0;
   const pending = Promise.resolve()
     .then(loader)
     .then((user) => {
       const normalized = normalizeAuthUser(user);
-      if (normalized && (invalidationEpochs.get(cacheKey) || 0) === loadEpoch) {
+      if (normalized && pendingLoads.get(cacheKey) === pending) {
         authUserCache.set(cacheKey, normalized, AUTH_USER_TTL_MS);
       }
       return normalized;

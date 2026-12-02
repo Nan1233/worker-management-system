@@ -37,6 +37,24 @@ function isTrustedRendererNavigation(targetUrl, trustedFiles = []) {
   return trusted.has(candidate);
 }
 
+function isTrustedIpcSender(event, trustedFiles = []) {
+  try {
+    const sender = event?.sender;
+    const frame = event?.senderFrame;
+    return Boolean(sender && !sender.isDestroyed() && frame &&
+      frame === sender.mainFrame &&
+      isTrustedRendererNavigation(frame.url, trustedFiles));
+  } catch {
+    return false;
+  }
+}
+
+function assertTrustedIpcSender(event, trustedFiles = []) {
+  if (!isTrustedIpcSender(event, trustedFiles)) {
+    throw Object.assign(new Error('Nguồn yêu cầu Desktop không được phép.'), { code: 'KTC_IPC_FORBIDDEN' });
+  }
+}
+
 function isSafeExternalUrl(targetUrl) {
   try {
     const url = new URL(String(targetUrl || ''));
@@ -111,6 +129,8 @@ module.exports = {
   DEFAULT_TRUSTED_WEB_ORIGIN,
   normalizedFilePathFromUrl,
   isTrustedRendererNavigation,
+  isTrustedIpcSender,
+  assertTrustedIpcSender,
   isSafeExternalUrl,
   isRetrySafeMethod,
   assertImportFileSize,

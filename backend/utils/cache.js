@@ -26,6 +26,10 @@ class TtlCache {
     this.entries.set(key, { value, expiresAt: Date.now() + ttlMs });
   }
 
+  delete(key) {
+    return this.entries.delete(key);
+  }
+
   deleteByPrefix(prefix) {
     for (const key of this.entries.keys()) {
       if (String(key).startsWith(prefix)) this.entries.delete(key);

@@ -17,6 +17,8 @@ const readExcelChanges = (...args) => require('./excelDbSync.cjs').readExcelChan
 const { createExcelBackupRetention } = require('./excelBackupRetention.cjs');
 const {
   isTrustedRendererNavigation,
+  isTrustedIpcSender,
+  assertTrustedIpcSender,
   isSafeExternalUrl,
   isRetrySafeMethod,
   assertImportFileSize,
@@ -1548,7 +1550,8 @@ function createWindow() {
   });
 }
 
-ipcMain.on('ktc-network-online', () => {
+ipcMain.on('ktc-network-online', (event) => {
+  if (!isTrustedIpcSender(event, TRUSTED_RENDERER_FILES) || event.sender !== mainWindow?.webContents) return;
   void writeLog('INFO', 'NETWORK_ONLINE_AUTO_SYNC_SKIPPED');
 });
 
@@ -1690,13 +1693,23 @@ async function handleApplyReportImport(payload = {}) {
   return { detected: changes.length, succeeded, failed, results: payloadResult.results || [], filePath, yearMonth: parsed.yearMonth || null };
 }
 
-ipcMain.handle('ktc-preview-excel-db-sync', (_event, payload) => handlePreviewExcelDbSync(payload));
-ipcMain.handle('ktc-preview-report-import', (_event, payload) => handlePreviewReportImport(payload));
-ipcMain.handle('ktc-apply-report-import', (_event, payload) => handleApplyReportImport(payload));
-ipcMain.handle('ktc-apply-excel-db-sync', (_event, payload) => handleApplyExcelDbSync(payload));
-ipcMain.handle('ktc-save-excel', (_event, payload) => handleManualExcelSync(payload));
-ipcMain.handle('ktc-sync-all-excel', (_event, payload) => handleManualExcelSync(payload));
-ipcMain.handle('ktc-configure-auto-sync', async (_event, token) => {
+function handleTrustedIpc(channel, handler) {
+  ipcMain.handle(channel, (event, ...args) => {
+    assertTrustedIpcSender(event, TRUSTED_RENDERER_FILES);
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+      throw Object.assign(new Error('Cửa sổ Desktop không được phép.'), { code: 'KTC_IPC_FORBIDDEN' });
+    }
+    return handler(event, ...args);
+  });
+}
+
+handleTrustedIpc('ktc-preview-excel-db-sync', (_event, payload) => handlePreviewExcelDbSync(payload));
+handleTrustedIpc('ktc-preview-report-import', (_event, payload) => handlePreviewReportImport(payload));
+handleTrustedIpc('ktc-apply-report-import', (_event, payload) => handleApplyReportImport(payload));
+handleTrustedIpc('ktc-apply-excel-db-sync', (_event, payload) => handleApplyExcelDbSync(payload));
+handleTrustedIpc('ktc-save-excel', (_event, payload) => handleManualExcelSync(payload));
+handleTrustedIpc('ktc-sync-all-excel', (_event, payload) => handleManualExcelSync(payload));
+handleTrustedIpc('ktc-configure-auto-sync', async (_event, token) => {
   const resolvedToken = await resolveDesktopToken(token);
   configureAutomaticSync(resolvedToken);
   return {
@@ -1706,7 +1719,7 @@ ipcMain.handle('ktc-configure-auto-sync', async (_event, token) => {
     exportRoot: getExportRoot()
   };
 });
-ipcMain.handle('ktc-open-export-folder', async (_event, date) => {
+handleTrustedIpc('ktc-open-export-folder', async (_event, date) => {
   const selected = date || getDateParts().date;
   assertDate(selected);
   const [year] = selected.split('-');
@@ -1716,7 +1729,7 @@ ipcMain.handle('ktc-open-export-folder', async (_event, date) => {
   if (error) throw new Error(error);
   return folder;
 });
-ipcMain.handle('ktc-get-export-folder', async (_event, date) => {
+handleTrustedIpc('ktc-get-export-folder', async (_event, date) => {
   const selected = date || getDateParts().date;
   assertDate(selected);
   const [year] = selected.split('-');
@@ -1724,7 +1737,7 @@ ipcMain.handle('ktc-get-export-folder', async (_event, date) => {
   await fs.mkdir(folder, { recursive: true });
   return folder;
 });
-ipcMain.handle('ktc-open-log-folder', async () => {
+handleTrustedIpc('ktc-open-log-folder', async () => {
   const folder = path.join(app.getPath('userData'), 'logs');
   await fs.mkdir(folder, { recursive: true });
   const error = await shell.openPath(folder);
@@ -1734,12 +1747,12 @@ ipcMain.handle('ktc-open-log-folder', async () => {
 
 ipcMain.on('ktc-frontend-painted', (event) => {
   // Only our own window may mark first paint; no renderer data is accepted.
-  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && isTrustedIpcSender(event, TRUSTED_RENDERER_FILES)) {
     global.__KTC_STARTUP_MARK__?.('frontend_painted');
   }
 });
 
-ipcMain.handle('ktc-startup-diagnostics', () => {
+handleTrustedIpc('ktc-startup-diagnostics', () => {
   // Immutable, restricted metadata: never return log contents or auth data.
   const diagnostics = global.__KTC_STARTUP_DIAGNOSTICS__ || {};
   return {
