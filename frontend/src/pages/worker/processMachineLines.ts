@@ -54,18 +54,21 @@ export function getMaxMachineCount(
   return Math.min(DEFAULT_MACHINE_REPORT_LINE_LIMIT, Math.max(lines.length, optionCount, 1));
 }
 
+const sumMachineDefects = (defects: Record<string, string>): number =>
+  Object.values(defects).reduce((sum, value) => sum + Math.max(0, Math.trunc(Number(value) || 0)), 0);
+
 export function toggleMachineDefectLine(line: MachineLineState, key: string, checked?: boolean): MachineLineState {
   const selected = new Set(line.selectedDefects || []);
   const nextChecked = checked === undefined ? !selected.has(key) : checked;
   const defects = { ...(line.defects || {}) };
   if (nextChecked) selected.add(key); else { selected.delete(key); delete defects[key]; }
-  const ngQuantity = Object.values(defects).reduce((sum, value) => sum + Math.max(0, Math.trunc(Number(value) || 0)), 0);
+  const ngQuantity = sumMachineDefects(defects);
   return { ...line, selectedDefects: Array.from(selected), defects, ngQuantity: String(ngQuantity) };
 }
 
 export function updateMachineDefectLine(line: MachineLineState, key: string, value: string): MachineLineState {
   const defects = { ...(line.defects || {}), [key]: value.replace(/\D/g, "") };
-  const ngQuantity = Object.values(defects).reduce((sum, current) => sum + Math.max(0, Math.trunc(Number(current) || 0)), 0);
+  const ngQuantity = sumMachineDefects(defects);
   return { ...line, defects, ngQuantity: String(ngQuantity) };
 }
 
