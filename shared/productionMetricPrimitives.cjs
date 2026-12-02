@@ -104,6 +104,19 @@ function parseExtraData(value, copyObject = false) {
   return {};
 }
 
+function appendDeductionEntry(target, id, code, name, hours) {
+  const key = id ? 'ID:' + id : (code ? 'CODE:' + code.toUpperCase() : 'NAME:' + name.toUpperCase());
+  const existing = target.find((entry) => entry._key === key);
+  if (existing) existing.hours += hours;
+  else target.push({
+    _key: key,
+    ...(id ? { deduction_type_id: id } : {}),
+    deduction_code: code,
+    deduction_name: name,
+    hours
+  });
+}
+
 module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
@@ -116,5 +129,6 @@ module.exports = {
   parseJsonArray,
   hasMachineReference,
   calculateAdjustedOutput,
-  parseExtraData
+  parseExtraData,
+  appendDeductionEntry
 };

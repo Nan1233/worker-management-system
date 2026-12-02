@@ -6,7 +6,7 @@ const number = (value) => {
   return Number.isFinite(result) ? result : 0;
 };
 
-const { parseJsonArray: parseArray, hasMachineReference: hasMachineOf } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
+const { parseJsonArray: parseArray, hasMachineReference: hasMachineOf, appendDeductionEntry } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const machineLinesOf = (report) => {
   if (Array.isArray(report?.machineLines)) return report.machineLines;
@@ -21,16 +21,7 @@ function addDeduction(target, item) {
   const id = Number(item?.deduction_type_id ?? item?.id) || 0;
   const code = String(item?.deduction_code ?? item?.deduction_type_code ?? item?.code ?? '').trim();
   const name = String(item?.deduction_name ?? item?.deduction_type_name ?? item?.name ?? '').trim();
-  const key = id ? 'ID:' + id : (code ? 'CODE:' + code.toUpperCase() : 'NAME:' + name.toUpperCase());
-  const existing = target.find((entry) => entry._key === key);
-  if (existing) existing.hours += hours;
-  else target.push({
-    _key: key,
-    ...(id ? { deduction_type_id: id } : {}),
-    deduction_code: code,
-    deduction_name: name,
-    hours
-  });
+  appendDeductionEntry(target, id, code, name, hours);
 }
 
 /** Resolve one worker's credited participation; never substitute shared event duration. */

@@ -2,7 +2,7 @@
 
 // Pure export-time resolution. Persisted machine snapshots take precedence;
 // legacy machine lines must count shared physical events only once.
-const { parseJsonArray, hasMachineReference } = require('../../shared/productionMetricPrimitives.cjs');
+const { parseJsonArray, hasMachineReference, appendDeductionEntry } = require('../../shared/productionMetricPrimitives.cjs');
 
 function num(value) {
   const number = Number(value ?? 0);
@@ -33,34 +33,13 @@ function snapshotExportTimes(machineAccounting) {
   };
 }
 
-function deductionIdentity(item) {
-  const id = Number(item.deduction_type_id ?? item.id) || 0;
-  const code = String(item.deduction_code ?? item.deduction_type_code ?? item.code ?? '').trim();
-  const name = String(item.deduction_name ?? item.name ?? '').trim();
-  const key = id
-    ? 'ID:' + id
-    : (code ? 'CODE:' + code.toUpperCase() : 'NAME:' + name.toUpperCase());
-  return { id, code, name, key };
-}
-
 function appendDeduction(deductions, item) {
   const hours = positiveHours(item.hours);
   if (!hours) return;
-
-  const { id, code, name, key } = deductionIdentity(item);
-  const existing = deductions.find((entry) => entry._key === key);
-  if (existing) {
-    existing.hours += hours;
-    return;
-  }
-
-  deductions.push({
-    _key: key,
-    ...(id ? { deduction_type_id: id } : {}),
-    deduction_code: code,
-    deduction_name: name,
-    hours
-  });
+  const id = Number(item.deduction_type_id ?? item.id) || 0;
+  const code = String(item.deduction_code ?? item.deduction_type_code ?? item.code ?? '').trim();
+  const name = String(item.deduction_name ?? item.name ?? '').trim();
+  appendDeductionEntry(deductions, id, code, name, hours);
 }
 
 function lineDeductionHours(line, details) {
