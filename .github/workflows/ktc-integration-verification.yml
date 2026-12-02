@@ -2,14 +2,18 @@ name: KTC integration verification (no deploy)
 on:
   push:
     branches: ['integration/ktc-baseline']
+  pull_request:
+    branches: [test]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ktc-integration-verification
+  group: ktc-integration-verification-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   backend:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -26,6 +30,7 @@ jobs:
       - run: node --test tests/auth-token-identity-binding.test.cjs tests/permission-matrix.test.cjs tests/authorization-process-scope.test.js tests/authorization-f09-scope.test.js
       - run: npm run verify
   frontend:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -41,6 +46,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
   desktop:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
