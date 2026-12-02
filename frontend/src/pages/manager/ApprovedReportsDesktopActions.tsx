@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { getToday } from "./managerReportDateLogic";
 import ApprovedReports from "./ApprovedReports";
 import { getAccessToken } from "../../utils/authStorage";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -15,7 +14,11 @@ export default function ApprovedReportsDesktopActions() {
     const [syncMessage, setSyncMessage] = useState("");
     const [syncSuccess, setSyncSuccess] = useState(false);
 
-    const selectedDate = () => document.querySelector<HTMLInputElement>(".approved-review-screen .pending-date-filter input[type='date']")?.value || getToday();
+    const selectedDate = () => {
+        const date = document.querySelector<HTMLInputElement>(".approved-review-screen .pending-date-filter input[type='date']")?.value;
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Hãy chọn ngày báo cáo để xác định kỳ Excel.");
+        return date;
+    };
 
     // Desktop exports must use the process-specific local workbook engine.
     // The legacy HTTP export uses a generic layout and must not be used here.
@@ -52,16 +55,15 @@ export default function ApprovedReportsDesktopActions() {
             return;
         }
 
-        const date = selectedDate();
-
         syncLockRef.current = true;
         setBusy(true);
         setSyncMessage("");
         try {
-            const result = await window.ktcDesktop.syncAllExcel(token, date);
-            if (result?.success) {
+            const date = selectedDate();
+            const result = await window.ktcDesktop.syncAllExcel(token, date, "month");
+            if (result?.success && !result.skipped) {
                 setSyncSuccess(true);
-                setSyncMessage("Đã cập nhật Excel thành công.");
+                setSyncMessage(`Đã cập nhật Excel tháng ${date.slice(5, 7)}/${date.slice(0, 4)}.`);
             } else {
                 setSyncSuccess(false);
                 setSyncMessage(result?.message || result?.reason || "Cập nhật Excel không thành công.");
@@ -92,7 +94,7 @@ export default function ApprovedReportsDesktopActions() {
                     onClick={() => void updateExcel()}
                     aria-busy={busy}
                     disabled={busy || exportBusy}
-                    title="Cập nhật các file Excel từ dữ liệu đã duyệt"
+                    title="Cập nhật Excel của tháng chứa ngày báo cáo đã chọn"
                     style={{
                         height: 34,
                         padding: "0 14px",

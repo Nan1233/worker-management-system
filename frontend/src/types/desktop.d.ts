@@ -7,7 +7,7 @@ declare global {
             getStartupDiagnostics?: () => Promise<{ schema: number; startedAt: string; version: string; portable: boolean; bundledFrontend: boolean; platform: string; arch: string; points: Record<string, number> }>;
             markFrontendPaint?: () => void;
             saveExcel: (token: string, date: string) => Promise<DesktopExcelSyncResult>;
-            syncAllExcel: (token: string, date: string) => Promise<DesktopExcelSyncResult>;
+            syncAllExcel: (token: string, date: string, scope?: "month" | "year") => Promise<DesktopExcelSyncResult>;
             previewExcelDbSync: (token: string, yearMonth: string) => Promise<DesktopExcelDbSyncPreview>;
             applyExcelDbSync: (token: string, yearMonth: string) => Promise<DesktopExcelDbSyncResult>;
             previewReportImport: (token: string) => Promise<DesktopReportImportPreview>;

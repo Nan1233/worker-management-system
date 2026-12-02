@@ -1150,7 +1150,7 @@ async function performSync({ date, source }) {
   return result;
 }
 
-async function syncAllProcessExcel({ date, source = 'manual', token: requestedToken = '' } = {}) {
+async function syncAllProcessExcel({ date, source = 'manual', token: requestedToken = '', scope = 'year' } = {}) {
   assertDate(date);
   const token = await waitForUsableRendererToken(requestedToken, 8_000);
   if (!token) throw new Error('Chưa đăng nhập hoặc thiếu token.');
@@ -1163,7 +1163,7 @@ async function syncAllProcessExcel({ date, source = 'manual', token: requestedTo
   syncRunning = true;
   await writeLog('INFO', 'EXCEL_SYNC_LOCK_ACQUIRED', { date, source, queuedManualSyncCount });
   try {
-    return await performSync({ date, source });
+    return await (scope === 'month' ? performSyncSingleMonth({ date, source }) : performSync({ date, source }));
   } finally {
     syncRunning = false;
     await writeLog('INFO', 'EXCEL_SYNC_LOCK_RELEASED', { date, source, queuedManualSyncCount });
@@ -1504,15 +1504,16 @@ ipcMain.on('ktc-network-online', () => {
 async function handleManualExcelSync(payload) {
   const request = payload || {};
   const date = request.date || getDateParts().date;
+  const scope = request.scope === 'month' ? 'month' : 'year';
   const startedAt = Date.now();
-  await writeLog('INFO', 'MANUAL_EXCEL_SYNC_REQUESTED', { date });
+  await writeLog('INFO', 'MANUAL_EXCEL_SYNC_REQUESTED', { date, scope });
   try {
     const token = await waitForUsableRendererToken(request.token || '', 8_000);
     if (!token) {
       throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng xuất, đăng nhập lại rồi thử cập nhật Excel.');
     }
     await writeLog('INFO', 'MANUAL_EXCEL_TOKEN_RESOLVED', { date });
-    const result = await enqueueManualExcelSync({ date, source: 'manual', token });
+    const result = await enqueueManualExcelSync({ date, source: 'manual', token, scope });
     await writeLog(result?.success ? 'INFO' : 'WARN', 'MANUAL_EXCEL_SYNC_FINISHED', {
       date,
       success: Boolean(result?.success),

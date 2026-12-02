@@ -5,12 +5,6 @@ import { useToast } from "../feedback/toastContext";
 import { exportSelectedApprovedExcel } from "../../services/productionService";
 import "./ExcelWorkflowTools.css";
 
-const pad = (value: number) => String(value).padStart(2, "0");
-const today = () => {
-    const date = new Date();
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-};
-
 function isApprovedRoute(hash: string) {
     return /^#\/(manager|admin|lead)\/approved(?:\/|$)/.test(hash);
 }
@@ -52,8 +46,8 @@ export default function ExcelWorkflowTools() {
         if (busy) return;
         setBusy(true);
         try {
-            const dateInput = document.querySelector<HTMLInputElement>("main input[type=date]");
-            const date = /^\d{4}-\d{2}-\d{2}$/.test(dateInput?.value || "") ? dateInput!.value : today();
+            const date = target.closest(".approved-review-screen")?.querySelector<HTMLInputElement>(".pending-date-filter input[type='date']")?.value;
+            if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Hãy chọn ngày báo cáo để xác định kỳ Excel.");
             const result = await exportSelectedApprovedExcel(date);
             showToast(result.message || "Đã cập nhật Excel báo cáo đã duyệt", "success");
         } catch (error) {
