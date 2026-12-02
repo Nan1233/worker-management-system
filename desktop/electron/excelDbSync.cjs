@@ -127,8 +127,12 @@ function parseMeta(workbook) {
   for (let row = 3; row <= metaSheet.rowCount; row += 1) {
     const id = Number(metaSheet.getCell(row, 1).value);
     if (!Number.isInteger(id) || id <= 0) continue;
-    let original = {};
-    try { original = JSON.parse(String(metaSheet.getCell(row, 4).value || '{}')); } catch {}
+    if (reports.has(id)) throw new Error(`Metadata Excel chứa ID báo cáo trùng: ${id}. Hãy kiểm tra file trước khi đồng bộ.`);
+    let original;
+    try { original = JSON.parse(String(metaSheet.getCell(row, 4).value || '')); } catch {}
+    if (!original || typeof original !== 'object' || Array.isArray(original) || !Object.keys(original).length) {
+      throw new Error(`Thiếu snapshot gốc của báo cáo ${id}. Không thể đồng bộ an toàn.`);
+    }
     reports.set(id, {
       expectedUpdatedAt: metaSheet.getCell(row, 2).value || null,
       operationMode: asText(metaSheet.getCell(row, 3).value).toUpperCase(),
@@ -238,7 +242,10 @@ async function readExcelChanges(filePath) {
     const parsedDate = excelDateToIso(first);
     if (parsedDate && !Number.isInteger(Number(first))) { activeDate = parsedDate; continue; }
     const id = Number(sheet.getCell(row, idColumn.index).value);
-    if (Number.isInteger(id) && id > 0) rowById.set(id, row);
+    if (Number.isInteger(id) && id > 0) {
+      if (rowById.has(id)) throw new Error(`Excel chứa nhiều dòng cùng ID báo cáo ${id}. Hãy kiểm tra file trước khi đồng bộ.`);
+      rowById.set(id, row);
+    }
     if (activeDate) rowDate.set(row, activeDate);
   }
 

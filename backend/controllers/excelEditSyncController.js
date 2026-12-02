@@ -10,7 +10,8 @@ function cleanPatch(input = {}) {
 
 exports.syncExcelEdits = async (req, res) => {
   if (!(await hasPermission(req.user, 'EXCEL_DB_SYNC'))) return res.status(403).json({ success:false, code:'PERMISSION_DENIED', message:'Bạn không có quyền đồng bộ Excel về DB' });
-  const changes = Array.isArray(req.body?.changes) ? req.body.changes.slice(0, 200) : [];
+  const changes = Array.isArray(req.body?.changes) ? req.body.changes : [];
+  if (changes.length > 200) return res.status(422).json({ success: false, code: 'EXCEL_SYNC_BATCH_TOO_LARGE', message: 'Mỗi lần đồng bộ tối đa 200 thay đổi Excel. Vui lòng chia nhỏ danh sách.' });
   if (!changes.length) return res.status(422).json({ success: false, message: 'Không có thay đổi Excel để đồng bộ' });
 
   const results = [];

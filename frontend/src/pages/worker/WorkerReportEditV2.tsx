@@ -354,7 +354,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const save = async () => {
     if (!report || readOnly) return;
     if (!managerRoute && !getWorkerEditWindow(report).editable) { setError("Báo cáo không còn ở trạng thái được phép sửa."); return; }
-    if (!managerRoute && !report.updated_at) { setError("Thiếu phiên bản báo cáo. Vui lòng tải lại trước khi sửa."); return; }
+    if (source === "pending" && !report.updated_at) { setError("Thiếu phiên bản báo cáo. Vui lòng tải lại trước khi sửa."); return; }
     setError("");
     const incompleteMessage = detectIncompleteMachineData(report);
     if (incompleteMessage) { setError(incompleteMessage); return; }
