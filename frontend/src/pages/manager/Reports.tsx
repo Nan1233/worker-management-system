@@ -1,3 +1,4 @@
+import { ReportPagination, ReportTableState } from "./ReportListComponents";
 import { useListMachineHourWarnings, loadListMachineHourContext } from "./ReportMachineHours";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -401,7 +402,7 @@ export default function Reports() {
                     <div className={`pending-table-wrap ${reports.length === 0 ? "pending-table-empty" : ""}`} role="region" aria-label="Bảng báo cáo chờ duyệt, có thể cuộn ngang" tabIndex={0} style={{ overflowX: "auto" }}>
                         <table className="pending-reference-table" style={{ width: "100%", borderCollapse: "collapse" }}><caption className="pending-table-caption">Danh sách báo cáo sản xuất chờ duyệt</caption>
                             <thead><tr><th className="select-col"><input type="checkbox" aria-label="Chọn tất cả báo cáo trên trang này" checked={allVisibleSelected} ref={node => { if (node) node.indeterminate = selectedVisibleCount > 0 && !allVisibleSelected; }} onChange={toggleVisibleSelection} disabled={loading || approving || bulkApproving || rejecting || reports.length === 0} /></th><th>Công nhân</th><th>Công đoạn</th><th>Mã máy</th><th>Mã SP</th><th>Ca</th><th>Ngày báo cáo</th><th>Thời gian (giờ)</th><th>TT OK</th><th>NG</th><th>% năng suất</th><th>% PP</th></tr></thead><tbody>
-                                {loading ? <tr><td colSpan={12} className="management-empty" style={{ padding: 48, textAlign: "center" }}>Đang tải báo cáo...</td></tr> : error ? <tr><td colSpan={12} className="management-error" style={{ padding: 48, textAlign: "center", color: "#c24141" }}><div role="alert">{error}</div><button type="button" onClick={() => void load()} disabled={loading} style={{ marginTop: 12, minHeight: 40, padding: "8px 16px", border: "1px solid #c24141", borderRadius: 8, background: "#fff", color: "#9f2828", fontWeight: 700, cursor: "pointer" }}>Thử tải lại</button></td></tr> : reports.length === 0 ? <tr><td colSpan={12} className="management-empty" style={{ padding: 48, textAlign: "center" }}>Không có báo cáo chờ duyệt.</td></tr> : reports.map((r, i) => {
+                                {loading ? <ReportTableState columns={12}>Đang tải báo cáo...</ReportTableState> : error ? <ReportTableState columns={12} error><div role="alert">{error}</div><button type="button" onClick={() => void load()} disabled={loading} style={{ marginTop: 12, minHeight: 40, padding: "8px 16px", border: "1px solid #c24141", borderRadius: 8, background: "#fff", color: "#9f2828", fontWeight: 700, cursor: "pointer" }}>Thử tải lại</button></ReportTableState> : reports.length === 0 ? <ReportTableState columns={12}>Không có báo cáo chờ duyệt.</ReportTableState> : reports.map((r, i) => {
                                     const x = kpi(r);return <tr key={r.id ?? i} tabIndex={0} aria-selected={detail?.id === r.id} className={detail?.id === r.id ? "pending-row-active" : ""} onClick={() => void openDetail(r)} onKeyDown={e => {
                                         if (e.target !== e.currentTarget) return;
                                         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetail(r); }
@@ -415,7 +416,7 @@ export default function Reports() {
                     </div>
                     <div className="pending-table-footer" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
                         <span role="status" aria-live="polite">Trang {page}/{pages} · {total} báo cáo</span>
-                        <nav className="management-pagination" aria-label="Phân trang báo cáo"><button type="button" aria-label="Trang trước" disabled={loading || approving || bulkApproving || rejecting || page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Trước</button><button type="button" aria-label="Trang sau" disabled={loading || approving || bulkApproving || rejecting || page >= pages} onClick={() => setPage(p => Math.min(pages, p + 1))}>Sau</button></nav>
+                        <ReportPagination page={page} pages={pages} busy={loading || approving || bulkApproving || rejecting} onPrevious={() => setPage(p => Math.max(1, p - 1))} onNext={() => setPage(p => Math.min(pages, p + 1))} />
                     </div>
                 </section>
                 {detail && <aside className="pending-detail-card pending-detail-card-compact" aria-label={`Chi tiết báo cáo #${detail.id}`}>

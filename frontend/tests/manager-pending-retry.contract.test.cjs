@@ -5,7 +5,9 @@ const path = require('node:path');
 const source = fs.readFileSync(path.resolve(__dirname, '../src/pages/manager/Reports.tsx'), 'utf8');
 
 test('manager pending reports exposes accessible retry on API failure', () => {
-  assert.match(source, /className="management-error"[\s\S]*?<div role="alert">\{error\}<\/div>/);
+  assert.match(source, /<ReportTableState columns=\{12\} error><div role="alert">\{error\}<\/div>/);
+  const shared = fs.readFileSync(path.resolve(__dirname, "../src/pages/manager/ReportListComponents.tsx"), "utf8");
+  assert.match(shared, /"management-error"/);
   assert.match(source, /onClick=\{\(\) => void load\(\)\} disabled=\{loading\}/);
   assert.match(source, /Thử tải lại/);
 });
