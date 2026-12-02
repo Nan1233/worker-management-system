@@ -100,7 +100,7 @@ const shiftGroup = (r: ProductionReport) => {
     const date = String(r.work_date || "").slice(0,10);
     return worker && date && r.shift && r.process_id ? JSON.stringify([worker,date,r.shift,r.process_id]) : "";
 };
-function visibleRowWarnings(reports: ProductionReport[]) {
+function visibleRowWarnings(reports: ProductionReport[], visible: ProductionReport[] = reports) {
     const groups = new Map<string, ProductionReport[]>();
     for (const r of reports) {
         const key = shiftGroup(r);
@@ -120,13 +120,43 @@ function visibleRowWarnings(reports: ProductionReport[]) {
             }
         }
         const warnings = compareMachines(lines);
-        for (const r of rows) {
+        for (const r of visible.filter(item => shiftGroup(item) === shiftGroup(rows[0]))) {
             const message = rowMachineCodes(r).map(code=>warnings[code] ? code + ": " + warnings[code] : "").filter(Boolean).join("; ");
             if (message) result.set(r,message);
         }
     }
     return result;
 }
-export function useListMachineHourWarnings(reports: ProductionReport[]) {
-    return useMemo(() => visibleRowWarnings(reports), [reports]);
+// Fetch summary rows once per date/shift/process group, not one detail request per report.
+export async function loadListMachineHourContext(visible: ProductionReport[]): Promise<ProductionReport[]> {
+    const groups = new Map<string, ProductionReport>();
+    for (const r of visible) {
+        const key = JSON.stringify([String(r.work_date || "").slice(0,10),r.shift,r.process_id]);
+        if (shiftGroup(r) && rowMachineCodes(r).length) groups.set(key,r);
+    }
+    const entries = [...groups.values()];
+    const all: ProductionReport[] = [];
+    for (let i=0;i<entries.length;i+=4) {
+        const batches = await Promise.all(entries.slice(i,i+4).map(async r => {
+            const date = String(r.work_date).slice(0,10);
+            const filters = {dateFrom:date,dateTo:date,shift:r.shift,processId:r.process_id,pageSize:100,includeMeta:true};
+            const sources = await Promise.all([getApprovedReports,getPendingReports].map(async fetchPage=>{
+                const first = await fetchPage({...filters,page:1});
+                const rows = [...first.data];
+                const count = Math.max(1,first.pagination.total_pages || 1);
+                for(let p=2;p<=count;p+=4) {
+                    const pages=await Promise.all(Array.from({length:Math.min(4,count-p+1)},(_,n)=>fetchPage({...filters,page:p+n})));
+                    for(const page of pages) rows.push(...page.data);
+                }
+                return rows;
+            }));
+            const approvedIds = new Set(sources[0].map(item=>Number(item.source_temp_id)).filter(Boolean));
+            return [...sources[0],...sources[1].filter(item=>item.status!=="approved" && !approvedIds.has(Number(item.id)))].filter(item=>item.status!=="rejected" && item.status!=="need_fix");
+        }));
+        for(const batch of batches) all.push(...batch);
+    }
+    return all;
+}
+export function useListMachineHourWarnings(reports: ProductionReport[], context: ProductionReport[] | null) {
+    return useMemo(() => context ? visibleRowWarnings(context,reports) : new Map<ProductionReport,string>(), [reports,context]);
 }

@@ -1,4 +1,4 @@
-import { useListMachineHourWarnings } from "./ReportMachineHours";
+import { useListMachineHourWarnings, loadListMachineHourContext } from "./ReportMachineHours";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { describeApprovalError } from "../../utils/approvalError";
@@ -25,7 +25,8 @@ export default function Reports() {
     const [range, setRange] = useState<{ dateFrom: string; dateTo: string } | null>(null);
     const [searchKeyword, setSearchKeyword] = useState(""); const [searchQuery, setSearchQuery] = useState(""); const [process, setProcess] = useState(""); const [shift, setShift] = useState("");
     const [reports, setReports] = useState<ProductionReport[]>([]);
-    const machineWarnings = useListMachineHourWarnings(reports); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
+    const [machineContext, setMachineContext] = useState<ProductionReport[] | null>(null);
+    const machineWarnings = useListMachineHourWarnings(reports, machineContext); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
     const [page, setPage] = useState(1); const [pages, setPages] = useState(1); const [total, setTotal] = useState(0);
     const [detail, setDetail] = useState<ProductionReport | null>(null); const [detailLoading, setDetailLoading] = useState(false); const [detailError, setDetailError] = useState(""); const [approving, setApproving] = useState(false);
     const [selectedIds, setSelectedIds] = useState<number[]>([]); const [bulkApproving, setBulkApproving] = useState(false); const [bulkProgress, setBulkProgress] = useState({ completed: 0, total: 0 });
@@ -63,7 +64,12 @@ export default function Reports() {
             // After approving the last item on a page, request the new last page
             // instead of briefly showing a mismatched empty page.
             if (page > lastPage) { setReports([]); setPage(lastPage); return; }
-            setReports(result.data || []);
+            const visible = result.data || [];
+            let context: ProductionReport[] | null = null;
+            try { context = await loadListMachineHourContext(visible); } catch { /* No partial-shift highlights on request failure. */ }
+            if (!isCurrentRequest()) return;
+            setMachineContext(context);
+            setReports(visible);
         } catch (e: any) {
             if (!isCurrentRequest()) return;
             // A transient reload failure must not erase the previous page or the

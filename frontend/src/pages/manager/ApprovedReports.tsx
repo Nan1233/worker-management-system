@@ -1,4 +1,4 @@
-import { useListMachineHourWarnings } from "./ReportMachineHours";
+import { useListMachineHourWarnings, loadListMachineHourContext } from "./ReportMachineHours";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import axios from "axios";
 import { getApprovedReports, getReportById, invalidateApprovedReportCache } from "../../services/productionService";
@@ -96,7 +96,8 @@ export default function ApprovedReports() {
     const [range, setRange] = useState<{ dateFrom: string; dateTo: string } | null>(() => rangeFor(getToday(), "month"));
     const [searchKeyword, setSearchKeyword] = useState(""); const [searchQuery, setSearchQuery] = useState(""); const [process, setProcess] = useState(""); const [shift, setShift] = useState("");
     const [reports, setReports] = useState<ProductionReport[]>([]);
-    const machineWarnings = useListMachineHourWarnings(reports); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
+    const [machineContext, setMachineContext] = useState<ProductionReport[] | null>(null);
+    const machineWarnings = useListMachineHourWarnings(reports, machineContext); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
     const [page, setPage] = useState(1); const [pages, setPages] = useState(1); const [total, setTotal] = useState(0);
     const [reportImportPreview, setReportImportPreview] = useState<{ filePath?: string; fileName?: string; detected: number; creates?: number; updates?: number } | null>(null);
     const [reportImportStatus, setReportImportStatus] = useState<{ tone: "success" | "warning" | "error"; message: string } | null>(null);
@@ -129,7 +130,12 @@ export default function ApprovedReports() {
             setTotal(result.pagination?.total || 0); setPages(lastPage);
             if (result.processes) setProcessOptions(result.processes.map(item => String(item?.process_name || item?.process_code || "")).filter(Boolean).sort((a, b) => a.localeCompare(b, "vi")));
             if (page > lastPage) { setReports([]); setPage(lastPage); return; }
-            setReports(result.data || []);
+            const visible = result.data || [];
+            let context: ProductionReport[] | null = null;
+            try { context = await loadListMachineHourContext(visible); } catch { /* No partial-shift highlights on request failure. */ }
+            if (!isCurrentRequest()) return;
+            setMachineContext(context);
+            setReports(visible);
 
         } catch (e: unknown) {
             if (!isCurrentRequest()) return;
