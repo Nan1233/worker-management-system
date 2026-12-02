@@ -1,6 +1,6 @@
 {
   "name": "ktc-production-control-desktop",
-  "version": "1.9.24",
+  "version": "1.9.25",
   "description": "KTC Production Control Desktop - remote FE + shared BE, native Excel/desktop functions",
   "main": "electron/launcher.cjs",
   "author": "KTC (HANOI) CO., LTD.",
