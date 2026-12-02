@@ -895,14 +895,14 @@ async function recordApprovedTempVersion(item, approvedReportId, reviewerId, con
     buildApprovedTempSnapshotOptions(item, tempLinesCache),
   );
   if (approvedTempSnapshot) {
-    await AuditService.createReportVersion(buildApprovedTempReportVersion(item, approvedReportId, reviewerId, approvedTempSnapshot), connection);
+    await AuditService.createReportVersion({ ...buildApprovedTempReportVersion(item, approvedReportId, reviewerId, approvedTempSnapshot), returnVersionNo: false }, connection);
   }
 }
 
 async function recordRejectedTempVersion(row, cleanReason, reviewerId, connection) {
   const rejectedSnapshot = await AuditService.loadTempReportSnapshot(row.id, connection);
   if (rejectedSnapshot) {
-    await AuditService.createReportVersion(buildRejectedReportVersion(row, rejectedSnapshot, cleanReason, reviewerId), connection);
+    await AuditService.createReportVersion({ ...buildRejectedReportVersion(row, rejectedSnapshot, cleanReason, reviewerId), returnVersionNo: false }, connection);
   }
 }
 
@@ -971,6 +971,8 @@ module.exports = {
         assertApprovedTempTransition(statusUpdate, item);
 
         await recordApprovedTempVersion(item, approvedReportId, reviewerId, connection, tempLinesCache);
+        // No later report consumes this report's cached machine lines.
+        tempLinesCache.delete(Number(item.id));
 
         postCommitNotifications.push(buildApprovedPostCommitNotification(item, approvedReportId, workDate));
       }
