@@ -14,6 +14,8 @@ const { anyEnvEnabled } = require('../utils/featureFlags');
 
 const roles = checkRole('admin', 'admin_ops', 'manager', 'lead');
 const canExport = permission('REPORT_EXPORT');
+const validateExcelDate = validate({ date:{required:true,type:'date'} });
+const validateProcessExcelRequest = validate({ date:{required:true,type:'date'}, processId:{required:true,type:'number'} });
 const requireGcProcessScope = async (req,res,next) => {
   try {
     // Resolve GC by its stable business code, not by an environment-specific numeric ID.
@@ -125,18 +127,18 @@ router.get('/export-excel/processes', authMiddleware, roles, canExport, nodeHand
 // Cloudflare Workers do not render XLSX locally. They proxy the authenticated
 // export request to the Node/Render backend, where ExcelJS and the template
 // filesystem are available.
-router.post('/export-excel', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'} }), exportExcelController);
-router.post('/export-excel/process', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'}, processId:{required:true,type:'number'} }), exportProcessExcelController);
+router.post('/export-excel', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, exportExcelController);
+router.post('/export-excel/process', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, exportProcessExcelController);
 
 // Kept as explicit Node/Render targets for compatibility with older clients.
 // The same proxy marker is accepted by the main endpoints above.
-router.post('/export-excel/render-proxy', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'} }), (req, res, next) => {
+router.post('/export-excel/render-proxy', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, (req, res, next) => {
   try {
     res.setHeader('X-KTC-Excel-Backend', 'node-render');
     return legacyController().exportGiaCongExcel(req, res, next);
   } catch (error) { return next(error); }
 });
-router.post('/export-excel/process/render-proxy', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'}, processId:{required:true,type:'number'} }), (req, res, next) => {
+router.post('/export-excel/process/render-proxy', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, (req, res, next) => {
   try {
     res.setHeader('X-KTC-Excel-Backend', 'node-render');
     return desktopController().exportProcess(req, res, next);
@@ -144,7 +146,7 @@ router.post('/export-excel/process/render-proxy', authMiddleware, roles, canExpo
 });
 
 router.get('/export-excel/company-files', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(desktopController, 'listCompanyFiles'));
-router.post('/export-excel/company-build-all', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'} }), nodeHandler(desktopController, 'buildAllCompanyFiles', true));
+router.post('/export-excel/company-build-all', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, validateExcelDate, nodeHandler(desktopController, 'buildAllCompanyFiles', true));
 router.post('/export-excel/company-file', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'}, groupCode:{required:true,type:'string'} }), nodeHandler(desktopController, 'exportCompanyFile', true));
 router.post('/export-excel/jobs', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, nodeHandler(excelJobController, 'create', true));
 router.get('/export-excel/jobs', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'list'));
