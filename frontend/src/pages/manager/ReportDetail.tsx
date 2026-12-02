@@ -113,7 +113,7 @@ export default function ReportDetail() {
       {error && <div className="detail-inline-error" style={{ margin: "10px 16px" }}>{error}</div>}
       <WorkerReportEditV2
         reportSupplement={(report) => <>
-              <ReportMachineHours lines={report.machine_lines} />
+              <ReportMachineHours report={report} lines={report.machine_lines} />
               {source === "approved" && <section className="worker-form-card">
                 <h2 className="worker-card-title">Ghi chú</h2>
                 <div>{report.note || report.notes || "Không có ghi chú"}</div>
