@@ -30,6 +30,12 @@ export const getMachinesByProcess = async (processId: number): Promise<MachineOp
     return Array.isArray(payload) ? payload : [];
 };
 
+const fetchProcessProductRows = async (processId: number): Promise<ProductStandardOption[]> => {
+    const response = await api.get("/product-standards", { params: { process_id: processId } });
+    const payload = response.data?.data ?? response.data;
+    return Array.isArray(payload) ? payload as ProductStandardOption[] : [];
+};
+
 const PROCESS_PRODUCT_CACHE_TTL_MS = 30_000;
 const processProductRowsCache = new Map<number, { expiresAt: number; rows: ProductStandardOption[] }>();
 
@@ -38,9 +44,7 @@ export const getProductStandardsByProcess = async (processId: number, _processCo
     // The process ID is the canonical selector. Do not merge process_id and
     // process_code responses: that can duplicate rows and silently replace a
     // product's real standard with the highest value from another row.
-    const response = await api.get("/product-standards", { params: { process_id: processId } });
-    const payload = response.data?.data ?? response.data;
-    const sourceRows = Array.isArray(payload) ? payload as ProductStandardOption[] : [];
+    const sourceRows = await fetchProcessProductRows(processId);
 
     // The API already returns active master data. Keep each DB product-standard row distinct
     // and preserve its own work_type + standard_output without guessing a winner.
@@ -79,9 +83,7 @@ const refreshProcessProductRows = async (processId: number): Promise<ProductStan
     // A product standard may be added/activated outside this browser session.
     // Bypass the short-lived client cache once before reporting that it is missing.
     processProductRowsCache.delete(Number(processId));
-    const response = await api.get("/product-standards", { params: { process_id: processId } });
-    const payload = response.data?.data ?? response.data;
-    const rows = Array.isArray(payload) ? payload as ProductStandardOption[] : [];
+    const rows = await fetchProcessProductRows(processId);
     processProductRowsCache.set(Number(processId), { expiresAt: Date.now() + PROCESS_PRODUCT_CACHE_TTL_MS, rows });
     return rows;
 };
@@ -90,9 +92,7 @@ const getCachedProcessProductRows = async (processId: number): Promise<ProductSt
     const now = Date.now();
     const rowsCache = processProductRowsCache.get(Number(processId));
     if (rowsCache && rowsCache.expiresAt > now) return rowsCache.rows;
-    const response = await api.get("/product-standards", { params: { process_id: processId } });
-    const payload = response.data?.data ?? response.data;
-    const rows = Array.isArray(payload) ? payload as ProductStandardOption[] : [];
+    const rows = await fetchProcessProductRows(processId);
     processProductRowsCache.set(Number(processId), { expiresAt: now + PROCESS_PRODUCT_CACHE_TTL_MS, rows });
     return rows;
 };

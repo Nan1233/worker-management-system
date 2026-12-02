@@ -102,24 +102,18 @@ export const getCurrentWorker =
 // LẤY THÔNG TIN WORKER THEO WORKER ID
 // =====================================================
 
+const assertWorkerId = (workerId: number): void => {
+    if (!Number.isInteger(workerId) || workerId <= 0) {
+        throw new Error("ID nhân viên không hợp lệ");
+    }
+};
+
 export const getWorkerById =
     async (
         workerId: number
     ): Promise<WorkerProfile> => {
 
-        if (
-            !Number.isInteger(
-                workerId
-            )
-            ||
-            workerId <= 0
-        ) {
-
-            throw new Error(
-                "ID nhân viên không hợp lệ"
-            );
-
-        }
+        assertWorkerId(workerId);
 
 
         const response =
@@ -147,19 +141,7 @@ export const updateWorkerTrainingPercent =
         trainingPercent: number
     ): Promise<UpdateTrainingPercentResponse> => {
 
-        if (
-            !Number.isInteger(
-                workerId
-            )
-            ||
-            workerId <= 0
-        ) {
-
-            throw new Error(
-                "ID nhân viên không hợp lệ"
-            );
-
-        }
+        assertWorkerId(workerId);
 
 
         if (
