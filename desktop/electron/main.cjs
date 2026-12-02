@@ -880,6 +880,7 @@ async function performSyncSingleMonth({ date, source }) {
   let mirrorSavedCount = 0;
   let mirrorReady = false;
   let mirrorFolder;
+  let monthLock;
 
   async function saveMonthlyCopy(filePath, buffer) {
     let primary;
@@ -922,6 +923,16 @@ async function performSyncSingleMonth({ date, source }) {
       reason: 'DB_IS_AUTHORITATIVE_FOR_EXCEL_EXPORT'
     });
 
+    // Acquire the shared NAS month lock before fetching the authoritative snapshot.
+    // Fail closed if another cooperating Desktop owns the lock. Never steal it by age.
+    if (process.platform === 'win32') {
+      const lockFolder = path.join(NAS_EXPORT_ROOT, date.slice(0, 4), date.slice(5, 7));
+      await fs.mkdir(lockFolder, { recursive: true });
+      const lockPath = path.join(lockFolder, '.ktc-month-export.lock');
+      const handle = await fs.open(lockPath, 'wx');
+      monthLock = { handle, lockPath };
+      await handle.writeFile(JSON.stringify({ host: os.hostname(), pid: process.pid, startedAt: new Date().toISOString() }));
+    }
     const companyData = await fetchCompanyData(date);
     const processCounts = Object.fromEntries(
       Object.entries(companyData?.processes || {}).map(([code, data]) => [
@@ -945,6 +956,16 @@ async function performSyncSingleMonth({ date, source }) {
       totalReportCount,
       processCounts
     });
+
+    const requestedYearMonth = String(date).slice(0, 7);
+    if (String(companyData?.yearMonth || '').slice(0, 7) !== requestedYearMonth) {
+      throw Object.assign(
+        new Error(
+          `Sai kỳ dữ liệu Excel: yêu cầu ${requestedYearMonth}, nhận ${companyData?.yearMonth || 'trống'}.`
+        ),
+        { code: 'COMPANY_DATA_YEAR_MONTH_MISMATCH' }
+      );
+    }
 
     if (totalReportCount === 0) {
       const yearMonth = String(date).slice(0, 7);
@@ -985,16 +1006,6 @@ async function performSyncSingleMonth({ date, source }) {
 
       await recordRetryMonth(date, false).catch(error => writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error)));
       return result;
-    }
-
-    const requestedYearMonth = String(date).slice(0, 7);
-    if (String(companyData?.yearMonth || '').slice(0, 7) !== requestedYearMonth) {
-      throw Object.assign(
-        new Error(
-          `Sai kỳ dữ liệu Excel: yêu cầu ${requestedYearMonth}, nhận ${companyData?.yearMonth || 'trống'}.`
-        ),
-        { code: 'COMPANY_DATA_YEAR_MONTH_MISMATCH' }
-      );
     }
 
     const [year, month] = date.split('-');
@@ -1152,11 +1163,16 @@ async function performSyncSingleMonth({ date, source }) {
       excelEngine: 'desktop-local',
       ...normalizeError(error)
     });
+  } finally {
+    if (monthLock) {
+      await monthLock.handle.close().catch(error => writeLog('WARN', 'MONTH_LOCK_CLOSE_FAILED', normalizeError(error)));
+      await fs.unlink(monthLock.lockPath).catch(error => writeLog('WARN', 'MONTH_LOCK_RELEASE_FAILED', normalizeError(error)));
+    }
   }
 
   const expectedFileCount = Object.keys(PROCESS_SHEETS).length + 1;
   const primarySuccess = files.length === expectedFileCount && files.every((file) => file.success === true);
-  const success = primarySuccess && mirrorErrors.length === 0;
+  const success = primarySuccess && (!mirrorRoot || mirrorSavedCount === expectedFileCount) && mirrorErrors.length === 0;
   if (success) await recordRetryMonth(date, false).catch(error => writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error)));
   const primarySavedCount = files.filter((file) => file.success).length;
   const result = {
@@ -1687,7 +1703,8 @@ async function handleApplyExcelDbSync(payload = {}) {
   currentToken = token;
   const yearMonth = /^\d{4}-\d{2}$/.test(String(payload.yearMonth || '')) ? String(payload.yearMonth) : '';
   const result = await syncEditedExcelFilesToDb({ source: 'manual-db-sync', yearMonth });
-  const months = Array.isArray(result.changedMonths) ? result.changedMonths : [];
+  // Never rebuild over the source workbook while unapplied edits remain.
+  const months = !result.failed && !result.forbidden && !result.skipped && Array.isArray(result.changedMonths) ? result.changedMonths : [];
   for (const month of months) {
     if (yearMonth && month !== yearMonth) continue;
     await enqueueManualExcelSync({ date: `${month}-01`, source: 'excel-db-rebuild', token }).catch((error) =>
