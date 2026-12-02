@@ -102,10 +102,9 @@ function mergeMachineDefects(lines, defects, eventDefects) {
     return (lines || []).map((line) => {
         const childDefects = byLine.get(Number(line.id)) || [];
         const eventChildDefects = byEvent.get(Number(line.machine_event_id)) || [];
-        const defectsFromJson = getJsonMachineDefects(line);
         return {
             ...line,
-            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : defectsFromJson),
+            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : getJsonMachineDefects(line)),
         };
     });
 }
@@ -124,20 +123,24 @@ function enrichMachineLines(lines) {
 // and năng suất = 0% while the detail shows real figures.
 function deriveMachineKpiFields(row, machineLines) {
     const lines = Array.isArray(machineLines) ? machineLines : [];
-    const machineHoursOf = (line) => Math.max(0, Number(line.machine_time_hours) || 0);
-    const deductionHoursOf = (line) => Math.max(0, Number(line.deduction_time_hours) || 0);
-    const actualHoursOf = (line) => Math.max(0, machineHoursOf(line) - deductionHoursOf(line));
-    const outputOf = (line) => Math.max(0, Number(line.standard_output) || 0);
-    // Machine time is gross time; actual time excludes each line's recorded deductions.
-    // Productivity standards must use net productive hours, matching worker history and daily-hour accounting.
-    const machineLineTime = lines.reduce((sum, line) => sum + machineHoursOf(line), 0);
-    const machineLineDeductionTime = lines.reduce((sum, line) => sum + deductionHoursOf(line), 0);
-    const machineLineActualTime = lines.reduce((sum, line) => sum + actualHoursOf(line), 0);
-    const machineLineStandardTime = lines.reduce((sum, line) => {
-        const actualHours = actualHoursOf(line);
-        const standard = outputOf(line);
-        return sum + (actualHours > 0 && standard > 0 ? actualHours * standard : 0);
-    }, 0);
+    // Accumulate each metric in its original line order, with the same
+    // per-line coercion and rounding semantics, in one traversal.
+    let machineLineTime = 0;
+    let machineLineDeductionTime = 0;
+    let machineLineActualTime = 0;
+    let machineLineStandardTime = 0;
+    let linesMissingStandard = 0;
+    for (const line of lines) {
+        const machineHours = Math.max(0, Number(line.machine_time_hours) || 0);
+        const deductionHours = Math.max(0, Number(line.deduction_time_hours) || 0);
+        const actualHours = Math.max(0, machineHours - deductionHours);
+        const standard = Math.max(0, Number(line.standard_output) || 0);
+        machineLineTime += machineHours;
+        machineLineDeductionTime += deductionHours;
+        machineLineActualTime += actualHours;
+        machineLineStandardTime += actualHours > 0 && standard > 0 ? actualHours * standard : 0;
+        if (actualHours > 0 && standard <= 0) linesMissingStandard += 1;
+    }
     const parentActualTime = Math.max(0, Number(row.actual_time) || 0);
     const parentTotalTime = Math.max(0, Number(row.total_time) || 0);
     const parentDeductionTime = Math.max(0, Number(row.deduction_time) || 0);
@@ -150,7 +153,6 @@ function deriveMachineKpiFields(row, machineLines) {
         : (machineLineStandardTime > 0 ? machineLineStandardTime : (parentStandardOutput > 0 && actualTime > 0 ? parentStandardOutput * actualTime : 0));
     const standardOutput = parentStandardOutput > 0 ? parentStandardOutput : (machineLineActualTime > 0 ? machineLineStandardTime / machineLineActualTime : 0);
     // Lines that ran but have no usable standard: the UI must say "thiếu định mức" instead of a misleading 0%.
-    const linesMissingStandard = lines.filter((line) => actualHoursOf(line) > 0 && outputOf(line) <= 0).length;
     return {
         actual_time: actualTime,
         total_time: totalTime,

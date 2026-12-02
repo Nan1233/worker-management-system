@@ -18,7 +18,8 @@ class TtlCache {
   }
 
   set(key, value, ttlMs) {
-    if (this.entries.size >= this.maxEntries) {
+    // Replacing an existing key does not require evicting another entry.
+    if (!this.entries.has(key) && this.entries.size >= this.maxEntries) {
       const oldestKey = this.entries.keys().next().value;
       if (oldestKey !== undefined) this.entries.delete(oldestKey);
     }

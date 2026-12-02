@@ -16,9 +16,11 @@ const normalizeDate = (value, fallback) => {
 
 const appendTokenizedSearch = (where, params, rawSearch, fields) => {
   const tokens = String(rawSearch || '').trim().split(/\s+/).filter(Boolean).slice(0, 12);
+  if (!tokens.length) return;
+  const predicate = `(${fields.map((field) => `CAST(${field} AS CHAR) COLLATE utf8mb4_general_ci LIKE ?`).join(' OR ')})`;
   for (const token of tokens) {
     const q = `%${token}%`;
-    where.push(`(${fields.map((field) => `CAST(${field} AS CHAR) COLLATE utf8mb4_general_ci LIKE ?`).join(' OR ')})`);
+    where.push(predicate);
     params.push(...fields.map(() => q));
   }
 };

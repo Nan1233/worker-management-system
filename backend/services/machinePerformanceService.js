@@ -107,13 +107,22 @@ const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => 
 
   const lines = rawLines.map(calculateMachineLinePerformance);
   const machineCount = lines.length;
-  const totalOk = lines.reduce((sum, line) => sum + line.ok_quantity, 0);
-  const totalNg = lines.reduce((sum, line) => sum + line.ng_quantity, 0);
-  const physicalOutput = lines.reduce((sum, line) => sum + line.physical_output, 0);
-  const countedOutput = lines.reduce((sum, line) => sum + line.counted_output, 0);
-  const maximumOutput = lines.reduce((sum, line) => sum + line.maximum_output, 0);
-  const earnedStandardHours = lines.reduce((sum, line) => sum + line.earned_standard_hours, 0);
-  const totalMachineHours = lines.reduce((sum, line) => sum + Math.max(0, safeNumber(line.machine_time_hours)), 0);
+  let totalOk = 0;
+  let totalNg = 0;
+  let physicalOutput = 0;
+  let countedOutput = 0;
+  let maximumOutput = 0;
+  let earnedStandardHours = 0;
+  let totalMachineHours = 0;
+  for (const line of lines) {
+    totalOk += line.ok_quantity;
+    totalNg += line.ng_quantity;
+    physicalOutput += line.physical_output;
+    countedOutput += line.counted_output;
+    maximumOutput += line.maximum_output;
+    earnedStandardHours += line.earned_standard_hours;
+    totalMachineHours += Math.max(0, safeNumber(line.machine_time_hours));
+  }
   // GC (Gia công) máy không còn thu thập actual_time cấp báo cáo (xem reportValidation.js:
   // isGiaCongMachineReport); report.actual_time khi đó hợp lệ bằng 0. Dùng tổng giờ máy làm
   // giờ công nhân trong trường hợp đó, cùng quy tắc với giaCongMachineAccounting.js và các
