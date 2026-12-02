@@ -28,11 +28,14 @@ function assertDate(date) {
 }
 
 function safeFolderName(value, fallback = 'Cong doan') {
-  return String(value || fallback)
+  const candidate = String(value || fallback)
     .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-')
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/g, '')
-    .trim() || fallback;
+    .trim();
+  // Windows device names are reserved even when followed by a file extension.
+  if (/^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(candidate)) return `_${candidate}`;
+  return candidate || fallback;
 }
 
 function safeFileName(value, fallback) {
