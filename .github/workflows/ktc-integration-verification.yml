@@ -28,7 +28,8 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test tests/auth-token-identity-binding.test.cjs tests/permission-matrix.test.cjs tests/authorization-process-scope.test.js tests/authorization-f09-scope.test.js
-      - run: npm run verify
+      - run: npm run check
+      - run: node --test tests/f01-permission-defaults.contract.test.js tests/productionTempDefectSource.test.js tests/do-legacy-auto-standard.test.js
   frontend:
     if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
     runs-on: ubuntu-latest
@@ -44,7 +45,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - run: npm run check
+      - run: npm run typecheck
+      - run: node --test tests/integration-report-navigation-excel.contract.test.cjs
+      - run: npm run build
   desktop:
     if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
     runs-on: windows-latest
@@ -60,5 +63,7 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - run: npm run check
-      - run: npm run smoke:excel
+      - run: npm run test:machine-time && npm run test:cvk-export
+      - run: node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs
+      - run: npm run test:workbook1 && npm run test:export-parity
+      - run: npm run test:setup-auto-update && npm run test:portable-upgrade
