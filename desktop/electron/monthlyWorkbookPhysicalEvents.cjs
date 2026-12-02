@@ -16,7 +16,9 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
 
   function machineEventDeductionSnapshot(lines) {
     if (!lines.length) return { hours: null, detailsJson: null, status: 'NO_PARTICIPANT_LINE' };
-    const snapshots = lines.map((line) => {
+    let snapshot = null;
+    let signature = null;
+    for (const line of lines) {
       const details = parseMachineDeductionDetails(line.deductions_json ?? line.deductions)
         .map((item) => ({
           deduction_type_id: Number(item?.deduction_type_id ?? item?.id) || null,
@@ -33,13 +35,15 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
         Math.max(0, asNumber(line.deduction_time_hours) || 0),
         Math.max(0, asNumber(line.adjustment_minutes) || 0) / 60
       );
-      return { hours: Number(hours.toFixed(4)), details };
-    });
-    const signatures = new Set(snapshots.map((item) => JSON.stringify(item)));
-    if (signatures.size > 1) {
-      return { hours: null, detailsJson: null, status: 'CONFLICTING_PARTICIPANT_LINES' };
+      const current = { hours: Number(hours.toFixed(4)), details };
+      const currentSignature = JSON.stringify(current);
+      if (snapshot === null) {
+        snapshot = current;
+        signature = currentSignature;
+      } else if (signature !== currentSignature) {
+        return { hours: null, detailsJson: null, status: 'CONFLICTING_PARTICIPANT_LINES' };
+      }
     }
-    const snapshot = snapshots[0];
     return {
       hours: snapshot.hours,
       detailsJson: JSON.stringify(snapshot.details),

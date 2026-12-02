@@ -150,6 +150,11 @@ export async function getSessionCached<T>(
         try { sessionStorage.removeItem(storedKey(key)); } catch { /* noop */ }
       }
       throw error;
+    })
+    .finally(() => {
+      // Prefix invalidation can advance the generation without removing this key.
+      // Never keep a settled Promise, or remove a newer request for the same key.
+      if (entries.get(scoped)?.pending === pending) entries.delete(scoped);
     });
 
   entries.set(scoped, { expiresAt: 0, pending });
