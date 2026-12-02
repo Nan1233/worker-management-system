@@ -2,7 +2,7 @@
 
 // Pure export-time resolution. Persisted machine snapshots take precedence;
 // legacy machine lines must count shared physical events only once.
-const { parseJsonArray } = require('./machineAccountingJson');
+const { parseJsonArray, hasMachineReference } = require('../../shared/productionMetricPrimitives.cjs');
 
 function num(value) {
   const number = Number(value ?? 0);
@@ -11,14 +11,6 @@ function num(value) {
 
 function positiveHours(value) {
   return Math.max(0, num(value));
-}
-
-function hasMachineReference(report, lines) {
-  const mode = String(report.operation_mode || '').trim().toUpperCase();
-  return lines.length > 0
-    || mode === 'MACHINE'
-    || (!mode && [report.machine_no, report.machine_code, report.machine]
-      .some((value) => String(value ?? '').trim() !== ''));
 }
 
 function workerExportTimes(report) {

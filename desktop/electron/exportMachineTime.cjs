@@ -6,21 +6,13 @@ const number = (value) => {
   return Number.isFinite(result) ? result : 0;
 };
 
-const { parseJsonArray: parseArray } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
+const { parseJsonArray: parseArray, hasMachineReference: hasMachineOf } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const machineLinesOf = (report) => {
   if (Array.isArray(report?.machineLines)) return report.machineLines;
   if (Array.isArray(report?.machine_lines)) return report.machine_lines;
   if (Array.isArray(report?.machines)) return report.machines;
   return [];
-};
-
-const hasMachineOf = (report, lines) => {
-  const mode = String(report?.operation_mode || '').trim().toUpperCase();
-  return lines.length > 0
-    || mode === 'MACHINE'
-    || (!mode && [report?.machine_no, report?.machine_code, report?.machine]
-      .some((value) => String(value ?? '').trim() !== ''));
 };
 
 function addDeduction(target, item) {

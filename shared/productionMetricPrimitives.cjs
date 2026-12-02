@@ -61,6 +61,14 @@ const parseJsonArray = (value) => {
   }
 };
 
+function hasMachineReference(report, lines) {
+  const mode = String(report.operation_mode || '').trim().toUpperCase();
+  return lines.length > 0
+    || mode === 'MACHINE'
+    || (!mode && [report.machine_no, report.machine_code, report.machine]
+      .some((value) => String(value ?? '').trim() !== ''));
+}
+
 module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
@@ -70,5 +78,6 @@ module.exports = {
   defectQuantity,
   machineLineHours,
   resolveSettings,
-  parseJsonArray
+  parseJsonArray,
+  hasMachineReference
 };
