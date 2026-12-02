@@ -1,0 +1,57 @@
+import type { ProductionReport } from "../../types/production";
+import { num, text } from "./managerReportsPresentation";
+
+const kpi = (r: ProductionReport) => {
+    const x = r as ProductionReport & Record<string, unknown>;
+    const ok = num(x.tt_ok); const ng = num(x.tt_ng);
+    const actual = num(x.actual_output) || ok + ng;
+    const machineLines = Array.isArray(x.machine_lines) ? x.machine_lines as Record<string, unknown>[] : [];
+    const machineGrossTime = machineLines.reduce((sum, line) => sum + Math.max(0, num(line.machine_time_hours)), 0);
+    const machineNetTime = machineLines.reduce((sum, line) => {
+        const gross = Math.max(0, num(line.machine_time_hours));
+        const deduction = Math.max(0, num(line.deduction_time_hours));
+        return sum + Math.max(0, gross - deduction);
+    }, 0);
+    const machineStandardTime = machineLines.reduce((sum, line) => {
+        const netHours = Math.max(0, num(line.machine_time_hours) - num(line.deduction_time_hours));
+        return sum + (netHours > 0 ? netHours * Math.max(0, num(line.standard_output)) : 0);
+    }, 0);
+    const standard = num(x.standard_output) || num(x.target_output);
+    // KPI uses net productive hours; the visible "Thời gian" field uses gross machine time.
+    const actualTime = num(x.actual_time) || machineNetTime;
+    const totalTime = num(x.total_time) || machineGrossTime;
+    const ttDinhMuc = num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && actualTime > 0 ? standard * actualTime : 0);
+    const nangSuat = num(x.nang_suat_percent) || (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0);
+    const dat = actual > 0 ? ok / actual * 100 : 0;
+    const pp = num(x.pp_percent) || (actual > 0 ? ng / actual * 100 : 0);
+    const hv = x.training_percent ?? x.hv_percent ?? x.learning_percent ?? x.hoc_viec_percent ?? 0;
+    const ngTypeCount = Math.max(num(x.ng_defect_type_count), num(x.worker_ng_type_count), num(x.machine_ng_type_count));
+    return { ok, ng, actual, actualTime, totalTime, ttDinhMuc, nangSuat, dat, pp, hv, ngTypeCount };
+};
+
+
+const parseMachineDefects = (detail: Record<string, unknown> | null) => {
+    const lines = Array.isArray(detail?.machine_lines) ? detail!.machine_lines as Record<string, unknown>[] : [];
+    const result: Array<{ name: string; quantity: number; machine: string }> = [];
+    for (const line of lines) {
+        let raw: unknown = line.defects;
+        if (!Array.isArray(raw)) raw = line.defects_json;
+        if (typeof raw === "string") { try { raw = JSON.parse(raw); } catch { raw = null; } }
+        if (raw && !Array.isArray(raw) && typeof raw === "object" && Array.isArray((raw as any).defects)) raw = (raw as any).defects;
+        if (Array.isArray(raw)) {
+            for (const item of raw as any[]) {
+                const quantity = num(item?.quantity ?? item?.qty ?? item?.ng_quantity);
+                if (quantity > 0) result.push({ name: text(item?.defect_name || item?.name || item?.defect_code, "NG chưa phân loại"), quantity, machine: text(line.machine_code) });
+            }
+        } else if (raw && typeof raw === "object") {
+            for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+                if (["selectedDefects", "selectedNg", "total", "ngQuantity"].includes(key)) continue;
+                const quantity = num(typeof value === "object" && value ? (value as any).quantity ?? (value as any).qty ?? (value as any).ng_quantity : value);
+                if (quantity > 0) result.push({ name: text(typeof value === "object" && value ? (value as any).defect_name || (value as any).name || key : key), quantity, machine: text(line.machine_code) });
+            }
+        }
+    }
+    return result;
+};
+
+export { kpi, parseMachineDefects };

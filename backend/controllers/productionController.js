@@ -5,7 +5,7 @@ const { envEnabled } = require("../utils/featureFlags");
 const { getActorProcessScope, assertProcessScope, scopeSql, assertWorkerOwnership } = require('../services/processAuthorizationService');
 const { hasPermission } = require('../services/permissionService');
 
-const safeDbError = (res, error, fallback) => { console.error(fallback, error); return res.status(500).json({ success:false, message:process.env.NODE_ENV==='production'?fallback:(error?.message||fallback) }); };
+const { safeDbError } = require("../utils/httpError");
 
 exports.getAllReports=async(req,res)=>{try{const scope=await getActorProcessScope(req.user);const scoped=scopeSql(scope,'pr.process_id');const [rows]=await db.promise().query(`SELECT pr.*,p.process_name,w.worker_code,u.full_name,COALESCE(pr.training_percent_snapshot,w.training_percent,100) AS training_percent FROM production_reports pr LEFT JOIN workers w ON pr.worker_id=w.id LEFT JOIN users u ON w.user_id=u.id LEFT JOIN processes p ON pr.process_id=p.id WHERE pr.status='approved' AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))${scoped.clause} ORDER BY pr.created_at DESC`,scoped.params);return res.json(rows);}catch(error){if(error?.code==='PROCESS_SCOPE_FORBIDDEN')return res.status(403).json({success:false,code:error.code,message:error.message});return safeDbError(res,error,'Không thể tải dữ liệu báo cáo');}};
 

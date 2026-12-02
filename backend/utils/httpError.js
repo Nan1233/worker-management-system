@@ -26,4 +26,10 @@ const publicError = (message, status = 400) => {
     return error;
 };
 
-module.exports = { publicMessage, publicError, isProduction };
+// Preserve the existing strict 500 response policy for database handlers.
+const safeDbError = (res, error, fallback) => {
+    console.error(fallback, error);
+    return res.status(500).json({ success: false, message: isProduction() ? fallback : (error?.message || fallback) });
+};
+
+module.exports = { publicMessage, publicError, isProduction, safeDbError };
