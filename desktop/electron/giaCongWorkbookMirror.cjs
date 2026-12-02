@@ -35,6 +35,8 @@ async function mirrorGiaCongWorkbooks(root) {
 
       const seen = new Set();
       for (const folder of candidateFolders) {
+        // The filename contract admits at most twelve distinct months per year.
+        if (seen.size === 12) break;
         const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
         for (const entry of entries) {
           if (!entry.isFile()) continue;

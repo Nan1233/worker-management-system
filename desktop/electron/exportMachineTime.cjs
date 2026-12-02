@@ -81,12 +81,12 @@ function resolveExportTimes(report = {}) {
   }
 
   const events = new Map();
-  for (const event of [
-    ...(Array.isArray(report.eventLines) ? report.eventLines : []),
-    ...(Array.isArray(report.physicalMachineEvents) ? report.physicalMachineEvents : [])
-  ]) {
-    const id = Number(event?.id);
-    if (id > 0 && !events.has(id)) events.set(id, event);
+  for (const source of [report.eventLines, report.physicalMachineEvents]) {
+    if (!Array.isArray(source)) continue;
+    for (const event of source) {
+      const id = Number(event?.id);
+      if (id > 0 && !events.has(id)) events.set(id, event);
+    }
   }
 
   let totalHours = 0;

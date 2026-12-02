@@ -104,8 +104,14 @@ autoUpdater.on('update-downloaded', async (info) => {
 
 app.whenReady().then(() => {
   if (!app.isPackaged || isPortableBuild()) return;
-  setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
-  setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
+  const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
+  const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
+  firstCheck.unref?.();
+  periodicCheck.unref?.();
+  app.once('will-quit', () => {
+    clearTimeout(firstCheck);
+    clearInterval(periodicCheck);
+  });
 });
 
 module.exports = { checkForUpdates, isPortableBuild };

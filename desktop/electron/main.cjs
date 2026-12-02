@@ -5,13 +5,15 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { buildCompanyExcelLocal, buildProcessExcelLocal } = require('./companyExcelLocal.cjs');
+// Load the legacy company workbook builder only when its export path is used.
+const buildCompanyExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildCompanyExcelLocal(...args);
+const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildProcessExcelLocal(...args);
 const { createDesktopLogger, normalizeError } = require('./desktopLog.cjs');
 const { normalizeAccessToken, isUsableAccessToken } = require('./authToken.cjs');
 const { buildSplitMonthlyWorkbooksLocal, PROCESS_SHEETS } = require('./monthlyWorkbookLocal.cjs');
 const { getCompanyMonthTarget } = require('./excelDualLayout.cjs');
 const { getDesktopDataRoot, getDocumentsRoot } = require('./platformPaths.cjs');
-const { readExcelChanges } = require('./excelDbSync.cjs');
+const readExcelChanges = (...args) => require('./excelDbSync.cjs').readExcelChanges(...args);
 const { createExcelBackupRetention } = require('./excelBackupRetention.cjs');
 const {
   isTrustedRendererNavigation,
