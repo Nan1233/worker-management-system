@@ -1605,7 +1605,6 @@ const updateDeductionValue = (
 
                 <ProcessBasicInfoSection
                     processCode={processCode}
-                    inlineExtraFields={undefined}
                     form={form}
                     setForm={setForm}
                     onFormChange={handleChange}
@@ -1668,22 +1667,7 @@ const updateDeductionValue = (
                     SẢN XUẤT
                 ================================================= */}
 
-                {/* <section className="worker-form-card">
-
-    <h2 className="worker-card-title">
-
-        <span>
-            ⬡
-        </span>
-
-        Sản xuất
-
-    </h2>
-
-
-
-
-</section> */}
+                
 
 
                 {!isCvkMode && (
