@@ -20,7 +20,6 @@ const { envEnabled } = require("../utils/featureFlags");
 const {
     toPositiveInteger,
     validateWorkerWorkDate,
-    normalizeIds,
     normalizeReviewTargets,
     requestMeta,
     machineModeError,
@@ -28,7 +27,6 @@ const {
 } = require("./productionTempControllerUtils");
 const { validateMasterData } = require("../services/reportBusinessValidationService");
 const { gcWorkTypeFromOperationType, gcWorkTypeLabel } = require("../utils/gcMachineWorkType");
-const { assertWorkerOwnership } = require("../services/processAuthorizationService");
 const { validateProductionReport } = require("../utils/reportValidation");
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
 const {
