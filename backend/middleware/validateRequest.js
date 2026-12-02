@@ -1,11 +1,13 @@
 const positiveInt = value => Number.isInteger(Number(value)) && Number(value) > 0;
 
-const validate = (schema) => (req, res, next) => {
+const validate = (schema) => {
+  const fields = Object.entries(schema || {});
+  return (req, res, next) => {
   const errors = {};
   const isNonProductWork = Number(req.body?.process_id) === 30002 || Number(req.body?.process_id) === 60006 ||
     String(req.body?.process_code || req.body?.extra_data?.process_code || '').trim().toUpperCase() === 'CVK';
 
-  for (const [field, rules] of Object.entries(schema || {})) {
+  for (const [field, rules] of fields) {
     const source = rules.in === 'params' ? req.params : rules.in === 'query' ? req.query : req.body;
     const value = source?.[field];
     const requiredForField = rules.required && !(isNonProductWork && field === 'product_name');
@@ -21,6 +23,7 @@ const validate = (schema) => (req, res, next) => {
   }
   if (Object.keys(errors).length) return res.status(422).json({ success:false, message:'Dữ liệu yêu cầu không hợp lệ', errors });
   next();
+  };
 };
 
 module.exports = validate;

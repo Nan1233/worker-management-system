@@ -245,18 +245,22 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
     const resolvedDefects = await resolve("defect_types", defectItems, "loại lỗi NG");
     const resolvedDeductions = await resolve("deduction_types", deductionItems, "loại trừ giờ");
     const defectTotals = new Map();
-    for (const item of resolvedDefects) defectTotals.set(item.defect_type_id, (defectTotals.get(item.defect_type_id) || 0) + item.quantity);
+    for (const item of resolvedDefects) {
+        const id = item.defect_type_id;
+        const existing = defectTotals.get(id);
+        if (existing) existing.quantity += item.quantity;
+        else defectTotals.set(id, { ...item });
+    }
     const deductionTotals = new Map();
-    for (const item of resolvedDeductions) deductionTotals.set(item.deduction_type_id, (deductionTotals.get(item.deduction_type_id) || 0) + item.hours);
+    for (const item of resolvedDeductions) {
+        const id = item.deduction_type_id;
+        const existing = deductionTotals.get(id);
+        if (existing) existing.hours += item.hours;
+        else deductionTotals.set(id, { ...item });
+    }
     return {
-        defects: [...defectTotals.entries()].map(([id, quantity]) => {
-            const source = resolvedDefects.find((x) => x.defect_type_id === id);
-            return { ...source, defect_type_id: id, quantity };
-        }),
-        deductions: [...deductionTotals.entries()].map(([id, hours]) => {
-            const source = resolvedDeductions.find((x) => x.deduction_type_id === id);
-            return { ...source, deduction_type_id: id, hours };
-        })
+        defects: [...defectTotals.values()],
+        deductions: [...deductionTotals.values()]
     };
 };
 
