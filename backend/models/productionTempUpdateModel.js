@@ -66,6 +66,7 @@ module.exports = {
             const current = rows[0];
             if (!current) throw new Error("Không tìm thấy báo cáo hoặc ngoài phạm vi phụ trách");
             if (current.status === "approved") throw new Error("Báo cáo đã duyệt không thể sửa ở bảng tạm");
+            if (current.status === "deleted") throw Object.assign(new Error("Báo cáo đã xóa không thể chỉnh sửa"), { status: 409, code: "TEMP_REPORT_STATUS_NOT_EDITABLE", isPublic: true });
 
             // Serialize every daily-hours mutation on the worker row. The lock
             // is shared with create() so concurrent edits/creates cannot both
