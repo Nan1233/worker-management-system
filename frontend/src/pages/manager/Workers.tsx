@@ -1,3 +1,4 @@
+import { PersonnelInput, PersonnelStatus } from "../../components/common/PersonnelFields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
@@ -474,17 +475,17 @@ export default function Workers() {
         <div className="modal-head"><div><h2 id="personnel-dialog-title">{modal.id ? "Sửa" : "Thêm"} {roleText(modal.role)}</h2></div><button type="button" aria-label="Đóng biểu mẫu" disabled={actionBusy} onClick={() => setModal(null)}><X size={18} /></button></div>
         {formError && <div className="personnel-form-error" role="alert">{formError}</div>}
         <div className="modal-grid">
-          <label>Họ và tên<input value={modal.full_name} onChange={(e) => setModal({ ...modal, full_name: e.target.value })} /></label>
-          <label>Tên đăng nhập<input value={modal.username} onChange={(e) => setModal({ ...modal, username: e.target.value })} /></label>
+          <PersonnelInput label="Họ và tên" value={modal.full_name} onChange={value => setModal({ ...modal, full_name: value })} />
+          <PersonnelInput label="Tên đăng nhập" value={modal.username} onChange={value => setModal({ ...modal, username: value })} />
           {modal.role === "lead" && <label>Mật khẩu{modal.id && <small> (để trống nếu không đổi)</small>}<input type="password" value={modal.password} onChange={(e) => setModal({ ...modal, password: e.target.value })} /></label>}
           {modal.role === "worker" && <>
-            <label>Mã công nhân<input value={modal.worker_code} onChange={(e) => setModal({ ...modal, worker_code: e.target.value })} /></label>
-            <label>Số điện thoại<input value={modal.phone} onChange={(e) => setModal({ ...modal, phone: e.target.value })} /></label>
-            <label>Bộ phận<input value={modal.department} onChange={(e) => setModal({ ...modal, department: e.target.value })} /></label>
-            <label>Vị trí<input value={modal.position} onChange={(e) => setModal({ ...modal, position: e.target.value })} /></label>
-            <label>% học việc<input type="number" min="0" max="100" value={modal.training_percent} onChange={(e) => setModal({ ...modal, training_percent: e.target.value })} /></label>
+            <PersonnelInput label="Mã công nhân" value={modal.worker_code} onChange={value => setModal({ ...modal, worker_code: value })} />
+            <PersonnelInput label="Số điện thoại" value={modal.phone} onChange={value => setModal({ ...modal, phone: value })} />
+            <PersonnelInput label="Bộ phận" value={modal.department} onChange={value => setModal({ ...modal, department: value })} />
+            <PersonnelInput label="Vị trí" value={modal.position} onChange={value => setModal({ ...modal, position: value })} />
+            <PersonnelInput label="% học việc" value={modal.training_percent} onChange={value => setModal({ ...modal, training_percent: value })} type="number" min="0" max="100" />
           </>}
-          <label>Trạng thái<select value={modal.status} onChange={(e) => setModal({ ...modal, status: e.target.value as "active" | "inactive" })}><option value="active">Đang hoạt động</option><option value="inactive">Ngừng hoạt động</option></select></label>
+          <PersonnelStatus value={modal.status} onChange={status => setModal({ ...modal, status })} />
           {isAdminOps && modal.id ? (
             <div className="modal-processes">
               <span>Công đoạn phụ trách</span>

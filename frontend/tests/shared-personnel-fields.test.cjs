@@ -1,0 +1,23 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const file = path.resolve(__dirname, '../src/components/common/PersonnelFields.tsx');
+const output = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+const m = { exports: {} };
+new Function('exports', 'require', 'module', output)(m.exports, require, m);
+test('personnel fields retain number limits, status choices and callbacks', () => {
+    const { PersonnelInput, PersonnelStatus } = m.exports;
+    let value;
+    const input = PersonnelInput({ label: '% học việc', value: '100', type: 'number', min: '0', max: '100', onChange: v => value = v });
+    input.props.children[1].props.onChange({ target: { value: '70' } });
+    assert.equal(value, '70');
+    assert.match(renderToStaticMarkup(input), /type="number" min="0" max="100"/);
+    const status = PersonnelStatus({ value: 'active', onChange: v => value = v });
+    status.props.children[1].props.onChange({ target: { value: 'inactive' } });
+    assert.equal(value, 'inactive');
+    assert.match(renderToStaticMarkup(React.createElement(PersonnelStatus, { value: 'inactive', onChange() {} })), /value="inactive" selected=""/);
+});
