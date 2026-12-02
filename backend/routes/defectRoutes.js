@@ -4,9 +4,9 @@ const verifyToken=require("../middleware/authMiddleware");
 const permission=require("../middleware/permissionMiddleware");
 const checkRole=require("../middleware/roleMiddleware");
 const controller=require("../controllers/defectController");
-const { assertActorProcessAccess }=require("../services/processAuthorizationService");
+const createProcessAccess=require("../middleware/createProcessAccess");
 
-const processAccess=(req,res,next)=>assertActorProcessAccess(req.user,req.params.id).then(()=>next()).catch(next);
+const processAccess=createProcessAccess(req=>req.params.id);
 
 router.get("/processes/:id/defects",verifyToken,checkRole("admin","admin_ops","manager","lead","worker"),permission("MASTER_VIEW","WORKER_ENTRY"),processAccess,controller.getDefectsByProcess);
 module.exports=router;
