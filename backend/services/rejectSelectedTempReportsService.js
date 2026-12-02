@@ -1,9 +1,10 @@
 const { toDateKey } = require("../utils/dateKey");
 const AuditService = require("./auditService");
-const { query, getConnection, beginTransaction, commit, rollback, normalizeIds } = require("../models/productionTempModelShared");
+const { buildApprovalSelection, assertApprovalSelectionVersions } = require("../models/productionTempApprovalSelection");
+const { query, getConnection, beginTransaction, commit, rollback } = require("../models/productionTempModelShared");
 
 async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = false) {
-    const reportIds = normalizeIds(ids);
+    const { reportIds, expectedById } = buildApprovalSelection(ids);
     const cleanReason = String(reason || "").trim();
     if (!reportIds.length) { const e = new Error("Danh sách báo cáo không hợp lệ"); e.status = 400; e.code = "INVALID_REJECT_SELECTION"; throw e; }
     if (!Number.isInteger(Number(reviewerId)) || Number(reviewerId) <= 0) { const e = new Error("Thông tin người xử lý không hợp lệ"); e.status = 401; e.code = "INVALID_REVIEWER"; throw e; }
@@ -19,7 +20,7 @@ async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = fals
         const scopeWhere = isAdmin ? "" : "AND mp.manager_id=?";
         const params = isAdmin ? [...reportIds] : [...reportIds, Number(reviewerId)];
         const rows = await query(connection, `
-            SELECT DISTINCT temp.id,temp.worker_id,temp.process_id,temp.work_date,temp.shift,temp.product_name,w.user_id AS worker_user_id
+            SELECT DISTINCT temp.id,temp.worker_id,temp.process_id,temp.work_date,temp.shift,temp.product_name,temp.updated_at,w.user_id AS worker_user_id
             FROM production_reports_temp temp
             JOIN workers w ON w.id=temp.worker_id
             ${scopeJoin}
@@ -30,14 +31,22 @@ async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = fals
 
         const eligibleIds = rows.map((row) => Number(row.id));
         const initiallySkipped = reportIds.filter((id) => !eligibleIds.includes(Number(id)));
+        assertApprovalSelectionVersions(rows, expectedById);
         const rejectedRows = [];
 
         for (const row of rows) {
+            const expected = expectedById.get(Number(row.id));
             const update = await query(connection, `
                 UPDATE production_reports_temp
                    SET status='rejected', review_note=?, reviewed_by=?, updated_at=NOW()
-                 WHERE id=? AND status IN ('pending','need_fix')`, [cleanReason, Number(reviewerId), Number(row.id)]);
-            if (Number(update?.affectedRows || 0) !== 1) continue;
+                 WHERE id=? AND status IN ('pending','need_fix') ${expected ? "AND updated_at=?" : ""}`, [cleanReason, Number(reviewerId), Number(row.id), ...(expected ? [row.updated_at] : [])]);
+            if (Number(update?.affectedRows || 0) !== 1) {
+                if (expected) throw Object.assign(new Error("Báo cáo đã thay đổi. Hãy tải lại trước khi từ chối."), { status: 409, code: "TEMP_REPORT_VERSION_CONFLICT", isPublic: true });
+                continue;
+            }
+            const snapshot = await AuditService.loadTempReportSnapshot(Number(row.id), connection);
+            if (!snapshot) throw new Error("Không thể tạo snapshot báo cáo từ chối");
+            await AuditService.createReportVersion({ reportType: "temp", reportId: Number(row.id), snapshot, reason: `Bị từ chối: ${cleanReason}`, userId: Number(reviewerId), returnVersionNo: false }, connection);
             rejectedRows.push(row);
         }
 
@@ -59,7 +68,8 @@ async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = fals
         try { if (notifications.length) await AuditService.notifyBatch(notifications); } catch (e) { console.warn(`[KTC] Reject notification batch failed: ${e.message}`); }
         return { count: rejectedIds.length, rejected_ids: rejectedIds, skipped_ids: skippedIds, requested_ids: reportIds, initially_skipped_ids: initiallySkipped, reason: cleanReason };
     } catch (error) {
-        await rollback(connection);
+        const result = await rollback(connection);
+        if (result?.ok === false) { error.rollbackFailed = true; console.error("REJECT_ROLLBACK_FAILED", { code: result.error?.code || null }); }
         throw error;
     } finally {
         connection.release();
