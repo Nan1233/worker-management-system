@@ -90,6 +90,6 @@ export default function ReportMachineHours({report}: {report:ProductionReport}) 
     return <>{lines.map((line,index)=>{
         const machine = machineKey(line.machine_code || line.machine_id);
         const warning = warnings[machine];
-        return <span key={index} title={warning} style={{display:"block",...(warning?machineHourWarningStyle:{})}}>{machine || "—"}: {formatHours.format(Number(line.machine_time_hours ?? line.actual_time_hours ?? 0))} giờ{warning?" ⚠":""}</span>;
+        return <span key={index} title={warning} style={{display:"block",...(warning?machineHourWarningStyle:{})}}>{machine || "—"}: {formatHours.format(Number(line.machine_time_hours ?? line.actual_time_hours ?? 0))} giờ</span>;
     })}</>;
 }
