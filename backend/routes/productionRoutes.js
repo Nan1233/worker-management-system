@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { getAllReports,getReportDates,getReportsByDate,getReportById,updateReport,deleteReport } = require("../controllers/productionController");
+const { getReportDates,getReportsByDate,getReportById,updateReport,deleteReport } = require("../controllers/productionController");
 const managerApprovedReportsController = require("../controllers/managerApprovedReportsController");
 const verifyToken = require("../middleware/authMiddleware");
 const checkRole = require("../middleware/roleMiddleware");
