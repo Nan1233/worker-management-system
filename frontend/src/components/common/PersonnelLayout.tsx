@@ -8,7 +8,7 @@ export function PersonnelSearch({ variant, value, onChange }: { variant: "admin"
 
 export function PersonnelLoadState({ variant, loading, message, onRetry, compact = false }: { variant: "admin" | "manager"; loading: boolean; message: string; onRetry?: () => void; compact?: boolean }) {
     const admin = variant === "admin";
-    return <div className={admin ? (compact ? "admin-state compact" : "admin-state") : "personnel-state"} role={loading ? "status" : "alert"}>{message}{!loading && onRetry && <> <button className={admin ? "admin-btn secondary" : "personnel-secondary"} type="button" onClick={onRetry}>Thử tải lại</button></>}</div>;
+    return <div className={admin ? (compact ? "admin-state compact" : "admin-state") : (compact ? "personnel-state compact" : "personnel-state")} role={loading ? "status" : "alert"}>{message}{!loading && onRetry && <> <button className={admin ? "admin-btn secondary" : "personnel-secondary"} type="button" onClick={onRetry}>Thử tải lại</button></>}</div>;
 }
 
 export function PersonnelDialog({ variant, heading, busy, onClose, children }: { variant: "admin" | "manager"; heading: ReactNode; busy: boolean; onClose: () => void; children: ReactNode }) {

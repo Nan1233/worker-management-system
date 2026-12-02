@@ -1,3 +1,4 @@
+import { statusText, processIds } from "../../utils/personnelDisplay";
 import { PersonnelSearch, PersonnelLoadState, PersonnelDialog } from "../../components/common/PersonnelLayout";
 import { PersonnelInput, PersonnelStatus } from "../../components/common/PersonnelFields";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -73,19 +74,7 @@ const emptyForm: FormState = {
 const roleText = (role: string) =>
   role === "lead" ? "Tổ trưởng" : role === "worker" ? "Công nhân" : "Quản lý";
 
-const statusText = (status: string) =>
-  status === "active" ? "Đang hoạt động" : "Ngừng hoạt động";
 
-const processIds = (value?: string | number[] | null) => {
-  if (Array.isArray(value)) return [...new Set(value.map(Number).filter(id => Number.isInteger(id) && id > 0))];
-  const raw = String(value || "").trim();
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (Array.isArray(parsed)) return processIds(parsed);
-  } catch { /* Legacy data can contain a comma-separated list. */ }
-  return [...new Set(raw.split(/[;,]/).map(Number).filter(id => Number.isInteger(id) && id > 0))];
-};
 
 const activityAction = (action: string) =>
   String(action || "").toUpperCase() === "LOGOUT" ? "Đăng xuất" : "Đăng nhập";
@@ -467,7 +456,7 @@ export default function Workers() {
       ) : (
         <section className="personnel-card personnel-directory-card">
           <div className="card-head"><div><h2>Lịch sử đăng nhập / đăng xuất</h2><p>Nhật ký phiên làm việc của tài khoản nhân sự</p></div></div>
-          {activityLoading ? <div className="personnel-state compact" role="status">Đang tải lịch sử...</div> : activityError ? <div className="personnel-state compact" role="alert">{activityError} <button type="button" className="personnel-secondary" onClick={() => void loadActivities()}>Thử tải lại</button></div> : <Activity rows={activities} />}
+          {activityLoading ? <PersonnelLoadState variant="manager" compact loading message="Đang tải lịch sử..." /> : activityError ? <PersonnelLoadState variant="manager" compact loading={false} message={activityError} onRetry={() => void loadActivities()} /> : <Activity rows={activities} />}
         </section>
       )}
 
@@ -476,7 +465,7 @@ export default function Workers() {
         <div className="modal-grid">
           <PersonnelInput label="Họ và tên" value={modal.full_name} onChange={value => setModal({ ...modal, full_name: value })} />
           <PersonnelInput label="Tên đăng nhập" value={modal.username} onChange={value => setModal({ ...modal, username: value })} />
-          {modal.role === "lead" && <label>Mật khẩu{modal.id && <small> (để trống nếu không đổi)</small>}<input type="password" value={modal.password} onChange={(e) => setModal({ ...modal, password: e.target.value })} /></label>}
+          {modal.role === "lead" && <PersonnelInput label={<>Mật khẩu{modal.id && <small> (để trống nếu không đổi)</small>}</>} type="password" value={modal.password} onChange={value => setModal({ ...modal, password: value })} />}
           {modal.role === "worker" && <>
             <PersonnelInput label="Mã công nhân" value={modal.worker_code} onChange={value => setModal({ ...modal, worker_code: value })} />
             <PersonnelInput label="Số điện thoại" value={modal.phone} onChange={value => setModal({ ...modal, phone: value })} />
