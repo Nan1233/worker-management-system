@@ -10,30 +10,16 @@ function sendError(res, error) {
   });
 }
 
-exports.preview = async (req, res) => {
-  try {
-    const data = await service.preview(req.body || {}, req.user);
-    res.json({ success: true, data });
-  } catch (error) { sendError(res, error); }
-};
+function handleSyncRequest(loadData) {
+  return async (req, res) => {
+    try {
+      const data = await loadData(req);
+      res.json({ success: true, data });
+    } catch (error) { sendError(res, error); }
+  };
+}
 
-exports.apply = async (req, res) => {
-  try {
-    const data = await service.apply(req.body || {}, req.user);
-    res.json({ success: true, data });
-  } catch (error) { sendError(res, error); }
-};
-
-exports.listBatches = async (req, res) => {
-  try {
-    const data = await service.listBatches(req.query.limit, req.user);
-    res.json({ success: true, data });
-  } catch (error) { sendError(res, error); }
-};
-
-exports.getBatchLogs = async (req, res) => {
-  try {
-    const data = await service.getBatchLogs(Number(req.params.id), req.user);
-    res.json({ success: true, data });
-  } catch (error) { sendError(res, error); }
-};
+exports.preview = handleSyncRequest((req) => service.preview(req.body || {}, req.user));
+exports.apply = handleSyncRequest((req) => service.apply(req.body || {}, req.user));
+exports.listBatches = handleSyncRequest((req) => service.listBatches(req.query.limit, req.user));
+exports.getBatchLogs = handleSyncRequest((req) => service.getBatchLogs(Number(req.params.id), req.user));
