@@ -33,7 +33,7 @@ const globalApiLimiter = common({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env.API_RATE_LIMIT || 600),
   skip: (req) => req.path === '/health' || req.path === '/health/live' || req.path === '/health/ready',
-  keyGenerator: (req) => authenticatedIdentityKey(req, (token) => jwt.verify(token, process.env.JWT_SECRET)),
+  keyGenerator: (req) => authenticatedIdentityKey(req, (token) => jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })),
   message: limitMessage('RATE_LIMITED', 'Quá nhiều yêu cầu, vui lòng thử lại sau'),
 });
 

@@ -9,7 +9,7 @@ const DEFAULT_TRUSTED_WEB_ORIGIN = 'https://ktc-frontend.nan978971.workers.dev';
 function normalizedFilePathFromUrl(targetUrl) {
   try {
     const url = new URL(String(targetUrl || ''));
-    if (url.protocol !== 'file:') return null;
+    if (url.protocol !== 'file:' || url.hostname) return null;
     let pathname = decodeURIComponent(url.pathname || '');
     if (process.platform === 'win32' && /^\/[A-Za-z]:\//.test(pathname)) pathname = pathname.slice(1);
     return path.resolve(pathname);
@@ -26,7 +26,7 @@ function getTrustedWebOrigin() {
 function isTrustedRendererNavigation(targetUrl, trustedFiles = []) {
   try {
     const parsed = new URL(String(targetUrl || ''));
-    if (parsed.origin === getTrustedWebOrigin()) return true;
+    if (parsed.protocol === 'https:' && parsed.origin === getTrustedWebOrigin()) return true;
   } catch {
     // Continue with the packaged file check below.
   }

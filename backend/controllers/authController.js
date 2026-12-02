@@ -185,6 +185,7 @@ function generateAccessToken(user, familyId) {
         },
         process.env.JWT_SECRET,
         {
+            algorithm: 'HS256',
             expiresIn: ACCESS_TOKEN_EXPIRES_IN
         }
     );
