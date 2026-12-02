@@ -8,6 +8,22 @@ const entries = new Map<string, CacheEntry<unknown>>();
 const STORAGE_PREFIX = "ktc-session-cache:";
 const CACHE_SCOPE_KEY = "ktc-session-cache-scope";
 let cacheGeneration = 0;
+const MAX_MEMORY_CACHE_VALUES = 200;
+// Pending requests are not evicted: preserve request coalescing.
+function pruneMemoryCache(now: number): void {
+  let settled = 0;
+  for (const [key, entry] of entries) {
+    if (entry.pending) continue;
+    if (entry.expiresAt <= now) entries.delete(key);
+    else settled += 1;
+  }
+  if (settled <= MAX_MEMORY_CACHE_VALUES) return;
+  for (const [key, entry] of entries) {
+    if (entry.pending) continue;
+    entries.delete(key);
+    if (--settled <= MAX_MEMORY_CACHE_VALUES) break;
+  }
+}
 const MAX_PERSISTED_CACHE_ENTRY_CHARS = 96_000; // Large responses stay in RAM.
 const MAX_PERSISTED_CACHE_TOTAL_CHARS = 320_000; // Bound this disposable cache.
 
@@ -33,6 +49,7 @@ export function pruneSessionCacheStorage(): void {
     for (const key of remove) sessionStorage.removeItem(key);
     // Evict entries nearest expiry, retaining at most ~320K characters.
     let total = caches.reduce((sum, item) => sum + item.size, 0);
+    if (total <= MAX_PERSISTED_CACHE_TOTAL_CHARS) return;
     caches.sort((a, b) => a.expiresAt - b.expiresAt);
     for (const item of caches) {
       if (total <= MAX_PERSISTED_CACHE_TOTAL_CHARS) break;
@@ -103,7 +120,10 @@ export async function getSessionCached<T>(
 
   if (!current) {
     current = readStored<T>(key);
-    if (current) entries.set(scoped, current);
+    if (current) {
+      entries.set(scoped, current);
+      pruneMemoryCache(now);
+    }
   }
 
   if (current?.value !== undefined && current.expiresAt > now) {
@@ -111,6 +131,7 @@ export async function getSessionCached<T>(
   }
 
   if (current?.pending) return current.pending;
+  pruneMemoryCache(now);
 
   const pending = loader()
     .then((value) => {
@@ -119,6 +140,7 @@ export async function getSessionCached<T>(
       if (generationAtStart !== cacheGeneration || scoped !== scopedKey(key)) return value;
       const expiresAt = Date.now() + ttlMs;
       entries.set(scoped, { value, expiresAt });
+      pruneMemoryCache(Date.now());
       writeStored(key, value, expiresAt);
       return value;
     })

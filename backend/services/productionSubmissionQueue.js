@@ -12,9 +12,14 @@ function submissionQueueKey(data, machineLines = []) {
   const logicalDuplicateKey = String(data?.logical_duplicate_key || '').trim();
   if (logicalDuplicateKey) return `logical:${workerId}:${logicalDuplicateKey}`;
 
-  const machineCodes = [...new Set((Array.isArray(machineLines) ? machineLines : [])
-    .map((line) => String(line?.machine_code || '').trim().toUpperCase())
-    .filter(Boolean))].sort().join(',');
+  const uniqueMachineCodes = new Set();
+  if (Array.isArray(machineLines)) {
+    for (const line of machineLines) {
+      const code = String(line?.machine_code || '').trim().toUpperCase();
+      if (code) uniqueMachineCodes.add(code);
+    }
+  }
+  const machineCodes = [...uniqueMachineCodes].sort().join(',');
 
   return `capacity:${workerId}:${Number(data?.process_id || 0)}:${String(data?.work_date || '').slice(0, 10)}:${String(data?.shift || '').trim().toUpperCase()}:${machineCodes}`;
 }

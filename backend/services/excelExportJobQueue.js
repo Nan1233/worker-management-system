@@ -46,7 +46,11 @@ async function pump() {
 
 async function enqueueMonthlyDates(dates, requestedBy) {
   const values = Array.isArray(dates) ? dates : [dates];
-  const months = [...new Set(values.map((v) => String(v || '').slice(0, 7)).filter((v) => /^\d{4}-\d{2}$/.test(v)))];
+  const months = new Set();
+  for (const value of values) {
+    const month = String(value || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(month)) months.add(month);
+  }
   const jobs = [];
   for (const yearMonth of months) jobs.push(await enqueue('monthly', { yearMonth }, { requestedBy }));
   return jobs;
