@@ -1,0 +1,22 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const file = path.resolve(__dirname, '../src/pages/manager/ReportRejectFields.tsx');
+const output = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+const m = { exports: {} };
+new Function('exports', 'require', 'module', output)(m.exports, require, m);
+const Fields = m.exports.default;
+test('shared reject fields retain options, selected reason, and existing variants', () => {
+  const props = { reason: 'Sai sản lượng', detail: 'Chi tiết', onReasonChange() {}, onDetailChange() {} };
+  const html = renderToStaticMarkup(React.createElement(Fields, props));
+  assert.deepEqual(m.exports.REJECT_REASONS, ['Báo cáo trùng', 'Sai sản lượng', 'Sai thời gian', 'Sai máy hoặc sản phẩm', 'Thiếu dữ liệu', 'Lý do khác']);
+  assert.match(html, /<option selected="">Sai sản lượng<\/option>/);
+  assert.match(html, /rows="3"/);
+  const review = renderToStaticMarkup(React.createElement(Fields, { ...props, detailLabel: 'Ghi chú', placeholder: 'Nhập thêm lý do nếu cần...', rows: null }));
+  assert.match(review, /Ghi chú<textarea/);
+  assert.doesNotMatch(review, /rows=/);
+});

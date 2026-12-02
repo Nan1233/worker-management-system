@@ -1,3 +1,4 @@
+import ReportRejectFields from "./ReportRejectFields";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getWorkerDeclaredDefects } from "../../utils/workerDeclaredDefects";
 import { detectIncompleteMachineData } from "../../utils/machineLinesIntegrity";
@@ -330,8 +331,7 @@ export default function ReportReviewDetail() {
         <div className="review-modal-backdrop" onMouseDown={() => setRejectOpen(false)}>
           <div className="review-modal" onMouseDown={e => e.stopPropagation()}>
             <h2>Từ chối báo cáo</h2>
-            <label>Lý do<select value={rejectReason} onChange={e => setRejectReason(e.target.value)}><option>Báo cáo trùng</option><option>Sai sản lượng</option><option>Sai thời gian</option><option>Sai máy hoặc sản phẩm</option><option>Thiếu dữ liệu</option><option>Lý do khác</option></select></label>
-            <label>Ghi chú<textarea value={rejectDetail} onChange={e => setRejectDetail(e.target.value)} placeholder="Nhập thêm lý do nếu cần..." /></label>
+            <ReportRejectFields reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} detailLabel="Ghi chú" placeholder="Nhập thêm lý do nếu cần..." rows={null} />
             <div className="review-modal-actions"><button type="button" onClick={() => setRejectOpen(false)}>Hủy</button><button className="reject" type="button" onClick={() => void reject()} disabled={actionLoading}>Từ chối</button></div>
           </div>
         </div>

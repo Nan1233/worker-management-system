@@ -1,3 +1,4 @@
+import ReportRejectFields, { REJECT_REASONS } from "./ReportRejectFields";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -14,7 +15,6 @@ import MachineEventPanel from "./MachineEventPanel";
 import { describeApprovalError } from "../../utils/approvalError";
 import "./ReportDetail.css";
 
-const REJECT_REASONS = ["Báo cáo trùng", "Sai sản lượng", "Sai thời gian", "Sai máy hoặc sản phẩm", "Thiếu dữ liệu", "Lý do khác"];
 
 export default function ReportDetail() {
   const { id } = useParams();
@@ -113,7 +113,7 @@ export default function ReportDetail() {
       <WorkerReportEditV2 />
       {source === "pending" && Array.isArray(report?.machine_lines) && report.machine_lines.length > 0 && <details className="detail-collapsible manager-worker-log" open data-testid="machine-event-panels"><summary>Production event máy dùng chung ({report.machine_lines.length} dòng máy)</summary><div className="machine-event-panels">{report.machine_lines.map((line: any, index: number) => <MachineEventPanel key={line.id ?? `${line.machine_code}-${index}`} report={report} line={line} source={source} onChanged={() => loadReport()} />)}</div></details>}
       {source === "pending" && logs.length > 0 && <details className="detail-collapsible manager-worker-log"><summary>Lịch sử xử lý ({logs.length})</summary><div className="detail-timeline">{logs.map((log) => <div className="detail-timeline-item" key={log.id}><span className="detail-timeline-dot"/><div><strong>{log.action}</strong><p>{log.full_name || log.username || "Hệ thống"}{log.note ? ` · ${log.note}` : ""}</p></div></div>)}</div></details>}
-      {rejectOpen && <div className="detail-reject-modal-backdrop" role="dialog" aria-modal="true"><div className="detail-reject-modal"><h3>Từ chối báo cáo</h3><label>Lý do<select value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}>{REJECT_REASONS.map((reason) => <option key={reason}>{reason}</option>)}</select></label><label>Chi tiết<textarea value={rejectDetail} onChange={(e) => setRejectDetail(e.target.value)} rows={3} placeholder="Nhập thêm nếu cần..." /></label><div className="detail-reject-modal-actions"><button type="button" onClick={() => setRejectOpen(false)} disabled={submitting}>Hủy</button><button type="button" className="detail-reject-button" onClick={() => void reject()} disabled={submitting}>{submitting ? "Đang xử lý..." : "Xác nhận từ chối"}</button></div></div></div>}
+      {rejectOpen && <div className="detail-reject-modal-backdrop" role="dialog" aria-modal="true"><div className="detail-reject-modal"><h3>Từ chối báo cáo</h3><ReportRejectFields reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} /><div className="detail-reject-modal-actions"><button type="button" onClick={() => setRejectOpen(false)} disabled={submitting}>Hủy</button><button type="button" className="detail-reject-button" onClick={() => void reject()} disabled={submitting}>{submitting ? "Đang xử lý..." : "Xác nhận từ chối"}</button></div></div></div>}
     </main>
   );
 }

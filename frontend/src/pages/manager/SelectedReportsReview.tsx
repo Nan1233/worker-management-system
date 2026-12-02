@@ -1,3 +1,4 @@
+import ReportRejectFields, { REJECT_REASONS } from "./ReportRejectFields";
 import { formatReportDate as formatDate } from "../../utils/formatReportDate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -13,14 +14,6 @@ import { useToast } from "../../components/feedback/toastContext";
 import { formatMinutes } from "../../utils/timeDisplay";
 import { getStoredUser } from "../../utils/authStorage";
 import { usePermissions } from "../../hooks/usePermissions";
-const REJECT_REASONS = [
-    "Báo cáo trùng",
-    "Sai sản lượng",
-    "Sai thời gian",
-    "Sai máy hoặc sản phẩm",
-    "Thiếu dữ liệu",
-    "Lý do khác"
-];
 
 
 
@@ -251,8 +244,7 @@ function SelectedReportsReview() {
                 <div className="detail-reject-modal-backdrop" role="dialog" aria-modal="true">
                     <div className="detail-reject-modal">
                         <h3>Từ chối báo cáo</h3>
-                        <label>Lý do<select value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}>{REJECT_REASONS.map((reason) => <option key={reason}>{reason}</option>)}</select></label>
-                        <label>Chi tiết<textarea value={rejectDetail} onChange={(e) => setRejectDetail(e.target.value)} rows={3} placeholder="Nhập thêm nếu cần..." /></label>
+                        <ReportRejectFields reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} />
                         <div className="detail-reject-modal-actions"><button type="button" onClick={() => setRejectOpen(false)} disabled={submitting}>Hủy</button><button type="button" className="detail-reject-button" onClick={() => void handleReject()} disabled={submitting}>{submitting ? "Đang xử lý..." : "Xác nhận từ chối"}</button></div>
                     </div>
                 </div>
