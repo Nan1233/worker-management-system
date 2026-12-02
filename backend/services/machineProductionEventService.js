@@ -17,6 +17,17 @@ function eventError(status, code, message, details = null) {
   return error;
 }
 
+async function rollbackEventTransaction(connection, error) {
+  try { await connection.rollback(); }
+  catch (rollbackError) {
+    error.rollbackFailed = true;
+    console.error('MACHINE_EVENT_ROLLBACK_FAILED', {
+      originalCode: error?.code || null,
+      rollbackCode: rollbackError?.code || null
+    });
+  }
+}
+
 function isoDate(value) {
   const text = value instanceof Date
     ? `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`
@@ -260,7 +271,7 @@ async function createEvent({ actor, data, req = null }) {
       description:`Tạo production event máy ${event.machine_code} / ${event.product_code}`,metadata:{physical_counted_output:calc.physicalCountedOutput,participant_count:new Set(participants.map((r)=>Number(r.worker_id))).size},req }, connection);
     await connection.commit();
     return getEvent(event.id, actor);
-  } catch (error) { await connection.rollback().catch(()=>{}); throw error; }
+  } catch (error) { await rollbackEventTransaction(connection, error); throw error; }
   finally { connection.release(); }
 }
 
@@ -319,7 +330,7 @@ async function updateEvent({ id, actor, patch, req = null }) {
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_UPDATED',entityType:'machine_production_event',entityId:before.id,description:`Cập nhật production event #${before.id}`,metadata:{physical_counted_output:calc.physicalCountedOutput},req},connection);
     await connection.commit();
     return getEvent(before.id,actor);
-  }catch(error){await connection.rollback().catch(()=>{});throw error;}finally{connection.release();}
+  }catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
 }
 
 async function linkParticipants({ id, actor, tempMachineLineIds, req = null }) {
@@ -327,7 +338,7 @@ async function linkParticipants({ id, actor, tempMachineLineIds, req = null }) {
   try{await connection.beginTransaction();const event=await loadEvent(connection,id,{lock:true});await assertActorProcessScope(connection,actor,event.process_id);await linkTempLines(connection,event,tempMachineLineIds);
     await assertEventDefectWorkers(connection,event.id);
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_PARTICIPANTS_LINKED',entityType:'machine_production_event',entityId:event.id,description:`Liên kết participant cho event #${event.id}`,metadata:{temp_machine_line_ids:tempMachineLineIds},req},connection);
-    await connection.commit();return getEvent(event.id,actor);}catch(error){await connection.rollback().catch(()=>{});throw error;}finally{connection.release();}
+    await connection.commit();return getEvent(event.id,actor);}catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
 }
 
 async function approveEvent({ id, actor, req = null }) {
@@ -349,7 +360,7 @@ async function approveEvent({ id, actor, req = null }) {
       throw eventError(409, 'MACHINE_EVENT_ALREADY_REVIEWED', 'Production event đã được duyệt đồng thời');
     }
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_APPROVED',entityType:'machine_production_event',entityId:event.id,description:`Duyệt production event #${event.id}`,metadata:{participant_count:participantInfo.workerIds.length},req},connection);
-    await connection.commit();return getEvent(event.id,actor);}catch(error){await connection.rollback().catch(()=>{});throw error;}finally{connection.release();}
+    await connection.commit();return getEvent(event.id,actor);}catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
 }
 
 async function getEvent(id, actor) {

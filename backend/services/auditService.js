@@ -3,6 +3,7 @@ const db = require('../config/db');
 const toPlainValue = (value, seen = new WeakSet()) => {
   if (value === null || value === undefined) return value;
   if (Buffer.isBuffer(value)) return value.toString('utf8');
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.toISOString() : null;
   if (typeof value !== 'object') return value;
   if (seen.has(value)) return null;
   seen.add(value);
