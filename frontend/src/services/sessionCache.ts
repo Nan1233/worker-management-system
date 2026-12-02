@@ -37,12 +37,11 @@ export function pruneSessionCacheStorage(): void {
       const key = sessionStorage.key(i);
       if (!key?.startsWith(STORAGE_PREFIX)) continue;
       const raw = sessionStorage.getItem(key);
-      if (!raw) { remove.push(key); continue; }
+      if (!raw || raw.length > MAX_PERSISTED_CACHE_ENTRY_CHARS) { remove.push(key); continue; }
       try {
         const parsed = JSON.parse(raw) as { expiresAt?: number };
         const expiresAt = Number(parsed?.expiresAt);
-        if (!Number.isFinite(expiresAt) || expiresAt <= now ||
-            raw.length > MAX_PERSISTED_CACHE_ENTRY_CHARS) remove.push(key);
+        if (!Number.isFinite(expiresAt) || expiresAt <= now) remove.push(key);
         else caches.push({ key, size: raw.length + key.length, expiresAt });
       } catch { remove.push(key); }
     }

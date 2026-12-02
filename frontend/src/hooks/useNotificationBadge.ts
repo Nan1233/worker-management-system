@@ -87,6 +87,12 @@ export function useNotificationBadge(enabled = true) {
         };
 
         window.addEventListener(NOTIFICATION_COUNT_CHANGED_EVENT, onCountChanged);
+        if (!enabled) {
+            return () => {
+                mountedRef.current = false;
+                window.removeEventListener(NOTIFICATION_COUNT_CHANGED_EVENT, onCountChanged);
+            };
+        }
         window.addEventListener("ktc:connection-restored", onConnectionRestored);
         document.addEventListener("visibilitychange", onVisible);
 
@@ -101,7 +107,7 @@ export function useNotificationBadge(enabled = true) {
             window.removeEventListener("ktc:connection-restored", onConnectionRestored);
             document.removeEventListener("visibilitychange", onVisible);
         };
-    }, [refresh]);
+    }, [enabled, refresh]);
 
     return { unreadCount, refreshNotifications: refresh };
 }

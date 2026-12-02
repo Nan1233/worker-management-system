@@ -1058,7 +1058,8 @@ contract.cols.workTime = workTimeColumn;
     column.width=Math.min(80,Math.ceil(required));
   }
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
-  const outputBuffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const outputBuffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer: outputBuffer, fileName, processCode: code, processName: processName || processCode, reportCount: reports.length, templateFile: TEMPLATE_NAME, templatePath, templateSheet: sheet.name, headerRow, dataStartRow, layout,
     columnContract: {
       cols: contract.cols,

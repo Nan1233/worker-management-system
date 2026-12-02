@@ -1370,7 +1370,8 @@ async function buildMonthlyWorkbookLocal({ date, payload }) {
     results.push(renderProcessSheet(workbook, code, config, payload.processes?.[code] || {}, yearMonth, formulaSettingsFor(payload, code)));
   }
   addReconciliationSheet(workbook, payload);
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer, results, formulaReplacementCount: 0 };
 }
 
@@ -1408,7 +1409,8 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     }
     addExcelDbSyncMetadata(original.workbook, code, config, processData, yearMonth, original.mapping);
     addPhysicalMachineEventsMetadata(original.workbook, processData);
-    const buffer = Buffer.from(await original.workbook.xlsx.writeBuffer());
+    const serializedWorkbook = await original.workbook.xlsx.writeBuffer();
+    const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
     const originalCols = {};
     for (const field of original.mapping || []) {
       if (typeof field.key === 'string' && !field.key.startsWith('defect:') && !field.key.startsWith('deduction:') && originalCols[field.key] == null) {
@@ -1438,7 +1440,8 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
   }
   addExcelDbSyncMetadata(workbook, code, config, processData, yearMonth);
   addPhysicalMachineEventsMetadata(workbook, processData);
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return {
     buffer,
     result,
@@ -1463,7 +1466,8 @@ async function buildMonthlySummaryWorkbookLocal({ date, payload }) {
   addCover(workbook, yearMonth, payload.diagnostics);
   addSummary(workbook, payload, yearMonth);
   addReconciliationSheet(workbook, payload);
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return {
     buffer,
     fileName: summaryWorkbookFileName(date, payload),
@@ -1518,7 +1522,8 @@ async function buildReconciliationWorkbook({ date, payload }) {
   }
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, count + 1), column: headers.length } };
   applyAllBorders(sheet, { fromRow: 1, toRow: Math.max(1, count + 1), fromCol: 1, toCol: headers.length });
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer, rowCount: count };
 }
 

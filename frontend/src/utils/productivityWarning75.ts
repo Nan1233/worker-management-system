@@ -234,20 +234,33 @@ function scanDetailKpi() {
     });
 }
 
+let initialized = false;
 export function initializeProductivityWarning75() {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || initialized) return;
+    initialized = true;
     const start = () => {
-        scanProductivityTables();
-        scanDetailKpi();
-        const observer = new MutationObserver(() => {
+        const scan = () => {
             scanProductivityTables();
             scanDetailKpi();
-        });
+        };
+        let scheduled = false;
+        const scheduleScan = () => {
+            if (scheduled) return;
+            scheduled = true;
+            window.requestAnimationFrame(() => {
+                scheduled = false;
+                scan();
+            });
+        };
+        scan();
+        const observer = new MutationObserver(scheduleScan);
         observer.observe(document.body, { childList: true, subtree: true, characterData: true });
         window.setInterval(() => {
-            scanProductivityTables();
-            scanDetailKpi();
+            if (document.visibilityState === "visible") scheduleScan();
         }, 1500);
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") scheduleScan();
+        });
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
     else start();
