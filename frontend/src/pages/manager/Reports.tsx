@@ -343,7 +343,7 @@ export default function Reports() {
             <div className="pending-page-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div><h1 style={{ margin: 0, color: "#12385f", fontSize: 26, fontWeight: 800 }}>Báo cáo chờ duyệt</h1>
                 <div style={{ marginTop: 5, color: "#6f89a8", fontSize: 13 }}>Xem và xử lý báo cáo sản xuất, bao gồm các đề xuất chỉnh sửa.</div></div>
-                {window.location.pathname.startsWith("/manager") && <button type="button" onClick={() => navigate("/manager/edit-proposals")} style={{ border: "1px solid #cbd9e8", borderRadius: 8, padding: "9px 13px", background: "#fff", color: "#24547d", fontWeight: 700, cursor: "pointer" }}>Đề xuất chỉnh sửa</button>}
+                {(window.location.hash.replace(/^#/, "").split("?")[0] || window.location.pathname).startsWith("/manager") && <button type="button" onClick={() => navigate("/manager/edit-proposals")} style={{ border: "1px solid #cbd9e8", borderRadius: 8, padding: "9px 13px", background: "#fff", color: "#24547d", fontWeight: 700, cursor: "pointer" }}>Đề xuất chỉnh sửa</button>}
             </div>
 
             <div className="pending-review-toolbar">
@@ -443,8 +443,8 @@ export default function Reports() {
                         </div></section>
                         <section className="pending-detail-section"><h3>Chi tiết thời gian trừ</h3>{detailDeductions.length ? <div className="pending-defect-list">{detailDeductions.map((x: any, i: number) => <span className="pending-defect" key={i}>{text(x.deduction_name, x.deduction_code)}: {fmt(num(x.hours) * 60)} phút</span>)}</div> : <div className="pending-history-empty">Không có thời gian trừ.</div>}</section>
                         <section className="pending-detail-section"><h3>Chi tiết lỗi NG</h3>{detailDefects.length ? <div className="pending-defect-list">{detailDefects.map((x: any, i: number) => <span className="pending-defect" key={i}>{text(x.defect_name, x.defect_code)}: {fmt(x.quantity)} sản phẩm</span>)}</div> : detailKpi.ng > 0 ? <div className="pending-history-empty" style={{ background: "#fff8e1", border: "1px solid #f0c36d", color: "#7a5b00" }}>NG {fmt(detailKpi.ng)} sản phẩm — chưa phân loại lỗi.</div> : <div className="pending-history-empty">Không có lỗi NG.</div>}</section>
-                        {window.ktcDesktop?.isDesktop && <ReportMachineHours lines={detail.machine_lines} />}
-                        {window.ktcDesktop?.isDesktop && <section className="pending-detail-section"><h3>Ghi chú</h3><div className="pending-detail-field"><span>Ghi chú</span><strong>{text(detail.note || (detail as any).notes, "Không có ghi chú")}</strong></div></section>}
+                        <ReportMachineHours report={detail} lines={detail.machine_lines} />
+                        <section className="pending-detail-section"><h3>Ghi chú</h3><div className="pending-detail-field"><span>Ghi chú</span><strong>{text(detail.note || (detail as any).notes, "Không có ghi chú")}</strong></div></section>
                     </div>}
                     <div className="pending-detail-actions pending-detail-actions-compact">
                         <button type="button" className="pending-detail-cancel" onClick={closeDetail} disabled={actionBusy}>Đóng</button>

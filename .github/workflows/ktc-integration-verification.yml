@@ -1,0 +1,97 @@
+name: KTC integration verification (no deploy)
+on:
+  push:
+    branches: ['integration/ktc-baseline']
+  pull_request:
+    branches: [test]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ktc-integration-verification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/auth-token-identity-binding.test.cjs tests/permission-matrix.test.cjs tests/authorization-process-scope.test.js tests/authorization-f09-scope.test.js
+      - run: npm run check
+      - run: node --test tests/f01-permission-defaults.contract.test.js tests/productionTempDefectSource.test.js tests/do-legacy-auto-standard.test.js
+  frontend:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: node --test tests/integration-report-navigation-excel.contract.test.cjs
+      - run: npm run build
+  desktop:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ktc-baseline'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:machine-time && npm run test:cvk-export
+      - run: node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs
+      - run: npm run test:workbook1 && npm run test:export-parity
+      - run: npm run test:setup-auto-update && npm run test:portable-upgrade
+
+  candidate-build:
+    needs: [backend, frontend, desktop]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/buildBundledFrontend.cjs
+      - run: npx electron-builder --win nsis portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KTC-integration-candidate
+          path: |
+            desktop/release/KTC-Production-Control-Setup.exe
+            desktop/release/KTC-Production-Control.exe
+          if-no-files-found: error
+          retention-days: 14
