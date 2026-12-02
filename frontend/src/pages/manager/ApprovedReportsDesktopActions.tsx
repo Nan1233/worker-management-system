@@ -14,6 +14,14 @@ export default function ApprovedReportsDesktopActions() {
     const [syncMessage, setSyncMessage] = useState("");
     const [syncSuccess, setSyncSuccess] = useState(false);
 
+    const describeIncompleteSync = (result: DesktopExcelSyncResult, fallback: string) => {
+        const detail = result.message || result.reason || fallback;
+        if (result.partialSuccess || result.mirrorErrors?.length) {
+            return `Chưa lưu đủ Excel Local/NAS. ${detail}`;
+        }
+        return detail;
+    };
+
     const selectedDate = () => {
         const date = document.querySelector<HTMLInputElement>(".approved-review-screen .pending-date-filter input[type='date']")?.value;
         if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Hãy chọn ngày báo cáo để xác định kỳ Excel.");
@@ -35,9 +43,9 @@ export default function ApprovedReportsDesktopActions() {
         try {
             const date = selectedDate();
             const result = await window.ktcDesktop.syncAllExcel(token, date, "month");
-            setExportMessage(result?.message || (result?.success && !result.skipped
-                ? `Đã xuất Excel tháng ${date.slice(5, 7)}/${date.slice(0, 4)}.`
-                : (result?.reason || "Xuất Excel chưa hoàn tất; kiểm tra file đang mở và nhật ký Desktop.")));
+            setExportMessage(result?.success && !result.skipped
+                ? result.message || `Đã xuất Excel tháng ${date.slice(5, 7)}/${date.slice(0, 4)}.`
+                : describeIncompleteSync(result, "Xuất Excel chưa hoàn tất; kiểm tra file đang mở và nhật ký Desktop."));
         } catch (error: unknown) {
             setExportMessage(error instanceof Error ? error.message : "Không thể xuất Excel.");
         } finally {
@@ -67,7 +75,7 @@ export default function ApprovedReportsDesktopActions() {
                 setSyncMessage(result.message || `Đã cập nhật Excel tháng ${date.slice(5, 7)}/${date.slice(0, 4)}.`);
             } else {
                 setSyncSuccess(false);
-                setSyncMessage(result?.message || result?.reason || "Cập nhật Excel không thành công.");
+                setSyncMessage(describeIncompleteSync(result, "Cập nhật Excel không thành công."));
             }
         } catch (error: unknown) {
             const message = error instanceof Error ? error.message : "Không thể cập nhật Excel.";
