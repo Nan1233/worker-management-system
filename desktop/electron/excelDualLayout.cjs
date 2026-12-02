@@ -41,7 +41,10 @@ function processReportFileName({ processCode, processName, month, year }) {
 }
 
 function assertDate(date) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
+  const value = String(date || '');
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const parsed = match ? new Date(value + 'T00:00:00Z') : null;
+  if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new Error('Ngày đồng bộ Excel không hợp lệ');
   }
 }

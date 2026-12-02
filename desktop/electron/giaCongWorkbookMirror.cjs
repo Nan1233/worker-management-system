@@ -52,17 +52,17 @@ async function mirrorGiaCongWorkbooks(root) {
           const targetName = `A+B GIA CÔNG THÁNG ${month}-${year}.xlsx`;
           const seenKey = `${month}-${year}`;
           if (seen.has(seenKey)) continue;
-          seen.add(seenKey);
 
           const targetFolder = getGiaCongSampleFolder(year, month);
           const targetPath = path.join(targetFolder, targetName);
           const sourcePath = path.join(folder, entry.name);
-          await fs.mkdir(targetFolder, { recursive: true });
           const temporaryPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
           try {
+            await fs.mkdir(targetFolder, { recursive: true });
             await fs.copyFile(sourcePath, temporaryPath);
-            await fs.rm(targetPath, { force: true });
+            // Replace in place: never unlink the last valid workbook before rename.
             await fs.rename(temporaryPath, targetPath);
+            seen.add(seenKey);
           } catch (error) {
             await fs.rm(temporaryPath, { force: true }).catch(() => {});
             // The main export must never fail because the separate mirror is unavailable.
