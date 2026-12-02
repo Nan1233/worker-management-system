@@ -334,10 +334,11 @@ export default function Reports() {
         } finally { managerActionLockRef.current = false; setBulkApproving(false); setBulkProgress({ completed: 0, total: 0 }); }
     };
 
+    const rowKpis = useMemo(() => reports.map(kpi), [reports]);
     const detailKpi = useMemo(() => detail ? kpi(detail) : null, [detail]);
     const detailAny = detail as (ProductionReport & Record<string, unknown>) | null;
-    const detailDeductions = Array.isArray(detailAny?.deductions) ? (detailAny?.deductions as any[]).filter(x => num(x.hours) > 0) : [];
-    const detailDefects = Array.isArray(detailAny?.defects) ? (detailAny?.defects as any[]).filter(x => num(x.quantity) > 0) : [];
+    const detailDeductions = useMemo(() => Array.isArray(detailAny?.deductions) ? (detailAny?.deductions as any[]).filter(x => num(x.hours) > 0) : [], [detailAny]);
+    const detailDefects = useMemo(() => Array.isArray(detailAny?.defects) ? (detailAny?.defects as any[]).filter(x => num(x.quantity) > 0) : [], [detailAny]);
 
     return (
         <div className="pending-reference-page pending-review-screen">
@@ -386,7 +387,7 @@ export default function Reports() {
                         <table className="pending-reference-table" style={{ width: "100%", borderCollapse: "collapse" }}><caption className="pending-table-caption">Danh sách báo cáo sản xuất chờ duyệt</caption>
                             <thead><tr><th className="select-col"><input type="checkbox" aria-label="Chọn tất cả báo cáo trên trang này" checked={allVisibleSelected} ref={node => { if (node) node.indeterminate = selectedVisibleCount > 0 && !allVisibleSelected; }} onChange={toggleVisibleSelection} disabled={loading || approving || bulkApproving || rejecting || reports.length === 0} /></th><th>Công nhân</th><th>Công đoạn</th><th>Mã máy</th><th>Mã SP</th><th>Ca</th><th>Ngày báo cáo</th><th>Thời gian (giờ)</th><th>TT OK</th><th>NG</th><th>% năng suất</th><th>% PP</th></tr></thead><tbody>
                                 {loading ? <ReportTableState columns={12}>Đang tải báo cáo...</ReportTableState> : error ? <ReportTableState columns={12} error><div role="alert">{error}</div><button type="button" onClick={() => void load()} disabled={loading} style={{ marginTop: 12, minHeight: 40, padding: "8px 16px", border: "1px solid #c24141", borderRadius: 8, background: "#fff", color: "#9f2828", fontWeight: 700, cursor: "pointer" }}>Thử tải lại</button></ReportTableState> : reports.length === 0 ? <ReportTableState columns={12}>Không có báo cáo chờ duyệt.</ReportTableState> : reports.map((r, i) => {
-                                    const x = kpi(r);return <tr key={r.id ?? i} tabIndex={0} aria-selected={detail?.id === r.id} className={detail?.id === r.id ? "pending-row-active" : ""} onClick={() => void openDetail(r)} onKeyDown={e => {
+                                    const x = rowKpis[i];return <tr key={r.id ?? i} tabIndex={0} aria-selected={detail?.id === r.id} className={detail?.id === r.id ? "pending-row-active" : ""} onClick={() => void openDetail(r)} onKeyDown={e => {
                                         if (e.target !== e.currentTarget) return;
                                         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetail(r); }
                                     }} style={{ cursor: "pointer" }}>

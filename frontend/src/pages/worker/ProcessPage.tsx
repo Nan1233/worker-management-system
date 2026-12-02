@@ -304,9 +304,11 @@ const machineAutocompleteOptions =
         if (isRestoringDraftRef.current) return;
         if (!isCutLongProcess) return;
         setForm((current) => current.productName ? { ...current, productName: "", standardOutput: "" } : current);
-        setMachineLines((current) => current.map((line) => line.productCode
-            ? { ...line, productCode: "", standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardError: "" }
-            : line));
+        setMachineLines((current) => current.some((line) => Boolean(line.productCode))
+            ? current.map((line) => line.productCode
+                ? { ...line, productCode: "", standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardError: "" }
+                : line)
+            : current);
     }, [operationType, isCutLongProcess]);
 
     useEffect(() => {
