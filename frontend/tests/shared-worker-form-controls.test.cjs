@@ -1,0 +1,36 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const file = path.resolve(__dirname, '../src/pages/worker/components/WorkerFormControls.tsx');
+const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+const m = { exports: {} };
+new Function('exports', 'require', 'module', out)(m.exports, require, m);
+const { WorkerOptionDropdown, WorkerTimeInput } = m.exports;
+test('dropdown retains controls, arrow and lazy options', () => {
+  let calls = 0;
+  const props = { open: false, onToggle() {}, controls: 'ng', title: 'NG', summary: '0', children: () => { calls++; return 'Option'; } };
+  const render = props => renderToStaticMarkup(React.createElement(WorkerOptionDropdown, props));
+  assert.match(render(props), /aria-expanded="false" aria-controls="ng"/);
+  assert.equal(calls, 0);
+  const html = render({ ...props, open: true, arrow: '▼' });
+  assert.match(html, /aria-expanded="true"/);
+  assert.match(html, /<div id="ng" class="worker-dropdown-options">Option<\/div>/);
+  assert.match(html, /▼/);
+  assert.equal(calls, 1);
+});
+test('time fields preserve data attributes, limits, disabled state and callbacks', () => {
+  let value;
+  const props = { hours: '12', minutes: '0', minutesDisabled: true, onHoursChange: v => value = v, onMinutesChange() {} };
+  const element = WorkerTimeInput(props);
+  element.props.children[0].props.children[1].props.onChange({ target: { value: '8' } });
+  assert.equal(value, '8');
+  const render = props => renderToStaticMarkup(React.createElement(WorkerTimeInput, props));
+  assert.match(render(props), /data-worker-time-part="actual-minutes"[^>]*max="59"[^>]*disabled=""/);
+  const machine = render({ ...props, machine: true });
+  assert.match(machine, /data-machine-time-part="hours"/);
+  assert.doesNotMatch(machine, /data-worker-time-part/);
+});

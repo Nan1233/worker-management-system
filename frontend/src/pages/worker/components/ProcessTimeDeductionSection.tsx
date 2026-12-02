@@ -1,3 +1,4 @@
+import { WorkerOptionDropdown, WorkerTimeInput } from "./WorkerFormControls";
 import type { Dispatch, SetStateAction } from "react";
 import type { DeductionKey, DeductionState, FormState } from "../processPageConfig";
 import AppIcon from "../../../components/common/AppIcon";
@@ -64,10 +65,7 @@ export default function ProcessTimeDeductionSection({ processCode = "", form, se
             <div className="worker-time-grid">
                 <div className="worker-time-item" data-worker-time="actual">
                     <label>Thời gian làm việc thực tế <span className="worker-time-required">*</span></label>
-                    <div className="worker-time-split worker-time-parts">
-                        <div className="worker-time-part"><span>Giờ</span><input data-worker-time-part="actual-hours" type="number" min="0" max="12" step="1" inputMode="numeric" value={form.actualHours} onChange={(event) => handleHoursChange(event.target.value)} placeholder="0" /></div>
-                        <div className="worker-time-part"><span>Phút</span><input data-worker-time-part="actual-minutes" type="number" min="0" max="59" step="1" inputMode="numeric" value={form.actualMinutes} disabled={Number(form.actualHours) >= 12 || (Number(form.actualHours) || 0) * 60 + getDeductionMinutes(deductions) >= MAX_TOTAL_WORK_MINUTES} onChange={(event) => handleMinutesChange(event.target.value)} placeholder="0" /></div>
-                    </div>
+                    <WorkerTimeInput hours={form.actualHours} minutes={form.actualMinutes} minutesDisabled={Number(form.actualHours) >= 12 || (Number(form.actualHours) || 0) * 60 + getDeductionMinutes(deductions) >= MAX_TOTAL_WORK_MINUTES} onHoursChange={handleHoursChange} onMinutesChange={handleMinutesChange} />
                     
                 </div>
                 <div className="worker-time-item worker-time-computed" data-worker-time="deduction">
@@ -85,20 +83,12 @@ export default function ProcessTimeDeductionSection({ processCode = "", form, se
                 <input id="k1DeductionWork" className="worker-text-input" value={form.k1DeductionWork || ""} onChange={(event) => setForm((current) => ({ ...current, k1DeductionWork: event.target.value }))} placeholder="Ví dụ: quét nhà, kéo hàng, 5S..." maxLength={500} autoComplete="off" />
                 
             </div>}
-            <div className="worker-dropdown-box">
-                <button type="button" className="worker-dropdown-title" onClick={() => setShowDeduction((prev) => !prev)} aria-expanded={showDeduction} aria-controls="worker-deduction-options">
-                    <span className="worker-dropdown-title-main"><span>⏱ {String(processCode).toUpperCase() === "K1" ? "Nhập giờ trừ" : "Thời gian trừ"}</span><small>{selectedDeduction.length > 0 ? `${selectedDeduction.length} loại · ${(getDeductionMinutes(deductions) / 60).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} giờ` : "Không có thời gian trừ"}</small></span>
-                    <span aria-hidden="true">{showDeduction ? "▲" : "▼"}</span>
-                </button>
-                {showDeduction && <div id="worker-deduction-options" className="worker-dropdown-options">
-                    {activeDeductionOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại thời gian trừ được cấu hình cho công đoạn này.</div> : activeDeductionOptions.map((item) => (
+            <WorkerOptionDropdown open={showDeduction} onToggle={() => setShowDeduction((prev) => !prev)} controls="worker-deduction-options" title={<>⏱ {String(processCode).toUpperCase() === "K1" ? "Nhập giờ trừ" : "Thời gian trừ"}</>} summary={selectedDeduction.length > 0 ? `${selectedDeduction.length} loại · ${(getDeductionMinutes(deductions) / 60).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} giờ` : "Không có thời gian trừ"}>{() => <>{activeDeductionOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại thời gian trừ được cấu hình cho công đoạn này.</div> : activeDeductionOptions.map((item) => (
                         <label key={item.key} className="worker-dropdown-option">
                             <input type="checkbox" checked={selectedDeduction.includes(item.key)} onChange={(event) => onToggleDeduction(item.key, event.target.checked)} />
                             <span>{displayCode(item)}</span>
                         </label>
-                    ))}
-                </div>}
-            </div>
+                    ))}</>}</WorkerOptionDropdown>
             {selectedDeduction.length > 0 && <div className="worker-dynamic-grid worker-deduction-detail-grid">
                 {activeDeductionOptions.filter((item) => selectedDeduction.includes(item.key)).map((item) => (
                     <div key={item.key} className="worker-field-block">

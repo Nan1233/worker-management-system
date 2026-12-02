@@ -21,7 +21,9 @@ const validation = fs.readFileSync(
 assert.match(timeUi, /actualTime/);
 assert.match(timeUi, /deductionTime/);
 assert.match(timeUi, /totalTime/);
-assert.match(timeUi, /data-worker-time-part="actual-minutes"/);
+assert.match(timeUi, /<WorkerTimeInput /);
+const controls = fs.readFileSync(path.join(root, "frontend/src/pages/worker/components/WorkerFormControls.tsx"), "utf8");
+assert.match(controls, /data-worker-time-part=\{machine \? undefined : "actual-minutes"\}/);
 assert.match(timeUi, /data-worker-time-value="deduction"/);
 assert.match(timeUi, /data-worker-time-value="total"/);
 

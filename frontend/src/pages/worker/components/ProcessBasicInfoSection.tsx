@@ -1,3 +1,4 @@
+import { WorkerOptionDropdown, WorkerTimeInput } from "./WorkerFormControls";
 import { useEffect, useState, type ChangeEvent, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import AutocompleteInput from "../../../components/common/AutocompleteInput";
 import type { AutocompleteOption } from "../../../components/common/AutocompleteInput";
@@ -140,10 +141,7 @@ export default function ProcessBasicInfoSection({ inlineExtraFields, machineHour
 <div className="worker-time-grid machine-worker-time-grid">
 <div className="worker-time-item" data-worker-time="machine-actual">
 <label>Thời gian chạy thực tế <span className="worker-time-required">*</span></label>
-<div className="worker-time-split worker-time-parts">
-<div className="worker-time-part"><span>Giờ</span><input data-machine-time-part="hours" type="number" min="0" max="12" step="1" inputMode="numeric" value={line.hours} onChange={(event) => updateMachineActualHours(index, event.target.value)} placeholder="0" /></div>
-<div className="worker-time-part"><span>Phút</span><input data-machine-time-part="minutes" type="number" min="0" max="59" step="1" inputMode="numeric" value={line.minutes} disabled={Number(line.hours) >= 12 || getMachineActualMinutes(line) + getMachineDeductionMinutes(line) >= MAX_TOTAL_WORK_MINUTES} onChange={(event) => updateMachineActualMinutes(index, event.target.value)} placeholder="0" /></div>
-</div>
+<WorkerTimeInput machine hours={line.hours} minutes={line.minutes} minutesDisabled={Number(line.hours) >= 12 || getMachineActualMinutes(line) + getMachineDeductionMinutes(line) >= MAX_TOTAL_WORK_MINUTES} onHoursChange={value => updateMachineActualHours(index, value)} onMinutesChange={value => updateMachineActualMinutes(index, value)} />
 
 </div>
 <div className="worker-time-item worker-time-computed" data-worker-time="machine-deduction">
@@ -165,34 +163,18 @@ export default function ProcessBasicInfoSection({ inlineExtraFields, machineHour
 </div>
 {isMachineNgEditableProcess && <small className="worker-field-hint">Nhập NG theo báo cáo; tổng số lượng chi tiết lỗi bên dưới phải bằng NG.</small>}
 </div>
-<div className="machine-detail-dropdown-row"><div className="machine-detail-dropdown-item"><div className="worker-dropdown-box machine-worker-deduction-box">
-<button type="button" className="worker-dropdown-title" onClick={() => setOpenMachineDeductionIndex((current) => current === index ? null : index)} aria-expanded={openMachineDeductionIndex === index}>
-<span className="worker-dropdown-title-main"><span>{isMaiStyleProcess ? "Thời gian dừng máy" : isEpProcess ? "⏱ Thời gian trừ giờ" : "⏱ Thời gian trừ"}</span><small>{line.selectedDeductions?.length ? `${line.selectedDeductions.length} loại · ${formatMachineHours(getMachineDeductionMinutes(line))} giờ` : "Không có thời gian dừng máy"}</small></span>
-<span aria-hidden="true">▼</span>
-</button>
-{openMachineDeductionIndex === index && <div className="worker-dropdown-options">
-{activeDeductionOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại thời gian trừ được cấu hình cho công đoạn này.</div> : activeDeductionOptions.map((item) => (
+<div className="machine-detail-dropdown-row"><div className="machine-detail-dropdown-item"><WorkerOptionDropdown className="worker-dropdown-box machine-worker-deduction-box" open={openMachineDeductionIndex === index} onToggle={() => setOpenMachineDeductionIndex((current) => current === index ? null : index)} arrow="▼" title={isMaiStyleProcess ? "Thời gian dừng máy" : isEpProcess ? "⏱ Thời gian trừ giờ" : "⏱ Thời gian trừ"} summary={line.selectedDeductions?.length ? `${line.selectedDeductions.length} loại · ${formatMachineHours(getMachineDeductionMinutes(line))} giờ` : "Không có thời gian dừng máy"}>{() => <>{activeDeductionOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại thời gian trừ được cấu hình cho công đoạn này.</div> : activeDeductionOptions.map((item) => (
 <label key={item.key} className="worker-dropdown-option">
 <input type="checkbox" checked={line.selectedDeductions?.includes(item.key) || false} onChange={(event) => toggleMachineDeduction(index, item.key, event.target.checked)} />
 <span>{item.label}</span>
 </label>
-))}
-</div>}
-</div>
-</div><div className="machine-detail-dropdown-item"><div className="worker-dropdown-box machine-worker-ng-box">
-<button type="button" className="worker-dropdown-title" onClick={() => setOpenMachineNgIndex((current) => current === index ? null : index)} aria-expanded={openMachineNgIndex === index}>
-<span className="worker-dropdown-title-main"><span>Chi tiết lỗi NG</span><small>{getMachineNgTotal(line) > 0 ? `${line.selectedDefects.length} loại · ${getMachineNgTotal(line)} NG` : "Không có NG"}</small></span>
-<span aria-hidden="true">{openMachineNgIndex === index ? "▲" : "▼"}</span>
-</button>
-{openMachineNgIndex === index && <div className="worker-dropdown-options">
-{visibleNgOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại lỗi NG được cấu hình cho công đoạn này.</div> : visibleNgOptions.map((item) => (
+))}</>}</WorkerOptionDropdown>
+</div><div className="machine-detail-dropdown-item"><WorkerOptionDropdown className="worker-dropdown-box machine-worker-ng-box" open={openMachineNgIndex === index} onToggle={() => setOpenMachineNgIndex((current) => current === index ? null : index)} title="Chi tiết lỗi NG" summary={getMachineNgTotal(line) > 0 ? `${line.selectedDefects.length} loại · ${getMachineNgTotal(line)} NG` : "Không có NG"}>{() => <>{visibleNgOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại lỗi NG được cấu hình cho công đoạn này.</div> : visibleNgOptions.map((item) => (
 <label key={item.key} className="worker-dropdown-option">
 <input type="checkbox" className="worker-ng-checkbox" checked={line.selectedDefects.includes(item.key)} onChange={() => toggleMachineDefect(index, item.key)} />
 <span>{getDefectDisplayLabel(item)}</span>
 </label>
-))}
-</div>}
-</div>
+))}</>}</WorkerOptionDropdown>
 </div></div>
 <div className="machine-detail-values-row">
 <div className="machine-detail-values-column machine-detail-values-deduction">
