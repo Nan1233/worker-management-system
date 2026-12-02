@@ -157,7 +157,8 @@
           "excelSyncContract.cjs",
           "productionOutput.cjs",
           "productionMetricPrimitives.cjs",
-          "reportDetailNormalizer.cjs"
+          "reportDetailNormalizer.cjs",
+          "excelDateKey.cjs"
         ]
       }
     ]

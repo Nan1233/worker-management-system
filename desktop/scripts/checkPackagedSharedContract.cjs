@@ -28,6 +28,11 @@ if (!fs.existsSync(reportDetailsSource) || !entries.some(entry => entry?.from ==
   throw new Error('[KTC] Missing packaged shared report detail normalizer.');
 }
 
+const excelDateSource = path.resolve(__dirname, '../../shared/excelDateKey.cjs');
+if (!fs.existsSync(excelDateSource) || !entries.some(entry => entry?.from === '../shared' && entry?.to === 'shared' && (entry.filter?.includes('excelDateKey.cjs') || entry.filter?.includes('**/*')))) {
+  throw new Error('[KTC] Missing packaged shared Excel date key.');
+}
+
 const runtimeConsumers = [
   path.resolve(__dirname, '../electron/monthlyWorkbookLocal.cjs'),
   path.resolve(__dirname, '../electron/excelDbSync.cjs')
