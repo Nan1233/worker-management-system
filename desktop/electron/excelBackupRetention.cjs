@@ -98,8 +98,9 @@ async function pruneExcelBackupRetention(processBackupRoot, policy = { daily: 14
   const keepBy = (keyFn, limit) => {
     const seen = new Set();
     for (const item of files) {
+      if (seen.size >= limit) break;
       const key = keyFn(item.date);
-      if (seen.has(key) || seen.size >= limit) continue;
+      if (seen.has(key)) continue;
       seen.add(key); keep.add(item.full);
     }
   };

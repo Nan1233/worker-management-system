@@ -26,6 +26,11 @@ async function findExistingProcessReportFile(folder, processInfo, month, year) {
   ]);
   const periodPattern = /(?:19|20)\d{2}|(?:^|[^0-9])(0?[1-9]|1[0-2])(?:[^0-9]|$)/;
 
+  const exactGenericNames = new Set([
+    `baocao${processToken}`,
+    `baocaosanxuat${processToken}`,
+    `baocao${processToken}thang`
+  ]);
   const candidates = entries
     .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.xlsx'))
     .filter((entry) => !entry.name.toLowerCase().endsWith('.pending.xlsx'))
@@ -41,11 +46,6 @@ async function findExistingProcessReportFile(folder, processInfo, month, year) {
     .filter(({ hasTargetPeriod, hasAnyPeriod }) => hasTargetPeriod || !hasAnyPeriod)
     .map((item) => {
       const keyWithoutExtension = item.key.replace(/xlsx$/, '');
-      const exactGenericNames = new Set([
-        `baocao${processToken}`,
-        `baocaosanxuat${processToken}`,
-        `baocao${processToken}thang`
-      ]);
       let score = item.hasTargetPeriod ? 200 : 0;
       if (exactGenericNames.has(keyWithoutExtension)) score += 100;
       if (item.key === `baocao${processToken}xlsx`) score += 110;

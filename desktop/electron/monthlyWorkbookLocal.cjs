@@ -1396,8 +1396,14 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     if (code === 'GC' && WORKBOOK1_FORMS[code]) {
       // Preserve the machine/manual editing helper for the new GC worksheet.
       // Its row 6 references match Workbook1's row 5 date separator + first report.
-      const mappedColumns = Array.from({ length: Math.max(...original.mapping.map(x => x.index)) },
-        (_, index) => ({ key: original.mapping.find(field => field.index === index + 1)?.key || '' }));
+      const mappingByIndex = new Map();
+      let maxIndex = -Infinity;
+      for (const field of original.mapping) {
+        maxIndex = Math.max(maxIndex, field.index);
+        if (!mappingByIndex.has(field.index)) mappingByIndex.set(field.index, field);
+      }
+      const mappedColumns = Array.from({ length: maxIndex },
+        (_, index) => ({ key: mappingByIndex.get(index + 1)?.key || '' }));
       addGcModeHelperSheet(original.workbook, original.sheet, processData, mappedColumns);
     }
     addExcelDbSyncMetadata(original.workbook, code, config, processData, yearMonth, original.mapping);

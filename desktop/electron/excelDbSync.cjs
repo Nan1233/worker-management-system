@@ -228,6 +228,7 @@ async function readExcelChanges(filePath) {
   const idColumn = meta.config.columns.find((col) => col.key === 'id');
   if (!idColumn) throw new Error('Workbook thiếu cột ID để đồng bộ DB');
 
+  const extraColumns = meta.config.columns.filter((col) => col.key.startsWith('extra:'));
   const rowById = new Map();
   const rowDate = new Map();
   let activeDate = null;
@@ -344,7 +345,7 @@ async function readExcelChanges(filePath) {
     const defects = mergeEditableDetails(current, meta.config.columns, 'defect:', [], 'defect_type_id', 'quantity', true);
     const trainingRaw = asNumber(current.training);
     const extraData = {};
-    for (const col of meta.config.columns.filter((col) => col.key.startsWith('extra:'))) {
+    for (const col of extraColumns) {
       const key = col.key.slice('extra:'.length);
       const value = current[col.key];
       if (value !== null && value !== undefined && asText(value) !== '') extraData[key] = value instanceof Date ? excelDateToIso(value) : value;

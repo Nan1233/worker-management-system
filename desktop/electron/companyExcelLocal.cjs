@@ -690,11 +690,14 @@ function writeDetailColumns(row, report, layout, deductionTypes, defectTypes) {
     for (const [column, value] of totalsByColumn) setCell(row, column, value, '0.00');
   } else {
     const [start, end] = layout.deductions;
+    const totalsByType = new Map();
+    for (const item of report.deductions || []) {
+      const typeId = Number(item.deduction_type_id);
+      if (Number.isNaN(typeId)) continue;
+      totalsByType.set(typeId, (totalsByType.get(typeId) ?? 0) + num(item.hours));
+    }
     deductionTypes.slice(0, end - start + 1).forEach((type, index) => {
-      const typeId = Number(type.id);
-      const value = (report.deductions || [])
-        .filter((item) => Number(item.deduction_type_id) === typeId)
-        .reduce((sum, item) => sum + num(item.hours), 0);
+      const value = totalsByType.get(Number(type.id)) ?? 0;
       setCell(row, start + index, value, '0.00');
     });
   }
@@ -709,11 +712,14 @@ function writeDetailColumns(row, report, layout, deductionTypes, defectTypes) {
     for (const [column, value] of totalsByColumn) setCell(row, column, value, '#,##0');
   } else {
     const [start, end] = layout.defects;
+    const totalsByType = new Map();
+    for (const item of report.defects || []) {
+      const typeId = Number(item.defect_type_id);
+      if (Number.isNaN(typeId)) continue;
+      totalsByType.set(typeId, (totalsByType.get(typeId) ?? 0) + num(item.quantity));
+    }
     defectTypes.slice(0, end - start + 1).forEach((type, index) => {
-      const typeId = Number(type.id);
-      const value = (report.defects || [])
-        .filter((item) => Number(item.defect_type_id) === typeId)
-        .reduce((sum, item) => sum + num(item.quantity), 0);
+      const value = totalsByType.get(Number(type.id)) ?? 0;
       setCell(row, start + index, value, '#,##0');
     });
   }
