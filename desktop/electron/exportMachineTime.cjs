@@ -119,7 +119,7 @@ function resolveExportTimes(report = {}) {
   let deductionHours = 0;
   const seenEvents = new Set();
   const machineDeductions = [];
-  for (const [index, line] of lines.entries()) {
+  for (const line of lines) {
     const eventId = Number(line?.machine_event_id) || 0;
     if (eventId && seenEvents.has(eventId)) continue;
     if (eventId) seenEvents.add(eventId);
@@ -140,15 +140,6 @@ function resolveExportTimes(report = {}) {
     deductionHours += Math.max(0, lineDeduction);
     for (const item of detailRows) addDeduction(machineDeductions, item);
 
-    // Legacy lines may store a total deduction without a typed breakdown.
-    if (!detailRows.length && lineDeduction > 0) {
-      machineDeductions.push({
-        _key: 'UNMAPPED:' + (eventId ? 'EVENT:' + eventId : 'LINE:' + (Number(line?.id) || index)),
-        deduction_name: '',
-        deduction_code: '',
-        hours: lineDeduction
-      });
-    }
   }
 
   // If there are no machine details, do not silently substitute worker time.
@@ -164,7 +155,7 @@ function resolveExportTimes(report = {}) {
     totalHours,
     deductionHours,
     actualHours: Math.max(0, totalHours - deductionHours),
-    deductions: machineDeductions.filter((item) => !String(item._key || '').startsWith('UNMAPPED:')).map(({ _key, ...item }) => item)
+    deductions: machineDeductions.map(({ _key, ...item }) => item)
   };
 }
 
