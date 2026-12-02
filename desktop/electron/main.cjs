@@ -62,6 +62,9 @@ let quitting = false;
 let tokenDiscoveryTimer = null;
 let lastApprovedMutationAt = 0;
 let lastSuccessfulSyncAt = 0;
+let lastRetryMonth = '';
+let retryTurn = true;
+let automaticSyncRunning = false;
 let excelDbSyncTimer = null;
 let excelDbSyncRunning = false;
 const excelDbSyncState = new Map();
@@ -462,7 +465,10 @@ Write-Output '{"handled":true,"reloaded":true,"reason":"reopened"}'
 }
 
 async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
-  const temporaryPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
+    throw Object.assign(new Error('Workbook buffer is empty or not an XLSX ZIP archive'), { code: 'INVALID_XLSX_BUFFER' });
+  }
+  const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const backupPath = await backupExistingExcel(filePath, syncDate, exportRoot);
   await fs.writeFile(temporaryPath, buffer, { flag: 'wx' });
@@ -1289,21 +1295,25 @@ function sendRenderer(channel, payload) {
 }
 
 async function runAutomaticSync() {
-  if (!currentToken || quitting) return;
+  if (!currentToken || quitting || automaticSyncRunning) return;
   if (Date.now() - lastSuccessfulSyncAt < SYNC_INTERVAL_MS - 5_000) return;
-  if (syncRunning || queuedManualSyncCount > 0) {
+  if (syncRunning || excelDbSyncRunning || queuedManualSyncCount > 0) {
     await writeLog('INFO', 'AUTO_EXCEL_SYNC_SKIPPED_BUSY', {
       syncRunning,
       queuedManualSyncCount
     });
     return;
   }
+  automaticSyncRunning = true;
   try {
     const pending = await readRetryMonths().catch(async error => {
       await writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error));
       return [];
     });
-    const retryMonth = pending[0];
+    const retryMonth = retryTurn && pending.length
+      ? (pending.find(month => month > lastRetryMonth) || pending[0]) : null;
+    retryTurn = !retryTurn;
+    if (retryMonth) lastRetryMonth = retryMonth;
     const result = await syncAllProcessExcel(retryMonth
       ? { date: retryMonth + '-01', source: 'automatic-retry', scope: 'month' }
       : { date: getDateParts().date, source: 'automatic' });
@@ -1312,6 +1322,8 @@ async function runAutomaticSync() {
   } catch (error) {
     await writeLog('ERROR', 'AUTO_SYNC_FAILED', normalizeError(error));
     sendRenderer('ktc-excel-sync-error', { message: error.message });
+  } finally {
+    automaticSyncRunning = false;
   }
 }
 
