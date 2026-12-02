@@ -69,17 +69,6 @@ function requireAdminForManagers(req, res) {
   return true;
 }
 
-function listManagers(res, next) {
-  db.query(`SELECT u.id, u.username, u.full_name, u.status, u.created_at,
-    GROUP_CONCAT(DISTINCT p.process_name ORDER BY p.process_name SEPARATOR ', ') AS process_names
-    FROM users u
-    LEFT JOIN manager_processes mp ON mp.manager_id=u.id
-    LEFT JOIN processes p ON p.id=mp.process_id
-    WHERE u.role='manager'
-    GROUP BY u.id, u.username, u.full_name, u.status, u.created_at
-    ORDER BY u.full_name, u.username`, (error, rows) => error ? next(error) : res.json({success:true,data:rows}));
-}
-
 async function assertGcMachineCode(processId, machineCode, executor = db.promise()) {
   const code = String(machineCode ?? '').trim();
   const [processRows] = await executor.query(
@@ -161,18 +150,6 @@ exports.create = async (req,res,next) => {
   try {
     if (!requireMasterPermission(req,res) || !requireAdminForManagers(req,res)) return;
     if (req.params.resource === 'managers') return res.status(410).json({success:false,message:'Chức năng manager đã chuyển sang Quản lý người dùng'});
-    if (false) {
-      const username=String(req.body?.username||'').trim();
-      const fullName=String(req.body?.full_name||'').trim();
-      const password=String(req.body?.password||'');
-      if(!username||!fullName||password.length<6) return res.status(400).json({success:false,message:'Username, họ tên và mật khẩu tối thiểu 6 ký tự là bắt buộc'});
-      const hash=await bcrypt.hash(password,10);
-      return db.query("INSERT INTO users (username,password,full_name,role,status) VALUES (?,?,?,'manager',?)",[username,hash,fullName,req.body?.status==='inactive'?'inactive':'active'],(error,result)=>{
-        if(error?.code==='ER_DUP_ENTRY') return res.status(409).json({success:false,message:'Username đã tồn tại'});
-        if(error) return next(error);
-        res.status(201).json({success:true,message:'Tạo manager thành công',data:{id:result.insertId}});
-      });
-    }
     const cfg=config(req,res); if(!cfg) return;
     const payload=cleanPayload(req.body,cfg);
     if (cfg.table === 'processes' && req.user?.role !== 'admin') {
@@ -209,21 +186,6 @@ exports.update = async (req,res,next) => {
   try {
     if (!requireMasterPermission(req,res) || !requireAdminForManagers(req,res)) return;
     if (req.params.resource === 'managers') return res.status(410).json({success:false,message:'Chức năng manager đã chuyển sang Quản lý người dùng'});
-    if (false) {
-      const id=Number(req.params.id); if(!Number.isInteger(id)||id<=0) return res.status(400).json({success:false,message:'ID không hợp lệ'});
-      const payload={};
-      if(Object.prototype.hasOwnProperty.call(req.body||{},'username')) payload.username=String(req.body.username).trim();
-      if(Object.prototype.hasOwnProperty.call(req.body||{},'full_name')) payload.full_name=String(req.body.full_name).trim();
-      if(Object.prototype.hasOwnProperty.call(req.body||{},'status')) payload.status=req.body.status==='inactive'?'inactive':'active';
-      if(req.body?.password){ if(String(req.body.password).length<6) return res.status(400).json({success:false,message:'Mật khẩu tối thiểu 6 ký tự'}); payload.password=await bcrypt.hash(String(req.body.password),10); }
-      if(!Object.keys(payload).length) return res.status(400).json({success:false,message:'Không có dữ liệu cập nhật'});
-      return db.query("UPDATE users SET ? WHERE id=? AND role='manager'",[payload,id],(error,result)=>{
-        if(error?.code==='ER_DUP_ENTRY') return res.status(409).json({success:false,message:'Username đã tồn tại'});
-        if(error) return next(error);
-        if(!result.affectedRows) return res.status(404).json({success:false,message:'Không tìm thấy manager'});
-        res.json({success:true,message:'Cập nhật manager thành công'});
-      });
-    }
     const cfg=config(req,res); if(!cfg) return;
     const id=Number(req.params.id); if(!Number.isInteger(id)||id<=0) return res.status(400).json({success:false,message:'ID không hợp lệ'});
     const payload=cleanPayload(req.body,cfg,true);
