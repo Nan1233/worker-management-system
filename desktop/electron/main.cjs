@@ -486,7 +486,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
 
   const pendingPath = `${filePath}.pending.xlsx`;
   try {
-    await fs.rm(pendingPath, { force: true });
+    // Preserve the previous pending workbook if replacement fails.
     await fs.rename(temporaryPath, pendingPath);
   } catch (error) {
     await fs.rm(temporaryPath, { force: true }).catch(() => {});
@@ -855,14 +855,15 @@ async function performSyncSingleMonth({ date, source }) {
     const mirrorPath = path.join(mirrorFolder, path.basename(filePath));
     try {
       if (!mirrorReady) {
-        mirrorErrors.push(mirrorPath);
-        return primary;
+        await fs.mkdir(mirrorFolder, { recursive: true });
+        mirrorReady = true;
       }
       const mirror = await atomicOverwrite(mirrorPath, buffer, date, mirrorRoot);
       if (!mirror.saved) throw new Error('Chưa thay được file đích');
       mirrorSavedCount += 1;
       await writeLog('INFO', 'MONTHLY_EXCEL_COPY_SAVED', { date, mirrorPath });
     } catch (error) {
+      mirrorReady = false;
       mirrorErrors.push(mirrorPath);
       await writeLog('WARN', 'MONTHLY_EXCEL_COPY_FAILED', { date, mirrorPath, ...normalizeError(error) });
     }
@@ -1098,6 +1099,8 @@ async function performSyncSingleMonth({ date, source }) {
     success,
     mirrorFolder,
     mirrorErrors,
+    primarySavedCount,
+    mirrorSavedCount,
     partialSuccess: !success && (primarySavedCount > 0 || mirrorSavedCount > 0),
     message: mirrorFolder
       ? `Đã lưu ${primarySavedCount}/${expectedFileCount} file Excel tại ${path.join(root, date.slice(0, 4), date.slice(5, 7))} và ${mirrorSavedCount}/${expectedFileCount} file tại ${mirrorFolder}.`
@@ -1142,6 +1145,11 @@ async function performSync({ date, source }) {
         yearMonth: `${year}-${monthText}`,
         success: result.success === true,
         skipped: result.skipped === true,
+        partialSuccess: result.partialSuccess === true,
+        primarySavedCount: result.primarySavedCount || 0,
+        mirrorSavedCount: result.mirrorSavedCount || 0,
+        mirrorErrors: result.mirrorErrors || [],
+        mirrorFolder: result.mirrorFolder || null,
         code: result.code || null,
         files: Array.isArray(result.files) ? result.files : [],
         message: result.message || null
@@ -1166,7 +1174,7 @@ async function performSync({ date, source }) {
   const files = monthResults.flatMap((item) => item.files.map((file) => ({
     ...file, yearMonth: item.yearMonth
   })));
-  const hasExportedData = exportedMonths.length > 0;
+  const hasExportedData = exportedMonths.some(item => item.primarySavedCount > 0 || item.mirrorSavedCount > 0);
   const success = hasExportedData && failedMonths.length === 0 &&
     exportedMonths.every((item) => item.success);
   const result = {
