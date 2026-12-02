@@ -8,19 +8,10 @@ import { getStoredUser } from "../../utils/authStorage";
 import { approveSelectedTempReports, approveTempReport, getPendingReports, getTempReportDetail, rejectSelectedTempReports } from "../../services/productionService";
 import type { ProductionReport } from "../../types/production";
 import { getToday } from "./managerReportDateLogic";
-import { num, text, processLabel, fmt, pct, dateText, rangeFor, kpi, metricStyle } from "./managerReportsPresentation";
+import { reportCodes, num, text, processLabel, fmt, pct, dateText, rangeFor, kpi, metricStyle } from "./managerReportsPresentation";
 import "./ReportsSplitReference.css";
 import "./ReportTableSimplified.css";
 import "./ReportsDetailCompact.css";
-
-const reportCodes = (r: ProductionReport, kind: "machine" | "product"): string => {
-    const lines = Array.isArray(r.machine_lines) ? r.machine_lines : [];
-    const values = lines.map(line => kind === "machine" ? line.machine_code : line.product_code)
-        .filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-    if (kind === "machine" && r.machine_no?.trim()) values.push(r.machine_no.trim());
-    if (kind === "product" && r.product_name?.trim()) values.push(r.product_name.trim());
-    return [...new Set(values)].join(", ") || "—";
-};
 
 export default function Reports() {
     const [date, setDate] = useState(getToday());

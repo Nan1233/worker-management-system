@@ -1,32 +1,18 @@
 import ReportFilterFields from "./ReportFilterFields";
 import { ReportPagination, ReportTableState } from "./ReportListComponents";
 import { useListMachineHourWarnings, loadListMachineHourContext } from "./ReportMachineHours";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { getApprovedReports, getReportById, invalidateApprovedReportCache } from "../../services/productionService";
 import { getAccessToken } from "../../utils/authStorage";
 import type { ProductionReport } from "../../types/production";
+import { reportCodes, num, text, fmt, pct, dateText, dateValue, metricStyle } from "./managerReportsPresentation";
 import { getToday } from "./managerReportDateLogic";
 import { getAllReportDefects } from "../../utils/reportDetails";
 import "./ReportsSplitReference.css";
 import "./ReportTableSimplified.css";
 import "./ApprovedReviewScreen.css";
 
-const reportCodes = (r: ProductionReport, kind: "machine" | "product"): string => {
-    const lines = Array.isArray(r.machine_lines) ? r.machine_lines : [];
-    const values = lines.map(line => kind === "machine" ? line.machine_code : line.product_code)
-        .filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-    if (kind === "machine" && r.machine_no?.trim()) values.push(r.machine_no.trim());
-    if (kind === "product" && r.product_name?.trim()) values.push(r.product_name.trim());
-    return [...new Set(values)].join(", ") || "—";
-};
-
-const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
-const text = (v: unknown, fallback = "—") => v === null || v === undefined || v === "" ? fallback : String(v);
-const fmt = (v: unknown) => num(v).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
-const pct = (v: unknown) => `${fmt(v)}%`;
-const dateText = (v: unknown) => { const s = String(v || "").slice(0, 10); const [y, m, d] = s.split("-"); return y && m && d ? `${d}/${m}/${y}` : s || "—"; };
-const dateValue = (v: Date) => `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
 const rangeFor = (value: string, type: "day" | "week" | "month" | "year") => {
     const start = new Date(`${value}T00:00:00`); const end = new Date(start);
     if (type === "year") { start.setMonth(0, 1); end.setMonth(11, 31); }
@@ -63,11 +49,6 @@ const kpi = (r: ProductionReport) => {
     return { ok, ng, actual, actualTime, totalTime, ttDinhMuc, nangSuat, dat, pp, hv, ngTypeCount };
 };
 
-const metricStyle = (type: "productivity" | "pp", value: number, ngTypeCount = 0): CSSProperties => {
-    if (type === "productivity" && (value <= 75 || value > 100)) return { backgroundColor: "#ffd6e7", color: "#9b123f", fontWeight: 800, border: "1px solid #ff9fbe" };
-    if (type === "pp" && (value === 0 || ngTypeCount === 1)) return { backgroundColor: "#fff0b8", color: "#795600", fontWeight: 800, border: "1px solid #e3ad20" };
-    return {};
-};
 
 const parseMachineDefects = (detail: Record<string, unknown> | null) => {
     const lines = Array.isArray(detail?.machine_lines) ? detail!.machine_lines as Record<string, unknown>[] : [];
