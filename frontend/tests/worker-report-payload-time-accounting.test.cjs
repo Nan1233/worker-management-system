@@ -23,7 +23,23 @@ function loadSubmissionModule() {
     if (parent?.filename === submissionPath && request === './productSuggestionRules') {
       return {
         getFullProductCode: (alias) => alias,
-        isNoStandardLongWork: () => false
+        isNoStandardLongWork: () => false,
+        isGcAutomaticMachine: (() => {
+          const rulesPath = path.join(path.dirname(submissionPath), 'productSuggestionRules.ts');
+          const rules = { exports: {} };
+          const compiledRules = ts.transpileModule(fs.readFileSync(rulesPath, 'utf8'), {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+          }).outputText;
+          new Function('exports', 'require', 'module', compiledRules)(
+            rules.exports,
+            (request) => {
+              if (request === '../../services/gcMachineWorkType') return { gcWorkTypeOfMachine: () => null };
+              throw new Error('Unexpected product rules dependency: ' + request);
+            },
+            rules
+          );
+          return rules.exports.isGcAutomaticMachine;
+        })()
       };
     }
     return originalLoad.call(this, request, parent, isMain);
