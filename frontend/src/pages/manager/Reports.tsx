@@ -1,4 +1,4 @@
-import ReportMachineHours from "./ReportMachineHours";
+import ReportMachineHours, { useListMachineHourWarnings, machineHourWarningStyle } from "./ReportMachineHours";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { describeApprovalError } from "../../utils/approvalError";
@@ -24,7 +24,8 @@ export default function Reports() {
     const [date, setDate] = useState(getToday());
     const [range, setRange] = useState<{ dateFrom: string; dateTo: string } | null>(null);
     const [searchKeyword, setSearchKeyword] = useState(""); const [searchQuery, setSearchQuery] = useState(""); const [process, setProcess] = useState(""); const [shift, setShift] = useState("");
-    const [reports, setReports] = useState<ProductionReport[]>([]); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
+    const [reports, setReports] = useState<ProductionReport[]>([]);
+    const machineWarnings = useListMachineHourWarnings(reports); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
     const [page, setPage] = useState(1); const [pages, setPages] = useState(1); const [total, setTotal] = useState(0);
     const [detail, setDetail] = useState<ProductionReport | null>(null); const [detailLoading, setDetailLoading] = useState(false); const [detailError, setDetailError] = useState(""); const [approving, setApproving] = useState(false);
     const [selectedIds, setSelectedIds] = useState<number[]>([]); const [bulkApproving, setBulkApproving] = useState(false); const [bulkProgress, setBulkProgress] = useState({ completed: 0, total: 0 });
@@ -399,7 +400,7 @@ export default function Reports() {
                                         if (e.target !== e.currentTarget) return;
                                         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetail(r); }
                                     }} style={{ cursor: "pointer" }}>
-                                        <td className="select-col"><input type="checkbox" aria-label={`Chọn báo cáo ${r.id}`} checked={selectedIds.includes(Number(r.id))} disabled={loading || approving || bulkApproving || rejecting} onChange={() => toggleSelected(Number(r.id))} onClick={e => e.stopPropagation()} /></td><td className="report-worker-cell"><strong>{text(r.full_name || r.worker_name)}</strong><small>{text(r.worker_code)}</small></td><td>{processLabel(r)}</td><td className="report-code-cell">{reportCodes(r, "machine")}</td><td className="report-code-cell">{reportCodes(r, "product")}</td><td><span className="shift-chip">{text(r.shift)}</span></td><td>{dateText(r.work_date)}</td><td>{fmt(r.total_time || r.actual_time)}</td><td>{fmt(x.ok)}</td><td>{fmt(x.ng)}</td>
+                                        <td className="select-col"><input type="checkbox" aria-label={`Chọn báo cáo ${r.id}`} checked={selectedIds.includes(Number(r.id))} disabled={loading || approving || bulkApproving || rejecting} onChange={() => toggleSelected(Number(r.id))} onClick={e => e.stopPropagation()} /></td><td className="report-worker-cell"><strong>{text(r.full_name || r.worker_name)}</strong><small>{text(r.worker_code)}</small></td><td>{processLabel(r)}</td><td className="report-code-cell">{reportCodes(r, "machine")}</td><td className="report-code-cell">{reportCodes(r, "product")}</td><td><span className="shift-chip">{text(r.shift)}</span></td><td>{dateText(r.work_date)}</td><td title={machineWarnings.get(r)} style={machineWarnings.has(r) ? machineHourWarningStyle : undefined}>{fmt(r.total_time || r.actual_time)}</td><td>{fmt(x.ok)}</td><td>{fmt(x.ng)}</td>
                                         <td className={`report-productivity-cell ${x.nangSuat <= 75 || x.nangSuat > 100 ? "is-low" : "is-normal"}`} title={x.standardMissing ? "Máy chưa có định mức hợp lệ trong báo cáo này" : undefined}><span>{x.standardMissing ? "Thiếu định mức" : pct(x.nangSuat)}</span></td><td className={`report-pp-cell ${x.pp === 0 ? "is-zero" : x.pp >= 1 ? "is-elevated" : "is-normal"}`}><span>{pct(x.pp)}</span></td>
                                     </tr>;
                                 })}

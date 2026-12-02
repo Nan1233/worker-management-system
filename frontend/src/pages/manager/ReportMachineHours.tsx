@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { getApprovedReports, getPendingReports, getReportById } from "../../services/productionService";
 import type { ProductionReport } from "../../types/production";
 import type { CSSProperties } from "react";
@@ -92,4 +92,73 @@ export default function ReportMachineHours({report}: {report:ProductionReport}) 
         const warning = warnings[machine];
         return <span key={index} title={warning} style={{display:"block",...(warning?machineHourWarningStyle:{})}}>{machine || "—"}: {formatHours.format(Number(line.machine_time_hours ?? line.actual_time_hours ?? 0))} giờ</span>;
     })}</>;
+}
+
+const rowMachineCodes = (r: ProductionReport) => [...new Set((r.machine_lines?.length ? r.machine_lines.map(l => machineKey(l.machine_code || l.machine_id)) : [machineKey(r.machine_no)]).filter(Boolean))];
+const shiftGroup = (r: ProductionReport) => {
+    const worker = String(r.worker_code || r.worker_id || "").trim();
+    const date = String(r.work_date || "").slice(0,10);
+    return worker && date && r.shift && r.process_id ? JSON.stringify([worker,date,r.shift,r.process_id]) : "";
+};
+function visibleRowWarnings(reports: ProductionReport[]) {
+    const groups = new Map<string, ProductionReport[]>();
+    for (const r of reports) {
+        const key = shiftGroup(r);
+        if (!key) continue;
+        const rows = groups.get(key) || [];
+        rows.push(r); groups.set(key,rows);
+    }
+    const result = new Map<ProductionReport,string>();
+    for (const rows of groups.values()) {
+        const lines: MachineLine[] = [];
+        for (const r of rows) {
+            if (r.machine_lines?.length) lines.push(...r.machine_lines);
+            else if (rowMachineCodes(r).length === 1 && (r.total_time ?? r.actual_time) != null) {
+                const machine = rowMachineCodes(r)[0];
+                const hours = Number(r.total_time ?? r.actual_time);
+                if (Number.isFinite(hours) && hours >= 0) lines.push({machine_code:machine,machine_time_hours:hours} as MachineLine);
+            }
+        }
+        const warnings = compareMachines(lines);
+        for (const r of rows) {
+            const message = rowMachineCodes(r).map(code=>warnings[code] ? code + ": " + warnings[code] : "").filter(Boolean).join("; ");
+            if (message) result.set(r,message);
+        }
+    }
+    return result;
+}
+export function useListMachineHourWarnings(reports: ProductionReport[]) {
+    const local = useMemo(()=>visibleRowWarnings(reports),[reports]);
+    const [resolved,setResolved] = useState<{reports:ProductionReport[]; warnings:Map<ProductionReport,string>} | null>(null);
+    useEffect(()=>{
+        let active = true;
+        const groups = new Map<string,ProductionReport[]>();
+        for (const r of reports) {
+            const key = shiftGroup(r);
+            if (!key || !rowMachineCodes(r).length) continue;
+            const group = groups.get(key) || [];
+            group.push(r); groups.set(key,group);
+        }
+        const result = new Map(local);
+        const entries = [...groups.values()];
+        const run = async () => {
+            for(let i=0;i<entries.length && active;i+=3) {
+                await Promise.all(entries.slice(i,i+3).map(async rows=>{
+                    try {
+                        const warnings = compareMachines(await loadShiftLines(rows[0]));
+                        for(const r of rows) result.delete(r);
+                        for(const r of rows) {
+                            const message = rowMachineCodes(r).map(code=>warnings[code] ? code + ": " + warnings[code] : "").filter(Boolean).join("; ");
+                            if(message) result.set(r,message);
+                        }
+                    } catch { /* retain visible-page comparison if full shift unavailable */ }
+                }));
+                if(active) setResolved({reports,warnings:new Map(result)});
+            }
+        };
+        void run();
+        return ()=>{active=false;};
+    },[reports,local]);
+    // Immediate comparison for visible rows while authoritative full-shift requests finish.
+    return resolved && resolved.reports===reports ? resolved.warnings : local;
 }
