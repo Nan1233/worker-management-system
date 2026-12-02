@@ -229,6 +229,7 @@ async function readExcelChanges(filePath) {
   if (!idColumn) throw new Error('Workbook thiếu cột ID để đồng bộ DB');
 
   const extraColumns = meta.config.columns.filter((col) => col.key.startsWith('extra:'));
+  const sourceFileName = path.basename(filePath);
   const rowById = new Map();
   const rowDate = new Map();
   let activeDate = null;
@@ -241,6 +242,10 @@ async function readExcelChanges(filePath) {
     if (activeDate) rowDate.set(row, activeDate);
   }
 
+  const labels = {
+    work_date: 'Ngày báo cáo', shift: 'Ca', operation_type: 'Loại thao tác', operation_mode: 'Chế độ', machine_no: 'Máy', product_name: 'Sản phẩm', training_percent: '% học việc',
+    actual_time: 'TG thực tế', tt_ok: 'SL OK', note: 'Ghi chú', deductions: 'Trừ giờ', defects: 'NG chi tiết'
+  };
   const changes = [];
   for (const [id, reportMeta] of meta.reports.entries()) {
     const row = rowById.get(id);
@@ -274,10 +279,7 @@ async function readExcelChanges(filePath) {
 
     const preview = [];
     const changedPatch = {};
-    const labels = {
-      work_date: 'Ngày báo cáo', shift: 'Ca', operation_type: 'Loại thao tác', operation_mode: 'Chế độ', machine_no: 'Máy', product_name: 'Sản phẩm', training_percent: '% học việc',
-      actual_time: 'TG thực tế', tt_ok: 'SL OK', note: 'Ghi chú', deductions: 'Trừ giờ', defects: 'NG chi tiết'
-    };
+
     for (const [key, afterRaw] of Object.entries(candidate)) {
       if (!isExcelMutableField(key)) continue;
       const beforeRaw = original[key];
@@ -298,12 +300,11 @@ async function readExcelChanges(filePath) {
       expected_updated_at: reportMeta.expectedUpdatedAt,
       patch: changedPatch,
       preview,
-      source: { file: path.basename(filePath), sheet: meta.config.sheetName, process_code: meta.config.processCode }
+      source: { file: sourceFileName, sheet: meta.config.sheetName, process_code: meta.config.processCode }
     });
   }
   // Blank ID + real worker/product data means a manager intentionally added a new Excel row.
   // It is sent as CREATE and the backend remains authoritative for validation/calculation.
-  const knownIds = new Set(meta.reports.keys());
   for (let row = 6; row <= sheet.rowCount; row += 1) {
     // Chỉ coi dòng có STT số nguyên dương là dòng báo cáo mới.
     // Điều này loại bỏ dòng ngày, dòng TỔNG CỘNG và các dòng công thức/trang trí.
@@ -322,7 +323,7 @@ async function readExcelChanges(filePath) {
         invalid: true,
         error: 'Dòng mới phải có Mã NV, Ca và Mã SP.',
         preview: [],
-        source: { file: path.basename(filePath), sheet: meta.config.sheetName, process_code: meta.config.processCode, row }
+        source: { file: sourceFileName, sheet: meta.config.sheetName, process_code: meta.config.processCode, row }
       });
       continue;
     }
@@ -337,7 +338,7 @@ async function readExcelChanges(filePath) {
         changes.push({ create: true, id: null, row, invalid: true, error: `Dòng mới CẮT/LỒNG thiếu: ${missing.join(', ')}. Hãy bổ sung trong sheet ${GC_HELPER_SHEET}.`, preview: [
           { field: 'worker_code', label: 'Mã NV', before: null, after: workerCode },
           { field: 'product_name', label: 'Sản phẩm', before: null, after: productName }
-        ], source: { file: path.basename(filePath), sheet: meta.config.sheetName, process_code: meta.config.processCode, row } });
+        ], source: { file: sourceFileName, sheet: meta.config.sheetName, process_code: meta.config.processCode, row } });
         continue;
       }
     }
@@ -383,7 +384,7 @@ async function readExcelChanges(filePath) {
         { field: 'actual_time', label: 'TG thực tế', before: null, after: createData.actual_time },
         { field: 'tt_ok', label: 'SL OK', before: null, after: createData.tt_ok }
       ].filter((item) => item.after !== null && item.after !== ''),
-      source: { file: path.basename(filePath), sheet: meta.config.sheetName, process_code: meta.config.processCode, row }
+      source: { file: sourceFileName, sheet: meta.config.sheetName, process_code: meta.config.processCode, row }
     });
   }
 

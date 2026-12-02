@@ -638,6 +638,7 @@ async function syncProcessReportsFirst({ date, files, processes, companyData }) 
 
 async function listExcelFiles(rootFolder) {
   const result = [];
+  const header = Buffer.alloc(4);
   const walk = async (folder) => {
     let entries = [];
     try { entries = await fs.readdir(folder, { withFileTypes: true }); } catch { return; }
@@ -653,7 +654,6 @@ else if (
     const handle = await fs.open(full, 'r');
 
     try {
-      const header = Buffer.alloc(4);
       const { bytesRead } = await handle.read(header, 0, 4, 0);
 
       // XLSX thực chất là ZIP, phải bắt đầu bằng PK 03 04.
@@ -1387,6 +1387,8 @@ async function authenticatedFetch(url, options = {}) {
           token = refreshed;
           currentToken = refreshed;
           await writeLog('INFO', 'AUTH_TOKEN_REFRESHED_FOR_EXCEL', { url, attempt });
+          // This unauthorized response is no longer needed; release its body before retry.
+          await response.body?.cancel().catch(() => {});
           response = await execute(refreshed);
         }
       }
@@ -1394,6 +1396,7 @@ async function authenticatedFetch(url, options = {}) {
       const retryableStatus = retrySafe && [408, 425, 429, 500, 502, 503, 504].includes(response.status);
       if (!retryableStatus || attempt === RETRY_COUNT) return response;
 
+      await response.body?.cancel().catch(() => {});
       await writeLog('WARN', 'API_RETRYABLE_RESPONSE', {
         url, status: response.status, attempt, maxAttempts: RETRY_COUNT
       });
@@ -1631,13 +1634,15 @@ async function handlePreviewReportImport(payload = {}) {
     throw error;
   }
   const changes = Array.isArray(parsed.changes) ? parsed.changes : [];
+  const creates = changes.reduce((count, item) => count + (item?.create === true ? 1 : 0), 0);
+  const updates = changes.length - creates;
   reportImportPreviewGuard.remember(filePath);
   await writeLog('INFO', 'REPORT_IMPORT_PREVIEW', {
     filePath,
     yearMonth: parsed.yearMonth || null,
     detected: changes.length,
-    creates: changes.filter((item) => item?.create === true).length,
-    updates: changes.filter((item) => item?.create !== true).length
+    creates,
+    updates
   });
   return {
     canceled: false,
@@ -1645,8 +1650,8 @@ async function handlePreviewReportImport(payload = {}) {
     fileName: path.basename(filePath),
     yearMonth: parsed.yearMonth || null,
     detected: changes.length,
-    creates: changes.filter((item) => item?.create === true).length,
-    updates: changes.filter((item) => item?.create !== true).length,
+    creates,
+    updates,
     changes
   };
 }
