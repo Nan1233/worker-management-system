@@ -61,7 +61,7 @@ exports.deliverIosProfile = (_req, res, next) => {
  * chat and the user wants an explicit install button.
  */
 exports.getIosInstallPage = (req, res) => {
-  const profileUrl = `${req.protocol}://${req.get("host")}/api/mobile/ios-profile`;
+  const profileUrl = "/api/mobile/ios-profile";
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   return res.send(`<!doctype html>

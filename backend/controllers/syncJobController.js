@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const SyncJob = require("../models/syncJobModel");
 const SyncJobService = require("../services/syncJobService");
 
@@ -7,7 +8,9 @@ exports.process = async (req, res) => {
         if (process.env.NODE_ENV === "production" && !secret) {
             return res.status(503).json({ success: false, message: "SYNC_CRON_SECRET chưa được cấu hình" });
         }
-        if (!secret || req.headers["x-cron-secret"] !== secret) {
+        const supplied = req.headers["x-cron-secret"];
+        const digest = (value) => crypto.createHash("sha256").update(value, "utf8").digest();
+        if (!secret || typeof supplied !== "string" || !crypto.timingSafeEqual(digest(supplied), digest(secret))) {
             return res.status(403).json({ success: false, message: "Cron secret không hợp lệ" });
         }
         const data = await SyncJobService.processReadyJobs(Math.min(Number(req.body?.limit) || 5, 20));

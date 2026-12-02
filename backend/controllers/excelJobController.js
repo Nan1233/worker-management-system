@@ -5,6 +5,7 @@ const path = require('node:path');
 const queue = require('../services/excelExportJobQueue');
 const store = require('../services/excelExportJobStore');
 const db = require('../config/db');
+const { publicMessage } = require('../utils/httpError');
 const { assertProcessScope, assertProcessesScope } = require('../services/processAuthorizationService');
 
 const ALLOWED_TYPES = new Set(['process','company','company-all','monthly']);
@@ -12,11 +13,12 @@ const ALLOWED_TYPES = new Set(['process','company','company-all','monthly']);
 const COMPANY_CODES=['CAN','EP','XLBV','GC','MAI','DO','K1','K2','SX3'];
 async function idsByCodes(codes){const vals=[...new Set((codes||[]).map((v)=>String(v||'').toUpperCase()).filter(Boolean))];if(!vals.length)return[];const [rows]=await db.promise().query(`SELECT id FROM processes WHERE UPPER(process_code) IN (${vals.map(()=>'?').join(',')})`,vals);return rows.map((r)=>Number(r.id)).filter(Boolean);}
 async function authorizeJobRequest(actor,type,payload){
+  if (!ALLOWED_TYPES.has(type)) { const error=new Error('Loại tác vụ Excel không hợp lệ'); error.status=403; throw error; }
   if(type==='process') return assertProcessScope(actor,Number(payload.processId),{action:'EXCEL_JOB_CREATE'});
   if(type==='company' && payload.groupCode){const {GROUPS}=require('../services/companyExcelExportService');const group=GROUPS[String(payload.groupCode).toUpperCase()];if(!group){const e=new Error('Nhóm file Excel không hợp lệ');e.status=400;throw e;}return assertProcessesScope(actor,await idsByCodes(group.processCodes),{action:'EXCEL_JOB_CREATE'});}
   if(['company-all','monthly','company'].includes(type)) return assertProcessesScope(actor,await idsByCodes(COMPANY_CODES),{action:'EXCEL_JOB_CREATE'});
 }
-function ownsJob(actor,job){return actor?.role==='admin'||Number(job?.requestedBy)===Number(actor?.id);}
+function ownsJob(actor,job){const id=Number(actor?.id);return Number.isSafeInteger(id)&&id>0&&(actor?.role==='admin'||Number(job?.requestedBy)===id);}
 async function canReadJob(actor,job){if(!ownsJob(actor,job))return false;try{await authorizeJobRequest(actor,job.type,job.payload||{});return true;}catch(error){if(error?.status===403||error?.statusCode===403)return false;throw error;}}
 
 
@@ -29,7 +31,7 @@ exports.create = async (req, res) => {
     const job = await queue.enqueue(type, payload, { requestedBy:req.user?.id, maxAttempts:Number(req.body?.maxAttempts || 3) });
     return res.status(202).json({ success:true, data:job, statusUrl:`/api/reports/export-excel/jobs/${job.id}`, downloadUrl:`/api/reports/export-excel/jobs/${job.id}/download` });
   } catch (error) {
-    return res.status(error.statusCode || 500).json({ success:false, code:error.code || 'EXCEL_JOB_CREATE_FAILED', message:error.message });
+    return res.status(error.statusCode || error.status || 500).json({ success:false, code:error.code || 'EXCEL_JOB_CREATE_FAILED', message:publicMessage(error, 'Không thể tạo tác vụ Excel') });
   }
 };
 
@@ -60,6 +62,7 @@ exports.download = async (req,res) => {
       return res.status(404).json({success:false,code:'EXCEL_FILE_INVALID',message:'File kết quả không hợp lệ'});
     }
     const extension = path.extname(filePath).toLowerCase();
+    if (!['.zip', '.xlsx'].includes(extension)) return res.status(404).json({success:false,code:'EXCEL_FILE_INVALID',message:'File kết quả không hợp lệ'});
     const contentType = extension === '.zip'
       ? 'application/zip'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

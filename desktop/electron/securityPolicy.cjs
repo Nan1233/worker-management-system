@@ -69,7 +69,10 @@ function isRetrySafeMethod(method) {
 }
 
 function assertImportFileSize(statOrSize, maxBytes = DEFAULT_IMPORT_MAX_BYTES) {
-  const size = typeof statOrSize === 'number' ? statOrSize : Number(statOrSize?.size || 0);
+  if (typeof statOrSize?.isFile === 'function' && !statOrSize.isFile()) {
+    throw Object.assign(new Error('Đường dẫn import không phải file Excel.'), { code: 'KTC_IMPORT_FILE_STAT_INVALID' });
+  }
+  const size = typeof statOrSize === 'number' ? statOrSize : Number(statOrSize?.size ?? NaN);
   if (!Number.isFinite(size) || size < 0) {
     const error = new Error('Không xác định được kích thước file Excel import.');
     error.code = 'KTC_IMPORT_FILE_STAT_INVALID';

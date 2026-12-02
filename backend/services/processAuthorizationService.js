@@ -38,8 +38,9 @@ function actorId(actor) {
 }
 
 function normalizeProcessId(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
   const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 async function rows(executor, sql, params = []) {
