@@ -1,5 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
 
 // Gia công keeps the existing export untouched and is additionally mirrored to
 // the monthly production-report folder using the approved workbook template.
@@ -17,10 +19,12 @@ function getGiaCongSampleFolder(year, month) {
 }
 
 async function mirrorGiaCongWorkbooks(root) {
-  if (giaCongMirrorRunning) return;
+  if (giaCongMirrorRunning) return { status: 'busy', copied: [], failed: [] };
+  const copied = [];
+  const failed = [];
   giaCongMirrorRunning = true;
   try {
-    const years = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+    const years = await fs.readdir(root, { withFileTypes: true });
     for (const yearEntry of years) {
       if (!yearEntry.isDirectory() || !/^\d{4}$/.test(yearEntry.name)) continue;
       const year = yearEntry.name;
@@ -56,20 +60,35 @@ async function mirrorGiaCongWorkbooks(root) {
           const targetFolder = getGiaCongSampleFolder(year, month);
           const targetPath = path.join(targetFolder, targetName);
           const sourcePath = path.join(folder, entry.name);
-          const temporaryPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
-          try {
-            await fs.mkdir(targetFolder, { recursive: true });
-            await fs.copyFile(sourcePath, temporaryPath);
-            // Replace in place: never unlink the last valid workbook before rename.
-            await fs.rename(temporaryPath, targetPath);
-            seen.add(seenKey);
-          } catch (error) {
-            await fs.rm(temporaryPath, { force: true }).catch(() => {});
-            // The main export must never fail because the separate mirror is unavailable.
+          let lastError;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const temporaryPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`;
+            try {
+              await fs.mkdir(targetFolder, { recursive: true });
+              const before = await fs.stat(sourcePath);
+              await fs.copyFile(sourcePath, temporaryPath);
+              const [after, staged] = await Promise.all([fs.stat(sourcePath), fs.stat(temporaryPath)]);
+              if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || staged.size !== before.size || staged.size === 0) {
+                throw Object.assign(new Error('Workbook changed during copy or is empty'), { code: 'EAGAIN' });
+              }
+              await fs.rename(temporaryPath, targetPath);
+              seen.add(seenKey);
+              copied.push({ month, year, targetPath });
+              lastError = null;
+              break;
+            } catch (error) {
+              lastError = error;
+              await fs.rm(temporaryPath, { force: true }).catch(() => {});
+              if (attempt < 2 && ['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EIO', 'ENOENT', 'ETIMEDOUT', 'ENETUNREACH', 'ECONNRESET'].includes(error.code)) {
+                await delay(500 * (2 ** attempt));
+              } else break;
+            }
           }
+          if (lastError) failed.push({ month, year, targetPath, code: lastError.code || 'UNKNOWN', message: lastError.message });
         }
       }
     }
+    return { status: failed.length ? (copied.length ? 'partial' : 'failed') : 'success', copied, failed };
   } finally {
     giaCongMirrorRunning = false;
   }
@@ -79,7 +98,9 @@ function scheduleGiaCongSampleMirrorScan(root) {
   if (giaCongMirrorTimer) return;
   giaCongMirrorTimer = setTimeout(() => {
     giaCongMirrorTimer = null;
-    void mirrorGiaCongWorkbooks(root).catch(() => {});
+    void mirrorGiaCongWorkbooks(root).then(result => {
+      if (result.failed.length) console.warn('[GiaCong mirror] incomplete', result.failed);
+    }).catch(error => console.warn('[GiaCong mirror] scan failed', error.message));
   }, 5000);
   giaCongMirrorTimer.unref?.();
 }
