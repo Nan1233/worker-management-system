@@ -59,8 +59,7 @@ const reportCode = (r: any, index = 0, duplicate = false) => {
 };
 
 function installPendingTableFix(navigate: (to: string) => void) {
-  const currentRoute = () => window.location.hash.replace(/^#/, "").split("?")[0] || window.location.pathname;
-  const basePath = currentRoute().startsWith("/admin-ops") ? "/admin-ops" : "/manager";
+  const basePath = window.location.pathname.startsWith("/admin-ops") ? "/admin-ops" : "/manager";
   const styleId = "ktc-manager-report-workspace-fix";
   const style = document.getElementById(styleId) || document.createElement("style");
   style.id = styleId;
@@ -92,7 +91,7 @@ function installPendingTableFix(navigate: (to: string) => void) {
   let tableRef: HTMLTableElement | null = null;
   let renderTimer: number | undefined;
 
-  const isPending = () => currentRoute() === `${basePath}/reports`;
+  const isPending = () => window.location.pathname === `${basePath}/reports`;
   const readFilters = () => {
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>(".pending-filter-card input"));
     const selects = Array.from(document.querySelectorAll<HTMLSelectElement>(".pending-filter-card select"));
@@ -227,7 +226,7 @@ export function ManagerApprovedReportsWorkspaceFix() {
 
 function installApprovedNavigationFix(navigate: (to: string) => void) {
   const handle = (event: MouseEvent | KeyboardEvent) => {
-    const route = window.location.hash.replace(/^#/, "").split("?")[0] || window.location.pathname;
+    const route = window.location.pathname;
     const basePath = route.startsWith("/admin-ops") ? "/admin-ops" : "/manager";
     if (route !== `${basePath}/approved`) return;
     const target = event.target as Element | null;
