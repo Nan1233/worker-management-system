@@ -96,22 +96,25 @@ function isTrustedExcelProxyRequest(req) {
   return String(req.get('X-KTC-Excel-Proxy') || '') === '1';
 }
 
+function callNodeExport(req, res, next, loadController, method) {
+  res.setHeader('X-KTC-Excel-Backend', 'node-render');
+  return loadController()[method](req, res, next);
+}
+
 function exportExcelController(req, res, next) {
   // Public Cloudflare request -> proxy to Render.
   // Private Worker -> Render request -> execute Node/ExcelJS locally on Render.
   if (isCloudflareWorker() && !isTrustedExcelProxyRequest(req)) {
     return cloudflareExcelExportController.exportGiaCongExcel(req, res, next);
   }
-  res.setHeader('X-KTC-Excel-Backend', 'node-render');
-  return legacyController().exportGiaCongExcel(req, res, next);
+  return callNodeExport(req, res, next, legacyController, 'exportGiaCongExcel');
 }
 
 function exportProcessExcelController(req, res, next) {
   if (isCloudflareWorker() && !isTrustedExcelProxyRequest(req)) {
     return cloudflareExcelExportController.exportProcess(req, res, next);
   }
-  res.setHeader('X-KTC-Excel-Backend', 'node-render');
-  return desktopController().exportProcess(req, res, next);
+  return callNodeExport(req, res, next, desktopController, 'exportProcess');
 }
 
 router.get('/export-excel/company-status', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, (req, res) => res.json({
@@ -134,14 +137,12 @@ router.post('/export-excel/process', authMiddleware, roles, canExport, requireRe
 // The same proxy marker is accepted by the main endpoints above.
 router.post('/export-excel/render-proxy', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, (req, res, next) => {
   try {
-    res.setHeader('X-KTC-Excel-Backend', 'node-render');
-    return legacyController().exportGiaCongExcel(req, res, next);
+    return callNodeExport(req, res, next, legacyController, 'exportGiaCongExcel');
   } catch (error) { return next(error); }
 });
 router.post('/export-excel/process/render-proxy', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, (req, res, next) => {
   try {
-    res.setHeader('X-KTC-Excel-Backend', 'node-render');
-    return desktopController().exportProcess(req, res, next);
+    return callNodeExport(req, res, next, desktopController, 'exportProcess');
   } catch (error) { return next(error); }
 });
 

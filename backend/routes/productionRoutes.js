@@ -19,6 +19,24 @@ router.get("/",verifyToken,checkRole("admin","admin_ops","manager","lead"),permi
 
 router.post("/excel-sync",verifyToken,checkRole("admin","manager"),permission("EXCEL_DB_SYNC"),expensiveUserLimiter,(req,res,next)=>{try{const {syncExcelEdits}=require("../controllers/excelEditSyncController");if(typeof syncExcelEdits!=="function")return res.status(500).json({success:false,code:"EXCEL_SYNC_HANDLER_UNAVAILABLE",message:"Mô-đun đồng bộ Excel chưa sẵn sàng. Vui lòng triển khai lại backend mới nhất."});return syncExcelEdits(req,res,next);}catch(error){return next(error);}});
 
+const hasDefectPayload=(line)=>{
+  const direct=Array.isArray(line?.defects)?line.defects:[];
+  if(direct.some(item=>Number(item?.quantity??item?.qty??item?.ng_quantity)>0))return true;
+  let raw=line?.defects_json;
+  if(typeof raw==="string"){
+    try{raw=JSON.parse(raw||"[]");}catch{return false;}
+  }
+  if(Array.isArray(raw))return raw.some(item=>Number(item?.quantity??item?.qty??item?.ng_quantity)>0);
+  if(raw&&typeof raw==="object"){
+    if(Array.isArray(raw.defects))return raw.defects.some(item=>Number(item?.quantity??item?.qty??item?.ng_quantity)>0);
+    return Object.entries(raw).some(([key,value])=>{
+      if(["selectedDefects","selectedNg","total","ngQuantity"].includes(key))return false;
+      return Number(typeof value==="object"&&value?(value.quantity??value.qty??value.ng_quantity):value)>0;
+    });
+  }
+  return false;
+};
+
 router.get("/:id",verifyToken,checkRole("admin","admin_ops","manager","lead","worker"),async(req,res,next)=>{
   const reportId=Number(req.params.id);
   if(!Number.isInteger(reportId)||reportId<=0)return res.status(400).json({success:false,message:"ID báo cáo không hợp lệ"});
@@ -46,23 +64,7 @@ router.get("/:id",verifyToken,checkRole("admin","admin_ops","manager","lead","wo
     const needsWorkerDefectFallback=Number(data.tt_ng||0)>0&&(currentDefects.length===0||onlyUnclassified);
     const approvedMachineLines=Array.isArray(data.machine_lines)?data.machine_lines:[];
 
-    const hasDefectPayload=(line)=>{
-      const direct=Array.isArray(line?.defects)?line.defects:[];
-      if(direct.some(item=>Number(item?.quantity??item?.qty??item?.ng_quantity)>0))return true;
-      let raw=line?.defects_json;
-      if(typeof raw==="string"){
-        try{raw=JSON.parse(raw||"[]");}catch{return false;}
-      }
-      if(Array.isArray(raw))return raw.some(item=>Number(item?.quantity??item?.qty??item?.ng_quantity)>0);
-      if(raw&&typeof raw==="object"){
-        if(Array.isArray(raw.defects))return raw.defects.some(item=>Number(item?.quantity??item?.qty??item?.ng_quantity)>0);
-        return Object.entries(raw).some(([key,value])=>{
-          if(["selectedDefects","selectedNg","total","ngQuantity"].includes(key))return false;
-          return Number(typeof value==="object"&&value?(value.quantity??value.qty??value.ng_quantity):value)>0;
-        });
-      }
-      return false;
-    };
+
 
     const needsMachineDefectFallback=approvedMachineLines.some(line=>!hasDefectPayload(line));
     if(sourceTempId>0&&(needsWorkerDefectFallback||needsMachineDefectFallback||approvedMachineLines.length===0)){
