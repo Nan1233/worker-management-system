@@ -417,17 +417,24 @@ async function flushOfflineReportQueueInternal(options: { force?: boolean } = {}
     // Merge against CURRENT storage, not the snapshot taken before API awaits.
     // Otherwise a new submission, another owner's queue or a manual removal
     // during the flush can be silently overwritten or resurrected.
-    const originalIds = new Set(mine.map((item) => item.id));
+    const originalById = new Map(mine.map((item) => [item.id, item]));
     const pendingById = new Map(remaining.map((item) => [item.id, item]));
     const latest = readAll({ failOnCorrupt: true });
     const merged: OfflineReportQueueItem[] = [];
     for (const item of latest) {
-        if (!originalIds.has(item.id) || !ownerMatches(item.owner, owner)) {
+        const original = originalById.get(item.id);
+        if (!original || !ownerMatches(item.owner, owner)) {
             merged.push(item);
             continue;
         }
         const pending = pendingById.get(item.id);
-        if (pending) merged.push(pending);
+        // Keep a newer manual retry/status change instead of restoring an older failure.
+        // For a confirmed send, remove only the exact original payload.
+        if (JSON.stringify(item.payload) !== JSON.stringify(original.payload)) {
+            merged.push(item);
+        } else if (pending) {
+            merged.push(JSON.stringify(item) === JSON.stringify(original) ? pending : item);
+        }
         // No pending entry means this exact request was confirmed by the API.
     }
     // Read/write stays synchronous after this account check; preserve records

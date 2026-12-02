@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { resolveProductStandard } from "../../services/masterDataService";
 import { getCachedResolvedProductStandard } from "../../services/productStandardRequestCache";
 import { getApiError } from "../../utils/apiError";
@@ -22,6 +22,11 @@ export function useMachineLineStandardLookup({
     updateMachineLine,
 }: Params) {
     const requestSequences = useRef<Record<number, number>>({});
+    const contextGeneration = useRef(0);
+    useLayoutEffect(() => {
+        contextGeneration.current += 1;
+        return () => { contextGeneration.current += 1; };
+    }, [processCode, processId, workDate]);
 
     const refreshMachineLineStandard = useCallback(async (
         index: number,
@@ -32,7 +37,8 @@ export function useMachineLineStandardLookup({
         const normalizedProduct = productCode.trim();
         const requestSeq = (requestSequences.current[index] || 0) + 1;
         requestSequences.current[index] = requestSeq;
-        const isCurrentRequest = () => requestSequences.current[index] === requestSeq;
+        const generation = contextGeneration.current;
+        const isCurrentRequest = () => contextGeneration.current === generation && requestSequences.current[index] === requestSeq;
 
         // MÀI, ĐO and CÁN can resolve a default product standard without a machine.
         if (!normalizedProduct || (!normalizedMachine && !["MAI", "DO", "CAN"].includes(processCode))) {
