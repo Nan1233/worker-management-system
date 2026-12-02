@@ -82,15 +82,16 @@ function AutocompleteInput({
             }
         }
 
-        const result = keyword
-            ? scopedOptions.filter((option) =>
-                [option.value, option.label ?? "", option.description ?? ""]
-                    .join(" ")
-                    .toLowerCase()
-                    .includes(keyword)
-            )
-            : scopedOptions;
-        return result.slice(0, 50);
+        if (!keyword) return scopedOptions.slice(0, 50);
+        const result: AutocompleteOption[] = [];
+        for (const option of scopedOptions) {
+            if ([option.value, option.label ?? "", option.description ?? ""]
+                .join(" ").toLowerCase().includes(keyword)) {
+                result.push(option);
+                if (result.length === 50) break;
+            }
+        }
+        return result;
     }, [options, displayValue, machineOperationType, id]);
 
     const effectiveDisabled = disabled && !(id.startsWith("machineProduct-") && options.length > 0);
@@ -118,7 +119,7 @@ function AutocompleteInput({
             document.removeEventListener("mousedown", handleOutside);
             document.removeEventListener("touchstart", handleOutside);
         };
-    }, [options, selectOnly, typedValue, value, onChange]);
+    }, [selectOnly, value]);
 
     useEffect(() => setActiveIndex(-1), [displayValue, machineOperationType]);
 

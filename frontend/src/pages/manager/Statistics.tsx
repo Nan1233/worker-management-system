@@ -21,8 +21,10 @@ const EMPTY:Summary={pending_count:0,approved_count:0,total_ok:0,total_ng:0,ng_r
 const pad=(v:number)=>String(v).padStart(2,"0");
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());};
 const monthStart=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-01";};
-const num=(v:number)=>Number(v||0).toLocaleString("vi-VN",{maximumFractionDigits:1});
-const pct=(v:number)=>Number(v||0).toLocaleString("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";
+const numberFormat=new Intl.NumberFormat("vi-VN",{maximumFractionDigits:1});
+const percentFormat=new Intl.NumberFormat("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const num=(v:number)=>numberFormat.format(Number(v||0));
+const pct=(v:number)=>percentFormat.format(Number(v||0))+"%";
 const totalOf=(r:{ok:number;ng:number})=>Number(r.ok||0)+Number(r.ng||0);
 const rateOf=(r:{ok:number;ng:number})=>{const t=totalOf(r);return t?Number(r.ok||0)/t*100:0;};
 const dateLabel=(v:string)=>{const parts=String(v).slice(0,10).split("-");return parts.length===3?parts[2]+"/"+parts[1]+"/"+parts[0]:v;};
@@ -35,11 +37,18 @@ export default function Statistics(){
  const [draftFrom,setDraftFrom]=useState(monthStart()),[draftTo,setDraftTo]=useState(today());
  const [period,setPeriod]=useState("custom"),[process,setProcess]=useState(""),[draftProcess,setDraftProcess]=useState("");
  const [tab,setTab]=useState<TabKey>("day"),[summary,setSummary]=useState<Summary>(EMPTY),[loading,setLoading]=useState(true),[page,setPage]=useState(1),[processOptions,setProcessOptions]=useState<Summary["processes"]>([]);
- const load=async()=>{setLoading(true);try{const r=await api.get("/dashboard/summary",{params:{from,to,...(process?{process_id:process}:{})}});setSummary({...EMPTY,...(r.data?.data||{})});if(!process)setProcessOptions(r.data?.data?.processes||[]);}catch(e:any){toast.showToast(e?.response?.data?.message||"Không thể tải thống kê","error");setSummary(EMPTY);}finally{setLoading(false);}};
- useEffect(()=>{void load();},[from,to,process]);
+ useEffect(()=>{
+  const controller=new AbortController();
+  setLoading(true);
+  void api.get("/dashboard/summary",{params:{from,to,...(process?{process_id:process}:{})},signal:controller.signal})
+   .then(r=>{if(controller.signal.aborted)return;setSummary({...EMPTY,...(r.data?.data||{})});if(!process)setProcessOptions(r.data?.data?.processes||[]);})
+   .catch(e=>{if(controller.signal.aborted)return;toast.showToast(e?.response?.data?.message||"Không thể tải thống kê","error");setSummary(EMPTY);})
+   .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return ()=>controller.abort();
+ },[from,to,process]);
  const processRows=summary.process_summary;
  const shiftRows=summary.shift_summary;
- const dayRows=useMemo(()=>summary.daily_summary.filter(r=>r.ok+r.ng>0).slice().reverse(),[summary.daily_summary]);
+ const dayRows=useMemo(()=>summary.daily_summary.filter(r=>r.ok+r.ng>0).reverse(),[summary.daily_summary]);
 
 
  const totals={ok:summary.total_ok,ng:summary.total_ng,reports:summary.approved_count};

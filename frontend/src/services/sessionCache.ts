@@ -156,7 +156,7 @@ export function clearSessionCache(prefix?: string): void {
   const scopePrefix = `${getScope()}:`;
 
   if (!prefix) {
-    for (const key of [...entries.keys()]) {
+    for (const key of entries.keys()) {
       if (key.startsWith(scopePrefix)) entries.delete(key);
     }
     try {
@@ -169,7 +169,7 @@ export function clearSessionCache(prefix?: string): void {
   }
 
   const scopedPrefix = `${scopePrefix}${prefix}`;
-  for (const key of [...entries.keys()]) {
+  for (const key of entries.keys()) {
     if (key.startsWith(scopedPrefix)) entries.delete(key);
   }
 

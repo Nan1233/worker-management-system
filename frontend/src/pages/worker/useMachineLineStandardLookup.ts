@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { resolveProductStandard } from "../../services/masterDataService";
 import { getCachedResolvedProductStandard } from "../../services/productStandardRequestCache";
 import { getApiError } from "../../utils/apiError";
@@ -23,7 +23,7 @@ export function useMachineLineStandardLookup({
 }: Params) {
     const requestSequences = useRef<Record<number, number>>({});
 
-    const refreshMachineLineStandard = async (
+    const refreshMachineLineStandard = useCallback(async (
         index: number,
         machineCode: string,
         productCode: string,
@@ -79,7 +79,7 @@ export function useMachineLineStandardLookup({
                 standardError: getApiError(error, "Không lấy được định mức").message,
             });
         }
-    };
+    }, [processCode, processId, workDate, updateMachineLine]);
 
     return { refreshMachineLineStandard };
 }

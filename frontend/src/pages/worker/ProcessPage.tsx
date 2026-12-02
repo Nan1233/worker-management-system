@@ -279,7 +279,7 @@ const machineAutocompleteOptions =
     );
 
     const [machineCount, setMachineCount] = useState(1);
-    const [machineLines, setMachineLines] = useState<MachineLineState[]>([createEmptyMachineLine()]);
+    const [machineLines, setMachineLines] = useState<MachineLineState[]>(() => [createEmptyMachineLine()]);
     const [extraData, setExtraData] = useState<Record<string, string>>({});
     const currentExtraFields = processExtraFields[process] || [];
     const usesMultiMachineLines = resolveUsesMultiMachineLines(processCapabilities, operationMode);
@@ -334,7 +334,7 @@ const machineAutocompleteOptions =
     }, [usesSingleMachine]);
 
     // Machine-count limits are enforced by the shared domain helper.
-    const maxMachineCount = getMaxMachineCount(processCode, machineLines, machineOptions);
+    const maxMachineCount = useMemo(() => getMaxMachineCount(processCode, machineLines, machineOptions), [processCode, machineLines, machineOptions]);
 
     useEffect(() => {
         if (machineCount > maxMachineCount) {
@@ -349,9 +349,9 @@ const machineAutocompleteOptions =
         setMachineLines((current) => resizeMachineLineItems(current, count, maxMachineCount));
     };
 
-    const updateMachineLine = (index: number, patch: Partial<MachineLineState>) => {
+    const updateMachineLine = useCallback((index: number, patch: Partial<MachineLineState>) => {
         setMachineLines((current) => patchMachineLineItem(current, index, patch));
-    };
+    }, []);
 
     const { refreshMachineLineStandard } = useMachineLineStandardLookup({
         processCode,

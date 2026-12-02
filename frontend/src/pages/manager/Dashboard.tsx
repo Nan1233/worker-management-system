@@ -27,7 +27,8 @@ const safeNumber = (value: unknown) => {
   const number = Number(value);
   return Number.isFinite(number) ? Math.max(0, number) : 0;
 };
-const fmt = (value: unknown) => safeNumber(value).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+const fmt = (value: unknown) => numberFormat.format(safeNumber(value));
 const isoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function rangeFor(period: PeriodKey) {
@@ -117,7 +118,7 @@ export default function Dashboard() {
     setPendingLoading(true);
     setPendingError(null);
     void api.get("/production-temp/pending", {
-      params: { date_from: from, date_to: to, page: 1, page_size: 5, include_meta: 1 },
+      params: { date_from: from, date_to: to, page: 1, page_size: 5, include_meta: 0 },
       signal: controller.signal,
     }).then(response => {
       if (controller.signal.aborted || seq !== pendingSequence.current) return;
