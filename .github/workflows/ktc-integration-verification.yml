@@ -67,3 +67,31 @@ jobs:
       - run: node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs
       - run: npm run test:workbook1 && npm run test:export-parity
       - run: npm run test:setup-auto-update && npm run test:portable-upgrade
+
+  candidate-build:
+    needs: [backend, frontend, desktop]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/buildBundledFrontend.cjs
+      - run: npx electron-builder --win nsis portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KTC-integration-candidate
+          path: |
+            desktop/release/KTC-Production-Control-Setup.exe
+            desktop/release/KTC-Production-Control.exe
+          if-no-files-found: error
+          retention-days: 14
