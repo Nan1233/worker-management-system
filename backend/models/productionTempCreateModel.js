@@ -55,6 +55,13 @@ module.exports = {
         if (!items.length) return [];
         if (items.length === 1) return [await this.create(items[0], executor)];
 
+        const requestIds = items.map((item) => String(item.client_request_id || "").trim());
+        if (requestIds.some((id) => !id) || new Set(requestIds).size !== requestIds.length) {
+            throw Object.assign(new Error("Mã gửi báo cáo nhóm bị thiếu hoặc trùng"), { status: 422, code: "INVALID_GROUP_REQUEST_IDS", isPublic: true });
+        }
+        if (items.some(item => Number(item.worker_id) !== Number(items[0].worker_id))) {
+            throw Object.assign(new Error("Báo cáo nhóm không cùng công nhân"), { status: 422, code: "INVALID_GROUP_WORKER", isPublic: true });
+        }
         // Daily-hours and worker locking are enforced exactly once for the group.
         await enforceDailyHoursLocked(executor, items[0]);
         const columns = [
@@ -84,8 +91,6 @@ module.exports = {
             `INSERT INTO production_reports_temp (${columns.join(", ")}, status) /* KTC_BATCH_ID_LOOKUP */ VALUES ${placeholders}`,
             items.flatMap(rowValues)
         );
-        const requestIds = items.map((item) => String(item.client_request_id || "").trim());
-        if (requestIds.some((id) => !id)) throw new Error("Grouped report is missing a client_request_id");
         const rows = await query(executor,
             `SELECT id, client_request_id FROM production_reports_temp
               WHERE worker_id=? AND client_request_id IN (${requestIds.map(() => "?").join(", ")})`,

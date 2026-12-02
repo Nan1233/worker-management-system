@@ -768,9 +768,8 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } =
       if (!parsed.managed) { excelDbSyncState.set(filePath, { ...state, mtimeMs: stat.mtimeMs }); continue; }
       if (yearMonth && parsed.yearMonth && parsed.yearMonth !== yearMonth) continue;
       if (!parsed.changes.length) { excelDbSyncState.set(filePath, { ...state, mtimeMs: stat.mtimeMs }); continue; }
-      for (const change of parsed.changes) {
-        if (state.versions?.has(change.id)) change.expected_updated_at = state.versions.get(change.id);
-      }
+      // The workbook snapshot is the optimistic-lock baseline. A version
+      // from a previous successful sync must not authorize an older workbook.
       detected += parsed.changes.length;
       if (/^\d{4}-\d{2}$/.test(String(parsed.yearMonth || ''))) changedMonths.add(parsed.yearMonth);
       for (let index = 0; index < parsed.changes.length; index += 100) {

@@ -103,6 +103,13 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     const snapshot=await loadApprovedAggregateSnapshot({reportId:id,executor:conn});
     await AuditService.logActivity({userId,action:'REPORT_CREATED_FROM_EXCEL',entityType:'approved_report',entityId:id,description:`Tạo báo cáo chính thức #${id} từ Excel`,metadata:{source_file:sourceMeta?.file||null,source_sheet:sourceMeta?.sheet||null,source_row:sourceMeta?.row||null,process_code:processCode,worker_code:workerCode,version},req},conn);
     await conn.commit(); return {report:snapshot,version};
-  }catch(e){await conn.rollback().catch(()=>{}); throw e;}finally{conn.release();}
+  }catch(e){
+    try { await conn.rollback(); }
+    catch (rollbackError) {
+      e.rollbackFailed = true;
+      console.error('EXCEL_CREATE_ROLLBACK_FAILED', { originalCode: e?.code || null, rollbackCode: rollbackError?.code || null });
+    }
+    throw e;
+  }finally{conn.release();}
 }
 module.exports={createApprovedReportFromExcel};
