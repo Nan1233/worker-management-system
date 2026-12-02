@@ -57,14 +57,7 @@ const toNumber = (value) => {
   return Number.isFinite(number) ? number : 0;
 };
 
-const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
-
-const toExcelDate = (value) => {
-  const key = normalizeDateKey(value);
-  if (!key) return null;
-  const [year, month, day] = key.split('-').map(Number);
-  return new Date(year, month - 1, day);
-};
+const { normalizeDateKey, toExcelDate } = require('../../shared/excelDateKey.cjs');
 
 const clone = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 

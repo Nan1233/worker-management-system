@@ -156,14 +156,7 @@ const normalizeCode = (value) => safeText(value)
   .replace(/^_+|_+$/g, '')
   .toUpperCase();
 
-const { normalizeDateKey: dateKey } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'excelDateKey.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'excelDateKey.cjs') : '../../shared/excelDateKey.cjs');
-
-const toExcelDate = (value) => {
-  const key = dateKey(value);
-  if (!key) return null;
-  const [year, month, day] = key.split('-').map(Number);
-  return new Date(year, month - 1, day);
-};
+const { normalizeDateKey: dateKey, toExcelDate } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'excelDateKey.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'excelDateKey.cjs') : '../../shared/excelDateKey.cjs');
 
 const isFormulaValue = (value) => Boolean(value && typeof value === 'object' &&
   (typeof value.formula === 'string' || typeof value.sharedFormula === 'string' ||
