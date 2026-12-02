@@ -23,6 +23,11 @@ if (!hasSharedContract) {
   throw new Error('[KTC] electron-builder phải đóng gói ../shared/excelSyncContract.cjs vào resources/shared.');
 }
 
+const reportDetailsSource = path.resolve(__dirname, '../../shared/reportDetailNormalizer.cjs');
+if (!fs.existsSync(reportDetailsSource) || !entries.some(entry => entry?.from === '../shared' && entry?.to === 'shared' && (entry.filter?.includes('reportDetailNormalizer.cjs') || entry.filter?.includes('**/*')))) {
+  throw new Error('[KTC] Missing packaged shared report detail normalizer.');
+}
+
 const runtimeConsumers = [
   path.resolve(__dirname, '../electron/monthlyWorkbookLocal.cjs'),
   path.resolve(__dirname, '../electron/excelDbSync.cjs')
