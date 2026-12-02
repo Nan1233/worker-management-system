@@ -1,3 +1,4 @@
+import { PersonnelSearch, PersonnelLoadState, PersonnelDialog } from "../../components/common/PersonnelLayout";
 import { PersonnelInput, PersonnelStatus } from "../../components/common/PersonnelFields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -7,7 +8,6 @@ import {
   LogOut,
   Pencil,
   Plus,
-  Search,
   ShieldCheck,
   Trash2,
   Upload,
@@ -442,7 +442,7 @@ export default function Workers() {
 
           <div className="personnel-toolbar">
             <button type="button" className="personnel-secondary personnel-refresh" disabled={loading || actionBusy} onClick={() => void load()}>Làm mới</button>
-            <div className="personnel-search"><Search size={16} /><input aria-label="Tìm kiếm nhân sự" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm tên hoặc mã nhân sự..." /></div>
+            <PersonnelSearch variant="manager" value={keyword} onChange={setKeyword} />
             <select aria-label="Lọc vai trò" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as "all" | "lead" | "worker")}>
               <option value="all">Tất cả vai trò</option>
               <option value="lead">Tổ trưởng</option>
@@ -459,7 +459,7 @@ export default function Workers() {
 
           {transferMessage && <div role={transferError ? "alert" : "status"} className={`personnel-transfer-message ${transferError ? "error" : "success"}`}><FileSpreadsheet size={14} /> {transferMessage}</div>}
 
-          {loading ? <div className="personnel-state" role="status">Đang tải dữ liệu nhân sự...</div> : loadError ? <div className="personnel-state" role="alert">{loadError} <button type="button" className="personnel-secondary" onClick={() => void load()}>Thử tải lại</button></div> : <section className="personnel-card personnel-directory-card">
+          {loading ? <PersonnelLoadState variant="manager" loading message="Đang tải dữ liệu nhân sự..." /> : loadError ? <PersonnelLoadState variant="manager" loading={false} message={loadError} onRetry={() => void load()} /> : <section className="personnel-card personnel-directory-card">
             <div className="card-head"><div><h2>{tab === "lead" ? `Tổ trưởng (${filteredPeople.length})` : tab === "worker" ? `Công nhân (${filteredPeople.length})` : `Danh sách nhân sự (${filteredPeople.length})`}</h2><p>Danh sách được phân quyền theo các công đoạn quản lý phụ trách</p></div></div>
             <PersonTable rows={filteredPeople} monthlyTTByWorkerCode={monthlyTTByWorkerCode} canEdit={canEdit} canPromote={!isAdminOps && !isLead} onEdit={edit} onDelete={remove} onPromote={promoteWorkerToLead} promotingId={promotingId} />
           </section>}
@@ -471,8 +471,7 @@ export default function Workers() {
         </section>
       )}
 
-      {modal && <div className="personnel-modal-backdrop"><div className="personnel-modal" role="dialog" aria-modal="true" aria-labelledby="personnel-dialog-title">
-        <div className="modal-head"><div><h2 id="personnel-dialog-title">{modal.id ? "Sửa" : "Thêm"} {roleText(modal.role)}</h2></div><button type="button" aria-label="Đóng biểu mẫu" disabled={actionBusy} onClick={() => setModal(null)}><X size={18} /></button></div>
+      {modal && <PersonnelDialog variant="manager" heading={<><h2 id="personnel-dialog-title">{modal.id ? "Sửa" : "Thêm"} {roleText(modal.role)}</h2></>} busy={actionBusy} onClose={() => setModal(null)}>
         {formError && <div className="personnel-form-error" role="alert">{formError}</div>}
         <div className="modal-grid">
           <PersonnelInput label="Họ và tên" value={modal.full_name} onChange={value => setModal({ ...modal, full_name: value })} />
@@ -500,7 +499,7 @@ export default function Workers() {
           <button type="button" disabled={actionBusy} onClick={() => setModal(null)}>Hủy</button>
           <button type="button" className="personnel-primary" disabled={saving || promotingId !== null} onClick={() => void save()}>{saving ? "Đang lưu..." : "Lưu thay đổi"}</button>
         </div>
-      </div></div>}
+      </PersonnelDialog>}
     </section>
   );
 }
