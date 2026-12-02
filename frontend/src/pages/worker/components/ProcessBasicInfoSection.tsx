@@ -1,3 +1,4 @@
+import MachineQuantitySection from "./MachineQuantitySection";
 import { MachineProductSelector, SingleMachineProductSelector } from "./MachineProductSelector";
 import MachineReportCard from "./MachineReportCard";
 import { WorkerOptionDropdown, WorkerTimeInput } from "./WorkerFormControls";
@@ -156,15 +157,7 @@ export default function ProcessBasicInfoSection({ inlineExtraFields, machineHour
 </div>
 
 </div>
-<div className="machine-quantity-section">
-<div className="machine-section-title">Sản lượng máy</div>
-
-<div className="machine-quantity-row machine-worker-quantity-row">
-<label className="machine-quantity-item machine-quantity-ok"><span>OK</span><input type="number" min="0" inputMode="numeric" value={line.okQuantity} onChange={(event) => updateMachineLine(index, { okQuantity: event.target.value.replace(/\D/g, "") })} placeholder="0" /></label>
-<label className="machine-quantity-item machine-quantity-ng"><span>NG</span><input type="number" min="0" inputMode="numeric" value={line.ngQuantity} readOnly={!isMachineNgEditableProcess} aria-readonly={!isMachineNgEditableProcess} title={isMachineNgEditableProcess ? "Nhập số NG; chi tiết lỗi bên dưới phải khớp" : "Tự động tính từ chi tiết lỗi NG"} onChange={(event) => updateMachineLine(index, { ngQuantity: event.target.value.replace(/\D/g, "") })} placeholder="0" /></label>
-</div>
-{isMachineNgEditableProcess && <small className="worker-field-hint">Nhập NG theo báo cáo; tổng số lượng chi tiết lỗi bên dưới phải bằng NG.</small>}
-</div>
+<MachineQuantitySection ok={line.okQuantity} ng={line.ngQuantity} ngEditable={isMachineNgEditableProcess} onOkChange={(event) => updateMachineLine(index, { okQuantity: event.target.value.replace(/\D/g, "") })} onNgChange={(event) => updateMachineLine(index, { ngQuantity: event.target.value.replace(/\D/g, "") })} />
 <div className="machine-detail-dropdown-row"><div className="machine-detail-dropdown-item"><WorkerOptionDropdown className="worker-dropdown-box machine-worker-deduction-box" open={openMachineDeductionIndex === index} onToggle={() => setOpenMachineDeductionIndex((current) => current === index ? null : index)} arrow="▼" title={isMaiStyleProcess ? "Thời gian dừng máy" : isEpProcess ? "⏱ Thời gian trừ giờ" : "⏱ Thời gian trừ"} summary={line.selectedDeductions?.length ? `${line.selectedDeductions.length} loại · ${formatMachineHours(getMachineDeductionMinutes(line))} giờ` : "Không có thời gian dừng máy"}>{() => <>{activeDeductionOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại thời gian trừ được cấu hình cho công đoạn này.</div> : activeDeductionOptions.map((item) => (
 <label key={item.key} className="worker-dropdown-option">
 <input type="checkbox" checked={line.selectedDeductions?.includes(item.key) || false} onChange={(event) => toggleMachineDeduction(index, item.key, event.target.checked)} />
@@ -211,7 +204,7 @@ export default function ProcessBasicInfoSection({ inlineExtraFields, machineHour
 ))}
 </div>}
 </div>
-</div></div></div></MachineReportCard>)}</div></div> : usesSingleMachine ? <div className="worker-machine-single worker-field-full"><div className="worker-selection-heading"><div><strong>Máy &amp; sản phẩm</strong></div></div><SingleMachineProductSelector form={form} setForm={setForm} setProduct={setProduct} visibleMachineOptions={visibleMachineOptions} loadingMasterData={loadingMasterData} processCode={processCode} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} /><div className="machine-quantity-section"><div className="machine-section-title">Sản lượng máy</div><div className="machine-quantity-row machine-worker-quantity-row"><label className="machine-quantity-item machine-quantity-ok"><span>OK</span><input id="machineOkQuantity" type="number" min="0" inputMode="numeric" value={form.ttOk} onChange={(event) => { const value = event.target.value.replace(/\D/g, ""); setForm((prev) => ({ ...prev, ttOk: value, actualOutput: String(Math.max(0, Number(value) || 0) + Math.max(0, Number(prev.ttNg) || 0)) })); }} placeholder="0" /></label><label className="machine-quantity-item machine-quantity-ng"><span>NG</span><input id="machineNgQuantity" type="number" min="0" inputMode="numeric" value={form.ttNg} readOnly aria-readonly="true" title="Tự động tính từ chi tiết lỗi NG" placeholder="0" /></label></div></div></div> : null}
+</div></div></div></MachineReportCard>)}</div></div> : usesSingleMachine ? <div className="worker-machine-single worker-field-full"><div className="worker-selection-heading"><div><strong>Máy &amp; sản phẩm</strong></div></div><SingleMachineProductSelector form={form} setForm={setForm} setProduct={setProduct} visibleMachineOptions={visibleMachineOptions} loadingMasterData={loadingMasterData} processCode={processCode} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} /><MachineQuantitySection single ok={form.ttOk} ng={form.ttNg} onOkChange={(event) => { const value = event.target.value.replace(/\D/g, ""); setForm((prev) => ({ ...prev, ttOk: value, actualOutput: String(Math.max(0, Number(value) || 0) + Math.max(0, Number(prev.ttNg) || 0)) })); }} /></div> : null}
         </div>
     </section>;
 }

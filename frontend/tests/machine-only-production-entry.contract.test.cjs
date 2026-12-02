@@ -15,9 +15,10 @@ test("machine mode hides worker-level OK/NG/total summary", () => {
 
 test("single-machine mode exposes OK/NG at machine level", () => {
   const basic = read("src/pages/worker/components/ProcessBasicInfoSection.tsx");
-  assert.match(basic, /className="machine-section-title">Sản lượng máy/);
-  assert.match(basic, /id="machineOkQuantity"/);
-  assert.match(basic, /id="machineNgQuantity"[^>]*readOnly/);
+  const quantity = read("src/pages/worker/components/MachineQuantitySection.tsx");
+  assert.match(quantity, /className="machine-section-title">Sản lượng máy/);
+  assert.match(quantity, /id=\{single \? "machineOkQuantity"/);
+  assert.match(quantity, /id=\{single \? "machineNgQuantity"[^>]*readOnly=\{!ngEditable\}/);
   assert.match(basic, /actualOutput: String\(Math\.max\(0, Number\(value\) \|\| 0\) \+ Math\.max\(0, Number\(prev\.ttNg\) \|\| 0\)\)/);
 });
 

@@ -1,0 +1,24 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const file = path.resolve(__dirname, '../src/pages/worker/components/MachineQuantitySection.tsx');
+const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+const m = { exports: {} };
+new Function('exports', 'require', 'module', out)(m.exports, require, m);
+const Quantity = m.exports.default;
+test('quantity fields preserve single machine IDs and NG editability', () => {
+  const props = { ok: '12', ng: '3', onOkChange() {} };
+  const render = props => renderToStaticMarkup(React.createElement(Quantity, props));
+  const single = render({ ...props, single: true });
+  assert.match(single, /id="machineOkQuantity"/);
+  assert.match(single, /id="machineNgQuantity"[^>]*readonly=""[^>]*aria-readonly="true"/i);
+  const editable = render({ ...props, ngEditable: true, onNgChange() {} });
+  assert.doesNotMatch(editable, /id="machineNgQuantity"/);
+  assert.match(editable, /aria-readonly="false"/);
+  assert.match(editable, /Nhập NG theo báo cáo/);
+  assert.doesNotMatch(single, /Nhập NG theo báo cáo/);
+});
