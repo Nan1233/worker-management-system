@@ -1,7 +1,23 @@
 const { TtlCache } = require("./cache");
 
-const masterDataCache = new TtlCache({ maxEntries: 300 });
 const pendingLoads = new Map();
+class MasterDataCache extends TtlCache {
+  delete(key) {
+    pendingLoads.delete(key);
+    return super.delete(key);
+  }
+  deleteByPrefix(prefix) {
+    for (const key of pendingLoads.keys()) {
+      if (String(key).startsWith(prefix)) pendingLoads.delete(key);
+    }
+    return super.deleteByPrefix(prefix);
+  }
+  clear() {
+    pendingLoads.clear();
+    return super.clear();
+  }
+}
+const masterDataCache = new MasterDataCache({ maxEntries: 300 });
 
 const TTL = Object.freeze({
   // Short TTL so manual SQL/master edits reach workers within ~1 minute.
@@ -20,10 +36,10 @@ async function getOrLoadMasterData(cacheKey, ttlMs, loader) {
   const pending = Promise.resolve()
     .then(loader)
     .then((data) => {
-      masterDataCache.set(cacheKey, data, ttlMs);
+      if (pendingLoads.get(cacheKey) === pending) masterDataCache.set(cacheKey, data, ttlMs);
       return data;
     })
-    .finally(() => pendingLoads.delete(cacheKey));
+    .finally(() => { if (pendingLoads.get(cacheKey) === pending) pendingLoads.delete(cacheKey); });
 
   pendingLoads.set(cacheKey, pending);
   return pending;

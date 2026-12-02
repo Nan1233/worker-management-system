@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { describeApprovalError } from "../../utils/approvalError";
 import { getStoredUser } from "../../utils/authStorage";
-import { approveSelectedTempReports, approveTempReport, getPendingReports, getTempReportDetail, rejectSelectedTempReports } from "../../services/productionService";
+import { approveSelectedTempReports, getPendingReports, getTempReportDetail, rejectSelectedTempReports } from "../../services/productionService";
 import type { ProductionReport } from "../../types/production";
 import { getToday } from "./managerReportDateLogic";
 import { reportCodes, num, text, processLabel, fmt, pct, dateText, rangeFor, kpi, metricStyle } from "./managerReportsPresentation";
@@ -31,6 +31,7 @@ export default function Reports() {
     const managerActionLockRef = useRef(false);
     const detailRequestSeqRef = useRef(0);
     const rejectDialogTriggerRef = useRef<HTMLElement | null>(null);
+    const rejectVersionsRef = useRef(new Map<number, string | null>());
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -182,7 +183,7 @@ export default function Reports() {
         try {
             // Capture the report being approved: switching detail while awaiting
             // must not close or redirect the manager's newer selection.
-            await approveSelectedTempReports([approvedId]);
+            await approveSelectedTempReports([{id: approvedId, expected_updated_at: detail.updated_at ?? null}]);
             if (detailRequestSeqRef.current === requestSeq) closeDetail();
             // A single approval must not replace a newer page/filter request.
             setSelectedIds(previous => previous.filter(id => id !== approvedId));
@@ -205,6 +206,7 @@ export default function Reports() {
         const validIds = [...new Set(ids.map(Number).filter(id => Number.isInteger(id) && id > 0))];
         if (!validIds.length || rejecting || approving || bulkApproving || loading || error || managerActionLockRef.current) return;
         rejectDialogTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        rejectVersionsRef.current = new Map(validIds.map(id => [id, detail?.id === id ? detail.updated_at ?? null : reports.find(report => Number(report.id) === id)?.updated_at ?? null]));
         setRejectTargetIds(validIds);
         setRejectReason("");
         setRejectNote("");
@@ -252,7 +254,7 @@ export default function Reports() {
             const failures: string[] = [];
             let succeeded = 0;
             for (const report of targets) {
-                try { await rejectSelectedTempReports([Number(report.id)], reason); succeeded += 1; }
+                try { await rejectSelectedTempReports([{id: Number(report.id), expected_updated_at: rejectVersionsRef.current.get(Number(report.id)) ?? null}], reason); succeeded += 1; }
                 catch (e: any) { failedIds.push(Number(report.id)); failures.push(`#${report.id}: ${e?.response?.data?.message || e?.message || "Không thể từ chối"}`); }
             }
             if (selectionScopeRef.current === selectionScope) {
@@ -307,7 +309,7 @@ export default function Reports() {
                     const report = targets[nextIndex++];
                     const id = Number(report.id);
                     try {
-                        await approveTempReport(id);
+                        await approveSelectedTempReports([{id, expected_updated_at: report.updated_at ?? null}]);
                         succeeded += 1;
                     } catch (e: any) {
                         failedIds.push(id);

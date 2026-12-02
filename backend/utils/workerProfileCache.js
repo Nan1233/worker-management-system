@@ -17,17 +17,19 @@ async function getOrLoadWorkerProfile(userId, loader) {
   const pending = Promise.resolve()
     .then(loader)
     .then((value) => {
-      if (value) cache.set(cacheKey, value, TTL_MS);
+      if (value && pendingLoads.get(cacheKey) === pending) cache.set(cacheKey, value, TTL_MS);
       return value;
     })
-    .finally(() => pendingLoads.delete(cacheKey));
+    .finally(() => { if (pendingLoads.get(cacheKey) === pending) pendingLoads.delete(cacheKey); });
 
   pendingLoads.set(cacheKey, pending);
   return pending;
 }
 
 function clearWorkerProfile(userId) {
-  cache.deleteByPrefix(key(userId));
+  const cacheKey = key(userId);
+  cache.delete(cacheKey);
+  pendingLoads.delete(cacheKey);
 }
 
 module.exports = { TTL_MS, getOrLoadWorkerProfile, clearWorkerProfile };
