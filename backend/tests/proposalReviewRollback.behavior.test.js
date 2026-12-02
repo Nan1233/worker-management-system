@@ -5,15 +5,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const routes = fs.readFileSync(path.join(__dirname, "../routes/productionTempRoutes.js"), "utf8");
-const start = routes.indexOf('router.post("/edit-proposals/:id/review"');
-const end = routes.indexOf('router.delete("/edit-proposals/:id"', start);
-assert.ok(start >= 0 && end > start, "proposal review route must exist");
-const section = routes.slice(start, end);
-const prefix = 'permission("REPORT_APPROVE"), ';
-const handlerStart = section.indexOf(prefix);
-assert.ok(handlerStart >= 0, "review handler must be registered");
-const handlerSource = section.slice(handlerStart + prefix.length, section.lastIndexOf("\n});") + 2);
+const source = fs.readFileSync(path.join(__dirname, "../controllers/reportEditProposalController.js"), "utf8");
+const prefix = "exports.reviewProposal = ";
+const start = source.indexOf(prefix);
+const end = source.indexOf("\n\nexports.deleteProposal", start);
+assert.ok(start >= 0 && end > start, "proposal review handler must exist");
+const handlerSource = source.slice(start + prefix.length, end).trimEnd().replace(/;$/, "");
 
 function harness({ approvalFails = false, updateFails = false, decision = "approve", statusAfter = "approved", postCommitReadFails = false, transitionFails = false, commitFails = false, legacyMachine = false, cacheFails = false, staleMachineRef = false } = {}) {
   const events = [];

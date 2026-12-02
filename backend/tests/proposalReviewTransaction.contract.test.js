@@ -9,9 +9,9 @@ const root = path.resolve(__dirname, "..");
 const source = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 test("proposal review locks the proposal and commits only after the final transition", () => {
-  const routes = source("routes/productionTempRoutes.js");
-  const start = routes.indexOf('router.post("/edit-proposals/:id/review"');
-  const end = routes.indexOf('router.delete("/edit-proposals/:id"', start);
+  const routes = source("controllers/reportEditProposalController.js");
+  const start = routes.indexOf("exports.reviewProposal = ");
+  const end = routes.indexOf("exports.deleteProposal = ", start);
   assert.ok(start >= 0 && end > start, "review endpoint must exist");
   const review = routes.slice(start, end);
   const lock = review.indexOf("FROM report_edit_proposals WHERE id=? FOR UPDATE");
@@ -42,7 +42,7 @@ test("update and approval models must not commit or release a caller-owned trans
 
 test("controller passes transaction connection and proposal writes guard pending status", () => {
   const controller = source("controllers/productionTempManagementController.js");
-  const routes = source("routes/productionTempRoutes.js");
+  const routes = source("controllers/reportEditProposalController.js");
   assert.match(controller, /connection: req\.transactionConnection/);
   assert.match(routes, /DELETE FROM report_edit_proposals WHERE id=\? AND status='pending'/);
   assert.match(routes, /UPDATE report_edit_proposals SET reason=\?, proposed_data=\?, updated_at=CURRENT_TIMESTAMP WHERE id=\? AND status='pending'/);
@@ -50,9 +50,9 @@ test("controller passes transaction connection and proposal writes guard pending
 });
 
 test("proposal review invalidates cached manager lists only after commit", () => {
-  const routes = source("routes/productionTempRoutes.js");
-  const start = routes.indexOf('router.post("/edit-proposals/:id/review"');
-  const end = routes.indexOf('router.delete("/edit-proposals/:id"', start);
+  const routes = source("controllers/reportEditProposalController.js");
+  const start = routes.indexOf("exports.reviewProposal = ");
+  const end = routes.indexOf("exports.deleteProposal = ", start);
   const review = routes.slice(start, end);
   const commits = [...review.matchAll(/await commitTransaction\(connection\);/g)].map((m) => m.index);
   const invalidations = [...review.matchAll(/invalidateManagerReportLists\(\);/g)].map((m) => m.index);
