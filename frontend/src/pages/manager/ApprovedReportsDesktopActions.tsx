@@ -33,10 +33,11 @@ export default function ApprovedReportsDesktopActions() {
         setExportBusy(true);
         setExportMessage("");
         try {
-            const result = await window.ktcDesktop.syncAllExcel(token, selectedDate());
-            setExportMessage(result?.success
-                ? "Đã xuất các file Excel riêng theo từng công đoạn vào thư mục KTC trên máy."
-                : (result?.message || result?.reason || "Xuất Excel chưa hoàn tất; kiểm tra file đang mở và nhật ký Desktop."));
+            const date = selectedDate();
+            const result = await window.ktcDesktop.syncAllExcel(token, date, "month");
+            setExportMessage(result?.message || (result?.success && !result.skipped
+                ? `Đã xuất Excel tháng ${date.slice(5, 7)}/${date.slice(0, 4)}.`
+                : (result?.reason || "Xuất Excel chưa hoàn tất; kiểm tra file đang mở và nhật ký Desktop.")));
         } catch (error: unknown) {
             setExportMessage(error instanceof Error ? error.message : "Không thể xuất Excel.");
         } finally {
@@ -63,7 +64,7 @@ export default function ApprovedReportsDesktopActions() {
             const result = await window.ktcDesktop.syncAllExcel(token, date, "month");
             if (result?.success && !result.skipped) {
                 setSyncSuccess(true);
-                setSyncMessage(`Đã cập nhật Excel tháng ${date.slice(5, 7)}/${date.slice(0, 4)}.`);
+                setSyncMessage(result.message || `Đã cập nhật Excel tháng ${date.slice(5, 7)}/${date.slice(0, 4)}.`);
             } else {
                 setSyncSuccess(false);
                 setSyncMessage(result?.message || result?.reason || "Cập nhật Excel không thành công.");
