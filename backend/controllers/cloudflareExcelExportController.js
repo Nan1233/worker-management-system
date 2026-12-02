@@ -43,24 +43,24 @@ async function proxyExcelRequest(req, res, path) {
   return res.status(response.status).send(body);
 }
 
-exports.exportGiaCongExcel = async (req, res, next) => {
-  try {
-    // Always target the explicit Node/Render endpoint. Do not send the
-    // Cloudflare request back through the normal /export-excel route because
-    // that route can intentionally return DESKTOP_EXCEL_REQUIRED/503 in
-    // server-heavy-excel-disabled configurations.
-    return await proxyExcelRequest(req, res, '/reports/export-excel/render-proxy');
-  } catch (error) {
-    error.code = error.code || 'KTC_EXCEL_RENDER_PROXY_FAILED';
-    return next(error);
-  }
-};
+function createProxyHandler(path, fallbackErrorCode) {
+  return async (req, res, next) => {
+    try {
+      return await proxyExcelRequest(req, res, path);
+    } catch (error) {
+      error.code = error.code || fallbackErrorCode;
+      return next(error);
+    }
+  };
+}
 
-exports.exportProcess = async (req, res, next) => {
-  try {
-    return await proxyExcelRequest(req, res, '/reports/export-excel/process/render-proxy');
-  } catch (error) {
-    error.code = error.code || 'KTC_PROCESS_EXCEL_RENDER_PROXY_FAILED';
-    return next(error);
-  }
-};
+// Always target the explicit Node/Render endpoint, not the normal export route.
+exports.exportGiaCongExcel = createProxyHandler(
+  '/reports/export-excel/render-proxy',
+  'KTC_EXCEL_RENDER_PROXY_FAILED'
+);
+
+exports.exportProcess = createProxyHandler(
+  '/reports/export-excel/process/render-proxy',
+  'KTC_PROCESS_EXCEL_RENDER_PROXY_FAILED'
+);
