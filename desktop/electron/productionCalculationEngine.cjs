@@ -5,7 +5,10 @@ const {
   asNumber,
   asInteger,
   normalizeTrainingPercent,
-  trainingFactor
+  trainingFactor,
+  defectQuantity,
+  machineLineHours,
+  resolveSettings
 } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 // Process/operation codes are compared case-insensitively (e.g. 'gc' / 'GC',
@@ -15,10 +18,6 @@ function normalizeCode(value) {
   return String(value ?? '').trim().toUpperCase();
 }
 
-function defectQuantity(item) {
-  return asInteger(item?.quantity) || 0;
-}
-
 function calculateNg(report = {}) {
   const details = Array.isArray(report.defects) ? report.defects : [];
   const databaseNg = asInteger(report.tt_ng);
@@ -26,17 +25,6 @@ function calculateNg(report = {}) {
   const detailNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
   const allNg = databaseNg === null ? detailNg : databaseNg;
   return { allNg, countedNg: allNg, detailNg };
-}
-
-function machineLineHours(report = {}) {
-  const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
-  return lines.reduce((sum, line) => (
-    sum + (asNumber(line?.hours ?? line?.actual_time ?? line?.machine_time) || 0)
-  ), 0);
-}
-
-function resolveSettings(settings = {}) {
-  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
 }
 
 function calculateActualTime(report = {}, settings = {}, workingTime = null, deductionTime = null) {

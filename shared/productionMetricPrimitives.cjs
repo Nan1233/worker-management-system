@@ -35,10 +35,28 @@ function trainingFactor(value, defaultPercent = 100) {
   return normalizeTrainingPercent(value, defaultPercent) / 100;
 }
 
+function defectQuantity(item) {
+  return asInteger(item?.quantity) || 0;
+}
+
+function machineLineHours(report = {}) {
+  const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
+  return lines.reduce((sum, line) => (
+    sum + (asNumber(line?.hours ?? line?.actual_time ?? line?.machine_time) || 0)
+  ), 0);
+}
+
+function resolveSettings(settings = {}) {
+  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
+}
+
 module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
   normalizeTrainingPercent,
-  trainingFactor
+  trainingFactor,
+  defectQuantity,
+  machineLineHours,
+  resolveSettings
 };

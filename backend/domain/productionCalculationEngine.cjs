@@ -8,12 +8,11 @@ const {
   asNumber,
   asInteger,
   normalizeTrainingPercent,
-  trainingFactor
+  trainingFactor,
+  defectQuantity,
+  machineLineHours,
+  resolveSettings
 } = require('../../shared/productionMetricPrimitives.cjs');
-
-function defectQuantity(item) {
-  return asInteger(item?.quantity) || 0;
-}
 
 function calculateNg(report = {}) {
   const details = Array.isArray(report.defects) ? report.defects : [];
@@ -23,17 +22,6 @@ function calculateNg(report = {}) {
   }
   const allNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
   return { allNg, countedNg: allNg };
-}
-
-function machineLineHours(report = {}) {
-  const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
-  return lines.reduce((sum, line) => (
-    sum + (asNumber(line?.hours ?? line?.actual_time ?? line?.machine_time) || 0)
-  ), 0);
-}
-
-function resolveSettings(settings = {}) {
-  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
 }
 
 function calculateActualTime(report = {}, settings = {}, workingTime = null, deductionTime = null) {
