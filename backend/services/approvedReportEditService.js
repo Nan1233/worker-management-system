@@ -220,7 +220,16 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     await connection.commit();
     return { report: after, version: versionNo, before };
   } catch (error) {
-    await connection.rollback().catch(() => {});
+    try {
+      await connection.rollback();
+    } catch (rollbackError) {
+      error.rollbackFailed = true;
+      console.error('APPROVED_REPORT_ROLLBACK_FAILED', {
+        reportId: Number(reportId),
+        originalCode: error?.code || null,
+        rollbackCode: rollbackError?.code || null
+      });
+    }
     throw error;
   } finally {
     connection.release();
@@ -476,7 +485,16 @@ async function restoreApprovedReportVersion({ reportId, versionNo, reason, userI
       beforeAggregate: current
     };
   } catch (error) {
-    await connection.rollback().catch(() => {});
+    try {
+      await connection.rollback();
+    } catch (rollbackError) {
+      error.rollbackFailed = true;
+      console.error('APPROVED_REPORT_ROLLBACK_FAILED', {
+        reportId: Number(reportId),
+        originalCode: error?.code || null,
+        rollbackCode: rollbackError?.code || null
+      });
+    }
     throw error;
   } finally {
     connection.release();

@@ -231,7 +231,13 @@ module.exports = {
             await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => String(current[field] ?? "") !== String(data[field] ?? ""));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
-            if (changes.length === 0 && !detailChanged) { if (ownsTransaction) await rollback(connection); return { changed: false, report: current }; }
+            if (changes.length === 0 && !detailChanged) {
+                if (ownsTransaction) {
+                    const result = await rollback(connection);
+                    if (result?.ok === false) throw result.error || new Error("TEMP_REPORT_ROLLBACK_FAILED");
+                }
+                return { changed: false, report: current };
+            }
             if (changes.length > 0) {
                 const assignments = changes.map(field => `\`${field}\` = ?`).join(", ");
                 await query(connection, `UPDATE production_reports_temp SET ${assignments},updated_by=?,updated_at=NOW() ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [...changes.map(field => data[field]), changedBy, id]);

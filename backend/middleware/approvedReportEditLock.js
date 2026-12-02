@@ -36,6 +36,12 @@ module.exports = async function approvedReportEditLock(req, res, next) {
   // Always release the queue slot when the HTTP response finishes/closes.
   res.once('finish', release);
   res.once('close', release);
+  // The connection may have closed while waiting for the previous edit.
+  // Release only after the predecessor has finished, preserving queue order.
+  if (res.destroyed || res.writableEnded || req.aborted) {
+    release();
+    return;
+  }
   req.approvedReportEditLock = { name: key, release };
 
   return next();

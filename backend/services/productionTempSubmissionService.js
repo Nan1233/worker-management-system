@@ -217,6 +217,15 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
         const ids = [...new Set(items.map((x) => x.id).filter(Boolean))];
         const codes = [...new Set(items.map((x) => x.code).filter(Boolean))];
         const names = [...new Set(items.map((x) => x.name).filter(Boolean))];
+        const missingIdentity = items.find(item => !item.id && !item.code && !item.name);
+        if (missingIdentity) {
+            const error = new Error(`Không xác định được ${label}: thiếu mã hoặc tên`);
+            error.status = 422;
+            error.code = label === "loại lỗi NG" ? "DEFECT_TYPE_NOT_FOUND" : "DEDUCTION_TYPE_NOT_FOUND";
+            error.isPublic = true;
+            error.details = { process_id: processId, item: missingIdentity };
+            throw error;
+        }
         const clauses = [];
         const params = [Number(processId)];
         if (ids.length) { clauses.push(`id IN (${ids.map(() => "?").join(",")})`); params.push(...ids); }
