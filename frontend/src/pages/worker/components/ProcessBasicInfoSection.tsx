@@ -1,3 +1,4 @@
+import { MachineDeductionSection, MachineDefectSection } from "./MachineDetailSections";
 import MachineQuantitySection from "./MachineQuantitySection";
 import { MachineProductSelector, SingleMachineProductSelector } from "./MachineProductSelector";
 import MachineReportCard from "./MachineReportCard";
@@ -172,38 +173,8 @@ export default function ProcessBasicInfoSection({ inlineExtraFields, machineHour
 ))}</>}</WorkerOptionDropdown>
 </div></div>
 <div className="machine-detail-values-row">
-<div className="machine-detail-values-column machine-detail-values-deduction">
-{line.selectedDeductions?.length > 0 && <div className="machine-detail-values-heading machine-detail-values-heading-deduction"><span aria-hidden="true">⏱</span><div><strong>{isMaiStyleProcess ? "Chi tiết dừng máy" : "Chi tiết trừ giờ"}</strong></div></div>}
-{line.selectedDeductions?.length > 0 && <div className="worker-dynamic-grid worker-deduction-detail-grid machine-worker-deduction-detail-grid">
-{activeDeductionOptions.filter((item) => line.selectedDeductions.includes(item.key)).map((item) => (
-<div key={item.key} className="worker-field-block">
-<label className="worker-field-label" htmlFor={`machine-${index}-${String(item.key)}`}>{item.label}</label>{item.key === "__otherDeduction" && <><label className="worker-field-label" htmlFor={`other-deduction-name-${index}`}>Lý do trừ giờ khác *</label><input id={`other-deduction-name-${index}`} className="worker-text-input" type="text" maxLength={100} value={line.otherDeductionName || ""} onChange={(event) => updateMachineLine(index, { otherDeductionName: event.target.value })} placeholder="Nhập lý do trước khi nhập phút" required /></>}
-<div className="worker-deduction-input-row">
-<input id={`machine-${index}-${String(item.key)}`} className="worker-text-input worker-deduction-input" type="number" min="0" inputMode="numeric" value={line.deductions?.[item.key] || ""} disabled={item.key === "__otherDeduction" && !String(line.otherDeductionName || "").trim()} onChange={(event) => updateMachineDeduction(index, item.key, event.target.value)} placeholder="Phút" autoComplete="off" />
-<span className="worker-time-unit" aria-hidden="true">phút</span>
-</div>
-{item.key === "chinhMay" && <div className="worker-field-block worker-adjustment-count-inline">
-<label className="worker-field-label" htmlFor={`machine-${index}-adjustmentCount`}>Số lần chỉnh máy</label>
-<div className="worker-deduction-input-row">
-<input id={`machine-${index}-adjustmentCount`} className="worker-text-input worker-deduction-input" type="number" min="0" inputMode="numeric" value={line.adjustmentCount || ""} onChange={(event) => updateMachineLine(index, { adjustmentCount: event.target.value.replace(/\D/g, "") })} placeholder="0" autoComplete="off" />
-<span className="worker-time-unit" aria-hidden="true">lần</span>
-</div>
-</div>}
-</div>
-))}
-</div>}
-</div>
-<div className="machine-detail-values-column machine-detail-values-ng">
-{line.selectedDefects.length > 0 && <div className="machine-detail-values-heading machine-detail-values-heading-ng"><span aria-hidden="true">⚠</span><div><strong>Chi tiết lỗi NG</strong></div></div>}
-{line.selectedDefects.length > 0 && <div className="worker-dynamic-grid worker-ng-grid machine-worker-ng-detail-grid">
-{visibleNgOptions.filter((item) => line.selectedDefects.includes(item.key)).map((item) => (
-<div key={item.key} className="worker-field-block">
-<label className="worker-field-label" htmlFor={`machine-ng-${index}-${item.key}`}>{getDefectDisplayLabel(item)}</label>{item.key === "__otherNg" && <><label className="worker-field-label" htmlFor={`other-ng-name-${index}`}>Tên lỗi NG khác *</label><input id={`other-ng-name-${index}`} className="worker-text-input" type="text" maxLength={100} value={line.otherNgName || ""} onChange={(event) => updateMachineLine(index, { otherNgName: event.target.value })} placeholder="Nhập tên lỗi trước khi nhập số lượng" required /></>}
-<input id={`machine-ng-${index}-${item.key}`} className="worker-text-input" name={item.key} value={line.defects[item.key] || ""} disabled={item.key === "__otherNg" && !String(line.otherNgName || "").trim()} onChange={(event) => updateMachineDefectValue(index, item.key, event.target.value.replace(/\D/g, ""))} inputMode="numeric" autoComplete="off" placeholder="Số lượng" />
-</div>
-))}
-</div>}
-</div>
+<MachineDeductionSection line={line} index={index} isMaiStyleProcess={isMaiStyleProcess} activeDeductionOptions={activeDeductionOptions} updateMachineLine={updateMachineLine} updateMachineDeduction={updateMachineDeduction} />
+<MachineDefectSection line={line} index={index} visibleNgOptions={visibleNgOptions} getDefectDisplayLabel={getDefectDisplayLabel} updateMachineLine={updateMachineLine} updateMachineDefectValue={updateMachineDefectValue} />
 </div></div></div></MachineReportCard>)}</div></div> : usesSingleMachine ? <div className="worker-machine-single worker-field-full"><div className="worker-selection-heading"><div><strong>Máy &amp; sản phẩm</strong></div></div><SingleMachineProductSelector form={form} setForm={setForm} setProduct={setProduct} visibleMachineOptions={visibleMachineOptions} loadingMasterData={loadingMasterData} processCode={processCode} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} /><MachineQuantitySection single ok={form.ttOk} ng={form.ttNg} onOkChange={(event) => { const value = event.target.value.replace(/\D/g, ""); setForm((prev) => ({ ...prev, ttOk: value, actualOutput: String(Math.max(0, Number(value) || 0) + Math.max(0, Number(prev.ttNg) || 0)) })); }} /></div> : null}
         </div>
     </section>;

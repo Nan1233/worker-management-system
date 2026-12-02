@@ -20,7 +20,8 @@ test("machine line allows actual-time entry and shows a computed read-only gross
   assert.match(basic, /data-worker-time="machine-actual"/);
   assert.match(basic, /data-worker-time="machine-deduction"/);
   assert.match(basic, /machine-detail-values-row/);
-  assert.match(basic, /Chi tiết trừ giờ/);
+  const details = fs.readFileSync(path.join(root, "src/pages/worker/components/MachineDetailSections.tsx"), "utf8");
+  assert.match(details, /Chi tiết trừ giờ/);
   assert.match(basic, /Chi tiết lỗi NG/);
   // The gross total is derived for validation and deliberately has no editable or visible input.
   // No editable field should still be labelled as the old "Thời gian máy" (direct gross input).
