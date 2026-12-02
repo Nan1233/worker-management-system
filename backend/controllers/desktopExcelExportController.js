@@ -17,6 +17,18 @@ async function allCanonicalProcessIds(){
 }
 async function assertCompanyScope(actor){ await assertProcessesScope(actor,await allCanonicalProcessIds(),{action:'COMPANY_EXPORT'}); }
 
+async function sendWorkbook(res, result, extraHeader, getHeaderValue) {
+  const stat=await fs.stat(result.path);
+  res.status(200);
+  res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(result.fileName)}`);
+  res.setHeader('Content-Length',String(stat.size));
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('Access-Control-Expose-Headers',`Content-Disposition, ${extraHeader}`);
+  res.setHeader(extraHeader,encodeURIComponent(getHeaderValue()));
+  await pipeline(fsSync.createReadStream(result.path),res);
+}
+
 function sendJobError(res, error, fallback) {
   if (res.headersSent) return res.end();
   return res.status(error?.statusCode || 500).json({
@@ -45,12 +57,7 @@ exports.exportProcess = async (req,res) => {
     // Luôn tạo workbook cho công đoạn đang hoạt động, kể cả tháng chưa có
     // báo cáo đã duyệt. Service sẽ dựng file mẫu rỗng đúng kỳ.
     const result=await excelJobManager.run('process',{yearMonth,processId});
-    const stat=await fs.stat(result.path); res.status(200);
-    res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(result.fileName)}`);
-    res.setHeader('Content-Length',String(stat.size));res.setHeader('Cache-Control','private, no-store');
-    res.setHeader('Access-Control-Expose-Headers','Content-Disposition, X-KTC-Process-Name');res.setHeader('X-KTC-Process-Name',encodeURIComponent(result.processName));
-    await pipeline(fsSync.createReadStream(result.path),res);
+    await sendWorkbook(res,result,'X-KTC-Process-Name',()=>result.processName);
   } catch(error){console.error('EXPORT DESKTOP PROCESS EXCEL ERROR:',error);return sendJobError(res,error,'Không thể tạo file Excel công đoạn');}
 };
 
@@ -73,7 +80,7 @@ exports.exportCompanyFile = async (req,res) => {
     const { GROUPS }=require('../services/companyExcelExportService'); const group=GROUPS[groupCode];
     if(!group)return res.status(400).json({success:false,message:'Nhóm file Excel không hợp lệ'});
     await assertProcessesScope(req.user, await processIdsForCodes(group.processCodes), {action:'COMPANY_GROUP_EXPORT'});
-    const result=await excelJobManager.run('company',{yearMonth:selectedDate.slice(0,7),groupCode});const stat=await fs.stat(result.path);
-    res.status(200);res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(result.fileName)}`);res.setHeader('Content-Length',String(stat.size));res.setHeader('Cache-Control','private, no-store');res.setHeader('Access-Control-Expose-Headers','Content-Disposition, X-KTC-Report-Group');res.setHeader('X-KTC-Report-Group',encodeURIComponent(result.groupTitle||groupCode));await pipeline(fsSync.createReadStream(result.path),res);
+    const result=await excelJobManager.run('company',{yearMonth:selectedDate.slice(0,7),groupCode});
+    await sendWorkbook(res,result,'X-KTC-Report-Group',()=>result.groupTitle||groupCode);
   } catch(error){console.error('EXPORT COMPANY EXCEL FILE ERROR:',error);return sendJobError(res,error,'Không thể tạo file báo cáo công ty');}
 };
