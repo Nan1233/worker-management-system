@@ -1,5 +1,4 @@
 const productStandardModel = require("../models/productStandardModel");
-const machineModel = require("../models/machineModel");
 const { TTL, getOrLoadMasterData } = require("../utils/masterDataCache");
 const db = require("../config/db");
 
@@ -8,7 +7,6 @@ const query = (sql, params = []) => db.promise().query(sql, params);
 const GC_NO_STANDARD_LONG_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
 // Cache-key versions deliberately invalidate stale master data after external DB updates.
-const MACHINE_CACHE_VERSION = "v3";
 const PRODUCT_STANDARD_CACHE_VERSION = "v10";
 
 const loadGcProductStandardsDirect = async (processId, processCode) => {
@@ -124,10 +122,8 @@ exports.resolveProductStandard = async (req, res) => {
       return res.status(422).json({ success: false, code: 'GC_WORK_TYPE_UNRESOLVED', message: 'Cần chọn máy GC thuộc nhóm C1–C12 hoặc ML1–ML20 để xác định loại công việc' });
     }
 
-    await Promise.all([
-      getOrLoadMasterData(`machines:${MACHINE_CACHE_VERSION}:${processId}`, TTL.machines, () => machineModel.findByProcess(processId)),
-      getOrLoadMasterData(`product-standards:${PRODUCT_STANDARD_CACHE_VERSION}:resolve:${processId}`, TTL.productStandards, () => productStandardModel.findByProcess(processId))
-    ]);
+    // The historical resolver performs its own focused lookups; loading the full
+    // machine and product catalogues here does not populate its resolver cache.
 
     const data = await productStandardModel.resolveByMachineAndProduct(processId, machineCode, productCode, workDate);
     if (!data) {

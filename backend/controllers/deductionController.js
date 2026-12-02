@@ -10,7 +10,7 @@ exports.getDeductionsByProcess = async (req, res) => {
 
     const isCVK = processId === 60006 || processId === 30002;
     const [processRows] = await require("../config/db").promise().query(
-      "SELECT UPPER(TRIM(COALESCE(process_code, ''))) AS process_code FROM processes WHERE id = ? LIMIT 1",
+      "SELECT id, UPPER(TRIM(COALESCE(process_code, ''))) AS process_code, status FROM processes WHERE id = ? LIMIT 1",
       [processId],
     );
     const processCode = String(processRows?.[0]?.process_code || "").trim().toUpperCase();
@@ -21,7 +21,7 @@ exports.getDeductionsByProcess = async (req, res) => {
     if (isCVK || processCode === "GC") {
       masterDataCache.deleteByPrefix(cacheKey);
     }
-    const data = await Deduction.getByProcess(processId);
+    const data = await Deduction.getByProcess(processId, { processRow: processRows?.[0] ?? null });
 
     console.info("[KTC][DEDUCTION_API]", JSON.stringify({
       requestedProcessId: processId,

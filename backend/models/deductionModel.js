@@ -41,15 +41,15 @@ const CATALOGUE_BY_PROCESS_CODE = { GC: GC_DEDUCTION_TYPES, CVK: CVK_DEDUCTION_T
 const catalogueFor = (processCode) => CATALOGUE_BY_PROCESS_CODE[String(processCode || "").toUpperCase()] || CVK_DEDUCTION_TYPES;
 const namesOf = (catalogue) => catalogue.map((item) => item.name.toLowerCase());
 
-async function resolveProcess(processId) {
+async function resolveProcess(processId, processRow) {
     const requestedId = Number(processId);
-    const [exactRows] = await db.promise().query(
+    const exactRows = processRow === undefined ? (await db.promise().query(
         `SELECT id, UPPER(TRIM(COALESCE(process_code, ''))) AS process_code, status
            FROM processes
           WHERE id = ?
           LIMIT 1`,
         [requestedId],
-    );
+    ))[0] : (processRow ? [processRow] : []);
 
     const exact = exactRows?.[0];
     if (exact && ["GC", "CVK"].includes(exact.process_code)) {
@@ -97,8 +97,8 @@ async function resolveProcess(processId) {
     return null;
 }
 
-async function ensureCanonicalDeductionTypes(processId) {
-    const process = await resolveProcess(processId);
+async function ensureCanonicalDeductionTypes(processId, processRow) {
+    const process = await resolveProcess(processId, processRow);
     if (!process) {
         console.warn("[KTC][DEDUCTION] process not resolved", JSON.stringify({ requestedProcessId: Number(processId) }));
         return null;
@@ -167,13 +167,13 @@ function uniqueActiveDeductionNames(rows) {
 }
 
 const Deduction = {
-    async getByProcess(process_id) {
+    async getByProcess(process_id, { processRow } = {}) {
         const requestedId = Number(process_id);
-        const [processRows] = await db.promise().query(
-            `SELECT id, UPPER(TRIM(COALESCE(process_code, ''))) AS process_code
+        const processRows = processRow === undefined ? (await db.promise().query(
+            `SELECT id, UPPER(TRIM(COALESCE(process_code, ''))) AS process_code, status
                FROM processes WHERE id = ? LIMIT 1`,
             [requestedId],
-        );
+        ))[0] : (processRow ? [processRow] : []);
         const processCode = String(processRows?.[0]?.process_code || '').trim().toUpperCase();
 
         // GC/CVK have explicit canonical catalogues that self-heal their rows.
@@ -202,7 +202,7 @@ const Deduction = {
             return uniqueActiveDeductionNames(rows);
         }
 
-        const process = await ensureCanonicalDeductionTypes(requestedId);
+        const process = await ensureCanonicalDeductionTypes(requestedId, processRows?.[0] ?? null);
         const effectiveProcessId = process?.id ?? requestedId;
         const catalogue = catalogueFor(process?.code);
         const placeholders = catalogue.map(() => "?").join(",");
