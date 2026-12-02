@@ -7,9 +7,10 @@ const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 
 test('manager search and pagination expose accessibility semantics',()=>{
   for(const f of ['src/pages/manager/Reports.tsx','src/pages/manager/ApprovedReports.tsx']){
-    const s=read(f); assert.match(s,/aria-label="Tìm báo cáo/); assert.match(s,/<ReportPagination[^>]*page=\{page\}/); assert.match(s,/role="status"/);
+    const s=read(f); assert.match(s,/<ReportFilterFields /); assert.match(s,/<ReportPagination[^>]*page=\{page\}/); assert.match(s,/role="status"/);
   }
 });
+test('shared report search retains accessibility label',()=>{assert.match(read('src/pages/manager/ReportFilterFields.tsx'),/aria-label="Tìm báo cáo/);});
 test('shared pagination retains accessibility semantics',()=>{const s=read('src/pages/manager/ReportListComponents.tsx'); assert.match(s,/<nav className="management-pagination" aria-label="Phân trang báo cáo">/); assert.match(s,/aria-label="Trang trước"/); assert.match(s,/aria-label="Trang sau"/);});
 test('manager controls meet 44px touch target baseline',()=>{const s=read('src/pages/manager/Reports.css'); assert.match(s,/management-date-presets button \{ min-height: 44px/); assert.match(s,/management-pagination button \{ min-width: 44px; min-height: 44px/); assert.match(s,/management-filter-actions button \{ min-height: 44px/);});
 test('worker mobile keeps apprentice percentage visible and responsive',()=>{const s=read('src/pages/worker/ProcessPage.css'); assert.doesNotMatch(s,/worker-sticky-training \{ display: none/); assert.match(s,/@media \(max-width:390px\).*worker-sticky-meta/s);});

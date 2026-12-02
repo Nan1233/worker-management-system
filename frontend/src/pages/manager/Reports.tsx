@@ -1,3 +1,4 @@
+import ReportFilterFields from "./ReportFilterFields";
 import { ReportPagination, ReportTableState } from "./ReportListComponents";
 import { useListMachineHourWarnings, loadListMachineHourContext } from "./ReportMachineHours";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -366,17 +367,7 @@ export default function Reports() {
                 <button type="button" aria-label="Đóng thông báo" onClick={() => setActionFeedback(null)}>×</button>
             </div>}
             <div className="pending-filter-card">
-                <label className="pending-search" style={{ gridArea: "search", display: "flex", flexDirection: "column", alignSelf: "end", gap: 4, minWidth: 0, position: "relative" }}><span style={{ position: "static", display: "block", width: "auto", height: "auto", border: 0, fontSize: 12, lineHeight: "16px", color: "#526b88", zIndex: "auto" }}>Tìm kiếm</span><input value={searchKeyword} disabled={filtersDisabled} onChange={e => setSearchKeyword(e.target.value)} aria-label="Tìm báo cáo theo mã hoặc công nhân" placeholder="Tìm kiếm mã báo cáo, công nhân..." /></label>
-                <label className="pending-date-filter" style={{ gridArea: "date", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}><span>Ngày báo cáo</span><input type="date" value={date} disabled={filtersDisabled} onChange={e => { setDate(e.target.value); setRange(null); }} /></label>
-                <div className="pending-quick-filters" style={{ gridArea: "quick", minWidth: 0 }}>
-                    {(["Hôm nay", "Tuần này", "Tháng này", "Năm này"] as const).map(label => {
-                        const type = label === "Hôm nay" ? "day" : label === "Tuần này" ? "week" : label === "Tháng này" ? "month" : "year";
-                        const active = type === "day" ? !range && date === getToday() : Boolean(range && date === getToday() && range.dateFrom === rangeFor(date, type).dateFrom && range.dateTo === rangeFor(date, type).dateTo);
-                        return <button key={label} type="button" className={active ? "active" : ""} aria-pressed={active} disabled={filtersDisabled} onClick={() => quick(type)}>{label}</button>;
-                    })}
-                </div>
-                <label className="pending-process-filter" style={{ gridArea: "process", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}><span>Công đoạn</span><select value={process} disabled={filtersDisabled} onChange={e => setProcess(e.target.value)}><option value="">Tất cả</option>{processes.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
-                <label className="pending-shift-filter" style={{ gridArea: "shift", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}><span>Ca làm việc</span><select value={shift} disabled={filtersDisabled} onChange={e => setShift(e.target.value)}><option value="">Tất cả</option>{shifts.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
+                <ReportFilterFields searchKeyword={searchKeyword} date={date} process={process} shift={shift} range={range} processes={processes} shifts={shifts} pendingLayout disabled={filtersDisabled} onSearchChange={setSearchKeyword} onDateChange={value => { setDate(value); setRange(null); }} onProcessChange={setProcess} onShiftChange={setShift} onQuick={quick} getToday={getToday} rangeFor={rangeFor} />
             </div>
 
             <div className={`pending-workspace ${detail ? "" : "list-only"}`} style={{ marginTop: 12 }}>

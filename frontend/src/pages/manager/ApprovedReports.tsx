@@ -1,3 +1,4 @@
+import ReportFilterFields from "./ReportFilterFields";
 import { ReportPagination, ReportTableState } from "./ReportListComponents";
 import { useListMachineHourWarnings, loadListMachineHourContext } from "./ReportMachineHours";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -295,11 +296,7 @@ export default function ApprovedReports() {
                 <div><button type="button" onClick={resetFilters} disabled={reportImportBusy}>Đặt lại bộ lọc</button><button type="button" onClick={refreshReports} disabled={reportImportBusy || loading}>{loading ? "Đang tải..." : "Làm mới danh sách"}</button></div>
             </div>
             <div className="pending-filter-card approved-review-filters">
-                <label className="pending-search"><span>Tìm kiếm</span><input value={searchKeyword} onChange={e => setSearchKeyword(e.target.value)} aria-label="Tìm báo cáo theo mã hoặc công nhân" placeholder="Tìm kiếm mã báo cáo, công nhân..." /></label>
-                <label className="pending-date-filter"><span>Ngày báo cáo</span><input type="date" value={date} onChange={e => { setDate(e.target.value); setRange(null); }} /></label>
-                <div className="pending-quick-filters">{(["Hôm nay", "Tuần này", "Tháng này", "Năm này"] as const).map(label => { const type = label === "Hôm nay" ? "day" : label === "Tuần này" ? "week" : label === "Tháng này" ? "month" : "year"; const active = type === "day" ? !range && date === getToday() : Boolean(range && date === getToday() && range.dateFrom === rangeFor(date, type).dateFrom && range.dateTo === rangeFor(date, type).dateTo); return <button key={label} type="button" className={active ? "active" : ""} aria-pressed={active} onClick={() => quick(type)}>{label}</button>; })}</div>
-                <label className="pending-process-filter"><span>Công đoạn</span><select value={process} onChange={e => setProcess(e.target.value)}><option value="">Tất cả</option>{processes.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
-                <label className="pending-shift-filter"><span>Ca làm việc</span><select value={shift} onChange={e => setShift(e.target.value)}><option value="">Tất cả</option>{shifts.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
+                <ReportFilterFields searchKeyword={searchKeyword} date={date} process={process} shift={shift} range={range} processes={processes} shifts={shifts} onSearchChange={setSearchKeyword} onDateChange={value => { setDate(value); setRange(null); }} onProcessChange={setProcess} onShiftChange={setShift} onQuick={quick} getToday={getToday} rangeFor={rangeFor} />
             </div>
             <section className="approved-report-import" aria-label="Nhập báo cáo Excel" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 10, padding: 12, border: "1px solid #dbe6f2", borderRadius: 10, background: "#fff" }}>
                 <button type="button" onClick={() => void previewExcelImport()} disabled={reportImportBusy} aria-label="Chọn file Excel để import">{reportImportBusy ? "Đang xử lý..." : "Nhập từ Excel"}</button>

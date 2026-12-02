@@ -1,0 +1,35 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const file = path.resolve(__dirname, '../src/pages/manager/ReportFilterFields.tsx');
+const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+const m = { exports: {} };
+new Function('exports', 'require', 'module', out)(m.exports, require, m);
+const Filters = m.exports.default;
+test('shared filters preserve pending and approved layout, options and active day', () => {
+  const props = { searchKeyword: '', date: '2026-12-02', process: '', shift: 'A', range: null, processes: ['GC','MAI'], shifts: ['A','B'], getToday: () => '2026-12-02', rangeFor: () => ({ dateFrom: '2026-12-01', dateTo: '2026-12-31' }), onSearchChange() {}, onDateChange() {}, onProcessChange() {}, onShiftChange() {}, onQuick() {} };
+  const render = props => renderToStaticMarkup(React.createElement(Filters, props));
+  const approved = render(props), pending = render({ ...props, pendingLayout: true, disabled: true });
+  assert.doesNotMatch(approved, /disabled=""/);
+  assert.doesNotMatch(approved, /grid-area:/);
+  assert.match(pending, /grid-area:search/);
+  assert.equal((pending.match(/disabled=""/g) || []).length, 8);
+  assert.match(approved, /aria-pressed="true">Hôm nay/);
+  assert.match(approved, /<option value="MAI">MAI<\/option>/);
+  assert.match(approved, /<option value="A" selected="">A<\/option>/);
+});
+test('callbacks retain selected values and quick date period', () => {
+  const calls = [];
+  const el = Filters({ searchKeyword: '', date: '2026-12-02', process: '', shift: '', range: null, processes: [], shifts: [], getToday: () => '2026-12-02', rangeFor: () => ({ dateFrom: '', dateTo: '' }), onSearchChange: v => calls.push(v), onDateChange: v => calls.push(v), onProcessChange: v => calls.push(v), onShiftChange: v => calls.push(v), onQuick: v => calls.push(v) });
+  const [search,date,quick,process,shift] = el.props.children;
+  search.props.children[1].props.onChange({ target: { value: '599' } });
+  date.props.children[1].props.onChange({ target: { value: '2026-12-01' } });
+  quick.props.children[1].props.onClick();
+  process.props.children[1].props.onChange({ target: { value: 'GC' } });
+  shift.props.children[1].props.onChange({ target: { value: 'B' } });
+  assert.deepEqual(calls, ['599','2026-12-01','week','GC','B']);
+});
