@@ -8,15 +8,15 @@ test('approved reports navigate by stable ID rather than refetched row index', (
   const source = read('ManagerReportWorkspaceFix.tsx');
   const approved = source.slice(source.indexOf('function installApprovedNavigationFix('));
   assert.ok(approved.includes('row.dataset.reportId'));
-  assert.ok(approved.includes('window.location.hash'));
+  assert.ok(approved.includes('window.location.pathname'));
   assert.ok(approved.includes('source=approved'));
   assert.ok(!approved.includes('getApprovedReports('));
   assert.ok(read('ApprovedReports.tsx').includes('data-report-id={r.id}'));
 });
-test('pending workspace supports hash routing', () => {
+test('pending workspace preserves Main inline detail on hash routed desktop', () => {
   const source = read('ManagerReportWorkspaceFix.tsx');
-  assert.ok(source.includes('currentRoute() ==='));
-  assert.ok(source.includes('window.location.hash'));
+  assert.ok(source.includes('window.location.pathname ==='));
+  assert.ok(!source.includes('window.location.hash'));
 });
 test('both desktop Excel actions explicitly select a month', () => {
   const source = read('ApprovedReportsDesktopActions.tsx');
