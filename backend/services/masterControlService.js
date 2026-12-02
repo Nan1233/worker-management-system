@@ -36,20 +36,32 @@ async function getOverviewCounts(executor = db) {
   const started = Date.now();
   // One statement for every KPI tile (one Worker subrequest); its latency doubles as the DB health probe.
   const [row] = await rows(`SELECT
-      (SELECT COUNT(*) FROM users) AS users_total,
-      (SELECT COUNT(*) FROM users WHERE status='active') AS users_active,
-      (SELECT COUNT(*) FROM users WHERE role='worker') AS workers,
-      (SELECT COUNT(*) FROM users WHERE role='manager') AS managers,
-      (SELECT COUNT(*) FROM users WHERE role='lead') AS leads,
-      (SELECT COUNT(*) FROM users WHERE role='admin') AS admins,
-      (SELECT COUNT(*) FROM users WHERE role='super_admin') AS super_admins,
-      (SELECT COUNT(*) FROM users WHERE role='admin_ops') AS admin_ops,
-      (SELECT COUNT(*) FROM processes) AS processes_total,
-      (SELECT COUNT(*) FROM processes WHERE status='active') AS processes_active,
-      (SELECT COUNT(*) FROM machines) AS machines_total,
-      (SELECT COUNT(*) FROM machines WHERE status='active') AS machines_active,
+      user_counts.users_total, user_counts.users_active, user_counts.workers,
+      user_counts.managers, user_counts.leads, user_counts.admins, user_counts.super_admins, user_counts.admin_ops,
+      process_counts.processes_total, process_counts.processes_active, machine_counts.machines_total, machine_counts.machines_active,
       (SELECT COUNT(*) FROM production_reports WHERE status <> 'deleted') AS production_reports,
-      (SELECT COUNT(*) FROM production_reports_temp WHERE status IN ('pending','need_fix')) AS pending_approvals`, [], executor);
+      (SELECT COUNT(*) FROM production_reports_temp WHERE status IN ('pending','need_fix')) AS pending_approvals
+      FROM (
+        SELECT COUNT(*) AS users_total,
+               COUNT(CASE WHEN status='active' THEN 1 END) AS users_active,
+               COUNT(CASE WHEN role='worker' THEN 1 END) AS workers,
+               COUNT(CASE WHEN role='manager' THEN 1 END) AS managers,
+               COUNT(CASE WHEN role='lead' THEN 1 END) AS leads,
+               COUNT(CASE WHEN role='admin' THEN 1 END) AS admins,
+               COUNT(CASE WHEN role='super_admin' THEN 1 END) AS super_admins,
+               COUNT(CASE WHEN role='admin_ops' THEN 1 END) AS admin_ops
+          FROM users
+      ) user_counts
+      CROSS JOIN (
+        SELECT COUNT(*) AS processes_total,
+               COUNT(CASE WHEN status='active' THEN 1 END) AS processes_active
+          FROM processes
+      ) process_counts
+      CROSS JOIN (
+        SELECT COUNT(*) AS machines_total,
+               COUNT(CASE WHEN status='active' THEN 1 END) AS machines_active
+          FROM machines
+      ) machine_counts`, [], executor);
   const latencyMs = Date.now() - started;
   return {
     latencyMs,
