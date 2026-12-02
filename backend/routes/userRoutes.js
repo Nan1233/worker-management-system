@@ -1,5 +1,5 @@
 const express = require('express');
-const crypto = require('crypto');
+const ensureWorkerTechnicalPassword = require('../middleware/ensureWorkerTechnicalPassword');
 const router = express.Router();
 const controller = require('../controllers/userController');
 const controllerExtras = require('../controllers/userControllerExtras');
@@ -31,10 +31,6 @@ router.get('/options/processes', permission('USER_VIEW','MASTER_VIEW'), (req, re
   return controller.getProcessOptions(req, res, next);
 });
 router.get('/:id', permission('USER_VIEW'), controller.getUserById);
-const ensureWorkerTechnicalPassword = (req, _res, next) => {
-  if (String(req.body?.role || '').trim() === 'worker' && !String(req.body?.password || '')) req.body.password = crypto.randomBytes(32).toString('hex');
-  next();
-};
 // Locking an account (status=inactive) is always a reversible status change handled by updateUser —
 // for every role, including Lead. Permanent Lead deletion is only the explicit DELETE /:id/permanent
 // endpoint; PUT /:id must never delete an account (decision 2026-11-04).

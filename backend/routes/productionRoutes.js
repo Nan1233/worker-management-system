@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const { getReportDates,getReportsByDate,updateReport,deleteReport } = require("../controllers/productionController");
 const { getReportDetail, restoreVersion } = require("../controllers/productionReportDetailController");
+const { dispatchExcelSync } = require("../controllers/excelEditSyncDispatchController");
 const managerApprovedReportsController = require("../controllers/managerApprovedReportsController");
 const verifyToken = require("../middleware/authMiddleware");
 const checkRole = require("../middleware/roleMiddleware");
@@ -14,7 +15,7 @@ router.get("/dates",verifyToken,checkRole("admin","admin_ops","manager","lead"),
 router.get("/by-date",verifyToken,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_APPROVED_VIEW"),getReportsByDate);
 router.get("/",verifyToken,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_APPROVED_VIEW"),managerApprovedReportsController.getApprovedReports);
 
-router.post("/excel-sync",verifyToken,checkRole("admin","manager"),permission("EXCEL_DB_SYNC"),expensiveUserLimiter,(req,res,next)=>{try{const {syncExcelEdits}=require("../controllers/excelEditSyncController");if(typeof syncExcelEdits!=="function")return res.status(500).json({success:false,code:"EXCEL_SYNC_HANDLER_UNAVAILABLE",message:"Mô-đun đồng bộ Excel chưa sẵn sàng. Vui lòng triển khai lại backend mới nhất."});return syncExcelEdits(req,res,next);}catch(error){return next(error);}});
+router.post("/excel-sync",verifyToken,checkRole("admin","manager"),permission("EXCEL_DB_SYNC"),expensiveUserLimiter,dispatchExcelSync);
 
 router.get("/:id",verifyToken,checkRole("admin","admin_ops","manager","lead","worker"),getReportDetail);
 

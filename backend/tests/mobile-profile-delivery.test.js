@@ -7,9 +7,10 @@ const root = path.resolve(__dirname, "..");
 
 test("iOS profile delivery route uses Apple's configuration-profile MIME type", () => {
   const source = fs.readFileSync(path.join(root, "routes", "mobileRoutes.js"), "utf8");
-  assert.match(source, /application\/x-apple-aspen-config/);
+  const controller = fs.readFileSync(path.join(root, "controllers", "mobileProfileController.js"), "utf8");
+  assert.match(controller, /application\/x-apple-aspen-config/);
   assert.match(source, /router\.get\("\/ios-profile"/);
-  assert.doesNotMatch(source, /setHeader\(["']Content-Disposition["'][^\n]*attachment/i);
+  assert.doesNotMatch(controller, /setHeader\(["']Content-Disposition["'][^\n]*attachment/i);
 });
 
 test("bundled iOS Web Clip profile targets KTC and contains an embedded icon", () => {
