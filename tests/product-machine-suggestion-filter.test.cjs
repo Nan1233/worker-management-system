@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..');
 const rules = fs.readFileSync(path.join(root, 'frontend/src/pages/worker/productSuggestionRules.ts'), 'utf8');
 const page = fs.readFileSync(path.join(root, 'frontend/src/pages/worker/ProcessPage.tsx'), 'utf8');
 const basic = fs.readFileSync(path.join(root, 'frontend/src/pages/worker/components/ProcessBasicInfoSection.tsx'), 'utf8');
+const selectors = fs.readFileSync(path.join(root, 'frontend/src/pages/worker/components/MachineProductSelector.tsx'), 'utf8');
 const standardController = fs.readFileSync(path.join(root, 'backend/controllers/productStandardController.js'), 'utf8');
 const standardModel = fs.readFileSync(path.join(root, 'backend/models/productStandardModel.js'), 'utf8');
 
@@ -36,11 +37,11 @@ test('product suggestions are scoped by operation mode and selected machine', ()
 
 test('single-machine processes force machine selection before product search', () => {
   assert.ok(basic.includes('!usesMultiMachineLines && !usesSingleMachine'));
-  assert.ok(basic.includes('"Chọn máy trước"'));
-  assert.ok(basic.includes('loadingMasterData || !form.machineNo.trim()'));
+  assert.ok(selectors.includes('"Chọn máy trước"'));
+  assert.ok(selectors.includes('loadingMasterData || (!form.machineNo.trim() && processCode !== "DO")'));
 });
 
 test('changing a machine clears the previous product so stale machine products cannot survive', () => {
-  assert.ok(basic.includes('machineCode: value, productCode: ""'));
-  assert.ok(basic.includes('machineCode: option.value, productCode: ""'));
+  assert.ok(selectors.includes('machineCode: value, productCode: ""'));
+  assert.ok(selectors.includes('machineCode: option.value, productCode: ""'));
 });

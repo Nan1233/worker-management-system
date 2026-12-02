@@ -8,6 +8,7 @@ const rules = fs.readFileSync(path.join(root, 'src/pages/worker/productSuggestio
 const domain = fs.readFileSync(path.join(root, 'src/pages/worker/processPageDomain.ts'), 'utf8');
 const page = fs.readFileSync(path.join(root, 'src/pages/worker/ProcessPage.tsx'), 'utf8');
 const basic = fs.readFileSync(path.join(root, 'src/pages/worker/components/ProcessBasicInfoSection.tsx'), 'utf8');
+const selectors = fs.readFileSync(path.join(root, 'src/pages/worker/components/MachineProductSelector.tsx'), 'utf8');
 
 
 test('product suggestions are scoped by operation mode and selected machine', () => {
@@ -24,7 +25,7 @@ test('product suggestions are scoped by operation mode and selected machine', ()
   assert.ok(page.includes('return toProductAutocompleteOptions(scopedProductOptions);'));
   assert.ok(page.includes('if (["MAI", "DO", "CAN"].includes(processCode) && !String(machineCode || "").trim())'));
   assert.ok(page.includes('return scopedProductOptions;'));
-  assert.ok(basic.includes('isMaiStyleProcess ? getMachineProductAutocompleteOptions("") : []'));
+  assert.ok(selectors.includes('isMaiStyleProcess ? getMachineProductAutocompleteOptions("") : []'));
 });
 
 test('autocomplete never clears a committed selection when focus moves outside', () => {
@@ -50,13 +51,13 @@ test('GC work type matching accepts canonical and business-language values', () 
 
 test('single-machine processes force machine selection before product search', () => {
   assert.ok(basic.includes('!usesMultiMachineLines && !usesSingleMachine'));
-  assert.ok(basic.includes('"Chọn máy trước"'));
-  assert.ok(basic.includes('loadingMasterData || (!form.machineNo.trim() && processCode !== "DO")'));
+  assert.ok(selectors.includes('"Chọn máy trước"'));
+  assert.ok(selectors.includes('loadingMasterData || (!form.machineNo.trim() && processCode !== "DO")'));
 });
 
 test('changing a machine clears the previous product so stale machine products cannot survive', () => {
-  assert.ok(basic.includes('machineCode: value, productCode: ""'));
-  assert.ok(basic.includes('machineCode: option.value, productCode: ""'));
+  assert.ok(selectors.includes('machineCode: value, productCode: ""'));
+  assert.ok(selectors.includes('machineCode: option.value, productCode: ""'));
 });
 
 test('worker process crash regression: accounting identifiers stay declared and consistent', () => {

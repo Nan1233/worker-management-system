@@ -1,0 +1,24 @@
+import type { Dispatch, SetStateAction } from "react";
+import AutocompleteInput, { type AutocompleteOption } from "../../../components/common/AutocompleteInput";
+import type { FormState, MachineLineState } from "../processPageConfig";
+
+type SharedProps = {
+    visibleMachineOptions: AutocompleteOption[];
+    loadingMasterData: boolean;
+    processCode: string;
+    getMachineProductAutocompleteOptions: (machineCode: string) => AutocompleteOption[];
+};
+
+export function MachineProductSelector({ line, index, visibleMachineOptions, loadingMasterData, processCode, isMaiStyleProcess, isCanProcess, getMachineProductAutocompleteOptions, updateMachineLine, refreshMachineLineStandard }: SharedProps & {
+    line: MachineLineState; index: number; isMaiStyleProcess: boolean; isCanProcess: boolean;
+    updateMachineLine: (index: number, patch: Partial<MachineLineState>) => void;
+    refreshMachineLineStandard: (index: number, machineCode: string, productCode: string) => Promise<void>;
+}) {
+    return <div className="machine-selection-grid"><AutocompleteInput id={`machineNo-${index}`} label="Mã máy" value={line.machineCode} options={visibleMachineOptions} placeholder={isMaiStyleProcess ? "Không bắt buộc chọn máy" : "Chọn mã máy"} required={!isMaiStyleProcess} disabled={loadingMasterData} emptyMessage="Không tìm thấy máy trong chế độ đang chọn" onChange={(value) => updateMachineLine(index, { machineCode: value, productCode: "", standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardError: "" })} onSelect={(option) => updateMachineLine(index, { machineCode: option.value, productCode: "", standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardError: "" })} />{isCanProcess ? <label className="worker-field-label">Mã nguyên liệu<input type="text" value={line.materialCode || ""} placeholder="Nhập mã nguyên liệu" onChange={(event) => updateMachineLine(index, { materialCode: event.target.value })} /></label> : null}<AutocompleteInput id={`machineProduct-${index}`} label="Mã sản phẩm" value={line.productCode} options={line.machineCode.trim() ? getMachineProductAutocompleteOptions(line.machineCode) : (isMaiStyleProcess ? getMachineProductAutocompleteOptions("") : [])} placeholder={line.machineCode.trim() ? "Chọn mã sản phẩm theo máy" : (isMaiStyleProcess ? "Chọn mã sản phẩm" : "Chọn máy trước")} required disabled={loadingMasterData || (!line.machineCode.trim() && !isMaiStyleProcess)} emptyMessage={line.machineCode.trim() ? "Không có mã sản phẩm phù hợp với máy này" : (isMaiStyleProcess ? "Chưa có danh mục sản phẩm" : "Chọn máy trước để xem mã sản phẩm")} onChange={(value) => { updateMachineLine(index, { productCode: value }); void refreshMachineLineStandard(index, line.machineCode, value); }} onSelect={(option) => { updateMachineLine(index, { productCode: option.value }); void refreshMachineLineStandard(index, line.machineCode, option.value); }} />{processCode === "DO" && <div className="worker-field-block" data-do-grinding-machine={index}><label className="worker-field-label" htmlFor={`do-grinding-machine-${index}`}>Máy Mài của sản phẩm</label><input id={`do-grinding-machine-${index}`} type="text" className="worker-text-input" value={line.grindingMachineNo || ""} onChange={(event) => updateMachineLine(index, { grindingMachineNo: event.target.value })} placeholder="Nhập số máy Mài, 0 hoặc để trống" autoComplete="off" /></div>}</div>;
+}
+
+export function SingleMachineProductSelector({ form, setForm, setProduct, visibleMachineOptions, loadingMasterData, processCode, getMachineProductAutocompleteOptions }: SharedProps & {
+    form: FormState; setForm: Dispatch<SetStateAction<FormState>>; setProduct: (value: string) => void;
+}) {
+    return <div className="worker-single-machine-grid"><AutocompleteInput id="machineNo" label="Mã máy" value={form.machineNo} options={visibleMachineOptions} placeholder={processCode === "DO" ? "Không bắt buộc chọn máy" : "Chọn mã máy"} required={processCode !== "DO"} disabled={loadingMasterData} emptyMessage="Không tìm thấy máy trong công đoạn" onChange={(value) => setForm((prev) => ({ ...prev, machineNo: value, productName: "", standardOutput: "" }))} onSelect={(option) => setForm((prev) => ({ ...prev, machineNo: option.value, productName: "", standardOutput: "" }))} /><AutocompleteInput id="productName" label="Mã sản phẩm" value={form.productName} options={getMachineProductAutocompleteOptions(form.machineNo)} placeholder={form.machineNo.trim() ? "Nhập hoặc chọn mã sản phẩm" : (processCode === "DO" ? "Chọn mã sản phẩm" : "Chọn máy trước")} required disabled={loadingMasterData || (!form.machineNo.trim() && processCode !== "DO")} emptyMessage={form.machineNo.trim() ? "Không có mã sản phẩm phù hợp với máy này" : (processCode === "DO" ? "Chưa có danh mục sản phẩm" : "Chọn máy trước để xem mã sản phẩm")} onChange={setProduct} onSelect={(option) => setProduct(option.value)} /></div>;
+}
