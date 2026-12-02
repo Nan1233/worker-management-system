@@ -44,15 +44,13 @@ const slugName = (value) => safeName(value)
 
 const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
 
-const mapDetails = (rows, reportIds, mapper) => {
-  const result = new Map(reportIds.map((id) => [Number(id), []]));
-  rows.forEach((row) => {
+function appendDetails(result, rows, mapper) {
+  for (const row of rows) {
     const id = Number(row.report_id);
     if (!result.has(id)) result.set(id, []);
     result.get(id).push(mapper(row));
-  });
-  return result;
-};
+  }
+}
 
 async function listProcessesForMonth(value, options = {}) {
   const yearMonth = normalizeYearMonth(value);
@@ -167,9 +165,9 @@ async function loadProcessMonthReports(value, processId, options = {}) {
   reports.defectTypes = defectTypes;
   if (!reportIds.length) return reports;
 
-  const deductionRows = [];
-  const defectRows = [];
-  const machineLineRows = [];
+  const deductions = new Map();
+  const defects = new Map();
+  const machineLines = new Map();
   for (const ids of chunkArray(reportIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 400))) {
     const placeholders = ids.map(() => '?').join(',');
     const [deductionsBatch, defectsBatch, machineBatch] = await Promise.all([
@@ -177,25 +175,23 @@ async function loadProcessMonthReports(value, processId, options = {}) {
       query(`SELECT prd.report_id, prd.defect_type_id, dt.defect_code, dt.defect_name, prd.quantity FROM production_report_defects prd LEFT JOIN defect_types dt ON dt.id=prd.defect_type_id WHERE prd.report_id IN (${placeholders}) ORDER BY prd.report_id,COALESCE(dt.sort_order,999999),prd.defect_type_id`, ids),
       query(`SELECT * FROM production_report_machine_lines WHERE report_id IN (${placeholders}) ORDER BY report_id,sort_order,id`, ids)
     ]);
-    deductionRows.push(...deductionsBatch); defectRows.push(...defectsBatch); machineLineRows.push(...machineBatch);
+    appendDetails(deductions, deductionsBatch, (row) => ({
+      id: Number(row.id ?? row.deduction_type_id),
+      deduction_type_id: Number(row.deduction_type_id),
+      code: row.code || row.deduction_code || '',
+      name: row.name || row.deduction_name || '',
+      deduction_code: row.code || row.deduction_code || '',
+      deduction_name: row.name || row.deduction_name || '',
+      hours: Number(row.hours) || 0
+    }));
+    appendDetails(defects, defectsBatch, (row) => ({
+      defect_type_id: Number(row.defect_type_id),
+      defect_code: row.defect_code || '',
+      defect_name: row.defect_name || '',
+      quantity: Number(row.quantity) || 0
+    }));
+    appendDetails(machineLines, machineBatch, (row) => row);
   }
-  const deductions = mapDetails(deductionRows, reportIds, (row) => ({
-    id: Number(row.id ?? row.deduction_type_id),
-    deduction_type_id: Number(row.deduction_type_id),
-    code: row.code || row.deduction_code || '',
-    name: row.name || row.deduction_name || '',
-    deduction_code: row.code || row.deduction_code || '',
-    deduction_name: row.name || row.deduction_name || '',
-    hours: Number(row.hours) || 0
-  }));
-  const defects = mapDetails(defectRows, reportIds, (row) => ({
-    defect_type_id: Number(row.defect_type_id),
-    defect_code: row.defect_code || '',
-    defect_name: row.defect_name || '',
-    quantity: Number(row.quantity) || 0
-  }));
-
-  const machineLines = mapDetails(machineLineRows, reportIds, (row) => ({ ...row }));
   const physicalEventsById = new Map((reports.physicalMachineEvents || []).map((event) => [Number(event.id), event]));
   reports.forEach((report) => {
     const id = Number(report.id);
