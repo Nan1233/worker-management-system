@@ -1,7 +1,7 @@
 const express=require('express');
 const router=express.Router();
 const controller=require('../controllers/adminMasterController');
-const transferController=require('../controllers/masterDataTransferController');
+const registerMasterResourceRoutes=require('./registerMasterResourceRoutes');
 const verifyToken=require('../middleware/authMiddleware');
 const checkRole=require('../middleware/roleMiddleware');
 const permission=require('../middleware/permissionMiddleware');
@@ -59,12 +59,7 @@ const managerResourceScope=(req,res,next)=>{
 
 // Keep the controller's process-scope and validation logic intact. Lead is
 // already authorized by the shared MASTER permissions for the three resources.
-router.get('/transfer/export/:resource',managerMasterAccess,masterPermission,managerResourceScope,transferController.export);
-router.post('/transfer/import/:resource',managerMasterAccess,masterPermission,managerResourceScope,transferController.import);
-router.get('/:resource',managerMasterAccess,masterPermission,managerResourceScope,controller.list);
-router.post('/:resource',managerMasterAccess,masterPermission,managerResourceScope,controller.create);
-router.put('/:resource/:id',managerMasterAccess,masterPermission,managerResourceScope,controller.update);
-router.delete('/:resource/:id',managerMasterAccess,masterPermission,managerResourceScope,controller.remove);
+registerMasterResourceRoutes(router,managerMasterAccess,masterPermission,managerResourceScope);
 
 // Worker-specific master operations retain the normal permission guard.
 router.put('/workers/:id/profile',checkRole('admin','admin_ops','manager','lead'),permission('MASTER_EDIT'),controller.updateWorker);
