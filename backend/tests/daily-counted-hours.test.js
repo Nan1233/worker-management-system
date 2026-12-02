@@ -49,7 +49,9 @@ test('invalid worker/date return null without querying; empty result is zero hou
 test('/daily-hours endpoint uses the shared query and validates the optional edited report id', () => {
   const route = fs.readFileSync(path.join(__dirname, '..', 'routes', 'productionTempRoutes.js'), 'utf8');
   const start = route.indexOf('router.get("/daily-hours"');
-  const block = route.slice(start, route.indexOf('router.get("/pending"', start));
+  const registration = route.slice(start, route.indexOf('router.get("/pending"', start));
+  assert.match(registration, /getDailyHours/);
+  const block = fs.readFileSync(path.join(__dirname, '..', 'controllers', 'productionDailyHoursController.js'), 'utf8');
   assert.match(block, /queryCountedDailyHours\(/);
   assert.match(block, /exclude_report_id/);
   assert.match(block, /limit_hours: 12/);

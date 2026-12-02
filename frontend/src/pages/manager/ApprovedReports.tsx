@@ -6,20 +6,12 @@ import axios from "axios";
 import { getApprovedReports, getReportById, invalidateApprovedReportCache } from "../../services/productionService";
 import { getAccessToken } from "../../utils/authStorage";
 import type { ProductionReport } from "../../types/production";
-import { reportCodes, num, text, fmt, pct, dateText, dateValue, metricStyle } from "./managerReportsPresentation";
+import { reportCodes, num, text, fmt, pct, dateText, rangeFor, metricStyle } from "./managerReportsPresentation";
 import { getToday } from "./managerReportDateLogic";
 import { getAllReportDefects } from "../../utils/reportDetails";
 import "./ReportsSplitReference.css";
 import "./ReportTableSimplified.css";
 import "./ApprovedReviewScreen.css";
-
-const rangeFor = (value: string, type: "day" | "week" | "month" | "year") => {
-    const start = new Date(`${value}T00:00:00`); const end = new Date(start);
-    if (type === "year") { start.setMonth(0, 1); end.setMonth(11, 31); }
-    else if (type === "month") { start.setDate(1); end.setMonth(end.getMonth() + 1, 0); }
-    else if (type === "week") { const offset = (start.getDay() + 6) % 7; start.setDate(start.getDate() - offset); end.setTime(start.getTime()); end.setDate(start.getDate() + 6); }
-    return { dateFrom: dateValue(start), dateTo: dateValue(end) };
-};
 
 const kpi = (r: ProductionReport) => {
     const x = r as ProductionReport & Record<string, unknown>;
