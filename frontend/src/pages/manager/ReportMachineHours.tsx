@@ -128,37 +128,5 @@ function visibleRowWarnings(reports: ProductionReport[]) {
     return result;
 }
 export function useListMachineHourWarnings(reports: ProductionReport[]) {
-    const local = useMemo(()=>visibleRowWarnings(reports),[reports]);
-    const [resolved,setResolved] = useState<{reports:ProductionReport[]; warnings:Map<ProductionReport,string>} | null>(null);
-    useEffect(()=>{
-        let active = true;
-        const groups = new Map<string,ProductionReport[]>();
-        for (const r of reports) {
-            const key = shiftGroup(r);
-            if (!key || !rowMachineCodes(r).length) continue;
-            const group = groups.get(key) || [];
-            group.push(r); groups.set(key,group);
-        }
-        const result = new Map(local);
-        const entries = [...groups.values()];
-        const run = async () => {
-            for(let i=0;i<entries.length && active;i+=3) {
-                await Promise.all(entries.slice(i,i+3).map(async rows=>{
-                    try {
-                        const warnings = compareMachines(await loadShiftLines(rows[0]));
-                        for(const r of rows) result.delete(r);
-                        for(const r of rows) {
-                            const message = rowMachineCodes(r).map(code=>warnings[code] ? code + ": " + warnings[code] : "").filter(Boolean).join("; ");
-                            if(message) result.set(r,message);
-                        }
-                    } catch { /* retain visible-page comparison if full shift unavailable */ }
-                }));
-                if(active) setResolved({reports,warnings:new Map(result)});
-            }
-        };
-        void run();
-        return ()=>{active=false;};
-    },[reports,local]);
-    // Immediate comparison for visible rows while authoritative full-shift requests finish.
-    return resolved && resolved.reports===reports ? resolved.warnings : local;
+    return useMemo(() => visibleRowWarnings(reports), [reports]);
 }
