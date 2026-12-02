@@ -6,7 +6,6 @@ export function aggregateMachineLines(lines: MachineLineState[], activeNgOptions
   const defects: Record<string, number> = {};
   const selected = new Set<string>();
   let firstProductCode = "";
-  let totalStandardOutput = 0;
   const result = lines.reduce((a, l) => {
     const hours = Math.max(0, Number(l.hours) || 0) + Math.max(0, Number(l.minutes) || 0) / 60;
     const ok = Number(l.okQuantity) || 0;
@@ -16,7 +15,6 @@ export function aggregateMachineLines(lines: MachineLineState[], activeNgOptions
     a.totalNg += ng;
     a.totalCounted += ok + ng;
     a.totalMaximum += (Number(l.standardOutputPerHour) || 0) * hours;
-    totalStandardOutput += (Number(l.standardOutputPerHour) || 0) * hours;
     if (!firstProductCode) firstProductCode = String(l.productCode || "");
     for (const key of Array.isArray(l.selectedDefects) ? l.selectedDefects : []) selected.add(String(key));
     const lineDefects = l.defects || {};
@@ -26,7 +24,7 @@ export function aggregateMachineLines(lines: MachineLineState[], activeNgOptions
     }
     return a;
   }, { totalMachineHours: 0, totalOk: 0, totalNg: 0, totalCounted: 0, totalMaximum: 0 });
-  return { ...result, selectedNg: [...selected], firstProductCode, totalStandardOutput: totalStandardOutput || result.totalMaximum, defects };
+  return { ...result, selectedNg: [...selected], firstProductCode, totalStandardOutput: result.totalMaximum, defects };
 }
 
 export const getMachineNgTotal = (line: MachineLineState): number => Number(line.ngQuantity) || 0;

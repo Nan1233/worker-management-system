@@ -1,7 +1,7 @@
 import type { MachineOption, ProductStandardOption } from "../../services/masterDataService";
 import type { ProductionReport } from "../../types/production";
 import type { DeductionState, FormState, MachineLineState, OperationType } from "./processPageConfig";
-import { getFullProductCode, isNoStandardLongWork } from "./productSuggestionRules";
+import { getFullProductCode, isNoStandardLongWork, isGcAutomaticMachine } from "./productSuggestionRules";
 
 type Option = { key?: string; id?: number; code?: string; defect_code?: string; label?: string; defect_type_id?: number; deduction_type_id?: number; defect_name?: string; deduction_name?: string };
 
@@ -29,7 +29,6 @@ const LEGACY_DEFECT_BINDINGS: Array<[keyof FormState, string, string]> = [
 ];
 
 const normalizeCode = (value: unknown) => String(value ?? "").trim().toUpperCase().replace(/\s+/g, "");
-const GC_AUTOMATIC_MACHINES = new Set(["C5", "C6", "C7", "C11", "5", "6", "7", "11"]);
 
 const resolveSubmittedProductCode = (
   alias: string,
@@ -40,7 +39,7 @@ const resolveSubmittedProductCode = (
 ): string => {
   const resolved = String(getFullProductCode(alias, products, processCode) || alias || "").trim();
   // AUTO suffix is a Gia công-only convention; Mài/Đo machine numbers are not GC automatic machines.
-  if (String(processCode || "").trim().toUpperCase() !== "GC" || operationType !== "CUT" || !GC_AUTOMATIC_MACHINES.has(normalizeCode(machineCode))) return resolved;
+  if (String(processCode || "").trim().toUpperCase() !== "GC" || operationType !== "CUT" || !isGcAutomaticMachine(machineCode)) return resolved;
   if (!resolved) return resolved;
   const normalized = normalizeCode(resolved);
   if (normalized.endsWith("-AUTO")) return resolved;
