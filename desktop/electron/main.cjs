@@ -479,7 +479,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       return { saved: true, pendingPath: null, backupPath };
     } catch (error) {
       lastError = error;
-      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt === RETRY_COUNT) break;
+      if (!['EPERM', 'EACCES', 'EBUSY', 'EAGAIN', 'EIO', 'ETIMEDOUT', 'ENETUNREACH', 'ECONNRESET'].includes(error.code) || attempt === RETRY_COUNT) break;
       await wait(RETRY_DELAY_MS * attempt);
     }
   }
@@ -742,11 +742,11 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
 }
 
 async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } = {}) {
-  if (excelDbSyncRunning || quitting) return { skipped: true };
-  const token = await waitForUsableRendererToken('', 2_000);
-  if (!token) return { skipped: true, reason: 'no-token' };
+  if (excelDbSyncRunning || syncRunning || quitting) return { skipped: true, reason: 'busy' };
   excelDbSyncRunning = true;
   try {
+    const token = await waitForUsableRendererToken('', 2_000);
+    if (!token) return { skipped: true, reason: 'no-token' };
     const files = await listExcelFiles(getExportRoot());
     let detected = 0;
     let succeeded = 0;
@@ -770,6 +770,8 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } =
       if (!parsed.changes.length) { excelDbSyncState.set(filePath, { ...state, mtimeMs: stat.mtimeMs }); continue; }
       // The workbook snapshot is the optimistic-lock baseline. A version
       // from a previous successful sync must not authorize an older workbook.
+      const failedBeforeFile = failed;
+      const succeededBeforeFile = succeeded;
       detected += parsed.changes.length;
       if (/^\d{4}-\d{2}$/.test(String(parsed.yearMonth || ''))) changedMonths.add(parsed.yearMonth);
       for (let index = 0; index < parsed.changes.length; index += 100) {
@@ -788,7 +790,11 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } =
           if (error.code === 'EXCEL_DB_SYNC_FORBIDDEN') return { detected, succeeded, failed, forbidden: true };
         }
       }
-      excelDbSyncState.set(filePath, { mtimeMs: stat.mtimeMs, versions: state.versions });
+      // A partially applied workbook must not be marked fully consumed.
+      // Keep the original optimistic-lock baseline; never authorize stale rows.
+      if (failed === failedBeforeFile && succeeded - succeededBeforeFile === parsed.changes.length) {
+        excelDbSyncState.set(filePath, { mtimeMs: stat.mtimeMs, versions: state.versions });
+      }
     }
     if (detected > 0) {
       await writeLog('INFO', 'EXCEL_DB_SYNC_FINISH', { source, detected, succeeded, failed, changedMonths: [...changedMonths] });
@@ -1213,7 +1219,7 @@ async function syncAllProcessExcel({ date, source = 'manual', token: requestedTo
   if (!token) throw new Error('Chưa đăng nhập hoặc thiếu token.');
   currentToken = token;
 
-  if (syncRunning) {
+  if (syncRunning || excelDbSyncRunning) {
     throw new Error(`Lỗi điều phối đồng bộ: ${source} được chạy khi một tác vụ khác chưa kết thúc.`);
   }
 
