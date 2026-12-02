@@ -1,5 +1,6 @@
 const mysql = require("mysql2");
 const dotenv = require("dotenv");
+const { databaseErrorLogFields } = require("../utils/httpError");
 
 const {
   normalizeCloudflareResult,
@@ -112,6 +113,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function isRetryableRead(sql, error) {
   const statement = String(sql || "").trim().toUpperCase();
   if (!/^(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/.test(statement)) return false;
+  if (/\b(?:FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+IN\s+SHARE\s+MODE|INTO\s+(?:OUTFILE|DUMPFILE))\b/.test(statement)) return false;
   const status = Number(error?.status ?? error?.statusCode ?? error?.cause?.status ?? error?.cause?.statusCode);
   const code = String(error?.code ?? error?.cause?.code ?? "").toUpperCase();
   const message = getErrorDetail(error).toLowerCase();
@@ -130,16 +132,13 @@ function wrapCloudflareError(error, sql) {
     }
   }
   wrapped.cause = error;
-  // Cloudflare's per-invocation subrequest cap is a platform limit, not a data or SQL error: flag it so callers
-  // can answer with a precise status instead of the generic 400 (the original message stays in the log).
+  // Keep provider errors available for internal classification without attaching
+  // raw SQL or bindings to the structured details used by callers.
   if (/too many subrequests/i.test(getErrorDetail(error))) wrapped.isSubrequestLimit = true;
   wrapped.details = {
-    message: getErrorDetail(error),
-    code: error?.code ?? null,
-    errno: error?.errno ?? null,
-    sqlState: error?.sqlState ?? null,
-    status: error?.status ?? error?.statusCode ?? null,
-    sql: String(sql || "").replace(/\s+/g, " ").trim().slice(0, 500),
+    ...databaseErrorLogFields(error),
+    operation: String(sql || "").trim().match(/^(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)\b/i)?.[1]?.toUpperCase() ?? null,
+    subrequestLimit: Boolean(wrapped.isSubrequestLimit),
   };
   if (isCloudflareWorker) console.error("[KTC][DB] TiDB query failed", JSON.stringify(wrapped.details));
   return wrapped;
@@ -196,9 +195,7 @@ function createCloudflareConnection() {
           if (attempt >= 2 || transaction || !isRetryableRead(sql, error)) throw error;
           console.warn("[KTC][DB] retrying transient TiDB read", JSON.stringify({
             attempt: attempt + 1,
-            status: error?.status ?? error?.statusCode ?? error?.cause?.status ?? error?.cause?.statusCode ?? null,
-            code: error?.code ?? error?.cause?.code ?? null,
-            sql: String(sql || "").replace(/\s+/g, " ").trim().slice(0, 240),
+            ...databaseErrorLogFields(error),
           }));
           // Exponential backoff with jitter avoids synchronized retry bursts.
           const baseDelay = 150 * (2 ** attempt);
@@ -278,7 +275,7 @@ function createCloudflareConnection() {
       if (transaction) {
         const current = transaction;
         try { await current.rollback(); }
-        catch (error) { console.error("[KTC][DB] rollback during connection release failed", getErrorDetail(error)); }
+        catch (error) { console.error("[KTC][DB] rollback during connection release failed", databaseErrorLogFields(error)); }
         finally { if (transaction === current) transaction = null; }
       }
       closed = true;
@@ -287,7 +284,7 @@ function createCloudflareConnection() {
       if (transaction) {
         const current = transaction;
         try { await current.rollback(); }
-        catch (error) { console.error("[KTC][DB] rollback during connection end failed", getErrorDetail(error)); }
+        catch (error) { console.error("[KTC][DB] rollback during connection end failed", databaseErrorLogFields(error)); }
         finally { if (transaction === current) transaction = null; }
       }
       closed = true;
