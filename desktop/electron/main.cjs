@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const { randomUUID } = require('node:crypto');
 // Load the legacy company workbook builder only when its export path is used.
 const buildCompanyExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildCompanyExcelLocal(...args);
 const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildProcessExcelLocal(...args);
@@ -820,8 +821,34 @@ function startExcelDbSyncWatcher() {
   excelDbSyncTimer = null;
 }
 
+// Persist only month identifiers, never workbook bytes or credentials.
+const retryMonthsPath = path.join(app.getPath('userData'), 'excel-retry-months.json');
+async function readRetryMonths() {
+  try {
+    const value = JSON.parse(await fs.readFile(retryMonthsPath, 'utf8'));
+    if (!Array.isArray(value)) throw new Error('Invalid retry month journal');
+    return value.filter(month => typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month));
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+async function recordRetryMonth(date, pending) {
+  const month = date.slice(0, 7);
+  const months = new Set(await readRetryMonths());
+  if (pending) months.add(month); else months.delete(month);
+  await fs.mkdir(path.dirname(retryMonthsPath), { recursive: true });
+  const temp = retryMonthsPath + '.' + randomUUID() + '.tmp';
+  try {
+    await fs.writeFile(temp, JSON.stringify([...months].sort()), { flag: 'wx' });
+    await fs.rename(temp, retryMonthsPath);
+  } finally {
+    await fs.rm(temp, { force: true }).catch(() => {});
+  }
+}
 async function performSyncSingleMonth({ date, source }) {
   const startedAt = Date.now();
+  await recordRetryMonth(date, true).catch(error => writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error)));
   await writeLog('INFO', 'SYNC_START', {
     source,
     date,
@@ -944,6 +971,7 @@ async function performSyncSingleMonth({ date, source }) {
         elapsedMs: result.elapsedMs
       });
 
+      await recordRetryMonth(date, false).catch(error => writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error)));
       return result;
     }
 
@@ -1100,6 +1128,7 @@ async function performSyncSingleMonth({ date, source }) {
   const expectedFileCount = Object.keys(PROCESS_SHEETS).length + 1;
   const primarySuccess = files.length === expectedFileCount && files.every((file) => file.success === true);
   const success = primarySuccess && mirrorErrors.length === 0;
+  if (success) await recordRetryMonth(date, false).catch(error => writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error)));
   const primarySavedCount = files.filter((file) => file.success).length;
   const result = {
     success,
@@ -1270,7 +1299,14 @@ async function runAutomaticSync() {
     return;
   }
   try {
-    const result = await syncAllProcessExcel({ date: getDateParts().date, source: 'automatic' });
+    const pending = await readRetryMonths().catch(async error => {
+      await writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error));
+      return [];
+    });
+    const retryMonth = pending[0];
+    const result = await syncAllProcessExcel(retryMonth
+      ? { date: retryMonth + '-01', source: 'automatic-retry', scope: 'month' }
+      : { date: getDateParts().date, source: 'automatic' });
     if (result?.success) lastSuccessfulSyncAt = Date.now();
     sendRenderer('ktc-excel-sync-result', result);
   } catch (error) {
