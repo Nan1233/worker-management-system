@@ -11,6 +11,7 @@ interface NgOption { key: NgKey; code: string; label: string; }
 interface DeductionOption { key: DeductionKey; label: string; id?: number; code?: string; deduction_type_id?: number; deduction_name?: string; }
 interface Props {
     inlineExtraFields?: ReactNode;
+    machineHourWarnings?: Record<string,string>;
     processCode: string;
     form: FormState; setForm: Dispatch<SetStateAction<FormState>>; onFormChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
     isCutLongProcess: boolean; isInspectionProcess: boolean; isCvkMode: boolean; setIsCvkMode: Dispatch<SetStateAction<boolean>>; operationType: OperationType; setOperationType: Dispatch<SetStateAction<OperationType>>; operationMode: OperationMode; setOperationMode: Dispatch<SetStateAction<OperationMode>>; cutExecutionMode: CutExecutionMode; setCutExecutionMode: Dispatch<SetStateAction<CutExecutionMode>>;
@@ -21,7 +22,7 @@ const normalizeDefectCode = (value: unknown): string => String(value ?? "").trim
 type CutExecutionMode = "AUTO" | "NON_AUTO";
 type LongExecutionMode = "MANUAL" | "MACHINE";
 
-export default function ProcessBasicInfoSection({ inlineExtraFields, processCode, form, setForm, onFormChange, isCutLongProcess, isInspectionProcess, isCvkMode, setIsCvkMode, operationType, setOperationType, operationMode, setOperationMode, cutExecutionMode, setCutExecutionMode, usesMultiMachineLines, usesSingleMachine, productAutocompleteOptions, getMachineProductAutocompleteOptions, productOptions, machineAutocompleteOptions, machineOptions, loadingMasterData, machineCount, maxMachineCount, machineLines, resizeMachineLines, updateMachineLine, refreshMachineLineStandard, getMachineNgTotal, activeNgOptions, activeDeductionOptions, toggleMachineDefect, updateMachineDefectValue }: Props) {
+export default function ProcessBasicInfoSection({ inlineExtraFields, machineHourWarnings, processCode, form, setForm, onFormChange, isCutLongProcess, isInspectionProcess, isCvkMode, setIsCvkMode, operationType, setOperationType, operationMode, setOperationMode, cutExecutionMode, setCutExecutionMode, usesMultiMachineLines, usesSingleMachine, productAutocompleteOptions, getMachineProductAutocompleteOptions, productOptions, machineAutocompleteOptions, machineOptions, loadingMasterData, machineCount, maxMachineCount, machineLines, resizeMachineLines, updateMachineLine, refreshMachineLineStandard, getMachineNgTotal, activeNgOptions, activeDeductionOptions, toggleMachineDefect, updateMachineDefectValue }: Props) {
     const [longExecutionMode, setLongExecutionMode] = useState<LongExecutionMode>(operationMode === "MACHINE" ? "MACHINE" : "MANUAL");
     const [openMachineDeductionIndex, setOpenMachineDeductionIndex] = useState<number | null>(null);
     const [openMachineNgIndex, setOpenMachineNgIndex] = useState<number | null>(null);
@@ -149,7 +150,7 @@ export default function ProcessBasicInfoSection({ inlineExtraFields, processCode
 <label>{isMaiStyleProcess ? "Thời gian dừng máy" : isEpProcess ? "Thời gian trừ giờ" : "Thời gian trừ"}</label>
 <div className="worker-time-value-with-unit"><input data-worker-time-value="machine-deduction" value={formatMachineHours(getMachineDeductionMinutes(line))} readOnly aria-readonly="true" /><span>giờ</span></div>
 </div>
-<div className="worker-time-item worker-time-computed" data-worker-time="machine-total">
+<div className="worker-time-item worker-time-computed" data-worker-time="machine-total" title={machineHourWarnings?.[String(line.machineCode || "").trim().toUpperCase()]} style={machineHourWarnings?.[String(line.machineCode || "").trim().toUpperCase()] ? {backgroundColor:"#fff0b8",border:"1px solid #e3ad20"} : undefined}>
 <label>Tổng thời gian</label>
 <div className="worker-time-value-with-unit"><input data-worker-time-value="machine-total" value={formatMachineHours(getMachineActualMinutes(line) + getMachineDeductionMinutes(line))} readOnly aria-readonly="true" /><span>giờ</span></div>
 </div>

@@ -1,3 +1,4 @@
+import ReportMachineHours from "./ReportMachineHours";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { describeApprovalError } from "../../utils/approvalError";
@@ -426,7 +427,7 @@ export default function Reports() {
                                 ["Sản phẩm", text(detail.product_name)],
                                 ["Thời gian", `${fmt(detail.total_time || detail.actual_time)} giờ`],
                                 ["Học việc", pct(detailKpi.hv)]
-                            ].map(([label, value]) => <div className="pending-detail-field" key={String(label)}><span>{label}</span><strong>{String(value)}</strong></div>)}
+                            ].map(([label, value]) => <div className="pending-detail-field" key={String(label)}><span>{label}</span><strong>{label === "Thời gian" && detail.machine_lines?.length ? <ReportMachineHours report={detail} /> : String(value)}</strong></div>)}
                         </div></section>
                         <section className="pending-detail-section"><h3>Kết quả sản xuất</h3><div className="pending-result-grid">
                             <div className="pending-result-item"><span>Sản lượng OK</span><strong>{fmt(detailKpi.ok)}</strong></div>
