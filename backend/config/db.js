@@ -210,8 +210,7 @@ function createCloudflareConnection() {
     }
   }
 
-  async function queryPromise(...args) {
-    const { sql, params } = splitQueryArgs(args);
+  async function queryPromise(sql, params) {
     if (!sql) throw new Error("SQL query rỗng");
     const run = () => executeRaw(sql, params);
     const current = queryQueue.then(run, run);
@@ -221,14 +220,14 @@ function createCloudflareConnection() {
 
   const connection = {
     query(...args) {
-      const { callback } = splitQueryArgs(args);
-      const promise = queryPromise(...args);
+      const { sql, params, callback } = splitQueryArgs(args);
+      const promise = queryPromise(sql, params);
       if (callback) { promise.then(([rows, fields]) => callback(null, rows, fields), callback); return undefined; }
       return promise;
     },
     execute(...args) {
-      const { callback } = splitQueryArgs(args);
-      const promise = queryPromise(...args);
+      const { sql, params, callback } = splitQueryArgs(args);
+      const promise = queryPromise(sql, params);
       if (callback) { promise.then(([rows, fields]) => callback(null, rows, fields), callback); return undefined; }
       return promise;
     },
