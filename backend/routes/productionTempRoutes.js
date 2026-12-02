@@ -8,7 +8,7 @@ const notifyWorkerOnTempEdit = require("../middleware/notifyWorkerOnTempEdit");
 const controller = require("../controllers/productionTempController");
 const validate = require("../middleware/validateRequest");
 const { workerReportLimiter } = require("../middleware/rateLimiters");
-const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
+const { getDailyHours } = require("../controllers/productionDailyHoursController");
 const db = require("../config/db");
 const AuditService = require("../services/auditService");
 const ProductionTemp = require("../models/productionTempModel");
@@ -41,21 +41,7 @@ const productionTempValidation = validate({ process_id:{required:true,type:"posi
 router.post("/", authMiddleware, workerReportLimiter, checkRole("worker"), permission("WORKER_ENTRY"), productionTempValidation, controller.createTempReport);
 router.post("/check-similar", authMiddleware, checkRole("worker"), permission("WORKER_ENTRY"), productionTempValidation, controller.checkSimilarReport);
 router.get("/my", authMiddleware, checkRole("worker"), permission("WORKER_HISTORY"), controller.getMyTempReports);
-router.get("/daily-hours", authMiddleware, checkRole("worker"), permission("WORKER_ENTRY"), async (req, res) => {
-    try {
-        const workerId = Number(req.user?.worker_id);
-        const workDate = String(req.query?.date || "").trim();
-        if (!Number.isInteger(workerId) || workerId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) return res.status(400).json({ success: false, message: "Ngày làm việc không hợp lệ" });
-        const excludeRaw = req.query?.exclude_report_id;
-        const excludeTempReportId = excludeRaw === undefined || excludeRaw === "" ? null : Number(excludeRaw);
-        if (excludeTempReportId !== null && (!Number.isInteger(excludeTempReportId) || excludeTempReportId <= 0)) return res.status(400).json({ success: false, message: "Mã báo cáo đang sửa không hợp lệ" });
-        // Same query as every 12-hour write guard (utils/dailyCountedHours.js): GC machine reports count
-        // MAX(machine - deduction) of their lines and split GC groups count once. The worker filter means
-        // excluding a report id can only drop this worker's own report being edited.
-        const countedHours = await queryCountedDailyHours((sql, params) => db.promise().query(sql, params).then(([rows]) => rows), { workerId, workDate, excludeTempReportId });
-        return res.json({ success: true, data: { work_date: workDate, counted_hours: Number(countedHours.toFixed(4)), limit_hours: 12 } });
-    } catch (error) { console.error("GET DAILY WORKING HOURS ERROR:", error); return res.status(error.status || 500).json({ success: false, message: error.message || "Không thể lấy tổng giờ làm hôm nay" }); }
-});
+router.get("/daily-hours", authMiddleware, checkRole("worker"), permission("WORKER_ENTRY"), getDailyHours);
 router.get("/pending", authMiddleware, checkRole("admin", "admin_ops", "manager", "lead"), permission("REPORT_PENDING_VIEW"), controller.getPendingReports);
 router.get("/approved", authMiddleware, checkRole("admin", "admin_ops", "manager", "lead"), permission("REPORT_APPROVED_VIEW"), controller.getApprovedReports);
 router.get("/dates", authMiddleware, checkRole("admin", "admin_ops", "manager", "lead"), permission("REPORT_PENDING_VIEW"), controller.getTempDates);
