@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 // Load the legacy company workbook builder only when its export path is used.
 const buildCompanyExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildCompanyExcelLocal(...args);
 const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildProcessExcelLocal(...args);
@@ -885,6 +885,9 @@ async function performSyncSingleMonth({ date, source }) {
     let primary;
     try {
       primary = await atomicOverwrite(filePath, buffer, date, root);
+      if (primary.saved && createHash('sha256').update(await fs.readFile(filePath)).digest('hex') !== createHash('sha256').update(buffer).digest('hex')) {
+        throw new Error('Nội dung workbook chính không khớp');
+      }
     } catch (error) {
       primary = { saved: false, error: error.message };
       await writeLog('ERROR', 'MONTHLY_EXCEL_PRIMARY_FAILED', { date, filePath, ...normalizeError(error) });
@@ -899,6 +902,9 @@ async function performSyncSingleMonth({ date, source }) {
       }
       const mirror = await atomicOverwrite(mirrorPath, buffer, date, mirrorRoot);
       if (!mirror.saved) throw new Error('Chưa thay được file đích');
+      const expectedHash = createHash('sha256').update(buffer).digest('hex');
+      const actualHash = createHash('sha256').update(await fs.readFile(mirrorPath)).digest('hex');
+      if (actualHash !== expectedHash) throw new Error('Nội dung workbook bản sao không khớp');
       mirrorSavedCount += 1;
       await writeLog('INFO', 'MONTHLY_EXCEL_COPY_SAVED', { date, mirrorPath });
     } catch (error) {
@@ -982,7 +988,7 @@ async function performSyncSingleMonth({ date, source }) {
     }
 
     const requestedYearMonth = String(date).slice(0, 7);
-    if (String(companyData?.yearMonth || requestedYearMonth).slice(0, 7) !== requestedYearMonth) {
+    if (String(companyData?.yearMonth || '').slice(0, 7) !== requestedYearMonth) {
       throw Object.assign(
         new Error(
           `Sai kỳ dữ liệu Excel: yêu cầu ${requestedYearMonth}, nhận ${companyData?.yearMonth || 'trống'}.`
@@ -1028,6 +1034,23 @@ async function performSyncSingleMonth({ date, source }) {
         new Error(`Thiếu workbook công đoạn: ${missingProcessCodes.join(', ') || 'danh sách công đoạn không khớp'}.`),
         { code: 'MONTHLY_PROCESS_WORKBOOKS_INCOMPLETE' }
       );
+    }
+
+    // Validate the complete output set before replacing any existing workbook.
+    const outputNames = new Set();
+    for (const item of [built.summary, ...built.processes]) {
+      if (!Buffer.isBuffer(item.buffer) || item.buffer.length < 4 || item.buffer.readUInt32LE(0) !== 0x04034b50) {
+        throw new Error('Workbook không hợp lệ: ' + item.fileName);
+      }
+      const name = safeFileName(item.fileName, '').toLowerCase();
+      if (!name || outputNames.has(name)) throw new Error('Tên workbook thiếu hoặc trùng: ' + name);
+      outputNames.add(name);
+    }
+    for (const item of built.processes) {
+      const expected = processCounts[item.processCode]?.reports || 0;
+      if (Number(item.result?.reportCount) !== expected) {
+        throw new Error('Số báo cáo workbook không khớp: ' + item.processCode);
+      }
     }
 
     // File tổng hợp: 00_TONG_HOP_SAN_XUAT_MM-YYYY.xlsx
