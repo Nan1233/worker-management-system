@@ -71,6 +71,10 @@ declare global {
 
     interface DesktopExcelSyncResult {
         success: boolean;
+        partialSuccess?: boolean;
+        mirrorFolder?: string | null;
+        mirrorErrors?: string[];
+        rootFolder?: string;
         skipped?: boolean;
         code?: string;
         reason?: string;
