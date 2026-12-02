@@ -69,6 +69,27 @@ function hasMachineReference(report, lines) {
       .some((value) => String(value ?? '').trim() !== ''));
 }
 
+function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {} }) {
+  const resolved = resolveSettings(settings);
+  const { output_formula: formula, apply_training_percent: applyTrainingPercent } = resolved;
+
+  if (formula === 'ENTERED_OUTPUT') {
+    return enteredOutput === null ? null : Math.round(enteredOutput);
+  }
+
+  if (formula === 'OK_PLUS_NG') {
+    return ok === null || countedNg === null ? null : Math.round(ok + countedNg);
+  }
+
+  const baseOutput = formula === 'OK_X_TRAINING' ? ok : enteredOutput;
+  if (baseOutput === null || (applyTrainingPercent && factor === null)) {
+    return null;
+  }
+
+  const trainingMultiplier = applyTrainingPercent ? factor : 1;
+  return Math.round(baseOutput * trainingMultiplier);
+}
+
 module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
@@ -79,5 +100,6 @@ module.exports = {
   machineLineHours,
   resolveSettings,
   parseJsonArray,
-  hasMachineReference
+  hasMachineReference,
+  calculateAdjustedOutput
 };

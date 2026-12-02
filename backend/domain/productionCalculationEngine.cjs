@@ -11,7 +11,8 @@ const {
   trainingFactor,
   defectQuantity,
   machineLineHours,
-  resolveSettings
+  resolveSettings,
+  calculateAdjustedOutput
 } = require('../../shared/productionMetricPrimitives.cjs');
 
 function calculateNg(report = {}) {
@@ -37,27 +38,6 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
     return sum > 0 ? sum : asNumber(report.actual_time);
   }
   return asNumber(report.actual_time);
-}
-
-function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {} }) {
-  const resolved = resolveSettings(settings);
-  const { output_formula: formula, apply_training_percent: applyTrainingPercent } = resolved;
-
-  if (formula === 'ENTERED_OUTPUT') {
-    return enteredOutput === null ? null : Math.round(enteredOutput);
-  }
-
-  if (formula === 'OK_PLUS_NG') {
-    return ok === null || countedNg === null ? null : Math.round(ok + countedNg);
-  }
-
-  const baseOutput = formula === 'OK_X_TRAINING' ? ok : enteredOutput;
-  if (baseOutput === null || (applyTrainingPercent && factor === null)) {
-    return null;
-  }
-
-  const trainingMultiplier = applyTrainingPercent ? factor : 1;
-  return Math.round(baseOutput * trainingMultiplier);
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {

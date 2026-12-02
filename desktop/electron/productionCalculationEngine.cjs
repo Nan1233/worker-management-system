@@ -9,7 +9,8 @@ const {
   defectQuantity,
   machineLineHours,
   resolveSettings,
-  parseJsonArray: parseArray
+  parseJsonArray: parseArray,
+  calculateAdjustedOutput: calculateSharedAdjustedOutput
 } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 // Process/operation codes are compared case-insensitively (e.g. 'gc' / 'GC',
@@ -49,20 +50,9 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {}, databaseOutput = null }) {
-  // actual_output is stored by the report and must be preserved in Excel.
+  // Preserve approved database output instead of recalculating it.
   if (databaseOutput !== null && databaseOutput !== undefined) return asInteger(databaseOutput);
-
-  const resolved = resolveSettings(settings);
-  let output = null;
-  if (resolved.output_formula === 'ENTERED_OUTPUT') output = enteredOutput;
-  else if (resolved.output_formula === 'OK_PLUS_NG') {
-    output = ok !== null && countedNg !== null ? ok + countedNg : null;
-  } else if (resolved.output_formula === 'OK_X_TRAINING') {
-    output = ok === null || (resolved.apply_training_percent && factor === null) ? null : ok * (resolved.apply_training_percent ? factor : 1);
-  } else {
-    output = enteredOutput === null || (resolved.apply_training_percent && factor === null) ? null : enteredOutput * (resolved.apply_training_percent ? factor : 1);
-  }
-  return output === null ? null : Math.round(output);
+  return calculateSharedAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings });
 }
 
 function positiveHours(value) {
