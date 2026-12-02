@@ -9,7 +9,6 @@ import { ControlDenied, ControlError, ControlLoading } from "../pages/masterCont
 import { MASTER_CONTROL_BASE, MASTER_CONTROL_GROUPS, STATUS_LABEL, controlPath, moduleForPath } from "../pages/masterControl/masterControlNav";
 import { isForbidden } from "../pages/masterControl/controlFormat";
 import { getApiError } from "../utils/apiError";
-import "./MasterControlLayout.css";
 
 type AccessState = { status: "checking" } | { status: "granted" } | { status: "denied" } | { status: "error"; message: string };
 

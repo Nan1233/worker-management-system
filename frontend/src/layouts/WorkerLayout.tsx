@@ -5,7 +5,6 @@ import { usePermissions } from "../hooks/usePermissions";
 import { useNotificationBadge } from "../hooks/useNotificationBadge";
 import { getStoredUser } from "../utils/authStorage";
 import type { PermissionCode } from "../security/permissions";
-import "./WorkerLayout.css";
 
 type Item = {
   label: string;

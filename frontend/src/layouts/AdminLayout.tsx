@@ -5,7 +5,6 @@ import { getStoredUser } from "../utils/authStorage";
 import { useNotificationBadge } from "../hooks/useNotificationBadge";
 import { usePermissions } from "../hooks/usePermissions";
 import type { PermissionCode } from "../security/permissions";
-import "./AdminLayout.css";
 
 type AdminMenuItem={label:string;path:string;icon:typeof LayoutDashboard;permission:PermissionCode};
 const items:AdminMenuItem[]=[

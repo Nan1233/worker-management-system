@@ -3,12 +3,23 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import PrivateRoute from "./PrivateRoute";
 import PermissionRoute from "./PermissionRoute";
 import type { PermissionCode } from "../security/permissions";
-import WorkerLayout from "../layouts/WorkerLayout";
-import ManagementLayout from "../layouts/ManagementLayout";
-import AdminLayout from "../layouts/AdminLayout";
-import MasterControlLayout from "../layouts/MasterControlLayout";
+
+
+
+
+import "../layouts/WorkerLayout.css";
+import "../layouts/ManagementLayout.css";
+import "../layouts/ManagementNavigation.css";
+import "../styles/HideManagementPageDescriptions.css";
+import "../layouts/AdminLayout.css";
+import "../layouts/MasterControlLayout.css";
 import RouteLoading from "../components/system/RouteLoading";
 import "../pages/management/ReportEditProposals.css";
+// Load role-specific shells only after the matching route passes PrivateRoute.
+const WorkerLayout=lazy(()=>import("../layouts/WorkerLayout"));
+const ManagementLayout=lazy(()=>import("../layouts/ManagementLayout"));
+const AdminLayout=lazy(()=>import("../layouts/AdminLayout"));
+const MasterControlLayout=lazy(()=>import("../layouts/MasterControlLayout"));
 const Login=lazy(()=>import("../pages/Login"));const AdminDashboard=lazy(()=>import("../pages/admin/Dashboard"));const AdminWorkers=lazy(()=>import("../pages/admin/Workers"));const MasterData=lazy(()=>import("../pages/admin/LeadManagerMasterData"));const Permissions=lazy(()=>import("../pages/admin/Permissions"));const ManagementProfile=lazy(()=>import("../pages/management/Profile"));const ReportEditProposals=lazy(()=>import("../pages/management/ReportEditProposals"));const ManagerReportEditProposals=lazy(()=>import("../pages/management/ManagerReportEditProposals"));const ManagementDashboard=lazy(()=>import("../pages/lead/Dashboard"));const PendingReports=lazy(()=>import("../pages/lead/PendingReports"));const ReportDetail=lazy(()=>import("../pages/lead/ReportDetail"));const ManagerDashboard=lazy(()=>import("../pages/manager/Dashboard"));const AdminPendingReports=lazy(()=>import("../pages/manager/Reports"));const ManagerApprovedExcelReports=lazy(()=>import("../pages/manager/ManagerApprovedExcelReports"));const ManagerApprovedReports=lazy(()=>import("../pages/manager/ApprovedReportsDesktopActions"));const ManagerReportsWorkspaceFix=lazy(()=>import("../pages/manager/ManagerReportWorkspaceFix").then(m=>({default:m.ManagerReportsWorkspaceFix})));const ManagerApprovedReportsWorkspaceFix=lazy(()=>import("../pages/manager/ManagerReportWorkspaceFix").then(m=>({default:m.ManagerApprovedReportsWorkspaceFix})));const ManagerReportDetail=lazy(()=>import("../pages/manager/ManagerReportDetailForm"));const ReportReviewDetail=lazy(()=>import("../pages/manager/ReportReviewDetail"));const EditReport=lazy(()=>import("../pages/manager/EditReport"));const Statistics=lazy(()=>import("../pages/manager/Statistics"));const ProcessTracking=lazy(()=>import("../pages/management/ProcessTracking"));const ProcessTrackingDetail=lazy(()=>import("../pages/management/ProcessTrackingDetail"));const SelectedReportsReview=lazy(()=>import("../pages/manager/SelectedReportsReview"));const ReportDownload=lazy(()=>import("../pages/manager/ReportDownload"));const Workers=lazy(()=>import("../pages/manager/Workers"));const SelectProcess=lazy(()=>import("../pages/worker/SelectProcess"));const WorkerHome=lazy(()=>import("../pages/worker/WorkerHome"));const ProcessPage=lazy(()=>import("../pages/worker/ProcessPage"));const ProductionHistory=lazy(()=>import("../pages/worker/ProductionHistoryCompact"));const ProductionDetail=lazy(()=>import("../pages/worker/ProductionDetail"));const WorkerReportEdit=lazy(()=>import("../pages/worker/WorkerReportEdit"));const WorkerStatistics=lazy(()=>import("../pages/worker/WorkerStatistics"));const Profile=lazy(()=>import("../pages/worker/Profile"));const SystemCenter=lazy(()=>import("../pages/system/SystemCenter"));const Notifications=lazy(()=>import("../pages/system/Notifications"));
 // KTC Master Control Center (admin only; backend re-checks role('admin') on every /api/admin/control call).
 const McOverview=lazy(()=>import("../pages/masterControl/Overview"));const McSecurity=lazy(()=>import("../pages/masterControl/Security"));const McDeployment=lazy(()=>import("../pages/masterControl/Deployment"));const McDatabaseMonitor=lazy(()=>import("../pages/masterControl/DatabaseMonitor"));const McUsers=lazy(()=>import("../pages/masterControl/Users"));const McUserDetail=lazy(()=>import("../pages/masterControl/UserDetail"));const McPermissions=lazy(()=>import("../pages/masterControl/Permissions"));const McMasterData=lazy(()=>import("../pages/masterControl/MasterDataHub"));const McConfiguration=lazy(()=>import("../pages/masterControl/Configuration"));const McComponents=lazy(()=>import("../pages/masterControl/ComponentRegistry"));const McDatabase=lazy(()=>import("../pages/masterControl/Database"));const McHealth=lazy(()=>import("../pages/masterControl/Health"));const McBackup=lazy(()=>import("../pages/masterControl/Backup"));const McAudit=lazy(()=>import("../pages/masterControl/Audit"));const McComingSoon=lazy(()=>import("../pages/masterControl/ComingSoon"));

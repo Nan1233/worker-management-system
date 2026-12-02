@@ -7,9 +7,6 @@ import { useNotificationBadge } from "../hooks/useNotificationBadge";
 import { usePermissions } from "../hooks/usePermissions";
 import type { PermissionCode } from "../security/permissions";
 import MasterDataTransferActions from "../components/master/MasterDataTransferActions";
-import "./ManagementLayout.css";
-import "./ManagementNavigation.css";
-import "../styles/HideManagementPageDescriptions.css";
 
 type ManagementRole = "lead" | "manager" | "admin_ops" | "admin";
 type ManagementMenuItem = { label:string; path:string; icon:typeof LayoutDashboard; permission:PermissionCode; roles:ManagementRole[] };
