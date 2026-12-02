@@ -261,9 +261,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       ? norm(workbook1DefectPrefix[code] + String(d.col-toNumber(config.defects[0])+1).padStart(2,"0"))
       : "";
     const codedMatches = expectedCode ? defectTypes.filter(t=>
-      [t.key,...(t.aliases||[])].some(v=> {
-        const raw=String(v);
-        return raw.startsWith("code:") && norm(raw.slice(5))===expectedCode;
+      [t.code,t.key,...(t.aliases||[])].some(v=> {
+        const raw=String(v??"");
+        return norm(raw.replace(/^code:/i,""))===expectedCode;
       })
     ) : [];
     const matches=codedMatches.length===1 ? codedMatches : workbook1
