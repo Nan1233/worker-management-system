@@ -80,7 +80,7 @@ export function useMachineHourWarnings(report: ProductionReport | null | undefin
         }).catch(() => {});
         return () => {active = false;};
     },[report,enabled]);
-    return enabled && loaded?.report === report ? loaded.warnings : {};
+    return enabled && loaded !== null && loaded.report === report ? loaded.warnings : {};
 }
 export const machineHourWarningStyle: CSSProperties = { backgroundColor:"#fff0b8",color:"#795600",border:"1px solid #e3ad20",fontWeight:700 };
 export default function ReportMachineHours({report}: {report:ProductionReport}) {
