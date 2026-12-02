@@ -115,6 +115,7 @@ async function assertActiveAccessSession(userId, familyId, options = {}) {
 
 async function findGenerationForUpdate(connection, refreshToken) {
   const tokenHash = hashRefreshToken(refreshToken);
+  if (!tokenHash) return null;
   const rows = await query(connection, `
     SELECT
       id, user_id, refresh_token, family_id,
@@ -261,6 +262,7 @@ async function rotateRefreshToken({ refreshToken, userAgent = null, ipAddress = 
 
 async function resolveFamilyByToken(refreshToken, executor) {
   const tokenHash = hashRefreshToken(refreshToken);
+  if (!tokenHash) return null;
   const rows = await query(executor, `
     SELECT id, user_id, family_id, refresh_token, revoked_at, consumed_at
     FROM user_sessions

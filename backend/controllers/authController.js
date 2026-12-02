@@ -507,8 +507,7 @@ exports.refresh = async (req, res) => {
         }
         console.error("AUTH_REFRESH_ERROR", {
             code: error?.code || "REFRESH_TOKEN_ERROR",
-            name: error?.name || "Error",
-            message: error?.message || "unknown"
+            name: error?.name || "Error"
         });
         return res.status(500).json({ success: false, message: "Không thể làm mới phiên đăng nhập lúc này" });
     }
@@ -589,6 +588,7 @@ exports.changePassword = async (req, res) => {
         if (!currentPassword || !newPassword || !confirmPassword) return fail(422, "PASSWORD_FIELDS_REQUIRED", "Vui lòng nhập mật khẩu hiện tại, mật khẩu mới và xác nhận mật khẩu mới");
         if (newPassword !== confirmPassword) return fail(422, "PASSWORD_CONFIRM_MISMATCH", "Mật khẩu mới và phần xác nhận không khớp");
         if (newPassword.length < MIN_NEW_PASSWORD_LENGTH) return fail(422, "PASSWORD_TOO_SHORT", `Mật khẩu mới tối thiểu ${MIN_NEW_PASSWORD_LENGTH} ký tự`);
+        if (Buffer.byteLength(newPassword, "utf8") > 72) return fail(422, "PASSWORD_TOO_LONG", "Mật khẩu mới không được vượt quá 72 byte UTF-8");
         if (newPassword === currentPassword) return fail(422, "PASSWORD_UNCHANGED", "Mật khẩu mới phải khác mật khẩu hiện tại");
 
         const db = require("../config/db");
@@ -616,7 +616,7 @@ exports.changePassword = async (req, res) => {
 
         return res.status(200).json({ success: true, code: "PASSWORD_CHANGED", message: "Đổi mật khẩu thành công. Vui lòng đăng nhập lại." });
     } catch (error) {
-        console.error("Lỗi đổi mật khẩu:", error);
+        console.error("AUTH_PASSWORD_CHANGE_ERROR", { code: error?.code || "PASSWORD_CHANGE_FAILED", name: error?.name || "Error" });
         return fail(500, "PASSWORD_CHANGE_FAILED", "Không thể đổi mật khẩu lúc này");
     }
 };

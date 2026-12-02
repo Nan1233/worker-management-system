@@ -103,7 +103,8 @@ function applyPermissionOverride(target, role, code, allowed) {
 }
 
 let schemaAvailable;
-let cache = new Map();
+const cache = new Map();
+let cacheGeneration = 0;
 const CACHE_TTL_MS = 60_000;
 // super_admin carries every admin permission (effective role admin); privileged super-admin-only
 // operations check req.user.is_super_admin separately.
@@ -126,13 +127,18 @@ async function ensureSchemaAvailable() {
   schemaAvailable = Number(rows?.[0]?.total || 0) === 2;
   return schemaAvailable;
 }
-function clearPermissionCache(userId) { if (userId) cache.delete(Number(userId)); else cache.clear(); }
+function clearPermissionCache(userId) {
+  cacheGeneration += 1;
+  if (userId) cache.delete(Number(userId));
+  else cache.clear();
+}
 async function getEffectivePermissions(user) {
   const role = normalizeRole(user?.role);
   if (role === 'admin') return new Set(ALL_CODES);
   const userId = Number(user?.id || 0);
   const cached = cache.get(userId);
   if (userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
+  const generation = cacheGeneration;
   const result = defaultSet(role);
   if (await ensureSchemaAvailable()) {
     const [roleRows, userRows] = await Promise.all([
@@ -156,7 +162,8 @@ async function getEffectivePermissions(user) {
     // Role/user overrides may revoke operational rights, but cannot grant beyond this hard ceiling.
     for (const code of [...result]) if (!CAPABILITIES.admin_ops.has(code)) result.delete(code);
   }
-  if (userId) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
+  // Do not re-cache permission rows loaded before a concurrent override change.
+  if (userId && generation === cacheGeneration) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
   return result;
 }
 async function hasPermission(user, code) {
@@ -251,7 +258,7 @@ async function setRolePermission(role, permissionCode, allowed, { audit } = {}) 
   const value = normalizeOverrideValue(allowed);
   assertOverrideAllowed(normalizedRole, code, value);
   const result = await writeOverride({ table: 'role_permission_overrides', keyColumn: 'role', keyValue: normalizedRole, code, allowed: value, audit: audit && ((ctx) => audit({ ...ctx, role: normalizedRole, code })) });
-  cache.clear();
+  clearPermissionCache();
   return { ...result, role: normalizedRole, code };
 }
 function getPermissionList() { return PERMISSIONS.map((item) => ({ ...item })); }
