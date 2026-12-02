@@ -162,6 +162,14 @@ exports.getTempReportDetail = async (req, res) => {
     }
 };
 
+async function assertReviewProcessesScope(user, ids, action) {
+    const [scopeRows] = await db.promise().query(
+        `SELECT DISTINCT process_id FROM production_reports_temp WHERE id IN (${ids.map(() => "?").join(",")})`,
+        ids
+    );
+    await assertProcessesScope(user, scopeRows.map((row) => row.process_id), { action });
+}
+
 exports.approveSelectedReports = async (req, res) => {
     try {
         const targets = normalizeReviewTargets(req.body);
@@ -172,11 +180,7 @@ exports.approveSelectedReports = async (req, res) => {
         if (!(await hasPermission(req.user, "REPORT_APPROVE"))) {
             return res.status(403).json({ success:false, code:"PERMISSION_DENIED", message:"Bạn không có quyền duyệt hoặc từ chối báo cáo" });
         }
-        const [scopeRows] = await db.promise().query(
-            `SELECT DISTINCT process_id FROM production_reports_temp WHERE id IN (${ids.map(() => "?").join(",")})`,
-            ids
-        );
-        await assertProcessesScope(req.user, scopeRows.map((row) => row.process_id), { action:"REPORT_APPROVE" });
+        await assertReviewProcessesScope(req.user, ids, "REPORT_APPROVE");
         if (!reviewerId) return res.status(401).json({ success: false, message: "Thông tin người duyệt không hợp lệ" });
 
         const result = await ProductionTemp.approveSelected(targets, reviewerId, req.user?.role === "admin");
@@ -243,11 +247,7 @@ exports.rejectSelectedReports = async (req, res) => {
         if (!(await hasPermission(req.user, "REPORT_APPROVE"))) {
             return res.status(403).json({ success:false, code:"PERMISSION_DENIED", message:"Bạn không có quyền duyệt hoặc từ chối báo cáo" });
         }
-        const [scopeRows] = await db.promise().query(
-            `SELECT DISTINCT process_id FROM production_reports_temp WHERE id IN (${ids.map(() => "?").join(",")})`,
-            ids
-        );
-        await assertProcessesScope(req.user, scopeRows.map((row) => row.process_id), { action:"REPORT_REJECT" });
+        await assertReviewProcessesScope(req.user, ids, "REPORT_REJECT");
 
         if (ids.length === 0) return res.status(400).json({ success: false, message: "Vui lòng chọn ít nhất một báo cáo" });
         if (!reviewerId) return res.status(401).json({ success: false, message: "Thông tin người xử lý không hợp lệ" });

@@ -67,9 +67,15 @@ const normalizeTempReviewTargets=(items:Array<number|TempReviewTarget>)=>{
   if(targets.length>100)throw new Error("Chỉ có thể duyệt tối đa 100 báo cáo mỗi lần.");
   return targets;
 };
-export const approveTempReport=async(id:number)=>{const normalizedId=Number(id);if(!Number.isSafeInteger(normalizedId)||normalizedId<=0)throw new Error("ID báo cáo không hợp lệ");const res=await api.post("/production-temp/approve",{ids:[normalizedId]});invalidateManagerReportCaches();return res.data;};
-export const approveSelectedTempReports=async(items:Array<number|TempReviewTarget>)=>{const targets=normalizeTempReviewTargets(items);const res=await api.post("/production-temp/approve-selected",{ids:targets.map(item=>item.id),targets});invalidateManagerReportCaches();return res.data;};
-export const rejectSelectedTempReports=async(items:Array<number|TempReviewTarget>,reason:string)=>{const ids=items.map(item=>typeof item==="number"?item:Number(item.id));const res=await api.post("/production-temp/reject-selected",{ids,reason});invalidateManagerReportCaches();invalidatePendingReportCache();return res.data;};
+const postTempReview=async(endpoint:string,payload:{ids:number[];targets?:TempReviewTarget[];reason?:string},invalidatePending=false)=>{
+  const res=await api.post(endpoint,payload);
+  invalidateManagerReportCaches();
+  if(invalidatePending)invalidatePendingReportCache();
+  return res.data;
+};
+export const approveTempReport=async(id:number)=>{const normalizedId=Number(id);if(!Number.isSafeInteger(normalizedId)||normalizedId<=0)throw new Error("ID báo cáo không hợp lệ");return postTempReview("/production-temp/approve",{ids:[normalizedId]});};
+export const approveSelectedTempReports=async(items:Array<number|TempReviewTarget>)=>{const targets=normalizeTempReviewTargets(items);return postTempReview("/production-temp/approve-selected",{ids:targets.map(item=>item.id),targets});};
+export const rejectSelectedTempReports=async(items:Array<number|TempReviewTarget>,reason:string)=>{const ids=items.map(item=>typeof item==="number"?item:Number(item.id));return postTempReview("/production-temp/reject-selected",{ids,reason},true);};
 export interface MachineProductionEventDefectInput{defect_type_id?:number;defect_code?:string;quantity:number;responsible_worker_id:number;}
 export interface MachineProductionEvent{ id:number;process_id:number;machine_id:number;machine_code:string;product_code:string;work_date:string;shift:string;physical_ok_quantity:number;physical_ng_quantity?:number;physical_counted_output:number;physical_total_output?:number;credited_output?:number;machine_time_hours:number;maximum_output?:number;standard_output?:number;standard_source?:string|null;status:string;defects?:MachineProductionEventDefectInput[];participants?:Array<{worker_id:number;machine_line_id?:number;report_id?:number}>;[key:string]:unknown;}
 export interface MachineProductionEventInput{process_id:number;machine_id?:number|null;machine_code:string;product_code:string;work_date:string;shift:string;physical_ok_quantity:number;machine_time_hours:number;defects?:MachineProductionEventDefectInput[];temp_machine_line_ids?:number[];}
