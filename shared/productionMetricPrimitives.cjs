@@ -50,6 +50,17 @@ function resolveSettings(settings = {}) {
   return { ...DEFAULT_SETTINGS, ...(settings || {}) };
 }
 
+const parseJsonArray = (value) => {
+  if (Array.isArray(value)) return value;
+  if (!value) return [];
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_error) {
+    return [];
+  }
+};
+
 module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
@@ -58,5 +69,6 @@ module.exports = {
   trainingFactor,
   defectQuantity,
   machineLineHours,
-  resolveSettings
+  resolveSettings,
+  parseJsonArray
 };

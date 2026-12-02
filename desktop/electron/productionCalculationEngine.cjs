@@ -8,7 +8,8 @@ const {
   trainingFactor,
   defectQuantity,
   machineLineHours,
-  resolveSettings
+  resolveSettings,
+  parseJsonArray: parseArray
 } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 // Process/operation codes are compared case-insensitively (e.g. 'gc' / 'GC',
@@ -62,17 +63,6 @@ function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, setting
     output = enteredOutput === null || (resolved.apply_training_percent && factor === null) ? null : enteredOutput * (resolved.apply_training_percent ? factor : 1);
   }
   return output === null ? null : Math.round(output);
-}
-
-function parseArray(value) {
-  if (Array.isArray(value)) return value;
-  if (!value) return [];
-  try {
-    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_error) {
-    return [];
-  }
 }
 
 function positiveHours(value) {

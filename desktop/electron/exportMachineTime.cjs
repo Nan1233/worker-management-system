@@ -6,16 +6,7 @@ const number = (value) => {
   return Number.isFinite(result) ? result : 0;
 };
 
-const parseArray = (value) => {
-  if (Array.isArray(value)) return value;
-  if (!value) return [];
-  try {
-    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_) {
-    return [];
-  }
-};
+const { parseJsonArray: parseArray } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const machineLinesOf = (report) => {
   if (Array.isArray(report?.machineLines)) return report.machineLines;
