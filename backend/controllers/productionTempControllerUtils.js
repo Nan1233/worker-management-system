@@ -109,7 +109,35 @@ const requestMeta = (req) => ({
     userAgent: req.headers['user-agent'] || null,
 });
 
+// Create and edit share the machine-mode checks, but retain their existing
+// message wording and the create-only non-product-work exemption.
+function machineModeError({ machinePolicy, operationMode, rawMachineLines, normalizedMachineNo, isCreate = false, isNonProductWorkWithinProcess = false }) {
+    if (isCreate && isNonProductWorkWithinProcess) return null;
+    const count = rawMachineLines.length;
+    if (machinePolicy.mode === "MANUAL_ONLY" && (operationMode === "MACHINE" || (isCreate ? count > 0 : count) || normalizedMachineNo)) {
+        return { message: "Công đoạn này chỉ thực hiện bằng tay", errors: { machine_no: isCreate ? "Không được chọn máy cho công đoạn này" : "Không được chọn máy" } };
+    }
+    if (machinePolicy.mode === "MULTI_MACHINE_REQUIRED" && count === 0) {
+        return { message: "Công đoạn này bắt buộc nhập danh sách máy", errors: { machine_lines: isCreate ? "Vui lòng chọn từ 1 đến 4 máy và nhập dữ liệu riêng từng máy" : "Vui lòng chọn từ 1 đến 4 máy" } };
+    }
+    if (["SINGLE_MACHINE_REQUIRED", "SINGLE_MACHINE_OPTIONAL"].includes(machinePolicy.mode)
+        && ((machinePolicy.mode === "SINGLE_MACHINE_REQUIRED" && !normalizedMachineNo && count === 0) || count > 1)) {
+        const label = machinePolicy.code === "DO" ? "Đo" : machinePolicy.code === "EP" ? "Ép" : "Cán";
+        return { message: `Công đoạn ${label} chỉ được ghi nhận tối đa một máy`, errors: { machine_no: `Chỉ được chọn tối đa một máy ${label.toLowerCase()}` } };
+    }
+    if (machinePolicy.mode === "MANUAL_OR_SINGLE_MACHINE" && count > 1) {
+        return { message: "Công đoạn Kiểm chỉ được chọn tối đa một máy", errors: { machine_lines: isCreate ? "Chỉ được chọn một máy hoặc chuyển sang làm tay" : "Chỉ được chọn một máy hoặc làm tay" } };
+    }
+    return null;
+}
+
+function sendValidationError(res, message, errors) {
+    return res.status(422).json({ success: false, message, errors });
+}
+
 module.exports = {
+    machineModeError,
+    sendValidationError,
     toPositiveInteger,
     normalizeOperationType,
     normalizeOperationMode,

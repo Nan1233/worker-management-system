@@ -23,6 +23,8 @@ const {
     normalizeIds,
     normalizeReviewTargets,
     requestMeta,
+    machineModeError,
+    sendValidationError,
 } = require("./productionTempControllerUtils");
 const { validateMasterData } = require("../services/reportBusinessValidationService");
 const { gcWorkTypeFromOperationType, gcWorkTypeLabel } = require("../utils/gcMachineWorkType");
@@ -293,11 +295,7 @@ exports.updateTempReport = async (req, res) => {
                 extraData: payload.extra_data
             });
             if (!extraDataValidation.valid) {
-                return res.status(422).json({
-                    success: false,
-                    message: "Thông tin riêng công đoạn không hợp lệ",
-                    errors: extraDataValidation.errors
-                });
+                return sendValidationError(res, "Thông tin riêng công đoạn không hợp lệ", extraDataValidation.errors);
             }
             payload.extra_data = extraDataValidation.extraData;
         }
@@ -310,7 +308,7 @@ exports.updateTempReport = async (req, res) => {
         }
 
         const validation = validateProductionReport(payload, { enforceBackDate: false });
-        if (!validation.valid) return res.status(422).json({ success: false, message: "Dữ liệu báo cáo không hợp lệ", errors: validation.errors });
+        if (!validation.valid) return sendValidationError(res, "Dữ liệu báo cáo không hợp lệ", validation.errors);
         const operationType = String(req.body?.operation_type || payload?.operation_type || "").trim().toUpperCase() || null;
         const operationMode = String(req.body?.operation_mode || req.body?.execution_method || payload?.operation_mode || "").trim().toUpperCase() || null;
         const machinePolicy = getProcessMachinePolicy(current.process_id);
@@ -321,20 +319,8 @@ exports.updateTempReport = async (req, res) => {
                 : current.machine_lines || [];
         const normalizedMachineNo = String(validation.normalized.machine_no || payload?.machine_no || "").trim();
 
-        if (machinePolicy.mode === "MANUAL_ONLY" && (operationMode === "MACHINE" || rawMachineLines.length || normalizedMachineNo)) {
-            return res.status(422).json({ success: false, message: "Công đoạn này chỉ thực hiện bằng tay", errors: { machine_no: "Không được chọn máy" } });
-        }
-        if (machinePolicy.mode === "MULTI_MACHINE_REQUIRED" && rawMachineLines.length === 0) {
-            return res.status(422).json({ success: false, message: "Công đoạn này bắt buộc nhập danh sách máy", errors: { machine_lines: "Vui lòng chọn từ 1 đến 4 máy" } });
-        }
-        if (["SINGLE_MACHINE_REQUIRED", "SINGLE_MACHINE_OPTIONAL"].includes(machinePolicy.mode)
-            && ((machinePolicy.mode === "SINGLE_MACHINE_REQUIRED" && !normalizedMachineNo && rawMachineLines.length === 0) || rawMachineLines.length > 1)) {
-            const label = machinePolicy.code === "DO" ? "Đo" : machinePolicy.code === "EP" ? "Ép" : "Cán";
-            return res.status(422).json({ success: false, message: `Công đoạn ${label} chỉ được ghi nhận tối đa một máy`, errors: { machine_no: `Chỉ được chọn tối đa một máy ${label.toLowerCase()}` } });
-        }
-        if (machinePolicy.mode === "MANUAL_OR_SINGLE_MACHINE" && rawMachineLines.length > 1) {
-            return res.status(422).json({ success: false, message: "Công đoạn Kiểm chỉ được chọn tối đa một máy", errors: { machine_lines: "Chỉ được chọn một máy hoặc làm tay" } });
-        }
+        const modeError = machineModeError({ machinePolicy, operationMode, rawMachineLines, normalizedMachineNo });
+        if (modeError) return sendValidationError(res, modeError.message, modeError.errors);
 
         const machineValidation = await validateMachineLines({
             processId: current.process_id,
@@ -345,11 +331,7 @@ exports.updateTempReport = async (req, res) => {
             workDate: payload.work_date
         });
         if (!machineValidation.valid) {
-            return res.status(422).json({
-                success: false,
-                message: "Thông tin máy hoặc thời gian máy không hợp lệ",
-                errors: machineValidation.errors
-            });
+            return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
         }
         const editFactoryRules = await validateFactoryMachineRules({
             processCode: machinePolicy.code,
@@ -359,7 +341,7 @@ exports.updateTempReport = async (req, res) => {
                 : (normalizedMachineNo ? [{ machine_code: normalizedMachineNo }] : [])
         });
         if (!editFactoryRules.valid) {
-            return res.status(422).json({ success: false, message: "Cách sử dụng máy không đúng quy tắc thực tế tại xưởng", errors: editFactoryRules.errors });
+            return sendValidationError(res, "Cách sử dụng máy không đúng quy tắc thực tế tại xưởng", editFactoryRules.errors);
         }
         // Capacity is checked again under the transaction's worker/machine locks by updateReport().
         // Do not issue an unlocked preflight query here: it is both racy (another request can claim the
