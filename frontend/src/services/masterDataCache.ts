@@ -50,44 +50,32 @@ async function withOfflineSnapshot<T>(name: string, loader: () => Promise<T>): P
   }
 }
 
+function getCachedMaster<T>(key: string, ttl: number, loader: () => Promise<T>): Promise<T> {
+  return getSessionCached(epochKey(key), ttl, () => withOfflineSnapshot(key, loader));
+}
+
 export const getCachedMachines = (processId: number): Promise<MachineOption[]> => {
   const canonicalId = normalizeProcessId(processId);
-  return getSessionCached(
-    epochKey(`machines:${canonicalId}`),
-    FAST_MASTER_TTL_MS,
-    () => withOfflineSnapshot(`machines:${canonicalId}`, () => getMachinesByProcess(canonicalId)),
-  );
+  return getCachedMaster(`machines:${canonicalId}`, FAST_MASTER_TTL_MS, () => getMachinesByProcess(canonicalId));
 };
 
 export const getCachedProductStandards = (processId: number, processCode?: string): Promise<ProductStandardOption[]> => {
   const canonicalId = normalizeProcessId(processId);
   const code = processCode ? processCode.trim().toUpperCase() : "NONE";
   const key = `products:${canonicalId}:${code}:${PRODUCT_MASTER_VERSION}`;
-  return getSessionCached(
-    epochKey(key),
-    FAST_MASTER_TTL_MS,
-    () => withOfflineSnapshot(key, () => getProductStandardsByProcess(canonicalId, processCode)),
-  );
+  return getCachedMaster(key, FAST_MASTER_TTL_MS, () => getProductStandardsByProcess(canonicalId, processCode));
 };
 
 export const getCachedDefects = (processId: number): Promise<DefectOptions> => {
   const canonicalId = normalizeProcessId(processId);
   const key = `defects:${canonicalId}:${DEFECT_MASTER_VERSION}`;
-  return getSessionCached(
-    epochKey(key),
-    TTL_MS,
-    () => withOfflineSnapshot(key, () => getDefectOptionsByProcess(canonicalId)),
-  );
+  return getCachedMaster(key, TTL_MS, () => getDefectOptionsByProcess(canonicalId));
 };
 
 export const getCachedDeductions = (processId: number): Promise<DeductionOptions> => {
   const canonicalId = normalizeProcessId(processId);
   const key = `deductions:${canonicalId}:${DEDUCTION_MASTER_VERSION}`;
-  return getSessionCached(
-    epochKey(key),
-    TTL_MS,
-    () => withOfflineSnapshot(key, () => getDeductionOptionsByProcess(canonicalId)),
-  );
+  return getCachedMaster(key, TTL_MS, () => getDeductionOptionsByProcess(canonicalId));
 };
 
 export function prefetchProcessMasterData(processId: number): void {
