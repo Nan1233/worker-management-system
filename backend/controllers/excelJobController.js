@@ -35,17 +35,22 @@ exports.create = async (req, res) => {
 
 exports.list = async (req,res) => { const jobs=await store.list(req.query?.limit); if(req.user?.role==='admin')return res.json({success:true,data:jobs}); const visible=[]; for(const job of jobs){if(await canReadJob(req.user,job))visible.push(job);} return res.json({success:true,data:visible}); };
 
-exports.get = async (req,res) => {
+async function readAuthorizedJob(req,res) {
   const job=await store.get(String(req.params.jobId||''));
-  if(!job)return res.status(404).json({success:false,code:'EXCEL_JOB_NOT_FOUND',message:'Không tìm thấy tác vụ Excel'});
-  if(!await canReadJob(req.user,job))return res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:'Bạn không có quyền truy cập tác vụ Excel này'});
+  if(!job)return { job:null, response:res.status(404).json({success:false,code:'EXCEL_JOB_NOT_FOUND',message:'Không tìm thấy tác vụ Excel'}) };
+  if(!await canReadJob(req.user,job))return { job:null, response:res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:'Bạn không có quyền truy cập tác vụ Excel này'}) };
+  return { job };
+}
+
+exports.get = async (req,res) => {
+  const { job, response } = await readAuthorizedJob(req,res);
+  if (!job) return response;
   return res.json({success:true,data:job});
 };
 
 exports.download = async (req,res) => {
-  const job=await store.get(String(req.params.jobId||''));
-  if(!job)return res.status(404).json({success:false,code:'EXCEL_JOB_NOT_FOUND',message:'Không tìm thấy tác vụ Excel'});
-  if(!await canReadJob(req.user,job))return res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:'Bạn không có quyền truy cập tác vụ Excel này'});
+  const { job, response } = await readAuthorizedJob(req,res);
+  if (!job) return response;
   if(job.status!=='completed')return res.status(409).json({success:false,code:'EXCEL_JOB_NOT_READY',message:'Tác vụ Excel chưa hoàn thành',data:job});
   const filePath=job.result?.path || job.result?.archivePath;
   if(!filePath)return res.status(404).json({success:false,code:'EXCEL_FILE_NOT_FOUND',message:'Tác vụ không có file kết quả'});
