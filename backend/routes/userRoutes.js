@@ -39,8 +39,9 @@ const ensureWorkerTechnicalPassword = (req, _res, next) => {
 // for every role, including Lead. Permanent Lead deletion is only the explicit DELETE /:id/permanent
 // endpoint; PUT /:id must never delete an account (decision 2026-11-04).
 router.post('/', permission('USER_CREATE'), ensureWorkerTechnicalPassword, processAssignmentCapacity, createUserController.createUser);
-router.post('/:id/promote-lead', guardPrivilegedTarget(), (req,res,next) => req.user?.role === 'admin_ops' ? res.status(403).json({success:false,code:'ROLE_SCOPE_FORBIDDEN',message:'Admin vận hành không được nâng cấp vai trò tài khoản'}) : next(), permission('USER_EDIT'), promotionController.promoteWorkerToLead);
-router.post('/:id/promote-manager', guardPrivilegedTarget(), (req,res,next) => req.user?.role === 'admin_ops' ? res.status(403).json({success:false,code:'ROLE_SCOPE_FORBIDDEN',message:'Admin vận hành không được nâng cấp vai trò tài khoản'}) : next(), permission('USER_EDIT'), promotionController.promoteWorkerToManager);
+const denyAdminOpsPromotion = (req,res,next) => req.user?.role === 'admin_ops' ? res.status(403).json({success:false,code:'ROLE_SCOPE_FORBIDDEN',message:'Admin vận hành không được nâng cấp vai trò tài khoản'}) : next();
+router.post('/:id/promote-lead', guardPrivilegedTarget(), denyAdminOpsPromotion, permission('USER_EDIT'), promotionController.promoteWorkerToLead);
+router.post('/:id/promote-manager', guardPrivilegedTarget(), denyAdminOpsPromotion, permission('USER_EDIT'), promotionController.promoteWorkerToManager);
 router.delete('/:id/permanent', guardPrivilegedTarget(), (req,res,next) => req.user?.role === 'admin_ops' ? res.status(403).json({success:false,code:'ROLE_SCOPE_FORBIDDEN',message:'Admin vận hành không được xóa vĩnh viễn tài khoản'}) : next(), permission('USER_EDIT'), permanentDeletionController.deleteLeadPermanently);
 router.put('/:id', permission('USER_EDIT'), guardPrivilegedTarget(), processAssignmentCapacity, updateUserController.updateUser);
 module.exports = router;
