@@ -1,3 +1,4 @@
+import { formatReportDate } from "../../utils/formatReportDate";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -84,11 +85,7 @@ const getReportActualHours = (report: ProductionReport): number => {
   return Number.isFinite(total) && total > 0 ? total : 0;
 };
 
-const formatDate = (value?: string) => {
-  if (!value) return "--/--/----";
-  const [year, month, day] = value.split("T")[0].split("-");
-  return year && month && day ? `${day}/${month}/${year}` : value;
-};
+const formatDate = (value?: string) => formatReportDate(value, "--/--/----");
 const formatWeekday = (date: Date) => new Intl.DateTimeFormat("vi-VN", { weekday: "long" }).format(date).replace(/^./, (c) => c.toUpperCase());
 
 const statusMeta = (status?: string) => {

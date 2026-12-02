@@ -1,3 +1,4 @@
+import { formatReportDate as formatDate } from "../../utils/formatReportDate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { describeApprovalError } from "../../utils/approvalError";
@@ -21,12 +22,7 @@ const REJECT_REASONS = [
     "Lý do khác"
 ];
 
-const formatDate = (value?: string | null) => {
-    if (!value) return "---";
-    const raw = value.split("T")[0];
-    const [year, month, day] = raw.split("-");
-    return year && month && day ? `${day}/${month}/${year}` : value;
-};
+
 
 const formatNumber = (value?: number | string | null) =>
     Number(value ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 3 });

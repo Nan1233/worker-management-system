@@ -1,3 +1,4 @@
+import { formatReportDate as formatDate } from "../../utils/formatReportDate";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -25,11 +26,7 @@ const displayMachine = (machineNo?: string): string => {
 
 
 
-const formatDate = (value?: string): string => {
-    if (!value) return "---";
-    const [year, month, day] = value.split("T")[0].split("-");
-    return year && month && day ? `${day}/${month}/${year}` : value;
-};
+
 
 const formatNumber = (value?: number | null): string =>
     new Intl.NumberFormat("vi-VN").format(Number(value ?? 0));
