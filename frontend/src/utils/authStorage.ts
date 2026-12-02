@@ -180,6 +180,8 @@ export function setAccessToken(token: string): void {
         // Read still supports old "token" sessions. New browser logins only
         // persist one access token; duplicating JWTs wastes storage.
         sessionStorage.removeItem(LEGACY_TOKEN_KEY);
+        localStorage.removeItem(ACCESS_TOKEN_KEY);
+        localStorage.removeItem(LEGACY_TOKEN_KEY);
     }
     if (store !== sessionStorage) {
         sessionStorage.removeItem(ACCESS_TOKEN_KEY);
@@ -211,6 +213,7 @@ export function getRefreshToken(): string | null {
 export function setRefreshToken(token: string): void {
     if (supportsElectronRefreshTokenBody()) {
         localStorage.setItem(REFRESH_TOKEN_KEY, token);
+        sessionStorage.removeItem(REFRESH_TOKEN_KEY);
         return;
     }
     localStorage.removeItem(REFRESH_TOKEN_KEY);

@@ -41,18 +41,19 @@ async function checkForUpdates() {
 // Never let an experimental TEST build receive production latest.yml releases.
 const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment);
 autoUpdater.channel = updateSettings.channel;
+// Do not switch channels automatically when resolving a newer release.
+autoUpdater.allowDowngrade = false;
 autoUpdater.allowPrerelease = updateSettings.allowPrerelease;
 autoUpdater.autoDownload = false;
 // An explicit 'Later' must not silently install when the worker closes KTC.
 autoUpdater.autoInstallOnAppQuit = false;
-autoUpdater.allowDowngrade = false;
 
 autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
 autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { version: info?.version }));
 autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
 
 autoUpdater.on('update-available', async (info) => {
-  if (updateDialogOpen) return;
+  if (!app.isPackaged || isPortableBuild() || updateDialogOpen) return;
   updateDialogOpen = true;
 
   try {
@@ -85,6 +86,7 @@ autoUpdater.on('update-available', async (info) => {
 });
 
 autoUpdater.on('update-downloaded', async (info) => {
+  if (!app.isPackaged || isPortableBuild()) return;
   logUpdate('DOWNLOADED', { version: info?.version });
   const result = await dialog.showMessageBox({
     type: 'info',

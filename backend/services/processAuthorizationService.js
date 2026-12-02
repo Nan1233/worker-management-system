@@ -211,7 +211,9 @@ async function assertProcessesScope(actor, processIds, options = {}) {
 }
 
 function scopeSql(scope, column, params = []) {
-  if (!scope || scope.type === 'ALL') return { clause: '', params: [...params] };
+  if (scope?.type === 'ALL') return { clause: '', params: [...params] };
+  if (!scope || scope.type !== 'LIMITED' || !(scope.processIds instanceof Set)) return { clause: ' AND 1=0', params: [...params] };
+  if (typeof column !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?$/.test(column)) throw new Error('Invalid process scope column');
   const ids = [...scope.processIds];
   if (!ids.length) return { clause: ' AND 1=0', params: [...params] };
   return {

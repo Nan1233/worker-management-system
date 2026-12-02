@@ -13,6 +13,11 @@ function limitMessage(code, message) {
   return { success: false, code, message };
 }
 
+function positiveLimit(value, fallback) {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 function common(options) {
   const { windowMs, message } = options;
   return rateLimit({
@@ -31,7 +36,7 @@ function common(options) {
 
 const globalApiLimiter = common({
   windowMs: 15 * 60 * 1000,
-  limit: Number(process.env.API_RATE_LIMIT || 600),
+  limit: positiveLimit(process.env.API_RATE_LIMIT, 600),
   skip: (req) => req.path === '/health' || req.path === '/health/live' || req.path === '/health/ready',
   keyGenerator: (req) => authenticatedIdentityKey(req, (token) => jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })),
   message: limitMessage('RATE_LIMITED', 'Quá nhiều yêu cầu, vui lòng thử lại sau'),
@@ -39,7 +44,7 @@ const globalApiLimiter = common({
 
 const loginAccountLimiter = common({
   windowMs: 15 * 60 * 1000,
-  limit: Number(process.env.LOGIN_ACCOUNT_RATE_LIMIT || process.env.LOGIN_RATE_LIMIT || 30),
+  limit: positiveLimit(process.env.LOGIN_ACCOUNT_RATE_LIMIT || process.env.LOGIN_RATE_LIMIT, 30),
   skipSuccessfulRequests: true,
   keyGenerator: loginAccountKey,
   message: limitMessage('LOGIN_RATE_LIMITED', 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau.'),
@@ -47,7 +52,7 @@ const loginAccountLimiter = common({
 
 const loginNetworkLimiter = common({
   windowMs: 15 * 60 * 1000,
-  limit: Number(process.env.LOGIN_NETWORK_RATE_LIMIT || 300),
+  limit: positiveLimit(process.env.LOGIN_NETWORK_RATE_LIMIT, 300),
   skipSuccessfulRequests: true,
   keyGenerator: loginNetworkKey,
   message: limitMessage('LOGIN_NETWORK_RATE_LIMITED', 'Có quá nhiều lần đăng nhập thất bại từ kết nối này. Vui lòng thử lại sau.'),
@@ -55,28 +60,28 @@ const loginNetworkLimiter = common({
 
 const refreshLimiter = common({
   windowMs: 5 * 60 * 1000,
-  limit: Number(process.env.REFRESH_RATE_LIMIT || 60),
+  limit: positiveLimit(process.env.REFRESH_RATE_LIMIT, 60),
   keyGenerator: refreshCredentialKey,
   message: limitMessage('REFRESH_RATE_LIMITED', 'Yêu cầu làm mới phiên quá nhiều. Vui lòng thử lại sau.'),
 });
 
 const workerReportLimiter = common({
   windowMs: 60 * 1000,
-  limit: Number(process.env.WORKER_REPORT_RATE_LIMIT || 30),
+  limit: positiveLimit(process.env.WORKER_REPORT_RATE_LIMIT, 30),
   keyGenerator: requestUserKey,
   message: limitMessage('WORKER_REPORT_RATE_LIMITED', 'Bạn gửi báo cáo quá nhanh. Vui lòng thử lại sau.'),
 });
 
 const passwordChangeLimiter = common({
   windowMs: 15 * 60 * 1000,
-  limit: Number(process.env.PASSWORD_CHANGE_RATE_LIMIT || 10),
+  limit: positiveLimit(process.env.PASSWORD_CHANGE_RATE_LIMIT, 10),
   keyGenerator: requestUserKey,
   message: limitMessage('PASSWORD_CHANGE_RATE_LIMITED', 'Bạn đổi mật khẩu quá nhiều lần. Vui lòng thử lại sau.'),
 });
 
 const expensiveUserLimiter = common({
   windowMs: 5 * 60 * 1000,
-  limit: Number(process.env.EXPENSIVE_API_RATE_LIMIT || 30),
+  limit: positiveLimit(process.env.EXPENSIVE_API_RATE_LIMIT, 30),
   keyGenerator: routeUserKey,
   message: limitMessage('EXPENSIVE_RATE_LIMITED', 'Tác vụ này được gọi quá nhiều lần. Vui lòng thử lại sau.'),
 });
