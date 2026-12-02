@@ -7,6 +7,7 @@ const { validateMachineWorkerCapacityLocked } = require("../services/factoryMach
 
 const { DAILY_HOURS_ENFORCEMENT_ENABLED, DAILY_HOURS_LIMIT, exceedsDailyHoursLimit } = require("../utils/dailyHoursLimit");
 const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
+const { incomingDailyWorkHours } = require("../services/productionDailyHoursCalculation");
 const { WORKER_EDIT_TIME_LIMIT_ENABLED, WORKER_EDIT_WINDOW_MS, WORKER_EDITABLE_STATUSES } = require("../utils/workerEditWindowPolicy");
 
 const checkDailyHours = async (connection, { workerId, workDate, incomingActualHours, incomingMachineLines = [], isParallelMachineProcess = false, isGc = false, excludeTempReportId = null }) => {
@@ -15,18 +16,11 @@ const checkDailyHours = async (connection, { workerId, workDate, incomingActualH
     const worker = Number(workerId), date = String(workDate || "").slice(0, 10);
     if (!Number.isInteger(worker) || worker <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
     const existingHours = await queryCountedDailyHours((sql, params) => query(connection, sql, params), { workerId: worker, workDate: date, excludeTempReportId });
-    const incoming = (isParallelMachineProcess || isGc) && Array.isArray(incomingMachineLines) && incomingMachineLines.length
-        ? (() => {
-            const netHoursByMachine = new Map();
-            for (const line of incomingMachineLines) {
-                const machine = String(line?.machine_code || line?.machine_id || "").trim().toUpperCase() || "__UNKNOWN__";
-                const net = Math.max(0, (Number(line?.machine_time_hours ?? line?.actual_time_hours) || 0)
-                    - (Number(line?.deduction_time_hours ?? line?.deduction_time ?? 0) || 0));
-                netHoursByMachine.set(machine, (netHoursByMachine.get(machine) || 0) + net);
-            }
-            return Math.max(0, ...netHoursByMachine.values());
-        })()
-        : (Number(incomingActualHours) || 0);
+    const incoming = incomingDailyWorkHours(
+        { actual_time: incomingActualHours },
+        Array.isArray(incomingMachineLines) ? incomingMachineLines : [],
+        isParallelMachineProcess || isGc ? "GC" : ""
+    );
     const projectedHours = existingHours + incoming;
     if (exceedsDailyHoursLimit(projectedHours)) {
         const remainingHours = Math.max(0, DAILY_HOURS_LIMIT - existingHours);
