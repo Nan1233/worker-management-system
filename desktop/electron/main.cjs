@@ -21,6 +21,8 @@ const {
   ReportImportPreviewGuard,
 } = require('./securityPolicy.cjs');
 const {
+  NAS_EXPORT_ROOT,
+  LOCAL_FALLBACK_EXPORT_ROOT,
   getDateParts,
   assertDate,
   safeFolderName,
@@ -349,14 +351,14 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const { compactCompletedBackupMonths, pruneExcelBackupRetention } = createExcelBackupRetention({ writeLog });
 
-async function backupExistingExcel(filePath, syncDate) {
+async function backupExistingExcel(filePath, syncDate, exportRoot) {
   try {
     const stat = await fs.stat(filePath);
     if (!stat.isFile()) return null;
 
     assertDate(syncDate);
     const [year, month] = syncDate.split('-');
-    const relative = path.relative(getExportRoot(), filePath);
+    const relative = path.relative(exportRoot || getExportRoot(), filePath);
     const relativeParts = relative.split(path.sep);
     const processName = safeFolderName(relativeParts.length >= 2 ? relativeParts[1] : 'Tong hop');
     const processBackupRoot = path.join(
@@ -454,10 +456,10 @@ Write-Output '{"handled":true,"reloaded":true,"reason":"reopened"}'
   }
 }
 
-async function atomicOverwrite(filePath, buffer, syncDate) {
+async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
   const temporaryPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const backupPath = await backupExistingExcel(filePath, syncDate);
+  const backupPath = await backupExistingExcel(filePath, syncDate, exportRoot);
   await fs.writeFile(temporaryPath, buffer, { flag: 'wx' });
 
   let lastError;
@@ -820,8 +822,6 @@ async function performSyncSingleMonth({ date, source }) {
   });
 
   const root = getExportRoot();
-  await fs.mkdir(root, { recursive: true });
-  await logPendingFiles(root);
 
   // Reuse the authenticated token already resolved for this export job.
   // Renderer storage can be temporarily empty while the frontend refreshes.
@@ -831,18 +831,33 @@ async function performSyncSingleMonth({ date, source }) {
 
   const files = [];
   const mirrorErrors = [];
-  const nasRoot = "\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh";
-  const localRoot = path.join(getDocumentsRoot(), 'KTC', 'Bao cao san xuat');
-  const mirrorRoot = path.win32.normalize(root).toLowerCase() === path.win32.normalize(nasRoot).toLowerCase()
-    ? localRoot : nasRoot;
+  const sameWindowsPath = (left, right) =>
+    path.win32.resolve(left).toLowerCase() === path.win32.resolve(right).toLowerCase();
+  const mirrorRoot = process.platform !== 'win32' ? null
+    : sameWindowsPath(root, NAS_EXPORT_ROOT) ? LOCAL_FALLBACK_EXPORT_ROOT : NAS_EXPORT_ROOT;
+  let mirrorSavedCount = 0;
+  let mirrorReady = false;
+  let mirrorFolder;
 
   async function saveMonthlyCopy(filePath, buffer) {
-    const primary = await atomicOverwrite(filePath, buffer, date);
-    if (process.platform !== 'win32') return primary;
-    const mirrorPath = path.join(mirrorRoot, path.relative(root, filePath));
+    let primary;
     try {
-      const mirror = await atomicOverwrite(mirrorPath, buffer, date);
+      primary = await atomicOverwrite(filePath, buffer, date, root);
+    } catch (error) {
+      primary = { saved: false, error: error.message };
+      await writeLog('ERROR', 'MONTHLY_EXCEL_PRIMARY_FAILED', { date, filePath, ...normalizeError(error) });
+    }
+    if (!mirrorFolder) return primary;
+
+    const mirrorPath = path.join(mirrorFolder, path.basename(filePath));
+    try {
+      if (!mirrorReady) {
+        mirrorErrors.push(mirrorPath);
+        return primary;
+      }
+      const mirror = await atomicOverwrite(mirrorPath, buffer, date, mirrorRoot);
       if (!mirror.saved) throw new Error('Chưa thay được file đích');
+      mirrorSavedCount += 1;
       await writeLog('INFO', 'MONTHLY_EXCEL_COPY_SAVED', { date, mirrorPath });
     } catch (error) {
       mirrorErrors.push(mirrorPath);
@@ -934,7 +949,16 @@ async function performSyncSingleMonth({ date, source }) {
 
     const [year, month] = date.split('-');
     const folder = path.join(root, year, month);
-    await fs.mkdir(folder, { recursive: true });
+    await logPendingFiles(folder);
+    if (mirrorRoot) {
+      mirrorFolder = path.join(mirrorRoot, year, month);
+      try {
+        await fs.mkdir(mirrorFolder, { recursive: true });
+        mirrorReady = true;
+      } catch (error) {
+        await writeLog('WARN', 'MONTHLY_EXCEL_COPY_FOLDER_FAILED', { date, mirrorFolder, ...normalizeError(error) });
+      }
+    }
 
     await writeLog('INFO', 'MONTHLY_SPLIT_WORKBOOKS_START', {
       date,
@@ -1066,14 +1090,17 @@ async function performSyncSingleMonth({ date, source }) {
   const expectedFileCount = Object.keys(PROCESS_SHEETS).length + 1;
   const primarySuccess = files.length === expectedFileCount && files.every((file) => file.success === true);
   const success = primarySuccess && mirrorErrors.length === 0;
+  const primarySavedCount = files.filter((file) => file.success).length;
   const result = {
     success,
-    partialSuccess: primarySuccess && mirrorErrors.length > 0,
-    message: primarySuccess && mirrorErrors.length > 0
-      ? `Đã lưu Excel tại ${root}. Có ${mirrorErrors.length} file chưa lưu được tại ${mirrorRoot}.`
+    mirrorFolder,
+    mirrorErrors,
+    partialSuccess: !success && (primarySavedCount > 0 || mirrorSavedCount > 0),
+    message: mirrorFolder
+      ? `Đã lưu ${primarySavedCount}/${expectedFileCount} file Excel tại ${path.join(root, date.slice(0, 4), date.slice(5, 7))} và ${mirrorSavedCount}/${expectedFileCount} file tại ${mirrorFolder}.`
       : success
-      ? `Đã cập nhật ${expectedFileCount} file Excel tháng trực tiếp trên máy (không qua Render).`
-      : 'Không thể cập nhật file Excel tháng. Xem desktop.log để biết chi tiết.',
+        ? `Đã cập nhật ${expectedFileCount} file Excel tại ${root}.`
+        : 'Không thể cập nhật đủ file Excel tháng. Xem desktop.log để biết chi tiết.',
     date,
     files,
     rootFolder: root,

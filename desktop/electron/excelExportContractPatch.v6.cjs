@@ -684,7 +684,7 @@ function patchMainSource(source) {
       }
       for (const processBuilt of built.processes || []) {
         const filePath = path.join(folder, safeFileName(processBuilt.fileName, 'BAO_CAO_CONG_NHAN_' + month + '-' + year + '.xlsx'));
-        const writeResult = await atomicOverwrite(filePath, processBuilt.buffer, date);
+        const writeResult = await saveMonthlyCopy(filePath, processBuilt.buffer);
         files.push({
           category: 'MONTHLY_PROCESS',
           processId: -1,

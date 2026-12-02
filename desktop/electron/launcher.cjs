@@ -21,12 +21,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 
-// Excel export: use the company NAS when reachable; otherwise save locally
-// under the current Windows user's Documents\KTC\Bao cao san xuat folder.
-const DEFAULT_EXPORT_ROOT = '\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh';
-const LEGACY_NETWORK_EXPORT_ROOT = DEFAULT_EXPORT_ROOT;
-const LOCAL_FALLBACK_EXPORT_ROOT = path.join(os.homedir(), 'Documents', 'KTC', 'Bao cao san xuat');
-const LEGACY_LOCAL_EXPORT_ROOT = LOCAL_FALLBACK_EXPORT_ROOT;
+const { NAS_EXPORT_ROOT, LOCAL_FALLBACK_EXPORT_ROOT } = require('./excelPaths.cjs');
+const DEFAULT_EXPORT_ROOT = LOCAL_FALLBACK_EXPORT_ROOT;
 // Set the persistent data path before any config or launcher log path is resolved.
 const { getDesktopDataRoot } = require('./platformPaths.cjs');
 // Electron requires the target directory to exist, including on a clean PC.
@@ -163,12 +159,6 @@ function normalizeExportRoot(value) {
   return path.resolve(raw);
 }
 
-function isLegacyNetworkExportRoot(value) {
-  const normalized = String(value || '').trim().replace(/[\\/]+$/g, '').toLowerCase();
-  const legacy = LEGACY_NETWORK_EXPORT_ROOT.replace(/[\\/]+$/g, '').toLowerCase();
-  return normalized === legacy || normalized.endsWith('\\linh tinh') || normalized.endsWith('/linh tinh');
-}
-
 function readConfiguredExportRoot() {
   try {
     if (!fs.existsSync(CONFIG_FILE)) return DEFAULT_EXPORT_ROOT;
@@ -176,15 +166,8 @@ function readConfiguredExportRoot() {
     const configured = String(parsed?.exportRoot || '').trim();
     if (!configured) return DEFAULT_EXPORT_ROOT;
 
-    const normalizedConfigured = configured.replace(/[\\/]+$/g, '').toLowerCase();
-    const normalizedLegacy = LEGACY_LOCAL_EXPORT_ROOT.replace(/[\\/]+$/g, '').toLowerCase();
-    if (normalizedConfigured === normalizedLegacy) return DEFAULT_EXPORT_ROOT;
-
-    // Older builds may have saved only the relative folder name "Linh tinh".
-    // It must mean the company NAS folder for this desktop installation.
-    if (/^linh\s*tinh$/i.test(configured) || isLegacyNetworkExportRoot(configured)) {
-      return DEFAULT_EXPORT_ROOT;
-    }
+    // Older builds used the relative alias for the NAS share.
+    if (/^linh\s*tinh$/i.test(configured)) return NAS_EXPORT_ROOT;
 
     return normalizeExportRoot(configured);
   } catch {
@@ -254,7 +237,6 @@ async function ensureCurrentMonthlyFolder() {
   // Re-resolve every time the folder is prepared so a NAS disconnect/reconnect
   // after app startup is handled without restarting the desktop app.
   const resolved = resolveWritableExportRoot(process.env.KTC_EXPORT_ROOT || readConfiguredExportRoot());
-  process.env.KTC_EXPORT_ROOT = resolved.root;
   const { year, month } = getBangkokDateParts();
   const yearFolder = path.join(resolved.root, year);
   const monthFolder = path.join(yearFolder, month);
@@ -284,7 +266,6 @@ process.env.KTC_EXPORT_ROOT = readConfiguredExportRoot();
 ipcMain.handle('ktc-get-export-root', async () => {
   const configured = readConfiguredExportRoot();
   const resolved = resolveWritableExportRoot(configured);
-  process.env.KTC_EXPORT_ROOT = resolved.root;
   if (resolved.fallback) {
     void writeLauncherLog('WARN', 'EXCEL_NAS_UNAVAILABLE_LOCAL_FALLBACK', {
       configuredRoot: configured,
@@ -298,7 +279,6 @@ ipcMain.handle('ktc-get-export-root', async () => {
 ipcMain.handle('ktc-reset-export-root', async () => {
   const root = await saveConfiguredExportRoot(DEFAULT_EXPORT_ROOT);
   const resolved = resolveWritableExportRoot(root);
-  process.env.KTC_EXPORT_ROOT = resolved.root;
   await ensureCurrentMonthlyFolder();
   return resolved.root;
 });
@@ -325,7 +305,6 @@ ipcMain.handle('ktc-save-statistics-excel', async (_event, payload = {}) => {
   if (Buffer.byteLength(content, 'utf8') > 20 * 1024 * 1024) throw new Error('File thống kê vượt quá giới hạn 20 MB.');
   const resolved = resolveWritableExportRoot(process.env.KTC_EXPORT_ROOT || readConfiguredExportRoot());
   const root = resolved.root;
-  process.env.KTC_EXPORT_ROOT = root;
   const year = String(payload.year || new Date().getFullYear()).replace(/[^0-9]/g, '') || String(new Date().getFullYear());
   const folder = path.join(root, year, 'Thống kê');
   await fsp.mkdir(folder, { recursive: true });

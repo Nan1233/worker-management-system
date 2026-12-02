@@ -8,11 +8,7 @@ const {
   processReportFileName,
 } = require('./excelDualLayout.cjs');
 
-// Test desktop uses the company NAS when it is reachable. If the NAS is
-// unavailable, Excel export must transparently fall back to the local KTC
-// production-report folder. The NAS remains the preferred destination.
-const DEFAULT_EXPORT_ROOT = '\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh';
-const NAS_EXPORT_ROOT = DEFAULT_EXPORT_ROOT;
+const NAS_EXPORT_ROOT = '\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh';
 const LOCAL_FALLBACK_EXPORT_ROOT = path.join(os.homedir(), 'Documents', 'KTC', 'Bao cao san xuat');
 
 // Gia công keeps the existing export untouched and is additionally mirrored to
@@ -58,7 +54,7 @@ function safeFileName(value, fallback) {
 function resolveExportRoot(configured) {
   const raw = String(configured || '').trim();
   const preferredRoot = !raw
-    ? DEFAULT_EXPORT_ROOT
+    ? LOCAL_FALLBACK_EXPORT_ROOT
     : /^linh\s*tinh$/i.test(raw)
       ? NAS_EXPORT_ROOT
       : /^\\\\/.test(raw)
@@ -106,10 +102,6 @@ function resolveExportRoot(configured) {
 function getExportRoot() {
   const configured = String(process.env.KTC_EXPORT_ROOT || '').trim();
   const root = resolveExportRoot(configured);
-
-  // Keep the active root in sync so every subsequent export helper uses the
-  // same NAS/local decision for this desktop session.
-  process.env.KTC_EXPORT_ROOT = root;
 
   // The Gia công A+B mirror into the separate monthly-report folder is disabled:
   // the monthly worker report is now a single workbook written to the export
@@ -306,6 +298,8 @@ async function cleanupMisplacedCompanyFiles(root, date, writeLog = async () => {
 }
 
 module.exports = {
+  NAS_EXPORT_ROOT,
+  LOCAL_FALLBACK_EXPORT_ROOT,
   getDateParts,
   assertDate,
   safeFolderName,
