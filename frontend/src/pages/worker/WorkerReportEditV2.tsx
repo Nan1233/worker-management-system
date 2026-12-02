@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
@@ -40,7 +41,7 @@ const parseDbDateMs = (value?: string | null) => {
 const dataFromReportGrindingMachine = (report: any): string => s(report?.extra_data?.grinding_machine_no);
 const slug = (code?: string | null) => ({ GC: "cat-long", MAI: "mai", DO: "do", K1: "kiem-1", K2: "kiem-2", CAN: "can", EP: "ep", XLBV: "bavia", SX3: "sx3", CVK: "cvk" } as Record<string, string>)[s(code).trim().toUpperCase()] || "cat-long";
 
-function WorkerReportEditV2() {
+function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: ProductionReport) => ReactNode } = {}) {
   const { id } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -459,6 +460,7 @@ function WorkerReportEditV2() {
     <ProcessWorkerHeader processTitle={processTitle} workerName={form.workerName} workerCode={form.workerCode} trainingPercent={form.trainingPercent} workDate={form.workDate} dateOptions={getWorkerAllowedWorkDates()} onBack={() => navigate(-1)} onDateChange={(e) => updateForm("workDate", e.target.value)} />
     <main className="worker-form-container">
       {error && <div className="worker-form-card" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
+      {readOnly && reportSupplement?.(report)}
       {managerRoute && source === "approved" && !readOnly && <section className="worker-form-card" style={{ marginBottom: 12 }}>
         <label htmlFor="approved-change-reason" className="worker-field-label">Lý do chỉnh sửa báo cáo đã duyệt (bắt buộc)</label>
         <textarea id="approved-change-reason" className="worker-text-input" value={changeReason} onChange={(event) => setChangeReason(event.target.value)} maxLength={500} rows={3} required disabled={saving} />

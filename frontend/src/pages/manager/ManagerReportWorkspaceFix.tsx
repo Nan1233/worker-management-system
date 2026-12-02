@@ -241,6 +241,14 @@ function installApprovedNavigationFix(navigate: (to: string) => void) {
     if (!target || target.closest("input,select,textarea,button,a")) return;
     const row = target.closest<HTMLTableRowElement>(".pending-reference-table tbody tr");
     if (!row) return;
+    if (window.ktcDesktop?.isDesktop) {
+      const reportId = Number(row.dataset.reportId);
+      if (!Number.isInteger(reportId) || reportId <= 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      navigate(`${basePath}/report/${reportId}?source=approved`);
+      return;
+    }
     const cells = Array.from(row.cells);
     const dateCell = cells.find(cell => /\d{2}\/\d{2}\/\d{4}/.test(cell.textContent || ""));
     const date = dateFromText(dateCell?.textContent || "");

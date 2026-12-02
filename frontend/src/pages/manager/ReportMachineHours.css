@@ -1,0 +1,31 @@
+.report-machine-hours {
+    margin-block: 12px;
+    padding: 12px 16px;
+    border: 1px solid #cbd9e8;
+    border-radius: 8px;
+    background: #fff;
+    color: #17324d;
+}
+
+.report-machine-hours h3,
+.report-machine-hours p {
+    margin: 0 0 8px;
+}
+
+.report-machine-hours table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.report-machine-hours th,
+.report-machine-hours td {
+    padding: 6px 8px;
+    text-align: left;
+    border-bottom: 1px solid #e0e8f0;
+}
+
+.report-machine-hours .report-machine-hours-shorter {
+    background: #fff0c2;
+    color: #713f12;
+    font-weight: 700;
+}
