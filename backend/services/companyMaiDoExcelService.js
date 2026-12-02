@@ -30,19 +30,8 @@ const toNumber = (value) => {
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
-const readExtraData = (report) => {
-  const value = report?.extra_data;
-  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
-  if (typeof value === 'string' && value.trim()) {
-    try {
-      const parsed = JSON.parse(value);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-    } catch (_) {
-      return {};
-    }
-  }
-  return {};
-};
+const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+const readExtraData = (report) => parseExtraData(report?.extra_data);
 
 const extraDataValue = (report, key) => {
   const value = readExtraData(report)[key];

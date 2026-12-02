@@ -5,18 +5,8 @@ const defaultQuery = (sql, params = []) => new Promise((resolve, reject) => {
     db.query(sql, params, (error, rows) => error ? reject(error) : resolve(rows || []));
 });
 
-const normalizeExtraData = (value) => {
-    if (value && typeof value === "object" && !Array.isArray(value)) return { ...value };
-    if (typeof value === "string" && value.trim()) {
-        try {
-            const parsed = JSON.parse(value);
-            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-        } catch (_) {
-            return {};
-        }
-    }
-    return {};
-};
+const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+const normalizeExtraData = (value) => parseExtraData(value, true);
 
 const createProcessExtraDataValidator = ({ query = defaultQuery } = {}) => async ({ processCode, extraData }) => {
     const normalizedCode = String(processCode || "").trim().toUpperCase();

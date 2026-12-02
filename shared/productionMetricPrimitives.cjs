@@ -90,6 +90,20 @@ function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, setting
   return Math.round(baseOutput * trainingMultiplier);
 }
 
+// Preserve read-only object identity for exports; validators request a shallow copy.
+function parseExtraData(value, copyObject = false) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return copyObject ? { ...value } : value;
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+  return {};
+}
+
 module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
@@ -101,5 +115,6 @@ module.exports = {
   resolveSettings,
   parseJsonArray,
   hasMachineReference,
-  calculateAdjustedOutput
+  calculateAdjustedOutput,
+  parseExtraData
 };
