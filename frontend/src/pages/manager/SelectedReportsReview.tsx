@@ -1,4 +1,5 @@
-import ReportRejectFields, { REJECT_REASONS } from "./ReportRejectFields";
+import { REJECT_REASONS } from "./ReportRejectFields";
+import ReportRejectDialog from "./ReportRejectDialog";
 import { formatReportDate as formatDate } from "../../utils/formatReportDate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -241,13 +242,7 @@ function SelectedReportsReview() {
                 ))}
             </section>
             {rejectOpen && (
-                <div className="detail-reject-modal-backdrop" role="dialog" aria-modal="true">
-                    <div className="detail-reject-modal">
-                        <h3>Từ chối báo cáo</h3>
-                        <ReportRejectFields reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} />
-                        <div className="detail-reject-modal-actions"><button type="button" onClick={() => setRejectOpen(false)} disabled={submitting}>Hủy</button><button type="button" className="detail-reject-button" onClick={() => void handleReject()} disabled={submitting}>{submitting ? "Đang xử lý..." : "Xác nhận từ chối"}</button></div>
-                    </div>
-                </div>
+                <ReportRejectDialog reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} busy={submitting} onClose={() => setRejectOpen(false)} onConfirm={() => void handleReject()} />
             )}
         </main>
     );

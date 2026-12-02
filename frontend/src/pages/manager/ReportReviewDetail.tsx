@@ -1,4 +1,4 @@
-import ReportRejectFields from "./ReportRejectFields";
+import ReportRejectDialog from "./ReportRejectDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getWorkerDeclaredDefects } from "../../utils/workerDeclaredDefects";
 import { detectIncompleteMachineData } from "../../utils/machineLinesIntegrity";
@@ -328,13 +328,7 @@ export default function ReportReviewDetail() {
       </section>
 
       {rejectOpen && (
-        <div className="review-modal-backdrop" onMouseDown={() => setRejectOpen(false)}>
-          <div className="review-modal" onMouseDown={e => e.stopPropagation()}>
-            <h2>Từ chối báo cáo</h2>
-            <ReportRejectFields reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} detailLabel="Ghi chú" placeholder="Nhập thêm lý do nếu cần..." rows={null} />
-            <div className="review-modal-actions"><button type="button" onClick={() => setRejectOpen(false)}>Hủy</button><button className="reject" type="button" onClick={() => void reject()} disabled={actionLoading}>Từ chối</button></div>
-          </div>
-        </div>
+        <ReportRejectDialog reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} busy={actionLoading} onClose={() => setRejectOpen(false)} onConfirm={() => void reject()} variant="review" />
       )}
 
       {editing && edit ? (
