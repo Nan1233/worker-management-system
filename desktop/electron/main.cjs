@@ -830,6 +830,26 @@ async function performSyncSingleMonth({ date, source }) {
   currentToken = token;
 
   const files = [];
+  const mirrorErrors = [];
+  const nasRoot = "\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh";
+  const localRoot = path.join(getDocumentsRoot(), 'KTC', 'Bao cao san xuat');
+  const mirrorRoot = path.win32.normalize(root).toLowerCase() === path.win32.normalize(nasRoot).toLowerCase()
+    ? localRoot : nasRoot;
+
+  async function saveMonthlyCopy(filePath, buffer) {
+    const primary = await atomicOverwrite(filePath, buffer, date);
+    if (process.platform !== 'win32') return primary;
+    const mirrorPath = path.join(mirrorRoot, path.relative(root, filePath));
+    try {
+      const mirror = await atomicOverwrite(mirrorPath, buffer, date);
+      if (!mirror.saved) throw new Error('Chưa thay được file đích');
+      await writeLog('INFO', 'MONTHLY_EXCEL_COPY_SAVED', { date, mirrorPath });
+    } catch (error) {
+      mirrorErrors.push(mirrorPath);
+      await writeLog('WARN', 'MONTHLY_EXCEL_COPY_FAILED', { date, mirrorPath, ...normalizeError(error) });
+    }
+    return primary;
+  }
   try {
     // Excel -> DB không tự chạy trong lúc export. DB đã duyệt là nguồn dữ liệu duy nhất.
     await writeLog('INFO', 'EXCEL_DB_PRECHECK_SKIPPED_FOR_DB_EXPORT', {
@@ -950,11 +970,7 @@ async function performSyncSingleMonth({ date, source }) {
         `00_TONG_HOP_SAN_XUAT_${month}-${year}.xlsx`
       )
     );
-    const summaryWrite = await atomicOverwrite(
-      summaryFilePath,
-      built.summary.buffer,
-      date
-    );
+    const summaryWrite = await saveMonthlyCopy(summaryFilePath, built.summary.buffer);
     files.push({
       category: 'MONTHLY_SUMMARY',
       processId: -1,
@@ -985,7 +1001,7 @@ async function performSyncSingleMonth({ date, source }) {
           `${processBuilt.processCode || 'PROCESS'}_${month}-${year}.xlsx`
         )
       );
-      const writeResult = await atomicOverwrite(filePath, processBuilt.buffer, date);
+      const writeResult = await saveMonthlyCopy(filePath, processBuilt.buffer);
 
       files.push({
         category: 'MONTHLY_PROCESS',
@@ -1048,11 +1064,14 @@ async function performSyncSingleMonth({ date, source }) {
   }
 
   const expectedFileCount = Object.keys(PROCESS_SHEETS).length + 1;
-  const success = files.length === expectedFileCount && files.every((file) => file.success === true);
+  const primarySuccess = files.length === expectedFileCount && files.every((file) => file.success === true);
+  const success = primarySuccess && mirrorErrors.length === 0;
   const result = {
     success,
-    partialSuccess: false,
-    message: success
+    partialSuccess: primarySuccess && mirrorErrors.length > 0,
+    message: primarySuccess && mirrorErrors.length > 0
+      ? `Đã lưu Excel tại ${root}. Có ${mirrorErrors.length} file chưa lưu được tại ${mirrorRoot}.`
+      : success
       ? `Đã cập nhật ${expectedFileCount} file Excel tháng trực tiếp trên máy (không qua Render).`
       : 'Không thể cập nhật file Excel tháng. Xem desktop.log để biết chi tiết.',
     date,
