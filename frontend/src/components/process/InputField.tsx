@@ -1,3 +1,5 @@
+import ProcessFieldFrame from "./ProcessFieldFrame";
+
 interface InputFieldProps {
 
     label: string;
@@ -47,21 +49,7 @@ function InputField({
 
     return (
 
-        <div className="input-group">
-
-            <label htmlFor={name}>
-
-                {label}
-
-                {
-                    required && (
-                        <span className="required">
-                            *
-                        </span>
-                    )
-                }
-
-            </label>
+        <ProcessFieldFrame label={label} htmlFor={name} required={required}>
 
 
             <input
@@ -86,7 +74,7 @@ function InputField({
 
             />
 
-        </div>
+        </ProcessFieldFrame>
 
     );
 

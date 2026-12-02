@@ -1,3 +1,5 @@
+import ProcessFieldFrame from "./ProcessFieldFrame";
+
 type Props = {
 
     label: string;
@@ -141,13 +143,7 @@ function NumberField({
 
     return (
 
-        <div className="input-group">
-
-            <label htmlFor={name}>
-
-                {label}
-
-            </label>
+        <ProcessFieldFrame label={label} htmlFor={name}>
 
 
             <input
@@ -184,7 +180,7 @@ function NumberField({
 
             />
 
-        </div>
+        </ProcessFieldFrame>
 
     );
 

@@ -1,3 +1,5 @@
+import ProcessFieldFrame from "./ProcessFieldFrame";
+
 type Props = {
     label: string;
     name: string;
@@ -19,9 +21,7 @@ function SelectField({
 
     return (
 
-        <div className="input-group">
-
-            <label>{label}</label>
+        <ProcessFieldFrame label={label}>
 
             <select
                 name={name}
@@ -42,7 +42,7 @@ function SelectField({
 
             </select>
 
-        </div>
+        </ProcessFieldFrame>
 
     );
 

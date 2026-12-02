@@ -1,3 +1,5 @@
+import ProcessFieldFrame from "./ProcessFieldFrame";
+
 type Props = {
 
     label: string;
@@ -26,9 +28,7 @@ function TextAreaField({
 
     return (
 
-        <div className="input-group">
-
-            <label>{label}</label>
+        <ProcessFieldFrame label={label}>
 
             <textarea
                 rows={4}
@@ -37,7 +37,7 @@ function TextAreaField({
                 onChange={onChange}
             />
 
-        </div>
+        </ProcessFieldFrame>
 
     );
 
