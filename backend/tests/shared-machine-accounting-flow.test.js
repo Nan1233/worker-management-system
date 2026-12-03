@@ -78,10 +78,20 @@ test('transactional capacity permits any number of workers on one machine in the
   assert.equal(tooMany.valid,false,'per-worker machine limit remains enforced');
 });
 
-test('same worker repeated activity remains one distinct worker in capacity SQL', () => {
-  const source = fs.readFileSync(path.join(root, 'services/factoryMachineRuleService.js'), 'utf8');
-  assert.match(source, /SELECT DISTINCT worker_id/);
-  assert.doesNotMatch(source, /COUNT\(\*\).*event/i);
+test('nontransactional capacity also permits shared workers without database queries', async () => {
+  const { validateMachineWorkerCapacity } = require('../services/factoryMachineRuleService');
+  for (const workerId of [1,5,100]) {
+    const result = await validateMachineWorkerCapacity({
+      processCode:'GC',processId:1,machineLines:[{machine_code:'5'}],
+      workerId,workDate:'2026-08-12',shift:'A'
+    });
+    assert.equal(result.valid,true);
+  }
+  const result = await validateMachineWorkerCapacity({
+    processCode:'GC',processId:1,machineLines:['1','2','3','4','5'].map(machine_code=>({machine_code})),
+    workerId:1,workDate:'2026-08-12',shift:'A'
+  });
+  assert.equal(result.valid,false);
 });
 
 test('worker report approval copies machine_event_id and cannot fabricate physical event', () => {
