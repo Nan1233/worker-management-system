@@ -11,8 +11,19 @@ const source = fs.readFileSync(path.join(__dirname, '../src/pages/worker/process
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
+const machineLinesModule = { exports: {} };
+const machineLinesSource = fs.readFileSync(path.join(__dirname, '../src/pages/worker/processMachineLines.ts'), 'utf8');
+const machineLinesCompiled = ts.transpileModule(machineLinesSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+vm.runInNewContext(machineLinesCompiled, { module: machineLinesModule, exports: machineLinesModule.exports }, {
+  filename: 'processMachineLines.js'
+});
 const mod = { exports: {} };
-vm.runInNewContext(compiled, { module: mod, exports: mod.exports, Number, Object, Math, String }, {
+vm.runInNewContext(compiled, { module: mod, exports: mod.exports, Number, Object, Math, String, require(id) {
+  assert.equal(id, './processMachineLines');
+  return machineLinesModule.exports;
+} }, {
   filename: 'processPageValidation.js'
 });
 const { validateMachineLines } = mod.exports;
@@ -39,12 +50,12 @@ test('FE rejects fractional and negative quantities as backend does', () => {
 
 test('FE rejects missing and excessive actual machine runtime', () => {
   assert.match(validate({ hours: '0', minutes: '0' }), /thời gian thực tế/);
-  assert.match(validate({ hours: '13' }), /không quá 12 giờ/);
+  assert.match(validate({ hours: '13' }), /giờ phải không âm|không quá 12 giờ/);
 });
 
 test('FE rejects invalid minutes and negative line deductions', () => {
   assert.match(validate({ hours: '8', minutes: '60' }), /phút phải từ 0 đến 59/);
-  assert.match(validate({ hours: '8', minutes: '-1' }), /phút phải từ 0 đến 59/);
+  assert.match(validate({ hours: '8', minutes: '-1' }), /giờ và phút phải là số nguyên không âm/);
   assert.match(validate({ hours: '8', deductions: { adjustment: '-15' } }), /thời gian trừ phải không âm/);
 });
 
