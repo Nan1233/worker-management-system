@@ -110,6 +110,27 @@ function topBy(items, key) {
   return [...items].sort((a, b) => b[key] - a[key] || a.file.localeCompare(b.file)).slice(0, topLimit);
 }
 
+// TypeScript diagnostics are advisory here: do not change compiler settings
+// or emit output merely to discover unused declarations.
+function collectUnusedFrontendSymbols() {
+  const configPath = path.join(root, 'frontend', 'tsconfig.app.json');
+  const config = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (config.error) throw new Error('Cannot read canonical frontend TypeScript configuration');
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(configPath));
+  if (parsed.errors.length) throw new Error('Cannot parse canonical frontend TypeScript configuration');
+  const program = ts.createProgram(parsed.fileNames, {
+    ...parsed.options, noEmit: true, noUnusedLocals: true, noUnusedParameters: true,
+  });
+  const codes = new Set([6133, 6192, 6196, 6198]);
+  const diagnostics = program.getSemanticDiagnostics().filter(item => item.file && codes.has(item.code));
+  const findings = diagnostics.map(item => {
+    const location = item.file.getLineAndCharacterOfPosition(item.start || 0);
+    return { file: path.relative(root, item.file.fileName).replaceAll('\\', '/'),
+      line: location.line + 1, column: location.character + 1, code: item.code };
+  });
+  return { count: findings.length, findings };
+}
+
 function main() {
   const branch = git(['branch', '--show-current']).trim();
   if (branch !== 'test') throw new Error('Source quality audit requires lowercase test branch');
@@ -134,6 +155,7 @@ function main() {
   const duplicateFiles = [...groups.values()].filter(group => group.length > 1);
   const brief = ({ file, lines, longLines, explicitAny, parseErrors }) =>
     ({ file, lines, longLines, explicitAny, parseErrors });
+  const unusedFrontendSymbols = collectUnusedFrontendSymbols();
   const summary = {
     branch, head: git(['rev-parse', 'HEAD']).trim(),
     trackedChanges: git(['status', '--porcelain', '--untracked-files=no']).trim().length > 0,
@@ -165,11 +187,12 @@ function main() {
     filesWithLongLines: topBy(records.filter(item => item.longLines), 'longLines').map(brief),
     parseFailures: records.filter(item => item.parseErrors).map(brief),
     duplicateFiles,
+    unusedFrontendSymbols,
     limitations: [
       'Decision counts are AST-based indicators, not a formal cyclomatic complexity score.',
       'Exact file and normalized function duplicates are review candidates, not proof of duplicated business logic.',
       'Function comparison includes names and parameters; functions shorter than ten lines and renamed clones are not detected.',
-      'No dead-code, unused-symbol, import-boundary or runtime verification is performed.',
+      'Unused frontend symbols are advisory TypeScript diagnostics; no whole-project dead-code, import-boundary or runtime verification is performed.',
       'No source content or credentials are printed; no application modules are executed.',
     ],
   };
