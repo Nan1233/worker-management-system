@@ -113,20 +113,7 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
         fallbackToProcessProduct=Boolean(selectedProduct);
       }
     }
-    // MAI/DO worker forms may retain a legacy "-AUTO" product suffix even when
-    // the submitted execution method is NON_AUTO. If no explicit AUTO standard
-    // exists, resolve the base MAI/DO product standard instead of rejecting the
-    // entire multi-machine report. Exact AUTO standards always keep priority.
-    if(!selectedProduct && [2,3].includes(pid) && /-AUTO$/i.test(product) && !requestedVersionId){
-      const baseProduct=product.replace(/-AUTO$/i,'').trim();
-      if(baseProduct){
-        selectedProduct=await selectProductRow(pid,baseProduct,date,{allowAutoAlias:false,workType:normalizedWorkType,includeInactive:false});
-        if(!selectedProduct && normalizedWorkType){
-          selectedProduct=await selectProductRow(pid,baseProduct,date,{allowAutoAlias:false,workType:null,includeInactive:false});
-        }
-        fallbackToProcessProduct=Boolean(selectedProduct);
-      }
-    }
+    // Explicit AUTO product codes must never fall back to the base product.
     if(!selectedProduct&&normalizedWorkType){
       // Distinguish "product has no standard" from "product has standards, but stored under a
       // different work_type". Never fall back to another work type (fail closed).
@@ -141,6 +128,7 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
     }
     if(!selectedProduct)throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không xác định duy nhất định mức sản phẩm ${product}${normalizedWorkType?` / ${normalizedWorkType}`:''} trong công đoạn`,{process_id:pid,product_code:product,work_type:normalizedWorkType||null});
     const canonicalProduct=String(selectedProduct.product_code||'').trim();
+    if (/-AUTO$/i.test(product) && !/-AUTO$/i.test(canonicalProduct)) throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không có định mức đúng mã AUTO ${product}`,{process_id:pid,product_code:product});
     const effectiveWorkType=normalizeWorkType(selectedProduct.work_type)||normalizedWorkType||null;
     if(requestedVersionId){const versionRows=await query(`SELECT id,process_id,product_code,standard_output,version_no,effective_from,effective_to,status FROM product_standard_versions WHERE id=? AND process_id=? AND product_code=? LIMIT 1`,[requestedVersionId,pid,canonicalProduct]);if(versionRows.length!==1)throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không tìm thấy định mức lịch sử #${requestedVersionId} cho ${canonicalProduct}`);const version=versionRows[0];assertEffectiveOnDate(version,date,`Định mức lịch sử #${requestedVersionId}`);const r={processId:pid,productCode:canonicalProduct,productStandardId:Number(selectedProduct.product_standard_id),standardVersionId:Number(version.id),machineStandardId:null,standardOutput:positiveDecimal(version.standard_output),standardTimeSeconds:null,effectiveFrom:version.effective_from?String(version.effective_from).slice(0,10):null,effectiveTo:version.effective_to?String(version.effective_to).slice(0,10):null,source:fallbackToProcessProduct?'PRODUCT_VERSION_PROCESS_FALLBACK':'PRODUCT_VERSION_SNAPSHOT',workDate:date,historicalVersionAvailable:true,workType:effectiveWorkType};if(cacheResults)productCache.set(cacheKey,r);return r;}
     const warmVersionKey=`${pid}|${canonicalProduct}|${date}`;
@@ -187,7 +175,7 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
       // only after the canonical alias lookup found no usable machine standard.
       const fallbackCodes=[...new Set([
         requestedProduct,
-        /-AUTO$/i.test(requestedProduct) ? requestedProduct.replace(/-AUTO$/i,'').trim() : requestedProduct+'-AUTO'
+        /-AUTO$/i.test(requestedProduct) ? requestedProduct : requestedProduct+'-AUTO'
       ].filter(Boolean))];
       const fallbackWarmKeys=fallbackCodes.map(code=>`${pid}|${Number(machine.id)}|${sqlTrim(code)}|${date}`);
       const fallbackRows=fallbackWarmKeys.every(key=>warmMachineStandards.has(key))
@@ -251,7 +239,7 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
     for(const item of list){
       const machine=machineById.get(`${item.machineId||''}|${item.machineCode}`);
       if(!machine||!item.productCode)continue;
-      const fallback=[item.productCode, /-AUTO$/i.test(item.productCode)?item.productCode.replace(/-AUTO$/i,'').trim():(item.productCode+'-AUTO')];
+      const fallback=[item.productCode, /-AUTO$/i.test(item.productCode)?item.productCode:(item.productCode+'-AUTO')];
       msPairs.push({machineId:Number(machine.id),products:[...new Set(fallback.map(sqlTrim).filter(Boolean))]});
     }
     if(msPairs.length){
