@@ -371,11 +371,15 @@ exports.createTempReport = async (req, res) => {
         // Chỉ khai báo result đúng 1 lần
         // =================================================
 
+        // Cloudflare previously normalized these rows through a runtime override.
+        // Keep the same pre-submission ordering without mutating module exports.
+        const submissionDetails = process.env.KTC_CLOUDFLARE_WORKER === "true"
+            ? await require("../services/cloudflareTempReportNormalization").normalizeTempChildRows(defects, deductions, data.process_id)
+            : { defects, deductions };
         const result =
             await submissionService.createCompleteReport({
                     data,
-                    defects,
-                    deductions,
+                    ...submissionDetails,
                     machineLines: machineValidation.lines,
                     audit: {
                         userId: req.user?.id,
