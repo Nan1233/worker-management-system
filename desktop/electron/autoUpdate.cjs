@@ -15,6 +15,9 @@ const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 let checking = false;
 let updateDialogOpen = false;
+let installDialogOpen = false;
+let shuttingDown = false;
+app.once('before-quit', () => { shuttingDown = true; });
 
 function logUpdate(event, payload = {}) {
   try {
@@ -25,7 +28,7 @@ function logUpdate(event, payload = {}) {
 }
 
 async function checkForUpdates() {
-  if (!app.isPackaged || isPortableBuild() || checking) return;
+  if (!app.isPackaged || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
   checking = true;
   try {
     logUpdate('CHECK', { currentVersion: app.getVersion() });
@@ -53,7 +56,7 @@ autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { versio
 autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
 
 autoUpdater.on('update-available', async (info) => {
-  if (!app.isPackaged || isPortableBuild() || updateDialogOpen) return;
+  if (!app.isPackaged || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
   updateDialogOpen = true;
 
   try {
@@ -68,7 +71,7 @@ autoUpdater.on('update-available', async (info) => {
       noLink: true
     });
 
-    if (result.response !== 0) return;
+    if (result.response !== 0 || shuttingDown) return;
 
     await autoUpdater.downloadUpdate();
   } catch (error) {
@@ -86,7 +89,9 @@ autoUpdater.on('update-available', async (info) => {
 });
 
 autoUpdater.on('update-downloaded', async (info) => {
-  if (!app.isPackaged || isPortableBuild()) return;
+  if (!app.isPackaged || isPortableBuild() || installDialogOpen || shuttingDown) return;
+  installDialogOpen = true;
+  try {
   logUpdate('DOWNLOADED', { version: info?.version });
   const result = await dialog.showMessageBox({
     type: 'info',
@@ -99,8 +104,13 @@ autoUpdater.on('update-downloaded', async (info) => {
     noLink: true
   }).catch(() => ({ response: 1 }));
 
-  if (result.response === 0) {
+  if (result.response === 0 && !shuttingDown) {
     autoUpdater.quitAndInstall(false, true);
+  }
+  } catch (error) {
+    logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
+  } finally {
+    installDialogOpen = false;
   }
 });
 
