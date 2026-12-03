@@ -53,7 +53,15 @@ function makeHarness() {
       return true;
     },
     setTimeout() { return 1; },
-    clearTimeout() {}
+    clearTimeout() {},
+    // Keep periodic browser callbacks deterministic and avoid real timers
+    // leaking across isolated renderer harnesses.
+    setInterval(fn, delay) {
+      assert.equal(typeof fn, 'function');
+      assert.ok(Number.isFinite(delay) && delay > 0);
+      return 1;
+    },
+    clearInterval() {}
   };
   class FakeCustomEvent { constructor(type, options = {}) { this.type = type; this.detail = options.detail; } }
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage });
