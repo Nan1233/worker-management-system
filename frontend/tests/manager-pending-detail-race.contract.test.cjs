@@ -12,6 +12,6 @@ test('pending detail requests are invalidated on close and filter changes', () =
 });
 test('stale detail response cannot overwrite the current selection', () => {
   assert.match(source, /const requestSeq = \+\+detailRequestSeqRef\.current/);
-  assert.match(source, /if \(isCurrent\(\)\) setDetail\(full \|\| report\)/);
+  assert.match(source, /if \(isCurrent\(\)\) \{\s*const validDetail = full && Number\(full\.id\) === Number\(report\.id\);\s*setDetail\(validDetail \? full : report\);\s*if \(!validDetail\) setDetailError\(/);
   assert.match(source, /if \(isCurrent\(\)\) setDetailLoading\(false\)/);
 });
