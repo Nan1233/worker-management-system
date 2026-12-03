@@ -1,6 +1,6 @@
 const { hasPermission } = require('./permissionService');
 const db = require('../config/db');
-const { assertProcessesScope } = require('./processAuthorizationService');
+const { assertProcessesScope, getActorProcessScope, scopeError } = require('./processAuthorizationService');
 const {
   ENTITY_CONFIGS,
   normalizeRow,
@@ -191,27 +191,53 @@ async function listBatches(limit = 50, actor = null) {
   if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode: 403, code: 'PERMISSION_DENIED', isPublic: true });
   const parsedLimit = Number(limit);
   const safeLimit = Number.isSafeInteger(parsedLimit) && parsedLimit > 0 ? Math.min(200, parsedLimit) : 50;
-  if (String(actor?.role || '').toLowerCase() === 'admin') {
-    const [rows] = await db.promise().query(`SELECT * FROM excel_sync_batches ORDER BY id DESC LIMIT ${safeLimit}`);
+  if (String(actor.role).trim().toLowerCase() === 'admin') {
+    const [rows] = await db.promise().query('SELECT * FROM excel_sync_batches ORDER BY id DESC LIMIT ?', [safeLimit]);
     return rows;
   }
-  const actorId = Number(actor?.id);
-  if (!Number.isInteger(actorId) || actorId <= 0) return [];
-  const [rows] = await db.promise().query(`SELECT * FROM excel_sync_batches WHERE performed_by=? ORDER BY id DESC LIMIT ${safeLimit}`, [actorId]);
-  return rows;
+  const scope = await getActorProcessScope(actor, db);
+  if (!scope.processIds?.size) return [];
+  const [batches] = await db.promise().query('SELECT * FROM excel_sync_batches WHERE performed_by=? ORDER BY id DESC LIMIT ?', [Number(actor.id), safeLimit]);
+  if (!batches.length) return [];
+  const batchIds = batches.map(row => row.id);
+  const [logs] = await db.promise().query(
+    'SELECT batch_id, old_data, new_data FROM excel_sync_logs WHERE batch_id IN (' + batchIds.map(() => '?').join(',') + ')',
+    batchIds
+  );
+  const grouped = new Map();
+  for (const log of logs) {
+    const key = String(log.batch_id);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(log);
+  }
+  return batches.filter(batch => {
+    try {
+      return processIdsFromSyncLogRows(grouped.get(String(batch.id))).every(id => scope.processIds.has(id));
+    } catch (error) {
+      if (error.code !== 'PROCESS_SCOPE_FORBIDDEN') throw error;
+      return false;
+    }
+  });
 }
 
 function processIdsFromSyncLogRows(rows) {
   const ids = new Set();
-  for (const row of rows || []) {
+  const deny = () => scopeError('Không xác định được đầy đủ công đoạn của lịch sử đồng bộ');
+  if (!Array.isArray(rows) || !rows.length) throw deny();
+  for (const row of rows) {
+    let found = false;
     for (const raw of [row?.old_data, row?.new_data]) {
-      if (!raw) continue;
-      try {
-        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        const id = Number(parsed?.process_id);
-        if (Number.isInteger(id) && id > 0) ids.add(id);
-      } catch (_) {}
+      if (raw === null || raw === undefined) continue;
+      let parsed;
+      try { parsed = typeof raw === 'string' ? JSON.parse(raw) : raw; }
+      catch (_) { throw deny(); }
+      const value = parsed?.process_id;
+      const id = Number(value);
+      if (!parsed || Array.isArray(parsed) || !['number','string'].includes(typeof value) || !Number.isSafeInteger(id) || id <= 0) throw deny();
+      ids.add(id);
+      found = true;
     }
+    if (!found) throw deny();
   }
   return [...ids];
 }
@@ -221,7 +247,7 @@ async function getBatchLogs(batchId, actor = null, pagination = null) {
   if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode: 403, code: 'PERMISSION_DENIED', isPublic: true });
   const id = Number(batchId);
   if (!Number.isSafeInteger(id) || id <= 0) throw Object.assign(new Error('ID lịch sử không hợp lệ'), { statusCode: 400, code: 'MASTER_SYNC_BATCH_INVALID', isPublic: true });
-  if (String(actor?.role || '').toLowerCase() !== 'admin') {
+  if (String(actor?.role || '').trim().toLowerCase() !== 'admin') {
     const actorId = Number(actor?.id);
     const [batchRows] = await db.promise().query('SELECT id, performed_by FROM excel_sync_batches WHERE id=? LIMIT 1', [id]);
     if (!batchRows.length || Number(batchRows[0].performed_by) !== actorId) {
@@ -230,7 +256,7 @@ async function getBatchLogs(batchId, actor = null, pagination = null) {
     }
   }
   const [rows] = await db.promise().query('SELECT * FROM excel_sync_logs WHERE batch_id = ? ORDER BY id', [id]);
-  if (actor && String(actor?.role || '').toLowerCase() !== 'admin') {
+  if (actor && String(actor?.role || '').trim().toLowerCase() !== 'admin') {
     await assertProcessesScope(actor, processIdsFromSyncLogRows(rows), { action: 'EXCEL_MASTER_SYNC_HISTORY' });
   }
   if (pagination !== null) {
