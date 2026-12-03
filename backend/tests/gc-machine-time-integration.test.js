@@ -3,16 +3,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const hasDbEnv = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'].every(
-  (name) => String(process.env[name] || '').trim()
-);
+const { localSqlIntegrationConfig, verifyScratchDatabase } = require('./helpers/localSqlIntegrationConfig.cjs');
 
 const { buildGiaCongMachineAccounting } = require('../services/giaCongMachineAccounting');
 
-test('GC real-data integration: physical machine time and deductions match TiDB rows', {
-  skip: !hasDbEnv ? 'DB_HOST/DB_USER/DB_PASSWORD/DB_NAME are not configured' : false
+test('GC local synthetic SQL integration: physical machine time and deductions match stored rows', {
+  skip: process.env.KTC_IT_ALLOW_LOCAL_SQL !== 'YES' ? 'Explicit local SQL opt-in required' : false
 }, async () => {
-  const db = require('../config/db');
+  const config = localSqlIntegrationConfig();
+  const db = require('mysql2').createPool(config);
   const month = /^\d{4}-\d{2}$/.test(String(process.env.KTC_GC_TEST_MONTH || ''))
     ? String(process.env.KTC_GC_TEST_MONTH)
     : '2026-09';
@@ -23,6 +22,7 @@ test('GC real-data integration: physical machine time and deductions match TiDB 
   const next = nextDate.toISOString().slice(0, 10);
 
   try {
+    await verifyScratchDatabase(db, config);
     const [reports] = await db.promise().query(
       `SELECT pr.id, pr.work_date, pr.shift, pr.worker_id, pr.operation_mode,
               pr.machine_no, pr.total_time, pr.actual_time, pr.deduction_time,
@@ -164,6 +164,6 @@ test('GC real-data integration: physical machine time and deductions match TiDB 
       duplicateEventLinksWithinReport: duplicateLinksChecked
     }]);
   } finally {
-    await db.closePool().catch(() => {});
+    await db.promise().end();
   }
 });
