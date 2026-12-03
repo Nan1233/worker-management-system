@@ -123,8 +123,8 @@ test('admin_ops can view version history only through process-scoped access chec
 
 test('permission fallback uses valid role workspace routes', () => {
   const route = read('../frontend/src/routes/PermissionRoute.tsx');
-  assert.match(route, /\['MASTER_VIEW','master\/machines'\]/);
-  assert.match(route, /\['NOTIFICATION_VIEW','notifications'\]/);
+  assert.match(route, /\['MASTER_VIEW',\s*'master\/machines'\]/);
+  assert.match(route, /\['NOTIFICATION_VIEW',\s*'notifications'\]/);
 });
 
 test('admin_ops report action history is enabled with process-scope enforcement', () => {
@@ -153,7 +153,9 @@ test('admin_ops dashboard aggregates and process picker are limited to assigned 
   const dashboard = read('controllers/dashboardController.js');
   const exportService = read('services/processExcelExportService.js');
   assert.match(dashboard, /function getScopeSql\(user[\s\S]*?manager_processes mp WHERE mp\.manager_id = \? AND mp\.process_id = \$\{alias\}\.process_id/);
-  assert.match(dashboard, /processScope=req\.user\.role==="admin"\?\{clause:"",params:\[\]\}:\{clause:/);
+  assert.match(dashboard, /function getAssignmentScope\(user, processColumn\)[\s\S]*?return user\.role === "admin"\s*\? \{clause:"",params:\[\]\}\s*: \{clause:`AND EXISTS \(SELECT 1 FROM manager_processes mp WHERE mp\.manager_id=\? AND mp\.process_id=\$\{processColumn\}\)/);
+  assert.match(dashboard, /processScope=getAssignmentScope\(req\.user,"p\.id"\)/);
+  assert.match(dashboard, /FROM processes p WHERE p\.status='active' \$\{processScope\.clause\} ORDER BY p\.process_name`,processScope\.params/);
   assert.match(exportService, /getActorProcessScope\(options\.actor\)/);
   assert.match(exportService, /scopeSql\(scope, 'p\.id'/);
 });
