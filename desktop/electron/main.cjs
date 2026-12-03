@@ -974,8 +974,11 @@ function startExcelDbSyncWatcher() {
 }
 
 // Persist only month identifiers, never workbook bytes or credentials.
-const retryMonthsPath = path.join(app.getPath('userData'), 'excel-retry-months.json');
-async function readRetryMonths() {
+function getRetryMonthsPath() {
+  const scope = createHash('sha256').update(JSON.stringify([API_BASE_URL, path.resolve(getExportRoot()), NAS_EXPORT_ROOT])).digest('hex');
+  return path.join(app.getPath('userData'), 'excel-retry-months-' + scope + '.json');
+}
+async function readRetryMonths(retryMonthsPath = getRetryMonthsPath()) {
   try {
     const value = JSON.parse(await fs.readFile(retryMonthsPath, 'utf8'));
     if (!Array.isArray(value)) throw new Error('Invalid retry month journal');
@@ -987,12 +990,15 @@ async function readRetryMonths() {
 }
 async function recordRetryMonth(date, pending) {
   const month = date.slice(0, 7);
-  const months = new Set(await readRetryMonths());
+  const retryMonthsPath = getRetryMonthsPath();
+  const months = new Set(await readRetryMonths(retryMonthsPath));
   if (pending) months.add(month); else months.delete(month);
   await fs.mkdir(path.dirname(retryMonthsPath), { recursive: true });
   const temp = retryMonthsPath + '.' + randomUUID() + '.tmp';
   try {
-    await fs.writeFile(temp, JSON.stringify([...months].sort()), { flag: 'wx' });
+    const handle = await fs.open(temp, 'wx');
+    try { await handle.writeFile(JSON.stringify([...months].sort())); await handle.sync(); }
+    finally { await handle.close(); }
     await fs.rename(temp, retryMonthsPath);
   } finally {
     await fs.rm(temp, { force: true }).catch(() => {});
