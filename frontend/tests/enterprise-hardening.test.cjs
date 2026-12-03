@@ -21,14 +21,14 @@ test('approved report delete API sends an explicit deletion reason', () => {
 
 test('frontend fallback build version matches the declared frontend release version', () => {
   const source = read('src/config/version.ts');
-  assert.match(source, /FRONTEND_VERSION = "([^"]+)"/);
-  assert.match(source, /VITE_BUILD_VERSION = String\(import\.meta\.env\.VITE_BUILD_VERSION \|\| FRONTEND_VERSION\)/);
+  assert.match(source, /FRONTEND_VERSION = desktopDisplayVersion \|\| "([^"]+)"/);
+  assert.match(source, /VITE_BUILD_VERSION = String\(desktopDisplayVersion \|\| import\.meta\.env\.VITE_BUILD_VERSION \|\| FRONTEND_VERSION\)/);
 });
 
 test('service worker cache namespace tracks the frontend release and bypasses API requests', () => {
   const versionSource = read('src/config/version.ts');
   const sw = read('public/sw.js');
-  const releaseVersion = versionSource.match(/FRONTEND_VERSION = "([^"]+)"/)?.[1];
+  const releaseVersion = versionSource.match(/FRONTEND_VERSION = desktopDisplayVersion \|\| "([^"]+)"/)?.[1];
   const cacheVersion = sw.match(/const BUILD_VERSION = "([^"]+)"/)?.[1];
   assert.ok(releaseVersion, 'frontend release version must be declared');
   assert.ok(cacheVersion?.startsWith(releaseVersion), 'service worker cache namespace must track the current frontend release');
