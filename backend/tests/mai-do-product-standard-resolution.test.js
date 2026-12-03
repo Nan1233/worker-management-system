@@ -43,3 +43,31 @@ test('DO must not silently remove AUTO suffix from a missing product', async () 
   const resolver = makeResolver([row(3, 20, 'Đo', 265, '5770-r20')]);
   await assert.rejects(resolver.resolveProduct({processId:3,productCode:'5770-r20-AUTO',workDate:'2026-11-12'}), e => e.code === 'HISTORICAL_STANDARD_NOT_FOUND');
 });
+
+test('explicit AUTO identity is preserved for MAI and DO', async () => {
+  for (const [pid,type] of [[2,'Mài'],[3,'Đo']]) {
+    const resolver = makeResolver([row(pid,20,type,265,'5770-r20'),row(pid,21,type,500,'5770-r20-AUTO')]);
+    const result = await resolver.resolveProduct({processId:pid,productCode:'5770-r20-AUTO',workDate:'2026-11-12'});
+    assert.equal(result.productStandardId,21);
+    assert.equal(result.standardOutput,500);
+  }
+});
+
+test('machine standard lookup never strips explicit AUTO suffix', async () => {
+  for (const [pid,code] of [[2,'MAI'],[3,'DO']]) {
+    const resolver = createStandardResolver({query: async (sql, params=[]) => {
+      if (sql.includes('FROM machines m')) return [{id:1,machine_code:'M1',process_code:code}];
+      if (sql.includes('FROM product_machine_standards')) {
+        assert.ok(!params.includes('5770-r20'), 'must not query base product for explicit AUTO');
+        return [];
+      }
+      if (sql.includes('FROM product_standards ps')) {
+        assert.ok(!params.includes('5770-r20'), 'must not fall back to base product');
+        return [];
+      }
+      if (sql.includes('FROM product_standard_versions')) return [];
+      throw new Error('Unexpected SQL: '+sql);
+    }});
+    await assert.rejects(resolver.resolveStandard({processId:pid,machineCode:'M1',productCode:'5770-r20-AUTO',workDate:'2026-11-12'}),e=>['HISTORICAL_STANDARD_NOT_FOUND','STANDARD_WORK_TYPE_MISMATCH'].includes(e.code));
+  }
+});
