@@ -1,5 +1,22 @@
 const db = require("../config/db");
 
+// Both export paths retain the same defect detail contract and row order.
+function groupReportDefects(defectRows) {
+    const defectsMap = new Map();
+    for (const item of defectRows) {
+        const reportId = Number(item.report_id);
+        if (!defectsMap.has(reportId)) defectsMap.set(reportId, []);
+        defectsMap.get(reportId).push({
+            defect_type_id: Number(item.defect_type_id),
+            defect_code: item.defect_code || "",
+            defect_name: item.defect_name || "",
+            quantity: Number(item.quantity) || 0
+        });
+    }
+    return defectsMap;
+}
+
+
 const queryDatabase = (
     sql,
     params = []
@@ -321,35 +338,7 @@ const getReportsByDate = async (date) => {
             });
     });
 
-    const defectsMap =
-        new Map();
-
-    defectRows.forEach(item => {
-        const reportId =
-            Number(item.report_id);
-
-        if (!defectsMap.has(reportId)) {
-            defectsMap.set(reportId, []);
-        }
-
-        defectsMap
-            .get(reportId)
-            .push({
-                defect_type_id:
-                    Number(
-                        item.defect_type_id
-                    ),
-
-                defect_code:
-                    item.defect_code || "",
-
-                defect_name:
-                    item.defect_name || "",
-
-                quantity:
-                    Number(item.quantity) || 0
-            });
-    });
+    const defectsMap = groupReportDefects(defectRows);
 
     return reports.map(report => {
         const reportId =
@@ -515,40 +504,7 @@ const getAllApprovedReportsForSheet =
                 });
         });
 
-        const defectsMap =
-            new Map();
-
-        defectRows.forEach(item => {
-            const reportId =
-                Number(item.report_id);
-
-            if (
-                !defectsMap.has(
-                    reportId
-                )
-            ) {
-                defectsMap.set(
-                    reportId,
-                    []
-                );
-            }
-
-            defectsMap
-                .get(reportId)
-                .push({
-                    defect_type_id:
-                        Number(item.defect_type_id),
-
-                    defect_code:
-                        item.defect_code || "",
-
-                    defect_name:
-                        item.defect_name || "",
-
-                    quantity:
-                        Number(item.quantity) || 0
-                });
-        });
+        const defectsMap = groupReportDefects(defectRows);
 
         return reports.map(report => {
             const reportId =
