@@ -1334,6 +1334,19 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
     if (column.key.startsWith('defect:')) entry.typeId = typeIdFromSyncKey(column.key.slice('defect:'.length));
     return entry;
   });
+  const { currentByKey, normalizeEditable, normalizeOperationMode } = require('./excelDbSync.cjs')._private;
+  const dataSheet = workbook.getWorksheet(processConfig.sheet);
+  const idColumn = editable.find(column => column.key === 'id');
+  const exportedRows = new Map();
+  if (dataSheet && idColumn) {
+    dataSheet.eachRow((row, index) => {
+      const id = row.getCell(idColumn.index).value;
+      if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) {
+        if (exportedRows.has(id)) throw new Error(`ID báo cáo trùng khi xuất Excel: ${id}`);
+        exportedRows.set(id, index);
+      }
+    });
+  }
   const sheet = workbook.addWorksheet('_KTC_SYNC');
   sheet.state = 'veryHidden';
   sheet.getCell('A1').value = JSON.stringify({
@@ -1349,11 +1362,17 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
   });
   sheet.addRow(['report_id', 'expected_updated_at', 'operation_mode', 'original_json']);
   for (const report of processData?.reports || []) {
+    const original = syncOriginalPatch(report);
+    const row = exportedRows.get(Number(report.id));
+    if (!row) throw new Error(`Không tìm thấy dòng Excel của báo cáo ${report.id}`);
+    const current = currentByKey(dataSheet, row, editable);
+    current.workDate = original.work_date;
+    original.exported_values = normalizeEditable(current, editable, normalizeOperationMode(report.operation_mode), original);
     sheet.addRow([
       Number(report.id),
       report.updated_at || report.created_at || null,
       asText(report.operation_mode).toUpperCase(),
-      JSON.stringify(syncOriginalPatch(report))
+      JSON.stringify(original)
     ]);
   }
 }
