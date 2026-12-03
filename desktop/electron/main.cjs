@@ -825,6 +825,20 @@ async function postExcelChanges(changes) {
       payload.results.filter(item => item.success).length !== payload.succeeded) {
     throw Object.assign(new Error('Kết quả từng dòng không khớp tổng số; cần đối chiếu trước khi thử lại.'), { code: 'EXCEL_IMPORT_OUTCOME_UNKNOWN' });
   }
+  // Preserve the authoritative response before removing any in-flight marker.
+  const outcomeFolder = path.join(app.getPath('userData'), 'excel-import-outcomes');
+  await fs.mkdir(outcomeFolder, { recursive: true });
+  const outcomePath = path.join(outcomeFolder, randomUUID() + '.json');
+  const outcomeHandle = await fs.open(outcomePath, 'wx');
+  try {
+    await outcomeHandle.writeFile(JSON.stringify({
+      version: 1, completedAt: new Date().toISOString(), keys,
+      entries: keys.map(key => ({ key, rows: intents.get(key) })),
+      succeeded: payload.succeeded, failed: payload.failed,
+      results: payload.results.map(item => ({ id: item.id, success: item.success, code: item.code, updated_at: item.updated_at, version: item.version }))
+    }));
+    await outcomeHandle.sync();
+  } finally { await outcomeHandle.close(); }
   if (payload.failed === 0) await release();
   else {
     await writeLog('WARN', 'EXCEL_IMPORT_RECONCILIATION_REQUIRED', { keys, succeeded: payload.succeeded, failed: payload.failed, results: Array.isArray(payload.results) ? payload.results.map(item => ({ id: item.id, success: item.success, code: item.code, updated_at: item.updated_at })) : [] });
