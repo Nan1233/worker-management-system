@@ -8,8 +8,28 @@ const Module = require('node:module');
 function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false, processCode = 'EP', enableDailyHours = false }) {
   const log = [];
   let nextId = 1000;
-  const answer = (rawSql, inTransaction = false) => {
+  const insertedRequests = new Map();
+  const answer = (rawSql, inTransaction = false, params = []) => {
     const sql = String(rawSql).replace(/\s+/g, ' ');
+    if (/KTC_BATCH_ID_LOOKUP/.test(sql)) {
+      const columns = sql.match(/INSERT INTO production_reports_temp \(([^)]+)\)/i)[1].split(',').map(x=>x.trim());
+      const stride = columns.length - 1; // status is a SQL literal
+      const requestIndex = columns.indexOf('client_request_id');
+      const workerIndex = columns.indexOf('worker_id');
+      assert.ok(requestIndex >= 0 && workerIndex >= 0 && params.length % stride === 0);
+      for (let i=0;i<params.length;i+=stride) {
+        const key = JSON.stringify([Number(params[i+workerIndex]),params[i+requestIndex]]);
+        assert.ok(!insertedRequests.has(key));
+        insertedRequests.set(key, ++nextId);
+      }
+      return {insertId:0, affectedRows:params.length/stride};
+    }
+    if (/SELECT id, client_request_id FROM production_reports_temp/i.test(sql) && /client_request_id IN/i.test(sql)) {
+      return params.slice(1).flatMap(client_request_id => {
+        const id = insertedRequests.get(JSON.stringify([Number(params[0]),client_request_id]));
+        return id ? [{id,client_request_id}] : [];
+      }).reverse();
+    }
     if (/LAST_INSERT_ID/i.test(sql)) return [{ insertId: nextId }];
     if (/SUM\((?:group_hours|counted_hours)\)/i.test(sql)) return [{ counted_hours: inTransaction ? dailyHours : 0 }];
     if (/training_percent FROM workers/i.test(sql)) return [{ training_percent: 100 }];
@@ -23,13 +43,13 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
   const record = (sql) => log.push(String(sql).replace(/\s+/g, ' ').trim());
   const conn = {
     supportsBeginIsolation,
-    query(sql, params, cb) { if (typeof params === 'function') cb = params; record(sql); const r = answer(sql, true); setImmediate(() => cb(null, r, [])); },
+    query(sql, params, cb) { if (typeof params === 'function') cb = params; record(sql); const r = answer(sql, true, Array.isArray(params) ? params : []); setImmediate(() => cb(null, r, [])); },
     beginTransaction(a, b) { const cb = typeof a === 'function' ? a : b; record(`BEGIN${a && typeof a === 'object' ? ` ${a.isolation}` : ''}`); setImmediate(() => cb(null)); },
     commit(cb) { record('COMMIT'); setImmediate(() => cb(null)); },
     rollback(cb) { record('ROLLBACK'); setImmediate(() => cb(null)); },
     release() {},
   };
-  const fakeDb = { getConnection(cb) { setImmediate(() => cb(null, conn)); }, query(sql, p, cb) { record(sql); (typeof p === 'function' ? p : cb)(null, answer(sql), []); } };
+  const fakeDb = { getConnection(cb) { setImmediate(() => cb(null, conn)); }, query(sql, p, cb) { record(sql); (typeof p === 'function' ? p : cb)(null, answer(sql, false, Array.isArray(p) ? p : []), []); } };
   const target = require.resolve('../models/productionTempCreateModel');
   // These modules capture config/db at require time, so each scenario needs a fresh copy.
   for (const name of ['../models/productionTempCreateModel', '../services/productionTempSubmissionService', '../models/productionTempModelShared', '../services/factoryMachineRuleService', '../services/trainingSnapshotService', '../services/auditService']) {
