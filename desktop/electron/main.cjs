@@ -40,14 +40,19 @@ const {
 const execFileAsync = promisify(execFile);
 
 const API_BASE_URL = String(
-  process.env.KTC_API_URL || 'https://worker-management-system-2-5jqv.onrender.com/api'
+  process.env.KTC_API_URL || require('./deploymentProfile.cjs').resolveDesktopDeploymentProfile().apiUrl
 ).trim().replace(/\/+$/, '');
-if (!/\/api$/i.test(API_BASE_URL)) {
+const parsedApiBase = new URL(API_BASE_URL);
+if (parsedApiBase.protocol !== 'https:' || parsedApiBase.username || parsedApiBase.password || parsedApiBase.pathname !== '/api' || parsedApiBase.search || parsedApiBase.hash) {
   throw new Error('KTC_API_URL must be the full API base URL ending in /api');
 }
-const SYNC_INTERVAL_MS = Math.max(300_000, Number(process.env.KTC_SYNC_INTERVAL_MS) || 300_000);
+function boundedInterval(value, fallback, min) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(2147483647, Math.max(min, Math.trunc(parsed))) : fallback;
+}
+const SYNC_INTERVAL_MS = boundedInterval(process.env.KTC_SYNC_INTERVAL_MS, 300_000, 300_000);
 const AUTO_EXCEL_SYNC_ENABLED = String(process.env.KTC_AUTO_EXCEL_SYNC || '').trim().toLowerCase() === 'true';
-const REQUEST_TIMEOUT_MS = Math.max(30_000, Number(process.env.KTC_REQUEST_TIMEOUT_MS) || 120_000);
+const REQUEST_TIMEOUT_MS = boundedInterval(process.env.KTC_REQUEST_TIMEOUT_MS, 120_000, 30_000);
 const RETRY_DELAY_MS = 1200;
 const RETRY_COUNT = 4;
 const DOWNLOAD_RETRY_COUNT = 2;
