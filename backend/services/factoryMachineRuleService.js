@@ -4,10 +4,8 @@ const GC_AUTOMATIC_MACHINE_NUMBERS = Object.freeze([
 
 const GC_SHARED_MACHINE_NUMBERS = Object.freeze([5, 6, 7, 11]);
 
-// Business rule:
-// - Cắt/Lồng (GC): 1 worker tối đa 4 máy; 1 máy tối đa 2 workers.
-// - Mài (MAI): 1 worker tối đa 10 máy-sản phẩm; 1 máy tối đa 2 workers.
-// - Các công đoạn khác giữ capacity theo DB, mặc định 1 người/máy.
+// Business rule: limit machines per worker, not workers per machine/day/shift.
+// Legacy master capacity metadata is retained for compatibility.
 const { MAX_MACHINES_PER_WORKER, MAX_MAI_MACHINES_PER_WORKER, getMaxMachinesPerWorker } = require("./processMachinePolicy");
 const MULTI_MACHINE_PROCESS_CODES = new Set(["GC", "MAI", "DO", "CAN", "EP"]);
 const DEFAULT_SHARED_WORKERS_PER_MACHINE = 4;
@@ -87,28 +85,6 @@ const getProcessMachineRule = (processCode, machineCode, dbRow = null) => {
   };
 };
 
-const getDb = () => require("../config/db");
-
-const loadMachineRows = async (processId, machineCodes) => {
-  if (!machineCodes.length) return [];
-  const db = getDb();
-  const placeholders = machineCodes.map(() => "?").join(",");
-  const [rows] = await db.promise().query(
-    `SELECT id, process_id, machine_code,
-            COALESCE(is_automatic,0) is_automatic,
-            COALESCE(max_workers_per_machine,1) max_workers_per_machine,
-            COALESCE(output_basis,'PRODUCT') output_basis
-       FROM machines
-      WHERE process_id = ? AND status = 'active'
-        AND UPPER(TRIM(machine_code)) IN (${placeholders})`,
-    [
-      Number(processId),
-      ...machineCodes.map((code) => String(code).trim().toUpperCase())
-    ]
-  );
-  return rows;
-};
-
 const validateFactoryMachineRules = async ({
   processCode,
   processId,
@@ -132,133 +108,8 @@ const validateFactoryMachineRules = async ({
   return { valid: true, errors: {} };
 };
 
-const executorQuery = (executor, sql, params = []) =>
-  new Promise((resolve, reject) => {
-    executor.query(sql, params, (error, rows) =>
-      error ? reject(error) : resolve(rows)
-    );
-  });
-
-const validateMachineWorkerCapacity = async ({
-  processCode,
-  processId,
-  machineLines,
-  workerId,
-  workDate,
-  shift,
-  excludeTempReportId = null,
-  machineRows = null
-}) => {
-  const code = String(processCode || "").trim().toUpperCase();
-  const lines = Array.isArray(machineLines)
-    ? machineLines.filter((line) => String(line?.machine_code || "").trim())
-    : [];
-
-  if (!lines.length || !workerId || !workDate || !shift) {
-    return { valid: true, errors: {} };
-  }
-
-  const uniqueCodes = [...new Set(
-    lines.map((line) => String(line.machine_code).trim().toUpperCase())
-  )];
-
-  if (MULTI_MACHINE_PROCESS_CODES.has(code) &&
-      uniqueCodes.length > getMaxMachinesPerWorker(code)) {
-    return {
-      valid: false,
-      errors: {
-        machine_lines: `Một công nhân chỉ được chạy tối đa ${getMaxMachinesPerWorker(code)} máy trong công đoạn ${code}.`
-      }
-    };
-  }
-
-  const rows = Array.isArray(machineRows) ? machineRows : await loadMachineRows(processId, uniqueCodes);
-  const rowByCode = new Map(
-    rows.map((row) => [String(row.machine_code).trim().toUpperCase(), row])
-  );
-
-  const errors = {};
-  for (const machineCode of uniqueCodes) {
-    const row = rowByCode.get(machineCode);
-    const rule = getProcessMachineRule(code, machineCode, row);
-    if (rule.maxWorkersPerMachine < 1) continue;
-  }
-
-  const machinePlaceholders = uniqueCodes.map(() => "?").join(",");
-  const tempExclude = excludeTempReportId ? " AND prt.id <> ?" : "";
-  const tempParams = [
-    Number(processId),
-    String(workDate).slice(0, 10),
-    String(shift).trim(),
-    ...uniqueCodes
-  ];
-  if (excludeTempReportId) tempParams.push(Number(excludeTempReportId));
-
-  // `db` was referenced here without being declared in this function's scope
-  // (unlike loadMachineRows, which does `const db = getDb();`), so every call
-  // threw "ReferenceError: db is not defined" and crashed createTempReport
-  // with an unhandled 500 — surfaced to the worker as a generic network error.
-  const db = getDb();
-  const [usageRows] = await db.promise().query(
-    `SELECT DISTINCT worker_id, machine_code FROM (
-       SELECT UPPER(TRIM(ml.machine_code)) AS machine_code, prt.worker_id
-         FROM production_reports_temp prt
-         JOIN production_temp_machine_lines ml
-           ON ml.temp_report_id = prt.id
-        WHERE prt.process_id = ?
-          AND prt.work_date = ?
-          AND prt.shift = ?
-          AND UPPER(TRIM(ml.machine_code)) IN (${machinePlaceholders})
-          AND prt.status IN ('pending','approved','need_fix')
-          ${tempExclude}
-       UNION
-       SELECT UPPER(TRIM(ml2.machine_code)) AS machine_code, pr.worker_id
-         FROM production_reports pr
-         JOIN production_report_machine_lines ml2
-           ON ml2.report_id = pr.id
-        WHERE pr.process_id = ?
-          AND pr.work_date = ?
-          AND pr.shift = ?
-          AND UPPER(TRIM(ml2.machine_code)) IN (${machinePlaceholders})
-     ) used
-     ORDER BY machine_code, worker_id`,
-    [
-      ...tempParams,
-      Number(processId),
-      String(workDate).slice(0, 10),
-      String(shift).trim(),
-      ...uniqueCodes
-    ]
-  );
-
-  const workersByMachine = new Map();
-  for (const item of usageRows || []) {
-    const machineCode = String(item.machine_code || "").trim().toUpperCase();
-    const worker = Number(item.worker_id);
-    if (!machineCode || !worker) continue;
-    if (!workersByMachine.has(machineCode)) workersByMachine.set(machineCode, new Set());
-    workersByMachine.get(machineCode).add(worker);
-  }
-
-  for (const machineCode of uniqueCodes) {
-    const row = rowByCode.get(machineCode);
-    if (!row) continue;
-    const rule = getProcessMachineRule(code, machineCode, row);
-    const workers = workersByMachine.get(machineCode) || new Set();
-    workers.add(Number(workerId));
-
-    if (workers.size > rule.maxWorkersPerMachine) {
-      errors.machine_lines =
-        `Máy ${machineCode} chỉ cho phép tối đa ${rule.maxWorkersPerMachine} người trong cùng ngày/ca.`;
-      break;
-    }
-  }
-
-  return {
-    valid: Object.keys(errors).length === 0,
-    errors
-  };
-};
+// Both entry points enforce the same per-worker rule, without a per-machine headcount cap.
+const validateMachineWorkerCapacity = async (options) => validateFactoryMachineRules(options);
 
 const validateMachineWorkerCapacityLocked = async ({
   executor,
