@@ -221,20 +221,22 @@ function mergeEditableDetails(current, columns, prefix, originalItems, idField, 
 
 function normalizeEditable(current, columns, operationMode, original = {}) {
   const trainingRaw = asNumber(current.training);
+  const has = key => Object.prototype.hasOwnProperty.call(current, key);
+  const preserve = (key, value, fallback) => has(key) ? value : fallback;
   // Excel Import/Sync phải so sánh cùng một contract field cho cả TAY và MÁY.
   // Trước đây MACHINE return sớm nên thay đổi SL OK / TG thực tế / SP / NG / trừ giờ
   // không bao giờ được phát hiện và Import Center báo sai "không có thay đổi".
   return {
-    work_date: excelDateToIso(current.workDate),
-    shift: asText(current.shift),
-    operation_type: normalizeOperationType(current.operationType),
-    operation_mode: normalizeOperationMode(current.operationMode) || operationMode || null,
-    machine_no: asText(current.machine) || null,
-    product_name: asText(current.product) || null,
-    training_percent: trainingRaw >= 0 && trainingRaw <= 1 ? trainingRaw * 100 : trainingRaw,
-    actual_time: asNumber(current.actualTime),
-    tt_ok: asInteger(current.ok),
-    note: asText(current.note),
+    work_date: excelDateToIso(current.workDate) || original.work_date || null,
+    shift: preserve('shift', asText(current.shift), original.shift),
+    operation_type: preserve('operationType', normalizeOperationType(current.operationType), original.operation_type),
+    operation_mode: preserve('operationMode', normalizeOperationMode(current.operationMode) || operationMode || null, original.operation_mode),
+    machine_no: preserve('machine', asText(current.machine) || null, original.machine_no),
+    product_name: preserve('product', asText(current.product) || null, original.product_name),
+    training_percent: preserve('training', trainingRaw >= 0 && trainingRaw <= 1 ? trainingRaw * 100 : trainingRaw, original.training_percent),
+    actual_time: preserve('actualTime', asNumber(current.actualTime), original.actual_time),
+    tt_ok: preserve('ok', asInteger(current.ok), original.tt_ok),
+    note: preserve('note', asText(current.note), original.note),
     deductions: mergeEditableDetails(current, columns, 'deduction:', original.deductions, 'deduction_type_id', 'hours', false),
     defects: mergeEditableDetails(current, columns, 'defect:', original.defects, 'defect_type_id', 'quantity', true)
   };
