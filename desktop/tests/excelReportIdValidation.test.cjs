@@ -116,3 +116,19 @@ test('mapped fields still accept intentional edits',()=>{
   assert.equal(patch.tt_ok,0);
   assert.equal(patch.note,'');
 });
+
+test('unchanged exported display values never overwrite DB snapshot',async t=>{
+  const result=await readExcelChanges(await fixture(t,[1],[1],{
+    worker_code:'599',work_date:'2026-12-01',shift:'A',product_name:'DB-P1',
+    exported_values:{product_name:'P1'}
+  }),{readOnly:true});
+  assert.deepEqual(result.changes,[]);
+});
+test('edited display value generates only its intended patch',async t=>{
+  const result=await readExcelChanges(await fixture(t,[1],[1],{
+    worker_code:'599',work_date:'2026-12-01',shift:'A',product_name:'DB-P1',
+    exported_values:{product_name:'EXPORTED-P1'}
+  }),{readOnly:true});
+  assert.equal(result.changes.length,1);
+  assert.deepEqual(result.changes[0].patch,{product_name:'P1'});
+});
