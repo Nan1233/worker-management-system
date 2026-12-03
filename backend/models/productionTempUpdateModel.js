@@ -1,3 +1,4 @@
+const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
 const { recalculateReportOutput } = require("../utils/productionOutputCalculation");
@@ -5,32 +6,7 @@ const { validateMachineLines } = require("../services/machineLineValidationServi
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback, editableFields } = require("./productionTempModelShared");
 const { validateMachineWorkerCapacityLocked } = require("../domain/factoryMachineRuleService");
 
-const { DAILY_HOURS_ENFORCEMENT_ENABLED, DAILY_HOURS_LIMIT, exceedsDailyHoursLimit } = require("../utils/dailyHoursLimit");
-const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
-const { incomingDailyWorkHours } = require("../utils/productionDailyHoursCalculation");
 const { WORKER_EDIT_TIME_LIMIT_ENABLED, WORKER_EDIT_WINDOW_MS, WORKER_EDITABLE_STATUSES, getWorkerEditWindowStart } = require("../utils/workerEditWindowPolicy");
-
-const checkDailyHours = async (connection, { workerId, workDate, incomingActualHours, incomingMachineLines = [], isParallelMachineProcess = false, isGc = false, excludeTempReportId = null }) => {
-    // Follow the same temporary cross-report daily-hours policy as create().
-    if (!DAILY_HOURS_ENFORCEMENT_ENABLED) return null;
-    const worker = Number(workerId), date = String(workDate || "").slice(0, 10);
-    if (!Number.isInteger(worker) || worker <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-    const existingHours = await queryCountedDailyHours((sql, params) => query(connection, sql, params), { workerId: worker, workDate: date, excludeTempReportId });
-    const incoming = incomingDailyWorkHours(
-        { actual_time: incomingActualHours },
-        Array.isArray(incomingMachineLines) ? incomingMachineLines : [],
-        isParallelMachineProcess || isGc ? "GC" : ""
-    );
-    const projectedHours = existingHours + incoming;
-    if (exceedsDailyHoursLimit(projectedHours)) {
-        const remainingHours = Math.max(0, DAILY_HOURS_LIMIT - existingHours);
-        const error = new Error(`Tổng giờ làm được tính trong ngày không được vượt quá 12 giờ. Hiện đã có ${existingHours.toFixed(2)} giờ, báo cáo này thêm ${incoming.toFixed(2)} giờ, chỉ còn ${remainingHours.toFixed(2)} giờ.`);
-        error.status = 422; error.code = "DAILY_WORKING_HOURS_LIMIT_EXCEEDED"; error.isPublic = true;
-        error.details = { worker_id: worker, work_date: date, existing_hours: Number(existingHours.toFixed(4)), incoming_hours: Number(incoming.toFixed(4)), projected_hours: Number(projectedHours.toFixed(4)), limit_hours: DAILY_HOURS_LIMIT, remaining_hours: Number(remainingHours.toFixed(4)), counted_field: "actual_time_or_gc_machine_line_actual_time", excluded_from_daily_limit: "deduction_time / support hours" };
-        throw error;
-    }
-    return { existingHours, incomingTotalHours: incoming, projectedHours, limitHours: DAILY_HOURS_LIMIT };
-};
 
 module.exports = {
     async updateReport(id, data, changedBy, reason = null, options = {}) {

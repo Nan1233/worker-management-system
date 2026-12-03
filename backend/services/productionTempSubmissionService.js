@@ -1,3 +1,4 @@
+const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
 // Coordinates production-report submission. Data access remains in the focused model modules.
@@ -18,11 +19,8 @@ const {
 } = require("./productionMachineReportGrouping");
 
 const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService");
-const { DAILY_HOURS_ENFORCEMENT_ENABLED, DAILY_HOURS_LIMIT, exceedsDailyHoursLimit } = require("../utils/dailyHoursLimit");
-const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
 
 const { submissionQueueKey, runSerializedSubmission } = require('./productionSubmissionQueue');
-const { incomingDailyWorkHours } = require('./productionDailyHoursCalculation');
 const { selectReportDefects } = require("./productionTempDefectSource");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -135,34 +133,6 @@ const recoverAfter1205 = async (data) => {
     const error = new Error("Yêu cầu gửi báo cáo đang bị một yêu cầu khác xử lý. Vui lòng bấm gửi lại.");
     error.status = 409; error.code = "PRODUCTION_SUBMISSION_CONFLICT"; error.isPublic = true;
     throw error;
-};
-
-const enforceDailyWorkerHours = async (data, executor = db, machineLines = []) => {
-    // Feature toggle: preserve the daily-hours validation code for later re-enabling.
-    if (!DAILY_HOURS_ENFORCEMENT_ENABLED) return null;
-    const workerId = Number(data?.worker_id);
-    const workDate = String(data?.work_date || "").slice(0, 10);
-    if (!Number.isInteger(workerId) || workerId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) return null;
-    const processRows = await query(executor, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data?.process_id)]);
-    const resolvedProcessCode = String(processRows?.[0]?.process_code || "").trim().toUpperCase();
-    // Keep the DB-resolved process code for the later persistence transaction. This
-    // avoids repeating the same master-data lookup and lets the locked daily-hours
-    // check reuse the authoritative value rather than issuing another SELECT.
-    if (resolvedProcessCode) {
-        data.process_code = resolvedProcessCode;
-        data._resolved_process_code = resolvedProcessCode;
-    }
-    const resolvedCode = resolvedProcessCode || String(data?.process_code || data?.extra_data?.process_code || "").trim().toUpperCase();
-    const incoming = incomingDailyWorkHours(data, machineLines, resolvedCode);
-    const existing = await queryCountedDailyHours((sql, params) => query(executor, sql, params), { workerId, workDate });
-    const projected = existing + incoming;
-    if (exceedsDailyHoursLimit(projected)) {
-        const error = new Error(`Tổng giờ làm trong ngày không được vượt quá 12 giờ. Hiện đã có ${existing.toFixed(2)} giờ, báo cáo này thêm ${incoming.toFixed(2)} giờ.`);
-        error.status = 422; error.code = "DAILY_WORKING_HOURS_LIMIT_EXCEEDED"; error.isPublic = true;
-        error.details = { worker_id: workerId, work_date: workDate, existing_hours: Number(existing.toFixed(4)), incoming_hours: Number(incoming.toFixed(4)), projected_hours: Number(projected.toFixed(4)), limit_hours: DAILY_HOURS_LIMIT, counted_field: "actual_time_or_gc_machine_line_actual_time" };
-        throw error;
-    }
-    return { existingHours: existing, incomingActualHours: incoming, projectedHours: existing + incoming, limitHours: DAILY_HOURS_LIMIT };
 };
 
 createModel.findSimilarApprovedReport = async ({ workerId, processId, workDate, shift, logicalDuplicateKey }, executor = db) => {

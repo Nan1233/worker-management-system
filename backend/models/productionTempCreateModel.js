@@ -1,3 +1,4 @@
+const { enforceDailyHoursLocked } = require("./productionTempDailyHoursPolicy");
 const crypto = require("node:crypto");
 const db = require("../config/db");
 
@@ -5,9 +6,6 @@ const db = require("../config/db");
 const { query } = require("./productionTempModelShared");
 const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
 
-const { DAILY_HOURS_ENFORCEMENT_ENABLED, DAILY_HOURS_LIMIT, exceedsDailyHoursLimit } = require("../utils/dailyHoursLimit");
-const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
-const { incomingDailyWorkHours } = require("../utils/productionDailyHoursCalculation");
 const { storedStandardSource } = require('../utils/standardSourceCode');
 const getStoredWorkType = (value) => {
     if (value && typeof value === "object") return String(value.work_type || "").trim();
@@ -15,35 +13,6 @@ const getStoredWorkType = (value) => {
         try { return String(JSON.parse(value)?.work_type || "").trim(); } catch {}
     }
     return "";
-};
-
-const enforceDailyHoursLocked = async (executor, data) => {
-    // Feature toggle: preserve the locked daily-hours validation for later re-enabling.
-    if (!DAILY_HOURS_ENFORCEMENT_ENABLED) return;
-    const workerId = Number(data?.worker_id);
-    const workDate = String(data?.work_date || "").slice(0, 10);
-    if (!Number.isInteger(workerId) || workerId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) return;
-    // A grouped GC/Mài submission enforces the daily-hours limit on its first child
-    // while holding the worker row lock. Later children are in the same transaction:
-    // they must not reacquire the same lock or repeat the daily-hours read.
-    if (data?._skip_daily_hours_enforcement === true) return;
-    await query(executor, `SELECT id FROM workers WHERE id=? FOR UPDATE`, [workerId]);
-    // createCompleteReport already read processes.process_code inside this transaction; reuse it.
-    const processRows = data?._resolved_process_code !== undefined
-        ? [{ process_code: data._resolved_process_code }]
-        : await query(executor, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data?.process_id)]);
-    const processCode = String(processRows?.[0]?.process_code || data?.process_code || data?.extra_data?.process_code || "").trim().toUpperCase();
-    const machineLines = Array.isArray(data?._daily_hours_machine_lines) ? data._daily_hours_machine_lines : [];
-    const incoming = incomingDailyWorkHours(data, machineLines, processCode);
-    const existing = await queryCountedDailyHours((sql, params) => query(executor, sql, params), { workerId, workDate });
-    const projected = existing + incoming;
-    if (exceedsDailyHoursLimit(projected)) {
-        const remaining = Math.max(0, DAILY_HOURS_LIMIT - existing);
-        const error = new Error(`Tổng giờ làm được tính trong ngày không được vượt quá 12 giờ. Hiện đã có ${existing.toFixed(2)} giờ, báo cáo này thêm ${incoming.toFixed(2)} giờ, chỉ còn ${remaining.toFixed(2)} giờ.`);
-        error.status = 422; error.code = "DAILY_WORKING_HOURS_LIMIT_EXCEEDED"; error.isPublic = true;
-        error.details = { worker_id: workerId, work_date: workDate, existing_hours: Number(existing.toFixed(4)), incoming_hours: Number(incoming.toFixed(4)), projected_hours: Number(projected.toFixed(4)), limit_hours: DAILY_HOURS_LIMIT, remaining_hours: Number(remaining.toFixed(4)), counted_field: "actual_time_or_gc_machine_line_actual_time", excluded_from_daily_limit: "deduction_time / support hours" };
-        throw error;
-    }
 };
 
 module.exports = {
