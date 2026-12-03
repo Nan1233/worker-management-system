@@ -200,7 +200,7 @@ test('stale tab invalidation preserves shared localStorage session owned by the 
 test('cross-tab invalidated renderer blocks stale protected requests until a fresh login', () => {
   const api = read('src/services/api.ts');
   assert.match(api, /let crossTabAuthInvalidated = false/);
-  assert.match(api, /crossTabAuthInvalidated && !requestUrl\.includes\("\/auth\/login"\)/);
+  assert.match(api, /\(crossTabAuthInvalidated \|\| \(getAccessToken\(\) && !isActiveBrowserTab\(\)\)\) && !requestUrl\.includes\("\/auth\/login"\)/);
   assert.match(api, /authGeneration = getAuthEpoch\(\);\s*crossTabObservedEpoch = authGeneration;\s*crossTabAuthInvalidated = true;/);
   assert.match(api, /loginTransitionActive = true;\s*crossTabAuthInvalidated = false;/);
 });
@@ -237,7 +237,7 @@ test('disposable login cache is size-bounded and never evicts offline reports', 
   assert.match(cache, /MAX_PERSISTED_CACHE_ENTRY_CHARS = 96_000/);
   assert.match(cache, /MAX_PERSISTED_CACHE_TOTAL_CHARS = 320_000/);
   assert.match(cache, /export function pruneSessionCacheStorage/);
-  assert.match(cache, /key\.startsWith\(STORAGE_PREFIX\)/);
+  assert.match(cache, /if \(!key\?\.startsWith\(STORAGE_PREFIX\)\) continue;/);
   assert.match(cache, /expiresAt <= now/);
   assert.match(cache, /if \(serialized\.length > MAX_PERSISTED_CACHE_ENTRY_CHARS\) return/);
   assert.doesNotMatch(cache, /localStorage\.clear\(/);
