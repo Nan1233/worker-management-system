@@ -1,3 +1,4 @@
+const { parseJsonArray: parseStoredDeductions } = require('./machineAccountingJson');
 const defaultQuery = (sql, params = []) => {
     // Lazy-load the real database only when the runtime validator is used.
     // Tests that inject a query function therefore do not open DB handles or
@@ -88,16 +89,6 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         // thể truyền lại dòng máy đã lưu trong DB để re-validate. Dòng đó mang
         // deductions_json (string hoặc đã parse) thay vì mảng deductions như payload từ
         // Worker, nên phải chấp nhận cả hai nguồn để không làm mất lại dữ liệu trừ giờ.
-        const parseStoredDeductions = (value) => {
-            if (Array.isArray(value)) return value;
-            if (!value) return [];
-            try {
-                const parsed = typeof value === "string" ? JSON.parse(value) : value;
-                return Array.isArray(parsed) ? parsed : [];
-            } catch (_error) {
-                return [];
-            }
-        };
         const rawDeductionsByLine = machineLines.map((line) => {
             const deductions = Array.isArray(line?.deductions) ? line.deductions : parseStoredDeductions(line?.deductions_json);
             return deductions
