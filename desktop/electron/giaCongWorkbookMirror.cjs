@@ -24,13 +24,23 @@ async function mirrorGiaCongWorkbooks(root) {
   const failed = [];
   giaCongMirrorRunning = true;
   try {
-    const years = await fs.readdir(root, { withFileTypes: true });
+    const readFolder = async (folder, optional = false) => {
+      try {
+        return await fs.readdir(folder, { withFileTypes: true });
+      } catch (error) {
+        if (!(optional && error.code === 'ENOENT')) {
+          failed.push({ folder, code: error.code || 'UNKNOWN', message: error.message });
+        }
+        return [];
+      }
+    };
+    const years = await readFolder(root);
     for (const yearEntry of years) {
       if (!yearEntry.isDirectory() || !/^\d{4}$/.test(yearEntry.name)) continue;
       const year = yearEntry.name;
       const yearFolder = path.join(root, year);
       const candidateFolders = [path.join(yearFolder, 'Gia công')];
-      const yearEntries = await fs.readdir(yearFolder, { withFileTypes: true }).catch(() => []);
+      const yearEntries = await readFolder(yearFolder);
       for (const entry of yearEntries) {
         if (!entry.isDirectory() || !/^\d{2}$/.test(entry.name)) continue;
         const monthFolder = path.join(yearFolder, entry.name);
@@ -41,7 +51,7 @@ async function mirrorGiaCongWorkbooks(root) {
       for (const folder of candidateFolders) {
         // The filename contract admits at most twelve distinct months per year.
         if (seen.size === 12) break;
-        const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
+        const entries = await readFolder(folder, true);
         for (const entry of entries) {
           if (!entry.isFile()) continue;
 
