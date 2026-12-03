@@ -133,13 +133,14 @@ test('successful duplicate creation/update clears the draft and invalidates pend
   const finish = page.slice(start, end);
   assert.match(finish, /resetVersionRef\.current \+= 1/);
   assert.match(finish, /clearTimeout\(draftSaveTimerRef\.current\)/);
-  assert.match(finish, /clearProcessDraftAsync\(process\)/);
+  assert.match(finish, /await clearProcessDraftAsync\(process\)/);
   assert.ok(finish.indexOf('clearProcessDraftAsync(process)') < finish.indexOf('navigate("/worker"'));
-  assert.match(finish, /\[navigate, process, setDuplicatePrompt\]/);
+  assert.match(finish, /\[navigate, process, setDuplicatePrompt, showToast\]/);
+  assert.match(finish, /catch\s*\{[\s\S]*?showToast\(/);
   const create = page.slice(end, page.indexOf('const handleUpdateExistingReport', end));
   const update = page.slice(page.indexOf('const handleUpdateExistingReport', end), page.indexOf('// Separate-run duplicate creation', end));
-  assert.match(create, /showToast\([\s\S]*?finishDuplicateAction\(\)/);
-  assert.match(update, /showToast\([\s\S]*?finishDuplicateAction\(\)/);
+  assert.match(create, /showToast\([\s\S]*?await finishDuplicateAction\(\)/);
+  assert.match(update, /showToast\([\s\S]*?await finishDuplicateAction\(\)/);
   assert.doesNotMatch(create.slice(create.indexOf('catch (error: unknown)')), /clearProcessDraftAsync\(process\)/);
   assert.doesNotMatch(update.slice(update.indexOf('catch (error: unknown)')), /clearProcessDraftAsync\(process\)/);
 });
