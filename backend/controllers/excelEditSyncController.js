@@ -14,6 +14,20 @@ exports.syncExcelEdits = async (req, res) => {
   if (changes.length > 200) return res.status(422).json({ success: false, code: 'EXCEL_SYNC_BATCH_TOO_LARGE', message: 'Mỗi lần đồng bộ tối đa 200 thay đổi Excel. Vui lòng chia nhỏ danh sách.' });
   if (!changes.length) return res.status(422).json({ success: false, message: 'Không có thay đổi Excel để đồng bộ' });
 
+  const seenReportIds = new Set();
+  for (const change of changes) {
+    if (change?.create === true) continue;
+    const id = Number(change?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    if (seenReportIds.has(id)) {
+      return res.status(422).json({
+        success: false, code: 'EXCEL_SYNC_DUPLICATE_REPORT_ID',
+        message: 'Một báo cáo xuất hiện nhiều lần trong danh sách đồng bộ. Hãy kiểm tra lại Excel.'
+      });
+    }
+    seenReportIds.add(id);
+  }
+
   const results = [];
   const affectedDates = new Set();
   for (const change of changes) {
