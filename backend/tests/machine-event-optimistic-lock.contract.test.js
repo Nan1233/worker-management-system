@@ -11,7 +11,8 @@ test('event edit locks the current row before checking client version', () => {
   assert.match(edit, /loadEvent\(connection, id, \{lock:true\}\)/);
   assert.match(edit, /assertExpectedEventVersion\(before, patch\?\.expected_updated_at\)/);
   assert.ok(edit.indexOf('assertExpectedEventVersion(') < edit.indexOf('UPDATE machine_production_events'));
-  assert.match(edit, /await connection\.rollback\(\)\.catch/);
+  assert.match(edit, /await rollbackEventTransaction\(connection, error\);throw error/);
+  assert.match(source, /async function rollbackEventTransaction\(connection, error\)\s*\{\s*try \{ await connection\.rollback\(\); \}/);
 });
 
 test('missing and stale event version reject with HTTP 409', () => {
