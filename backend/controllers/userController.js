@@ -1,4 +1,4 @@
-const { getActorProcessIds, validateProcessAssignment } = require('../services/userProcessAssignmentService');
+const { validateProcessAssignment, replaceProcessAssignments } = require('../services/userProcessAssignmentService');
 const bcrypt = require('bcrypt');
 const ExcelJS = require('exceljs');
 const db = require('../config/db');
@@ -34,8 +34,6 @@ function publicError(res, error, fallback) {
   return res.status(500).json({ success: false, message: fallback });
 }
 
-
-
 async function canManageTarget(connection, actor, target) {
   try {
     await assertUserManagementScope(actor, target, { executor: connection, action:'USER_MANAGEMENT' });
@@ -43,26 +41,6 @@ async function canManageTarget(connection, actor, target) {
   } catch (_) {
     return false;
   }
-  if (!manageableRoles(actor?.role).includes(target.role)) return false;
-  if (actor.role === 'admin') return true;
-  const actorProcessIds = await getActorProcessIds(connection, actor);
-  if (!actorProcessIds?.length) return false;
-  const table = target.role === 'worker' ? 'worker_processes' : 'manager_processes';
-  const idField = target.role === 'worker' ? 'worker_id' : 'manager_id';
-  const targetId = target.role === 'worker' ? target.worker_id : target.id;
-  if (!targetId) return false;
-  const [rows] = await connection.query(`SELECT 1 FROM ${table} WHERE ${idField}=? AND process_id IN (${actorProcessIds.map(() => '?').join(',')}) LIMIT 1`, [targetId, ...actorProcessIds]);
-  return rows.length > 0;
-}
-
-async function replaceProcessAssignments(connection, role, userId, workerId, processIds) {
-  if (role === 'worker') {
-    await connection.query('DELETE FROM worker_processes WHERE worker_id=?', [workerId]);
-    if (processIds.length) await connection.query('INSERT INTO worker_processes (worker_id,process_id) VALUES ?', [processIds.map((processId) => [workerId, processId])]);
-    return;
-  }
-  await connection.query('DELETE FROM manager_processes WHERE manager_id=?', [userId]);
-  if (processIds.length) await connection.query('INSERT INTO manager_processes (manager_id,process_id) VALUES ?', [processIds.map((processId) => [userId, processId])]);
 }
 
 exports.getProcessOptions = async (req, res) => {
