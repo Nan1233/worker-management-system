@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { callbackQuery } = require("../utils/callbackQuery");
 
 
 const Production = {
@@ -10,10 +11,7 @@ const Production = {
 
 create(data){
 
-    return new Promise((resolve,reject)=>{
-
-
-        const sql = `
+    const sql = `
 
         INSERT INTO production_reports
         (
@@ -62,9 +60,7 @@ create(data){
 
         `;
 
-
-        db.query(
-            sql,
+        return callbackQuery(db, sql,
 
             [
 
@@ -107,23 +103,7 @@ create(data){
 
                 data.note
 
-            ],
-
-            (err,result)=>{
-
-
-                if(err)
-                    return reject(err);
-
-
-                resolve(result);
-
-
-            }
-        );
-
-
-    });
+            ]);
 
 
 },
@@ -138,10 +118,7 @@ create(data){
 getAll(){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        const sql = `
+    const sql = `
 
         SELECT
 
@@ -181,21 +158,7 @@ getAll(){
 
         `;
 
-
-        db.query(sql,(err,rows)=>{
-
-
-            if(err)
-                return reject(err);
-
-
-            resolve(rows);
-
-
-        });
-
-
-    });
+        return callbackQuery(db, sql);
 
 
 },
@@ -211,10 +174,7 @@ getAll(){
 getDates(){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        const sql = `
+    const sql = `
 
 
         SELECT DISTINCT
@@ -230,22 +190,7 @@ getDates(){
 
         `;
 
-
-
-        db.query(sql,(err,rows)=>{
-
-
-            if(err)
-                return reject(err);
-
-
-            resolve(rows);
-
-
-        });
-
-
-    });
+        return callbackQuery(db, sql);
 
 
 },
@@ -261,10 +206,7 @@ getDates(){
 getByDate(date){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        const sql = `
+    const sql = `
 
 
         SELECT
@@ -304,30 +246,9 @@ getByDate(date){
 
         `;
 
+        return callbackQuery(db, sql,
 
-
-        db.query(
-
-            sql,
-
-            [date],
-
-            (err,rows)=>{
-
-
-                if(err)
-                    return reject(err);
-
-
-                resolve(rows);
-
-
-            }
-
-        );
-
-
-    });
+            [date]);
 
 
 },
@@ -343,10 +264,7 @@ getByDate(date){
 getById(id){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        const sql = `
+    const sql = `
 
 
         SELECT
@@ -383,30 +301,9 @@ getById(id){
 
         `;
 
+        return callbackQuery(db, sql,
 
-        db.query(
-
-            sql,
-
-            [id],
-
-            (err,rows)=>{
-
-
-                if(err)
-                    return reject(err);
-
-
-                resolve(rows[0]);
-
-
-            }
-
-
-        );
-
-
-    });
+            [id]).then(rows => rows[0]);
 
 
 },
@@ -422,10 +319,7 @@ getById(id){
 update(id,data){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        const sql = `
+    const sql = `
 
 
         UPDATE production_reports
@@ -499,11 +393,7 @@ update(id,data){
 
         `;
 
-
-
-        db.query(
-
-            sql,
+        return callbackQuery(db, sql,
 
             [
 
@@ -571,25 +461,7 @@ update(id,data){
 
                 id
 
-            ],
-
-            (err,result)=>{
-
-
-                if(err)
-                    return reject(err);
-
-
-                resolve(result);
-
-
-            }
-
-
-        );
-
-
-    });
+            ]);
 
 
 },
@@ -605,34 +477,12 @@ update(id,data){
 delete(id){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        db.query(
-
-            `
+    return callbackQuery(db, `
             DELETE FROM production_reports
             WHERE id=?
             `,
 
-            [id],
-
-            (err,result)=>{
-
-
-                if(err)
-                    return reject(err);
-
-
-                resolve(result);
-
-
-            }
-
-        );
-
-
-    });
+            [id]);
 
 
 }
