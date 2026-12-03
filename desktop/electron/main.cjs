@@ -752,6 +752,9 @@ async function postExcelChanges(changes) {
   }
   const payload = await response.json().catch(() => ({}));
   if (![200, 207].includes(response.status)) throw new Error(payload.message || `Đồng bộ Excel về DB lỗi HTTP ${response.status}`);
+  if (!Number.isInteger(payload.succeeded) || !Number.isInteger(payload.failed) || payload.succeeded < 0 || payload.failed < 0 || payload.succeeded + payload.failed !== changes.length) {
+    throw Object.assign(new Error('Backend trả kết quả nhập không đầy đủ; cần đối chiếu trước khi thử lại.'), { code: 'EXCEL_IMPORT_OUTCOME_UNKNOWN' });
+  }
   return payload;
 }
 
@@ -761,12 +764,14 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
   const changes = [];
   const helperUpdatedFiles = [];
   const helperUpdateErrors = [];
+  const readErrors = [];
   for (const filePath of files.sort()) {
     let parsed;
     try {
       parsed = await readExcelChanges(filePath, { readOnly: true });
     } catch (error) {
       await writeLog('WARN', 'EXCEL_DB_PREVIEW_READ_SKIPPED', { filePath, ...normalizeError(error) });
+      readErrors.push(filePath);
       continue;
     }
     if (!parsed?.managed) continue;
@@ -787,7 +792,8 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
     changes,
     yearMonth: yearMonth || null,
     helperUpdatedFiles,
-    helperUpdateErrors
+    helperUpdateErrors,
+    readErrors
   };
 }
 
@@ -799,6 +805,7 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
     if (!token) return { skipped: true, reason: 'no-token' };
     if (source === 'manual-db-sync') {
       const preview = await previewEditedExcelFilesToDb({ yearMonth });
+      if (preview.readErrors.length) throw new Error('Không đọc được đầy đủ workbook. Hãy đóng Excel và xem trước lại.');
       if (!snapshot || snapshot.token !== token || snapshot.yearMonth !== yearMonth || snapshot.hash !== createHash('sha256').update(JSON.stringify(preview.changes)).digest('hex')) throw new Error('Dữ liệu hoặc phiên đăng nhập đã thay đổi. Hãy xem trước lại.');
     }
     const files = await listExcelFiles(getExportRoot());
@@ -1761,6 +1768,7 @@ async function handlePreviewExcelDbSync(payload = {}) {
   const yearMonth = /^\d{4}-\d{2}$/.test(String(payload.yearMonth || '')) ? String(payload.yearMonth) : '';
   monthlyImportSnapshot = null;
   const result = await previewEditedExcelFilesToDb({ yearMonth });
+  if (result.readErrors.length) throw new Error('Không đọc được đầy đủ workbook. Hãy đóng Excel và xem trước lại.');
   monthlyImportSnapshot = { token, yearMonth, changes: result.changes, hash: createHash('sha256').update(JSON.stringify(result.changes)).digest('hex') };
   await writeLog('INFO', 'MANUAL_EXCEL_DB_PREVIEW', { yearMonth, detected: result.detected });
   return result;
@@ -1848,6 +1856,7 @@ async function handleApplyReportImport(payload = {}) {
   if (!snapshot || snapshot.filePath !== filePath || snapshot.token !== token) throw new Error('Phiên xem trước không còn hợp lệ. Hãy xem trước lại.');
   if (excelDbSyncRunning || syncRunning) throw new Error('Đang đồng bộ Excel. Hãy thử lại sau.');
   excelDbSyncRunning = true;
+  let ownsImportLock = true;
   try {
   if (snapshot.hash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex')) throw new Error('Excel đã thay đổi sau khi xem trước. Hãy xem trước lại.');
   const parsed = await readExcelChanges(filePath, { readOnly: true });
@@ -1863,6 +1872,7 @@ async function handleApplyReportImport(payload = {}) {
   const succeeded = Number(payloadResult.succeeded || 0);
   const failed = Number(payloadResult.failed || 0);
   excelDbSyncRunning = false;
+  ownsImportLock = false;
   if (failed === 0 && succeeded === changes.length && parsed.yearMonth && /^\d{4}-\d{2}$/.test(parsed.yearMonth)) {
     await enqueueManualExcelSync({ date: `${parsed.yearMonth}-01`, scope: 'month', source: 'report-import-rebuild', token }).catch((error) =>
       writeLog('ERROR', 'REPORT_IMPORT_REBUILD_FAILED', { yearMonth: parsed.yearMonth, ...normalizeError(error) })
@@ -1877,7 +1887,7 @@ async function handleApplyReportImport(payload = {}) {
     failed
   });
   return { detected: changes.length, succeeded, failed, results: payloadResult.results || [], filePath, yearMonth: parsed.yearMonth || null };
-  } finally { excelDbSyncRunning = false; }
+  } finally { if (ownsImportLock) excelDbSyncRunning = false; }
 }
 
 function handleTrustedIpc(channel, handler) {
