@@ -276,30 +276,33 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     });
   }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey]);
 
-  const resolveEditLineStandards = async () => {
+  const standardLineKeys = JSON.stringify(machineLines.map(line => [line.machineCode, line.productCode]));
+  useEffect(() => {
     const workDate = s(form.workDate).slice(0, 10);
-    if (!workDate || !processId) return;
-    const resolvedLines = await Promise.all(machineLines.map(async (line) => {
-      if (!line.machineCode || !line.productCode) return line;
+    if (loading || loadingMasterData || !workDate || !processId) return;
+    let active = true;
+    const keys = JSON.parse(standardLineKeys) as [string, string][];
+    void Promise.all(keys.map(async ([machineCode, productCode]) => {
+      if (!machineCode || !productCode) return null;
       try {
-        const resolved: any = await resolveProductStandard(processId, line.machineCode, line.productCode, workDate);
-        if (!resolved) return line;
+        return await resolveProductStandard(processId, machineCode, productCode, workDate);
+      } catch { return null; }
+    })).then(results => {
+      if (!active) return;
+      setMachineLines(current => current.map((line, index) => {
+        const key = keys[index];
+        const resolved = results[index];
+        if (!key || !resolved || line.machineCode !== key[0] || line.productCode !== key[1]) return line;
         return {
           ...line,
           standardOutputPerHour: n(resolved.resolved_output_per_hour ?? resolved.default_standard_output ?? line.standardOutputPerHour),
           standardTimeSeconds: resolved.standard_time_seconds ?? line.standardTimeSeconds,
           standardSource: resolved.standard_source ?? line.standardSource,
         };
-      } catch { return line; }
-    }));
-    setMachineLines(resolvedLines);
-  };
-
-  useEffect(() => {
-    if (!loading && !loadingMasterData && machineLines.some((line) => line.machineCode && line.productCode)) {
-      void resolveEditLineStandards();
-    }
-  }, [loading, loadingMasterData, form.workDate, processId]);
+      }));
+    });
+    return () => { active = false; };
+  }, [loading, loadingMasterData, form.workDate, processId, standardLineKeys]);
 
   const updateForm = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const onFormChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => updateForm(event.target.name || event.target.id, event.target.value);
