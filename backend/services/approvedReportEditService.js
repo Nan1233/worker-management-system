@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { withApprovedReportTransaction } = require('./approvedReportTransaction');
 const approvedReportData = require('../models/approvedReportSnapshotDataModel');
 const AuditService = require('./auditService');
 const { normalizeApprovedReportPatch, getApprovedReportChangedFields } = require('../utils/approvedReportEditData');
@@ -53,9 +54,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     throw httpError(422, 'EXCEL_REPORT_VERSION_REQUIRED', 'Thiếu phiên bản báo cáo hợp lệ. Hãy xuất lại Excel từ hệ thống.');
   }
 
-  const connection = await db.promise().getConnection();
-  try {
-    await connection.beginTransaction();
+  return withApprovedReportTransaction(db, reportId, async (connection) => {
     const [lockedRows] = await connection.query('SELECT * FROM production_reports WHERE id=? FOR UPDATE', [Number(reportId)]);
     if (!lockedRows[0]) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
     await assertProcessScope(actor, lockedRows[0].process_id, { executor: connection, action: source === 'excel' ? 'REPORT_APPROVED_EDIT_EXCEL' : 'REPORT_APPROVED_EDIT' });
@@ -187,23 +186,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       metadata: { reason: changeReason, source, source_file: sourceMeta?.file || null, source_sheet: sourceMeta?.sheet || null, process_code: sourceMeta?.process_code || null, changed_fields: changedFields },
       req
     }, connection);
-    await connection.commit();
     return { report: after, version: versionNo, before };
-  } catch (error) {
-    try {
-      await connection.rollback();
-    } catch (rollbackError) {
-      error.rollbackFailed = true;
-      console.error('APPROVED_REPORT_ROLLBACK_FAILED', {
-        reportId: Number(reportId),
-        originalCode: error?.code || null,
-        rollbackCode: rollbackError?.code || null
-      });
-    }
-    throw error;
-  } finally {
-    connection.release();
-  }
+  });
 }
 
 function normalizeVersionSnapshot(value) {
@@ -274,9 +258,7 @@ async function restoreApprovedReportVersion({ reportId, versionNo, reason, userI
   const changeReason = String(reason || '').trim().slice(0, 500);
   if (!changeReason) throw httpError(422, 'CHANGE_REASON_REQUIRED', 'Vui lòng nhập lý do khôi phục phiên bản');
 
-  const connection = await db.promise().getConnection();
-  try {
-    await connection.beginTransaction();
+  return withApprovedReportTransaction(db, reportId, async (connection) => {
     await AuditService.ensureSchema();
 
     const [currentRows] = await connection.query('SELECT * FROM production_reports WHERE id=? FOR UPDATE', [id]);
@@ -365,7 +347,6 @@ async function restoreApprovedReportVersion({ reportId, versionNo, reason, userI
       req
     }, connection);
 
-    await connection.commit();
     return {
       report: after.report,
       aggregate: after,
@@ -375,21 +356,7 @@ async function restoreApprovedReportVersion({ reportId, versionNo, reason, userI
       before: current.report,
       beforeAggregate: current
     };
-  } catch (error) {
-    try {
-      await connection.rollback();
-    } catch (rollbackError) {
-      error.rollbackFailed = true;
-      console.error('APPROVED_REPORT_ROLLBACK_FAILED', {
-        reportId: Number(reportId),
-        originalCode: error?.code || null,
-        rollbackCode: rollbackError?.code || null
-      });
-    }
-    throw error;
-  } finally {
-    connection.release();
-  }
+  });
 }
 
 
