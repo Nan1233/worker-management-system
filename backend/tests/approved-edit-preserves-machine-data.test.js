@@ -98,3 +98,32 @@ test('CONTRACT manual approved report: defects sent as [] is an explicit clear (
   assert.ok(sqls.some((s) => /^DELETE FROM production_report_defects/.test(s)));
   assert.equal(sqls.some((s) => /^INSERT INTO production_report_defects/.test(s)), false);
 });
+
+const excelEdit = (svc, expectedUpdatedAt) => quiet(() => svc.updateApprovedReport({
+  reportId: 5001, patch: { note: 'Excel edit' }, reason: 'sửa Excel',
+  userId: 70, actor: { id: 70, role: 'manager' }, source: 'excel', expectedUpdatedAt
+}));
+
+test('Excel edits reject missing or invalid versions before any report SQL', async () => {
+  for (const version of [undefined, null, '', 'invalid', 123, true]) {
+    const { svc, sqls } = build();
+    await assert.rejects(() => excelEdit(svc, version), (e) => e.code === 'EXCEL_REPORT_VERSION_REQUIRED');
+    assert.deepEqual(sqls, []);
+  }
+});
+
+test('Excel edits with stale versions lock the report and roll back without writes', async () => {
+  const { svc, sqls } = build();
+  await assert.rejects(() => excelEdit(svc, '2026-10-22 01:00:00'), (e) => e.code === 'REPORT_VERSION_CONFLICT');
+  assert.ok(sqls.some((s) => /SELECT .*FOR UPDATE/.test(s)));
+  assert.ok(sqls.includes('ROLLBACK'));
+  assert.ok(!sqls.includes('COMMIT'));
+  assert.ok(!sqls.some((s) => /^(DELETE|UPDATE|INSERT)/.test(s)));
+});
+
+test('Excel edits with matching versions can commit a note-only edit', async () => {
+  const { svc, sqls } = build({ machineNo: 'M1', productName: 'P1' });
+  await excelEdit(svc, '2026-10-23 01:00:00');
+  assert.ok(sqls.some((s) => /^UPDATE production_reports SET/.test(s)));
+  assert.ok(sqls.includes('COMMIT'));
+});
