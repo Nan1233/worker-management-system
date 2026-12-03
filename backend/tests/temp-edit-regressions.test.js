@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
-const { state, today, ts, UPD, freshRequire } = require('./helpers/tempEditFakeDb');
+const { TEST_SESSION_ID, state, today, ts, UPD, freshRequire } = require('./helpers/tempEditFakeDb');
 
 const line = (i) => ({ machine_code: `M0${5 + i}`, product_code: `P${i + 1}`, actual_time_hours: 2, machine_time_hours: 3, deduction_time_hours: 1, deductions: [], ok_quantity: 100, ng_quantity: 2, standard_output: 500, defects: [{ defect_type_id: 11, defect_code: 'X', defect_name: 'Vỡ', quantity: 2 }] });
 const body = (n, extra = {}) => {
@@ -18,7 +18,7 @@ async function put(payload, { role = 'worker', workerId = 7, lineCount = 2, crea
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const quiet = console.error; console.error = () => {};
   try {
-    const token = jwt.sign({ id: 70, username: 'u70', role, worker_id: state.user.worker_id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const token = jwt.sign({ sid: TEST_SESSION_ID, id: 70, username: 'u70', role, worker_id: state.user.worker_id }, process.env.JWT_SECRET, { expiresIn: '1h' });
     const res = await fetch(`http://127.0.0.1:${server.address().port}/api/production-temp/900001`, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
     const json = await res.json().catch(() => null);
     await new Promise((r) => setTimeout(r, 120));
