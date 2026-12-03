@@ -187,7 +187,10 @@ async function apply(payload, actor) {
 }
 
 async function listBatches(limit = 50, actor = null) {
-  const safeLimit = Math.min(200, Math.max(1, Number(limit) || 50));
+  assertSyncActor(actor);
+  if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode: 403, code: 'PERMISSION_DENIED', isPublic: true });
+  const parsedLimit = Number(limit);
+  const safeLimit = Number.isSafeInteger(parsedLimit) && parsedLimit > 0 ? Math.min(200, parsedLimit) : 50;
   if (String(actor?.role || '').toLowerCase() === 'admin') {
     const [rows] = await db.promise().query(`SELECT * FROM excel_sync_batches ORDER BY id DESC LIMIT ${safeLimit}`);
     return rows;
@@ -214,8 +217,10 @@ function processIdsFromSyncLogRows(rows) {
 }
 
 async function getBatchLogs(batchId, actor = null) {
+  assertSyncActor(actor);
+  if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode: 403, code: 'PERMISSION_DENIED', isPublic: true });
   const id = Number(batchId);
-  if (!Number.isInteger(id) || id <= 0) return [];
+  if (!Number.isSafeInteger(id) || id <= 0) throw Object.assign(new Error('ID lịch sử không hợp lệ'), { statusCode: 400, code: 'MASTER_SYNC_BATCH_INVALID', isPublic: true });
   if (String(actor?.role || '').toLowerCase() !== 'admin') {
     const actorId = Number(actor?.id);
     const [batchRows] = await db.promise().query('SELECT id, performed_by FROM excel_sync_batches WHERE id=? LIMIT 1', [id]);
