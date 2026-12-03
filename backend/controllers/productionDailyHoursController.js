@@ -1,5 +1,4 @@
-const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
-const db = require("../config/db");
+const { getDailyHours } = require("../services/productionDailyHoursReadService");
 
 exports.getDailyHours = async (req, res) => {
     try {
@@ -9,10 +8,7 @@ exports.getDailyHours = async (req, res) => {
         const excludeRaw = req.query?.exclude_report_id;
         const excludeTempReportId = excludeRaw === undefined || excludeRaw === "" ? null : Number(excludeRaw);
         if (excludeTempReportId !== null && (!Number.isInteger(excludeTempReportId) || excludeTempReportId <= 0)) return res.status(400).json({ success: false, message: "Mã báo cáo đang sửa không hợp lệ" });
-        // Same query as every 12-hour write guard (utils/dailyCountedHours.js): GC machine reports count
-        // MAX(machine - deduction) of their lines and split GC groups count once. The worker filter means
-        // excluding a report id can only drop this worker's own report being edited.
-        const countedHours = await queryCountedDailyHours((sql, params) => db.promise().query(sql, params).then(([rows]) => rows), { workerId, workDate, excludeTempReportId });
-        return res.json({ success: true, data: { work_date: workDate, counted_hours: Number(countedHours.toFixed(4)), limit_hours: 12 } });
+        const data = await getDailyHours({ workerId, workDate, excludeTempReportId });
+        return res.json({ success: true, data: data });
     } catch (error) { console.error("GET DAILY WORKING HOURS ERROR:", error); return res.status(error.status || 500).json({ success: false, message: error.message || "Không thể lấy tổng giờ làm hôm nay" }); }
 };

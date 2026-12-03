@@ -167,6 +167,13 @@ function uniqueActiveDeductionNames(rows) {
 }
 
 const Deduction = {
+    async findProcessRow(processId) {
+        const [processRows] = await db.promise().query(
+          "SELECT id, UPPER(TRIM(COALESCE(process_code, ''))) AS process_code, status FROM processes WHERE id = ? LIMIT 1",
+          [processId],
+        );
+        return processRows?.[0] ?? null;
+    },
     async getByProcess(process_id, { processRow } = {}) {
         const requestedId = Number(process_id);
         const processRows = processRow === undefined ? (await db.promise().query(

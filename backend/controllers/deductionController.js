@@ -1,5 +1,4 @@
-const Deduction = require("../models/deductionModel");
-const { masterDataCache } = require("../utils/masterDataCache");
+const { getDeductionsByProcess } = require("../services/deductionCatalogueService");
 
 exports.getDeductionsByProcess = async (req, res) => {
   try {
@@ -8,26 +7,7 @@ exports.getDeductionsByProcess = async (req, res) => {
       return res.status(400).json({ success: false, message: "process_id không hợp lệ" });
     }
 
-    const isCVK = processId === 60006 || processId === 30002;
-    const [processRows] = await require("../config/db").promise().query(
-      "SELECT id, UPPER(TRIM(COALESCE(process_code, ''))) AS process_code, status FROM processes WHERE id = ? LIMIT 1",
-      [processId],
-    );
-    const processCode = String(processRows?.[0]?.process_code || "").trim().toUpperCase();
-    const cacheKey = `deductions:v6:${processId}`;
-    // GC/CVK have self-healing canonical catalogues. Other processes must read
-    // the active process-scoped DB rows directly, so changes made by admins are
-    // visible immediately and a stale isolate cache cannot hide Trừ H options.
-    if (isCVK || processCode === "GC") {
-      masterDataCache.deleteByPrefix(cacheKey);
-    }
-    const data = await Deduction.getByProcess(processId, { processRow: processRows?.[0] ?? null });
-
-    console.info("[KTC][DEDUCTION_API]", JSON.stringify({
-      requestedProcessId: processId,
-      isCVK,
-      returned: Array.isArray(data) ? data.length : 0,
-    }));
+    const data = await getDeductionsByProcess(processId);
 
     // Diagnostic only: lets the live deployment be verified from the browser
     // Network tab (Response Headers) without reading the payload.
