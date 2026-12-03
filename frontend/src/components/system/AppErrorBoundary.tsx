@@ -45,12 +45,15 @@ export default class AppErrorBoundary extends Component<Props, State> {
             .slice(0, 160);
 
         console.error("KTC_FRONTEND_UNHANDLED_ERROR", {
-            message: error?.message || "Unknown frontend error",
-            stack: error?.stack || null,
-            componentStack: info?.componentStack || null,
+            errorType: /^[A-Za-z0-9_]{1,80}$/.test(error?.name || "") ? error.name : "Error",
+            ...(import.meta.env.DEV ? {
+                message: String(error?.message || "Unknown frontend error").slice(0, 1000),
+                stack: error?.stack?.slice(0, 8000) || null,
+                componentStack: info?.componentStack?.slice(0, 8000) || null,
+            } : {}),
             frontendVersion: FRONTEND_VERSION,
             commitSha: FRONTEND_COMMIT_SHA,
-            route,
+            ...(import.meta.env.DEV ? { route } : {}),
         });
     }
 
