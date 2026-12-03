@@ -1792,7 +1792,7 @@ async function authenticatedFetch(url, options = {}) {
         await writeLog('WARN', 'AUTH_TOKEN_401_WAITING_FOR_REFRESH', { url, attempt });
         sendRenderer('ktc-auth-refresh-required', { reason: 'excel-request-401' });
         const refreshed = await waitForUsableRendererToken('', 10_000, { previousToken: token });
-        if (refreshed && refreshed !== token) {
+        if (retrySafe && refreshed && refreshed !== token) {
           token = refreshed;
           currentToken = refreshed;
           await writeLog('INFO', 'AUTH_TOKEN_REFRESHED_FOR_EXCEL', { url, attempt });
@@ -1815,7 +1815,7 @@ async function authenticatedFetch(url, options = {}) {
       await writeLog('WARN', 'API_FETCH_RETRY', {
         url, attempt, maxAttempts: RETRY_COUNT, ...normalizeError(error)
       });
-      if (!retrySafe || attempt === RETRY_COUNT) throw error;
+      if (!retrySafe || !['API_TIMEOUT', 'API_FETCH_FAILED'].includes(error?.code) || attempt === RETRY_COUNT) throw error;
       await wait(RETRY_DELAY_MS * attempt);
     }
   }
