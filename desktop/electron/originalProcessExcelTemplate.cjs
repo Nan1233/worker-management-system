@@ -149,33 +149,6 @@ function masterAliases(item) {
 function defectDisplayName(item) {
   return String(item?.defect_type_name ?? item?.defect_name ?? item?.display_name ?? item?.type_name ?? item?.label ?? item?.name ?? item?.defect_type_code ?? item?.defect_code ?? item?.code ?? "").trim();
 }
-function makeDefectColumns(defectTypes,reports,helpers,code,slots) {
-  const masters=Array.isArray(defectTypes)?defectTypes:[];
-  const buckets=new Map();
-  const canonical=(item)=>{
-    const aliases=masterAliases(item);
-    const matched=masters.find(master=>{
-      const known=new Set([master.key,...(master.aliases||[])].map(String));
-      return aliases.some(a=>known.has(a));
-    });
-    return matched || item;
-  };
-  for(let index=0;index<reports.length;index++){
-    const details=helpers.reportDetailItems(reports[index],code,"defect");
-    for(const item of details){
-      const quantity=Number(item?.defect_quantity ?? item?.ng_quantity ?? item?.quantity ?? item?.qty ?? item?.value ?? 0);
-      if(!Number.isFinite(quantity)||quantity<=0)continue;
-      const master=canonical(item);
-      const key=String(master.key || masterAliases(master)[0] || masterAliases(item)[0] || "name:"+norm(defectDisplayName(item)));
-      if(!key||key==="name:")throw new Error("Không xác định được loại NG của "+code+" tại báo cáo "+(index+1));
-      let entry=buckets.get(key);
-      if(!entry){entry={key,label:String(master.label || defectDisplayName(master) || defectDisplayName(item) || key),values:new Map()};buckets.set(key,entry);}
-      entry.values.set(index,(entry.values.get(index)||0)+quantity);
-    }
-  }
-  if(buckets.size>slots.length)throw new Error("Mẫu "+code+" chỉ có "+slots.length+" cột NG nhưng dữ liệu cần "+buckets.size+" cột; không thể xuất mà không mất dữ liệu.");
-  return [...buckets.values()];
-}
 async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded}) {
   const config = WORKBOOK1_FORMS[code] || FORMS[code];
   const workbook1 = Boolean(WORKBOOK1_FORMS[code]);
