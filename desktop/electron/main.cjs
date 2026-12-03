@@ -877,7 +877,10 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
   for (const filePath of files.sort()) {
     let parsed;
     try {
+      const hash = createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
+      if (excelDbSyncState.get(filePath)?.appliedHash === hash || await hasImportReceipt(filePath, hash)) continue;
       parsed = await readExcelChanges(filePath, { readOnly: true });
+      if (hash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex')) throw new Error('Workbook changed during preview');
     } catch (error) {
       await writeLog('WARN', 'EXCEL_DB_PREVIEW_READ_SKIPPED', { filePath, ...normalizeError(error) });
       readErrors.push(filePath);
@@ -893,8 +896,6 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
       continue;
     }
     if (yearMonth && parsed.yearMonth !== yearMonth) continue;
-    const hash = createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
-    if (excelDbSyncState.get(filePath)?.appliedHash === hash || await hasImportReceipt(filePath, hash)) continue;
     for (const change of parsed.changes) {
       changes.push({
         ...change,
