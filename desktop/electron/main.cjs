@@ -171,41 +171,7 @@ async function readApiError(response) {
   }
 }
 
-async function fetchProcesses(date) {
-  const response = await authenticatedFetch(
-    `${API_BASE_URL}/reports/export-excel/processes?date=${encodeURIComponent(date)}`,
-    { method: 'GET' }
-  );
-  if (response.status === 401 || response.status === 403) throw new Error('Phiên đăng nhập đã hết hạn hoặc không có quyền xuất Excel.');
-  if (!response.ok) throw new Error(await readApiError(response));
-  const payload = await response.json();
-  return Array.isArray(payload.data) ? payload.data : [];
-}
 
-async function fetchCompanyFiles(token, date) {
-  const response = await fetchWithTimeout(
-    `${API_BASE_URL}/reports/export-excel/company-files?date=${encodeURIComponent(date)}`,
-    { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }
-  );
-  if (response.status === 401 || response.status === 403) throw new Error('Phiên đăng nhập đã hết hạn hoặc không có quyền xuất Excel.');
-  if (response.status === 404) {
-    // Tương thích trong thời gian backend Render đang chuyển phiên bản.
-    // Vẫn thử xuất hai workbook chuẩn; endpoint POST sẽ cho biết backend đã
-    // được deploy đầy đủ hay chưa.
-    await writeLog('WARN', 'COMPANY_FILE_LIST_404_USING_DEFAULT_GROUPS', { date });
-    return [
-      { code: 'GIA_CONG', title: 'Gia công', reportCount: 0 },
-      { code: 'MAI_DO', title: 'Mài - Đo', reportCount: 0 }
-    ];
-  }
-  if (!response.ok) throw new Error(await readApiError(response));
-  const payload = await response.json();
-  const rows = Array.isArray(payload.data) ? payload.data : [];
-  return rows.length ? rows : [
-    { code: 'GIA_CONG', title: 'Gia công', reportCount: 0 },
-    { code: 'MAI_DO', title: 'Mài - Đo', reportCount: 0 }
-  ];
-}
 
 async function fetchCompanyData(date) {
   const url = `${API_BASE_URL}/reports/export-excel/company-data?date=${encodeURIComponent(date)}`;
@@ -269,62 +235,7 @@ async function downloadConsolidatedExcelOnce(token, date) {
 }
 
 
-async function downloadConsolidatedExcel(token, date) {
-  let lastError;
-  for (let attempt = 1; attempt <= DOWNLOAD_RETRY_COUNT; attempt += 1) {
-    try {
-      return await downloadConsolidatedExcelOnce(token, date);
-    } catch (error) {
-      lastError = error;
-      await writeLog('WARN', 'CONSOLIDATED_DOWNLOAD_RETRY', {
-        attempt,
-        maxAttempts: DOWNLOAD_RETRY_COUNT,
-        ...normalizeError(error)
-      });
-      if (attempt < DOWNLOAD_RETRY_COUNT) await wait(RETRY_DELAY_MS * attempt);
-    }
-  }
-  throw lastError;
-}
 
-async function buildCompanyExcelOnDesktop(date, fileInfo, companyData) {
-  const [year, month] = date.split('-');
-  const fallback = `${safeFolderName(fileInfo.title || fileInfo.code)}-${month}-${year}.xlsx`;
-  const expectedName = fileInfo.code === 'GIA_CONG'
-    ? `A+B GIA CÔNG THÁNG ${month}-${year}.xlsx`
-    : fileInfo.code === 'MAI_DO'
-      ? `A+B MÀI - ĐO THÁNG ${month}-${year}.xlsx`
-      : fallback;
-  const target = await getCompanyMonthTarget({
-    root: getExportRoot(),
-    date,
-    fileName: expectedName
-  });
-  const folder = target.folder;
-  const existingFilePath = target.filePath;
-
-  const built = await buildCompanyExcelLocal({
-    appPath: app.getAppPath(),
-    date,
-    groupCode: fileInfo.code,
-    payload: companyData,
-    existingFilePath
-  });
-  const requestedYearMonth = date.slice(0, 7);
-  if (built.requestedYearMonth !== requestedYearMonth) {
-    throw new Error(`Workbook ${fileInfo.title} sai kỳ: yêu cầu ${requestedYearMonth}, nhận ${built.requestedYearMonth || 'trống'}`);
-  }
-  const fileName = built.fileName || expectedName;
-  return {
-    buffer: built.buffer,
-    folder,
-    filePath: path.join(folder, safeFileName(fileName, fallback)),
-    fileName,
-    reusedExistingFile: false,
-    requestedYearMonth: built.requestedYearMonth,
-    periodReplacementCount: Number(built.periodReplacementCount || 0)
-  };
-}
 
 function normalizeProcessInfo(row) {
   return {

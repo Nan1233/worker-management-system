@@ -280,9 +280,6 @@ function hydrateReportDetails(processData) {
   }
 }
 
-// Legacy aggregation helper retained for compatibility with older callers.
-// The active monthly export below deliberately does not use it: each process
-// is built from its own payload and written to its own workbook.
 
 function gcSplitMetadata(report) {
   const value = report?.extra_data ?? report?.extraData ?? report?.rawDetail?.extra_data;
