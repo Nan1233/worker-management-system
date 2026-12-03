@@ -10,6 +10,7 @@ const requested = process.argv.slice(2);
 const files = fs.readdirSync(testDir).filter(name => /\.test\.(js|cjs)$/.test(name)).sort();
 if (requested.some(name => !files.includes(name))) throw new Error('Unknown unit test filename');
 const selected = requested.length ? [...new Set(requested)] : files;
+if (!selected.length) throw new Error('No unit test files selected');
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-desktop-tests-'));
 const url = 'mysql://ktc_test:local_test_only@127.0.0.1:1/ktc_local_test';
 const env = { ...process.env,
@@ -37,7 +38,7 @@ for (const [index, file] of selected.entries()) {
     const match = stdout.match(new RegExp('^# '+key+' (\\d+)\\s*$','m'));
     counts[key] = match ? Number(match[1]) : null;
   }
-  const ok = run.status===0 && !run.error && counts.tests!==null && counts.fail===0 && counts.cancelled===0;
+  const ok = run.status===0 && !run.error && counts.tests>0 && counts.pass>0 && counts.fail===0 && counts.cancelled===0 && counts.skipped===0 && counts.todo===0 && counts.pass===counts.tests;
   results.push({file,ok,status:run.status,signal:run.signal,error:run.error?.code||null,...counts});
   console.log(ok?'PASS':('FAIL / '+(run.error?.code||run.status)));
 }
