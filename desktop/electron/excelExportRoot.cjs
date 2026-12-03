@@ -7,6 +7,12 @@ const LOCAL_FALLBACK_EXPORT_ROOT = path.join(os.homedir(), 'Documents', 'KTC', '
 
 function resolveExportRoot(configured) {
   const raw = String(configured || '').trim();
+  if (/[\u0000-\u001f]/.test(raw) || /^\\\\[?.]\\/.test(raw)) {
+    throw Object.assign(new Error('Đường dẫn lưu Excel không hợp lệ'), { code: 'EXPORT_ROOT_INVALID' });
+  }
+  if (raw.startsWith('\\\\') && !/^\\\\[^\\/]+\\[^\\/]+(?:[\\/]|$)/.test(raw)) {
+    throw Object.assign(new Error('Đường dẫn NAS phải có tên máy chủ và thư mục chia sẻ'), { code: 'EXPORT_ROOT_INVALID' });
+  }
   const preferredRoot = !raw
     ? LOCAL_FALLBACK_EXPORT_ROOT
     : /^linh\s*tinh$/i.test(raw)
