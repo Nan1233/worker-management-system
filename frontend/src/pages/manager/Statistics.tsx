@@ -44,7 +44,7 @@ export default function Statistics(){
    .catch(e=>{if(controller.signal.aborted)return;toast.showToast(e?.response?.data?.message||"Không thể tải thống kê","error");setSummary(EMPTY);})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
   return ()=>controller.abort();
- },[from,to,process]);
+ },[from,to,process,toast]);
  const processRows=summary.process_summary;
  const shiftRows=summary.shift_summary;
  const dayRows=useMemo(()=>summary.daily_summary.filter(r=>r.ok+r.ng>0).reverse(),[summary.daily_summary]);
