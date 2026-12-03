@@ -847,9 +847,9 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } =
     if (detected > 0) {
       await writeLog('INFO', 'EXCEL_DB_SYNC_FINISH', { source, detected, succeeded, failed, changedMonths: [...changedMonths] });
       if (source === 'watcher') sendRenderer('ktc-excel-db-sync-result', { detected, succeeded, failed });
-      if (succeeded > 0 && !syncRunning && source === 'watcher') {
+      if (succeeded > 0 && succeeded === detected && failed === 0 && !syncRunning && source === 'watcher') {
         for (const yearMonth of changedMonths) {
-          void enqueueManualExcelSync({ date: `${yearMonth}-01`, source: 'excel-db-rebuild' }).catch((error) =>
+          void enqueueManualExcelSync({ date: `${yearMonth}-01`, scope: 'month', source: 'excel-db-rebuild' }).catch((error) =>
             writeLog('ERROR', 'EXCEL_DB_REBUILD_FAILED', { yearMonth, ...normalizeError(error) })
           );
         }
@@ -1760,10 +1760,10 @@ async function handleApplyExcelDbSync(payload = {}) {
   const yearMonth = /^\d{4}-\d{2}$/.test(String(payload.yearMonth || '')) ? String(payload.yearMonth) : '';
   const result = await syncEditedExcelFilesToDb({ source: 'manual-db-sync', yearMonth });
   // Never rebuild over the source workbook while unapplied edits remain.
-  const months = !result.failed && !result.forbidden && !result.skipped && Array.isArray(result.changedMonths) ? result.changedMonths : [];
+  const months = result.detected > 0 && result.succeeded === result.detected && !result.failed && !result.forbidden && !result.skipped && Array.isArray(result.changedMonths) ? result.changedMonths : [];
   for (const month of months) {
     if (yearMonth && month !== yearMonth) continue;
-    await enqueueManualExcelSync({ date: `${month}-01`, source: 'excel-db-rebuild', token }).catch((error) =>
+    await enqueueManualExcelSync({ date: `${month}-01`, scope: 'month', source: 'excel-db-rebuild', token }).catch((error) =>
       writeLog('ERROR', 'EXCEL_DB_REBUILD_FAILED', { yearMonth: month, ...normalizeError(error) })
     );
   }
@@ -1834,12 +1834,12 @@ async function handleApplyReportImport(payload = {}) {
   })));
   const succeeded = Number(payloadResult.succeeded || 0);
   const failed = Number(payloadResult.failed || 0);
-  if (parsed.yearMonth && /^\d{4}-\d{2}$/.test(parsed.yearMonth)) {
-    await enqueueManualExcelSync({ date: `${parsed.yearMonth}-01`, source: 'report-import-rebuild', token }).catch((error) =>
+  if (failed === 0 && succeeded === changes.length && parsed.yearMonth && /^\d{4}-\d{2}$/.test(parsed.yearMonth)) {
+    await enqueueManualExcelSync({ date: `${parsed.yearMonth}-01`, scope: 'month', source: 'report-import-rebuild', token }).catch((error) =>
       writeLog('ERROR', 'REPORT_IMPORT_REBUILD_FAILED', { yearMonth: parsed.yearMonth, ...normalizeError(error) })
     );
   }
-  if (failed === 0) reportImportPreviewGuard.consume(filePath);
+  if (failed === 0 && succeeded === changes.length) reportImportPreviewGuard.consume(filePath);
   await writeLog(failed ? 'WARN' : 'INFO', 'REPORT_IMPORT_APPLY', {
     filePath,
     yearMonth: parsed.yearMonth || null,
