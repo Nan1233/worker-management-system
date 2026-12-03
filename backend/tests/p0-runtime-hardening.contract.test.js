@@ -11,7 +11,7 @@ const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'u
 test('P0 approval batches acquire target IDs in deterministic order', () => {
   const normalization = read('models/productionTempIdNormalization.js');
   const shared = read('models/productionTempModelShared.js');
-  assert.match(normalization, /\.sort\(\(a, b\) => a - b\)/);
+  assert.deepEqual(require('../models/productionTempIdNormalization').normalizeIds([4, '2', 1, 4, -1]), [1, 2, 4]);
   assert.match(shared, /require\("\.\/productionTempIdNormalization"\)/);
 });
 
