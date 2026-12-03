@@ -14,9 +14,10 @@ function setup({ role = 'admin', isSuperAdmin = true, userId = 1, users = { 1: {
   const exec = async (sql, params = []) => {
     const s = String(sql).replace(/\s+/g, ' ').trim();
     sqls.push({ sql: s, params });
-    if (/^SELECT \(SELECT COUNT\(\*\) FROM users\) AS users_total/i.test(s)) return [[{ users_total: 120, users_active: 110, workers: 100, managers: 6, leads: 10, admins: 2, admin_ops: 2, processes_total: 10, processes_active: 9, machines_total: 40, machines_active: 38, production_reports: 5000, pending_approvals: 17 }], []];
+    if (/^SELECT user_counts\.users_total, user_counts\.users_active, user_counts\.workers,/i.test(s)) return [[{ users_total: 120, users_active: 110, workers: 100, managers: 6, leads: 10, admins: 1, super_admins: 1, admin_ops: 2, processes_total: 10, processes_active: 9, machines_total: 40, machines_active: 38, production_reports: 5000, pending_approvals: 17 }], []];
     if (/FROM activity_logs a JOIN users u/i.test(s)) return [[{ id: 3, action: 'CONTROL_USER_LOCKED', username: 'admin' }], []];
     if (/FROM users u LEFT JOIN workers w ON w\.user_id = u\.id\s*(WHERE|ORDER)/i.test(s)) return [[{ id: 7, username: 'lead7', role: 'lead', status: 'active', total_count: 41 }], []];
+    if (/^SELECT id, role FROM users WHERE id=\?/i.test(s)) { const u = users[params[0]]; return [u ? [{ id: params[0], role: u.role }] : [], []]; }
     if (/^SELECT id, role, status FROM users WHERE id=\?/i.test(s)) { const u = users[params[0]]; return [u ? [{ id: params[0], ...u }] : [], []]; }
     if (/information_schema\.COLUMNS/i.test(s)) return [[{ name: 'id', type: 'bigint' }], []];
     if (/information_schema\.(STATISTICS|KEY_COLUMN_USAGE)/i.test(s)) return [[], []];
@@ -32,12 +33,12 @@ function setup({ role = 'admin', isSuperAdmin = true, userId = 1, users = { 1: {
   Module._load = function (request, parent, ...rest) {
     if (/config\/db$/.test(request)) return fakeDb;
     if (/middleware\/authMiddleware$/.test(request)) return fakeAuth;
-    if (/controllers\/userUpdateController$/.test(request)) return fakeUpdate;
+    if (/(?:controllers\/|^\.\/)userUpdateController$/.test(request)) return fakeUpdate;
     return original.call(this, request, parent, ...rest);
   };
   let router;
   try {
-    for (const rel of ['routes/adminControlRoutes', 'services/masterControlService', 'services/permissionService', 'services/auditService', 'middleware/permissionMiddleware']) delete require.cache[require.resolve(path.join(BACKEND, rel))];
+    for (const rel of ['routes/adminControlRoutes', 'controllers/masterControlAccountController', 'middleware/privilegedTargetGuard', 'services/masterControlService', 'services/permissionService', 'services/auditService', 'middleware/permissionMiddleware']) delete require.cache[require.resolve(path.join(BACKEND, rel))];
     router = require(path.join(BACKEND, 'routes/adminControlRoutes'));
   } finally { Module._load = original; }
   const app = express();
@@ -91,6 +92,7 @@ test('overview returns real DB counts, readiness and explicit not-available stat
   assert.equal(r.status, 200);
   const d = r.body.data;
   assert.equal(d.counts.users.workers, 100);
+  assert.equal(d.counts.users.superAdmins, 1);
   assert.equal(d.counts.pendingApprovals, 17);
   assert.equal(d.database.status, 'ok');
   assert.equal(d.readiness.status, 'ready');
