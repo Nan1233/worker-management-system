@@ -975,16 +975,22 @@ async function performSyncSingleMonth({ date, source }) {
   let monthLock;
   let nasLockError;
   const isNasRoot = candidate => process.platform === 'win32' && sameWindowsPath(candidate, NAS_EXPORT_ROOT);
-  function assertNasWriteAllowed(candidate) {
-    if (isNasRoot(candidate) && (!monthLock || nasLockError)) {
-      throw Object.assign(new Error('NAS chưa có khóa đồng bộ hợp lệ; giữ yêu cầu để thử lại.'), { code: 'NAS_LOCK_UNAVAILABLE' });
+  async function assertNasWriteAllowed(candidate) {
+    if (!isNasRoot(candidate)) return;
+    try {
+      if (!monthLock || nasLockError) throw new Error('NAS lock unavailable');
+      const owner = JSON.parse(await fs.readFile(monthLock.lockPath, 'utf8'));
+      if (owner.ownerId !== monthLock.ownerId) throw new Error('NAS lock ownership changed');
+    } catch (error) {
+      nasLockError = error;
+      throw Object.assign(new Error('NAS chưa có khóa đồng bộ hợp lệ; giữ yêu cầu để thử lại.'), { code: 'NAS_LOCK_UNAVAILABLE', cause: error });
     }
   }
 
   async function saveMonthlyCopy(filePath, buffer) {
     let primary;
     try {
-      assertNasWriteAllowed(root);
+      await assertNasWriteAllowed(root);
       primary = await atomicOverwrite(filePath, buffer, date, root);
       if (primary.saved && createHash('sha256').update(await fs.readFile(filePath)).digest('hex') !== createHash('sha256').update(buffer).digest('hex')) {
         throw new Error('Nội dung workbook chính không khớp');
@@ -997,7 +1003,7 @@ async function performSyncSingleMonth({ date, source }) {
 
     const mirrorPath = path.join(mirrorFolder, path.basename(filePath));
     try {
-      assertNasWriteAllowed(mirrorRoot);
+      await assertNasWriteAllowed(mirrorRoot);
       if (!mirrorReady) {
         await fs.mkdir(mirrorFolder, { recursive: true });
         mirrorReady = true;
@@ -1140,7 +1146,7 @@ async function performSyncSingleMonth({ date, source }) {
     if (mirrorRoot) {
       mirrorFolder = path.join(mirrorRoot, year, month);
       try {
-        assertNasWriteAllowed(mirrorRoot);
+        await assertNasWriteAllowed(mirrorRoot);
         await fs.mkdir(mirrorFolder, { recursive: true });
         mirrorReady = true;
       } catch (error) {
