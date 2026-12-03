@@ -273,6 +273,10 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     if (!row) continue; // Không dùng Excel để xóa báo cáo; xóa phải qua UI có audit reason.
     const current = currentByKey(sheet, row, meta.config.columns);
     current.workDate = rowDate.get(row) || null;
+    const originalWorkerCode = asText(reportMeta.original.worker_code);
+    if (originalWorkerCode && asText(current.workerCode) !== originalWorkerCode) {
+      throw new Error(`Mã NV tại dòng ${row} không khớp snapshot gốc của báo cáo ${id}. Không thể đồng bộ an toàn.`);
+    }
     const helperItem = gcHelper ? gcHelper.byId.get(id) : null;
     if (helperItem?.operationType) current.operationType = helperDisplayType(helperItem.operationType);
     if (helperItem?.operationMode) current.operationMode = helperDisplayMode(helperItem.operationMode);
