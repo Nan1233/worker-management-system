@@ -152,6 +152,13 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
     reports.reduce((sum, report) => sum + _private.reportSnapshot(report).workingTime, 0), 7
   );
 
+  const helper = opened.getWorksheet('TAY MÁY CẮT LỒNG');
+  assert.ok(helper);
+  assert.match(helper.getCell('C4').value.formula, /'Gia công'!C5\b/,
+    'first helper row references first Workbook1 report');
+  assert.match(helper.getCell('C5').value.formula, /'Gia công'!C6\b/,
+    'second helper row references second Workbook1 report');
+
   const metadata = opened.getWorksheet('_KTC_MACHINE_EVENTS');
   assert.ok(metadata);
   assert.equal(metadata.state, 'veryHidden');
