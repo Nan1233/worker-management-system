@@ -9,6 +9,29 @@ const {
   collectWorkbookProcessIds
 } = require('./excelMasterSyncValidationService');
 
+function assertSyncActor(actor) {
+  if (!Number.isSafeInteger(Number(actor?.id)) || Number(actor?.id) <= 0) {
+    throw Object.assign(new Error('Yêu cầu xác thực'), { statusCode: 401, code: 'AUTH_REQUIRED', isPublic: true });
+  }
+  if (!['admin', 'manager'].includes(String(actor.role || '').trim().toLowerCase())) {
+    throw Object.assign(new Error('Không có quyền truy cập chức năng này'), { statusCode: 403, code: 'ROLE_DENIED', isPublic: true });
+  }
+}
+function assertSyncOptionsAllowed(options, actor) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw Object.assign(new Error('Thông tin đồng bộ không hợp lệ'), { statusCode: 400, code: 'MASTER_SYNC_OPTION_INVALID', isPublic: true });
+  }
+  for (const field of ['allowDeactivate', 'force']) {
+    if (options[field] !== undefined && typeof options[field] !== 'boolean') {
+      throw Object.assign(new Error('Giá trị ' + field + ' không hợp lệ'), { statusCode: 400, code: 'MASTER_SYNC_OPTION_INVALID', isPublic: true });
+    }
+  }
+  if (String(actor.role).trim().toLowerCase() !== 'admin') {
+    if (options.allowDeactivate === true) throw Object.assign(new Error('Chỉ admin được phép ngừng kích hoạt dữ liệu master'), { statusCode: 403, code: 'MASTER_DEACTIVATE_ADMIN_REQUIRED', isPublic: true });
+    if (options.force === true) throw Object.assign(new Error('Chỉ admin được phép vượt ngưỡng đồng bộ'), { statusCode: 403, code: 'MASTER_FORCE_ADMIN_REQUIRED', isPublic: true });
+  }
+}
+
 async function loadExisting(connection, config, processIds) {
   if (!processIds.length) return [];
   const placeholders = processIds.map(() => '?').join(',');
@@ -62,12 +85,15 @@ function summarize(changes, invalid) {
   return result;
 }
 
-async function preview({ entityType, rows, allowDeactivate = false }, actor = null) {
-  if (actor && !(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode:403, code:'PERMISSION_DENIED', isPublic:true });
+async function preview(options = {}, actor = null) {
+  assertSyncActor(actor);
+  assertSyncOptionsAllowed(options, actor);
+  const { entityType, rows, allowDeactivate = false } = options;
+  if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode:403, code:'PERMISSION_DENIED', isPublic:true });
   const config = ENTITY_CONFIGS[entityType];
   if (!config) throw Object.assign(new Error('Loại dữ liệu đồng bộ không hợp lệ'), { statusCode: 400 });
   const processIds = collectWorkbookProcessIds(rows);
-  if (actor) await assertProcessesScope(actor, processIds, { action: 'EXCEL_MASTER_SYNC_PREVIEW' });
+  await assertProcessesScope(actor, processIds, { action: 'EXCEL_MASTER_SYNC_PREVIEW' });
   const validated = validateRows(config, rows);
   const connection = await db.promise().getConnection();
   try {
@@ -102,7 +128,9 @@ async function logChange(connection, batchId, entityType, change, sheetName) {
 }
 
 async function apply(payload, actor) {
-  if (actor && !(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode:403, code:'PERMISSION_DENIED', isPublic:true });
+  assertSyncActor(actor);
+  assertSyncOptionsAllowed(payload, actor);
+  if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode:403, code:'PERMISSION_DENIED', isPublic:true });
   const result = await preview(payload, actor);
   if (result.invalid.length && payload.rejectOnInvalid !== false) {
     throw Object.assign(new Error(`Có ${result.invalid.length} dòng không hợp lệ; chưa ghi dữ liệu`), {
@@ -113,8 +141,8 @@ async function apply(payload, actor) {
   }
   const activeCount = result.changes.filter((item) => item.action !== 'DEACTIVATE').length;
   const deactivationCount = result.summary.deactivate;
-  const threshold = Number(payload.maxDeactivatePercent ?? 10);
-  if (activeCount > 0 && deactivationCount / activeCount * 100 > threshold && payload.force !== true) {
+  const threshold = 10;
+  if (deactivationCount > 0 && (activeCount === 0 || deactivationCount / activeCount * 100 > threshold) && payload.force !== true) {
     throw Object.assign(new Error(`Số bản ghi ngừng hoạt động vượt ${threshold}%; cần force=true sau khi kiểm tra`), { statusCode: 409, details: result });
   }
 
