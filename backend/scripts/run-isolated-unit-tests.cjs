@@ -7,7 +7,11 @@ const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const testDir = path.join(root, 'tests');
 const requested = process.argv.slice(2);
-const files = fs.readdirSync(testDir).filter(name => /\.test\.(js|cjs)$/.test(name)).sort();
+const discovered = fs.readdirSync(testDir).filter(name => /\.test\.(js|cjs)$/.test(name)).sort();
+const integrationFiles = discovered.filter(name => /(?:[.-]integration)\.test\.(js|cjs)$/.test(name));
+const files = discovered.filter(name => !integrationFiles.includes(name));
+if (requested.some(name => integrationFiles.includes(name))) throw new Error('Integration tests require a separate explicitly authorized local SQL environment');
+console.log('Integration files NOT RUN: '+JSON.stringify(integrationFiles));
 if (requested.some(name => !files.includes(name))) throw new Error('Unknown unit test filename');
 const selected = requested.length ? [...new Set(requested)] : files;
 if (!selected.length) throw new Error('No unit test files selected');
@@ -44,6 +48,7 @@ for (const [index, file] of selected.entries()) {
 }
 fs.writeFileSync(path.join(output,'summary.json'),JSON.stringify(results,null,2));
 console.log('Logs: '+output);
+fs.writeFileSync(path.join(output,'integration-not-run.json'),JSON.stringify(integrationFiles.map(file=>({file,status:'NOT_RUN',reason:'Requires separate SQL environment'})),null,2));
 console.log('Files passed: '+results.filter(r=>r.ok).length+'/'+results.length);
 for(const key of ['tests','pass','fail','cancelled','skipped','todo']) console.log(key+': '+results.reduce((n,r)=>n+(r[key]||0),0));
 if(results.some(r=>!r.ok)) process.exitCode=1;
