@@ -423,6 +423,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   }
   let rowIndex=workbook1 ? config.first-1 : config.first;
   const workbook1DataRows = [];
+  const syncReportRows = [];
   const workbook1SeparatorRows = [];
   let currentDay=null;
   let dayStt=0;
@@ -458,6 +459,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       // never from a hard-coded color or a normal data row.
     }
     const targetRowIndex=rowIndex++;
+    syncReportRows.push({ row: targetRowIndex, id: report.id });
     if (workbook1) workbook1DataRows.push(targetRowIndex);
     const baseStyle=sheet.getRow(config.first);
     const row=sheet.getRow(targetRowIndex);
@@ -994,6 +996,19 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       column.width=Math.min(80,Math.ceil(width));
     }
   }
+  // Append sync identity only after all layout/print-area calculations.
+  // Never insert a column into the user-approved visible template.
+  const syncIdColumn = Math.max(sheet.columnCount, ...mapping.map(field => field.index)) + 1;
+  if (syncIdColumn > 16384) throw new Error("Không còn cột Excel để lưu ID đồng bộ");
+  sheet.getCell(config.header, syncIdColumn).value = "_KTC_REPORT_ID";
+  sheet.getColumn(syncIdColumn).hidden = true;
+  for (const entry of syncReportRows) {
+    const id = Number(entry.id);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID báo cáo không hợp lệ khi xuất Excel");
+    sheet.getCell(entry.row, syncIdColumn).value = id;
+  }
+  mapping.push({ index: syncIdColumn, key: "id", header: "_KTC_REPORT_ID" });
+
   // Keep the company template print header/footer untouched. Some source sheets
   // have headerFooter=null, so assigning oddHeader would crash the export.
   // Freeze through the employee name column in the actual template layout.
