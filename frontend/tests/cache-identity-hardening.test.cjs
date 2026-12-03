@@ -34,7 +34,9 @@ test('master data mutation advances browser-wide cache epoch', () => {
   const epoch = cache.match(/MASTER_DATA_EPOCH_KEY = "ktcMasterDataEpoch\.v(\d+)"/);
   assert.ok(epoch, 'master cache epoch must be explicitly versioned');
   assert.ok(Number(epoch[1]) >= 20, 'never revert to an older invalidation namespace');
-  assert.match(cache, /epochKey\(`machines:\$\{canonicalId\}`\)/);
+  assert.match(cache, /getCachedMaster\(`machines:\$\{canonicalId\}`, FAST_MASTER_TTL_MS, \(\) => getMachinesByProcess\(canonicalId\)\)/);
+  assert.match(cache, /function getCachedMaster<T>[\s\S]*?return getSessionCached\(epochKey\(key\), ttl, \(\) => withOfflineSnapshot\(key, loader\)\)/);
+  assert.match(cache, /localStorage\.setItem\(MASTER_DATA_EPOCH_KEY, String\(next\)\)/);
   assert.match(cache, /export function bumpMasterDataEpoch/);
   assert.match(page, /bumpMasterDataEpoch\(\)/);
 });
