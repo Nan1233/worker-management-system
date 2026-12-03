@@ -1,3 +1,4 @@
+import { useProcessDraftSaveWarning } from "./useProcessDraftSaveWarning";
 import { cancelProcessDraftAutosave } from "./processDraftLifecycle";
 import { validateProcessForm } from "./validateProcessForm";
 import { createProcessResetWorkflow } from "./processResetWorkflow";
@@ -42,7 +43,6 @@ import type { ProductStandardOption } from "../../services/masterDataService";
 import { useToast } from "../../components/feedback/toastContext";
 import {
     clearProcessDraftAsync,
-    PROCESS_DRAFT_SAVE_FAILED_EVENT,
 } from "./processDraftStorage";
 import { createClientRequestId } from "../../utils/workerSubmitGuard";
 import { queueRemainingMachineReports, shouldQueuePendingMachineReports } from "./processMachineReportQueue";
@@ -134,17 +134,7 @@ function ProcessPage() {
     const isRestoringDraftRef = useRef(false);
     const draftSaveTimerRef = useRef<number | null>(null);
     const resetVersionRef = useRef(0);
-    const draftSaveWarningShownRef = useRef(false);
-    useEffect(() => {
-        const onDraftSaveFailed = () => {
-            if (draftSaveWarningShownRef.current) return;
-            draftSaveWarningShownRef.current = true;
-            showToast("Không thể lưu bản nháp trên thiết bị. Hãy giữ trang này mở và kiểm tra bộ nhớ trước khi rời trang.", "warning");
-        };
-        window.addEventListener(PROCESS_DRAFT_SAVE_FAILED_EVENT, onDraftSaveFailed);
-        return () => window.removeEventListener(PROCESS_DRAFT_SAVE_FAILED_EVENT, onDraftSaveFailed);
-    }, [showToast]);
-
+    useProcessDraftSaveWarning(showToast);
 
     const navigate =
         useNavigate();

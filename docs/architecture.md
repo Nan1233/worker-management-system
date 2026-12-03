@@ -51,3 +51,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Standard resolution pure policy (dates, decimal validation, historical effective ranges, work types and snapshot consistency) is isolated in domain/standardResolutionPolicy. The resolver retains its existing public exports, query injection and cache ownership.
 
 - Product standard lookup SQL and warmed-row filtering are isolated in a model factory with injected query/cache dependencies. Frontend access-token expiry policy is separate from the Axios session lifecycle.
+
+- Worker draft persistence warning lifecycle is isolated in useProcessDraftSaveWarning, retaining one warning per mounted page and event listener cleanup.
