@@ -248,8 +248,15 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     const first = sheet.getCell(row, 1).value;
     const parsedDate = excelDateToIso(first);
     if (parsedDate && !Number.isInteger(Number(first))) { activeDate = parsedDate; continue; }
-    const id = Number(sheet.getCell(row, idColumn.index).value);
-    if (Number.isInteger(id) && id > 0) {
+    const rawId = sheet.getCell(row, idColumn.index).value;
+    const id = Number(rawId);
+    const stt = Number(first);
+    if (Number.isInteger(stt) && stt > 0 && rawId != null && rawId !== '' &&
+        (!['number', 'string'].includes(typeof rawId) || !Number.isSafeInteger(id) || id <= 0)) {
+      throw new Error(`ID báo cáo không hợp lệ tại dòng ${row}. Hãy kiểm tra file trước khi đồng bộ.`);
+    }
+    if (Number.isSafeInteger(id) && id > 0) {
+      if (!meta.reports.has(id)) throw new Error(`ID báo cáo ${id} tại dòng ${row} không có trong metadata Excel.`);
       if (rowById.has(id)) throw new Error(`Excel chứa nhiều dòng cùng ID báo cáo ${id}. Hãy kiểm tra file trước khi đồng bộ.`);
       rowById.set(id, row);
     }
