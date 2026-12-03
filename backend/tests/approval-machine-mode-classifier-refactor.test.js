@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
 const start = source.indexOf('function isMachineApprovalReport(');
 const end = source.indexOf('async function validateApprovalSnapshot(', start);
 assert.ok(start >= 0 && end > start);
@@ -30,7 +30,7 @@ test('machine mode detection preserves non-string truthy conversion', () => {
 
 test('approval dispatcher uses extracted mode classifier without changing non-product routing', () => {
   const a = source.indexOf('async function validateApprovalSnapshot(');
-  const b = source.indexOf('async function createLegacyApprovedSnapshot(', a);
+  const b = source.indexOf('// Public validation entry point.', a);
   const validate = source.slice(a, b);
   assert.match(validate, /const isMachineReport = isMachineApprovalReport\(item\)/);
   assert.match(validate, /if \(!isMachineReport && isParentProcessNonProductWork\(item\)\)/);

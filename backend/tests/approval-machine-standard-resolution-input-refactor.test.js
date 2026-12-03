@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
 const start = source.indexOf('function buildMachineStandardResolutionInput(');
 const end = source.indexOf('async function validateApprovalSnapshot(', start);
 assert.ok(start >= 0 && end > start, 'machine standard resolution helper exists');
@@ -44,7 +44,7 @@ test('machine resolution retains null, undefined, zero and string values', () =>
 
 test('approval validates each machine line using extracted input mapping', () => {
   const a = source.indexOf('async function validateMachineApprovalSnapshot(');
-  const b = source.indexOf('async function createLegacyApprovedSnapshot(', a);
+  const b = source.indexOf('// Public validation entry point.', a);
   const validate = source.slice(a, b);
   assert.match(validate, /standardResolver\.resolveStandard\(buildMachineStandardResolutionInput\(item, line\)\)/);
   assert.match(validate, /assertApprovedEventForTempLine\(/);

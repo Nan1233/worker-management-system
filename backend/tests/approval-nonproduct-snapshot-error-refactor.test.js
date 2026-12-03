@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const source=fs.readFileSync(path.join(__dirname,'../models/productionTempApprovalModel.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../services/productionTempApprovalSnapshotService.js'),'utf8');
 const start=source.indexOf('function hasNonProductSnapshotMismatch(');
 const end=source.indexOf('// Keep standard resolver warm-up input',start);
 assert.ok(start>=0&&end>start);
@@ -26,7 +26,7 @@ test('zero standard fields remain valid for parent nonproduct work',()=>{
  assert.doesNotThrow(()=>assertSnapshot({standard_output:0,standard_version_id:null,machine_standard_id:0}));
 });
 test('resolved nonproduct branch preserves separate localized message and shared error helper',()=>{
- const flow=source.slice(source.indexOf('async function validateApprovalSnapshot('),source.indexOf('// Keep the approved v1 legacy snapshot payload'));
+ const flow=source.slice(source.indexOf('async function validateApprovalSnapshot('),source.indexOf('// Public validation entry point.'));
  assert.match(flow,/createNonProductSnapshotMismatchError\("Ảnh chụp công việc khác không hợp lệ; cần kiểm tra lại báo cáo"\)/);
  assert.match(flow,/if \(hasNonProductSnapshotMismatch\(item\)\)/);
  assert.match(flow,/assertStandardSnapshotConsistency\(buildStandardSnapshotConsistencyInput\(item, resolved\)\)/);

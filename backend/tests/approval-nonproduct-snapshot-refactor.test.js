@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
 const start = source.indexOf('function hasNonProductSnapshotMismatch(');
 const end = source.indexOf('async function validateApprovalSnapshot(', start);
 assert.ok(start >= 0 && end > start, 'non-product snapshot helpers exist');
@@ -39,7 +39,7 @@ test('parent non-product snapshot retains public 422 error contract', () => {
 });
 
 test('CVK non-product branch reuses predicate and keeps distinct error message', () => {
-  const validate = source.slice(source.indexOf('async function validateApprovalSnapshot('), source.indexOf('async function createLegacyApprovedSnapshot('));
+  const validate = source.slice(source.indexOf('async function validateApprovalSnapshot('), source.indexOf('// Public validation entry point.'));
   assert.match(validate, /if \(hasNonProductSnapshotMismatch\(item\)\)/);
   assert.match(validate, /Ảnh chụp công việc khác không hợp lệ/);
   assert.match(validate, /createNonProductSnapshotMismatchError\(/);

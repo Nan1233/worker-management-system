@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
 const start = source.indexOf('function buildMachineStandardWarmUpItems(');
 const end = source.indexOf('async function validateApprovalSnapshot(', start);
 assert.ok(start >= 0 && end > start, 'warm-up input helper exists');
@@ -37,7 +37,7 @@ test('machine standard warm-up preserves empty input', () => {
 
 test('approval validation uses extracted mapping exactly once without new SQL', () => {
   const startValidate = source.indexOf('async function validateMachineApprovalSnapshot(');
-  const endValidate = source.indexOf('async function createLegacyApprovedSnapshot(', startValidate);
+  const endValidate = source.indexOf('// Public validation entry point.', startValidate);
   const validate = source.slice(startValidate, endValidate);
   assert.match(validate, /items: buildMachineStandardWarmUpItems\(tempLines\)/);
   assert.equal((validate.match(/buildMachineStandardWarmUpItems\(/g) || []).length, 1);

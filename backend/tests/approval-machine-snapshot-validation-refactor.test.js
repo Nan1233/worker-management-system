@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
 const start = source.indexOf('function createMissingMachineSnapshotError(');
 const end = source.indexOf('async function validateApprovalSnapshot(', start);
 assert.ok(start >= 0 && end > start, 'machine snapshot validation and error helpers exist');
@@ -59,7 +59,7 @@ test('empty machine lines fail closed with existing public error before event ch
 });
 
 test('parent approval dispatcher calls machine validator and returns', () => {
-  const dispatcher = source.slice(source.indexOf('async function validateApprovalSnapshot('), source.indexOf('async function createLegacyApprovedSnapshot('));
+  const dispatcher = source.slice(source.indexOf('async function validateApprovalSnapshot('), source.indexOf('// Public validation entry point.'));
   assert.match(dispatcher, /await validateMachineApprovalSnapshot\(item, connection, standardResolver, tempLinesCache\)/);
   assert.match(dispatcher, /if \(!isMachineReport && isParentProcessNonProductWork\(item\)\)/);
   assert.match(dispatcher, /assertStandardSnapshotConsistency\(buildStandardSnapshotConsistencyInput\(item, resolved\)\)/);

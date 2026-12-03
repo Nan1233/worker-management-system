@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
 const start = source.indexOf('function buildReportStandardResolutionInput(');
 const end = source.indexOf('async function validateApprovalSnapshot(', start);
 assert.ok(start >= 0 && end > start, 'report standard resolution helper exists');
@@ -43,7 +43,7 @@ test('GC work type is explicitly resolved for other processes and numeric-string
 
 test('report approval calls extracted resolver arguments only for non-machine reports', () => {
   const a = source.indexOf('async function validateApprovalSnapshot(');
-  const b = source.indexOf('async function createLegacyApprovedSnapshot(', a);
+  const b = source.indexOf('// Public validation entry point.', a);
   const validate = source.slice(a, b);
   assert.match(validate, /standardResolver\.resolveStandard\(buildReportStandardResolutionInput\(item\)\)/);
   assert.match(validate, /await validateMachineApprovalSnapshot\(item, connection, standardResolver, tempLinesCache\)/);

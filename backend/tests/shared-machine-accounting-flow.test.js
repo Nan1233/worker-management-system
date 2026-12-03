@@ -99,7 +99,9 @@ test('worker report approval copies machine_event_id and cannot fabricate physic
   const approval = fs.readFileSync(path.join(root, 'models/productionTempApprovalModel.js'), 'utf8');
   assert.match(createModel, /report_id, machine_event_id, machine_id/);
   assert.match(createModel, /line\.machine_event_id \|\| null/);
-  assert.match(approval, /assertApprovedEventForTempLine/);
+  assert.match(approval, /createApprovalSnapshotValidator\(\{ getTempMachineLines \}\)/);
+  const snapshotService = fs.readFileSync(path.join(root, 'services/productionTempApprovalSnapshotService.js'), 'utf8');
+  assert.match(snapshotService, /assertApprovedEventForTempLine/);
   assert.doesNotMatch(createModel, /physical_counted_output\s*\/\s*(?:worker|4)/i);
 });
 

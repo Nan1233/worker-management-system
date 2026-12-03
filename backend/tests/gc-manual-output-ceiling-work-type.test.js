@@ -55,6 +55,6 @@ test('explicitGcWorkType never returns a type for non-GC processes', () => {
 });
 
 test('approval re-resolution of a manual GC report passes the saved work type', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
   assert.match(src, /workType: explicitGcWorkType\(\{ isGc: Number\(item\.process_id\) === 1, operationType: item\.operation_type \}\)/);
 });

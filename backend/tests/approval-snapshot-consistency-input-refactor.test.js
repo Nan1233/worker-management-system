@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../services/productionTempApprovalSnapshotService.js'), 'utf8');
 const start = source.indexOf('function buildStandardSnapshotConsistencyInput(');
 const end = source.indexOf('async function validateApprovalSnapshot(', start);
 assert.ok(start >= 0 && end > start, 'snapshot consistency helper exists');
@@ -42,7 +42,7 @@ test('report snapshot retains null, undefined, zero and string identities', () =
 
 test('both approval snapshot paths call the shared consistency mapper', () => {
   const a = source.indexOf('async function validateMachineApprovalSnapshot(');
-  const b = source.indexOf('async function createLegacyApprovedSnapshot(', a);
+  const b = source.indexOf('// Public validation entry point.', a);
   const validate = source.slice(a, b);
   assert.match(validate, /assertStandardSnapshotConsistency\(buildStandardSnapshotConsistencyInput\(line, resolved\)\)/);
   assert.match(validate, /assertStandardSnapshotConsistency\(buildStandardSnapshotConsistencyInput\(item, resolved\)\)/);
