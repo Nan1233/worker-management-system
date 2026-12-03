@@ -201,8 +201,11 @@ test('Part 3 restore delegates complete machine graph replacement and never lock
   const restore = fs.readFileSync(path.join(__dirname, '../services/approvedReportEditService.js'), 'utf8');
   const fn = restore.slice(restore.indexOf('async function restoreApprovedReportVersion'));
   assert.match(fn, /replaceApprovedChildrenFromSnapshot/);
-  assert.match(restore, /DELETE FROM production_report_machine_lines/);
-  assert.match(restore, /INSERT INTO production_report_machine_lines/);
+  const dataModel = fs.readFileSync(path.join(__dirname, '../models/approvedReportSnapshotDataModel.js'), 'utf8');
+  assert.match(dataModel, /DELETE FROM production_report_machine_lines/);
+  assert.match(dataModel, /INSERT INTO production_report_machine_lines/);
+  assert.doesNotMatch(dataModel, /(?:UPDATE|DELETE FROM) machine_production_events/i);
+  assert.doesNotMatch(dataModel, /machine_production_events.*FOR UPDATE/i);
   assert.doesNotMatch(fn, /machine_production_events.*FOR UPDATE/i);
   assert.doesNotMatch(fn, /(?:UPDATE|DELETE FROM) machine_production_events/i);
 });
