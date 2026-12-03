@@ -1326,6 +1326,28 @@ async function performSyncSingleMonth({ date, source }) {
       });
     }
 
+    // Recheck the entire output set before publishing the audit manifest.
+    for (const entry of manifestEntries) {
+      for (const [targetRoot, statusKey] of [[root, 'primarySaved'], [mirrorRoot, 'mirrorSaved']]) {
+        if (!targetRoot || !entry[statusKey]) continue;
+        const target = path.join(targetRoot, year, month, entry.fileName);
+        try {
+          await assertNasWriteAllowed(targetRoot);
+          const actualHash = createHash('sha256').update(await fs.readFile(target)).digest('hex');
+          if (actualHash !== entry.sha256) throw new Error('Workbook changed before manifest publication');
+        } catch (error) {
+          entry[statusKey] = false;
+          if (statusKey === 'primarySaved') {
+            const file = files.find(item => item.fileName === entry.fileName);
+            if (file) { file.success = false; file.saved = false; file.error = error.message; }
+          } else {
+            mirrorSavedCount -= 1;
+            mirrorErrors.push(target);
+          }
+          await writeLog('WARN', 'MONTHLY_FINAL_VERIFICATION_FAILED', { target, ...normalizeError(error) });
+        }
+      }
+    }
     // Publish an audit manifest only after all workbook writes have been attempted.
     const manifest = Buffer.from(JSON.stringify({ version: 1, syncId, yearMonth: requestedYearMonth, exportedAt: new Date().toISOString(), totalReportCount, processCounts, files: manifestEntries }, null, 2));
     for (const targetRoot of [root, mirrorRoot].filter(Boolean)) {
