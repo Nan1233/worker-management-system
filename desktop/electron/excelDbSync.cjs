@@ -355,10 +355,15 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
 
     const preview = [];
     const changedPatch = {};
+    // Compare against the actual exported presentation, not merely the DB
+    // snapshot. Template-derived values can legitimately differ from DB.
+    const exported = reportMeta.original.exported_values;
+    const baseline = exported && typeof exported === 'object' && !Array.isArray(exported)
+      ? { ...original, ...exported } : original;
 
     for (const [key, afterRaw] of Object.entries(candidate)) {
       if (!isExcelMutableField(key)) continue;
-      const beforeRaw = original[key];
+      const beforeRaw = baseline[key];
       const before = fieldValue(key, beforeRaw);
       const after = fieldValue(key, afterRaw);
       if (!same(before, after)) {
@@ -490,6 +495,7 @@ module.exports = {
     parseMeta,
     parseReportId,
     normalizeEditable,
+    currentByKey,
     comparable,
     stableValue,
     same,
