@@ -57,8 +57,9 @@ test("FE and BE agree on Mài and Đo multi-machine policy", () => {
     assert.match(fields, /do:\s*\[\s*\]/);
     assert.doesNotMatch(fields, /key:\s*"grinding_machine_no"/);
     const page = read("frontend/src/pages/worker/ProcessPage.tsx");
-    assert.match(page, /getCachedMachines\(2\)/);
-    assert.match(page, /Máy Mài liên quan không còn trong danh mục hoạt động/);
+    // Hidden legacy extra_data is validated by the backend, not by a removed UI field.
+    assert.doesNotMatch(page, /getCachedMachines\(2\)/);
+    assert.match(page, /useProcessMasterData\(processInfo\.id, processCode\)/);
 });
 
 test("Create and edit endpoints both validate the DO related Mài machine", () => {
