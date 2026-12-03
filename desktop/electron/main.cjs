@@ -1704,7 +1704,7 @@ function stopAutomaticSync() {
 function configureAutomaticSync(token) {
   currentToken = normalizeAccessToken(token);
   stopAutomaticSync();
-  if (!currentToken || !AUTO_EXCEL_SYNC_ENABLED) return;
+  if (!isUsableAccessToken(currentToken) || !AUTO_EXCEL_SYNC_ENABLED || quitting) return;
   syncTimer = setInterval(() => void runAutomaticSync(), SYNC_INTERVAL_MS);
   syncTimer.unref?.();
 }
@@ -2207,7 +2207,7 @@ handleTrustedIpc('ktc-configure-auto-sync', async (_event, token) => {
   configureAutomaticSync(resolvedToken);
   return {
     success: true,
-    enabled: Boolean(currentToken),
+    enabled: Boolean(AUTO_EXCEL_SYNC_ENABLED && syncTimer && isUsableAccessToken(currentToken) && !quitting),
     intervalMinutes: SYNC_INTERVAL_MS / 60000,
     exportRoot: getExportRoot()
   };
