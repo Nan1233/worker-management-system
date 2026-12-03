@@ -177,10 +177,12 @@ test('F11 FE 35 desktop currently creates one renderer BrowserWindow', () => {
 // Static security boundaries.
 test('F11 FE 36 normal web setRefreshToken removes JS-readable refresh token', () => {
   const source = storage();
-  assert.match(source, /Refresh credentials remain HttpOnly on the web; Electron uses localStorage/);
-  assert.match(source, /return null;/);
-  assert.match(source, /localStorage\.removeItem\(REFRESH_TOKEN_KEY\)/);
-  assert.match(source, /sessionStorage\.removeItem\(REFRESH_TOKEN_KEY\)/);
+  const getter = source.slice(source.indexOf('export function getRefreshToken()'), source.indexOf('export function setRefreshToken('));
+  const setter = source.slice(source.indexOf('export function setRefreshToken('), source.indexOf('export function clearLegacyRefreshToken('));
+  assert.match(getter, /if \(supportsElectronRefreshTokenBody\(\)\) \{\s*return localStorage\.getItem\(REFRESH_TOKEN_KEY\);\s*\}/);
+  assert.match(getter, /localStorage\.removeItem\(REFRESH_TOKEN_KEY\);\s*sessionStorage\.removeItem\(REFRESH_TOKEN_KEY\);\s*return null;/);
+  assert.match(setter, /if \(supportsElectronRefreshTokenBody\(\)\) \{\s*localStorage\.setItem\(REFRESH_TOKEN_KEY, token\);\s*sessionStorage\.removeItem\(REFRESH_TOKEN_KEY\);\s*return;\s*\}/);
+  assert.match(setter, /\}\s*localStorage\.removeItem\(REFRESH_TOKEN_KEY\);\s*sessionStorage\.removeItem\(REFRESH_TOKEN_KEY\);\s*\}/);
 });
 test('F11 FE 37 logout does not log Axios error object that may contain refresh body', () => {
   const source = authService();
