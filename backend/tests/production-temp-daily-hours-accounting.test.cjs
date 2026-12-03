@@ -79,7 +79,7 @@ test('GC preflight counts the longest actual machine line, not zero parent actua
     reportModel.enforceDailyWorkerHours({
       worker_id: 17, process_id: 2, process_code: 'GC', work_date: '2026-10-14',
       actual_time: 0, machine_lines: [],
-    }, executor, [{ actual_time_hours: 3 }, { actual_time_hours: 4 }]),
+    }, executor, [{ machine_code: '5', actual_time_hours: 3 }, { machine_code: '6', actual_time_hours: 4 }]),
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'
       && error.details?.projected_hours === 14,
   );
