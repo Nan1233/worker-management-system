@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
 import { resolveProductStandard } from "../../services/masterDataService";
@@ -230,10 +230,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     if (!WORKER_EDIT_TIME_LIMIT_ENABLED) return;
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [report?.created_at, report?.updated_at, report?.status, managerRoute]);
+  }, [report, managerRoute]);
 
-  const findNgKey = (item: any) => /^CUSTOM_NG_/i.test(s(item.defect_code)) ? "__otherNg" : editNgOptions.find((o: any) => Number(o.id) === Number(item.defect_type_id) || (s(o.code).trim() && s(o.code).toUpperCase() === s(item.defect_code).toUpperCase()) || s(o.label).trim() === s(item.defect_name).trim())?.key;
-  const findDeductionKey = (item: any) => /^CUSTOM_DED_/i.test(s(item.deduction_code)) ? "__otherDeduction" : editDeductionOptions.find((o: any) => Number(o.id) === Number(item.deduction_type_id) || (s(o.code).trim() && s(o.code).toUpperCase() === s(item.deduction_code).toUpperCase()) || s(o.label).trim() === s(item.deduction_name).trim())?.key;
+  const findNgKey = useCallback((item: any) => /^CUSTOM_NG_/i.test(s(item.defect_code)) ? "__otherNg" : editNgOptions.find((o: any) => Number(o.id) === Number(item.defect_type_id) || (s(o.code).trim() && s(o.code).toUpperCase() === s(item.defect_code).toUpperCase()) || s(o.label).trim() === s(item.defect_name).trim())?.key, [editNgOptions]);
+  const findDeductionKey = useCallback((item: any) => /^CUSTOM_DED_/i.test(s(item.deduction_code)) ? "__otherDeduction" : editDeductionOptions.find((o: any) => Number(o.id) === Number(item.deduction_type_id) || (s(o.code).trim() && s(o.code).toUpperCase() === s(item.deduction_code).toUpperCase()) || s(o.label).trim() === s(item.deduction_name).trim())?.key, [editDeductionOptions]);
 
   useEffect(() => {
     if (!report) return;
@@ -274,7 +274,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       setSelectedDeduction(selected);
       return next;
     });
-  }, [report, sourceDefects, sourceDeductions, sourceLines, editNgOptions, editDeductionOptions]);
+  }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey]);
 
   const resolveEditLineStandards = async () => {
     const workDate = s(form.workDate).slice(0, 10);
