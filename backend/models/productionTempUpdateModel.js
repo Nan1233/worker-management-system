@@ -3,12 +3,12 @@ const createModel = require("./productionTempCreateModel");
 const { recalculateReportOutput } = require("../utils/productionOutputCalculation");
 const { validateMachineLines } = require("../services/machineLineValidationService");
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback, editableFields } = require("./productionTempModelShared");
-const { validateMachineWorkerCapacityLocked } = require("../services/factoryMachineRuleService");
+const { validateMachineWorkerCapacityLocked } = require("../domain/factoryMachineRuleService");
 
 const { DAILY_HOURS_ENFORCEMENT_ENABLED, DAILY_HOURS_LIMIT, exceedsDailyHoursLimit } = require("../utils/dailyHoursLimit");
 const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
 const { incomingDailyWorkHours } = require("../utils/productionDailyHoursCalculation");
-const { WORKER_EDIT_TIME_LIMIT_ENABLED, WORKER_EDIT_WINDOW_MS, WORKER_EDITABLE_STATUSES } = require("../utils/workerEditWindowPolicy");
+const { WORKER_EDIT_TIME_LIMIT_ENABLED, WORKER_EDIT_WINDOW_MS, WORKER_EDITABLE_STATUSES, getWorkerEditWindowStart } = require("../utils/workerEditWindowPolicy");
 
 const checkDailyHours = async (connection, { workerId, workDate, incomingActualHours, incomingMachineLines = [], isParallelMachineProcess = false, isGc = false, excludeTempReportId = null }) => {
     // Follow the same temporary cross-report daily-hours policy as create().
@@ -30,26 +30,6 @@ const checkDailyHours = async (connection, { workerId, workDate, incomingActualH
         throw error;
     }
     return { existingHours, incomingTotalHours: incoming, projectedHours, limitHours: DAILY_HOURS_LIMIT };
-};
-
-const parseDbTimestampMs = (value) => {
-    if (!value) return NaN;
-    const text = String(value).trim();
-    if (!text) return NaN;
-    const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text)
-        ? text.replace(" ", "T") + "Z"
-        : text;
-    const parsed = new Date(normalized).getTime();
-    return Number.isFinite(parsed) ? parsed : NaN;
-};
-
-// Pending reports: the worker's 10-minute window starts when the report is created.
-// Rejected reports (lifecycle pending -> rejected -> edit -> pending): the window
-// starts when the reviewer rejected it. Reject writes updated_at=NOW().
-const getWorkerEditWindowStart = (report) => {
-    const fromRejection = String(report?.status || "").toLowerCase() === "rejected";
-    const value = fromRejection ? report.updated_at : report.created_at;
-    return { startMs: parseDbTimestampMs(value), value, fromRejection };
 };
 
 module.exports = {
