@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.resolve(__dirname, '../src/pages/manager/Rep
 test('single approval uses captured report id and does not close newer detail', () => {
   assert.match(source, /const approvedId = Number\(detail\.id\)/);
   assert.match(source, /const requestSeq = detailRequestSeqRef\.current/);
-  assert.match(source, /await approveSelectedTempReports\(\[approvedId\]\)/);
+  assert.match(source, /await approveSelectedTempReports\(\[\{id: approvedId, expected_updated_at: detail\.updated_at \?\? null\}\]\)/);
   assert.match(source, /if \(detailRequestSeqRef\.current === requestSeq\) closeDetail\(\)/);
 });
 test('shared-machine fallback does not navigate from stale detail', () => {
