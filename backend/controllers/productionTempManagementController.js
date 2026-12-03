@@ -1,13 +1,6 @@
-const db = require("../config/db");
+const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
 const { omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
-const { TtlCache } = require("../utils/cache");
-const managerListCache = new TtlCache({ maxEntries: 300 });
-const MANAGER_LIST_TTL_MS = 15000;
-
-function invalidateManagerReportLists() {
-    managerListCache.deleteByPrefix("manager:pending:");
-    managerListCache.deleteByPrefix("manager:approved:");
-}
+const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
 const ProductionTemp = require("../models/productionTempModel");
 const { publicMessage } = require("../utils/httpError");
 const { hasPermission } = require("../services/permissionService");
@@ -159,14 +152,6 @@ exports.getTempReportDetail = async (req, res) => {
         return res.status(500).json({ success: false, message: publicMessage(error, "Không thể lấy chi tiết báo cáo") });
     }
 };
-
-async function assertReviewProcessesScope(user, ids, action) {
-    const [scopeRows] = await db.promise().query(
-        `SELECT DISTINCT process_id FROM production_reports_temp WHERE id IN (${ids.map(() => "?").join(",")})`,
-        ids
-    );
-    await assertProcessesScope(user, scopeRows.map((row) => row.process_id), { action });
-}
 
 exports.approveSelectedReports = async (req, res) => {
     try {
