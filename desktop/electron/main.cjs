@@ -1086,8 +1086,10 @@ async function recordRetryMonth(date, pending) {
 }
 async function performSyncSingleMonth({ date, source }) {
   const startedAt = Date.now();
+  const syncId = randomUUID();
+  const logSync = (level, event, details = {}) => writeLog(level, event, { ...details, syncId, date });
   await recordRetryMonth(date, true).catch(error => writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error)));
-  await writeLog('INFO', 'SYNC_START', {
+  await logSync('INFO', 'SYNC_START', {
     source,
     date,
     mode: 'desktop-local-monthly-workbooks',
@@ -1109,7 +1111,6 @@ async function performSyncSingleMonth({ date, source }) {
     path.win32.resolve(left).toLowerCase() === path.win32.resolve(right).toLowerCase();
   const mirrorRoot = process.platform !== 'win32' ? null
     : sameWindowsPath(root, NAS_EXPORT_ROOT) ? LOCAL_FALLBACK_EXPORT_ROOT : NAS_EXPORT_ROOT;
-  const syncId = randomUUID();
   const manifestEntries = [];
   let mirrorSavedCount = 0;
   let mirrorReady = false;
@@ -1144,7 +1145,7 @@ async function performSyncSingleMonth({ date, source }) {
       }
     } catch (error) {
       primary = { saved: false, error: error.message };
-      await writeLog('ERROR', 'MONTHLY_EXCEL_PRIMARY_FAILED', { date, filePath, ...normalizeError(error) });
+      await logSync('ERROR', 'MONTHLY_EXCEL_PRIMARY_FAILED', { date, filePath, ...normalizeError(error) });
     }
     const entry = { fileName: path.basename(filePath), sha256: createHash('sha256').update(buffer).digest('hex'), size: buffer.length, primarySaved: primary.saved === true, mirrorSaved: false };
     manifestEntries.push(entry);
@@ -1164,17 +1165,17 @@ async function performSyncSingleMonth({ date, source }) {
       if (actualHash !== expectedHash) throw new Error('Nội dung workbook bản sao không khớp');
       mirrorSavedCount += 1;
       entry.mirrorSaved = true;
-      await writeLog('INFO', 'MONTHLY_EXCEL_COPY_SAVED', { date, mirrorPath });
+      await logSync('INFO', 'MONTHLY_EXCEL_COPY_SAVED', { date, mirrorPath });
     } catch (error) {
       mirrorReady = false;
       mirrorErrors.push(mirrorPath);
-      await writeLog('WARN', 'MONTHLY_EXCEL_COPY_FAILED', { date, mirrorPath, ...normalizeError(error) });
+      await logSync('WARN', 'MONTHLY_EXCEL_COPY_FAILED', { date, mirrorPath, ...normalizeError(error) });
     }
     return primary;
   }
   try {
     // Excel -> DB không tự chạy trong lúc export. DB đã duyệt là nguồn dữ liệu duy nhất.
-    await writeLog('INFO', 'EXCEL_DB_PRECHECK_SKIPPED_FOR_DB_EXPORT', {
+    await logSync('INFO', 'EXCEL_DB_PRECHECK_SKIPPED_FOR_DB_EXPORT', {
       date,
       source,
       reason: 'DB_IS_AUTHORITATIVE_FOR_EXCEL_EXPORT'
@@ -1202,7 +1203,7 @@ async function performSyncSingleMonth({ date, source }) {
               owner = { host: String(value.host || '').slice(0, 255), pid: Number(value.pid) || null, startedAt: String(value.startedAt || '').slice(0, 40) };
             }
           } catch {}
-          await writeLog('WARN', 'NAS_MONTH_LOCK_OWNER_REVIEW_REQUIRED', { date, lockPath, owner });
+          await logSync('WARN', 'NAS_MONTH_LOCK_OWNER_REVIEW_REQUIRED', { date, lockPath, owner });
         }
         throw error;
       }
@@ -1212,7 +1213,7 @@ async function performSyncSingleMonth({ date, source }) {
       await handle.sync();
       } catch (error) {
         nasLockError = error;
-        await writeLog('WARN', 'NAS_MONTH_LOCK_UNAVAILABLE_LOCAL_ONLY', { date, ...normalizeError(error) });
+        await logSync('WARN', 'NAS_MONTH_LOCK_UNAVAILABLE_LOCAL_ONLY', { date, ...normalizeError(error) });
       }
     }
     const companyData = await fetchCompanyData(date);
@@ -1231,7 +1232,7 @@ async function performSyncSingleMonth({ date, source }) {
       0
     );
 
-    await writeLog('INFO', 'COMPANY_DATA_RECEIVED', {
+    await logSync('INFO', 'COMPANY_DATA_RECEIVED', {
       date,
       yearMonth: companyData?.yearMonth || String(date).slice(0, 7),
       dataSource: companyData?.dataSource || 'unknown',
@@ -1252,7 +1253,7 @@ async function performSyncSingleMonth({ date, source }) {
     if (totalReportCount === 0) {
       const yearMonth = String(date).slice(0, 7);
 
-     await writeLog('INFO', 'MONTHLY_WORKBOOK_SKIPPED_NO_DATA', {
+     await logSync('INFO', 'MONTHLY_WORKBOOK_SKIPPED_NO_DATA', {
        date,
         yearMonth,
        source,
@@ -1275,7 +1276,7 @@ async function performSyncSingleMonth({ date, source }) {
        backendRole: 'approved-data-only'
       };
 
-      await writeLog('INFO', 'SYNC_FINISH', {
+      await logSync('INFO', 'SYNC_FINISH', {
        source,
        date,
        fileCount: 0,
@@ -1300,11 +1301,11 @@ async function performSyncSingleMonth({ date, source }) {
         await fs.mkdir(mirrorFolder, { recursive: true });
         mirrorReady = true;
       } catch (error) {
-        await writeLog('WARN', 'MONTHLY_EXCEL_COPY_FOLDER_FAILED', { date, mirrorFolder, ...normalizeError(error) });
+        await logSync('WARN', 'MONTHLY_EXCEL_COPY_FOLDER_FAILED', { date, mirrorFolder, ...normalizeError(error) });
       }
     }
 
-    await writeLog('INFO', 'MONTHLY_SPLIT_WORKBOOKS_START', {
+    await logSync('INFO', 'MONTHLY_SPLIT_WORKBOOKS_START', {
       date,
       folder,
       expectedFileCount: Object.keys(PROCESS_SHEETS).length + 1,
@@ -1316,7 +1317,7 @@ async function performSyncSingleMonth({ date, source }) {
       date,
       payload: companyData,
       onTemplateLoaded: async (details) => {
-        await writeLog('INFO', 'ORIGINAL_TEMPLATE_LOADED', { date, ...details });
+        await logSync('INFO', 'ORIGINAL_TEMPLATE_LOADED', { date, ...details });
       }
     });
 
@@ -1406,7 +1407,7 @@ async function performSyncSingleMonth({ date, source }) {
         formulaReplacementCount: processBuilt.formulaReplacementCount
       });
 
-      await writeLog('INFO', 'PROCESS_EXCEL_UPDATED_LOCAL', {
+      await logSync('INFO', 'PROCESS_EXCEL_UPDATED_LOCAL', {
         date,
         processCode: processBuilt.processCode,
         processName: processBuilt.processName,
@@ -1435,7 +1436,7 @@ async function performSyncSingleMonth({ date, source }) {
             mirrorSavedCount -= 1;
             mirrorErrors.push(target);
           }
-          await writeLog('WARN', 'MONTHLY_FINAL_VERIFICATION_FAILED', { target, ...normalizeError(error) });
+          await logSync('WARN', 'MONTHLY_FINAL_VERIFICATION_FAILED', { target, ...normalizeError(error) });
         }
       }
     }
@@ -1456,11 +1457,11 @@ async function performSyncSingleMonth({ date, source }) {
         await fs.rm(temp, { force: true }).catch(() => {});
         if (targetRoot === root) files.push({ category: 'MANIFEST', success: false, error: error.message });
         else mirrorErrors.push(target);
-        await writeLog('WARN', 'MONTHLY_MANIFEST_FAILED', { target, ...normalizeError(error) });
+        await logSync('WARN', 'MONTHLY_MANIFEST_FAILED', { target, ...normalizeError(error) });
       }
     }
 
-    await writeLog('INFO', 'MONTHLY_SPLIT_WORKBOOKS_UPDATED', {
+    await logSync('INFO', 'MONTHLY_SPLIT_WORKBOOKS_UPDATED', {
       date,
       folder,
       fileCount: files.length,
@@ -1483,7 +1484,7 @@ async function performSyncSingleMonth({ date, source }) {
       error: error.message,
       code: error.code || null
     });
-    await writeLog('ERROR', 'MONTHLY_WORKBOOK_FAILED', {
+    await logSync('ERROR', 'MONTHLY_WORKBOOK_FAILED', {
       date,
       source,
       excelEngine: 'desktop-local',
@@ -1495,12 +1496,12 @@ async function performSyncSingleMonth({ date, source }) {
       try {
         const owner = JSON.parse(await fs.readFile(monthLock.lockPath, 'utf8'));
         if (owner.ownerId !== monthLock.ownerId) {
-          await writeLog('WARN', 'MONTH_LOCK_OWNER_CHANGED', { lockPath: monthLock.lockPath });
+          await logSync('WARN', 'MONTH_LOCK_OWNER_CHANGED', { lockPath: monthLock.lockPath });
         } else {
           await fs.unlink(monthLock.lockPath);
         }
       } catch (error) {
-        await writeLog('WARN', 'MONTH_LOCK_RELEASE_FAILED', { lockPath: monthLock.lockPath, ...normalizeError(error) });
+        await logSync('WARN', 'MONTH_LOCK_RELEASE_FAILED', { lockPath: monthLock.lockPath, ...normalizeError(error) });
       }
     }
   }
@@ -1531,10 +1532,15 @@ async function performSyncSingleMonth({ date, source }) {
     backendRole: 'approved-data-only'
   };
 
-  await writeLog('INFO', 'SYNC_FINISH', {
+  await logSync('INFO', 'SYNC_FINISH', {
     source,
     date,
     fileCount: files.length,
+    expectedFileCount,
+    primarySavedCount,
+    mirrorSavedCount,
+    mirrorErrorCount: mirrorErrors.length,
+    partialSuccess: result.partialSuccess,
     success,
     excelEngine: 'desktop-local',
     elapsedMs: result.elapsedMs
