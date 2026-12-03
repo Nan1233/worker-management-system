@@ -176,7 +176,28 @@ app.use((error, req, res, next) => {
 });
 let databaseKeepAliveTimer = null;
 async function warmFrequentlyUsedMasterData() { try { const [processRows] = await db.promise().query("SELECT id FROM processes WHERE status = 'active' ORDER BY id LIMIT 20"); for (const row of processRows) { const processId = Number(row.id); await getOrLoadMasterData(`machines:${processId}`, TTL.machines, () => machineModel.findByProcess(processId)); await getOrLoadMasterData(`product-standards:${processId}`, TTL.productStandards, () => productStandardModel.findByProcess(processId)); await getOrLoadMasterData(`defects:${processId}`, TTL.defects, () => Defect.getByProcess(processId)); } console.log(`Master data warmed for ${processRows.length} processes`); } catch (error) { console.warn(`Master data warmup skipped: ${error.message}`); } }
-function startDatabaseKeepAlive() { const intervalMs = Math.max(60000, Number(process.env.DB_KEEPALIVE_INTERVAL_MS || 240000)); databaseKeepAliveTimer = setInterval(() => { void db.promise().query({ sql: "SELECT 1 AS ok", timeout: 5000 }).catch(error => console.warn(`Database keepalive failed: ${error.message}`)); }, intervalMs); databaseKeepAliveTimer.unref?.(); }
+function startDatabaseKeepAlive() {
+  const configured = Number(process.env.DB_KEEPALIVE_INTERVAL_MS || 240000);
+  const intervalMs = Number.isFinite(configured) ? Math.min(2147483647, Math.max(60000, configured)) : 240000;
+  let running = false;
+  databaseKeepAliveTimer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    const started = Date.now();
+    try {
+      await db.promise().query({ sql: "SELECT 1 AS ok", timeout: 5000 });
+      const durationMs = Date.now() - started;
+      if (durationMs >= 1000) console.warn(JSON.stringify({ type: "database_keepalive_slow", durationMs }));
+    } catch (error) {
+      const rawCode = String(error?.code || "");
+      const code = /^[A-Za-z0-9_:-]{1,100}$/.test(rawCode) ? rawCode : "DATABASE_KEEPALIVE_FAILED";
+      console.warn(JSON.stringify({ type: "database_keepalive_failed", code, durationMs: Date.now() - started }));
+    } finally {
+      running = false;
+    }
+  }, intervalMs);
+  databaseKeepAliveTimer.unref?.();
+}
 let server; let startupFailureTimer = null;
 // NOTE: errorCode/errorMessage are deliberately NOT cleared on entry. The
 // readiness handler fires this function without awaiting it, so clearing here
