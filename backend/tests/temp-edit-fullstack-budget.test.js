@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
-const { state, today, UPD, freshRequire } = require('./helpers/tempEditFakeDb');
+const { TEST_SESSION_ID, state, today, UPD, freshRequire } = require('./helpers/tempEditFakeDb');
 
 // Cloudflare Free allows 50 per invocation. The fake DB cannot model everything, so keep a margin: >= 4 for a worker edit,
 // >= 2 for a manager edit (scope check + worker notification + their audit rows add statements).
@@ -26,7 +26,7 @@ async function request(payload, { lineCount, role = 'worker', failOn = null, fai
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const quiet = console.error; console.error = () => {};
   try {
-    const token = jwt.sign({ id: 70, username: 'u70', role, worker_id: state.user.worker_id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const token = jwt.sign({ sid: TEST_SESSION_ID, id: 70, username: 'u70', role, worker_id: state.user.worker_id }, process.env.JWT_SECRET, { expiresIn: '1h' });
     const res = await fetch(`http://127.0.0.1:${server.address().port}/api/production-temp/900001`, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
     const json = await res.json().catch(() => null);
     await new Promise((r) => setTimeout(r, 150)); // post-response audit log
