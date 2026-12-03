@@ -47,3 +47,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Temp report defect and deduction persistence is isolated in productionTempDetailWriteModel. The create model retains the existing public methods via composition.
 
 - Approved duplicate lookup no longer mutates the create model at service import time. The submission path explicitly uses findSimilarApprovedReportWithoutRowLock, retaining its existing SQL; the original locked model method remains available. Lock-policy unification requires separate concurrency validation.
+
+- Standard resolution pure policy (dates, decimal validation, historical effective ranges, work types and snapshot consistency) is isolated in domain/standardResolutionPolicy. The resolver retains its existing public exports, query injection and cache ownership.
