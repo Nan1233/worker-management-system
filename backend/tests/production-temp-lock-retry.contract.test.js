@@ -13,8 +13,11 @@ const createSource = fs.readFileSync(
 );
 
 test('production temp create serializes submissions and retries TiDB lock wait timeouts', () => {
-  assert.match(serviceSource, /submissionQueues\s*=\s*new Map/);
-  assert.match(serviceSource, /runSerialized\(queueKey/);
+  const queueSource = fs.readFileSync(path.join(__dirname,'../services/productionSubmissionQueue.js'),'utf8');
+  assert.match(queueSource, /submissionQueues\s*=\s*new Map/);
+  assert.match(serviceSource, /runSerializedSubmission\(submissionQueueKey\(data, machineLines\), async/);
+  assert.match(queueSource, /await previous/);
+  assert.match(queueSource, /finally\s*\{\s*release\(\)/);
   assert.match(serviceSource, /recoverAfter1205/);
   // TiDB reports lock wait timeout by errno 1205; message text is not stable across drivers.
   assert.match(serviceSource, /Number\(error\?\.errno\)\s*===\s*1205/);
