@@ -11,7 +11,7 @@ const source = fs.readFileSync(
 );
 
 test('dashboard aggregates machine lines per report before joining reports', () => {
-  assert.ok(source.includes('FROM production_report_machine_lines GROUP BY report_id) ml ON ml.report_id=r.id'));
+  assert.match(source, /FROM production_report_machine_lines WHERE EXISTS \(SELECT 1 FROM production_reports plan_report WHERE plan_report\.id=production_report_machine_lines\.report_id[\s\S]*?GROUP BY report_id\) ml ON ml\.report_id=r\.id/);
 });
 
 test('dashboard machine plan clamps stored maximum and standard rate at zero before fallback', () => {
