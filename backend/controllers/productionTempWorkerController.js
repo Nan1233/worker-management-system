@@ -137,7 +137,7 @@ exports.checkSimilarReport = async (req, res) => {
                 details: error.isPublic && error.details && typeof error.details === "object" ? JSON.stringify(error.details).slice(0, 500) : null,
                 failedAt: String(error.stack || "").split("\n").slice(1, 4).map((line) => line.trim().replace(/\(.*[\\/]/, "(")),
             }));
-        } catch (_logError) { /* logging must never change the business response */ }
+        } catch { /* logging must never change the business response */ }
         return res.status(error.status || 500).json({ success: false, code: error.code || undefined, message: publicMessage(error, "Không thể kiểm tra báo cáo trùng") });
     }
 };
