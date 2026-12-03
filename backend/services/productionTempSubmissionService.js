@@ -8,7 +8,6 @@ const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { validateMachineWorkerCapacityLocked } = require("./factoryMachineRuleService");
 const { buildLogicalDuplicateKey } = require("./logicalDuplicateReportService");
 const {
-    isGiaCongProcess,
     isMaiProcess,
     shouldSplitMachineReports,
     groupMaiMachineProductLines,

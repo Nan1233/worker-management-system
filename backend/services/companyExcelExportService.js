@@ -57,7 +57,7 @@ const toNumber = (value) => {
   return Number.isFinite(number) ? number : 0;
 };
 
-const { normalizeDateKey, toExcelDate } = require('../../shared/excelDateKey.cjs');
+const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
 
 const clone = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 
