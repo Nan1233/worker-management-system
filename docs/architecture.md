@@ -43,3 +43,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Submission audit snapshots and batched history writes live in productionTempSubmissionAuditService; the orchestrator injects the existing rollback handler and retains the post-create invocation.
 
 - Approved machine-line integrity verification is a Domain function; the approval model retains SQL and fail-closed verification before defect insertion.
+
+- Temp report defect and deduction persistence is isolated in productionTempDetailWriteModel. The create model retains the existing public methods via composition.
