@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const AuditService = require('./auditService');
+const { normalizeApprovedReportPatch, getApprovedReportChangedFields } = require('../utils/approvedReportEditData');
 const { validateProductionReport } = require('../utils/reportValidation');
 const { validateMasterData } = require('./reportBusinessValidationService');
 const { recalculateReportOutput } = require('./productionOutputCalculationService');
@@ -88,22 +89,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       throw httpError(422, 'MACHINE_AGGREGATE_READ_ONLY', 'Báo cáo Máy chỉ cho phép sửa % học việc và ghi chú trong Excel; dữ liệu máy phải sửa từ màn hình báo cáo chi tiết.');
     }
 
-    const normalizedPatch = { ...inputPatch };
-    delete normalizedPatch.standard_output;
-    delete normalizedPatch.standard_version_id;
-    delete normalizedPatch.machine_standard_id;
-    if (!isMachineReport) {
-      if (Array.isArray(normalizedPatch.deductions)) {
-        normalizedPatch.deduction_time = normalizedPatch.deductions.reduce((sum, item) => sum + Number(item?.hours || 0), 0);
-      }
-      if (Array.isArray(normalizedPatch.defects)) {
-        normalizedPatch.tt_ng = normalizedPatch.defects.reduce((sum, item) => sum + Number(item?.quantity || 0), 0);
-      }
-      const nextActualTime = Object.prototype.hasOwnProperty.call(normalizedPatch, 'actual_time') ? Number(normalizedPatch.actual_time || 0) : Number(before.actual_time || 0);
-      const nextDeductionTime = Object.prototype.hasOwnProperty.call(normalizedPatch, 'deduction_time') ? Number(normalizedPatch.deduction_time || 0) : Number(before.deduction_time || 0);
-      normalizedPatch.total_time = nextActualTime + nextDeductionTime;
-
-    }
+    const normalizedPatch = normalizeApprovedReportPatch(inputPatch, before, isMachineReport);
 
     const payload = {
       ...before,
@@ -200,19 +186,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
 
     const after = await loadApprovedSnapshot(Number(reportId), connection);
     const versionNo = await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
-    const trackedKeys = ['work_date','shift','operation_type','operation_mode','machine_no','product_name','training_percent_snapshot','actual_time','total_time','deduction_time','actual_output','tt_ok','tt_ng','note'];
-    const changedFields = {};
-    for (const key of trackedKeys) {
-      if (JSON.stringify(before?.[key] ?? null) !== JSON.stringify(after?.[key] ?? null)) {
-        changedFields[key] = { before: before?.[key] ?? null, after: after?.[key] ?? null };
-      }
-    }
-    if (JSON.stringify(before?.defects || []) !== JSON.stringify(after?.defects || [])) {
-      changedFields.defects = { before: before?.defects || [], after: after?.defects || [] };
-    }
-    if (JSON.stringify(before?.deductions || []) !== JSON.stringify(after?.deductions || [])) {
-      changedFields.deductions = { before: before?.deductions || [], after: after?.deductions || [] };
-    }
+    const changedFields = getApprovedReportChangedFields(before, after);
     await AuditService.logActivity({
       userId,
       action: source === 'excel' ? 'REPORT_UPDATED_FROM_EXCEL' : 'REPORT_UPDATED',
