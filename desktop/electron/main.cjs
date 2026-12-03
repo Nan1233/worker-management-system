@@ -8,7 +8,8 @@ const { randomUUID, createHash } = require('node:crypto');
 const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildProcessExcelLocal(...args);
 const { createDesktopLogger, normalizeError } = require('./desktopLog.cjs');
 const { normalizeAccessToken, isUsableAccessToken } = require('./authToken.cjs');
-const { buildSplitMonthlyWorkbooksLocal, PROCESS_SHEETS } = require('./monthlyWorkbookLocal.cjs');
+const { PROCESS_SHEETS } = require('./monthlyWorkbookLocal.cjs');
+const { buildWorkerSplit: buildSplitMonthlyWorkbooksLocal } = require('./excelExportContractPatch.v6.cjs');
 const { getDesktopDataRoot, getDocumentsRoot } = require('./platformPaths.cjs');
 const readExcelChanges = (...args) => require('./excelDbSync.cjs').readExcelChanges(...args);
 const { createExcelBackupRetention } = require('./excelBackupRetention.cjs');
@@ -1146,7 +1147,7 @@ async function performSyncSingleMonth({ date, source }) {
     }
     for (const item of built.processes) {
       const expected = processCounts[item.processCode]?.reports || 0;
-      if (Number(item.result?.reportCount) !== expected) {
+      if (Number(item.result?.reportCount ?? item.reportCount) !== expected) {
         throw new Error('Số báo cáo workbook không khớp: ' + item.processCode);
       }
     }

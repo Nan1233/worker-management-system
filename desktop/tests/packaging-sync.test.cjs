@@ -18,10 +18,13 @@ test('approved reports page size is 20 in frontend bundled into EXE', () => {
   assert.match(pkg.scripts['dist:setup:bundled-fe'], /ktcBundledFrontend=true/);
 });
 
-test('Excel v6 patches main.cjs at load time and must precede its import', () => {
+test('Excel v6 builder is imported explicitly without rewriting main source', () => {
   const launcher = source('electron/launcher.cjs');
   const v6 = source('electron/excelExportContractPatch.v6.cjs');
-  assert.match(v6, /patchMainSource\(source\)/);
+  const main = source('electron/main.cjs');
+  assert.doesNotMatch(v6, /patchMainSource|Module\._extensions|module\._compile/);
+  assert.match(main, /buildWorkerSplit: buildSplitMonthlyWorkbooksLocal/);
+  assert.match(main, /const primarySuccess =/);
   const order = [
     "require('./excelExportContractPatch.v5.cjs')",
     "require('./compactGcExcelPatch.cjs')",
