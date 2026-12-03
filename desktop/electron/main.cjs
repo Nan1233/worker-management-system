@@ -12,7 +12,6 @@ const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').b
 const { createDesktopLogger, normalizeError } = require('./desktopLog.cjs');
 const { normalizeAccessToken, isUsableAccessToken } = require('./authToken.cjs');
 const { buildSplitMonthlyWorkbooksLocal, PROCESS_SHEETS } = require('./monthlyWorkbookLocal.cjs');
-const { getCompanyMonthTarget } = require('./excelDualLayout.cjs');
 const { getDesktopDataRoot, getDocumentsRoot } = require('./platformPaths.cjs');
 const readExcelChanges = (...args) => require('./excelDbSync.cjs').readExcelChanges(...args);
 const { createExcelBackupRetention } = require('./excelBackupRetention.cjs');
@@ -340,59 +339,6 @@ function escapePowerShellLiteral(value) {
   return String(value || '').replace(/'/g, "''");
 }
 
-async function reloadOpenExcelWorkbook(filePath, replacementPath) {
-  if (process.platform !== 'win32') return { handled: false, reason: 'not-windows' };
-
-  const target = escapePowerShellLiteral(path.resolve(filePath));
-  const replacement = escapePowerShellLiteral(path.resolve(replacementPath));
-  const script = `
-$ErrorActionPreference = 'Stop'
-$target = '${target}'
-$replacement = '${replacement}'
-try {
-  $excel = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application')
-} catch {
-  Write-Output '{"handled":false,"reason":"excel-not-running"}'
-  exit 0
-}
-$workbook = $null
-foreach ($book in $excel.Workbooks) {
-  if ([string]::Equals($book.FullName, $target, [System.StringComparison]::OrdinalIgnoreCase)) {
-    $workbook = $book
-    break
-  }
-}
-if ($null -eq $workbook) {
-  Write-Output '{"handled":false,"reason":"workbook-not-open"}'
-  exit 0
-}
-if (-not $workbook.Saved) {
-  Write-Output '{"handled":true,"reloaded":false,"reason":"unsaved-changes"}'
-  exit 0
-}
-$wasActive = $workbook.Application.ActiveWorkbook -eq $workbook
-$workbook.Close($false)
-Copy-Item -LiteralPath $replacement -Destination $target -Force
-Remove-Item -LiteralPath $replacement -Force -ErrorAction SilentlyContinue
-$opened = $excel.Workbooks.Open($target)
-$excel.CalculateFullRebuild()
-$opened.Save()
-if ($wasActive) { $opened.Activate() }
-Write-Output '{"handled":true,"reloaded":true,"reason":"reopened"}'
-`;
-
-  try {
-    const { stdout } = await execFileAsync('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script
-    ], { windowsHide: true, timeout: 45_000, maxBuffer: 1024 * 1024 });
-    const lines = String(stdout || '').trim().split(/\r?\n/).filter(Boolean);
-    const last = lines[lines.length - 1];
-    return last ? JSON.parse(last) : { handled: false, reason: 'empty-response' };
-  } catch (error) {
-    await writeLog('WARN', 'EXCEL_COM_RELOAD_FAILED', { filePath, replacementPath, ...normalizeError(error) });
-    return { handled: false, reason: 'powershell-error' };
-  }
-}
 
 async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
