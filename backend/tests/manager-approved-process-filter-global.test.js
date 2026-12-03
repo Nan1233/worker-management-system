@@ -30,7 +30,7 @@ test('the filters are applied on the server before pagination', () => {
   assert.match(controller, /appendTokenizedSearch\(where, params, search/);
   assert.match(controller, /WHERE \$\{whereSql\}[\s\S]*?LIMIT \$\{pageSize\} OFFSET \$\{offset\}/);
   assert.match(frontend, /getApprovedReports\(\{ \.\.\.filters, page, pageSize: 20 \}\)/);
-  assert.match(service, /process_name: filters\.processName\|\|undefined|process_name: filters\.processName\s*\|\|\s*undefined/);
+  assert.match(service, /process_name:\s*approved\?filters\.processName\|\|undefined:filters\.processName/);
 });
 
 test('additional count queries do not repeatedly load global process metadata', () => {
