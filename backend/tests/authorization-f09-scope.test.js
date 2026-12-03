@@ -109,16 +109,18 @@ test('user management scope preserves role hierarchy', async () => {
 test('master functional permissions remain required before process-scoped master operations', () => {
   const routes = read('routes/adminMasterRoutes.js');
   assert.match(routes, /const masterPermission=\(req,res,next\)=>permission\(req\.method==='GET'\?'MASTER_VIEW':'MASTER_EDIT'\)\(req,res,next\)/);
+  assert.match(routes, /registerMasterResourceRoutes\(router,managerMasterAccess,masterPermission,managerResourceScope\)/);
+  const registered = read('routes/registerMasterResourceRoutes.js');
   for (const operation of [
-    "router.get('/:resource'",
+    "router.get('/:resource'"
     "router.post('/:resource'",
     "router.put('/:resource/:id'",
     "router.delete('/:resource/:id'"
   ]) {
-    const at = routes.indexOf(operation);
+    const at = registered.indexOf(operation);
     assert.ok(at >= 0, 'missing master operation');
-    const tail = routes.slice(at, routes.indexOf('\n', at));
-    assert.match(tail, /managerMasterAccess,masterPermission,managerResourceScope/);
+    const tail = registered.slice(at, registered.indexOf('\n', at));
+    assert.match(tail, /\.\.\.guards,controller\./);
   }
 });
 
@@ -195,7 +197,9 @@ test('pending approve/reject and edit require functional permission plus process
   assert.match(routes, /reject-selected[\s\S]*permission\("REPORT_APPROVE"\)/);
   assert.match(routes, /router\.put\("\/:id"[\s\S]*permission\("REPORT_PENDING_EDIT","REPORT_APPROVE","WORKER_ENTRY"\)/);
   assert.match(ctrl, /hasPermission\(req\.user, "REPORT_APPROVE"\)/);
-  assert.match(ctrl, /assertProcessesScope\(req\.user, scopeRows\.map\(\(row\) => row\.process_id\)/);
+  assert.match(ctrl, /assertProcessesScope\(user, scopeRows\.map\(\(row\) => row\.process_id\), \{ action \}\)/);
+  assert.match(ctrl, /await assertReviewProcessesScope\(req\.user, ids, "REPORT_APPROVE"\)/);
+  assert.match(ctrl, /await assertReviewProcessesScope\(req\.user, ids, "REPORT_REJECT"\)/);
   assert.match(ctrl, /requiredPermission[\s\S]*REPORT_PENDING_EDIT/);
   assert.match(ctrl, /assertProcessesScope\(req\.user, \[current\.process_id\], \{ action:"REPORT_PENDING_EDIT" \}\)/);
   assert.match(ctrl, /WORKER_OWNERSHIP_FORBIDDEN/);
@@ -329,7 +333,8 @@ test('company-data service performs defense-in-depth scope assertion inside buil
 test('export job current-scope access is rechecked, not only owner ID', () => {
   const src=read('controllers/excelJobController.js');
   assert.match(src,/async function canReadJob\(actor,job\)[\s\S]*authorizeJobRequest\(actor,job\.type,job\.payload/);
-  assert.match(src,/exports\.download[\s\S]*await canReadJob\(req\.user,job\)/);
+  assert.match(src,/async function readAuthorizedJob\(req,res\)[\s\S]*?await canReadJob\(req\.user,job\)/);
+  assert.match(src,/exports\.download[\s\S]*?await readAuthorizedJob\(req,res\)[\s\S]*?if \(!job\) return response;[\s\S]*?fs\.stat\(filePath\)/);
 });
 
 test('Google Sheet sync remains a trusted system job path, not a human F09 bypass route', () => {
