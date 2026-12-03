@@ -1203,19 +1203,7 @@ function addReconciliationSheet(workbook, payload) {
 
 const GC_HELPER_SHEET = 'TAY MÁY CẮT LỒNG';
 
-function operationTypeLabel(value) {
-  const text = asText(value).toUpperCase();
-  if (['CUT','CẮT','CAT'].includes(text)) return 'CẮT';
-  if (['NEST','LỒNG','LONG'].includes(text)) return 'LỒNG';
-  return '';
-}
 
-function operationModeLabel(value) {
-  const text = asText(value).toUpperCase();
-  if (['MACHINE','MÁY','MAY'].includes(text)) return 'MÁY';
-  if (['MANUAL','TAY','THỦ CÔNG','THU CONG'].includes(text)) return 'TAY';
-  return '';
-}
 
 function addGcModeHelperSheet(workbook, dataSheet, processData, columns, firstSourceRow = 6) {
   const helper = workbook.addWorksheet(GC_HELPER_SHEET, { views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });

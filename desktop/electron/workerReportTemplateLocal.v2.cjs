@@ -278,16 +278,6 @@ function detailScore(header, candidates) {
   }
   return best;
 }
-function detailColumn(map, type, kind) {
-  const candidates = typeCandidates(type, kind);
-  if (!candidates.length) return null;
-  let best = null;
-  for (const [column, header] of map.entries()) {
-    const score = detailScore(header, candidates);
-    if (score > (best?.score ?? 0)) best = { column, score };
-  }
-  return best?.column || null;
-}
 
 // Assign each DB detail type to at most one template column inside its own
 // detail block, and each template column to at most one DB type. Exact header
@@ -484,23 +474,6 @@ function buildColumnContract(map, processData) {
   };
 }
 
-function buildDetailValueMap(report, processData, kind) {
-  const values = new Map();
-  for (const item of detailItems(report, kind)) {
-    const value = detailValue(item, kind);
-    if (!value) continue;
-    const type = resolveType(item, processData, kind);
-    const rawKeys = type ? typeKeys(type, kind) : itemKeys(item, kind);
-    const candidates = new Set(rawKeys.flatMap(detailVariants).map(canonicalDetailKey).filter(Boolean));
-    if (type) for (const candidate of typeCandidates(type, kind)) candidates.add(candidate);
-    for (const candidate of candidates) values.set(candidate, (values.get(candidate) || 0) + value);
-  }
-  return values;
-}
-function valueForType(values, type, kind) {
-  for (const candidate of typeCandidates(type, kind)) if (values.has(candidate)) return values.get(candidate);
-  return 0;
-}
 function writeValue(row, column, value) { if (column) row.getCell(column).value = value == null ? null : value; }
 function clearDataRows(sheet, startRow, count, columnCount) {
   for (let r = startRow; r < startRow + count; r += 1) {

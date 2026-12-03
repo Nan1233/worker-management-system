@@ -726,16 +726,6 @@ function writeDetailColumns(row, report, layout, deductionTypes, defectTypes) {
 }
 
 
-function excelColumnName(columnNumber) {
-  let value = Number(columnNumber);
-  let result = '';
-  while (value > 0) {
-    value -= 1;
-    result = String.fromCharCode(65 + (value % 26)) + result;
-    value = Math.floor(value / 26);
-  }
-  return result;
-}
 
 function getMachineLines(report) {
   if (Array.isArray(report.machine_lines)) return report.machine_lines;
