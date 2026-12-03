@@ -1117,7 +1117,12 @@ async function performSyncSingleMonth({ date, source }) {
   let monthLock;
   let nasLockError;
   const isNasRoot = candidate => process.platform === 'win32' && sameWindowsPath(candidate, NAS_EXPORT_ROOT);
+  const isOtherUncRoot = candidate => process.platform === 'win32' &&
+    path.win32.resolve(candidate).startsWith(String.fromCharCode(92, 92)) && !isNasRoot(candidate);
   async function assertNasWriteAllowed(candidate) {
+    if (isOtherUncRoot(candidate)) {
+      throw Object.assign(new Error('Đường dẫn mạng tùy chỉnh chưa có khóa đồng bộ tương ứng. Giữ nguyên workbook đích.'), { code: 'NAS_LOCK_UNAVAILABLE' });
+    }
     if (!isNasRoot(candidate)) return;
     try {
       if (!monthLock || nasLockError) throw new Error('NAS lock unavailable');
