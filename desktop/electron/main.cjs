@@ -492,7 +492,7 @@ Write-Output '{"handled":true,"reloaded":true,"reason":"reopened"}'
   }
 }
 
-async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
+async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
     throw Object.assign(new Error('Workbook buffer is empty or not an XLSX ZIP archive'), { code: 'INVALID_XLSX_BUFFER' });
   }
@@ -540,6 +540,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       // Rename within the same directory is an atomic replacement when the
       // target is unlocked. NEVER delete the old workbook first: if rename
       // subsequently fails, the user must retain their last good report.
+      await beforeReplace();
       await assertTargetUnchanged();
       await fs.rename(temporaryPath, filePath);
       excelDbSyncState.delete(filePath);
@@ -550,7 +551,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       return { saved: true, pendingPath: null, backupPath };
     } catch (error) {
       lastError = error;
-      if (error.code === 'EXCEL_TARGET_CHANGED') {
+      if (['EXCEL_TARGET_CHANGED', 'NAS_LOCK_UNAVAILABLE'].includes(error.code)) {
         await fs.rm(temporaryPath, { force: true }).catch(() => {});
         throw error;
       }
@@ -561,6 +562,8 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
 
   const pendingPath = `${filePath}.pending.xlsx`;
   try {
+    await beforeReplace();
+    await assertTargetUnchanged();
     // Preserve the previous pending workbook if replacement fails.
     await fs.rename(temporaryPath, pendingPath);
   } catch (error) {
@@ -991,7 +994,7 @@ async function performSyncSingleMonth({ date, source }) {
     let primary;
     try {
       await assertNasWriteAllowed(root);
-      primary = await atomicOverwrite(filePath, buffer, date, root);
+      primary = await atomicOverwrite(filePath, buffer, date, root, () => assertNasWriteAllowed(root));
       if (primary.saved && createHash('sha256').update(await fs.readFile(filePath)).digest('hex') !== createHash('sha256').update(buffer).digest('hex')) {
         throw new Error('Nội dung workbook chính không khớp');
       }
@@ -1008,7 +1011,7 @@ async function performSyncSingleMonth({ date, source }) {
         await fs.mkdir(mirrorFolder, { recursive: true });
         mirrorReady = true;
       }
-      const mirror = await atomicOverwrite(mirrorPath, buffer, date, mirrorRoot);
+      const mirror = await atomicOverwrite(mirrorPath, buffer, date, mirrorRoot, () => assertNasWriteAllowed(mirrorRoot));
       if (!mirror.saved) throw new Error('Chưa thay được file đích');
       const expectedHash = createHash('sha256').update(buffer).digest('hex');
       const actualHash = createHash('sha256').update(await fs.readFile(mirrorPath)).digest('hex');
