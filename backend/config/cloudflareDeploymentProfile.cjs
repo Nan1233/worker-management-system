@@ -71,6 +71,17 @@ function resolveCloudflareDeploymentProfile(env = process.env) {
     throw error;
   }
 
+  // Neither Worker may perform operator-only repair or migration actions.
+  for (const field of ['KTC_RUN_MASTER_DATA_BOOTSTRAP', 'KTC_RUN_BUILD_DB_MIGRATIONS', 'KTC_RUN_KQD_REPAIR']) {
+    const value = String(env[field] ?? 'false').trim().toLowerCase();
+    if (value !== 'false') {
+      const error = new Error(`${field} must be disabled for Cloudflare Workers`);
+      error.code = 'CLOUDFLARE_UNSAFE_OPERATION_CONFIG';
+      error.field = field;
+      throw error;
+    }
+  }
+
   return Object.freeze({
     environment,
     frontendOrigin,
