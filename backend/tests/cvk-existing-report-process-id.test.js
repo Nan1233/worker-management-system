@@ -1,40 +1,40 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Module = require('node:module');
+const { findExistingCvkReport } = require('../models/productionCvkLookupModel');
 
-function loadController(queries) {
-  const target = require.resolve('../controllers/productionTempController');
-  delete require.cache[target];
-  const original = Module._load;
-  const stub = (exports) => exports;
-  Module._load = function (request, parent, ...rest) {
-    if (/config\/db$/.test(request)) {
-      return { promise: () => ({ query: async (sql, params) => { queries.push({ sql, params }); return [[]]; } }) };
-    }
-    if (/productionTempWorkerController$/.test(request)) return { createTempReport: async () => 'worker' };
-    if (/productionTempManagementController$/.test(request)) return {};
-    if (/models\/productionTempModel$/.test(request)) return {};
-    if (/standardResolutionService$/.test(request)) return { resolveStandard: async () => ({}) };
-    if (/rejectSelectedTempReportsService$/.test(request)) return { rejectSelectedTempReports: async () => ({}) };
-    if (/duplicateConfirmationService$/.test(request)) return { issueDuplicateConfirmation: () => 't' };
-    if (/logicalDuplicateReportService$/.test(request)) return { buildLogicalDuplicateKey: () => 'k' };
-    return original.call(this, request, parent, ...rest);
-  };
-  try { return stub(require(target)); } finally { Module._load = original; }
-}
+const input = { workerId: 5, workDate: '2026-10-01', shift: 'DAY', workType: 'VỆ SINH' };
 
 test('CVK duplicate pre-check covers the real (30002) and legacy (60006) process ids', async () => {
   const queries = [];
-  const controller = loadController(queries);
-  const res = { status() { return this; }, json() { return this; } };
-  await controller.createTempReport({
-    user: { worker_id: 5 },
-    body: { process_id: 30002, process_code: 'CVK', work_date: '2026-10-01', shift: 'DAY', extra_data: { work_type: 'VỆ SINH' } },
-  }, res, () => {});
-  assert.ok(queries.length >= 2, 'both temp and approved tables are checked');
+  const result = await findExistingCvkReport(input, async (sql, params) => {
+    queries.push({ sql, params });
+    return [[]];
+  });
+  assert.equal(result, null);
+  assert.equal(queries.length, 2);
+  assert.match(queries[0].sql, /FROM production_reports_temp\b/);
+  assert.match(queries[1].sql, /FROM production_reports\b/);
   for (const q of queries) {
     assert.match(q.sql, /process_id IN \(30002, 60006\)/);
     assert.doesNotMatch(q.sql, /process_id=60006/);
+    assert.deepEqual(q.params, [5, '2026-10-01', 'DAY', 'VỆ SINH']);
   }
+});
+
+test('CVK prefers an existing pending report and skips approved lookup', async () => {
+  const row = { id: 7, report_type: 'temp' };
+  let calls = 0;
+  assert.equal(await findExistingCvkReport(input, async () => {
+    calls++;
+    return [[row]];
+  }), row);
+  assert.equal(calls, 1);
+});
+
+test('CVK falls back to approved report when no pending report exists', async () => {
+  const row = { id: 8, report_type: 'approved' };
+  let calls = 0;
+  assert.equal(await findExistingCvkReport(input, async () => ++calls === 1 ? [[]] : [[row]]), row);
+  assert.equal(calls, 2);
 });
