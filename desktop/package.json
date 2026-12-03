@@ -62,8 +62,8 @@
     "test:release-signing": "node --test tests/release-signing.test.cjs"
   },
   "devDependencies": {
-    "electron": "37.10.3",
-    "electron-builder": "26.15.3"
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "vn.ktc.productioncontrol",
@@ -164,11 +164,24 @@
     ]
   },
   "dependencies": {
-    "electron-updater": "6.8.9",
+    "electron-updater": "6.8.11",
     "exceljs": "4.4.0",
     "jszip": "3.10.1",
     "readable-stream": "3.6.2"
   },
   "ktcDeploymentEnvironment": "test",
-  "ktcDisplayVersion": "1.9.18"
+  "ktcDisplayVersion": "1.9.18",
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "exceljs": {
+      "uuid": "11.1.1"
+    },
+    "tar": "8.1.0",
+    "app-builder-lib": {
+      "minimatch": "11.0.10"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.10"
+    }
+  }
 }
