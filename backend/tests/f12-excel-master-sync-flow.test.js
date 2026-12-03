@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const dbPath = require.resolve('../config/db');
 
-function buildFakeDb({ assignments = {}, batchOwner = 50, logs = [] } = {}) {
+function buildFakeDb({ assignments = {}, batchOwner = 50, logs = [], batches = [] } = {}) {
   const state = {
     getConnectionCount: 0,
     beginCount: 0,
@@ -55,6 +55,9 @@ function buildFakeDb({ assignments = {}, batchOwner = 50, logs = [] } = {}) {
             const actorId = Number(params[0]);
             return [(assignments[actorId] || []).map((process_id) => ({ process_id })), []];
           }
+          if (/^SELECT \* FROM excel_sync_batches WHERE performed_by=\?/i.test(sql)) return [batches.filter(b => b.performed_by === params[0]).slice(0, params[1]), []];
+          if (/^SELECT \* FROM excel_sync_batches ORDER BY/i.test(sql)) return [batches.slice(0, params[0]), []];
+          if (/^SELECT batch_id, old_data, new_data FROM excel_sync_logs WHERE batch_id IN/i.test(sql)) return [logs.filter(l => params.includes(l.batch_id)), []];
           if (/SELECT id, performed_by FROM excel_sync_batches/i.test(sql)) return [[{id:1, performed_by:batchOwner}], []];
           if (/SELECT \* FROM excel_sync_logs/i.test(sql)) return [logs, []];
           throw new Error(`Unexpected pool SQL: ${sql}`);
@@ -239,4 +242,49 @@ test('F12 admin history pagination preserves legacy response and validates bound
     assert.deepEqual(await svc.getBatchLogs(1,actor,{page:2,pageSize:2}),{rows:[logs[2]],pagination:{page:2,page_size:2,total:3,total_pages:2}});
     await assert.rejects(svc.getBatchLogs(1,actor,{page:1,pageSize:201}),{statusCode:400,code:'MASTER_SYNC_PAGINATION_INVALID'});
   } finally { restore(); }
+});
+
+test('F12 manager history list excludes revoked scope, foreign ownership and ambiguous logs', async () => {
+  const batches = [1,2,3,4,5,6].map(id => ({id, performed_by:id===6?51:50}));
+  const logs = [
+    {batch_id:1,new_data:{process_id:1}},
+    {batch_id:2,new_data:{process_id:2}},
+    {batch_id:3,new_data:{process_id:1}},
+    {batch_id:3,old_data:'broken JSON',new_data:{process_id:1}},
+    {batch_id:4,new_data:{}},
+    {batch_id:6,new_data:{process_id:1}}
+  ];
+  const {fake}=buildFakeDb({assignments:{50:[1]},batches,logs});
+  const {svc,restore}=loadService(fake);
+  try {
+    assert.deepEqual(await svc.listBatches(50,{id:50,role:'manager'}),[batches[0]]);
+    assert.deepEqual(await svc.listBatches(50,{id:1,role:'admin'}),batches);
+  } finally { restore(); }
+});
+
+test('F12 manager without current assignments sees no history', async () => {
+  const {fake}=buildFakeDb({batches:[{id:1,performed_by:50}],logs:[{batch_id:1,new_data:{process_id:1}}]});
+  const {svc,restore}=loadService(fake);
+  try { assert.deepEqual(await svc.listBatches(50,{id:50,role:'manager'}),[]); }
+  finally { restore(); }
+});
+
+test('F12 detail rejects every ambiguous log even alongside valid scoped data', async () => {
+  for (const invalid of [{new_data:'broken JSON'},{new_data:{}},{new_data:{process_id:true}},{new_data:{process_id:1.5}},{old_data:null,new_data:null},{old_data:{},new_data:{process_id:1}}]) {
+    const {fake}=buildFakeDb({assignments:{50:[1]},logs:[{new_data:{process_id:1}},invalid]});
+    const {svc,restore}=loadService(fake);
+    try { await assert.rejects(svc.getBatchLogs(1,{id:50,role:'manager'}),{statusCode:403,code:'PROCESS_SCOPE_FORBIDDEN'}); }
+    finally { restore(); }
+  }
+});
+
+test('F12 detail permits valid owned history and rejects an empty batch for manager', async () => {
+  for (const logs of [[{old_data:null,new_data:'{"process_id":1}'},{old_data:{process_id:1},new_data:{process_id:1}}],[]]) {
+    const {fake}=buildFakeDb({assignments:{50:[1]},logs});
+    const {svc,restore}=loadService(fake);
+    try {
+      if (logs.length) assert.deepEqual(await svc.getBatchLogs(1,{id:50,role:'manager'}),logs);
+      else await assert.rejects(svc.getBatchLogs(1,{id:50,role:'manager'}),{statusCode:403,code:'PROCESS_SCOPE_FORBIDDEN'});
+    } finally { restore(); }
+  }
 });
