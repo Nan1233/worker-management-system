@@ -3,6 +3,13 @@ function clean(value) {
 }
 
 function validateEnvironment(env = process.env, { production = env.NODE_ENV === 'production' } = {}) {
+  const environment = clean(env.KTC_ENVIRONMENT).toLowerCase();
+  if (environment && !['test', 'main', 'production', 'development', 'local'].includes(environment)) {
+    const error = new Error('KTC_ENVIRONMENT không hợp lệ');
+    error.code = 'ENVIRONMENT_VALIDATION_FAILED';
+    error.field = 'KTC_ENVIRONMENT';
+    throw error;
+  }
   if (!production) return { valid: true, missing: [] };
 
   const required = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME', 'JWT_SECRET'];
@@ -35,7 +42,7 @@ function validateEnvironment(env = process.env, { production = env.NODE_ENV === 
   }
 
   const refreshTtlDays = Number(env.REFRESH_TOKEN_TTL_DAYS || 90);
-  if (!Number.isFinite(refreshTtlDays) || refreshTtlDays < 1 || refreshTtlDays > 180) {
+  if (!Number.isInteger(refreshTtlDays) || refreshTtlDays < 1 || refreshTtlDays > 180) {
     const error = new Error('REFRESH_TOKEN_TTL_DAYS production phải nằm trong 1..180 ngày');
     error.code = 'ENVIRONMENT_VALIDATION_FAILED';
     error.field = 'REFRESH_TOKEN_TTL_DAYS';
