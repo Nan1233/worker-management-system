@@ -25,10 +25,12 @@ test('Excel v6 builder is imported explicitly without rewriting main source', ()
   assert.doesNotMatch(v6, /patchMainSource|Module\._extensions|module\._compile/);
   assert.match(main, /buildWorkerSplit: buildSplitMonthlyWorkbooksLocal/);
   assert.match(main, /const primarySuccess =/);
+  assert.doesNotMatch(launcher, /require\(['"]\.\/excelReportDateSubmissionPatch\.cjs/);
+  assert.doesNotMatch(source('electron/excelReportDateSubmissionPatch.cjs'), /Module\._extensions|module\._compile/);
+  assert.match(source('electron/workerReportTemplateLocal.v2.cjs'), /asSubmissionDateTime\(report\.submitted_at\)/);
   const order = [
     "require('./excelExportContractPatch.v5.cjs')",
     "require('./compactGcExcelPatch.cjs')",
-    "require('./excelReportDateSubmissionPatch.cjs')",
     "require('./excelExportContractPatch.v6.cjs')",
     "require('./main.cjs')"
   ];
