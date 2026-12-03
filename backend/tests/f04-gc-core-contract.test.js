@@ -26,7 +26,7 @@ test('F04 machine type and output basis come from master rows', () => {
 
 test('F04 GC machine report can derive hours from lines rather than report-level actual_time', () => {
   const payload = {
-    process_id:1, work_date:'2026-11-11', shift:'A', machine_no:'C5',
+    process_id:1, work_date:new Date(Date.now()+7*3600000).toISOString().slice(0,10), shift:'A', machine_no:'C5',
     product_name:'P1', operation_mode:'MACHINE', total_time:0, actual_time:0,
     deduction_time:0, standard_output:10, actual_output:0, tt_ok:0, tt_ng:0,
     defects:[], deductions:[], training_percent:100, machine_lines:[line('C5')]
