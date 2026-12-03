@@ -281,6 +281,18 @@ const machineAutocompleteOptions =
     const [machineCount, setMachineCount] = useState(1);
     const [machineLines, setMachineLines] = useState<MachineLineState[]>(() => [createEmptyMachineLine()]);
     const [extraData, setExtraData] = useState<Record<string, string>>({});
+
+    const updateMachineLine = useCallback((index: number, patch: Partial<MachineLineState>) => {
+        setMachineLines((current) => patchMachineLineItem(current, index, patch));
+    }, []);
+
+    const { refreshMachineLineStandard, invalidateMachineLineStandardRequests } = useMachineLineStandardLookup({
+        processCode,
+        processId: processInfo.id,
+        workDate: form.workDate,
+        updateMachineLine,
+    });
+
     const currentExtraFields = processExtraFields[process] || [];
     const usesMultiMachineLines = resolveUsesMultiMachineLines(processCapabilities, operationMode);
     const usesSingleMachine = resolveUsesSingleMachine(processCapabilities, operationMode);
@@ -303,30 +315,33 @@ const machineAutocompleteOptions =
         if (isRestoringDraftRef.current) return;
         if (!isCutLongProcess) return;
         setForm((current) => current.productName ? { ...current, productName: "", standardOutput: "" } : current);
+        invalidateMachineLineStandardRequests();
         setMachineLines((current) => current.some((line) => Boolean(line.productCode))
             ? current.map((line) => line.productCode
                 ? { ...line, productCode: "", standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardError: "" }
                 : line)
             : current);
-    }, [operationType, isCutLongProcess]);
+    }, [operationType, isCutLongProcess, invalidateMachineLineStandardRequests]);
 
     useEffect(() => {
         if (isRestoringDraftRef.current) return;
         if (!isCutLongProcess && !isInspectionProcess) return;
         setForm((current) => ({ ...current, productName: "", standardOutput: "", machineNo: "" }));
+        invalidateMachineLineStandardRequests();
         setMachineLines([createEmptyMachineLine()]);
         setMachineCount(1);
-    }, [operationMode, isCutLongProcess, isInspectionProcess]);
+    }, [operationMode, isCutLongProcess, isInspectionProcess, invalidateMachineLineStandardRequests]);
 
     useEffect(() => {
         if (isRestoringDraftRef.current) return;
         setExtraData({});
+        invalidateMachineLineStandardRequests();
         setMachineLines([createEmptyMachineLine()]);
         setMachineCount(1);
         setOperationMode(
             ["MAI", "DO", "EP", "CAN"].includes(processCode) ? "MACHINE" : "MANUAL"
         );
-    }, [process, processCode]);
+    }, [process, processCode, invalidateMachineLineStandardRequests]);
 
     useEffect(() => {
         if (!usesSingleMachine) {
@@ -340,26 +355,18 @@ const machineAutocompleteOptions =
     useEffect(() => {
         if (machineCount > maxMachineCount) {
             setMachineCount(maxMachineCount);
+            invalidateMachineLineStandardRequests();
             setMachineLines((current) => current.slice(0, maxMachineCount));
         }
-    }, [machineCount, maxMachineCount]);
+    }, [machineCount, maxMachineCount, invalidateMachineLineStandardRequests]);
 
     const resizeMachineLines = (count: number) => {
         const normalizedCount = Math.min(maxMachineCount, Math.max(1, count));
+        if (normalizedCount < machineCount) invalidateMachineLineStandardRequests();
         setMachineCount(normalizedCount);
         setMachineLines((current) => resizeMachineLineItems(current, count, maxMachineCount));
     };
 
-    const updateMachineLine = useCallback((index: number, patch: Partial<MachineLineState>) => {
-        setMachineLines((current) => patchMachineLineItem(current, index, patch));
-    }, []);
-
-    const { refreshMachineLineStandard } = useMachineLineStandardLookup({
-        processCode,
-        processId: processInfo.id,
-        workDate: form.workDate,
-        updateMachineLine,
-    });
 
     const toggleMachineDefect = (lineIndex: number, key: string) => {
         setMachineLines((current) => toggleMachineLineDefect(current, lineIndex, key));
@@ -1566,6 +1573,7 @@ const updateDeductionValue = (
         setOperationType("CUT");
         setOperationMode("MANUAL");
         setMachineCount(1);
+        invalidateMachineLineStandardRequests();
         setMachineLines([createEmptyMachineLine()]);
 
 
