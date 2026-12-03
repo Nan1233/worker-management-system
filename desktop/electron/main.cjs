@@ -774,13 +774,18 @@ async function postExcelChanges(changes) {
   // Persist an intent before sending. An uncertain or partial response must
   // be reconciled by an administrator, not blindly replayed after restart.
   const rows = changes.map(change => { const { source, ...row } = change; return row; });
-  const keys = [...new Set(rows.map(row => {
+  const intents = new Map();
+  rows.forEach((row, index) => {
     const data = row.data || {};
     const identity = row.create === true
       ? ['create', ...['worker_code', 'process_code', 'work_date', 'shift', 'machine_no', 'product_name'].map(field => String(data[field] ?? '').trim().toUpperCase())]
       : ['edit', Number(row.id)];
-    return createHash('sha256').update(JSON.stringify([API_BASE_URL, ...identity])).digest('hex');
-  }))].sort();
+    const key = createHash('sha256').update(JSON.stringify([API_BASE_URL, ...identity])).digest('hex');
+    const entries = intents.get(key) || [];
+    entries.push({ identity, expectedUpdatedAt: row.expected_updated_at || null, rowHash: createHash('sha256').update(JSON.stringify(row)).digest('hex'), sourceFile: path.basename(String(changes[index]?.source?.file || '')), index });
+    intents.set(key, entries);
+  });
+  const keys = [...intents.keys()].sort();
   const folder = path.join(app.getPath('userData'), 'excel-import-inflight');
   await fs.mkdir(folder, { recursive: true });
   const acquired = [];
@@ -789,7 +794,7 @@ async function postExcelChanges(changes) {
       const target = path.join(folder, key + '.json');
       const handle = await fs.open(target, 'wx');
       acquired.push(target);
-      try { await handle.writeFile(JSON.stringify({ startedAt: new Date().toISOString(), key })); await handle.sync(); }
+      try { await handle.writeFile(JSON.stringify({ version: 2, startedAt: new Date().toISOString(), key, entries: intents.get(key) })); await handle.sync(); }
       finally { await handle.close(); }
     }
   } catch (error) {
@@ -816,6 +821,9 @@ async function postExcelChanges(changes) {
     throw Object.assign(new Error('Backend trả kết quả nhập không đầy đủ; cần đối chiếu trước khi thử lại.'), { code: 'EXCEL_IMPORT_OUTCOME_UNKNOWN' });
   }
   if (payload.failed === 0) await release();
+  else {
+    await writeLog('WARN', 'EXCEL_IMPORT_RECONCILIATION_REQUIRED', { keys, succeeded: payload.succeeded, failed: payload.failed, results: Array.isArray(payload.results) ? payload.results.map(item => ({ id: item.id, success: item.success, code: item.code, updated_at: item.updated_at })) : [] });
+  }
   return payload;
 }
 
