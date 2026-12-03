@@ -7,6 +7,7 @@ const { randomUUID, createHash } = require('node:crypto');
 // Load the legacy company workbook builder only when its export path is used.
 const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildProcessExcelLocal(...args);
 const { createDesktopLogger, normalizeError } = require('./desktopLog.cjs');
+const { createDesktopHttpTransport, parseDownloadFileName } = require('./desktopHttpTransport.cjs');
 const { normalizeAccessToken, isUsableAccessToken } = require('./authToken.cjs');
 const { PROCESS_SHEETS } = require('./monthlyWorkbookLocal.cjs');
 const { buildWorkerSplit: buildSplitMonthlyWorkbooksLocal } = require('./excelExportContractPatch.v6.cjs');
@@ -102,50 +103,10 @@ if (!hasSingleInstanceLock) {
 process.on('uncaughtException', (error) => void writeLog('ERROR', 'UNCAUGHT_EXCEPTION', normalizeError(error)));
 process.on('unhandledRejection', (error) => void writeLog('ERROR', 'UNHANDLED_REJECTION', normalizeError(error)));
 
-async function fetchWithTimeout(url, options = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
-    // Keep the deadline active until the response body has arrived, not
-    // merely until headers arrive. Preserve the Response interface.
-    const bytes = response.body ? await response.arrayBuffer() : null;
-    return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
-  } catch (error) {
-    if (error?.name === 'AbortError') {
-      const timeoutError = new Error(`Máy chủ phản hồi quá ${Math.round(REQUEST_TIMEOUT_MS / 1000)} giây.`);
-      timeoutError.code = 'API_TIMEOUT';
-      throw timeoutError;
-    }
-    const networkError = new Error(
-      `Không kết nối được backend KTC (${API_BASE_URL}). ` +
-      'Kiểm tra Internet và trạng thái máy chủ rồi thử lại.'
-    );
-    networkError.code = 'API_FETCH_FAILED';
-    networkError.cause = error;
-    throw networkError;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function readApiError(response) {
-  try {
-    const type = response.headers.get('content-type') || '';
-    if (type.includes('application/json')) {
-      const data = await response.json();
-      return data.message || data.error || JSON.stringify(data);
-    }
-    const text = (await response.text()).trim();
-    if (!text) return `HTTP ${response.status}`;
-    if (/<html|<!doctype/i.test(text)) return `HTTP ${response.status} - dịch vụ Render tạm thời không khả dụng.`;
-    return text.length > 500 ? `${text.slice(0, 500)}…` : text;
-  } catch {
-    return `HTTP ${response.status}`;
-  }
-}
-
-
+const { fetchWithTimeout, readApiError } = createDesktopHttpTransport({
+  apiBaseUrl: API_BASE_URL,
+  requestTimeoutMs: REQUEST_TIMEOUT_MS
+});
 
 async function fetchCompanyData(date) {
   const url = `${API_BASE_URL}/reports/export-excel/company-data?date=${encodeURIComponent(date)}`;
@@ -167,20 +128,6 @@ async function fetchCompanyData(date) {
   }
   return payload.data;
 }
-
-function parseDownloadFileName(response, fallback) {
-  const value = response.headers.get('content-disposition') || '';
-  const utf8 = value.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  const normal = value.match(/filename="?([^";]+)"?/i)?.[1];
-  const encoded = utf8 || normal;
-  if (!encoded) return fallback;
-  try { return decodeURIComponent(encoded); } catch { return encoded; }
-}
-
-
-
-
-
 
 function normalizeProcessInfo(row) {
   return {
