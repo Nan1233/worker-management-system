@@ -1,3 +1,4 @@
+import { cancelProcessDraftAutosave } from "./processDraftLifecycle";
 import axios from "axios";
 import type { NavigateFunction } from "react-router-dom";
 import type { ToastContextValue } from "../../components/feedback/toastContext";
@@ -42,6 +43,15 @@ export function createProcessSubmitWorkflow({
     duplicatePrimaryCompletedRef, duplicateForceRequestIdRef, pendingSplitPayloadsRef,
     setDuplicatePrompt, getDuplicateFormSignature
 }: Input) {
+    const finishSubmission = () => {
+        isRestoringDraftRef.current = true;
+        resetVersionRef.current += 1;
+        cancelProcessDraftAutosave(draftSaveTimerRef);
+        void clearProcessDraftAsync(process);
+        clientRequestIdRef.current = null;
+        window.setTimeout(() => navigate("/worker", { replace: true }), 900);
+    };
+
     const handleSubmit =
         async () => {
 
@@ -70,15 +80,7 @@ export function createProcessSubmitWorkflow({
                 if (!navigator.onLine) {
                     queueRemainingMachineReports(payloads);
                     showToast("Đang mất mạng. Các báo cáo đã được lưu trên thiết bị và sẽ tự gửi khi có Internet.", "warning");
-                    isRestoringDraftRef.current = true;
-                    resetVersionRef.current += 1;
-                    if (draftSaveTimerRef.current !== null) {
-                        window.clearTimeout(draftSaveTimerRef.current);
-                        draftSaveTimerRef.current = null;
-                    }
-                    void clearProcessDraftAsync(process);
-                    clientRequestIdRef.current = null;
-                    window.setTimeout(() => navigate("/worker", { replace: true }), 900);
+                    finishSubmission();
                     return;
                 }
 
@@ -110,15 +112,7 @@ export function createProcessSubmitWorkflow({
                         if (isTransientNetworkFailure(error)) {
                             queueRemainingMachineReports(payloads.slice(index));
                             showToast("Kết nối Internet bị gián đoạn. Các báo cáo còn lại đã được lưu trên thiết bị và sẽ tự gửi khi có mạng.", "warning");
-                            isRestoringDraftRef.current = true;
-                    resetVersionRef.current += 1;
-                    if (draftSaveTimerRef.current !== null) {
-                        window.clearTimeout(draftSaveTimerRef.current);
-                        draftSaveTimerRef.current = null;
-                    }
-                    void clearProcessDraftAsync(process);
-                            clientRequestIdRef.current = null;
-                            window.setTimeout(() => navigate("/worker", { replace: true }), 900);
+                            finishSubmission();
                             return;
                         }
                         throw error;
@@ -139,15 +133,7 @@ export function createProcessSubmitWorkflow({
 
                 pendingSplitPayloadsRef.current = [];
                 showToast("Lưu báo cáo thành công. Các báo cáo đã được gửi chờ duyệt.", "success");
-                isRestoringDraftRef.current = true;
-                    resetVersionRef.current += 1;
-                    if (draftSaveTimerRef.current !== null) {
-                        window.clearTimeout(draftSaveTimerRef.current);
-                        draftSaveTimerRef.current = null;
-                    }
-                    void clearProcessDraftAsync(process);
-                clientRequestIdRef.current = null;
-                window.setTimeout(() => navigate("/worker", { replace: true }), 900);
+                finishSubmission();
 
             }
             catch (error: unknown) {

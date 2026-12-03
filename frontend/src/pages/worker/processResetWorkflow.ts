@@ -1,3 +1,4 @@
+import { cancelProcessDraftAutosave } from "./processDraftLifecycle";
 import type { Dispatch, SetStateAction } from "react";
 import type { ToastContextValue } from "../../components/feedback/toastContext";
 import type { DeductionKey, DeductionState, FormState, MachineLineState, NgKey, OperationMode, OperationType } from "./processPageConfig";
@@ -70,10 +71,7 @@ export function createProcessResetWorkflow({
         // Invalidate any pending draft autosave before clearing the form.
         resetVersionRef.current += 1;
         isRestoringDraftRef.current = false;
-        if (draftSaveTimerRef.current !== null) {
-            window.clearTimeout(draftSaveTimerRef.current);
-            draftSaveTimerRef.current = null;
-        }
+        cancelProcessDraftAutosave(draftSaveTimerRef);
         void clearProcessDraftAsync(process);
 
         setForm((prev) => ({

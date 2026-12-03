@@ -1,3 +1,4 @@
+import { cancelProcessDraftAutosave } from "./processDraftLifecycle";
 import { validateProcessForm } from "./validateProcessForm";
 import { createProcessResetWorkflow } from "./processResetWorkflow";
 import { createProcessSubmitWorkflow } from "./processSubmitWorkflow";
@@ -502,10 +503,7 @@ const machineAutocompleteOptions =
         // Cancel any pending autosave and invalidate its snapshot before
         // clearing, otherwise navigating back can restore an already-sent form.
         resetVersionRef.current += 1;
-        if (draftSaveTimerRef.current !== null) {
-            window.clearTimeout(draftSaveTimerRef.current);
-            draftSaveTimerRef.current = null;
-        }
+        cancelProcessDraftAutosave(draftSaveTimerRef);
         isRestoringDraftRef.current = true;
         try {
             await clearProcessDraftAsync(process);

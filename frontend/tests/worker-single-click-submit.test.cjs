@@ -95,6 +95,7 @@ test('a failed submit keeps the entered form data (no reset/draft-clear/navigate
   assert.ok(catchStart >= 0 && catchEnd > catchStart);
   const catchBody = page.slice(catchStart, catchEnd);
   assert.doesNotMatch(catchBody, /clearProcessDraft/);
+  assert.doesNotMatch(catchBody, /finishSubmission\(/);
   assert.doesNotMatch(catchBody, /navigate\(/);
   assert.match(catchBody, /showToast\(/);
 });
@@ -132,7 +133,10 @@ test('successful duplicate creation/update clears the draft and invalidates pend
   assert.ok(start >= 0 && end > start);
   const finish = page.slice(start, end);
   assert.match(finish, /resetVersionRef\.current \+= 1/);
-  assert.match(finish, /clearTimeout\(draftSaveTimerRef\.current\)/);
+  assert.match(finish, /cancelProcessDraftAutosave\(draftSaveTimerRef\)/);
+  const lifecycle = read('src/pages/worker/processDraftLifecycle.ts');
+  assert.match(lifecycle, /clearTimeout\(draftSaveTimerRef\.current\)/);
+  assert.match(lifecycle, /draftSaveTimerRef\.current = null/);
   assert.match(finish, /await clearProcessDraftAsync\(process\)/);
   assert.ok(finish.indexOf('clearProcessDraftAsync(process)') < finish.indexOf('navigate("/worker"'));
   assert.match(finish, /\[navigate, process, setDuplicatePrompt, showToast\]/);
