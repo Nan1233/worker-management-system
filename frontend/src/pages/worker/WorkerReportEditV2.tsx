@@ -6,7 +6,7 @@ import { validateMachineLines } from "./processPageValidation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
-import { resolveProductStandard } from "../../services/masterDataService";
+import { useMachineLineStandardLookup } from "./useMachineLineStandardLookup";
 import type { ProductionReport } from "../../types/production";
 import { getStoredUser } from "../../utils/authStorage";
 import { getCanonicalProcessId } from "../../utils/processAccess";
@@ -18,7 +18,6 @@ import { useProcessMasterData } from "./useProcessMasterData";
 import { createEmptyMachineLine, getWorkerAllowedWorkDates, initialDeduction, initialForm, type DeductionState, type FormState, type MachineLineState, type NgKey } from "./processPageConfig";
 import { buildProductionReportPayload } from "./processReportSubmission";
 import { filterProductsForSelection, toProductAutocompleteOptions } from "./productSuggestionRules";
-import { getCachedResolvedProductStandard } from "../../services/productStandardRequestCache";
 import { formatIntegerDisplay, MAX_TOTAL_WORK_MINUTES, parseFlexibleTime } from "./processFormUtils";
 import { getMachineNgTotal, getMaxMachineCount, toggleMachineDefectLine, updateMachineDefectLine } from "./processMachineLines";
 import ProcessWorkerHeader from "./components/ProcessWorkerHeader";
@@ -76,6 +75,16 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const processId = getCanonicalProcessId(Number(report?.process_id) || 0, capabilities.processCode);
   const { machineOptions, productOptions, activeNgOptions, activeDeductionOptions, loadingMasterData: masterLoading } = useProcessMasterData(processId, capabilities.processCode);
   useEffect(() => setLoadingMasterData(masterLoading), [masterLoading]);
+  const updateLine = useCallback((index: number, patch: Partial<MachineLineState>) => setMachineLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line)), []);
+  const { refreshMachineLineStandard, invalidateMachineLineStandardRequests } = useMachineLineStandardLookup({
+    processCode: capabilities.processCode, processId, workDate: form.workDate, updateMachineLine: updateLine,
+  });
+  const pendingStandardDateRef = useRef<string | null>(null);
+  useEffect(() => {
+    pendingStandardDateRef.current = null;
+    invalidateMachineLineStandardRequests();
+    setLoading(true);
+  }, [id, source, invalidateMachineLineStandardRequests]);
 
   const sourceDefects = useMemo(() => getWorkerDeclaredDefects<any>(report), [report]);
   const sourceDeductions = useMemo(() => {
@@ -237,6 +246,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
 
   useEffect(() => {
     if (!report) return;
+    invalidateMachineLineStandardRequests();
     setForm((current) => {
       const next = { ...current };
       const selected: string[] = [];
@@ -274,59 +284,45 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       setSelectedDeduction(selected);
       return next;
     });
-  }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey]);
+  }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey, invalidateMachineLineStandardRequests]);
 
-  const standardLineKeys = JSON.stringify(machineLines.map(line => [line.machineCode, line.productCode]));
+  // Opening a report must retain its persisted standard snapshot. Only an
+  // explicit date change refreshes all machine rows; selectors handle row edits.
   useEffect(() => {
-    const workDate = s(form.workDate).slice(0, 10);
-    if (loading || loadingMasterData || !workDate || !processId) return;
-    let active = true;
-    const keys = JSON.parse(standardLineKeys) as [string, string][];
-    void Promise.all(keys.map(async ([machineCode, productCode]) => {
-      if (!machineCode || !productCode) return null;
-      try {
-        return await resolveProductStandard(processId, machineCode, productCode, workDate);
-      } catch { return null; }
-    })).then(results => {
-      if (!active) return;
-      setMachineLines(current => current.map((line, index) => {
-        const key = keys[index];
-        const resolved = results[index];
-        if (!key || !resolved || line.machineCode !== key[0] || line.productCode !== key[1]) return line;
-        return {
-          ...line,
-          standardOutputPerHour: n(resolved.resolved_output_per_hour ?? resolved.default_standard_output ?? line.standardOutputPerHour),
-          standardTimeSeconds: resolved.standard_time_seconds ?? line.standardTimeSeconds,
-          standardSource: resolved.standard_source ?? line.standardSource,
-        };
-      }));
+    if (loading || loadingMasterData || pendingStandardDateRef.current !== form.workDate) return;
+    pendingStandardDateRef.current = null;
+    if (readOnly || (managerRoute && isApprovedMachineReport(source, operationMode))) return;
+    machineLines.forEach((line, index) => {
+      if (line.productCode.trim()) void refreshMachineLineStandard(index, line.machineCode, line.productCode);
     });
-    return () => { active = false; };
-  }, [loading, loadingMasterData, form.workDate, processId, standardLineKeys]);
+  }, [loading, loadingMasterData, form.workDate, machineLines, refreshMachineLineStandard, readOnly, managerRoute, source, operationMode]);
 
-  const updateForm = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const updateForm = (key: string, value: string) => {
+    if (key === "workDate" && value !== form.workDate) {
+      if (readOnly || (managerRoute && isApprovedMachineReport(source, operationMode))) return;
+      invalidateMachineLineStandardRequests();
+      pendingStandardDateRef.current = value;
+      setMachineLines(current => current.map(line => line.productCode.trim()
+        ? { ...line, standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardLoading: true, standardError: "" }
+        : line));
+    }
+    setForm((current) => ({ ...current, [key]: value }));
+  };
   const onFormChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => updateForm(event.target.name || event.target.id, event.target.value);
-  const updateLine = (index: number, patch: Partial<MachineLineState>) => setMachineLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
   const toggleMachineDefect = (index: number, key: string) => setMachineLines((current) => current.map((line, i) => i === index ? toggleMachineDefectLine(line, key) : line));
   const updateMachineDefectValue = (index: number, key: string, value: string) => setMachineLines((current) => current.map((line, i) => i === index ? updateMachineDefectLine(line, key, value) : line));
   const machineCount = Math.max(1, machineLines.length);
   const maxMachineCount = getMaxMachineCount(capabilities.processCode, machineLines, editMachineOptions);
-  const resizeMachineLines = (count: number) => setMachineLines((current) => Array.from({ length: Math.max(1, Math.min(maxMachineCount, count)) }, (_, i) => current[i] || createEmptyMachineLine()));
+  const resizeMachineLines = (count: number) => {
+    const nextCount = Math.max(1, Math.min(maxMachineCount, count));
+    if (nextCount < machineCount) invalidateMachineLineStandardRequests(nextCount);
+    setMachineLines(current => Array.from({ length: nextCount }, (_, i) => current[i] || createEmptyMachineLine()));
+  };
   const usesMultiMachineLines = resolveMultiMachine(capabilities, operationMode);
   const usesSingleMachine = resolveSingleMachine(capabilities, operationMode);
   const machineAutocompleteOptions = editMachineOptions.map((m: any) => ({ value: s(m.machine_code), label: s(m.machine_code), workType: m.gc_work_type }));
   const getMachineProductOptions = (machineCode: string) => filterProductsForSelection({ products: editProductOptions, mode: "MACHINE", machineCode, machineOptions: editMachineOptions, useEncodedMachineSuffix: capabilities.processCode === "GC" });
   const getMachineProductAutocompleteOptions = (machineCode: string) => toProductAutocompleteOptions(getMachineProductOptions(machineCode));
-  const refreshMachineLineStandard = async (index: number, machineCode: string, productCode: string) => {
-    if (!machineCode.trim() || !productCode.trim()) { updateLine(index, { standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardLoading: false, standardError: "" }); return; }
-    updateLine(index, { standardLoading: true, standardError: "" });
-    try {
-      const resolved = await getCachedResolvedProductStandard(processId, machineCode.trim(), productCode.trim(), () => resolveProductStandard(processId, machineCode.trim(), productCode.trim(), form.workDate));
-      const output = n(resolved.resolved_output_per_hour);
-      updateLine(index, { standardOutputPerHour: output, standardTimeSeconds: resolved.standard_time_seconds, standardSource: resolved.standard_source, standardLoading: false, standardError: output > 0 ? "" : "Định mức bằng 0" });
-    } catch (e: any) { updateLine(index, { standardLoading: false, standardError: e?.response?.data?.message || e?.message || "Không lấy được định mức" }); }
-  };
-
   const syncDeductionTime = (next: DeductionState) => {
     const minutes = Object.values(next).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
     setForm((current) => ({ ...current, deductionTime: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` }));
@@ -372,6 +368,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     if (totalHours * 60 > MAX_TOTAL_WORK_MINUTES + 0.001) { setError("Tổng thời gian không được vượt quá 12 giờ."); return; }
     const normalizedLines = operationMode === "MACHINE" ? machineLines.filter((line) => line.machineCode.trim() || line.productCode.trim()) : [];
     if (operationMode === "MACHINE" && (!normalizedLines.length || normalizedLines.some((line) => !line.machineCode.trim() || !line.productCode.trim()))) { setError("Vui lòng nhập đủ mã máy và mã sản phẩm cho từng máy."); return; }
+    if (operationMode === "MACHINE" && normalizedLines.some(line => line.standardLoading)) { setError("Vui lòng chờ tải định mức."); return; }
     if (operationMode === "MACHINE" && normalizedLines.length) {
       const validationError = validateMachineLines({
         processCode: capabilities.processCode,
