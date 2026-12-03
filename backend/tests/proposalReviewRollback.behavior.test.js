@@ -8,7 +8,7 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "../controllers/reportEditProposalController.js"), "utf8");
 const prefix = "exports.reviewProposal = ";
 const start = source.indexOf(prefix);
-const end = source.indexOf("\n\nexports.deleteProposal", start);
+const end = source.indexOf("exports.deleteProposal", start);
 assert.ok(start >= 0 && end > start, "proposal review handler must exist");
 const handlerSource = source.slice(start + prefix.length, end).trimEnd().replace(/;$/, "");
 
