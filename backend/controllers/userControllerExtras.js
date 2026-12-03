@@ -1,4 +1,4 @@
-const { getActorProcessIds, validateProcessAssignment } = require('../services/userProcessAssignmentService');
+const { getActorProcessIds, validateProcessAssignment, replaceProcessAssignments } = require('../services/userProcessAssignmentService');
 const bcrypt = require('bcrypt');
 const ExcelJS = require('exceljs');
 const db = require('../config/db');
@@ -49,23 +49,6 @@ async function canManageTarget(connection, actor, target) {
     [targetId, ...actorProcessIds],
   );
   return rows.length > 0;
-}
-
-
-async function replaceProcessAssignments(connection, role, userId, workerId, processIds) {
-  if (role === 'worker') {
-    await connection.query('DELETE FROM worker_processes WHERE worker_id=?', [workerId]);
-    if (processIds.length) {
-      await connection.query('INSERT INTO worker_processes (worker_id,process_id) VALUES ?',
-        [processIds.map((processId) => [workerId, processId])]);
-    }
-    return;
-  }
-  await connection.query('DELETE FROM manager_processes WHERE manager_id=?', [userId]);
-  if (processIds.length) {
-    await connection.query('INSERT INTO manager_processes (manager_id,process_id) VALUES ?',
-      [processIds.map((processId) => [userId, processId])]);
-  }
 }
 
 exports.updateUser = async (req, res) => {
