@@ -1,4 +1,4 @@
-import { REJECT_REASONS } from "./ReportRejectFields";
+import { REJECT_REASONS } from "./reportRejectReasons";
 import ReportRejectDialog from "./ReportRejectDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
