@@ -34,7 +34,7 @@ function timestampsEqual(expected, actual) {
   if (!expected) return true;
   const a = new Date(expected).getTime();
   const b = new Date(actual || 0).getTime();
-  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < 1000;
+  return Number.isFinite(a) && Number.isFinite(b) && a === b;
 }
 
 function httpError(status, code, message, details) {
