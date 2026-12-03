@@ -485,7 +485,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       throw Object.assign(new Error('Excel đang thay đổi, hãy thử lại.'), { code: 'EXCEL_CHANGED_DURING_CHECK' });
     }
     const applied = excelDbSyncState.get(filePath);
-    if (parsed.managed && parsed.changes.length && applied?.mtimeMs !== existingStat.mtimeMs) {
+    if (parsed.managed && parsed.changes.length && (!applied?.appliedHash || applied.appliedHash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex'))) {
       throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
     }
   }
@@ -817,13 +817,17 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
       let stat;
       try { stat = await fs.stat(filePath); } catch { continue; }
       const state = excelDbSyncState.get(filePath) || { mtimeMs: 0, versions: new Map() };
-      if (Math.abs(Number(state.mtimeMs || 0) - Number(stat.mtimeMs || 0)) < 1) continue;
       let parsed;
+      let inputHash;
       try {
+        inputHash = createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
+        if (state.appliedHash === inputHash) continue;
         parsed = await readExcelChanges(filePath, { readOnly: true });
+        if (inputHash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex')) throw new Error('Workbook changed during import read');
       } catch (error) {
         // File đang mở/đang save có thể tạm thời không đọc được; vòng sau sẽ thử lại.
         await writeLog('WARN', 'EXCEL_DB_SYNC_READ_SKIPPED', { filePath, source, ...normalizeError(error) });
+        failed += 1;
         continue;
       }
       if (!parsed.managed) { excelDbSyncState.set(filePath, { ...state, mtimeMs: stat.mtimeMs }); continue; }
@@ -859,7 +863,7 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
       // A partially applied workbook must not be marked fully consumed.
       // Keep the original optimistic-lock baseline; never authorize stale rows.
       if (failed === failedBeforeFile && succeeded - succeededBeforeFile === parsed.changes.length) {
-        excelDbSyncState.set(filePath, { mtimeMs: stat.mtimeMs, versions: state.versions });
+        excelDbSyncState.set(filePath, { mtimeMs: stat.mtimeMs, appliedHash: inputHash, versions: state.versions });
       }
     }
     if (detected > 0) {
@@ -1871,6 +1875,9 @@ async function handleApplyReportImport(payload = {}) {
   })));
   const succeeded = Number(payloadResult.succeeded || 0);
   const failed = Number(payloadResult.failed || 0);
+  if (failed === 0 && succeeded === changes.length) {
+    excelDbSyncState.set(filePath, { mtimeMs: stat.mtimeMs, appliedHash: snapshot.hash, versions: new Map() });
+  }
   excelDbSyncRunning = false;
   ownsImportLock = false;
   if (failed === 0 && succeeded === changes.length && parsed.yearMonth && /^\d{4}-\d{2}$/.test(parsed.yearMonth)) {
