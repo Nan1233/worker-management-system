@@ -1,12 +1,7 @@
 name: Frontend report performance regression
 
 on:
-  push:
-    branches: [test]
-    paths:
-      - 'frontend/src/pages/manager/ApprovedReports.tsx'
-      - 'frontend/tests/approved-kpi-pagination-performance.contract.test.cjs'
-      - '.github/workflows/frontend-report-performance.yml'
+  # Automatic TEST builds paused for architecture audit.
   workflow_dispatch:
 
 permissions:

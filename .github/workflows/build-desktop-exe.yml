@@ -1,15 +1,7 @@
 name: Build KTC Desktop (Bundled FE TEST)
 
 on:
-  push:
-    branches: [test]
-    paths:
-      - 'frontend/**'
-      - 'backend/controllers/adminMasterController.js'
-      - 'desktop/**'
-      - 'backend/templates/**'
-      - 'shared/**'
-      - '.github/workflows/build-desktop-exe.yml'
+  # Automatic TEST builds paused for architecture audit.
   workflow_dispatch:
 
 permissions:

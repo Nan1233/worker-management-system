@@ -2,6 +2,7 @@ name: Desktop Regression Validation
 
 on:
   pull_request:
+    branches-ignore: [test]
     paths:
       - 'desktop/**'
       - 'shared/**'

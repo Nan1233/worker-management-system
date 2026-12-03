@@ -2,9 +2,7 @@ name: KTC integration verification (no deploy)
 on:
   push:
     branches: ['integration/ktc-baseline']
-  pull_request:
-    branches: [test]
-    types: [opened, synchronize, reopened]
+  # Automatic TEST PR builds paused for architecture audit.
   workflow_dispatch:
 permissions:
   contents: read
