@@ -42,7 +42,7 @@ test('P0 approval preserves machine graph, historical snapshot and canonical ver
   assert.match(source, /production_report_machine_defects/);
   assert.match(source, /createLegacyApprovedSnapshot\(item, approvedReportId, reviewerId, connection,/);
   assert.match(source, /await createApprovedReportVersion\(/);
-  assert.ok(source.includes('AuditService.createReportVersion(buildApprovedTempReportVersion('));
+  assert.ok(source.includes('AuditService.createReportVersion({ ...buildApprovedTempReportVersion('));
   assert.ok(source.includes('function buildApprovedTempReportVersion('));
   assert.ok(source.includes('reportType:"temp"'));
 });
