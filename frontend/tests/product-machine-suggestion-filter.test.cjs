@@ -19,12 +19,18 @@ test('product suggestions are scoped by operation mode and selected machine', ()
   assert.ok(rules.includes('const selectedMachine = normalizeMachineKey(machineCode)'));
   assert.ok(rules.includes('Number(machine?.is_automatic || 0) === 1'));
   assert.ok(page.includes('filterProductsForSelection'));
-  assert.ok(page.includes('getMachineProductOptions(line.machineCode)'));
-  assert.ok(page.includes('useEncodedMachineSuffix: processCode === "GC"'));
-  assert.ok(page.includes('if (["MAI", "DO"].includes(processCode) && !String(form.machineNo || "").trim())'));
-  assert.ok(page.includes('return toProductAutocompleteOptions(scopedProductOptions);'));
-  assert.ok(page.includes('if (["MAI", "DO", "CAN"].includes(processCode) && !String(machineCode || "").trim())'));
-  assert.ok(page.includes('return scopedProductOptions;'));
+  const hook = fs.readFileSync(path.join(root, 'src/pages/worker/useProcessProductOptions.ts'), 'utf8');
+  assert.ok(page.includes('useProcessProductOptions({'));
+  assert.ok(page.includes('products: scopedProductOptions'));
+  assert.ok(hook.includes('getMachineProductOptions(line.machineCode)'));
+  assert.ok(hook.includes('useEncodedMachineSuffix: processCode === "GC"'));
+  assert.ok(hook.includes('if (["MAI", "DO"].includes(processCode) && !String(selectedMachine || "").trim())'));
+  assert.ok(hook.includes('return toProductAutocompleteOptions(products);'));
+  assert.ok(hook.includes('if (["MAI", "DO", "CAN"].includes(processCode) && !String(machineCode || "").trim())'));
+  assert.ok(hook.includes('return products;'));
+  assert.ok(hook.includes('mode: "MACHINE"'));
+  assert.ok(hook.includes('machineCode: usesSingleMachine ? selectedMachine : undefined'));
+  assert.ok(selectors.includes('getMachineProductAutocompleteOptions(line.machineCode)'));
   assert.ok(selectors.includes('isMaiStyleProcess ? getMachineProductAutocompleteOptions("") : []'));
 });
 
@@ -181,7 +187,7 @@ test('CAN material code is embedded in the main form without a duplicate extra s
   const extra = fs.readFileSync(path.join(root, 'src/pages/worker/processExtraFields.ts'), 'utf8');
   const section = fs.readFileSync(path.join(root, 'src/pages/worker/components/ProcessExtraFieldsSection.tsx'), 'utf8');
   assert.ok(!page.includes('inlineExtraFields={undefined}'));
-  assert.ok(page.includes('processCode !== "CAN" && <ProcessExtraFieldsSection'));
+  assert.ok(page.includes('processCode !== "CAN" && processCode !== "DO" && <ProcessExtraFieldsSection'));
   const schema = fs.readFileSync(path.join(root, 'src/pages/worker/processFormSchemas.ts'), 'utf8');
   assert.ok(schema.includes('key: "material_code"'));
   assert.ok(!extra.includes('key: "material_code"'));
