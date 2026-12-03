@@ -3,11 +3,8 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
 const { randomUUID, createHash } = require('node:crypto');
 // Load the legacy company workbook builder only when its export path is used.
-const buildCompanyExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildCompanyExcelLocal(...args);
 const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildProcessExcelLocal(...args);
 const { createDesktopLogger, normalizeError } = require('./desktopLog.cjs');
 const { normalizeAccessToken, isUsableAccessToken } = require('./authToken.cjs');
@@ -35,7 +32,6 @@ const {
   getProcessExportPath,
 } = require('./excelPaths.cjs');
 
-const execFileAsync = promisify(execFile);
 
 const API_BASE_URL = String(
   process.env.KTC_API_URL || require('./deploymentProfile.cjs').resolveDesktopDeploymentProfile().apiUrl
@@ -53,7 +49,6 @@ const AUTO_EXCEL_SYNC_ENABLED = String(process.env.KTC_AUTO_EXCEL_SYNC || '').tr
 const REQUEST_TIMEOUT_MS = boundedInterval(process.env.KTC_REQUEST_TIMEOUT_MS, 120_000, 30_000);
 const RETRY_DELAY_MS = 1200;
 const RETRY_COUNT = 4;
-const DOWNLOAD_RETRY_COUNT = 2;
 
 let mainWindow = null;
 let syncTimer = null;
@@ -335,9 +330,6 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
 
 
 
-function escapePowerShellLiteral(value) {
-  return String(value || '').replace(/'/g, "''");
-}
 
 
 async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}) {
