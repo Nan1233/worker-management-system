@@ -1,4 +1,4 @@
-import { REJECT_REASONS } from "./ReportRejectFields";
+import { REJECT_REASONS } from "./reportRejectReasons";
 import ReportRejectDialog from "./ReportRejectDialog";
 import { formatReportDate as formatDate } from "../../utils/formatReportDate";
 import { useEffect, useMemo, useRef, useState } from "react";
