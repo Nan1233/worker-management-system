@@ -7,13 +7,16 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const file = path.resolve(__dirname, '../src/pages/manager/ReportRejectFields.tsx');
 const output = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+const reasons = { exports: {} };
+const reasonOutput = ts.transpileModule(fs.readFileSync(path.join(path.dirname(file), 'reportRejectReasons.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+new Function('exports', 'require', 'module', reasonOutput)(reasons.exports, require, reasons);
 const m = { exports: {} };
-new Function('exports', 'require', 'module', output)(m.exports, require, m);
+new Function('exports', 'require', 'module', output)(m.exports, id => id === './reportRejectReasons' ? reasons.exports : require(id), m);
 const Fields = m.exports.default;
 test('shared reject fields retain options, selected reason, and existing variants', () => {
   const props = { reason: 'Sai sản lượng', detail: 'Chi tiết', onReasonChange() {}, onDetailChange() {} };
   const html = renderToStaticMarkup(React.createElement(Fields, props));
-  assert.deepEqual(m.exports.REJECT_REASONS, ['Báo cáo trùng', 'Sai sản lượng', 'Sai thời gian', 'Sai máy hoặc sản phẩm', 'Thiếu dữ liệu', 'Lý do khác']);
+  assert.deepEqual(reasons.exports.REJECT_REASONS, ['Báo cáo trùng', 'Sai sản lượng', 'Sai thời gian', 'Sai máy hoặc sản phẩm', 'Thiếu dữ liệu', 'Lý do khác']);
   assert.match(html, /<option selected="">Sai sản lượng<\/option>/);
   assert.match(html, /rows="3"/);
   const review = renderToStaticMarkup(React.createElement(Fields, { ...props, detailLabel: 'Ghi chú', placeholder: 'Nhập thêm lý do nếu cần...', rows: null }));
