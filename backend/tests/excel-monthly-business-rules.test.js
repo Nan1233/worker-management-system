@@ -12,16 +12,19 @@ const engine = fs.readFileSync(path.join(__dirname, '../domain/productionCalcula
 test('monthly workbook preserves zero training and uses canonical calculation engine', () => {
   assert.match(monthly, /calculateProductionMetrics/);
   assert.match(monthly, /report\.calculationSnapshot\s*\|\|\s*calculateProductionMetrics/);
-  assert.match(engine, /Math\.min\(100, Math\.max\(0, number\)\)/);
+  const {normalizeTrainingPercent} = require('../../shared/productionMetricPrimitives.cjs');
+  assert.equal(normalizeTrainingPercent(0),0);
+  assert.equal(normalizeTrainingPercent(120),100);
+  assert.equal(normalizeTrainingPercent(-5),0);
   assert.match(engine, /countedNg/);
-  assert.match(engine, /ok \+ ng\.allNg/);
+  assert.match(engine, /ok \+ ng\.countedNg/);
 });
 
 test('monthly workbook separates report and entry dates and sorts consistently', () => {
   assert.match(monthly, /date: asDate\(report\.work_date\)/);
   assert.match(monthly, /entryDate: asDateTime\(report\.created_at\)/);
-  assert.match(monthly, /reportTimeKey\(a\)\.localeCompare\(reportTimeKey\(b\)\)/);
-  assert.match(monthly, /machineDisplay\(a\)\.localeCompare/);
+  assert.match(monthly, /reportTimeKey\(left\)\.localeCompare\(reportTimeKey\(right\)\)/);
+  assert.match(monthly, /machineDisplay\(left\)\.localeCompare/);
 });
 
 test('daily sequence, freeze and clear time labels are enforced', () => {
