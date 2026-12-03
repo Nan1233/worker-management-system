@@ -95,7 +95,7 @@ async function createCompleteReport(payload = {}) {
       if (!confirmation.valid) { const error = new Error("Xác nhận tạo báo cáo trùng không hợp lệ hoặc đã hết hạn"); error.status = 409; error.code = "DUPLICATE_CONFIRMATION_REQUIRED"; error.isPublic = true; error.existing_report = existing; error.details = { reason: confirmation.reason, existing }; throw error; }
     } else if (data.force_create) { const error = new Error("Không có báo cáo trùng hợp lệ để xác nhận tạo lần thứ hai"); error.status = 409; error.code = "DUPLICATE_CONFIRMATION_REQUIRED"; error.isPublic = true; throw error; }
     const trainingSnapshot = await resolveInitialTrainingSnapshot({ executor: connection, workerId, processId: PROCESS_ID, workDate: data.work_date, trainingPercent: data.training_percent });
-    data.training_percent_snapshot = trainingSnapshot.training_percent;
+    data.training_percent_snapshot = Number(trainingSnapshot);
     const auditUserId = Number(audit?.userId || 0);
     if (!Number.isInteger(auditUserId) || auditUserId <= 0) { const error = new Error("Không xác định được người tạo báo cáo để ghi audit"); error.code = "REPORT_AUDIT_ACTOR_REQUIRED"; throw error; }
     const tempId = await createModel.create(data, connection);

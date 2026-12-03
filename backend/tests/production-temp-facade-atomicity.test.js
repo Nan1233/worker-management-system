@@ -97,7 +97,7 @@ function loadSubmissionHarness() {
     ['../services/duplicateConfirmationService', { verifyDuplicateConfirmation: () => ({ valid: true }) }],
     ['../models/productionTempModelShared', shared],
     ['./auditService', audit],
-    ['./trainingSnapshotService', { resolveInitialTrainingSnapshot: async () => ({ training_percent: 100 }) }],
+    ['./trainingSnapshotService', { resolveInitialTrainingSnapshot: async () => 100 }],
     ['./factoryMachineRuleService', { validateMachineWorkerCapacityLocked: async () => ({ valid: true }) }],
     ['./logicalDuplicateReportService', { buildLogicalDuplicateKey: () => 'logical-key' }],
     ['./duplicateConfirmationService', { verifyDuplicateConfirmation: () => ({ valid: true }) }],

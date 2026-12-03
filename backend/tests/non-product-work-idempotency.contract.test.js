@@ -27,3 +27,10 @@ test('CVK uses the same lock order as standard worker submissions', () => {
   const lockLogical = source.indexOf('await createModel.lockLogicalDuplicateKey(logicalDuplicateKey, connection)');
   assert.ok(lockLogical > lockRequest, 'lock order must be request ID, then logical duplicate key');
 });
+
+
+test('CVK persists the numeric training snapshot returned by the shared resolver', () => {
+  assert.match(source, /const trainingSnapshot = await resolveInitialTrainingSnapshot\(/);
+  assert.match(source, /data\.training_percent_snapshot = Number\(trainingSnapshot\);/);
+  assert.doesNotMatch(source, /trainingSnapshot\.training_percent/);
+});
