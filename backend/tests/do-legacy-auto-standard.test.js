@@ -15,10 +15,8 @@ function resolver(rows, versions=[]){
   }});
 }
 const input={processId:3,productCode:'6270-r7-AUTO',workDate:'2026-11-28',operationMode:'MANUAL'};
-test('DO dated resolver falls back from legacy AUTO to existing base product',async()=>{
-  const r=await resolver([base]).resolveStandard(input);
-  assert.equal(r.productCode,base.product_code);
-  assert.equal(r.standardOutput,255);
+test('DO dated resolver rejects missing explicit AUTO even when base exists',async()=>{
+  await assert.rejects(resolver([base]).resolveStandard(input),e=>e.code==='HISTORICAL_STANDARD_NOT_FOUND');
 });
 test('DO exact AUTO standard retains priority',async()=>{
   const exact={...base,product_standard_id:2,product_code:input.productCode,standard_output:'500'};
@@ -26,9 +24,9 @@ test('DO exact AUTO standard retains priority',async()=>{
   assert.equal(r.productCode,input.productCode);
   assert.equal(r.standardOutput,500);
 });
-test('DO legacy AUTO cannot use absent or ambiguous base',async()=>{
+test('DO missing AUTO cannot use absent or ambiguous base',async()=>{
   await assert.rejects(resolver([]).resolveStandard(input),e=>e.code==='HISTORICAL_STANDARD_NOT_FOUND');
-  await assert.rejects(resolver([base,{...base,product_standard_id:2}]).resolveStandard(input),e=>e.code==='STANDARD_EFFECTIVE_RANGE_CONFLICT');
+  await assert.rejects(resolver([base,{...base,product_standard_id:2}]).resolveStandard(input),e=>e.code==='HISTORICAL_STANDARD_NOT_FOUND');
 });
 test('DO explicit historical version does not silently switch product identity',async()=>{
   await assert.rejects(resolver([base]).resolveStandard({...input,standardVersionId:19}),e=>e.code==='HISTORICAL_STANDARD_NOT_FOUND');
