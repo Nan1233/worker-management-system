@@ -17,7 +17,7 @@ Module._load = function (request, parent, isMain) {
 };
 
 const createModel = require('../models/productionTempCreateModel');
-const reportModel = require('../models/productionTempModel');
+const submissionService = require('../services/productionTempSubmissionService');
 const updateModel = require('../models/productionTempUpdateModel');
 Module._load = originalLoad;
 
@@ -76,7 +76,7 @@ test('GC preflight counts the longest actual machine line, not zero parent actua
     return [];
   });
   await assert.rejects(
-    reportModel.enforceDailyWorkerHours({
+    submissionService.enforceDailyWorkerHours({
       worker_id: 17, process_id: 2, process_code: 'GC', work_date: '2026-10-14',
       actual_time: 0, machine_lines: [],
     }, executor, [{ machine_code: '5', actual_time_hours: 3 }, { machine_code: '6', actual_time_hours: 4 }]),
@@ -92,7 +92,7 @@ test('existing GC reports are counted by max machine actual time per report', as
     return [];
   });
   await assert.rejects(
-    reportModel.enforceDailyWorkerHours({
+    submissionService.enforceDailyWorkerHours({
       worker_id: 17, process_id: 2, process_code: 'GC', work_date: '2026-10-14', actual_time: 0,
     }, executor, [{ actual_time_hours: 4 }]),
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'

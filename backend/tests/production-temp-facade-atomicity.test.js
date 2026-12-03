@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-function loadFacadeHarness() {
+function loadSubmissionHarness() {
   const persisted = [];
   const sqlLog = [];
   let nextId = 100;
@@ -107,19 +107,17 @@ function loadFacadeHarness() {
   ]);
 
   const originalLoad = Module._load;
-  const facadePath = require.resolve('../models/productionTempModel');
   const servicePath = require.resolve('../services/productionTempSubmissionService');
-  delete require.cache[facadePath];
   delete require.cache[servicePath];
   Module._load = function (request, parent, ...rest) {
     if (mocks.has(request)) return mocks.get(request);
     return originalLoad.call(this, request, parent, ...rest);
   };
-  let facade;
-  try { facade = require(facadePath); require(servicePath); }
+  let submissionService;
+  try { submissionService = require(servicePath); }
   finally { Module._load = originalLoad; }
 
-  return { facade, persisted, sqlLog, connections };
+  return { submissionService, persisted, sqlLog, connections };
 }
 
 const payload = () => ({
@@ -135,10 +133,10 @@ const payload = () => ({
 });
 
 test('child lock/write failure rolls back parent; retry with same request ID creates a complete report', async () => {
-  const { facade, persisted, sqlLog } = loadFacadeHarness();
+  const { submissionService, persisted, sqlLog } = loadSubmissionHarness();
 
   await assert.rejects(
-    () => facade.createCompleteReport(payload()),
+    () => submissionService.createCompleteReport(payload()),
     (error) => error.code === 'PRODUCTION_SUBMISSION_CONFLICT'
       && error.status === 409
   );
@@ -150,7 +148,7 @@ test('child lock/write failure rolls back parent; retry with same request ID cre
     'a storage failure must not mutate the report into a business-review status'
   );
 
-  const retry = await facade.createCompleteReport(payload());
+  const retry = await submissionService.createCompleteReport(payload());
   assert.equal(retry.duplicate, false);
   assert.equal(persisted.length, 1);
   assert.equal(persisted[0].client_request_id, 'same-request-id');
