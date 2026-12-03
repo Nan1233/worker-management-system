@@ -145,7 +145,7 @@ exports.getObservability = async (_req, res) => {
   const dbStarted = Date.now();
   await db.promise().query({sql:'SELECT 1 AS ok',timeout:3000});
   res.json({success:true,data:{...metrics,database:{status:'ok',latencyMs:Date.now()-dbStarted}}});
- } catch(e){
+ } catch {
   const metrics = runtimeMetrics.snapshot();
   res.status(503).json({success:false,data:{...metrics,database:{status:'unavailable'}},message:'Database unavailable'});
  }
