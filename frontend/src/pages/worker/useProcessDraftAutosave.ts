@@ -34,15 +34,15 @@ type Params = {
 
 /** Keep draft snapshots and their persistence lifecycle together. */
 export function useProcessDraftAutosave({
-    process, processCode, form, deductions, selectedDeduction, selectedNg,
+    process, form, deductions, selectedDeduction, selectedNg,
     machineLines, machineCount, operationType, operationMode, isCvkMode,
     cutExecutionMode, extraData, loadingWorker, loadingMasterData, submitting,
     isRestoringDraftRef, resetVersionRef,
 }: Params): void {
-    // DO persists immediately on pagehide, including edits inside the debounce window.
-    const doDraftSnapshotRef = useRef<ProcessDraft | null>(null);
+    // Preserve the latest committed snapshot on pagehide for every process.
+    const draftSnapshotRef = useRef<ProcessDraft | null>(null);
     useEffect(() => {
-        doDraftSnapshotRef.current = {
+        draftSnapshotRef.current = {
             version: 3, savedAt: Date.now(), process, form, deductions,
             selectedDeduction, selectedNg, machineLines, machineCount,
             operationType, operationMode, isCvkMode, cutExecutionMode, extraData,
@@ -52,15 +52,15 @@ export function useProcessDraftAutosave({
         machineCount, operationType, operationMode, isCvkMode, cutExecutionMode, extraData,
     ]);
     useEffect(() => {
-        if (processCode !== "DO") return;
+        if (loadingWorker || loadingMasterData) return;
         const persistOnLeave = () => {
             if (submitting || isRestoringDraftRef.current) return;
-            const draft = doDraftSnapshotRef.current;
+            const draft = draftSnapshotRef.current;
             if (draft && hasMeaningfulProcessDraft(draft)) void saveProcessDraftAsync(draft);
         };
         window.addEventListener("pagehide", persistOnLeave);
         return () => window.removeEventListener("pagehide", persistOnLeave);
-    }, [processCode, submitting, isRestoringDraftRef]);
+    }, [process, loadingWorker, loadingMasterData, submitting, isRestoringDraftRef]);
 
     useEffect(() => {
         if (loadingWorker || loadingMasterData || submitting || isRestoringDraftRef.current) return;
