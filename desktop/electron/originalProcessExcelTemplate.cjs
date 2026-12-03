@@ -146,9 +146,6 @@ function masterAliases(item) {
   }
   return [...new Set(keys)];
 }
-function defectDisplayName(item) {
-  return String(item?.defect_type_name ?? item?.defect_name ?? item?.display_name ?? item?.type_name ?? item?.label ?? item?.name ?? item?.defect_type_code ?? item?.defect_code ?? item?.code ?? "").trim();
-}
 async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded}) {
   const config = WORKBOOK1_FORMS[code] || FORMS[code];
   const workbook1 = Boolean(WORKBOOK1_FORMS[code]);

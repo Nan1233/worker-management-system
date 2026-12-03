@@ -204,35 +204,6 @@ function parseDownloadFileName(response, fallback) {
 }
 
 
-async function downloadConsolidatedExcelOnce(token, date) {
-  const response = await fetchWithTimeout(`${API_BASE_URL}/reports/export-excel`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json'
-    },
-    body: JSON.stringify({ date })
-  });
-  if (response.status === 401 || response.status === 403) {
-    throw new Error('Phiên đăng nhập đã hết hạn hoặc không có quyền xuất Excel.');
-  }
-  if (!response.ok) throw new Error(await readApiError(response));
-
-  const contentType = response.headers.get('content-type') || '';
-  const buffer = Buffer.from(await response.arrayBuffer());
-  const isZip = buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b;
-  if (!contentType.includes('spreadsheetml') || !isZip) {
-    throw new Error('Backend không trả file Excel tổng hợp hợp lệ.');
-  }
-
-  const [year, month] = date.split('-');
-  const fallback = `Bao-cao-san-xuat-${month}-${year}.xlsx`;
-  const fileName = parseDownloadFileName(response, fallback);
-  const folder = path.join(getExportRoot(), year, 'Tong hop');
-  await fs.mkdir(folder, { recursive: true });
-  return { buffer, folder, filePath: path.join(folder, safeFileName(fileName, fallback)), fileName };
-}
 
 
 
