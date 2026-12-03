@@ -820,6 +820,11 @@ async function postExcelChanges(changes) {
   if (!Number.isInteger(payload.succeeded) || !Number.isInteger(payload.failed) || payload.succeeded < 0 || payload.failed < 0 || payload.succeeded + payload.failed !== changes.length) {
     throw Object.assign(new Error('Backend trả kết quả nhập không đầy đủ; cần đối chiếu trước khi thử lại.'), { code: 'EXCEL_IMPORT_OUTCOME_UNKNOWN' });
   }
+  if (!Array.isArray(payload.results) || payload.results.length !== changes.length ||
+      payload.results.some(item => typeof item?.success !== 'boolean') ||
+      payload.results.filter(item => item.success).length !== payload.succeeded) {
+    throw Object.assign(new Error('Kết quả từng dòng không khớp tổng số; cần đối chiếu trước khi thử lại.'), { code: 'EXCEL_IMPORT_OUTCOME_UNKNOWN' });
+  }
   if (payload.failed === 0) await release();
   else {
     await writeLog('WARN', 'EXCEL_IMPORT_RECONCILIATION_REQUIRED', { keys, succeeded: payload.succeeded, failed: payload.failed, results: Array.isArray(payload.results) ? payload.results.map(item => ({ id: item.id, success: item.success, code: item.code, updated_at: item.updated_at })) : [] });
