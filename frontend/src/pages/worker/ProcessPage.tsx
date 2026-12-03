@@ -1,4 +1,5 @@
 import { validateProcessForm } from "./validateProcessForm";
+import { createProcessResetWorkflow } from "./processResetWorkflow";
 import { createProcessSubmitWorkflow } from "./processSubmitWorkflow";
 import { createProcessDetailHandlers } from "./processDetailHandlers";
 import {
@@ -58,7 +59,6 @@ import type {
 import {
     clampWorkerWorkDate,
     createEmptyMachineLine,
-    getCurrentLocalDate,
     getWorkerAllowedWorkDates,
     initialDeduction,
     initialForm,
@@ -933,105 +933,9 @@ const machineAutocompleteOptions =
     // LÀM MỚI FORM
     // =====================================================
 
-    const handleReset = () => {
-        if (duplicatePrimaryCompletedRef.current && pendingSplitPayloadsRef.current.length) {
-            showToast("Một phần báo cáo đã gửi thành công. Hãy gửi nốt phần còn lại trước khi làm mới biểu mẫu.", "warning");
-            return;
-        }
-        if (submitLockRef.current || submitting) return;
-        const hasEnteredData = Boolean(
-            form.productName.trim()
-            || form.machineNo.trim()
-            || Number(form.actualTime || 0) > 0
-            || Number(form.ttOk || 0) > 0
-            || Number(form.ttNg || 0) > 0
-            || selectedNg.length
-            || selectedDeduction.length
-            || machineLines.some((line) =>
-                line.machineCode.trim()
-                || line.productCode.trim()
-                || Number(line.okQuantity || 0) > 0
-                || Number(line.ngQuantity || 0) > 0
-                || Number(line.hours || 0) > 0
-                || Number(line.minutes || 0) > 0
-            )
-        );
-
-        if (hasEnteredData && !window.confirm("Làm mới sẽ xóa dữ liệu bạn đang nhập. Bạn có chắc muốn tiếp tục?")) {
-            return;
-        }
-
-        // Invalidate any pending draft autosave before clearing the form.
-        resetVersionRef.current += 1;
-        isRestoringDraftRef.current = false;
-        if (draftSaveTimerRef.current !== null) {
-            window.clearTimeout(draftSaveTimerRef.current);
-            draftSaveTimerRef.current = null;
-        }
-        void clearProcessDraftAsync(process);
-
-        setForm((prev) => ({
-
-            ...initialForm,
-            // Explicitly clear every time field so a reset can never retain
-            // the previous working/deduction/total time values.
-            actualHours: "",
-            actualMinutes: "",
-            actualTime: "",
-            deductionTime: "",
-            totalTime: "",
-
-            workDate:
-                getCurrentLocalDate(),
-
-            workerCode:
-                prev.workerCode,
-
-            workerName:
-                prev.workerName,
-
-            trainingPercent:
-                prev.trainingPercent
-
-        }));
-
-
-        setSubmitValidationError("");
-        clientRequestIdRef.current = null;
-        duplicateForceRequestIdRef.current = null;
-        setDeductions(
-            initialDeduction
-        );
-
-
-        setSelectedDeduction(
-            []
-        );
-
-
-        setSelectedNg(
-            []
-        );
-
-        setOperationType("CUT");
-        setOperationMode("MANUAL");
-        setMachineCount(1);
-        invalidateMachineLineStandardRequests();
-        setMachineLines([createEmptyMachineLine()]);
-
-
-
-
-        setShowDeduction(
-            false
-        );
-
-
-        setShowNg(
-            false
-        );
-
-    };
+    const handleReset = createProcessResetWorkflow({
+        duplicatePrimaryCompletedRef, pendingSplitPayloadsRef, showToast, submitLockRef, submitting, form, selectedNg, selectedDeduction, machineLines, resetVersionRef, isRestoringDraftRef, draftSaveTimerRef, process, setForm, setSubmitValidationError, clientRequestIdRef, duplicateForceRequestIdRef, setDeductions, setSelectedDeduction, setSelectedNg, setOperationType, setOperationMode, setMachineCount, invalidateMachineLineStandardRequests, setMachineLines, setShowDeduction, setShowNg
+    });
         return (
 
         <main className="worker-form-page">
