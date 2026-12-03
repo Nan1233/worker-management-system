@@ -888,7 +888,9 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
     let failed = 0;
     const remaining = new Set((snapshot?.changes || []).map(change => change.filePath));
     const changedMonths = new Set();
+    let halted = false;
     for (const filePath of files) {
+      if (halted) break;
       let stat;
       try { stat = await fs.stat(filePath); } catch { failed += 1; continue; }
       const state = excelDbSyncState.get(filePath) || { mtimeMs: 0, versions: new Map() };
@@ -931,10 +933,12 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
             if (!item.success) await writeLog('WARN', 'EXCEL_DB_SYNC_ROW_FAILED', { filePath, reportId: item.id, code: item.code, message: item.message });
           }
           if (result.failed > 0) {
+            halted = true;
             failed += parsed.changes.length - index - chunk.length;
             break;
           }
         } catch (error) {
+          halted = true;
           failed += chunk.length;
           await writeLog('ERROR', 'EXCEL_DB_SYNC_BATCH_FAILED', { filePath, source, count: chunk.length, ...normalizeError(error) });
           if (error.code === 'EXCEL_DB_SYNC_FORBIDDEN') return { detected, succeeded, failed, forbidden: true };
@@ -950,7 +954,9 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
       }
     }
     if (remaining.size) {
-      failed += remaining.size;
+      const unprocessed = (snapshot?.changes || []).filter(change => remaining.has(change.filePath)).length;
+      failed += unprocessed;
+      detected += unprocessed;
       await writeLog('WARN', 'EXCEL_DB_SYNC_SNAPSHOT_FILES_MISSING', { files: [...remaining] });
     }
     if (detected > 0 || failed > 0) {
