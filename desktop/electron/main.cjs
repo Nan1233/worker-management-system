@@ -913,7 +913,7 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
       if (snapshot) {
         const expected = snapshot.changes.filter(change => change.filePath === filePath);
         const actual = parsed.changes.map(change => ({ ...change, filePath, yearMonth: parsed.yearMonth || null }));
-        if (JSON.stringify(expected) !== JSON.stringify(actual)) { failed += Math.max(expected.length, actual.length, 1); detected += Math.max(expected.length, actual.length); continue; }
+        if (JSON.stringify(expected) !== JSON.stringify(actual)) { remaining.delete(filePath); failed += Math.max(expected.length, actual.length, 1); detected += Math.max(expected.length, actual.length); continue; }
         remaining.delete(filePath);
       }
       const failedBeforeFile = failed;
@@ -929,6 +929,10 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
           for (const item of result.results || []) {
             if (item.success && item.updated_at) state.versions.set(Number(item.id), item.updated_at);
             if (!item.success) await writeLog('WARN', 'EXCEL_DB_SYNC_ROW_FAILED', { filePath, reportId: item.id, code: item.code, message: item.message });
+          }
+          if (result.failed > 0) {
+            failed += parsed.changes.length - index - chunk.length;
+            break;
           }
         } catch (error) {
           failed += chunk.length;
