@@ -1822,7 +1822,10 @@ async function authenticatedFetch(url, options = {}) {
   throw lastError || new Error('Không thể kết nối backend KTC.');
 }
 
+let rendererTokenDiscoveryRunning = false;
 async function discoverRendererToken() {
+  if (rendererTokenDiscoveryRunning || quitting) return '';
+  rendererTokenDiscoveryRunning = true;
   try {
     const normalized = await readRendererAccessToken();
     // An empty storage read is not proof of logout: the remote frontend may
@@ -1837,6 +1840,8 @@ async function discoverRendererToken() {
   } catch (error) {
     await writeLog('WARN', 'TOKEN_DISCOVERY_FAILED', normalizeError(error));
     return '';
+  } finally {
+    rendererTokenDiscoveryRunning = false;
   }
 }
 
