@@ -881,16 +881,17 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
     let detected = 0;
     let succeeded = 0;
     let failed = 0;
+    const remaining = new Set((snapshot?.changes || []).map(change => change.filePath));
     const changedMonths = new Set();
     for (const filePath of files) {
       let stat;
-      try { stat = await fs.stat(filePath); } catch { continue; }
+      try { stat = await fs.stat(filePath); } catch { failed += 1; continue; }
       const state = excelDbSyncState.get(filePath) || { mtimeMs: 0, versions: new Map() };
       let parsed;
       let inputHash;
       try {
         inputHash = createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
-        if (state.appliedHash === inputHash || await hasImportReceipt(filePath, inputHash)) continue;
+        if (state.appliedHash === inputHash || await hasImportReceipt(filePath, inputHash)) { remaining.delete(filePath); continue; }
         parsed = await readExcelChanges(filePath, { readOnly: true });
         if (inputHash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex')) throw new Error('Workbook changed during import read');
       } catch (error) {
@@ -907,7 +908,8 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
       if (snapshot) {
         const expected = snapshot.changes.filter(change => change.filePath === filePath);
         const actual = parsed.changes.map(change => ({ ...change, filePath, yearMonth: parsed.yearMonth || null }));
-        if (JSON.stringify(expected) !== JSON.stringify(actual)) { failed += actual.length; detected += actual.length; continue; }
+        if (JSON.stringify(expected) !== JSON.stringify(actual)) { failed += Math.max(expected.length, actual.length, 1); detected += Math.max(expected.length, actual.length); continue; }
+        remaining.delete(filePath);
       }
       const failedBeforeFile = failed;
       const succeededBeforeFile = succeeded;
@@ -927,6 +929,8 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
           failed += chunk.length;
           await writeLog('ERROR', 'EXCEL_DB_SYNC_BATCH_FAILED', { filePath, source, count: chunk.length, ...normalizeError(error) });
           if (error.code === 'EXCEL_DB_SYNC_FORBIDDEN') return { detected, succeeded, failed, forbidden: true };
+          failed += parsed.changes.length - index - chunk.length;
+          break;
         }
       }
       // A partially applied workbook must not be marked fully consumed.
@@ -936,7 +940,11 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
         await saveImportReceipt(filePath, inputHash);
       }
     }
-    if (detected > 0) {
+    if (remaining.size) {
+      failed += remaining.size;
+      await writeLog('WARN', 'EXCEL_DB_SYNC_SNAPSHOT_FILES_MISSING', { files: [...remaining] });
+    }
+    if (detected > 0 || failed > 0) {
       await writeLog('INFO', 'EXCEL_DB_SYNC_FINISH', { source, detected, succeeded, failed, changedMonths: [...changedMonths] });
       if (source === 'watcher') sendRenderer('ktc-excel-db-sync-result', { detected, succeeded, failed });
       if (succeeded > 0 && succeeded === detected && failed === 0 && !syncRunning && source === 'watcher') {
