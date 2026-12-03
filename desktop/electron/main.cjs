@@ -790,6 +790,26 @@ async function postExcelChanges(changes) {
   const folder = path.join(app.getPath('userData'), 'excel-import-inflight');
   await fs.mkdir(folder, { recursive: true });
   const acquired = [];
+  // A durable all-success outcome can resolve an orphaned marker from the
+  // same attempt. Never infer success from age or from a different attempt.
+  for (const key of keys) {
+    const target = path.join(folder, key + '.json');
+    try {
+      const marker = JSON.parse(await fs.readFile(target, 'utf8'));
+      if (marker.version !== 3 || marker.key !== key || !/^[0-9a-f-]{36}$/i.test(marker.attemptId || '')) continue;
+      const outcome = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'excel-import-outcomes', marker.attemptId + '.json'), 'utf8'));
+      const entry = outcome.entries?.find(item => item.key === key);
+      if (outcome.version !== 2 || outcome.attemptId !== marker.attemptId || outcome.failed !== 0 ||
+          !Array.isArray(outcome.results) || outcome.results.length !== outcome.succeeded ||
+          !outcome.results.every(item => item.success === true) ||
+          JSON.stringify(entry?.rows) !== JSON.stringify(marker.entries)) continue;
+      // Keep the marker: a known successful previous submission must not
+      // be blindly sent again. Surface the outcome for manual reconciliation.
+      await writeLog('WARN', 'EXCEL_IMPORT_PREVIOUS_SUCCESS_FOUND', { key, attemptId: marker.attemptId });
+    } catch (error) {
+      if (error.code !== 'ENOENT') await writeLog('WARN', 'EXCEL_IMPORT_OUTCOME_READ_FAILED', { key, ...normalizeError(error) });
+    }
+  }
   try {
     for (const key of keys) {
       const target = path.join(folder, key + '.json');
