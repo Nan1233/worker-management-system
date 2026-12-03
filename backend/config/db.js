@@ -174,6 +174,7 @@ function createCloudflareConnection() {
   const conn = tidbConnect({ url: parsedUrl.toString() });
   let transaction = null;
   let closed = false;
+  let closePromise = null;
   let queryQueue = Promise.resolve();
 
   async function executeRaw(sql, params = []) {
@@ -208,6 +209,7 @@ function createCloudflareConnection() {
   }
 
   async function queryPromise(sql, params) {
+    if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng");
     if (!sql) throw new Error("SQL query rỗng");
     const run = () => executeRaw(sql, params);
     const current = queryQueue.then(run, run);
@@ -234,7 +236,7 @@ function createCloudflareConnection() {
       const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
       const options = optionsOrCallback && typeof optionsOrCallback === "object" ? optionsOrCallback : null;
       const isolation = options?.isolation === "READ COMMITTED" || options?.isolation === "REPEATABLE READ" ? options.isolation : null;
-      const promise = (async () => { if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
+      const promise = (async () => { if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
       if (typeof callback === "function") { promise.then(() => callback(null), callback); return undefined; }
       return promise;
     },
@@ -272,22 +274,22 @@ function createCloudflareConnection() {
       return promise;
     },
     async release() {
-      if (transaction) {
-        const current = transaction;
-        try { await current.rollback(); }
-        catch (error) { console.error("[KTC][DB] rollback during connection release failed", databaseErrorLogFields(error)); }
-        finally { if (transaction === current) transaction = null; }
+      if (!closePromise) {
+        closePromise = (async () => {
+          await queryQueue;
+          closed = true;
+          if (transaction) {
+            const current = transaction;
+            try { await current.rollback(); }
+            catch (error) { console.error("[KTC][DB] rollback during connection release failed", databaseErrorLogFields(error)); }
+            finally { if (transaction === current) transaction = null; }
+          }
+        })();
       }
-      closed = true;
+      return closePromise;
     },
     async end() {
-      if (transaction) {
-        const current = transaction;
-        try { await current.rollback(); }
-        catch (error) { console.error("[KTC][DB] rollback during connection end failed", databaseErrorLogFields(error)); }
-        finally { if (transaction === current) transaction = null; }
-      }
-      closed = true;
+      return connection.release();
     },
   };
   return connection;
