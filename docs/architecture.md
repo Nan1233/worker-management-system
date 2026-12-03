@@ -31,3 +31,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Approval selection and ID normalization now live in `backend/domain`; the old Model paths remain compatibility exports. The approval Model and shared database adapter import the pure modules directly. The selection, version guard, SQL and transaction sequence remain unchanged. Source-contract tests inspect the canonical Domain implementation; runtime tests may still use legacy paths.
 
 - Approval standard snapshot checks live in `services/productionTempApprovalSnapshotService.js`. The approval model injects its existing transaction-bound machine-line reader. The validator receives the same connection, resolver and cache, and preserves machine-event checks, standard resolution, CVK/other-work guards, and error contracts. Approval SQL, transaction ownership and sequence remain in the model pending full regression validation.
+
+- Legacy v1 approved snapshot projection is a pure Domain module (`domain/legacyApprovedSnapshot.js`). SQL builders, sequential reads and transaction ownership remain unchanged in the approval model.

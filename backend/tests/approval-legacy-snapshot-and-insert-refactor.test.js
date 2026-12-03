@@ -12,7 +12,7 @@ function extract(name, nextMarker, context = {}) {
   assert.ok(start >= 0 && end > start, name + ' must exist');
   return vm.runInNewContext(source.slice(start, end) + '\n' + name + ';', context);
 }
-const payload = extract('buildLegacyApprovedSnapshotPayload', 'async function createLegacyApprovedSnapshot(');
+const { buildLegacyApprovedSnapshotPayload: payload } = require('../domain/legacyApprovedSnapshot');
 const insert = extract('buildApprovedReportInsertValues', 'module.exports = {', {
   serializeExtraData: (value) => JSON.stringify(value),
 });

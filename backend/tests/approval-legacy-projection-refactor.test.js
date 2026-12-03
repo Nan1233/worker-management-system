@@ -3,15 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
-const start = source.indexOf('function buildLegacySnapshotDefects(');
-const end = source.indexOf('function buildLegacyApprovedSnapshotPayload(', start);
-assert.ok(start >= 0 && end > start);
-const ctx = {};
-vm.runInNewContext(source.slice(start, end), ctx);
-const defects = vm.runInNewContext('buildLegacySnapshotDefects', ctx);
-const deductions = vm.runInNewContext('buildLegacySnapshotDeductions', ctx);
+const { buildLegacySnapshotDefects: defects, buildLegacySnapshotDeductions: deductions } = require('../domain/legacyApprovedSnapshot');
 
 test('preloaded defects project only the three legacy snapshot fields, in original order', () => {
   const rows = [{ defect_code: 'A', defect_name: 'Scratch', quantity: 2, id: 99 },
