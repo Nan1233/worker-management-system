@@ -23,15 +23,19 @@ test('F07 FE 02 approved update request sends expected_updated_at from immutable
 
 test('F07 FE 03 conflict maps to specific reload/review UX and preserves local form', () => {
   const source = read('src/pages/worker/WorkerReportEditV2.tsx');
-  assert.match(source, /code === "REPORT_VERSION_CONFLICT"/);
+  assert.match(source, /\["REPORT_VERSION_CONFLICT", "TEMP_REPORT_VERSION_CONFLICT", "TEMP_REPORT_VERSION_REQUIRED"\]\.includes\(String\(e\?\.response\?\.data\?\.code \|\| ""\)\)/);
+  assert.match(source, /Number\(e\?\.response\?\.status\) === 409 && !e\?\.response\?\.data\?\.code/);
   assert.match(source, /Báo cáo đã được người khác cập nhật\. Vui lòng tải lại dữ liệu trước khi lưu/);
   assert.match(source, /Các thay đổi bạn đang nhập vẫn được giữ trên màn hình/);
 });
 
 test('F07 FE 04 conflict path does not auto-resubmit stale edit', () => {
   const source = read('src/pages/worker/WorkerReportEditV2.tsx');
-  const conflict = source.indexOf('code === "REPORT_VERSION_CONFLICT"');
-  const tail = source.slice(conflict, source.indexOf('const apiErrors', conflict));
+  const conflict = source.indexOf('if (["REPORT_VERSION_CONFLICT", "TEMP_REPORT_VERSION_CONFLICT", "TEMP_REPORT_VERSION_REQUIRED"]');
+  const end = source.indexOf('setError(e?.response?.data?.message', conflict);
+  assert.ok(conflict >= 0 && end > conflict);
+  const tail = source.slice(conflict, end);
+  assert.doesNotMatch(tail, /updateTempReport\(|navigate\(|setForm\(|setMachineLines\(/);
   assert.doesNotMatch(tail, /updateReport\(/);
   assert.match(tail, /return;/);
 });
