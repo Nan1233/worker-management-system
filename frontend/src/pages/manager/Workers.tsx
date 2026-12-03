@@ -13,7 +13,6 @@ import {
   Trash2,
   Upload,
   Users,
-  X,
 } from "lucide-react";
 import api from "../../services/api";
 import { getApprovedReports } from "../../services/productionService";
