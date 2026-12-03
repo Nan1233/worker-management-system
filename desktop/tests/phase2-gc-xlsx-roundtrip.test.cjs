@@ -119,17 +119,17 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   assert.deepEqual(visible, ['Gia công', 'TAY MÁY CẮT LỒNG']);
   const sheet = opened.getWorksheet('Gia công');
   assert.equal(sheet.views[0].xSplit, 4);
-  assert.equal(sheet.views[0].ySplit, 5);
+  assert.equal(sheet.views[0].ySplit, 3, 'freeze only the Workbook1 GC header, not report rows');
 
   // Derive positions from header text rather than relying on column order.
   const header = new Map();
-  sheet.getRow(5).eachCell((cell, column) => header.set(String(cell.value), column));
+  sheet.getRow(3).eachCell((cell, column) => header.set(String(cell.value), column));
   for (const key of ['Mã NV', 'Tổng thời gian', 'Thời gian thực tế', 'Tổng thời gian trừ', 'OK', 'Tổng NG', 'ID']) {
     assert.ok(header.has(key), 'missing XLSX header ' + key);
   }
 
   const workerRows = new Map();
-  for (let row = 6; row <= sheet.rowCount; row += 1) {
+  for (let row = 5; row <= sheet.rowCount; row += 1) {
     const code = String(sheet.getCell(row, header.get('Mã NV')).value || '');
     if (code === 'W001' || code === 'W002') workerRows.set(code, row);
   }
