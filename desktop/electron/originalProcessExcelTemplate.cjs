@@ -210,6 +210,11 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const sourceReports = processData?.reports ?? [];
   if (!Array.isArray(sourceReports)) throw new Error("Dữ liệu báo cáo "+code+" không phải danh sách.");
   const reports = helpers.sortReports(sourceReports);
+  // Excel has a hard worksheet row limit. Reserve one separator per report
+  // as a conservative bound; fail before mutating report rows.
+  if (config.first + reports.length * 2 > 1048576) {
+    throw Object.assign(new Error("Dữ liệu vượt giới hạn dòng Excel của mẫu "+code), { code: "KTC_EXCEL_ROW_LIMIT" });
+  }
   const deductionTypes = helpers.processDetailTypes(code,processData,"deductionTypes","deductions","deduction");
   const defectTypes = helpers.processDetailTypes(code,processData,"defectTypes","defects","defect");
   // The user-approved export rule applies to all company process forms that
