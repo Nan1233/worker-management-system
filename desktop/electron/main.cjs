@@ -1023,6 +1023,8 @@ async function performSyncSingleMonth({ date, source }) {
     path.win32.resolve(left).toLowerCase() === path.win32.resolve(right).toLowerCase();
   const mirrorRoot = process.platform !== 'win32' ? null
     : sameWindowsPath(root, NAS_EXPORT_ROOT) ? LOCAL_FALLBACK_EXPORT_ROOT : NAS_EXPORT_ROOT;
+  const syncId = randomUUID();
+  const manifestEntries = [];
   let mirrorSavedCount = 0;
   let mirrorReady = false;
   let mirrorFolder;
@@ -1053,6 +1055,8 @@ async function performSyncSingleMonth({ date, source }) {
       primary = { saved: false, error: error.message };
       await writeLog('ERROR', 'MONTHLY_EXCEL_PRIMARY_FAILED', { date, filePath, ...normalizeError(error) });
     }
+    const entry = { fileName: path.basename(filePath), sha256: createHash('sha256').update(buffer).digest('hex'), size: buffer.length, primarySaved: primary.saved === true, mirrorSaved: false };
+    manifestEntries.push(entry);
     if (!mirrorFolder) return primary;
 
     const mirrorPath = path.join(mirrorFolder, path.basename(filePath));
@@ -1068,6 +1072,7 @@ async function performSyncSingleMonth({ date, source }) {
       const actualHash = createHash('sha256').update(await fs.readFile(mirrorPath)).digest('hex');
       if (actualHash !== expectedHash) throw new Error('Nội dung workbook bản sao không khớp');
       mirrorSavedCount += 1;
+      entry.mirrorSaved = true;
       await writeLog('INFO', 'MONTHLY_EXCEL_COPY_SAVED', { date, mirrorPath });
     } catch (error) {
       mirrorReady = false;
@@ -1319,6 +1324,27 @@ async function performSyncSingleMonth({ date, source }) {
         saved: writeResult.saved,
         pendingPath: writeResult.pendingPath || null
       });
+    }
+
+    // Publish an audit manifest only after all workbook writes have been attempted.
+    const manifest = Buffer.from(JSON.stringify({ version: 1, syncId, yearMonth: requestedYearMonth, exportedAt: new Date().toISOString(), totalReportCount, processCounts, files: manifestEntries }, null, 2));
+    for (const targetRoot of [root, mirrorRoot].filter(Boolean)) {
+      const targetFolder = path.join(targetRoot, year, month);
+      const target = path.join(targetFolder, '.ktc-export-manifest.json');
+      const temp = target + '.' + randomUUID() + '.tmp';
+      try {
+        await assertNasWriteAllowed(targetRoot);
+        await fs.mkdir(targetFolder, { recursive: true });
+        await fs.writeFile(temp, manifest, { flag: 'wx' });
+        await assertNasWriteAllowed(targetRoot);
+        await fs.rename(temp, target);
+        if (!(await fs.readFile(target)).equals(manifest)) throw new Error('Manifest readback mismatch');
+      } catch (error) {
+        await fs.rm(temp, { force: true }).catch(() => {});
+        if (targetRoot === root) files.push({ category: 'MANIFEST', success: false, error: error.message });
+        else mirrorErrors.push(target);
+        await writeLog('WARN', 'MONTHLY_MANIFEST_FAILED', { target, ...normalizeError(error) });
+      }
     }
 
     await writeLog('INFO', 'MONTHLY_SPLIT_WORKBOOKS_UPDATED', {
