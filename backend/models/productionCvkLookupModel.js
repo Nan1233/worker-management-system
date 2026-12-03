@@ -9,14 +9,14 @@ function defaultQuery(sql, params) {
   return db.promise().query(sql, params);
 }
 
-async function findExistingCvkReport({ workerId, workDate, shift, workType }, query = defaultQuery) {
+async function findExistingCvkReport({ workerId, workDate, shift, workType }, queryTuple = defaultQuery) {
   if (!Number.isInteger(workerId) || workerId <= 0
       || !/^\d{4}-\d{2}-\d{2}$/.test(workDate) || !shift || !workType) {
     return null;
   }
 
   const params = [workerId, workDate, shift, workType];
-  const [tempRows] = await query(
+  const [tempRows] = await queryTuple(
     `SELECT id, status, work_date, shift, actual_time, deduction_time, total_time,
             'temp' AS report_type
        FROM production_reports_temp
@@ -28,7 +28,7 @@ async function findExistingCvkReport({ workerId, workDate, shift, workType }, qu
   );
   if (tempRows?.[0]) return tempRows[0];
 
-  const [approvedRows] = await query(
+  const [approvedRows] = await queryTuple(
     `SELECT id, status, work_date, shift, actual_time, deduction_time, total_time,
             'approved' AS report_type
        FROM production_reports
