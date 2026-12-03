@@ -1,20 +1,12 @@
 "use strict";
 
+const { parseJsonArray: parseDefects } = require('./machineAccountingJson');
+
 const safeNumber = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
 };
 
-const parseDefects = (value) => {
-  if (Array.isArray(value)) return value;
-  if (!value) return [];
-  try {
-    const parsed = typeof value === "string" ? JSON.parse(value) : value;
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_error) {
-    return [];
-  }
-};
 
 const aggregateMachineDefects = (lines = []) => {
   const merged = new Map();
