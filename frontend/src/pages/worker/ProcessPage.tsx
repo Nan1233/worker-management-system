@@ -318,7 +318,7 @@ const machineAutocompleteOptions =
         invalidateMachineLineStandardRequests();
         setMachineLines((current) => current.some((line) => Boolean(line.productCode))
             ? current.map((line) => line.productCode
-                ? { ...line, productCode: "", standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardError: "" }
+                ? { ...line, productCode: "", standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardLoading: false, standardError: "" }
                 : line)
             : current);
     }, [operationType, isCutLongProcess, invalidateMachineLineStandardRequests]);
@@ -355,14 +355,14 @@ const machineAutocompleteOptions =
     useEffect(() => {
         if (machineCount > maxMachineCount) {
             setMachineCount(maxMachineCount);
-            invalidateMachineLineStandardRequests();
+            invalidateMachineLineStandardRequests(maxMachineCount);
             setMachineLines((current) => current.slice(0, maxMachineCount));
         }
     }, [machineCount, maxMachineCount, invalidateMachineLineStandardRequests]);
 
     const resizeMachineLines = (count: number) => {
         const normalizedCount = Math.min(maxMachineCount, Math.max(1, count));
-        if (normalizedCount < machineCount) invalidateMachineLineStandardRequests();
+        if (normalizedCount < machineCount) invalidateMachineLineStandardRequests(normalizedCount);
         setMachineCount(normalizedCount);
         setMachineLines((current) => resizeMachineLineItems(current, count, maxMachineCount));
     };
