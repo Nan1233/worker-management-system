@@ -87,7 +87,6 @@ function loadSubmissionHarness() {
     ['../models/productionTempCreateModel', createModel],
     ['./nonProductWorkCreateModel', { createCompleteReport: async () => { throw new Error('unexpected CVK path'); } }],
     ['./productionTempReadModel', {}],
-    ['./productionTempReviewModel', {}],
     ['./productionTempHistoryModel', {}],
     ['./productionTempUpdateModel', {}],
     ['./productionTempModelShared', shared],

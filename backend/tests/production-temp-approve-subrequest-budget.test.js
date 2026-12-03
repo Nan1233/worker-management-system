@@ -94,13 +94,13 @@ function build({ lines = 4, withEvents = true, failOn = null, existingApproved =
     query(sql, p, cb) { if (typeof p === 'function') { cb = p; p = []; } record(sql); let r; let err = null; try { r = answer(sql, p || []); } catch (e) { err = e; } setImmediate(() => cb && cb(err, r, [])); },
     promise() { return { query: async (sql, p) => { record(sql, p); return [answer(sql, p || []), []]; } }; },
   };
-  const names = ['models/productionTempReviewModel', 'models/productionTempApprovalModel', 'models/productionTempModelShared', 'services/auditService',
+  const names = ['services/productionTempReviewService', 'models/productionTempReviewModel', 'models/productionTempApprovalModel', 'models/productionTempModelShared', 'services/auditService',
     'services/standardResolutionService', 'services/machineProductionEventService', 'services/approvedVersionSnapshotService', 'services/factoryMachineRuleService'];
   for (const name of names) { try { delete require.cache[require.resolve(path.join(BACKEND, name))]; } catch { /* optional */ } }
   const original = Module._load;
   Module._load = function (request, parent, ...rest) { if (/config\/db$/.test(request)) return fakeDb; return original.call(this, request, parent, ...rest); };
   let Review;
-  try { Review = require(path.join(BACKEND, 'models/productionTempReviewModel.js')); } finally { Module._load = original; }
+  try { Review = require(path.join(BACKEND, 'services/productionTempReviewService.js')); } finally { Module._load = original; }
   return { Review, log, calls };
 }
 

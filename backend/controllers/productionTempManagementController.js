@@ -2,6 +2,7 @@ const { assertReviewProcessesScope } = require("../services/productionTempReview
 const { omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
 const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
 const ProductionTemp = require("../models/productionTempModel");
+const ReviewService = require("../services/productionTempReviewService");
 const { publicMessage } = require("../utils/httpError");
 const { hasPermission } = require("../services/permissionService");
 const { assertProcessesScope } = require("../services/processAuthorizationService");
@@ -166,7 +167,7 @@ exports.approveSelectedReports = async (req, res) => {
         await assertReviewProcessesScope(req.user, ids, "REPORT_APPROVE");
         if (!reviewerId) return res.status(401).json({ success: false, message: "Thông tin người duyệt không hợp lệ" });
 
-        const result = await ProductionTemp.approveSelected(targets, reviewerId, req.user?.role === "admin");
+        const result = await ReviewService.approveSelected(targets, reviewerId, req.user?.role === "admin");
         invalidateManagerReportLists();
 
         // Desktop owns workbook generation. Do not enqueue server-side Excel jobs
@@ -236,7 +237,7 @@ exports.rejectSelectedReports = async (req, res) => {
         if (!reviewerId) return res.status(401).json({ success: false, message: "Thông tin người xử lý không hợp lệ" });
         if (!reason) return res.status(400).json({ success: false, message: "Vui lòng nhập lý do từ chối" });
 
-        const result = await ProductionTemp.rejectSelected(targets, reviewerId, reason, req.user?.role === "admin");
+        const result = await ReviewService.rejectSelected(targets, reviewerId, reason, req.user?.role === "admin");
         invalidateManagerReportLists();
         return res.status(200).json({ success: true, message: "Đã từ chối báo cáo", data: result });
     } catch (error) {
