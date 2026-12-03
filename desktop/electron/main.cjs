@@ -532,7 +532,18 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
   }
   const backupPath = await backupExistingExcel(filePath, syncDate, exportRoot);
   try {
-    await fs.writeFile(temporaryPath, buffer, { flag: 'wx' });
+    const handle = await fs.open(temporaryPath, 'wx');
+    try {
+      await handle.writeFile(buffer);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    const staged = await fs.readFile(temporaryPath);
+    if (staged.length !== buffer.length ||
+        createHash('sha256').update(staged).digest('hex') !== createHash('sha256').update(buffer).digest('hex')) {
+      throw Object.assign(new Error('Workbook tạm không khớp dữ liệu xuất. Giữ nguyên file Excel hiện tại.'), { code: 'EXCEL_STAGE_VERIFY_FAILED' });
+    }
   } catch (error) {
     await fs.rm(temporaryPath, { force: true }).catch(() => {});
     throw error;
