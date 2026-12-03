@@ -220,7 +220,7 @@ function fieldValue(key, value) {
   return value;
 }
 
-async function readExcelChanges(filePath) {
+async function readExcelChanges(filePath, { readOnly = false } = {}) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(filePath);
   const meta = parseMeta(workbook);
@@ -397,7 +397,7 @@ async function readExcelChanges(filePath) {
 
   let helperUpdated = false;
   let helperUpdateError = null;
-  if (helperDirty && gcHelper?.sheet) {
+  if (!readOnly && helperDirty && gcHelper?.sheet) {
     try { await workbook.xlsx.writeFile(filePath); helperUpdated = true; }
     catch (error) { helperUpdateError = error?.message || 'Không thể ghi sheet TAY MÁY CẮT LỒNG'; }
   }
