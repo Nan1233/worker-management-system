@@ -2261,6 +2261,7 @@ handleTrustedIpc('ktc-startup-diagnostics', () => {
 });
 
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock || quitting) return;
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   // Do not block window creation on disk/cache operations. The remote frontend
   // already requests fresh content with no-cache headers in launcher.cjs.
@@ -2281,6 +2282,7 @@ app.whenReady().then(async () => {
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => {
+  if (!hasSingleInstanceLock || quitting) return;
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
 app.on('before-quit', () => {
