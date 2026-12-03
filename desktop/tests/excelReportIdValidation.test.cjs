@@ -103,3 +103,16 @@ test('cached zero ID from blank source is not an existing report',()=>{
   assert.equal(helper.byId.size,0);
   assert.equal(helper.bySourceRow.get(5).reportId,null);
 });
+
+test('unmapped fields retain the approved snapshot',()=>{
+  const original={work_date:'2026-12-01',shift:'A',operation_type:'NEST',operation_mode:'MACHINE',machine_no:'5',product_name:'P1',training_percent:80,actual_time:7.5,tt_ok:123,note:'keep',deductions:[],defects:[]};
+  assert.deepEqual(_private.normalizeEditable({},[],'MACHINE',original),original);
+});
+test('mapped fields still accept intentional edits',()=>{
+  const original={training_percent:80,actual_time:7.5,tt_ok:123,note:'keep'};
+  const patch=_private.normalizeEditable({training:0.9,actualTime:6,ok:0,note:''},[],'MACHINE',original);
+  assert.equal(patch.training_percent,90);
+  assert.equal(patch.actual_time,6);
+  assert.equal(patch.tt_ok,0);
+  assert.equal(patch.note,'');
+});
