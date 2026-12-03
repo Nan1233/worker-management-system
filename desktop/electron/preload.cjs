@@ -2,6 +2,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('ktcDesktop', {
   isDesktop: true,
+  // Additive bridge metadata: older web clients can ignore it, newer clients
+  // can feature-detect this revision without assuming an installer version.
+  bridgeVersion: 1,
   getStartupDiagnostics: () => ipcRenderer.invoke('ktc-startup-diagnostics'),
   markFrontendPaint: () => ipcRenderer.send('ktc-frontend-painted'),
   saveExcel: (token, date) => ipcRenderer.invoke('ktc-save-excel', { token, date }),
