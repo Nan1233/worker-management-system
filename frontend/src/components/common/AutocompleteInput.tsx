@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopeGcMachineOptions } from "../../services/gcMachineWorkType";
 import "./AutocompleteInput.css";
 
@@ -54,11 +54,11 @@ function AutocompleteInput({
         ? (selectedOption?.label?.trim() || typedValue)
         : value;
 
-    const readMachineOperationType = () => id.startsWith("machineNo")
+    const readMachineOperationType = useCallback(() => id.startsWith("machineNo")
         ? Array.from(document.querySelectorAll(".worker-mode-panel .worker-mode-group:first-child .worker-choice-row button"))
             .find((button) => button.classList.contains("active"))
             ?.textContent?.trim().toUpperCase() || ""
-        : "";
+        : "", [id]);
     const [machineOperationType, setMachineOperationType] = useState(readMachineOperationType);
 
     useEffect(() => {
@@ -68,7 +68,7 @@ function AutocompleteInput({
         const observer = new MutationObserver(refresh);
         observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
         return () => observer.disconnect();
-    }, [id]);
+    }, [id, readMachineOperationType]);
 
     const filteredOptions = useMemo(() => {
         const keyword = displayValue.trim().toLowerCase();
