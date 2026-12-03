@@ -1,0 +1,53 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ExcelJS = require('exceljs');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { readExcelChanges, _private } = require('../electron/excelDbSync.cjs');
+const { EXCEL_SYNC_CONTRACT_VERSION } = require('../../shared/excelSyncContract.cjs');
+
+async function fixture(t, ids, metaIds = [1], snapshot = { worker_code: '599' }) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ktc-id-test-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const wb = new ExcelJS.Workbook();
+  const sheet = wb.addWorksheet('ID TEST');
+  const meta = wb.addWorksheet('_KTC_SYNC');
+  const columns = ['stt','id','workerCode','shift','product'].map((key,i)=>({key,index:i+1}));
+  meta.getCell('A1').value = JSON.stringify({ version: EXCEL_SYNC_CONTRACT_VERSION, sheetName: sheet.name, processCode: 'MAI', columns });
+  metaIds.forEach((id,i)=> {
+    meta.getCell(i+3,1).value=id;
+    meta.getCell(i+3,2).value='2026-12-01T00:00:00.000Z';
+    meta.getCell(i+3,4).value=JSON.stringify(snapshot);
+  });
+  sheet.getCell('A6').value='01/12/2026';
+  ids.forEach((id,i)=> {
+    sheet.getRow(i+7).values=[i+1,id,'599','A','P1'];
+  });
+  const file=path.join(dir,'fixture.xlsx');
+  await wb.xlsx.writeFile(file);
+  return file;
+}
+for (const [name,id] of Object.entries({zero:0,negative:-1,text:'abc',fraction:1.5,unsafe:Number.MAX_SAFE_INTEGER+1,boolean:true,formula:{formula:'1',result:1},whitespace:' ',exponent:'1e0'})) {
+  test('reject invalid report ID: '+name, async t=>{
+    const file=await fixture(t,[id]);
+    await assert.rejects(readExcelChanges(file,{readOnly:true}),/ID báo cáo không hợp lệ/);
+  });
+}
+test('reject duplicate report ID',async t=>{
+  await assert.rejects(readExcelChanges(await fixture(t,[1,1]),{readOnly:true}),/cùng ID/);
+});
+test('reject unknown report ID',async t=>{
+  await assert.rejects(readExcelChanges(await fixture(t,[2]),{readOnly:true}),/không có trong metadata/);
+});
+test('reject missing snapshot',async t=>{
+  await assert.rejects(readExcelChanges(await fixture(t,[1],[1],{}),{readOnly:true}),/Thiếu snapshot/);
+});
+test('reject unsafe metadata ID',async t=>{
+  await assert.rejects(readExcelChanges(await fixture(t,[1],[Number.MAX_SAFE_INTEGER+1]),{readOnly:true}),/ID báo cáo không hợp lệ/);
+});
+test('strict parser distinguishes empty and valid IDs',()=>{
+  for(const value of [null,undefined,'']) assert.equal(_private.parseReportId(value,'test'),null);
+  for(const value of [1,'1',Number.MAX_SAFE_INTEGER]) assert.equal(_private.parseReportId(value,'test'),Number(value));
+});
