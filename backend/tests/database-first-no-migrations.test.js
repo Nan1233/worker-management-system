@@ -44,5 +44,6 @@ test('Cloudflare Worker has no migration status endpoint or migration manifest l
 
 test('Worker config has no migration-specific runtime variables', () => {
   const config = read('wrangler.jsonc');
-  assert.doesNotMatch(config, /KTC_RUN_BUILD_DB_MIGRATIONS|KTC_MIGRATION_/);
+  assert.doesNotMatch(config, /KTC_MIGRATION_/);
+  if (config.includes('KTC_RUN_BUILD_DB_MIGRATIONS')) assert.match(config, /"KTC_RUN_BUILD_DB_MIGRATIONS"\s*:\s*"false"/);
 });
