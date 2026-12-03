@@ -52,7 +52,7 @@ export default function Permissions(){
   },[data,search]);
   const selected=data?.users.find(u=>String(u.id)===userId);
   const userOverrides=userId?data?.userOverrides?.[userId]||{}:{};
-  const change=async(kind:"role"|"user",target:string,code:string,allowed:boolean|null)=>{
+  async function change(kind:"role"|"user",target:string,code:string,allowed:boolean|null){
     if(savingLockRef.current||savingKey||loading||!data)return;
     savingLockRef.current=true;
     const key=`${kind}:${target}:${code}`;
@@ -68,7 +68,7 @@ export default function Permissions(){
       const message=getApiError(e,"Không cập nhật được quyền").message;
       setError(message);showToast(message,"error");
     }finally{savingLockRef.current=false;setSavingKey("")}
-  };
+  }
   return <section className="permission-page admin-page">
     <header className="permission-header"><div><span className="eyebrow">Security & Access Control</span>
       <h1>Vai trò & quyền</h1><p>Thiết lập quyền theo vai trò và ngoại lệ theo tài khoản. Mỗi thay đổi được lưu ngay vào hệ thống.</p>
