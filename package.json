@@ -4,6 +4,11 @@
   "private": true,
   "description": "KTC worker management system release validation",
   "scripts": {
+    "build": "npm --prefix frontend run build",
+    "check": "npm --prefix frontend run check",
+    "android:sync": "npm --prefix frontend run android:sync",
+    "ios:sync": "npm --prefix frontend run ios:sync",
+    "audit:source": "node scripts/auditSourceQuality.cjs",
     "build:cloudflare": "cd frontend && npm run build:cloudflare",
     "restore:rehearsal": "node backend/scripts/rehearseDatabaseRestore.js",
     "load:readiness": "node backend/scripts/loadReadiness.js",
