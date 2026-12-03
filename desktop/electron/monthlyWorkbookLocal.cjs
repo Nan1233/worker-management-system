@@ -1217,7 +1217,7 @@ function operationModeLabel(value) {
   return '';
 }
 
-function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
+function addGcModeHelperSheet(workbook, dataSheet, processData, columns, firstSourceRow = 6) {
   const helper = workbook.addWorksheet(GC_HELPER_SHEET, { views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
   helper.mergeCells('A1:J1');
   helper.getCell('A1').value = 'BỔ SUNG THÔNG TIN TAY/MÁY - CẮT/LỒNG';
@@ -1241,7 +1241,7 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
   const operationModeCol = columnNumberByKey('operationMode');
   const machineCol = columnNumberByKey('machine');
 
-  // Helper row 4 maps to source row 6, row 5 -> source row 7, ...
+  // Helper row 4 maps to the first report row of the selected template.
   // Pre-seed enough formula rows so rows added manually in Excel appear immediately
   // without needing Electron/EXE to regenerate the helper sheet first.
   // STT số nguyên dương là điều kiện duy nhất để một dòng nguồn xuất hiện ở sheet phụ.
@@ -1251,8 +1251,8 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
   const dataSheetName = String(dataSheet.name || 'CẮT LỒNG').replace(/'/g, "''");
   const sourceRef = (row, col) => `'${dataSheetName}'!${dataSheet.getColumn(col).letter}${row}`;
 
-  for (let sourceRow = 6; sourceRow <= MAX_AUTO_SOURCE_ROW; sourceRow += 1) {
-    const outRow = sourceRow - 2;
+  for (let sourceRow = firstSourceRow; sourceRow <= MAX_AUTO_SOURCE_ROW; sourceRow += 1) {
+    const outRow = sourceRow - firstSourceRow + 4;
     const sttRef = sourceRef(sourceRow, 1);
     const validExpr = `AND(ISNUMBER(${sttRef}),${sttRef}>0)`;
     const formula = (expr) => ({ formula: `IF(${validExpr},${expr},\"\")` });
@@ -1289,7 +1289,7 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
     helper.getCell(outRow, 7).protection = { locked:false };
     helper.getCell(outRow, 8).protection = { locked:false };
   }
-  applyAllBorders(helper, { fromRow:3, toRow:MAX_AUTO_SOURCE_ROW - 2, fromCol:1, toCol:10 });
+  applyAllBorders(helper, { fromRow:3, toRow:MAX_AUTO_SOURCE_ROW - firstSourceRow + 4, fromCol:1, toCol:10 });
   return helper;
 }
 
@@ -1396,7 +1396,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     });
     if (code === 'GC' && WORKBOOK1_FORMS[code]) {
       // Preserve the machine/manual editing helper for the new GC worksheet.
-      // Its row 6 references match Workbook1's row 5 date separator + first report.
+      // Use the Workbook1 first report row rather than the legacy row 6.
       const mappingByIndex = new Map();
       let maxIndex = -Infinity;
       for (const field of original.mapping) {
@@ -1405,7 +1405,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
       }
       const mappedColumns = Array.from({ length: maxIndex },
         (_, index) => ({ key: mappingByIndex.get(index + 1)?.key || '' }));
-      addGcModeHelperSheet(original.workbook, original.sheet, processData, mappedColumns);
+      addGcModeHelperSheet(original.workbook, original.sheet, processData, mappedColumns, WORKBOOK1_FORMS[code].first);
     }
     addExcelDbSyncMetadata(original.workbook, code, { ...config, sheet: original.sheet.name }, processData, yearMonth, original.mapping);
     addPhysicalMachineEventsMetadata(original.workbook, processData);
