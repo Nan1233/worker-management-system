@@ -68,7 +68,15 @@ test('full authorization audit: worker management reads/writes are process-scope
 test('full authorization audit: master catalog APIs cannot read another process', () => {
   for (const file of ['routes/machineRoutes.js','routes/productStandardRoutes.js','routes/defectRoutes.js','routes/deductionRoutes.js']) {
     const src = read(file);
-    assert.match(src, /assertActorProcessAccess/);
+    assert.match(src, /permission\("MASTER_VIEW","WORKER_ENTRY"\),processAccess,/);
+    if (file.includes('productStandard')) {
+      assert.match(src, /require\("\.\.\/middleware\/productStandardProcessAccess"\)/);
+      assert.match(read('middleware/productStandardProcessAccess.js'), /await assertActorProcessAccess\(req\.user,processId\)/);
+    } else {
+      assert.match(src, /require\("\.\.\/middleware\/createProcessAccess"\)/);
+      assert.match(src, /const processAccess=createProcessAccess\(req=>req\.(?:query\.process_id|params\.id)\)/);
+      assert.match(read('middleware/createProcessAccess.js'), /assertActorProcessAccess\(req\.user,selectProcessId\(req\)\)/);
+    }
   }
 });
 
