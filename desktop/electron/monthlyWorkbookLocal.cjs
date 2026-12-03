@@ -1300,6 +1300,7 @@ function typeIdFromSyncKey(key) {
 
 function syncOriginalPatch(report) {
   return {
+    worker_code: asText(report.worker_code),
     shift: asText(report.shift),
     operation_type: asText(report.operation_type),
     operation_mode: asText(report.operation_mode),
