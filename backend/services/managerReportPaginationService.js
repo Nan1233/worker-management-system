@@ -3,7 +3,7 @@ const { paginationMeta } = require("../utils/paginationMeta");
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const MAX_SEARCH_LENGTH = 120;
-const MAX_REVIEW_BATCH_SIZE = 100;
+const { MAX_REVIEW_BATCH_SIZE, assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
 
 function publicValidationError(code, message) {
   const error = new Error(message);
@@ -42,17 +42,6 @@ function normalizeSearch(value) {
     throw publicValidationError('SEARCH_TOO_LONG', `Từ khóa tìm kiếm tối đa ${MAX_SEARCH_LENGTH} ký tự`);
   }
   return search;
-}
-
-function assertReviewBatchSize(targets) {
-  const size = Array.isArray(targets) ? targets.length : 0;
-  if (size > MAX_REVIEW_BATCH_SIZE) {
-    throw publicValidationError(
-      'REVIEW_BATCH_TOO_LARGE',
-      `Mỗi lần chỉ được xử lý tối đa ${MAX_REVIEW_BATCH_SIZE} báo cáo`
-    );
-  }
-  return size;
 }
 
 module.exports = {

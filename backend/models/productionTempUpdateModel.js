@@ -7,7 +7,7 @@ const { validateMachineWorkerCapacityLocked } = require("../services/factoryMach
 
 const { DAILY_HOURS_ENFORCEMENT_ENABLED, DAILY_HOURS_LIMIT, exceedsDailyHoursLimit } = require("../utils/dailyHoursLimit");
 const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
-const { incomingDailyWorkHours } = require("../services/productionDailyHoursCalculation");
+const { incomingDailyWorkHours } = require("../utils/productionDailyHoursCalculation");
 const { WORKER_EDIT_TIME_LIMIT_ENABLED, WORKER_EDIT_WINDOW_MS, WORKER_EDITABLE_STATUSES } = require("../utils/workerEditWindowPolicy");
 
 const checkDailyHours = async (connection, { workerId, workDate, incomingActualHours, incomingMachineLines = [], isParallelMachineProcess = false, isGc = false, excludeTempReportId = null }) => {

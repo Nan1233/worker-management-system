@@ -21,14 +21,14 @@ const {
   assertApprovedEventForTempLine,
   prepareApprovedEventContext,
 } = require("../services/machineProductionEventService");
-const { serializeExtraData: serializeExtraDataValue } = require("../services/productionApprovalService");
+const { serializeExtraData: serializeExtraDataValue } = require("../utils/serializeReportExtraData");
 
 function serializeExtraData(value) {
   const serialized = JSON.stringify(value);
   return serialized === undefined ? serializeExtraDataValue(value) : serialized;
 }
 const { createApprovedReportVersion } = require("../services/approvedVersionSnapshotService");
-const { assertReviewBatchSize } = require("../services/managerReportPaginationService");
+const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
 const { storedStandardSource } = require('../utils/standardSourceCode');
 
 

@@ -3,7 +3,7 @@ const AuditService = require("../services/auditService");
 const { query, getConnection, beginTransaction, beginReadCommittedTransaction, commit, rollback } = require("./productionTempModelShared");
 const createModel = require("./productionTempCreateModel");
 const { resolveInitialTrainingSnapshot } = require("../services/trainingSnapshotService");
-const { buildLogicalDuplicateKey, normalizeNonProductWorkType } = require("../services/logicalDuplicateReportService");
+const { buildLogicalDuplicateKey, normalizeNonProductWorkType } = require("../utils/logicalDuplicateReportIdentity");
 const { verifyDuplicateConfirmation } = require("../services/duplicateConfirmationService");
 
 const PROCESS_CODE = "CVK";
