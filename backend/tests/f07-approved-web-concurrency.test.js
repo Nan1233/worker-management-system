@@ -25,7 +25,7 @@ test('F07 controller requires expected_updated_at for normal approved web edit a
 test('F07 canonical service checks stale token after row lock and before versions or mutation', () => {
   const source = readBackend('services/approvedReportEditService.js');
   const start = source.indexOf('async function updateApprovedReport');
-  const end = source.indexOf('async function restoreApprovedReportVersion', start);
+  const end = source.indexOf('createApprovedReportRestoreService({', start);
   const block = source.slice(start, end);
   const lock = block.indexOf('FOR UPDATE');
   const conflict = block.indexOf('REPORT_VERSION_CONFLICT');
@@ -219,6 +219,6 @@ test('F07 only active human approved edit callers are web and Excel and both pro
 });
 
 test('F07 F06 restore compatibility policy remains unchanged and optional', () => {
-  const source = readBackend('services/approvedReportEditService.js');
+  const source = readBackend('services/approvedReportRestoreService.js');
   assert.match(source, /restoreApprovedReportVersion\(\{[\s\S]*expectedUpdatedAt = null/);
 });

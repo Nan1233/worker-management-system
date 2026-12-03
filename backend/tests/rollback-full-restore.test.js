@@ -353,7 +353,7 @@ test('malformed target JSON is rejected before mutation', async () => {
 });
 
 test('restore path has no current standard/training/KQD master resolution and never mutates physical events', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'services/approvedReportEditService.js'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'services/approvedReportRestoreService.js'), 'utf8');
   const restore = source.slice(source.indexOf('async function restoreApprovedReportVersion'));
   assert.doesNotMatch(restore, /validateMasterData|workers\.training_percent|product_standards|standardResolutionService|recalculateReportOutput/);
   assert.doesNotMatch(restore, /UPDATE\s+machine_production_events|DELETE\s+FROM\s+machine_production_events/i);
@@ -374,7 +374,7 @@ test('restore API forwards expected_updated_at and frontend sends current report
 });
 
 test('restore parent update includes complete F01 F03 F04 fields while preserving report id and runtime timestamps', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'services/approvedReportEditService.js'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'services/approvedReportRestoreService.js'), 'utf8');
   assert.match(source, /REPORT_FIELDS\.filter\(\(field\) => !\['id'\]\.includes\(field\)\)/);
   assert.match(source, /updated_at=NOW\(\) WHERE id=\?/);
   assert.doesNotMatch(require('../services/approvedVersionSnapshotService').REPORT_FIELDS.join(','), /updated_at|created_at|updated_by/);

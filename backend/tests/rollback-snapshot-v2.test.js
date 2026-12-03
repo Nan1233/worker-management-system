@@ -198,7 +198,7 @@ test('report_versions remains append-only in active backend code', () => {
 });
 
 test('Part 3 restore delegates complete machine graph replacement and never locks physical event for mutation', () => {
-  const restore = fs.readFileSync(path.join(__dirname, '../services/approvedReportEditService.js'), 'utf8');
+  const restore = fs.readFileSync(path.join(__dirname, '../services/approvedReportRestoreService.js'), 'utf8');
   const fn = restore.slice(restore.indexOf('async function restoreApprovedReportVersion'));
   assert.match(fn, /replaceApprovedChildrenFromSnapshot/);
   const dataModel = fs.readFileSync(path.join(__dirname, '../models/approvedReportSnapshotDataModel.js'), 'utf8');
