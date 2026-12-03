@@ -287,10 +287,14 @@ test('parallel-machine daily hours aggregate net hours by machine before taking 
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   const createModel = fs.readFileSync(path.join(root, 'models/productionTempCreateModel.js'), 'utf8');
   const updateModel = fs.readFileSync(path.join(root, 'models/productionTempUpdateModel.js'), 'utf8');
-  for (const code of [source, createModel, updateModel]) {
-    assert.match(code, /netHoursByMachine/);
-    assert.match(code, /netHoursByMachine\.set\(machine, \(netHoursByMachine\.get\(machine\) \|\| 0\) \+ net\)/);
-  }
+  for (const code of [source, createModel, updateModel]) assert.match(code, /incomingDailyWorkHours\(/);
+  const { incomingDailyWorkHours } = require('../services/productionDailyHoursCalculation');
+  const lines = [
+    {machine_code:'5',machine_time_hours:3,deduction_time_hours:1},
+    {machine_code:'5',machine_time_hours:4,deduction_time_hours:0.5},
+    {machine_code:'6',machine_time_hours:5,deduction_time_hours:0.5}
+  ];
+  for(const process of ['GC','MAI']) assert.equal(incomingDailyWorkHours({actual_time:0},lines,process),5.5);
 });
 
 test('MAI child identity uses run position to distinguish identical machine and product', () => {
