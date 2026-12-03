@@ -35,3 +35,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Legacy v1 approved snapshot projection is a pure Domain module (`domain/legacyApprovedSnapshot.js`). SQL builders, sequential reads and transaction ownership remain unchanged in the approval model.
 
 - Review audit payloads are pure Domain functions. Review notifications use a separate service with injected AuditService; transaction audit and post-commit delivery call sites remain unchanged.
+
+- Submission master-detail resolution and child-total validation are separate modules; the submission orchestrator retains the original invocation order and transaction ownership.
