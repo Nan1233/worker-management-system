@@ -1031,9 +1031,29 @@ async function performSyncSingleMonth({ date, source }) {
       const lockFolder = path.join(NAS_EXPORT_ROOT, date.slice(0, 4), date.slice(5, 7));
       await fs.mkdir(lockFolder, { recursive: true });
       const lockPath = path.join(lockFolder, '.ktc-month-export.lock');
-      const handle = await fs.open(lockPath, 'wx');
-      monthLock = { handle, lockPath };
-      await handle.writeFile(JSON.stringify({ host: os.hostname(), pid: process.pid, startedAt: new Date().toISOString() }));
+      let handle;
+      try {
+        handle = await fs.open(lockPath, 'wx');
+      } catch (error) {
+        if (error.code === 'EEXIST') {
+          // Never reclaim a remote lock based on age or a guessed PID.
+          // Expose owner details for an administrator to verify externally.
+          let owner = null;
+          try {
+            const stat = await fs.stat(lockPath);
+            if (stat.size <= 4096) {
+              const value = JSON.parse(await fs.readFile(lockPath, 'utf8'));
+              owner = { host: String(value.host || '').slice(0, 255), pid: Number(value.pid) || null, startedAt: String(value.startedAt || '').slice(0, 40) };
+            }
+          } catch {}
+          await writeLog('WARN', 'NAS_MONTH_LOCK_OWNER_REVIEW_REQUIRED', { date, lockPath, owner });
+        }
+        throw error;
+      }
+      const ownerId = randomUUID();
+      monthLock = { handle, lockPath, ownerId };
+      await handle.writeFile(JSON.stringify({ ownerId, host: os.hostname(), pid: process.pid, startedAt: new Date().toISOString() }));
+      await handle.sync();
       } catch (error) {
         nasLockError = error;
         await writeLog('WARN', 'NAS_MONTH_LOCK_UNAVAILABLE_LOCAL_ONLY', { date, ...normalizeError(error) });
@@ -1273,7 +1293,16 @@ async function performSyncSingleMonth({ date, source }) {
   } finally {
     if (monthLock) {
       await monthLock.handle.close().catch(error => writeLog('WARN', 'MONTH_LOCK_CLOSE_FAILED', normalizeError(error)));
-      await fs.unlink(monthLock.lockPath).catch(error => writeLog('WARN', 'MONTH_LOCK_RELEASE_FAILED', normalizeError(error)));
+      try {
+        const owner = JSON.parse(await fs.readFile(monthLock.lockPath, 'utf8'));
+        if (owner.ownerId !== monthLock.ownerId) {
+          await writeLog('WARN', 'MONTH_LOCK_OWNER_CHANGED', { lockPath: monthLock.lockPath });
+        } else {
+          await fs.unlink(monthLock.lockPath);
+        }
+      } catch (error) {
+        await writeLog('WARN', 'MONTH_LOCK_RELEASE_FAILED', { lockPath: monthLock.lockPath, ...normalizeError(error) });
+      }
     }
   }
 
