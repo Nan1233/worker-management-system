@@ -8,6 +8,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '../..');
 const resolver = fs.readFileSync(path.join(root, 'backend/services/standardResolutionService.js'), 'utf8');
 const model = fs.readFileSync(path.join(root, 'backend/models/productStandardModel.js'), 'utf8');
+const lookup = fs.readFileSync(path.join(root, 'backend/services/productStandardLookupService.js'), 'utf8');
 const controller = fs.readFileSync(path.join(root, 'backend/controllers/productStandardController.js'), 'utf8');
 const validation = fs.readFileSync(path.join(root, 'backend/services/reportBusinessValidationService.js'), 'utf8');
 
@@ -27,12 +28,13 @@ test('GC resolver fails closed on conflicting canonical standards without retire
   assert.match(resolver, /BINARY TRIM\(product_code\)/);
   assert.match(resolver, /BINARY TRIM\(encoding_code\)/);
   assert.match(resolver, /HISTORICAL_STANDARD_NOT_FOUND/);
-  assert.match(model, /resolveStandard/);
+  assert.match(lookup, /resolveStandard/);
+  assert.doesNotMatch(model, /standardResolutionService|resolveByMachineAndProduct/);
 });
 
 test('standard-resolution API uses the shared resolver and no parallel machine-standard SQL path', () => {
   const route = controller.slice(controller.indexOf('exports.resolveProductStandard = async'));
-  assert.match(route, /productStandardModel\.resolveByMachineAndProduct/);
+  assert.match(route, /productStandardLookupService\.resolveByMachineAndProduct/);
   assert.doesNotMatch(route, /FROM product_machine_standards pms/i);
   assert.match(route, /INVALID_STANDARD_VALUE/);
 });

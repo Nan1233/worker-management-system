@@ -1,4 +1,5 @@
 const productStandardModel = require("../models/productStandardModel");
+const productStandardLookupService = require("../services/productStandardLookupService");
 const { TTL, getOrLoadMasterData } = require("../utils/masterDataCache");
 const db = require("../config/db");
 
@@ -125,7 +126,7 @@ exports.resolveProductStandard = async (req, res) => {
     // The historical resolver performs its own focused lookups; loading the full
     // machine and product catalogues here does not populate its resolver cache.
 
-    const data = await productStandardModel.resolveByMachineAndProduct(processId, machineCode, productCode, workDate);
+    const data = await productStandardLookupService.resolveByMachineAndProduct(processId, machineCode, productCode, workDate);
     if (!data) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy định mức cho máy và sản phẩm đã chọn' });
     }

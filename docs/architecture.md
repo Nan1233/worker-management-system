@@ -25,3 +25,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Existing Model-to-Service dependencies in approval/update/product standards require separate transaction-preserving refactors. Do not relocate database writes or audit side effects without regression coverage.
 
 - Factory machine rules now live in `backend/domain/factoryMachineRuleService.js`; the old service path re-exports the same object. The update model imports the domain directly. The worker edit timestamp helper now lives in `utils/workerEditWindowPolicy.js`; the model retains its legacy `_getWorkerEditWindowStart` export. SQL, transaction ownership, audit, flags and version checks are unchanged. The approval transaction remains a separate follow-up requiring regression validation.
+
+- Product standard lookup orchestration now lives in `services/productStandardLookupService.js`. The controller calls that service; `models/productStandardModel.js` retains its two SQL catalogue queries. The historical resolver, route middleware, response fields and validation are unchanged. The GC source contract test follows the new service entry point.
