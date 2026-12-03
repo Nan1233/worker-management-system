@@ -69,6 +69,7 @@ let excelDbSyncTimer = null;
 let excelDbSyncRunning = false;
 const excelDbSyncState = new Map();
 const reportImportPreviewGuard = new ReportImportPreviewGuard();
+let reportImportSnapshot = null;
 
 const appDataRoot = getDesktopDataRoot();
 app.setPath('userData', path.join(appDataRoot, 'UserData'));
@@ -1787,7 +1788,10 @@ async function handlePreviewReportImport(payload = {}) {
   const filePath = path.resolve(picked.filePaths[0]);
   const stat = await fs.stat(filePath);
   assertImportFileSize(stat);
-  const parsed = await readExcelChanges(filePath);
+  reportImportSnapshot = null;
+  const beforeHash = createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
+  const parsed = await readExcelChanges(filePath, { readOnly: true });
+  if (beforeHash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex')) throw new Error('Excel đã thay đổi trong lúc xem trước. Hãy chọn lại file.');
   if (!parsed?.managed) {
     const error = new Error('File này không phải workbook KTC có metadata đồng bộ. Hãy dùng file được xuất từ KTC hoặc template import KTC.');
     error.code = 'KTC_IMPORT_UNMANAGED_WORKBOOK';
@@ -1797,6 +1801,7 @@ async function handlePreviewReportImport(payload = {}) {
   const creates = changes.reduce((count, item) => count + (item?.create === true ? 1 : 0), 0);
   const updates = changes.length - creates;
   reportImportPreviewGuard.remember(filePath);
+  reportImportSnapshot = { filePath, hash: beforeHash, token, changesHash: createHash('sha256').update(JSON.stringify(changes)).digest('hex') };
   await writeLog('INFO', 'REPORT_IMPORT_PREVIEW', {
     filePath,
     yearMonth: parsed.yearMonth || null,
@@ -1824,9 +1829,17 @@ async function handleApplyReportImport(payload = {}) {
   if (!filePath.toLowerCase().endsWith('.xlsx') || !fsSync.existsSync(filePath)) throw new Error('File import không còn tồn tại.');
   const stat = await fs.stat(filePath);
   assertImportFileSize(stat);
-  const parsed = await readExcelChanges(filePath);
+  const snapshot = reportImportSnapshot;
+  if (!snapshot || snapshot.filePath !== filePath || snapshot.token !== token) throw new Error('Phiên xem trước không còn hợp lệ. Hãy xem trước lại.');
+  if (excelDbSyncRunning || syncRunning) throw new Error('Đang đồng bộ Excel. Hãy thử lại sau.');
+  excelDbSyncRunning = true;
+  try {
+  if (snapshot.hash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex')) throw new Error('Excel đã thay đổi sau khi xem trước. Hãy xem trước lại.');
+  const parsed = await readExcelChanges(filePath, { readOnly: true });
   if (!parsed?.managed) throw new Error('File import không còn đúng contract KTC. Hãy xuất lại file từ DB trước.');
   const changes = Array.isArray(parsed.changes) ? parsed.changes : [];
+  if (snapshot.hash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex') || snapshot.changesHash !== createHash('sha256').update(JSON.stringify(changes)).digest('hex')) throw new Error('Nội dung nhập không còn khớp bản xem trước.');
+  reportImportSnapshot = null;
   if (!changes.length) return { detected: 0, succeeded: 0, failed: 0, filePath, yearMonth: parsed.yearMonth || null };
   const payloadResult = await postExcelChanges(changes.map((change) => ({
     ...change,
@@ -1834,6 +1847,7 @@ async function handleApplyReportImport(payload = {}) {
   })));
   const succeeded = Number(payloadResult.succeeded || 0);
   const failed = Number(payloadResult.failed || 0);
+  excelDbSyncRunning = false;
   if (failed === 0 && succeeded === changes.length && parsed.yearMonth && /^\d{4}-\d{2}$/.test(parsed.yearMonth)) {
     await enqueueManualExcelSync({ date: `${parsed.yearMonth}-01`, scope: 'month', source: 'report-import-rebuild', token }).catch((error) =>
       writeLog('ERROR', 'REPORT_IMPORT_REBUILD_FAILED', { yearMonth: parsed.yearMonth, ...normalizeError(error) })
@@ -1848,6 +1862,7 @@ async function handleApplyReportImport(payload = {}) {
     failed
   });
   return { detected: changes.length, succeeded, failed, results: payloadResult.results || [], filePath, yearMonth: parsed.yearMonth || null };
+  } finally { excelDbSyncRunning = false; }
 }
 
 function handleTrustedIpc(channel, handler) {
