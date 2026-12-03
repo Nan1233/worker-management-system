@@ -16,7 +16,7 @@ test('previous refresh-token body is accepted only at the Electron opaque-origin
 test('revocation infrastructure failure returns 503 before creating a new session family', () => {
   const revokeAt = sessionBlock.indexOf('await refreshSessionService.revokeFamilyByRefreshToken(previousRefreshToken)');
   const failureAt = sessionBlock.indexOf('AUTH_PREVIOUS_SESSION_REVOCATION_FAILED');
-  const createAt = sessionBlock.indexOf('await refreshSessionService.createFamilyRoot');
+  const createAt = sessionBlock.indexOf('await refreshSessionService.createExclusiveFamilyRoot');
   assert.ok(revokeAt >= 0, 'must attempt old-family revocation');
   assert.ok(failureAt > revokeAt, 'must expose a stable generic failure code');
   assert.ok(createAt > failureAt, 'new family creation must occur only after the fail-closed branch');
