@@ -8,9 +8,9 @@ test('SOURCE_CONTRACT: manager list service sends bounded server pagination and 
   const source = read('src/services/productionService.ts');
   assert.match(source, /page:\s*filters\.page \|\| 1/);
   assert.match(source, /page_size:\s*filters\.pageSize \|\| 20/);
-  assert.match(source, /process_name:\s*filters\.processName/);
-  assert.match(source, /search:\s*filters\.search\?\.trim\(\)/);
-  assert.match(source, /shift:\s*filters\.shift/);
+  assert.match(source, /process_name:\s*approved\?filters\.processName\|\|undefined:filters\.processName/);
+  assert.match(source, /search:\s*approved\?filters\.search\?\.trim\(\)\|\|undefined:filters\.search\?\.trim\(\)/);
+  assert.match(source, /shift:\s*approved\?filters\.shift\|\|undefined:filters\.shift/);
 });
 
 test('SOURCE_CONTRACT: pending page consumes server pagination and total count instead of client slice', () => {
@@ -50,8 +50,10 @@ test('SOURCE_CONTRACT: approve/reject invalidate both manager list caches before
   const source = read('src/services/productionService.ts');
   assert.match(source, /clearSessionCache\("manager-pending"\)/);
   assert.match(source, /clearSessionCache\("manager-approved"\)/);
-  assert.match(source, /approveSelectedTempReports[\s\S]*invalidateManagerReportCaches\(\)/);
-  assert.match(source, /rejectSelectedTempReports[\s\S]*invalidateManagerReportCaches\(\)/);
+  assert.match(source, /clearSessionCache\("manager-approved-v3"\)/);
+  assert.match(source, /const postTempReview[\s\S]*?await api.post\(endpoint,payload\);\s*invalidateManagerReportCaches\(\)/);
+  assert.match(source, /approveSelectedTempReports[^\n]*return postTempReview\("\/production-temp\/approve-selected"/);
+  assert.match(source, /rejectSelectedTempReports[^\n]*return postTempReview\("\/production-temp\/reject-selected"/);
 });
 
 test('SOURCE_CONTRACT: Excel export remains separate from paginated manager list API', () => {
