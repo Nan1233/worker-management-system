@@ -44,6 +44,14 @@ for (const [code,form] of cases) {
     assert.equal(String(sheet.getCell(form.header,1).value).trim().toUpperCase(),'STT');
     assert.equal(sheet.getCell(form.first,3).value,null,'Sample employee data must be removed');
     assert.equal(built.processCode,code);
+    const sync = exported.getWorksheet('_KTC_SYNC');
+    assert.ok(sync, code+' sync metadata exists');
+    assert.equal(sync.state, 'veryHidden');
+    const meta = JSON.parse(String(sync.getCell('A1').value));
+    assert.equal(meta.sheetName, sheet.name, code+' metadata points to actual exported sheet');
+    assert.equal(meta.processCode, code);
+    assert.equal(meta.yearMonth, '2026-11');
+    assert.equal(sync.rowCount, 2, code+' empty export has no report IDs');
   });
 }
 
@@ -73,6 +81,12 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
     const exported = new ExcelJS.Workbook();
     await exported.xlsx.load(built.buffer);
     const sheet = exported.getWorksheet(form.sheet);
+    const sync = exported.getWorksheet('_KTC_SYNC');
+    assert.ok(sync, code+' sync metadata exists');
+    assert.equal(sync.state, 'veryHidden');
+    assert.equal(JSON.parse(String(sync.getCell('A1').value)).sheetName, sheet.name);
+    assert.equal(sync.rowCount, 3, code+' exactly one report metadata row');
+    assert.equal(sync.getCell('A3').value, 101, code+' report identity preserved');
     const dataRow = form.first;
     if (code === 'MAI') {
       assert.equal(sheet.getCell('J'+dataRow).value, 12, 'Mài J uses approved workingTime');
