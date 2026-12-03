@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
 const valuesStart = source.indexOf('function buildApprovedMachineLineValues(');
-const valuesEnd = source.indexOf('function verifyApprovedMachineLineCopy(', valuesStart);
+const valuesEnd = source.indexOf('// Copies the temp machine lines', valuesStart);
 const insertStart = source.indexOf('function buildApprovedMachineDefectsInsert(');
 const insertEnd = source.indexOf('function buildApprovedMachineLinesRead(', insertStart);
 assert.ok(valuesStart >= 0 && valuesEnd > valuesStart && insertStart >= 0 && insertEnd > insertStart);

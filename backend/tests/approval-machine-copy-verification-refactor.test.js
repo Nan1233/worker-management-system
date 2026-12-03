@@ -6,10 +6,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
-const begin = source.indexOf('function verifyApprovedMachineLineCopy(');
-const end = source.indexOf('// Copies the temp machine lines', begin);
+const integritySource = fs.readFileSync(path.join(__dirname, '../domain/approvedMachineLineIntegrity.js'), 'utf8');
+const begin = integritySource.indexOf('function verifyApprovedMachineLineCopy(');
+const end = integritySource.indexOf('module.exports =', begin);
 assert.ok(begin >= 0 && end > begin, 'copy verification helper exists');
-const verify = vm.runInNewContext(source.slice(begin, end) + '\nverifyApprovedMachineLineCopy;', {});
+const verify = vm.runInNewContext(integritySource.slice(begin, end) + '\nverifyApprovedMachineLineCopy;', {});
 
 test('bulk machine copy sorts IDs and retains original row objects', () => {
   const approvedRows = [{ id: 52, machine_code: 'M2', product_code: 'P2' }, { id: '51', machine_code: 'M1', product_code: 'P1' }];

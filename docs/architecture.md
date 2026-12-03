@@ -41,3 +41,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Daily-hours persistence checks share a dedicated model policy module. Create, update and submission preflight retain distinct validation functions, original SQL, error payloads and lock ordering.
 
 - Submission audit snapshots and batched history writes live in productionTempSubmissionAuditService; the orchestrator injects the existing rollback handler and retains the post-create invocation.
+
+- Approved machine-line integrity verification is a Domain function; the approval model retains SQL and fail-closed verification before defect insertion.

@@ -15,7 +15,7 @@ function extract(startToken, endToken) {
 const helpers = [
   extract('function buildApprovedMachineDefectsInsert(', 'function buildApprovedMachineLinesInsert('),
   extract('function buildApprovedMachineLinesRead(', 'function buildApprovedDetailCopyQuery('),
-  extract('function verifyApprovedMachineLineCopy(', '// Copies the temp machine lines'),
+  fs.readFileSync(path.join(__dirname, '../domain/approvedMachineLineIntegrity.js'), 'utf8').split('function verifyApprovedMachineLineCopy(')[1].split('module.exports =')[0].replace(/^/, 'function verifyApprovedMachineLineCopy('),
   extract('function buildApprovedMachineDefectRows(', '// Keep the approved machine-line INSERT'),
   extract('async function copyMachineLinesToApproved(', '// Keep the approved v1 legacy snapshot payload'),
 ].join('\n');

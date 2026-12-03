@@ -6,11 +6,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
-const start = source.indexOf('function verifyApprovedMachineLineCopy(');
-const end = source.indexOf('// Copies the temp machine lines', start);
+const integritySource = fs.readFileSync(path.join(__dirname, '../domain/approvedMachineLineIntegrity.js'), 'utf8');
+const start = integritySource.indexOf('function verifyApprovedMachineLineCopy(');
+const end = integritySource.indexOf('module.exports =', start);
 assert.ok(start >= 0 && end > start, 'machine line copy verifier must exist');
 const { storedStandardSource } = require('../utils/standardSourceCode');
-const verify = vm.runInNewContext(source.slice(start, end) + '\nverifyApprovedMachineLineCopy;', { storedStandardSource });
+const verify = vm.runInNewContext(integritySource.slice(start, end) + '\nverifyApprovedMachineLineCopy;', { storedStandardSource });
 const temp = [
   { machine_code: 'C2556-2', product_code: 'P-A' },
   { machine_code: 'C2556-8', product_code: 'P-B' },
