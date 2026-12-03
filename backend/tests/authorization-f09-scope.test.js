@@ -112,7 +112,7 @@ test('master functional permissions remain required before process-scoped master
   assert.match(routes, /registerMasterResourceRoutes\(router,managerMasterAccess,masterPermission,managerResourceScope\)/);
   const registered = read('routes/registerMasterResourceRoutes.js');
   for (const operation of [
-    "router.get('/:resource'"
+    "router.get('/:resource'",
     "router.post('/:resource'",
     "router.put('/:resource/:id'",
     "router.delete('/:resource/:id'"
