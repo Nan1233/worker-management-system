@@ -1,6 +1,6 @@
 const { calculateActualOutput } = require('./outputCalculation');
 const { normalizeTrainingPercent } = require('./trainingPercent');
-const { getProcessMachinePolicy } = require('../services/processMachinePolicy');
+const { getProcessMachinePolicy } = require('../domain/processMachinePolicy');
 const { getVietnamDateKey } = require('./dateKey');
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ALLOWED_SHIFTS = new Set(["A", "B", "C", "D", "Ca 1", "Ca 2", "Ca 3"]);

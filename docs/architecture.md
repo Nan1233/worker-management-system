@@ -16,3 +16,10 @@ Route → productionTempDeleteController → productionTempDeleteService → pro
 ## Trạng thái audit
 
 Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi module đã tuân thủ. Các luồng approval/update/review/CVK còn phụ thuộc ngược cần xử lý riêng; chưa xác minh dependency graph toàn repository. Không đánh dấu đạt runtime khi chưa chạy test/build được cấp phép.
+
+## Phase 1 — dependency boundaries (2026-12-03)
+
+- Pure machine policy lives in `backend/domain/processMachinePolicy.js`; the previous service path is a compatibility export. Validation imports the domain directly. No policy values, process mappings or runtime contracts changed.
+- `scripts/sourceDependencyAudit.cjs` now also flags Model → Service and Utils/Domain → Service/Controller/Route as review candidates. A candidate is not proof of a cycle; the Tarjan SCC output is separate.
+- Run `npm run audit:source` on a clean `test` checkout with frontend dependencies installed to capture the full graph and baseline. Literal relative references only; dynamic paths and aliases are not fully resolved. Do not infer a clean full graph from a partial review.
+- Existing Model-to-Service dependencies in approval/update/product standards require separate transaction-preserving refactors. Do not relocate database writes or audit side effects without regression coverage.

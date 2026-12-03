@@ -44,6 +44,8 @@ function boundaryReason(from, to) {
   if (a === 'backend' && ['frontend', 'desktop'].includes(b)) return 'backend-imports-frontend-or-desktop';
   if (a === 'desktop' && ['frontend', 'backend'].includes(b)) return 'desktop-imports-application-internals';
   if (from.startsWith('backend/models/') && /^backend\/(controllers|routes)\//.test(to)) return 'model-imports-upper-layer';
+  if (from.startsWith('backend/models/') && to.startsWith('backend/services/')) return 'model-imports-service';
+  if (/^backend\/(utils|domain)\//.test(from) && /^backend\/(controllers|routes|services)\//.test(to)) return 'lower-layer-imports-upper-layer';
   if (from.startsWith('backend/services/') && /^backend\/(controllers|routes)\//.test(to)) return 'service-imports-upper-layer';
   return null;
 }

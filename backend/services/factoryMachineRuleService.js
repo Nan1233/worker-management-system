@@ -6,7 +6,7 @@ const GC_SHARED_MACHINE_NUMBERS = Object.freeze([5, 6, 7, 11]);
 
 // Business rule: limit machines per worker, not workers per machine/day/shift.
 // Legacy master capacity metadata is retained for compatibility.
-const { MAX_MACHINES_PER_WORKER, MAX_MAI_MACHINES_PER_WORKER, getMaxMachinesPerWorker } = require("./processMachinePolicy");
+const { MAX_MACHINES_PER_WORKER, MAX_MAI_MACHINES_PER_WORKER, getMaxMachinesPerWorker } = require("../domain/processMachinePolicy");
 const MULTI_MACHINE_PROCESS_CODES = new Set(["GC", "MAI", "DO", "CAN", "EP"]);
 const DEFAULT_SHARED_WORKERS_PER_MACHINE = 4;
 

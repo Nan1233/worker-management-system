@@ -30,3 +30,10 @@ test('GC automatic/shared machine rules match factory declaration', () => {
   assert.equal(getGcMachineRule('12').maxWorkers, 1);
   assert.equal(getGcMachineRule('12').outputBasis, 'PRODUCT');
 });
+
+test('legacy service entry point re-exports the same domain machine policy', () => {
+  const domain = require('../domain/processMachinePolicy');
+  const legacy = require('../services/processMachinePolicy');
+  assert.strictEqual(legacy, domain);
+  assert.strictEqual(getProcessMachinePolicy, domain.getProcessMachinePolicy);
+});

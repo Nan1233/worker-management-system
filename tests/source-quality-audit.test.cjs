@@ -91,3 +91,20 @@ test('dependency audit distinguishes self-cycle from acyclic edges', () => {
   ]);
   assert.deepEqual(findCycles(graph), [['a']]);
 });
+
+test('architecture audit reports Model to Service and lower-layer reverse dependencies', () => {
+  const records = [
+    analyze('backend/models/report.js', "const audit = require('../services/audit');"),
+    analyze('backend/services/audit.js', "const report = require('../models/report');"),
+    analyze('backend/utils/validation.js', "const audit = require('../services/audit');"),
+    analyze('backend/domain/rule.js', "const audit = require('../services/audit');"),
+    analyze('backend/services/policy.js', "const rule = require('../domain/rule');"),
+  ];
+  const result = analyzeDependencies(records);
+  assert.deepEqual(result.cyclicComponents, [['backend/models/report.js', 'backend/services/audit.js']]);
+  assert.deepEqual(result.boundaryCandidates.map(({ from, reason }) => [from, reason]), [
+    ['backend/models/report.js', 'model-imports-service'],
+    ['backend/utils/validation.js', 'lower-layer-imports-upper-layer'],
+    ['backend/domain/rule.js', 'lower-layer-imports-upper-layer'],
+  ]);
+});
