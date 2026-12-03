@@ -121,12 +121,12 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   assert.equal(sheet.views[0].xSplit, 4);
   assert.equal(sheet.views[0].ySplit, 3, 'freeze only the Workbook1 GC header, not report rows');
 
-  // Derive positions from header text rather than relying on column order.
-  const header = new Map();
-  sheet.getRow(3).eachCell((cell, column) => header.set(String(cell.value), column));
-  for (const key of ['Mã NV', 'Tổng thời gian', 'Thời gian thực tế', 'Tổng thời gian trừ', 'OK', 'Tổng NG', 'ID']) {
-    assert.ok(header.has(key), 'missing XLSX header ' + key);
-  }
+  // Use the actual Workbook1 metadata mapping, not legacy header names.
+  const config = JSON.parse(String(opened.getWorksheet('_KTC_SYNC').getCell('A1').value));
+  const mapping = new Map(config.columns.map(field => [field.key, field.index]));
+  const header = new Map(Object.entries({'Mã NV':'workerCode','Tổng thời gian':'workingTime','Thời gian thực tế':'actualTime','Tổng thời gian trừ':'deductionTime','OK':'ok','Tổng NG':'ng','ID':'id'}).map(([label,key])=>[label,mapping.get(key)]));
+  for (const [label,index] of header) assert.ok(Number.isInteger(index) && index>0, 'missing XLSX mapping '+label);
+  assert.equal(sheet.getColumn(header.get('ID')).hidden,true);
 
   const workerRows = new Map();
   for (let row = 5; row <= sheet.rowCount; row += 1) {
