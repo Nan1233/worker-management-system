@@ -20,7 +20,7 @@ const replaceOnce = (file, replacements) => {
 
 // TiDB's real CVK process row is id=30002. Keep legacy 60006 accepted at the
 // API boundary, but never rewrite a valid CVK report back to the old id.
-replaceOnce('models/productionTempModel.js', [
+replaceOnce('services/productionTempSubmissionService.js', [
   [
     'if (Number(data.process_id) === 60006 || processCode === "CVK") {\n        data.process_id = 60006; data.process_code = "CVK";',
     'if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || processCode === "CVK") {\n        data.process_id = 30002; data.process_code = "CVK";'

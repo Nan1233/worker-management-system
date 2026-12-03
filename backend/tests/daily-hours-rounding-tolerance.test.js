@@ -21,7 +21,8 @@ test('all three daily-hours checks use the shared whole-minute boundary helper',
     assert.match(source, /exceedsDailyHoursLimit\(/, file);
     assert.doesNotMatch(source, /DAILY_HOURS_LIMIT \+ 0\.000001/, file);
   }
-  assert.match(read('models/productionTempModel.js'), /\.\.\.submissionService/, 'facade re-exports the submission service');
+  assert.doesNotMatch(read('models/productionTempModel.js'), /require\([^\n]*services\/productionTempSubmissionService|\.\.\.submissionService/, 'model facade must not import or re-export the submission service');
+  assert.match(read('controllers/productionTempWorkerController.js'), /submissionService\.createCompleteReport\(/, 'worker controller must call the submission service directly');
 });
 
 test('the read endpoint and every 12-hour guard count existing hours with the same shared query', () => {
