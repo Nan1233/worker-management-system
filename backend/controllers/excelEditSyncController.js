@@ -26,6 +26,12 @@ exports.syncExcelEdits = async (req, res) => {
         results.push({ id: created.report.id, create: true, success: true, version: created.version, updated_at: created.report.updated_at || created.report.created_at || null });
         continue;
       }
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        throw Object.assign(new Error('Mã báo cáo Excel không hợp lệ'), { status: 422, code: 'EXCEL_REPORT_ID_INVALID', isPublic: true });
+      }
+      if (typeof change?.expected_updated_at !== 'string' || !change.expected_updated_at.trim() || !Number.isFinite(Date.parse(change.expected_updated_at))) {
+        throw Object.assign(new Error('Thiếu phiên bản báo cáo hợp lệ. Hãy xuất lại Excel từ hệ thống.'), { status: 422, code: 'EXCEL_REPORT_VERSION_REQUIRED', isPublic: true });
+      }
       const patch = cleanPatch(change?.patch);
       if (!Object.keys(patch).length) {
         results.push({ id, success: true, skipped: true, message: 'Không có cột được phép thay đổi' });
