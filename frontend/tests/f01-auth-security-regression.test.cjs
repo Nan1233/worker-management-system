@@ -88,7 +88,14 @@ test('Electron keeps native persistent token compatibility', () => {
 test('hosted HTTPS Electron uses session-scoped access tokens and cookie refresh', () => {
   withAuthStorage('Electron/40.0', ({ auth, local, session }) => {
     auth.setAccessToken('hosted-electron-token');
-    assert.equal(local.getItem('accessToken'), 'legacy-persistent-token');
+    assert.equal(local.getItem('accessToken'), null);
+    assert.equal(local.getItem('token'), null);
+    local.setItem('refreshToken', 'legacy-refresh');
+    session.setItem('refreshToken', 'legacy-tab-refresh');
+    auth.setRefreshToken('must-not-persist');
+    assert.equal(local.getItem('refreshToken'), null);
+    assert.equal(session.getItem('refreshToken'), null);
+    assert.equal(auth.getRefreshToken(), null);
     assert.equal(session.getItem('accessToken'), 'hosted-electron-token');
     assert.equal(auth.getAccessToken(), 'hosted-electron-token');
     assert.equal(local.getItem('accessToken'), null);
