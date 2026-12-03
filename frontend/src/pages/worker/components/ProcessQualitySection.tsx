@@ -24,10 +24,16 @@ export default function ProcessQualitySection({ form, activeNgOptions, selectedN
     const [gcOperation, setGcOperation] = useState<"CUT" | "LONG">("CUT");
     useLayoutEffect(() => {
         if (shouldHide || !hasCanonicalGcDefects || typeof document === "undefined") return;
-        const activeOperationButton = document.querySelector<HTMLElement>(".worker-mode-panel .worker-mode-group:first-child .worker-choice-row button.active");
-        const nextOperation = activeOperationButton?.textContent?.trim() === "Lồng" ? "LONG" : "CUT";
-        setGcOperation((current) => current === nextOperation ? current : nextOperation);
-    });
+        const refresh = () => {
+            const activeOperationButton = document.querySelector<HTMLElement>(".worker-mode-panel .worker-mode-group:first-child .worker-choice-row button.active");
+            const nextOperation = activeOperationButton?.textContent?.trim() === "Lồng" ? "LONG" : "CUT";
+            setGcOperation((current) => current === nextOperation ? current : nextOperation);
+        };
+        refresh();
+        const observer = new MutationObserver(refresh);
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"], characterData: true });
+        return () => observer.disconnect();
+    }, [shouldHide, hasCanonicalGcDefects]);
     const visibleNgOptions = hasCanonicalGcDefects ? activeNgOptions.filter((item) => {
         const code = normalizeCode(item.code);
         return item.key === "__otherNg" || (gcOperation === "CUT" ? code.startsWith("CAT") : code.startsWith("LONG"));
