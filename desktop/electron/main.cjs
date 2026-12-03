@@ -1985,6 +1985,7 @@ async function handleApplyReportImport(payload = {}) {
   if (!changes.length) return { detected: 0, succeeded: 0, failed: 0, filePath, yearMonth: parsed.yearMonth || null };
   let succeeded = 0;
   let failed = 0;
+  const results = [];
   for (let index = 0; index < changes.length; index += 100) {
     const chunk = changes.slice(index, index + 100).map(change => ({
       ...change,
@@ -1992,6 +1993,7 @@ async function handleApplyReportImport(payload = {}) {
     }));
     try {
       const result = await postExcelChanges(chunk);
+      if (Array.isArray(result.results)) results.push(...result.results);
       succeeded += result.succeeded;
       failed += result.failed;
       if (result.failed > 0) {
@@ -2023,7 +2025,7 @@ async function handleApplyReportImport(payload = {}) {
     succeeded,
     failed
   });
-  return { detected: changes.length, succeeded, failed, results: payloadResult.results || [], filePath, yearMonth: parsed.yearMonth || null };
+  return { detected: changes.length, succeeded, failed, results, filePath, yearMonth: parsed.yearMonth || null };
   } finally { if (ownsImportLock) excelDbSyncRunning = false; }
 }
 
