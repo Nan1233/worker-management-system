@@ -2,7 +2,6 @@ const db = require("../config/db");
 const { findExistingCvkReport } = require("../models/productionCvkLookupModel");
 const workerController = require("./productionTempWorkerController");
 const managementController = require("./productionTempManagementController");
-const ProductionTemp = require("../models/productionTempModel");
 const { resolveStandard } = require("../services/standardResolutionService");
 const { explicitGcWorkType } = require("../utils/gcMachineWorkType");
 const { rejectSelectedTempReports } = require("../services/rejectSelectedTempReportsService");
