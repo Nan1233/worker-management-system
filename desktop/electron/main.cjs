@@ -66,32 +66,6 @@ let automaticSyncRunning = false;
 let excelDbSyncTimer = null;
 let excelDbSyncRunning = false;
 const excelDbSyncState = new Map();
-// One receipt per exact path and workbook hash. No credentials or report data.
-function importReceiptPath(filePath) {
-  const key = createHash('sha256').update(JSON.stringify([API_BASE_URL, path.resolve(filePath)])).digest('hex');
-  return path.join(app.getPath('userData'), 'excel-import-receipts', key + '.json');
-}
-async function hasImportReceipt(filePath, hash) {
-  try {
-    const receipt = JSON.parse(await fs.readFile(importReceiptPath(filePath), 'utf8'));
-    return receipt.hash === hash && receipt.version === 1;
-  } catch (error) {
-    if (error.code !== 'ENOENT') await writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_READ_FAILED', { filePath, ...normalizeError(error) });
-    return false;
-  }
-}
-async function saveImportReceipt(filePath, hash) {
-  const target = importReceiptPath(filePath);
-  const temp = target + '.' + randomUUID() + '.tmp';
-  try {
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(temp, JSON.stringify({ version: 1, hash, appliedAt: new Date().toISOString() }), { flag: 'wx' });
-    await fs.rename(temp, target);
-  } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {});
-    await writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_WRITE_FAILED', { filePath, ...normalizeError(error) });
-  }
-}
 const reportImportPreviewGuard = new ReportImportPreviewGuard();
 let reportImportSnapshot = null;
 let monthlyImportSnapshot = null;
@@ -103,6 +77,11 @@ app.commandLine.appendSwitch('disk-cache-dir', path.join(appDataRoot, 'Cache'));
 app.commandLine.appendSwitch('gpu-cache-dir', path.join(appDataRoot, 'GPUCache'));
 
 const writeLog = createDesktopLogger(() => app.getPath('userData'));
+const { importReceiptPath, hasImportReceipt, saveImportReceipt } = require('./excelImportReceiptStore.cjs').createExcelImportReceiptStore({
+  apiBaseUrl: API_BASE_URL,
+  getUserDataPath: () => app.getPath('userData'),
+  writeLog,
+});
 
 // Production desktop must have only one active instance. Multiple instances can
 // race on the same Excel files and local cache folders.
