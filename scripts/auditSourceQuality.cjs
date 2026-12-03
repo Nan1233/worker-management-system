@@ -1,0 +1,136 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const ts = require('../frontend/node_modules/typescript');
+
+const root = path.resolve(__dirname, '..');
+const sourceExtensions = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
+const excluded = /(?:^|\/)(?:node_modules|dist|release|coverage|\.git|build|vendor|test-results|playwright-report)(?:\/|$)/;
+const scopes = ['frontend', 'backend', 'desktop', 'shared', 'scripts', 'tests'];
+const topLimit = 25;
+
+function git(args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+}
+
+function inventoryPaths() {
+  return git(['ls-files', '-z']).split('\0').filter(file =>
+    sourceExtensions.test(file) && !excluded.test(file) && !/\.d\.ts$/.test(file));
+}
+
+function isFunction(node) {
+  return ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) || ts.isMethodDeclaration(node) ||
+    ts.isConstructorDeclaration(node) || ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node);
+}
+
+function functionName(node, source) {
+  if (node.name) return node.name.getText(source);
+  if (node.parent && ts.isVariableDeclaration(node.parent)) return node.parent.name.getText(source);
+  if (node.parent && ts.isPropertyAssignment(node.parent)) return node.parent.name.getText(source);
+  return '(anonymous)';
+}
+
+function decisionCount(body) {
+  let decisions = 1;
+  function visit(node) {
+    if (node !== body && isFunction(node)) return;
+    if (ts.isIfStatement(node) || ts.isConditionalExpression(node) ||
+        ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node) ||
+        ts.isWhileStatement(node) || ts.isDoStatement(node) || ts.isCatchClause(node) ||
+        ts.isCaseClause(node)) decisions += 1;
+    if (ts.isBinaryExpression(node) &&
+        [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]
+          .includes(node.operatorToken.kind)) decisions += 1;
+    ts.forEachChild(node, visit);
+  }
+  visit(body);
+  return decisions;
+}
+
+function analyze(file, content) {
+  const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
+  const lines = content.split(/\r?\n/);
+  const functions = [];
+  let explicitAny = 0;
+  function visit(node) {
+    if (node.kind === ts.SyntaxKind.AnyKeyword) explicitAny += 1;
+    if (isFunction(node) && node.body) {
+      const start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      const end = source.getLineAndCharacterOfPosition(node.end).line + 1;
+      functions.push({ file, line: start, name: functionName(node, source),
+        lines: end - start + 1, decisions: decisionCount(node.body) });
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return {
+    file, lines: lines.length - Number(lines.at(-1) === ''),
+    longLines: lines.filter(line => line.length > 200).length,
+    explicitAny, functions, parseErrors: source.parseDiagnostics.length,
+    hash: crypto.createHash('sha256').update(content.replace(/\r\n/g, '\n')).digest('hex'),
+  };
+}
+
+function topBy(items, key) {
+  return [...items].sort((a, b) => b[key] - a[key] || a.file.localeCompare(b.file)).slice(0, topLimit);
+}
+
+function main() {
+  const branch = git(['branch', '--show-current']).trim();
+  if (branch !== 'test') throw new Error('Source quality audit requires lowercase test branch');
+  const files = inventoryPaths();
+  if (!files.length) throw new Error('No tracked source found');
+  const records = files.map(file => {
+    const absolute = path.join(root, file);
+    if (!fs.lstatSync(absolute).isFile()) throw new Error('Not a regular tracked source file: ' + file);
+    return analyze(file, fs.readFileSync(absolute, 'utf8'));
+  });
+  const functions = records.flatMap(record => record.functions);
+  const groups = new Map();
+  for (const record of records) {
+    if (!groups.has(record.hash)) groups.set(record.hash, []);
+    groups.get(record.hash).push(record.file);
+  }
+  const duplicateFiles = [...groups.values()].filter(group => group.length > 1);
+  const brief = ({ file, lines, longLines, explicitAny, parseErrors }) =>
+    ({ file, lines, longLines, explicitAny, parseErrors });
+  const summary = {
+    branch, head: git(['rev-parse', 'HEAD']).trim(),
+    trackedChanges: git(['status', '--porcelain', '--untracked-files=no']).trim().length > 0,
+    scope: 'Tracked JS/TS source and tests; excludes generated directories and declaration files',
+    totals: {
+      files: records.length, lines: records.reduce((sum, item) => sum + item.lines, 0),
+      functions: functions.length, explicitAny: records.reduce((sum, item) => sum + item.explicitAny, 0),
+      parseErrors: records.reduce((sum, item) => sum + item.parseErrors, 0),
+      duplicateFileGroups: duplicateFiles.length,
+    },
+    byArea: [...scopes, 'other'].map(area => {
+      const selected = records.filter(item => area === 'other'
+        ? !scopes.includes(item.file.split('/')[0]) : item.file.startsWith(area + '/'));
+      return { area, files: selected.length, lines: selected.reduce((sum, item) => sum + item.lines, 0) };
+    }),
+    largestFiles: topBy(records, 'lines').map(brief),
+    longestFunctions: topBy(functions, 'lines'),
+    mostDecisionHeavyFunctions: topBy(functions, 'decisions'),
+    filesWithExplicitAny: topBy(records.filter(item => item.explicitAny), 'explicitAny').map(brief),
+    filesWithLongLines: topBy(records.filter(item => item.longLines), 'longLines').map(brief),
+    parseFailures: records.filter(item => item.parseErrors).map(brief),
+    duplicateFiles,
+    limitations: [
+      'Decision counts are AST-based indicators, not a formal cyclomatic complexity score.',
+      'Exact file duplicates are not proof of duplicated business logic.',
+      'No dead-code, unused-symbol, import-boundary or runtime verification is performed.',
+      'No source content or credentials are printed; no application modules are executed.',
+    ],
+  };
+  console.log(JSON.stringify(summary, null, 2));
+  if (summary.totals.parseErrors) process.exitCode = 1;
+}
+
+if (require.main === module) main();
+module.exports = { analyze, decisionCount };
