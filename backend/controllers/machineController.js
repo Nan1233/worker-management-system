@@ -1,8 +1,4 @@
-const machineModel = require("../models/machineModel");
-const { TTL, getOrLoadMasterData } = require("../utils/masterDataCache");
-
-// v2 forces a fresh DB read after machine master data is populated externally.
-const MACHINE_CACHE_VERSION = "v3";
+const { getMachinesByProcess } = require("../services/machineCatalogueService");
 
 exports.getMachines = async (req, res) => {
   try {
@@ -12,12 +8,7 @@ exports.getMachines = async (req, res) => {
       return res.status(400).json({ success: false, message: "process_id không hợp lệ" });
     }
 
-    const cacheKey = `machines:${MACHINE_CACHE_VERSION}:${processId}`;
-    const data = await getOrLoadMasterData(
-      cacheKey,
-      TTL.machines,
-      () => machineModel.findByProcess(processId)
-    );
+    const data = await getMachinesByProcess(processId);
 
     return res.status(200).json({ success: true, data });
   } catch (error) {
