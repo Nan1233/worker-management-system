@@ -14,7 +14,10 @@ function normalizeApiBaseUrl(value: string): string {
   } catch {
     throw new Error("VITE_API_URL must be an absolute API URL");
   }
-  if (!/\/api$/i.test(parsed.pathname) || parsed.search || parsed.hash) {
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+    throw new Error("VITE_API_URL must use HTTP(S) without embedded credentials");
+  }
+  if (parsed.pathname !== "/api" || parsed.search || parsed.hash) {
     throw new Error("VITE_API_URL must be the full API base URL ending in /api");
   }
   if (isTestBuild && parsed.origin !== testApiOrigin) {
@@ -44,14 +47,14 @@ function resolveApiUrl(): string {
     }
   }
   if (configuredApiUrl) return configuredApiUrl;
-  if (import.meta.env.PROD) return "";
+  if (import.meta.env.PROD || isTestBuild) return "";
   return developmentApiUrl;
 }
 
 const resolvedApiUrl = resolveApiUrl();
 
-if (import.meta.env.PROD && !resolvedApiUrl) {
-  throw new Error("VITE_API_URL is required for production builds");
+if ((import.meta.env.PROD || isTestBuild) && !resolvedApiUrl) {
+  throw new Error("VITE_API_URL is required for TEST and production builds");
 }
 
 export const API_BASE_URL = normalizeApiBaseUrl(resolvedApiUrl);
