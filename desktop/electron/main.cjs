@@ -775,6 +775,7 @@ async function postExcelChanges(changes) {
   // be reconciled by an administrator, not blindly replayed after restart.
   const rows = changes.map(change => { const { source, ...row } = change; return row; });
   const intents = new Map();
+  const attemptId = randomUUID();
   rows.forEach((row, index) => {
     const data = row.data || {};
     const identity = row.create === true
@@ -794,7 +795,7 @@ async function postExcelChanges(changes) {
       const target = path.join(folder, key + '.json');
       const handle = await fs.open(target, 'wx');
       acquired.push(target);
-      try { await handle.writeFile(JSON.stringify({ version: 2, startedAt: new Date().toISOString(), key, entries: intents.get(key) })); await handle.sync(); }
+      try { await handle.writeFile(JSON.stringify({ version: 3, attemptId, startedAt: new Date().toISOString(), key, entries: intents.get(key) })); await handle.sync(); }
       finally { await handle.close(); }
     }
   } catch (error) {
@@ -828,11 +829,11 @@ async function postExcelChanges(changes) {
   // Preserve the authoritative response before removing any in-flight marker.
   const outcomeFolder = path.join(app.getPath('userData'), 'excel-import-outcomes');
   await fs.mkdir(outcomeFolder, { recursive: true });
-  const outcomePath = path.join(outcomeFolder, randomUUID() + '.json');
+  const outcomePath = path.join(outcomeFolder, attemptId + '.json');
   const outcomeHandle = await fs.open(outcomePath, 'wx');
   try {
     await outcomeHandle.writeFile(JSON.stringify({
-      version: 1, completedAt: new Date().toISOString(), keys,
+      version: 2, attemptId, completedAt: new Date().toISOString(), keys,
       entries: keys.map(key => ({ key, rows: intents.get(key) })),
       succeeded: payload.succeeded, failed: payload.failed,
       results: payload.results.map(item => ({ id: item.id, success: item.success, code: item.code, updated_at: item.updated_at, version: item.version }))
