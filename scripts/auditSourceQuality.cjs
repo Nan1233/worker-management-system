@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const ts = require('../frontend/node_modules/typescript');
+const { collectRelativeReferences, analyzeDependencies } = require('./sourceDependencyAudit.cjs');
 
 const root = path.resolve(__dirname, '..');
 const sourceExtensions = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
@@ -86,6 +87,7 @@ function analyze(file, content) {
     file, lines: lines.length - Number(lines.at(-1) === ''),
     longLines: lines.filter(line => line.length > 200).length,
     explicitAny, functions, parseErrors: source.parseDiagnostics.length,
+    references: collectRelativeReferences(source),
     hash: crypto.createHash('sha256').update(content.replace(/\r\n/g, '\n')).digest('hex'),
   };
 }
@@ -156,6 +158,7 @@ function main() {
   const brief = ({ file, lines, longLines, explicitAny, parseErrors }) =>
     ({ file, lines, longLines, explicitAny, parseErrors });
   const unusedFrontendSymbols = collectUnusedFrontendSymbols();
+  const dependencies = analyzeDependencies(application);
   const summary = {
     branch, head: git(['rev-parse', 'HEAD']).trim(),
     trackedChanges: git(['status', '--porcelain', '--untracked-files=no']).trim().length > 0,
@@ -188,11 +191,14 @@ function main() {
     parseFailures: records.filter(item => item.parseErrors).map(brief),
     duplicateFiles,
     unusedFrontendSymbols,
+    dependencies,
     limitations: [
       'Decision counts are AST-based indicators, not a formal cyclomatic complexity score.',
       'Exact file and normalized function duplicates are review candidates, not proof of duplicated business logic.',
       'Function comparison includes names and parameters; functions shorter than ten lines and renamed clones are not detected.',
-      'Unused frontend symbols are advisory TypeScript diagnostics; no whole-project dead-code, import-boundary or runtime verification is performed.',
+      'Unused frontend symbols are advisory TypeScript diagnostics; no whole-project dead-code or runtime verification is performed.',
+      'Dependency graph includes literal relative runtime references in application files; aliases, dynamic expressions, type-only declarations and external packages are not fully resolved.',
+      'Boundary findings and cyclic components are candidates for review, not automatic violations or runtime failures.',
       'No source content or credentials are printed; no application modules are executed.',
     ],
   };
