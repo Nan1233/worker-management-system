@@ -45,7 +45,8 @@ function normalizeError(error) {
 }
 
 async function rotateDesktopLogIfNeeded(logPath) {
-  const maxBytes = Math.max(1, Number(process.env.DESKTOP_LOG_MAX_MB || 8)) * 1024 * 1024;
+  const configuredMb = Number(process.env.DESKTOP_LOG_MAX_MB || 8);
+  const maxBytes = (Number.isFinite(configuredMb) ? Math.min(128, Math.max(1, configuredMb)) : 8) * 1024 * 1024;
   try {
     const stat = await fs.stat(logPath);
     if (stat.size < maxBytes) return;
@@ -62,24 +63,35 @@ async function rotateDesktopLogIfNeeded(logPath) {
 }
 
 function createDesktopLogger(getUserDataPath) {
-  return async function writeLog(level, message, details) {
-    const serialized = details === undefined
-      ? ''
-      : ` ${typeof details === 'string' ? details : JSON.stringify(sanitizeLogDetails(details))}`;
-    const line = `[${nowText()}] [${level}] ${message}${serialized}\n`;
-
+  let queue = Promise.resolve();
+  return function writeLog(level, message, details) {
+    let serialized = '';
     try {
-      const folder = path.join(getUserDataPath(), 'logs');
-      const logPath = path.join(folder, 'desktop.log');
-      await fs.mkdir(folder, { recursive: true });
-      await rotateDesktopLogIfNeeded(logPath);
-      await fs.appendFile(logPath, line, 'utf8');
+      if (details !== undefined) {
+        serialized = ' ' + (JSON.stringify(sanitizeLogDetails(details), (_key, value) =>
+          typeof value === 'bigint' ? String(value) : value) || '').slice(0, 32768);
+      }
     } catch {
-      // Logging must never crash the desktop application.
+      serialized = ' [DETAILS_UNAVAILABLE]';
     }
-
-    const method = level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.log;
-    method(line.trim());
+    const line = `[${nowText()}] [${level}] ${String(message).slice(0, 256)}${serialized}\n`;
+    const persist = async () => {
+      try {
+        const folder = path.join(getUserDataPath(), 'logs');
+        const logPath = path.join(folder, 'desktop.log');
+        await fs.mkdir(folder, { recursive: true });
+        await rotateDesktopLogIfNeeded(logPath);
+        await fs.appendFile(logPath, line, 'utf8');
+      } catch {
+        // Logging must never crash the desktop application.
+      }
+      try {
+        const method = level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.log;
+        method(line.trim());
+      } catch {}
+    };
+    queue = queue.then(persist, persist);
+    return queue;
   };
 }
 
