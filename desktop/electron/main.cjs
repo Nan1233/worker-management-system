@@ -887,7 +887,14 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
     if (parsed.helperUpdated) helperUpdatedFiles.push(path.basename(filePath));
     if (parsed.helperUpdateError) helperUpdateErrors.push({ file: path.basename(filePath), message: parsed.helperUpdateError });
     if (!parsed.changes?.length) continue;
-    if (yearMonth && parsed.yearMonth && parsed.yearMonth !== yearMonth) continue;
+    if (yearMonth && !parsed.yearMonth) {
+      readErrors.push(filePath);
+      await writeLog('WARN', 'EXCEL_DB_PREVIEW_MONTH_UNKNOWN', { filePath });
+      continue;
+    }
+    if (yearMonth && parsed.yearMonth !== yearMonth) continue;
+    const hash = createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
+    if (excelDbSyncState.get(filePath)?.appliedHash === hash || await hasImportReceipt(filePath, hash)) continue;
     for (const change of parsed.changes) {
       changes.push({
         ...change,
@@ -943,7 +950,7 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
         continue;
       }
       if (!parsed.managed) { excelDbSyncState.set(filePath, { ...state, mtimeMs: stat.mtimeMs }); continue; }
-      if (yearMonth && parsed.yearMonth && parsed.yearMonth !== yearMonth) continue;
+      if (yearMonth && parsed.yearMonth !== yearMonth) continue;
       if (!parsed.changes.length) { excelDbSyncState.set(filePath, { ...state, mtimeMs: stat.mtimeMs }); continue; }
       // The workbook snapshot is the optimistic-lock baseline. A version
       // from a previous successful sync must not authorize an older workbook.
