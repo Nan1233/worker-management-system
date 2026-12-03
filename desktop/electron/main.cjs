@@ -470,6 +470,23 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
   }
   const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   await fs.mkdir(path.dirname(filePath), { recursive: true });
+  // Inspect the existing managed workbook without mutating its helper sheets.
+  // A fully applied import in this session may be rebuilt only if its mtime
+  // still matches the imported file.
+  let existingStat;
+  try { existingStat = await fs.stat(filePath); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (existingStat) {
+    const parsed = await readExcelChanges(filePath, { readOnly: true });
+    const after = await fs.stat(filePath);
+    if (after.mtimeMs !== existingStat.mtimeMs || after.size !== existingStat.size) {
+      throw Object.assign(new Error('Excel đang thay đổi, hãy thử lại.'), { code: 'EXCEL_CHANGED_DURING_CHECK' });
+    }
+    const applied = excelDbSyncState.get(filePath);
+    if (parsed.managed && parsed.changes.length && applied?.mtimeMs !== existingStat.mtimeMs) {
+      throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
+    }
+  }
   const backupPath = await backupExistingExcel(filePath, syncDate, exportRoot);
   await fs.writeFile(temporaryPath, buffer, { flag: 'wx' });
 
