@@ -155,7 +155,25 @@ mount("/api", defectRoutes, "defectRoutes");
 mount("/api", deductionRoutes, "deductionRoutes");
 app.get("/", (_req, res) => res.json({ success: true, message: "Backend is running" }));
 app.use((req, res) => res.status(404).json({ success: false, message: "API không tồn tại" }));
-app.use((error, req, res, next) => { if (res.headersSent) return next(error); console.error(JSON.stringify({ type: "api_error", requestId: req.requestId, method: req.method, path: String(req.originalUrl || req.path || "").split("?")[0], code: error.code, message: error.isPublic ? error.message : undefined, stack: undefined })); let status = Number(error?.status || error?.statusCode || 500); let code = error?.code || "INTERNAL_SERVER_ERROR"; let message; if (error?.type === "entity.too.large" || status === 413) { status = 413; code = "PAYLOAD_TOO_LARGE"; message = "Dữ liệu gửi lên vượt quá giới hạn cho phép"; } else if (error?.type === "entity.parse.failed" || (error instanceof SyntaxError && status === 400)) { status = 400; code = "INVALID_JSON"; message = "Dữ liệu JSON không hợp lệ"; } else message = error?.isPublic ? error.message : isProduction ? "Lỗi máy chủ" : error.message || "Lỗi máy chủ"; return res.status(status).json({ success: false, code, message, request_id: req.requestId }); });
+app.use((error, req, res, next) => {
+  const rawStatus = Number(error?.status || error?.statusCode || 500);
+  let status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
+  let code = /^[A-Za-z0-9_:-]{1,100}$/.test(String(error?.code || "")) ? String(error.code) : "INTERNAL_SERVER_ERROR";
+  let message;
+  if (error?.type === "entity.too.large" || status === 413) {
+    status = 413; code = "PAYLOAD_TOO_LARGE"; message = "Dữ liệu gửi lên vượt quá giới hạn cho phép";
+  } else if (error?.type === "entity.parse.failed" || (error instanceof SyntaxError && status === 400)) {
+    status = 400; code = "INVALID_JSON"; message = "Dữ liệu JSON không hợp lệ";
+  } else {
+    message = error?.isPublic ? error.message : isProduction ? "Lỗi máy chủ" : error?.message || "Lỗi máy chủ";
+  }
+  console.error(JSON.stringify({
+    type: "api_error", requestId: req.requestId, method: req.method,
+    status, code, headersSent: res.headersSent
+  }));
+  if (res.headersSent) return next(error);
+  return res.status(status).json({ success: false, code, message, request_id: req.requestId });
+});
 let databaseKeepAliveTimer = null;
 async function warmFrequentlyUsedMasterData() { try { const [processRows] = await db.promise().query("SELECT id FROM processes WHERE status = 'active' ORDER BY id LIMIT 20"); for (const row of processRows) { const processId = Number(row.id); await getOrLoadMasterData(`machines:${processId}`, TTL.machines, () => machineModel.findByProcess(processId)); await getOrLoadMasterData(`product-standards:${processId}`, TTL.productStandards, () => productStandardModel.findByProcess(processId)); await getOrLoadMasterData(`defects:${processId}`, TTL.defects, () => Defect.getByProcess(processId)); } console.log(`Master data warmed for ${processRows.length} processes`); } catch (error) { console.warn(`Master data warmup skipped: ${error.message}`); } }
 function startDatabaseKeepAlive() { const intervalMs = Math.max(60000, Number(process.env.DB_KEEPALIVE_INTERVAL_MS || 240000)); databaseKeepAliveTimer = setInterval(() => { void db.promise().query({ sql: "SELECT 1 AS ok", timeout: 5000 }).catch(error => console.warn(`Database keepalive failed: ${error.message}`)); }, intervalMs); databaseKeepAliveTimer.unref?.(); }
