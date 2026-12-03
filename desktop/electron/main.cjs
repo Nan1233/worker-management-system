@@ -68,6 +68,32 @@ let automaticSyncRunning = false;
 let excelDbSyncTimer = null;
 let excelDbSyncRunning = false;
 const excelDbSyncState = new Map();
+// One receipt per exact path and workbook hash. No credentials or report data.
+function importReceiptPath(filePath) {
+  const key = createHash('sha256').update(JSON.stringify([API_BASE_URL, path.resolve(filePath)])).digest('hex');
+  return path.join(app.getPath('userData'), 'excel-import-receipts', key + '.json');
+}
+async function hasImportReceipt(filePath, hash) {
+  try {
+    const receipt = JSON.parse(await fs.readFile(importReceiptPath(filePath), 'utf8'));
+    return receipt.hash === hash && receipt.version === 1;
+  } catch (error) {
+    if (error.code !== 'ENOENT') await writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_READ_FAILED', { filePath, ...normalizeError(error) });
+    return false;
+  }
+}
+async function saveImportReceipt(filePath, hash) {
+  const target = importReceiptPath(filePath);
+  const temp = target + '.' + randomUUID() + '.tmp';
+  try {
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(temp, JSON.stringify({ version: 1, hash, appliedAt: new Date().toISOString() }), { flag: 'wx' });
+    await fs.rename(temp, target);
+  } catch (error) {
+    await fs.rm(temp, { force: true }).catch(() => {});
+    await writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_WRITE_FAILED', { filePath, ...normalizeError(error) });
+  }
+}
 const reportImportPreviewGuard = new ReportImportPreviewGuard();
 let reportImportSnapshot = null;
 let monthlyImportSnapshot = null;
@@ -485,7 +511,8 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       throw Object.assign(new Error('Excel đang thay đổi, hãy thử lại.'), { code: 'EXCEL_CHANGED_DURING_CHECK' });
     }
     const applied = excelDbSyncState.get(filePath);
-    if (parsed.managed && parsed.changes.length && (!applied?.appliedHash || applied.appliedHash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex'))) {
+    const existingHash = parsed.managed && parsed.changes.length ? createHash('sha256').update(await fs.readFile(filePath)).digest('hex') : null;
+    if (existingHash && applied?.appliedHash !== existingHash && !(await hasImportReceipt(filePath, existingHash))) {
       throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
     }
   }
@@ -516,6 +543,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       await assertTargetUnchanged();
       await fs.rename(temporaryPath, filePath);
       excelDbSyncState.delete(filePath);
+      await fs.rm(importReceiptPath(filePath), { force: true }).catch(error => writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_REMOVE_FAILED', { filePath, ...normalizeError(error) }));
       // Pending chỉ là bản chờ khi file đang khóa. Khi lần đồng bộ mới đã ghi
       // thành công từ dữ liệu DB mới nhất, xóa pending cũ để tránh áp dụng dữ liệu cũ.
       await fs.rm(`${filePath}.pending.xlsx`, { force: true }).catch(() => {});
@@ -821,7 +849,7 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
       let inputHash;
       try {
         inputHash = createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
-        if (state.appliedHash === inputHash) continue;
+        if (state.appliedHash === inputHash || await hasImportReceipt(filePath, inputHash)) continue;
         parsed = await readExcelChanges(filePath, { readOnly: true });
         if (inputHash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex')) throw new Error('Workbook changed during import read');
       } catch (error) {
@@ -864,6 +892,7 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', sn
       // Keep the original optimistic-lock baseline; never authorize stale rows.
       if (failed === failedBeforeFile && succeeded - succeededBeforeFile === parsed.changes.length) {
         excelDbSyncState.set(filePath, { mtimeMs: stat.mtimeMs, appliedHash: inputHash, versions: state.versions });
+        await saveImportReceipt(filePath, inputHash);
       }
     }
     if (detected > 0) {
@@ -1868,6 +1897,7 @@ async function handleApplyReportImport(payload = {}) {
   const changes = Array.isArray(parsed.changes) ? parsed.changes : [];
   if (snapshot.hash !== createHash('sha256').update(await fs.readFile(filePath)).digest('hex') || snapshot.changesHash !== createHash('sha256').update(JSON.stringify(changes)).digest('hex')) throw new Error('Nội dung nhập không còn khớp bản xem trước.');
   reportImportSnapshot = null;
+  if (await hasImportReceipt(filePath, snapshot.hash)) throw new Error('Workbook này đã được nhập thành công. Hãy cập nhật Excel từ hệ thống trước khi nhập lại.');
   if (!changes.length) return { detected: 0, succeeded: 0, failed: 0, filePath, yearMonth: parsed.yearMonth || null };
   const payloadResult = await postExcelChanges(changes.map((change) => ({
     ...change,
@@ -1877,6 +1907,7 @@ async function handleApplyReportImport(payload = {}) {
   const failed = Number(payloadResult.failed || 0);
   if (failed === 0 && succeeded === changes.length) {
     excelDbSyncState.set(filePath, { mtimeMs: stat.mtimeMs, appliedHash: snapshot.hash, versions: new Map() });
+    await saveImportReceipt(filePath, snapshot.hash);
   }
   excelDbSyncRunning = false;
   ownsImportLock = false;
