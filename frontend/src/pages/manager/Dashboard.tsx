@@ -73,7 +73,11 @@ export default function Dashboard() {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const summarySequence = useRef(0);
   const pendingSequence = useRef(0);
-  const selectedRange = useMemo(() => rangeFor(period), [period, retryKey]);
+  const selectedRange = useMemo(() => {
+    // Refresh the calendar range on manual retry, including across midnight.
+    void retryKey;
+    return rangeFor(period);
+  }, [period, retryKey]);
   const from = selectedRange.from, to = selectedRange.to;
 
   useEffect(() => {
@@ -106,7 +110,6 @@ export default function Dashboard() {
       if (!controller.signal.aborted && seq === summarySequence.current) setSummaryLoading(false);
     });
     return () => {
-      ++summarySequence.current;
       window.clearTimeout(timeout);
       controller.abort();
     };
@@ -135,7 +138,6 @@ export default function Dashboard() {
       if (!controller.signal.aborted && seq === pendingSequence.current) setPendingLoading(false);
     });
     return () => {
-      ++pendingSequence.current;
       controller.abort();
     };
   }, [from, to, retryKey, pendingRetryKey]);
