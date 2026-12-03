@@ -13,8 +13,8 @@ const ctx = { toDateKey: (value) => String(value).slice(0, 10) };
 vm.runInNewContext(source.slice(start, end), ctx);
 const update = vm.runInNewContext('buildRejectedReportUpdate', ctx);
 const version = vm.runInNewContext('buildRejectedReportVersion', ctx);
-const activity = vm.runInNewContext('buildRejectedReportActivity', ctx);
-const notification = vm.runInNewContext('buildRejectedReportNotification', ctx);
+const activity = require('../domain/reviewAuditPayload').buildRejectedReportActivity;
+const notification = require('../services/reviewNotificationService').buildRejectedReportNotification;
 
 test('rejection UPDATE preserves optimistic version condition and positional values', () => {
   const row = { id: 17 };

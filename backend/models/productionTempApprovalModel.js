@@ -1,4 +1,7 @@
 const AuditService = require("../services/auditService");
+const { buildRejectedReportActivity, buildApprovedPostCommitActivities } = require("../domain/reviewAuditPayload");
+const { buildRejectedReportNotification, buildApprovedPostCommitNotification, createReviewNotificationDelivery } = require("../services/reviewNotificationService");
+const { deliverRejectedPostCommitNotifications, deliverApprovedPostCommitNotifications } = createReviewNotificationDelivery(AuditService);
 const { buildLegacySnapshotDefects, buildLegacySnapshotDeductions, buildLegacyApprovedSnapshotPayload } = require("../domain/legacyApprovedSnapshot");
 const {
   buildApprovalSelection,
@@ -350,28 +353,6 @@ function buildRejectedReportVersion(row, rejectedSnapshot, cleanReason, reviewer
   };
 }
 
-function buildRejectedReportActivity(row, cleanReason, reviewerId) {
-  return {
-    userId: reviewerId,
-    action: "REPORT_REJECTED",
-    entityType: "temp_report",
-    entityId: row.id,
-    description: `Từ chối báo cáo #${row.id}: ${cleanReason}`,
-    metadata: { reason: cleanReason, worker_id: row.worker_id, process_id: row.process_id },
-  };
-}
-
-function buildRejectedReportNotification(row, cleanReason) {
-  return {
-    userIds:[row.worker_user_id],
-    payload:{
-      type:"report_rejected",title:"Báo cáo đã bị từ chối",
-      message:`Báo cáo ngày ${toDateKey(row.work_date)}, ca ${row.shift || "-"} bị từ chối: ${cleanReason}`,
-      linkUrl:`/worker/history/${row.id}?source=pending`,entityType:"temp_report",entityId:row.id,
-    },
-  };
-}
-
 function getApprovedWorkDate(item) {
   return item.work_date instanceof Date
     ? `${item.work_date.getFullYear()}-${String(item.work_date.getMonth()+1).padStart(2,"0")}-${String(item.work_date.getDate()).padStart(2,"0")}`
@@ -387,56 +368,6 @@ function buildApprovedVersionPreloaded(machineLines, defects, deductions) {
     machineLines,
     defects: [...defects].sort(byApprovedTypeThenId("defect_type_id")).map((row) => ({ defect_type_id: row.defect_type_id, quantity: row.quantity })),
     deductions: [...deductions].sort(byApprovedTypeThenId("deduction_type_id")).map((row) => ({ deduction_type_id: row.deduction_type_id, hours: row.hours })),
-  };
-}
-
-function buildApprovedPostCommitActivities(item, approvedReportId, reviewerId) {
-  return [
-    {
-      userId: reviewerId,
-      action: "REPORT_APPROVED",
-      entityType: "temp_report",
-      entityId: item.id,
-      description: `Duyệt báo cáo thành công #${approvedReportId}`,
-      metadata: { approved_report_id: approvedReportId },
-    },
-    {
-      userId: reviewerId,
-      action: "REPORT_CREATED",
-      entityType: "approved_report",
-      entityId: approvedReportId,
-      description: `Tạo báo cáo đã duyệt từ #${item.id}`,
-      metadata: { temp_report_id: item.id },
-    },
-    {
-      userId: reviewerId,
-      action: "REPORT_APPROVED",
-      entityType: "approved_report",
-      entityId: approvedReportId,
-      description: `Duyệt báo cáo #${item.id} thành báo cáo đã duyệt #${approvedReportId}`,
-      metadata: {
-        temp_report_id: item.id,
-        approved_report_id: approvedReportId,
-        worker_id: item.worker_id,
-        process_id: item.process_id,
-        work_date: item.work_date,
-        shift: item.shift,
-      },
-    },
-  ];
-}
-
-function buildApprovedPostCommitNotification(item, approvedReportId, workDate) {
-  return {
-    userIds:[item.worker_user_id],
-    payload:{
-      type:"report_approved",
-      title:"Báo cáo đã được duyệt",
-      message:`Báo cáo ngày ${workDate}, ca ${item.shift || "-"}, sản phẩm ${item.product_name || "-"} đã được duyệt.`,
-      linkUrl:`/worker/history/${approvedReportId}?source=approved`,
-      entityType:"approved_report",
-      entityId:approvedReportId,
-    },
   };
 }
 
@@ -505,21 +436,6 @@ function assertRejectedTempTransition(updateResult, row) {
 
 function buildRejectionBatchResult(rows) {
   return {count:rows.length,ids:rows.map((row)=>row.id)};
-}
-
-async function deliverRejectedPostCommitNotifications(notifications) {
-  for (const notification of notifications) {
-    try { await AuditService.notifyUsers(notification.userIds,notification.payload); }
-    catch (error) { console.warn(`[KTC] Post-commit rejection notification failed: ${error.message}`); }
-  }
-}
-
-async function deliverApprovedPostCommitNotifications(notifications) {
-  try {
-    await AuditService.notifyBatch(notifications);
-  } catch (error) {
-    console.warn(`[KTC] Post-commit approval notification batch failed: ${error.message}`);
-  }
 }
 
 function buildApprovalScopeQuery(reportIds, reviewerId, isAdmin) {

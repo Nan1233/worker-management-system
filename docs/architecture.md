@@ -33,3 +33,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Approval standard snapshot checks live in `services/productionTempApprovalSnapshotService.js`. The approval model injects its existing transaction-bound machine-line reader. The validator receives the same connection, resolver and cache, and preserves machine-event checks, standard resolution, CVK/other-work guards, and error contracts. Approval SQL, transaction ownership and sequence remain in the model pending full regression validation.
 
 - Legacy v1 approved snapshot projection is a pure Domain module (`domain/legacyApprovedSnapshot.js`). SQL builders, sequential reads and transaction ownership remain unchanged in the approval model.
+
+- Review audit payloads are pure Domain functions. Review notifications use a separate service with injected AuditService; transaction audit and post-commit delivery call sites remain unchanged.

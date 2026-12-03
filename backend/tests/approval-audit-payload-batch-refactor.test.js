@@ -12,8 +12,8 @@ const ctx = { Date };
 vm.runInNewContext(source.slice(start, end), ctx);
 const getDate = vm.runInNewContext('getApprovedWorkDate', ctx);
 const preload = vm.runInNewContext('buildApprovedVersionPreloaded', ctx);
-const activities = vm.runInNewContext('buildApprovedPostCommitActivities', ctx);
-const notification = vm.runInNewContext('buildApprovedPostCommitNotification', ctx);
+const activities = require('../domain/reviewAuditPayload').buildApprovedPostCommitActivities;
+const notification = require('../services/reviewNotificationService').buildApprovedPostCommitNotification;
 
 test('approved work date retains local Date conversion and string truncation', () => {
   assert.equal(getDate({work_date: new Date(2026, 9, 3)}), '2026-10-03');

@@ -6,15 +6,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
-const start = source.indexOf('function buildApprovedPostCommitActivities(');
-const end = source.indexOf('async function rollbackReviewTransaction(', start);
 const versionStart = source.indexOf('function buildApprovedTempReportVersion(');
 const versionEnd = source.indexOf('function assertRejectedTempTransition(', versionStart);
-assert.ok(start >= 0 && end > start && versionStart >= 0 && versionEnd > versionStart);
+assert.ok(versionStart >= 0 && versionEnd > versionStart);
 const ctx = {};
-vm.runInNewContext(source.slice(start, end) + '\n' + source.slice(versionStart, versionEnd), ctx);
-const activities = vm.runInNewContext('buildApprovedPostCommitActivities', ctx);
-const notification = vm.runInNewContext('buildApprovedPostCommitNotification', ctx);
+vm.runInNewContext(source.slice(versionStart, versionEnd), ctx);
+const activities = require('../domain/reviewAuditPayload').buildApprovedPostCommitActivities;
+const notification = require('../services/reviewNotificationService').buildApprovedPostCommitNotification;
 const tempVersion = vm.runInNewContext('buildApprovedTempReportVersion', ctx);
 const batchResult = vm.runInNewContext('buildApprovalBatchResult', ctx);
 

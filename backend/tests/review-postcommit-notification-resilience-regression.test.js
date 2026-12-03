@@ -6,8 +6,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
-const start = source.indexOf('async function deliverRejectedPostCommitNotifications(');
-const end = source.indexOf('function buildApprovalScopeQuery(', start);
+const notificationSource = fs.readFileSync(path.join(__dirname, '../services/reviewNotificationService.js'), 'utf8');
+const start = notificationSource.indexOf('async function deliverRejectedPostCommitNotifications(');
+const end = notificationSource.indexOf('  return { deliverRejectedPostCommitNotifications', start);
 assert.ok(start >= 0 && end > start, 'post-commit notification helpers must exist');
 
 function setup(notifyUsers, notifyBatch) {
@@ -16,7 +17,7 @@ function setup(notifyUsers, notifyBatch) {
     AuditService: { notifyUsers, notifyBatch },
     console: { warn: (message) => warnings.push(message) },
   };
-  vm.runInNewContext(source.slice(start, end), ctx);
+  vm.runInNewContext(notificationSource.slice(start, end), ctx);
   return {
     rejected: vm.runInNewContext('deliverRejectedPostCommitNotifications', ctx),
     approved: vm.runInNewContext('deliverApprovedPostCommitNotifications', ctx),

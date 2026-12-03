@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
 const start = source.indexOf('function byApprovedTypeThenId(');
-const end = source.indexOf('function buildApprovedPostCommitActivities(', start);
+const end = source.indexOf('async function rollbackReviewTransaction(', start);
 assert.ok(start >= 0 && end > start, 'approved version snapshot builders must exist');
 const ctx = {};
 vm.runInNewContext(source.slice(start, end), ctx);
