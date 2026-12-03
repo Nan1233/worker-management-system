@@ -17,17 +17,20 @@ test('phase 4 worker entry focuses validation and handles offline submission', (
   const focus = read('pages/worker/processValidationFocus.ts');
   assert.match(s, /focusProcessValidationTarget/);
   assert.match(focus, /selector = '#ttNg'/);
-  assert.match(s, /enqueueOfflineReport/);
+  assert.match(s, /queueRemainingMachineReports\(payloads\)/);
+  assert.match(read('pages/worker/processMachineReportQueue.ts'), /enqueueOfflineReports\(reports\)/);
 });
 test('phase 4 manager detail ignores obsolete requests', () => {
   const s = read('pages/manager/Reports.tsx');
   assert.match(s, /detailRequestSeqRef/);
-  assert.match(s, /if \(isCurrent\(\)\) setDetail\(full \|\| report\)/);
+  assert.match(s, /if \(isCurrent\(\)\) \{\s*const validDetail = full && Number\(full\.id\) === Number\(report\.id\);\s*setDetail\(validDetail \? full : report\)/);
 });
 test('phase 4 desktop Excel handles auth, concurrent actions and feedback', () => {
   const s = read('pages/manager/ApprovedReportsDesktopActions.tsx');
   assert.match(s, /syncLockRef\.current/);
-  assert.match(s, /getToday\(\)/);
+  assert.match(s, /const date = selectedDate\(\)/);
+  assert.match(s, /syncAllExcel\(token, date, "month"\)/);
+  assert.match(s, /if \(!date \|\| !\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(date\)\) throw new Error/);
   assert.match(s, /aria-busy=\{busy\}/);
   assert.match(s, /setSyncMessage\("Phiên đăng nhập đã hết hạn/);
   assert.match(s, /role="status" aria-live="polite"/);
