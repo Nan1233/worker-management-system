@@ -1,3 +1,5 @@
+const { paginationMeta } = require("../utils/paginationMeta");
+
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const MAX_SEARCH_LENGTH = 120;
@@ -40,16 +42,6 @@ function normalizeSearch(value) {
     throw publicValidationError('SEARCH_TOO_LONG', `Từ khóa tìm kiếm tối đa ${MAX_SEARCH_LENGTH} ký tự`);
   }
   return search;
-}
-
-function paginationMeta({ page, pageSize, total }) {
-  const safeTotal = Math.max(0, Number(total) || 0);
-  return {
-    page,
-    page_size: pageSize,
-    total: safeTotal,
-    total_pages: Math.max(1, Math.ceil(safeTotal / pageSize))
-  };
 }
 
 function assertReviewBatchSize(targets) {

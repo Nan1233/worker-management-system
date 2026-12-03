@@ -1,7 +1,7 @@
 const db = require("../config/db");
 const { mergeDefects, normalizeDeductions, workerDeclaredDefects } = require("../utils/reportDetailNormalizer");
 const { query } = require("./productionTempModelShared");
-const { paginationMeta } = require("../services/managerReportPaginationService");
+const { paginationMeta } = require("../utils/paginationMeta");
 
 function buildListFilters(managerId, filters, isAdmin, statusSql) {
     const conditions = [statusSql];

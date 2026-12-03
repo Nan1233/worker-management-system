@@ -1,22 +1,17 @@
-const db = require("../config/db");
 const { findExistingCvkReport } = require("../models/productionCvkLookupModel");
 const workerController = require("./productionTempWorkerController");
 const managementController = require("./productionTempManagementController");
-const { resolveStandard } = require("../services/standardResolutionService");
-const { explicitGcWorkType } = require("../utils/gcMachineWorkType");
+const { getManualOutputCeilingViolation } = require("../services/manualOutputCeilingService");
 const { rejectSelectedTempReports } = require("../services/rejectSelectedTempReportsService");
 const { normalizeReviewTargets } = require("./productionTempControllerUtils");
 const { invalidateManagerReportLists } = require("../services/managerReportListCache");
 const { issueDuplicateConfirmation } = require("../services/duplicateConfirmationService");
 const { buildLogicalDuplicateKey } = require("../services/logicalDuplicateReportService");
 
-const normalizeMode = (value) => String(value || "").trim().toUpperCase();
 const finiteNumber = (value) => {
     const number = Number(value);
     return Number.isFinite(number) ? number : 0;
 };
-
-const ZERO_STANDARD_GC_LONG_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
 // Keep HTTP request parsing here; the model owns the CVK database lookup.
 const findExistingCvkReportForRequest = (req) => findExistingCvkReport({
@@ -27,43 +22,10 @@ const findExistingCvkReportForRequest = (req) => findExistingCvkReport({
 });
 
 const validateManualOutputCeiling = async (req, res) => {
-    const body = req.body || {};
-    const mode = normalizeMode(body.operation_mode || body.execution_method);
-    if (mode !== "MANUAL") return true;
-    const processId = finiteNumber(body.process_id);
-    const productCode = String(body.product_name || "").trim();
-    const workDate = String(body.work_date || "").slice(0, 10);
-    const actualTime = finiteNumber(body.actual_time);
-    const enteredOk = finiteNumber(body.tt_ok);
-    if (!processId || !productCode || actualTime <= 0) return true;
-
-    // GC/Lồng Tay special jobs XUATNHAP, KTCD, TAIPP intentionally have
-    // standard_output = 0 and do not have historical standard versions.
-    // They must bypass the generic output-ceiling resolver completely.
-    let processCode = String(body.process_code || body.extra_data?.process_code || "").trim().toUpperCase();
-    if (!processCode) {
-        const [processRows] = await db.promise().query(
-            "SELECT process_code FROM processes WHERE id = ? LIMIT 1",
-            [processId]
-        );
-        processCode = String(processRows?.[0]?.process_code || "").trim().toUpperCase();
-    }
-    if (processCode === "GC" && ZERO_STANDARD_GC_LONG_CODES.has(productCode.toUpperCase())) {
-        return true;
-    }
-
-    // GC manual reports have no machine: the worker's Cắt/Lồng choice (operation_type) is the only source
-    // of the work type. Without it (or for other processes) the resolver behaves exactly as before.
-    const workType = explicitGcWorkType({ isGc: processCode === "GC", operationType: body.operation_type });
-    const resolved = await resolveStandard({ processId, productCode, machineId: null, machineCode: null, workDate, operationMode: "MANUAL", workType });
-    const standardOutput = finiteNumber(resolved?.standardOutput);
-    if (standardOutput <= 0) return true;
-    const maximumOk = standardOutput * actualTime * 2;
-    if (enteredOk > maximumOk + 0.0001) {
-        res.status(422).json({ success: false, code: "OUTPUT_OVER_200_PERCENT", message: "Sản lượng OK vượt 200% định mức theo thời gian thực tế", errors: { tt_ok: `OK tối đa ${Math.floor(maximumOk).toLocaleString("vi-VN")} sản phẩm (200% × ${standardOutput} sp/giờ × ${actualTime} giờ)` } });
-        return false;
-    }
-    return true;
+    const violation = await getManualOutputCeilingViolation(req.body || {});
+    if (!violation) return true;
+    res.status(422).json(violation);
+    return false;
 };
 
 const getDuplicateConfirmationContext = (req, existingReport) => {
