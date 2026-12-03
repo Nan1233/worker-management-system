@@ -392,8 +392,10 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const { compactCompletedBackupMonths, pruneExcelBackupRetention } = createExcelBackupRetention({ writeLog });
 
 async function backupExistingExcel(filePath, syncDate, exportRoot) {
+  let sourceFound = false;
   try {
     const stat = await fs.stat(filePath);
+    sourceFound = true;
     if (!stat.isFile()) return null;
 
     assertDate(syncDate);
@@ -417,7 +419,17 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
     await fs.mkdir(monthFolder, { recursive: true });
 
     try {
-      await fs.copyFile(filePath, backupPath, fsSync.constants.COPYFILE_EXCL);
+      const stagedPath = `${backupPath}.${randomUUID()}.tmp`;
+      try {
+        await fs.copyFile(filePath, stagedPath, fsSync.constants.COPYFILE_EXCL);
+        const [source, staged] = await Promise.all([fs.readFile(filePath), fs.readFile(stagedPath)]);
+        if (source.length !== stat.size || !source.equals(staged) || staged.length === 0) {
+          throw new Error('Excel backup verification failed');
+        }
+        await fs.copyFile(stagedPath, backupPath, fsSync.constants.COPYFILE_EXCL);
+      } finally {
+        await fs.rm(stagedPath, { force: true }).catch(() => {});
+      }
       await writeLog('INFO', 'EXCEL_DAILY_BACKUP_CREATED', { filePath, backupPath, syncDate });
       await pruneExcelBackupRetention(processBackupRoot);
       return backupPath;
@@ -430,7 +442,7 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
       throw error;
     }
   } catch (error) {
-    if (error?.code === 'ENOENT') return null;
+    if (error?.code === 'ENOENT' && !sourceFound) return null;
     await writeLog('ERROR', 'EXCEL_BACKUP_FAILED', { filePath, syncDate, ...normalizeError(error) });
     throw new Error(`Không thể sao lưu file Excel trước khi cập nhật: ${error.message}`);
   }
