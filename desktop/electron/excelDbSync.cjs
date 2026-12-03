@@ -320,6 +320,11 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     // A report is editable only when at least one concrete field has a real before -> after diff.
     if (!preview.length) continue;
 
+    const expectedVersion = reportMeta.expectedUpdatedAt;
+    if (!(typeof expectedVersion === 'string' || expectedVersion instanceof Date) ||
+        !Number.isFinite(new Date(expectedVersion).getTime())) {
+      throw new Error(`Báo cáo ${id} thiếu phiên bản hợp lệ. Hãy cập nhật Excel từ DB trước khi đồng bộ.`);
+    }
     changes.push({
       id,
       expected_updated_at: reportMeta.expectedUpdatedAt,
