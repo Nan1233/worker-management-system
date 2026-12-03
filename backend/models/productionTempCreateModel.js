@@ -3,11 +3,11 @@ const db = require("../config/db");
 
 
 const { query } = require("./productionTempModelShared");
-const { buildLogicalDuplicateKey } = require("../services/logicalDuplicateReportService");
+const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
 
 const { DAILY_HOURS_ENFORCEMENT_ENABLED, DAILY_HOURS_LIMIT, exceedsDailyHoursLimit } = require("../utils/dailyHoursLimit");
 const { queryCountedDailyHours } = require("../utils/dailyCountedHours");
-const { incomingDailyWorkHours } = require("../services/productionDailyHoursCalculation");
+const { incomingDailyWorkHours } = require("../utils/productionDailyHoursCalculation");
 const { storedStandardSource } = require('../utils/standardSourceCode');
 const getStoredWorkType = (value) => {
     if (value && typeof value === "object") return String(value.work_type || "").trim();
