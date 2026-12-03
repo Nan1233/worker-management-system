@@ -9,10 +9,11 @@ const root = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
 
 test('P0 approval batches acquire target IDs in deterministic order', () => {
-  const normalization = read('models/productionTempIdNormalization.js');
+  const normalization = read('domain/productionTempIdNormalization.js');
   const shared = read('models/productionTempModelShared.js');
   assert.deepEqual(require('../models/productionTempIdNormalization').normalizeIds([4, '2', 1, 4, -1]), [1, 2, 4]);
-  assert.match(shared, /require\("\.\/productionTempIdNormalization"\)/);
+  assert.match(shared, /require\("\.\.\/domain\/productionTempIdNormalization"\)/);
+  assert.match(normalization, /function normalizeIds\(/);
 });
 
 test('P0 runtime verifier checks canonical schema and real row-lock semantics', () => {

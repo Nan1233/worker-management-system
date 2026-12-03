@@ -3,7 +3,7 @@ const {
   buildApprovalSelection,
   assertApprovalSelectionVisible,
   assertApprovalSelectionVersions,
-} = require("./productionTempApprovalSelection");
+} = require("../domain/productionTempApprovalSelection");
 const { toDateKey } = require("../utils/dateKey");
 const { explicitGcWorkType } = require("../utils/gcMachineWorkType");
 const {

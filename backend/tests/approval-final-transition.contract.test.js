@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
-const selectionSource = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalSelection.js'), 'utf8');
+const selectionSource = fs.readFileSync(path.join(__dirname, '../domain/productionTempApprovalSelection.js'), 'utf8');
 const approval = source.slice(source.indexOf('async approveSelected('), source.indexOf('async rejectSelected('));
 const transition = source.slice(source.indexOf('function assertApprovedTempTransition('), source.indexOf('function buildApprovedTempSnapshotOptions('));
 const transitionHelpers = source.slice(source.indexOf('function createReviewTransitionConflictError('), source.indexOf('function assertApprovedTempTransition('));

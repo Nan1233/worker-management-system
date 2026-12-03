@@ -1,4 +1,4 @@
-const { normalizeIds } = require("./productionTempIdNormalization");
+const { normalizeIds } = require("../domain/productionTempIdNormalization");
 const db = require("../config/db");
 
 // TiDB Cloud Serverless does not allow concurrent statements on the same

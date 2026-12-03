@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalModel.js'), 'utf8');
-const selectionSource = fs.readFileSync(path.join(__dirname, '../models/productionTempApprovalSelection.js'), 'utf8');
+const selectionSource = fs.readFileSync(path.join(__dirname, '../domain/productionTempApprovalSelection.js'), 'utf8');
 const approve = source.slice(source.indexOf('async approveSelected('), source.indexOf('async rejectSelected('));
 const reject = source.slice(source.indexOf('async rejectSelected('));
 
