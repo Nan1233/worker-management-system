@@ -28,7 +28,7 @@ replaceOnce('services/productionTempSubmissionService.js', [
 ]);
 
 // The dedicated CVK model must also write the real DB process id.
-replaceOnce('models/nonProductWorkCreateModel.js', [
+replaceOnce('services/nonProductWorkCreateService.js', [
   ['const PROCESS_ID = 60006;', 'const PROCESS_ID = 30002;']
 ]);
 

@@ -1,7 +1,7 @@
 // Coordinates production-report submission. Data access remains in the focused model modules.
 const db = require("../config/db");
 const createModel = require("../models/productionTempCreateModel");
-const nonProductWorkModel = require("../models/nonProductWorkCreateModel");
+const nonProductWorkService = require("./nonProductWorkCreateService");
 const AuditService = require("./auditService");
 const { query, getConnection, beginTransaction, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
@@ -407,7 +407,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || processCode === "CVK") {
         data.process_id = 30002; data.process_code = "CVK";
         await enforceDailyWorkerHours(data);
-        return nonProductWorkModel.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
+        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
     }
 
     await enforceDailyWorkerHours(data, db, machineLines);

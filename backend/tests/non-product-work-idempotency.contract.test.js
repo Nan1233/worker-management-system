@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const source = fs.readFileSync(
-  path.join(__dirname, '..', 'models', 'nonProductWorkCreateModel.js'),
+  path.join(__dirname, '..', 'services', 'nonProductWorkCreateService.js'),
   'utf8',
 );
 
