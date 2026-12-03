@@ -1,4 +1,5 @@
 const ProductionTemp = require("../models/productionTempModel");
+const { createCompleteReport } = require("../services/productionTempSubmissionService");
 const { publicMessage } = require("../utils/httpError");
 const { validateMachineLines } = require("../services/machineLineValidationService");
 const { getProcessMachinePolicy } = require("../services/processMachinePolicy");
@@ -371,8 +372,7 @@ exports.createTempReport = async (req, res) => {
         // =================================================
 
         const result =
-            await ProductionTemp
-                .createCompleteReport({
+            await createCompleteReport({
                     data,
                     defects,
                     deductions,
