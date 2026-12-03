@@ -774,7 +774,13 @@ async function postExcelChanges(changes) {
   // Persist an intent before sending. An uncertain or partial response must
   // be reconciled by an administrator, not blindly replayed after restart.
   const rows = changes.map(change => { const { source, ...row } = change; return row; });
-  const keys = [...new Set(rows.map(row => createHash('sha256').update(JSON.stringify([API_BASE_URL, row.id])).digest('hex')))].sort();
+  const keys = [...new Set(rows.map(row => {
+    const data = row.data || {};
+    const identity = row.create === true
+      ? ['create', ...['worker_code', 'process_code', 'work_date', 'shift', 'machine_no', 'product_name'].map(field => String(data[field] ?? '').trim().toUpperCase())]
+      : ['edit', Number(row.id)];
+    return createHash('sha256').update(JSON.stringify([API_BASE_URL, ...identity])).digest('hex');
+  }))].sort();
   const folder = path.join(app.getPath('userData'), 'excel-import-inflight');
   await fs.mkdir(folder, { recursive: true });
   const acquired = [];
