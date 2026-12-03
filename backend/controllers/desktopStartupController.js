@@ -29,7 +29,7 @@ exports.getMine = async (req, res) => {
   const userId = Number(req.user?.id);
   if (!Number.isSafeInteger(userId) || userId <= 0) return res.status(401).json({ success: false });
   try { return res.json({ success: true, data: await startupDiag.recent(10, userId) }); }
-  catch (error) { return res.status(503).json({ success: false, code: 'STARTUP_DIAGNOSTICS_UNAVAILABLE' }); }
+  catch { return res.status(503).json({ success: false, code: 'STARTUP_DIAGNOSTICS_UNAVAILABLE' }); }
 };
 
 exports.getAll = async (req, res) => {
