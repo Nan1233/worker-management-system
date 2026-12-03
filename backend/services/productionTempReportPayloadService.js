@@ -1,5 +1,5 @@
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
-const { buildLogicalDuplicateKey } = require("./logicalDuplicateReportService");
+const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
 const { normalizeOperationType, normalizeOperationMode } = require("../utils/productionOperationNormalization");
 
 /** Builds the persisted payload after business and master-data validation. */

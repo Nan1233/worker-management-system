@@ -1,6 +1,6 @@
 const crypto = require("node:crypto");
 const { query, getConnection } = require("../models/productionTempModelShared");
-const { buildLogicalDuplicateKey } = require("./logicalDuplicateReportService");
+const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
 
 // The advisory lock is only a short admission-control guard. Do not turn a
 // normal concurrent retry into a hard 409 just because another request is

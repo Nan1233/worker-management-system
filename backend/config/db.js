@@ -1,6 +1,6 @@
 const mysql = require("mysql2");
 const dotenv = require("dotenv");
-const { databaseErrorLogFields } = require("../utils/httpError");
+const { databaseErrorLogFields } = require("../utils/databaseErrorLogFields");
 
 const {
   normalizeCloudflareResult,
