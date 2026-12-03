@@ -7,9 +7,9 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const dir = path.resolve(__dirname, '../src/pages/manager');
 function load(name) {
-  const out = ts.transpileModule(fs.readFileSync(path.join(dir, name + '.tsx'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const out = ts.transpileModule(fs.readFileSync(path.join(dir, name + (name === 'reportRejectReasons' ? '.ts' : '.tsx')), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
   const m = { exports: {} };
-  new Function('exports', 'require', 'module', out)(m.exports, id => id === './ReportRejectFields' ? load('ReportRejectFields') : require(id), m);
+  new Function('exports', 'require', 'module', out)(m.exports, id => id === './ReportRejectFields' ? load('ReportRejectFields') : id === './reportRejectReasons' ? load('reportRejectReasons') : require(id), m);
   return m.exports;
 }
 const Dialog = load('ReportRejectDialog').default;
