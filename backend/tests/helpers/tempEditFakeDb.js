@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const BACKEND = path.join(__dirname, '..', '..');
 const state = { sqls: [], failOn: null, failRollback: false, lineCount: 2, committed: 0, createdAgoMs: 60e3, managerProcessIds: [1], workerAssigned: true, processCode: 'GC', machineType: 'CUT', user: { id: 70, username: 'w7', role: 'worker', status: 'active', worker_id: 7, worker_status: 'active', database_name: 'ktc_test' } };
+const TEST_SESSION_ID = '12345678-1234-4234-8234-123456789abc';
 const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const ts = (offsetMs) => new Date(Date.now() - offsetMs).toISOString().slice(0, 19).replace('T', ' ');
 const UPD = ts(60e3);
@@ -31,6 +32,7 @@ const answer = (raw, p = []) => {
   state.sqls.push({ sql: s, params: p });
   if (state.failOn && state.failOn.test(s)) throw Object.assign(new Error(state.failMessage || 'boom'), { code: 'ER_FAKE' });
   const n = state.lineCount;
+  if (/FROM user_sessions/.test(s)) return Number(p[0]) === state.user.id && p[1] === TEST_SESSION_ID && !state.sessionRevoked ? [{ id: 1 }] : [];
   if (/FROM users u LEFT JOIN workers w/.test(s)) return [{ ...state.user }];
   if (/information_schema\.tables/.test(s)) return [{ total: 2 }];
   if (/FROM (role|user)_permission_overrides/.test(s)) return [];
@@ -99,4 +101,4 @@ const freshRequire = (rel) => {
 };
 
 
-module.exports = { BACKEND, state, today, ts, UPD, freshRequire, answer };
+module.exports = { TEST_SESSION_ID, BACKEND, state, today, ts, UPD, freshRequire, answer };
