@@ -54,11 +54,22 @@ function normalizeOperationType(value) {
 
 const GC_HELPER_SHEET = 'TAY MÁY CẮT LỒNG';
 
+function helperIdentityValue(value, context) {
+  // ExcelJS cannot evaluate formulas. Only cached results may identify a row.
+  if (value && typeof value === 'object' && ('formula' in value || 'sharedFormula' in value)) {
+    if (value.result === undefined || value.result === null || value.result === '') return null;
+    value = value.result;
+    // Excel evaluates a reference to an empty source ID as zero.
+    if (value === 0 && context.includes('ID')) return null;
+  }
+  return parseReportId(value, context);
+}
+
 function gcHelperRowValue(sheet, row) {
   return {
     helperRow: row,
-    sourceRow: asInteger(sheet.getCell(row, 1).value),
-    reportId: asInteger(sheet.getCell(row, 2).value),
+    sourceRow: helperIdentityValue(sheet.getCell(row, 1).value, `sheet phụ dòng ${row}, dòng nguồn`),
+    reportId: helperIdentityValue(sheet.getCell(row, 2).value, `sheet phụ dòng ${row}, ID`),
     workerCode: asText(sheet.getCell(row, 3).value),
     shift: asText(sheet.getCell(row, 4).value),
     product: asText(sheet.getCell(row, 5).value),
@@ -75,8 +86,14 @@ function parseGcHelperSheet(workbook) {
   const bySourceRow = new Map();
   for (let row = 4; row <= sheet.rowCount; row += 1) {
     const item = gcHelperRowValue(sheet, row);
-    if (item.reportId > 0) byId.set(item.reportId, item);
-    if (item.sourceRow > 0) bySourceRow.set(item.sourceRow, item);
+    if (item.reportId > 0) {
+      if (byId.has(item.reportId)) throw new Error(`Sheet phụ chứa ID báo cáo trùng: ${item.reportId}`);
+      byId.set(item.reportId, item);
+    }
+    if (item.sourceRow > 0) {
+      if (bySourceRow.has(item.sourceRow)) throw new Error(`Sheet phụ chứa dòng nguồn trùng: ${item.sourceRow}`);
+      bySourceRow.set(item.sourceRow, item);
+    }
   }
   return { sheet, byId, bySourceRow };
 }
@@ -104,13 +121,20 @@ function upsertGcHelperRow(helper, { sourceRow, reportId, workerCode, shift, pro
   const missing = gcMissingFields(currentType, currentMode, currentMachine);
   const values = [sourceRow, reportId > 0 ? reportId : '', workerCode, shift, product, helperDisplayType(currentType), helperDisplayMode(currentMode), currentMachine || '', missing.length ? 'THIẾU THÔNG TIN' : 'ĐỦ THÔNG TIN', missing.join(', ')];
   const beforeValues = values.map((_, index) => helper.sheet.getCell(row, index + 1).value);
-  values.forEach((value, index) => { helper.sheet.getCell(row, index + 1).value = value; });
+  values.forEach((value, index) => {
+    const cell = helper.sheet.getCell(row, index + 1);
+    const previous = cell.value;
+    // Retain formula-driven identity/status and existing editable formulas.
+    // Their results are recalculated by Excel, not by the importer.
+    if (previous && typeof previous === 'object' && ('formula' in previous || 'sharedFormula' in previous)) return;
+    if (!same(previous, value)) cell.value = value;
+  });
   helper.sheet.getCell(row, 6).dataValidation = { type: 'list', allowBlank: true, formulae: ['"CẮT,LỒNG"'] };
   helper.sheet.getCell(row, 7).dataValidation = { type: 'list', allowBlank: true, formulae: ['"TAY,MÁY"'] };
   const updated = gcHelperRowValue(helper.sheet, row);
   if (updated.reportId > 0) helper.byId.set(updated.reportId, updated);
   if (updated.sourceRow > 0) helper.bySourceRow.set(updated.sourceRow, updated);
-  return !item || !same(beforeValues, values);
+  return !item || !same(beforeValues, values.map((_, index) => helper.sheet.getCell(row, index + 1).value));
 }
 
 function excelDateToIso(value) {
@@ -300,6 +324,9 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       throw new Error(`Mã NV tại dòng ${row} không khớp snapshot gốc của báo cáo ${id}. Không thể đồng bộ an toàn.`);
     }
     const helperItem = gcHelper ? gcHelper.byId.get(id) : null;
+    if (helperItem && helperItem.workerCode && helperItem.workerCode !== asText(current.workerCode)) {
+      throw new Error(`Mã NV sheet phụ không khớp báo cáo ${id}.`);
+    }
     if (helperItem?.operationType) current.operationType = helperDisplayType(helperItem.operationType);
     if (helperItem?.operationMode) current.operationMode = helperDisplayMode(helperItem.operationMode);
     if (helperItem?.machine) current.machine = helperItem.machine;
@@ -381,6 +408,11 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     }
     const sourceHelperItem = gcHelper ? gcHelper.bySourceRow.get(row) : null;
     const helperItem = sourceHelperItem && !(sourceHelperItem.reportId > 0) ? sourceHelperItem : null;
+    if (helperItem && (
+      (helperItem.workerCode && helperItem.workerCode !== workerCode) ||
+      (helperItem.shift && helperItem.shift !== shift) ||
+      (helperItem.product && helperItem.product !== productName)
+    )) throw new Error(`Thông tin sheet phụ không khớp dòng mới ${row}.`);
     const operationMode = normalizeOperationMode(helperItem?.operationMode || current.operationMode) || null;
     const operationType = normalizeOperationType(helperItem?.operationType || current.operationType);
     const selectedMachine = asText(helperItem?.machine || current.machine) || null;
