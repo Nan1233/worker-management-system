@@ -8,7 +8,14 @@ const root = path.resolve(__dirname, '..');
 const testDir = path.join(root, 'tests');
 const requested = process.argv.slice(2);
 const discovered = fs.readdirSync(testDir).filter(name => /\.test\.(js|cjs)$/.test(name)).sort();
-const integrationFiles = discovered.filter(name => /(?:[.-]integration)\.test\.(js|cjs)$/.test(name));
+// These integration tests inject fake query executors; keep them in the isolated suite.
+const fakeIntegrationFiles = new Set([
+  'approved-machine-copy-real-mapping-integration.test.js',
+  'current-worker-profile.integration.test.js',
+  'machine-line-validation.integration.test.js'
+]);
+// Unknown integration filenames remain excluded until explicitly reviewed.
+const integrationFiles = discovered.filter(name => /(?:[.-]integration)\.test\.(js|cjs)$/.test(name) && !fakeIntegrationFiles.has(name));
 const files = discovered.filter(name => !integrationFiles.includes(name));
 if (requested.some(name => integrationFiles.includes(name))) throw new Error('Integration tests require a separate explicitly authorized local SQL environment');
 console.log('Integration files NOT RUN: '+JSON.stringify(integrationFiles));
