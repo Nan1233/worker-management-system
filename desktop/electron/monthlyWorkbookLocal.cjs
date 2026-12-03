@@ -1407,7 +1407,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
         (_, index) => ({ key: mappingByIndex.get(index + 1)?.key || '' }));
       addGcModeHelperSheet(original.workbook, original.sheet, processData, mappedColumns);
     }
-    addExcelDbSyncMetadata(original.workbook, code, config, processData, yearMonth, original.mapping);
+    addExcelDbSyncMetadata(original.workbook, code, { ...config, sheet: original.sheet.name }, processData, yearMonth, original.mapping);
     addPhysicalMachineEventsMetadata(original.workbook, processData);
     const serializedWorkbook = await original.workbook.xlsx.writeBuffer();
     const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
