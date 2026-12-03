@@ -157,8 +157,8 @@ test('monthly workbook uses database snapshots and report_id details', () => {
     'Tổng NG phải được chuẩn hóa thành số nguyên'
   );
   assert.match(
-    engine,
-    /return output === null \? null : Math\.round\(output\)/,
+    read('../shared/productionMetricPrimitives.cjs'),
+    /return Math\.round\(baseOutput \* trainingMultiplier\)/,
     'SP quy đổi phải được làm tròn thành số nguyên'
   );
   assert.match(source, /INTEGER:\s*'#,##0;-#,##0;0'/);
