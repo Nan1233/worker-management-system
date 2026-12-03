@@ -50,19 +50,7 @@ function ownerMatches(a: QueueOwner, b: QueueOwner): boolean {
 function normalizeStoredItem(item: OfflineReportQueueItem): OfflineReportQueueItem | null {
     if (!item?.payload || !item?.owner || !item?.id) return null;
 
-    const lastError = String(item.lastError || "");
-    if (item.status === "blocked" && (/trùng|duplicate/i.test(lastError) || /chờ đồng bộ quá 24 giờ/i.test(lastError))) {
-        return {
-            ...item,
-            status: "queued",
-            nextRetryAt: Date.now(),
-            lastError: undefined
-        };
-    }
-
-    // Do not automatically block old reports. KTC workers can backdate reports
-    // within the business-approved window, so queue age alone is not a reason
-    // to prevent automatic delivery. Only deterministic server errors may block.
+    // Preserve blocked state until explicit worker action; reading storage must not reset retry policy.
     return item;
 }
 
@@ -339,14 +327,14 @@ async function flushOfflineReportQueueInternal(options: { force?: boolean } = {}
         // Never send the next worker's payload under another account's token.
         if (!sameSignedInWorker()) return { sent, remaining: getCurrentOfflineQueueCount() };
         const item = mine[index];
-        if ((!force && item.status === "blocked") || (!force && Number(item.nextRetryAt || 0) > now)) {
+        if (item.status === "blocked" || (!force && Number(item.nextRetryAt || 0) > now)) {
             remaining.push(item);
             continue;
         }
         try {
             const result = await createTempReport(item.payload);
             if (!sameSignedInWorker()) return { sent, remaining: getCurrentOfflineQueueCount() };
-            if (result?.success === false) {
+            if (result?.success !== true) {
                 throw new Error(result.message || "Backend từ chối báo cáo chưa đồng bộ.");
             }
             sent += 1;
