@@ -657,8 +657,5 @@ module.exports = {
         `, defectRows.flat());
     },
 
-    async createCompleteReport(...args) {
-        return require("../services/productionTempSubmissionService").createCompleteReport(...args);
-    },
     _enforceDailyHoursLocked: enforceDailyHoursLocked
 };
