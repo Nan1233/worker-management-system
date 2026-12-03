@@ -73,7 +73,11 @@ function analyze(file, content) {
       const start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
       const end = source.getLineAndCharacterOfPosition(node.end).line + 1;
       functions.push({ file, line: start, name: functionName(node, source),
-        lines: end - start + 1, decisions: decisionCount(node.body) });
+        lines: end - start + 1, decisions: decisionCount(node.body),
+        bodyHash: end - start >= 9
+          ? crypto.createHash('sha256').update(ts.createPrinter({ removeComments: true })
+            .printNode(ts.EmitHint.Unspecified, node, source)).digest('hex')
+          : null });
     }
     ts.forEachChild(node, visit);
   }
@@ -84,6 +88,22 @@ function analyze(file, content) {
     explicitAny, functions, parseErrors: source.parseDiagnostics.length,
     hash: crypto.createHash('sha256').update(content.replace(/\r\n/g, '\n')).digest('hex'),
   };
+}
+
+// Compare complete function bodies without formatting or comments. Keep literals
+// and identifier names, so different business rules are not treated as identical.
+function findDuplicateFunctions(records) {
+  const groups = new Map();
+  for (const record of records) {
+    for (const fn of record.functions) {
+      if (!fn.bodyHash) continue;
+      const group = groups.get(fn.bodyHash) || [];
+      group.push({ file: fn.file, line: fn.line, name: fn.name, lines: fn.lines });
+      groups.set(fn.bodyHash, group);
+    }
+  }
+  return [...groups.values()].filter(group => group.length > 1)
+    .sort((a, b) => b.length - a.length || b[0].lines - a[0].lines);
 }
 
 function topBy(items, key) {
@@ -105,6 +125,7 @@ function main() {
   const functions = records.flatMap(record => record.functions);
   const application = records.filter(record => record.category === 'application');
   const applicationFunctions = application.flatMap(record => record.functions);
+  const duplicateFunctions = findDuplicateFunctions(application);
   const groups = new Map();
   for (const record of records) {
     if (!groups.has(record.hash)) groups.set(record.hash, []);
@@ -129,6 +150,7 @@ function main() {
       functions: functions.length, explicitAny: records.reduce((sum, item) => sum + item.explicitAny, 0),
       parseErrors: records.reduce((sum, item) => sum + item.parseErrors, 0),
       duplicateFileGroups: duplicateFiles.length,
+      duplicateFunctionCandidates: duplicateFunctions.length,
     },
     byArea: [...scopes, 'other'].map(area => {
       const selected = records.filter(item => area === 'other'
@@ -136,15 +158,17 @@ function main() {
       return { area, files: selected.length, lines: selected.reduce((sum, item) => sum + item.lines, 0) };
     }),
     largestFiles: topBy(application, 'lines').map(brief),
-    longestFunctions: topBy(applicationFunctions, 'lines'),
-    mostDecisionHeavyFunctions: topBy(applicationFunctions, 'decisions'),
+    longestFunctions: topBy(applicationFunctions, 'lines').map(({ bodyHash, ...fn }) => fn),
+    mostDecisionHeavyFunctions: topBy(applicationFunctions, 'decisions').map(({ bodyHash, ...fn }) => fn),
+    duplicateFunctionCandidates: duplicateFunctions.slice(0, topLimit),
     filesWithExplicitAny: topBy(records.filter(item => item.explicitAny), 'explicitAny').map(brief),
     filesWithLongLines: topBy(records.filter(item => item.longLines), 'longLines').map(brief),
     parseFailures: records.filter(item => item.parseErrors).map(brief),
     duplicateFiles,
     limitations: [
       'Decision counts are AST-based indicators, not a formal cyclomatic complexity score.',
-      'Exact file duplicates are not proof of duplicated business logic.',
+      'Exact file and normalized function duplicates are review candidates, not proof of duplicated business logic.',
+      'Function comparison includes names and parameters; functions shorter than ten lines and renamed clones are not detected.',
       'No dead-code, unused-symbol, import-boundary or runtime verification is performed.',
       'No source content or credentials are printed; no application modules are executed.',
     ],
@@ -154,4 +178,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { analyze, decisionCount, classifyPath };
+module.exports = { analyze, decisionCount, classifyPath, findDuplicateFunctions };
