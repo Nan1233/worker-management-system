@@ -8,6 +8,8 @@ const state = {
   errors4xx: 0,
   errors5xx: 0,
   slowRequests: 0,
+  abortedRequests: 0,
+  recentDurations: [],
   totalDurationMs: 0,
   maxDurationMs: 0,
   byStatus: new Map(),
@@ -26,11 +28,19 @@ function pushRecentError(item) {
   state.recentErrors = state.recentErrors.slice(0, MAX_RECENT_ERRORS);
 }
 
+function normalizeMetricPath(path) {
+  return String(path || '/').split('?')[0].slice(0, 512)
+    .replace(/\/(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=\/|$)/gi, '/:id');
+}
+
 function getRouteBucket(method, path) {
-  const key = `${String(method || 'GET').toUpperCase()} ${String(path || '/').split('?')[0]}`;
+  let key = `${String(method || 'GET').toUpperCase()} ${normalizeMetricPath(path)}`;
   let bucket = state.byRoute.get(key);
   if (!bucket) {
-    if (state.byRoute.size >= MAX_ROUTE_ENTRIES) return null;
+    if (state.byRoute.size >= MAX_ROUTE_ENTRIES - 1) {
+      key = 'OTHER';
+      if (state.byRoute.has(key)) return state.byRoute.get(key);
+    }
     bucket = { requests: 0, errors4xx: 0, errors5xx: 0, slowRequests: 0, durations: [] };
     state.byRoute.set(key, bucket);
   }
@@ -38,7 +48,13 @@ function getRouteBucket(method, path) {
 }
 
 function recordHttp({ requestId, method, path, status, durationMs }) {
-  const duration = Math.max(0, Number(durationMs || 0));
+  const rawDuration = Number(durationMs);
+  const duration = Number.isFinite(rawDuration) ? Math.max(0, rawDuration) : 0;
+  const rawStatus = Number(status);
+  status = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : 500;
+  if (status === 499) state.abortedRequests += 1;
+  state.recentDurations.push(duration);
+  if (state.recentDurations.length > 2000) state.recentDurations.shift();
   state.requests += 1;
   state.totalDurationMs += duration;
   state.maxDurationMs = Math.max(state.maxDurationMs, duration);
@@ -57,11 +73,12 @@ function recordHttp({ requestId, method, path, status, durationMs }) {
     if (route.durations.length > 500) route.durations.shift();
   }
 
-  if (status >= 500) {
+  if (status >= 500 || status === 499) {
     pushRecentError({
       requestId,
       method,
-      path: String(path || '').split('?')[0],
+      path: normalizeMetricPath(path),
+      category: status === 499 ? 'aborted' : 'server_error',
       status,
       at: new Date().toISOString()
     });
@@ -91,9 +108,11 @@ function snapshot() {
       errors4xx: state.errors4xx,
       errors5xx: state.errors5xx,
       slowRequests: state.slowRequests,
+      abortedRequests: state.abortedRequests,
+      durationSampleCount: state.recentDurations.length,
       averageDurationMs: state.requests ? Math.round(state.totalDurationMs / state.requests) : 0,
-      p50DurationMs: Math.round(percentile([...state.byRoute.values()].flatMap((r) => r.durations), 0.50)),
-      p95DurationMs: Math.round(percentile([...state.byRoute.values()].flatMap((r) => r.durations), 0.95)),
+      p50DurationMs: Math.round(percentile(state.recentDurations, 0.50)),
+      p95DurationMs: Math.round(percentile(state.recentDurations, 0.95)),
       maxDurationMs: Math.round(state.maxDurationMs),
       byStatus: Object.fromEntries(state.byStatus),
       byRoute: routes
@@ -103,7 +122,7 @@ function snapshot() {
       heapUsedMb: Math.round(memory.heapUsed / 1024 / 1024),
       heapTotalMb: Math.round(memory.heapTotal / 1024 / 1024)
     },
-    recentErrors: state.recentErrors
+    recentErrors: state.recentErrors.map(item => ({ ...item }))
   };
 }
 
