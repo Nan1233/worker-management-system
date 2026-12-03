@@ -216,7 +216,7 @@ function processIdsFromSyncLogRows(rows) {
   return [...ids];
 }
 
-async function getBatchLogs(batchId, actor = null) {
+async function getBatchLogs(batchId, actor = null, pagination = null) {
   assertSyncActor(actor);
   if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode: 403, code: 'PERMISSION_DENIED', isPublic: true });
   const id = Number(batchId);
@@ -232,6 +232,15 @@ async function getBatchLogs(batchId, actor = null) {
   const [rows] = await db.promise().query('SELECT * FROM excel_sync_logs WHERE batch_id = ? ORDER BY id', [id]);
   if (actor && String(actor?.role || '').toLowerCase() !== 'admin') {
     await assertProcessesScope(actor, processIdsFromSyncLogRows(rows), { action: 'EXCEL_MASTER_SYNC_HISTORY' });
+  }
+  if (pagination !== null) {
+    const page = Number(pagination.page ?? 1);
+    const pageSize = Number(pagination.pageSize ?? 100);
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 200 || !Number.isSafeInteger((page - 1) * pageSize)) {
+      throw Object.assign(new Error('Tham số phân trang không hợp lệ'), { statusCode: 400, code: 'MASTER_SYNC_PAGINATION_INVALID', isPublic: true });
+    }
+    const offset = (page - 1) * pageSize;
+    return { rows: rows.slice(offset, offset + pageSize), pagination: { page, page_size: pageSize, total: rows.length, total_pages: Math.ceil(rows.length / pageSize) } };
   }
   return rows;
 }
