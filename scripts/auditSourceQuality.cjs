@@ -16,9 +16,19 @@ function git(args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 }
 
+function classifyPath(file) {
+  if (!sourceExtensions.test(file)) return 'non-source';
+  if (excluded.test(file) || /^frontend\/android\/app\/src\/main\/assets\/public\//.test(file) ||
+      /^frontend\/ios\/App\/App\/public\//.test(file) || /\.d\.ts$/.test(file)) return 'excluded';
+  if (/(?:^|\/)(?:tests?|__tests__|e2e)(?:\/|$)/.test(file) ||
+      /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) return 'test';
+  if (/(?:^|\/)scripts\//.test(file)) return 'tooling';
+  if (/(?:^|\/)[^/]+\.config\.[cm]?[jt]s$/.test(file)) return 'config';
+  return 'application';
+}
+
 function inventoryPaths() {
-  return git(['ls-files', '-z']).split('\0').filter(file =>
-    sourceExtensions.test(file) && !excluded.test(file) && !/\.d\.ts$/.test(file));
+  return git(['ls-files', '-z']).split('\0').filter(file => file && sourceExtensions.test(file));
 }
 
 function isFunction(node) {
@@ -83,14 +93,18 @@ function topBy(items, key) {
 function main() {
   const branch = git(['branch', '--show-current']).trim();
   if (branch !== 'test') throw new Error('Source quality audit requires lowercase test branch');
-  const files = inventoryPaths();
+  const tracked = inventoryPaths();
+  const excludedFiles = tracked.filter(file => classifyPath(file) === 'excluded');
+  const files = tracked.filter(file => classifyPath(file) !== 'excluded');
   if (!files.length) throw new Error('No tracked source found');
   const records = files.map(file => {
     const absolute = path.join(root, file);
     if (!fs.lstatSync(absolute).isFile()) throw new Error('Not a regular tracked source file: ' + file);
-    return analyze(file, fs.readFileSync(absolute, 'utf8'));
+    return { ...analyze(file, fs.readFileSync(absolute, 'utf8')), category: classifyPath(file) };
   });
   const functions = records.flatMap(record => record.functions);
+  const application = records.filter(record => record.category === 'application');
+  const applicationFunctions = application.flatMap(record => record.functions);
   const groups = new Map();
   for (const record of records) {
     if (!groups.has(record.hash)) groups.set(record.hash, []);
@@ -102,7 +116,14 @@ function main() {
   const summary = {
     branch, head: git(['rev-parse', 'HEAD']).trim(),
     trackedChanges: git(['status', '--porcelain', '--untracked-files=no']).trim().length > 0,
-    scope: 'Tracked JS/TS source and tests; excludes generated directories and declaration files',
+    scope: 'Tracked JS/TS; excludes generated Android/iOS assets, generated directories and declarations; application rankings separate from tests/tooling/config',
+    excludedSourceCount: excludedFiles.length,
+    byCategory: ['application', 'test', 'tooling', 'config'].map(category => {
+      const selected = records.filter(item => item.category === category);
+      return { category, files: selected.length, lines: selected.reduce((sum, item) => sum + item.lines, 0),
+        functions: selected.reduce((sum, item) => sum + item.functions.length, 0),
+        explicitAny: selected.reduce((sum, item) => sum + item.explicitAny, 0) };
+    }),
     totals: {
       files: records.length, lines: records.reduce((sum, item) => sum + item.lines, 0),
       functions: functions.length, explicitAny: records.reduce((sum, item) => sum + item.explicitAny, 0),
@@ -114,9 +135,9 @@ function main() {
         ? !scopes.includes(item.file.split('/')[0]) : item.file.startsWith(area + '/'));
       return { area, files: selected.length, lines: selected.reduce((sum, item) => sum + item.lines, 0) };
     }),
-    largestFiles: topBy(records, 'lines').map(brief),
-    longestFunctions: topBy(functions, 'lines'),
-    mostDecisionHeavyFunctions: topBy(functions, 'decisions'),
+    largestFiles: topBy(application, 'lines').map(brief),
+    longestFunctions: topBy(applicationFunctions, 'lines'),
+    mostDecisionHeavyFunctions: topBy(applicationFunctions, 'decisions'),
     filesWithExplicitAny: topBy(records.filter(item => item.explicitAny), 'explicitAny').map(brief),
     filesWithLongLines: topBy(records.filter(item => item.longLines), 'longLines').map(brief),
     parseFailures: records.filter(item => item.parseErrors).map(brief),
@@ -133,4 +154,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { analyze, decisionCount };
+module.exports = { analyze, decisionCount, classifyPath };
