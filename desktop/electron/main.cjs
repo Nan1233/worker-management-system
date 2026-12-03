@@ -1768,12 +1768,14 @@ async function waitForUsableRendererToken(candidateToken = '', timeoutMs = 8_000
   if (!previous && isUsableAccessToken(supplied)) return supplied;
   const deadline = Date.now() + timeoutMs;
   do {
+    if (quitting || Date.now() >= deadline) break;
     const token = await resolveDesktopToken('');
     if (token && token !== previous && isUsableAccessToken(token)) return token;
     if (Date.now() >= deadline) break;
-    await wait(250);
+    await wait(Math.min(250, Math.max(0, deadline - Date.now())));
   } while (true);
-  const fallback = await resolveDesktopToken('');
+  if (quitting) return '';
+  const fallback = normalizeAccessToken(currentToken);
   return fallback && fallback !== previous && isUsableAccessToken(fallback) ? fallback : '';
 }
 
