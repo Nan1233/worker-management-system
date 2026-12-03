@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { callbackQuery } = require("../utils/callbackQuery");
 
 // Both export paths retain the same defect detail contract and row order.
 function groupReportDefects(defectRows) {
@@ -17,26 +18,7 @@ function groupReportDefects(defectRows) {
 }
 
 
-const queryDatabase = (
-    sql,
-    params = []
-) => {
-    return new Promise(
-        (resolve, reject) => {
-            db.query(
-                sql,
-                params,
-                (error, rows) => {
-                    if (error) {
-                        return reject(error);
-                    }
-
-                    resolve(rows);
-                }
-            );
-        }
-    );
-};
+const queryDatabase = (sql, params = []) => callbackQuery(db, sql, params);
 // =====================================================
 // LẤY REPORT ĐỂ ĐỒNG BỘ GOOGLE SHEET
 // LẤY CẢ PENDING + APPROVED
