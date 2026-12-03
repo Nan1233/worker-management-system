@@ -9,18 +9,19 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 test('temp report lifecycle creates immutable versions at create/update/reject/approve', () => {
   // Create-time versioning moved from the create model into the submission service.
   const create = read('services/productionTempSubmissionService.js');
+  const auditWriter = read('services/productionTempSubmissionAuditService.js');
   const update = read('models/productionTempUpdateModel.js');
   const approval = read('models/productionTempApprovalModel.js');
 
   // Creation snapshots are written in a single batched audit transaction.
   // The old per-report loadTempReportSnapshot/createReportVersion calls were removed.
-  assert.match(create, /const createAuditAfterChildrenBatch = async/);
-  assert.match(create, /SELECT \* FROM production_reports_temp WHERE id IN/);
-  assert.match(create, /production_temp_machine_defects/);
-  assert.match(create, /INSERT INTO report_versions \(report_type,report_id,version_no,snapshot_json,change_reason,created_by\)/);
-  assert.match(create, /versionValues\.push\(\["temp", id,/);
+  assert.match(auditWriter, /const createAuditAfterChildrenBatch = async/);
+  assert.match(auditWriter, /SELECT \* FROM production_reports_temp WHERE id IN/);
+  assert.match(auditWriter, /production_temp_machine_defects/);
+  assert.match(auditWriter, /INSERT INTO report_versions \(report_type,report_id,version_no,snapshot_json,change_reason,created_by\)/);
+  assert.match(auditWriter, /versionValues\.push\(\["temp", id,/);
   assert.match(create, /await createAuditAfterChildrenBatch\(/);
-  assert.match(create, /Tạo báo cáo chờ duyệt/);
+  assert.match(auditWriter, /Tạo báo cáo chờ duyệt/);
 
   assert.match(update, /oldSnapshot\s*=\s*await AuditService\.loadTempReportSnapshot/);
   assert.match(update, /newSnapshot\s*=\s*await AuditService\.loadTempReportSnapshot/);

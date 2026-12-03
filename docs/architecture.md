@@ -39,3 +39,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Submission master-detail resolution and child-total validation are separate modules; the submission orchestrator retains the original invocation order and transaction ownership.
 
 - Daily-hours persistence checks share a dedicated model policy module. Create, update and submission preflight retain distinct validation functions, original SQL, error payloads and lock ordering.
+
+- Submission audit snapshots and batched history writes live in productionTempSubmissionAuditService; the orchestrator injects the existing rollback handler and retains the post-create invocation.
