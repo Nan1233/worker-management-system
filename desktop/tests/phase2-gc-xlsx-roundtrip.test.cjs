@@ -140,7 +140,9 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
     const snapshot = _private.reportSnapshot(report);
     assert.equal(sheet.getCell(row, header.get('ID')).value, report.id);
     assert.equal(sheet.getCell(row, header.get('Tổng thời gian')).value, snapshot.workingTime);
-    assert.equal(sheet.getCell(row, header.get('Thời gian thực tế')).value, snapshot.actualTime);
+    // Workbook1 mirrors participation hours in the hidden secondary time column.
+    assert.equal(sheet.getCell(row, header.get('Thời gian thực tế')).value, snapshot.workingTime);
+    assert.equal(sheet.getColumn(header.get('Thời gian thực tế')).hidden, true);
     assert.equal(sheet.getCell(row, header.get('Tổng thời gian trừ')).value, snapshot.deductionTime);
     assert.equal(sheet.getCell(row, header.get('OK')).value, snapshot.ok);
     assert.equal(sheet.getCell(row, header.get('Tổng NG')).value, snapshot.ng);
