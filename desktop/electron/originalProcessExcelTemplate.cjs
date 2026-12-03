@@ -996,7 +996,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   }
   // Keep the company template print header/footer untouched. Some source sheets
   // have headerFooter=null, so assigning oddHeader would crash the export.
-  sheet.views=[{state:"frozen",ySplit:config.header,xSplit:3,showGridLines:false}];
+  // Freeze through the employee name column in the actual template layout.
+  const workerNameColumn = mapping.find(field => field.key === "workerName")?.index;
+  sheet.views=[{state:"frozen",ySplit:config.header,xSplit:Number.isSafeInteger(workerNameColumn) && workerNameColumn > 0 ? workerNameColumn : 3,showGridLines:false}];
   workbook.creator="KTC Production Control";
   workbook.modified=new Date();
   return {workbook,sheet,result:{processCode:code,reportCount:reports.length,templateKind:"original-company",templatePath:filename},mapping,maiOriginalFormulas};
