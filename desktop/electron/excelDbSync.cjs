@@ -82,7 +82,8 @@ function helperDisplayMode(value) { return value === 'MACHINE' ? 'MÁY' : value 
 
 function upsertGcHelperRow(helper, { sourceRow, reportId, workerCode, shift, product, operationType, operationMode, machine }) {
   if (!helper.sheet) return false;
-  let item = (reportId > 0 ? helper.byId.get(reportId) : null) || helper.bySourceRow.get(sourceRow);
+  let item = reportId > 0 ? helper.byId.get(reportId) : helper.bySourceRow.get(sourceRow);
+  if (item && item.reportId > 0 && item.reportId !== reportId) item = null;
   let row = item?.helperRow;
   if (!row) row = Math.max(4, helper.sheet.rowCount + 1);
   const currentType = item?.operationType || operationType || null;
@@ -259,7 +260,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     if (!row) continue; // Không dùng Excel để xóa báo cáo; xóa phải qua UI có audit reason.
     const current = currentByKey(sheet, row, meta.config.columns);
     current.workDate = rowDate.get(row) || null;
-    const helperItem = gcHelper ? (gcHelper.byId.get(id) || gcHelper.bySourceRow.get(row)) : null;
+    const helperItem = gcHelper ? gcHelper.byId.get(id) : null;
     if (helperItem?.operationType) current.operationType = helperDisplayType(helperItem.operationType);
     if (helperItem?.operationMode) current.operationMode = helperDisplayMode(helperItem.operationMode);
     if (helperItem?.machine) current.machine = helperItem.machine;
@@ -334,7 +335,8 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       });
       continue;
     }
-    const helperItem = gcHelper ? gcHelper.bySourceRow.get(row) : null;
+    const sourceHelperItem = gcHelper ? gcHelper.bySourceRow.get(row) : null;
+    const helperItem = sourceHelperItem && !(sourceHelperItem.reportId > 0) ? sourceHelperItem : null;
     const operationMode = normalizeOperationMode(helperItem?.operationMode || current.operationMode) || null;
     const operationType = normalizeOperationType(helperItem?.operationType || current.operationType);
     const selectedMachine = asText(helperItem?.machine || current.machine) || null;
