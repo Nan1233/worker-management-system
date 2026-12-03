@@ -168,6 +168,7 @@ test('rollback audit scanner is read-only and reports structured classifications
 test('all approved report version creation paths use canonical v2 version creator', () => {
   const files = [
     '../services/approvedReportEditService.js',
+    '../services/approvedReportRestoreService.js',
     '../services/approvedReportExcelCreateService.js',
     '../models/productionTempApprovalModel.js',
     '../controllers/productionController.js',

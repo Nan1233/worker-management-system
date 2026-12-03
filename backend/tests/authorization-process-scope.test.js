@@ -103,7 +103,8 @@ test('web edit, delete and restore all guard process before approved mutation', 
   assert.match(controller, /updateApprovedReport\([\s\S]*actor\s*:\s*req\.user/);
   assert.ok(controller.indexOf("assertProcessScope(req.user, lockedRows[0].process_id") < controller.indexOf("UPDATE production_reports"));
   assert.match(service, /SELECT \* FROM production_reports WHERE id=\? FOR UPDATE[\s\S]*assertProcessScope\(actor, lockedRows\[0\]\.process_id/);
-  assert.match(service, /restoreApprovedReportVersion[\s\S]*SELECT \* FROM production_reports WHERE id=\? FOR UPDATE[\s\S]*assertProcessScope\(actor, currentRow\.process_id/);
+  const restore = fs.readFileSync(path.join(__dirname,'../services/approvedReportRestoreService.js'),'utf8');
+  assert.match(restore, /restoreApprovedReportVersion[\s\S]*SELECT \* FROM production_reports WHERE id=\? FOR UPDATE[\s\S]*assertProcessScope\(actor, currentRow\.process_id/);
 });
 
 test('Excel update and create carry actor and resolve DB process before mutation', () => {

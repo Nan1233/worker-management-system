@@ -11,7 +11,9 @@ test('approved report updates use shared enterprise edit service',()=>{
   const service=read('services/approvedReportEditService.js');
   assert.match(service,/REPORT_VERSION_CONFLICT/);
   assert.match(service,/REPORT_UPDATED_FROM_EXCEL/);
-  assert.match(service,/training_percent/);
+  const editData=read('utils/approvedReportEditData.js');
+  assert.match(service,/getApprovedReportChangedFields\(before, after\)/);
+  assert.match(editData,/training_percent_snapshot/);
 });
 
 test('Excel edit sync is manager-admin only and uses optimistic concurrency',()=>{

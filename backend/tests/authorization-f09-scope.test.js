@@ -183,8 +183,10 @@ test('approved edit/delete/restore use permission, role, scope and audit contrac
   assert.match(routes, /router\.delete\("\/:id"[\s\S]*checkRole\("admin","admin_ops","manager","lead"\)[\s\S]*permission\("REPORT_DELETE"\)/);
   assert.match(service, /hasPermission\(actor, 'REPORT_APPROVED_EDIT'\)/);
   assert.match(service, /assertProcessScope\(actor, lockedRows\[0\]\.process_id/);
-  assert.match(service, /assertProcessScope\(actor, currentRow\.process_id/);
-  assert.match(service, /REPORT_RESTORED/);
+  const restore = read('services/approvedReportRestoreService.js');
+  assert.match(restore, /hasPermission\(actor, 'REPORT_APPROVED_EDIT'\)/);
+  assert.match(restore, /assertProcessScope\(actor, currentRow\.process_id/);
+  assert.match(restore, /REPORT_RESTORED/);
   assert.match(controller, /hasPermission\(req\.user,'REPORT_DELETE'\)/);
   assert.match(controller, /assertProcessScope\(req\.user,lockedRows\[0\]\.process_id/);
   assert.match(controller, /REPORT_DELETED/);
