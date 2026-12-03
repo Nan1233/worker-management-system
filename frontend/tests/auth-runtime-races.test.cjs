@@ -152,6 +152,8 @@ function makeHarness() {
     hasRefreshSessionHint() { return localStorage.getItem('ktcRefreshSessionHint') === '1'; },
     markRefreshSessionAvailable() { localStorage.setItem('ktcRefreshSessionHint', '1'); },
     clearRefreshSessionHint() { localStorage.removeItem('ktcRefreshSessionHint'); },
+    // Epoch-race tests isolate the epoch guard from the separate tab-owner guard.
+    isActiveBrowserTab() { return true; },
     isElectronRuntime() { return false; },
     supportsElectronRefreshTokenBody() { return false; },
     clearLegacyRefreshToken() { localStorage.removeItem('refreshToken'); sessionStorage.removeItem('refreshToken'); },
@@ -259,8 +261,9 @@ function makeHarness() {
     apiModule, mockApi, requestHandlers, responseHandlers,
     installSession, switchSessionInSameRenderer, queueAxiosPost, queueApiPost,
     loadRealAuthStorage(tag) {
+      const sessionCache = loadTs('src/services/sessionCache.ts', 'src/services/__auth-runtime-cache-' + tag + '.cjs', {});
       return loadTs('src/utils/authStorage.ts', 'src/utils/__auth-runtime-storage-' + tag + '.cjs', {
-        '../services/sessionCache': { clearSessionCache() {}, setSessionCacheScope() {} }
+        '../services/sessionCache': sessionCache
       });
     },
     loadAuthService() {
