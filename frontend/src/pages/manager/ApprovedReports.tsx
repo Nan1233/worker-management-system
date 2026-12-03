@@ -1,6 +1,6 @@
 import ReportFilterFields from "./ReportFilterFields";
 import { ReportPagination, ReportTableState } from "./ReportListComponents";
-import { useListMachineHourWarnings, loadListMachineHourContext } from "./ReportMachineHours";
+import { useListMachineHourWarnings, loadListMachineHourContext } from "./reportMachineHoursLogic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { getApprovedReports, getReportById, invalidateApprovedReportCache } from "../../services/productionService";
