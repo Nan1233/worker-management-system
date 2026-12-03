@@ -254,6 +254,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     ? workbook1Form.first - 1
     : originalForm?.sheet === sheet.name ? originalForm.first : 6;
   const rowById = new Map();
+  const populatedBlankIdRows = [];
   const rowDate = new Map();
   let activeDate = null;
   for (let row = firstScanRow; row <= sheet.rowCount; row += 1) {
@@ -267,8 +268,18 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       if (!meta.reports.has(id)) throw new Error(`ID báo cáo ${id} tại dòng ${row} không có trong metadata Excel.`);
       if (rowById.has(id)) throw new Error(`Excel chứa nhiều dòng cùng ID báo cáo ${id}. Hãy kiểm tra file trước khi đồng bộ.`);
       rowById.set(id, row);
+    } else {
+      const current = currentByKey(sheet, row, meta.config.columns);
+      if ([current.workerCode, current.product, current.shift].some(value => asText(value))) populatedBlankIdRows.push(row);
     }
     if (activeDate) rowDate.set(row, activeDate);
+  }
+
+  // A missing exported ID together with a populated blank-ID row is ambiguous:
+  // the user may have cleared an existing ID, not created a new report.
+  // Deleted rows alone never request DB deletion.
+  if (populatedBlankIdRows.length && [...meta.reports.keys()].some(id => !rowById.has(id))) {
+    throw new Error('Có dòng thiếu ID và báo cáo gốc không còn trong Excel. Không thể phân biệt báo cáo mới với báo cáo bị xóa ID. Hãy cập nhật Excel từ DB hoặc khôi phục ID trước khi đồng bộ.');
   }
 
   const labels = {
@@ -282,7 +293,10 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     const current = currentByKey(sheet, row, meta.config.columns);
     current.workDate = rowDate.get(row) || null;
     const originalWorkerCode = asText(reportMeta.original.worker_code);
-    if (originalWorkerCode && asText(current.workerCode) !== originalWorkerCode) {
+    if (!originalWorkerCode) {
+      throw new Error(`Thiếu mã NV trong snapshot gốc của báo cáo ${id}. Hãy cập nhật Excel từ DB trước khi đồng bộ.`);
+    }
+    if (asText(current.workerCode) !== originalWorkerCode) {
       throw new Error(`Mã NV tại dòng ${row} không khớp snapshot gốc của báo cáo ${id}. Không thể đồng bộ an toàn.`);
     }
     const helperItem = gcHelper ? gcHelper.byId.get(id) : null;
@@ -292,7 +306,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     // Dùng cùng snapshot gốc cho mọi operation mode. Máy vẫn có các field tổng hợp
     // (SL OK, TG thực tế, NG, trừ giờ...) cần được phát hiện khi manager sửa Excel.
     const original = {
-      work_date: rowDate.get(row) || null,
+      work_date: excelDateToIso(reportMeta.original.work_date) || rowDate.get(row) || null,
       shift: asText(reportMeta.original.shift),
       operation_type: normalizeOperationType(reportMeta.original.operation_type),
       operation_mode: normalizeOperationMode(reportMeta.original.operation_mode),
