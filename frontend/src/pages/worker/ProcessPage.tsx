@@ -517,7 +517,7 @@ const machineAutocompleteOptions =
         selectedNg,
     ]);
 
-    const finishDuplicateAction = useCallback(() => {
+    const finishDuplicateAction = useCallback(async () => {
         // A confirmed duplicate creation/update is a successful submission.
         // Cancel any pending autosave and invalidate its snapshot before
         // clearing, otherwise navigating back can restore an already-sent form.
@@ -527,12 +527,12 @@ const machineAutocompleteOptions =
             draftSaveTimerRef.current = null;
         }
         isRestoringDraftRef.current = true;
-                    resetVersionRef.current += 1;
-                    if (draftSaveTimerRef.current !== null) {
-                        window.clearTimeout(draftSaveTimerRef.current);
-                        draftSaveTimerRef.current = null;
-                    }
-                    void clearProcessDraftAsync(process);
+        try {
+            await clearProcessDraftAsync(process);
+        } catch {
+            // Submission already succeeded; do not retry it on cleanup failure.
+            showToast("Báo cáo đã lưu nhưng chưa xóa được bản nháp trên thiết bị.", "warning");
+        }
         setDuplicatePrompt(null);
         pendingSplitPayloadsRef.current = [];
         duplicatePrimaryCompletedRef.current = false;
@@ -541,7 +541,7 @@ const machineAutocompleteOptions =
         submitLockRef.current = false;
         setSubmitting(false);
         navigate("/worker", { replace: true });
-    }, [navigate, process, setDuplicatePrompt]);
+    }, [navigate, process, setDuplicatePrompt, showToast]);
 
     const handleCreateDuplicateAnyway = async () => {
         if (submitLockRef.current || !duplicatePrompt) return;
@@ -573,7 +573,7 @@ const machineAutocompleteOptions =
             // A browser reload must not discard the rest of this split submit.
             if (pendingCount) queueRemainingMachineReports(pendingSplitPayloadsRef.current);
             showToast(pendingCount ? "Đã xác nhận báo cáo trùng. Các báo cáo máy còn lại đã lưu an toàn và đang đồng bộ." : "Đã tạo báo cáo trùng theo xác nhận.", pendingCount ? "warning" : "success");
-            finishDuplicateAction();
+            await finishDuplicateAction();
         } catch (error: unknown) {
             // After the primary report succeeded, preserve the unsent split reports
             // across a page reload when connectivity becomes unreliable. Their
@@ -582,7 +582,7 @@ const machineAutocompleteOptions =
                 try {
                     queueRemainingMachineReports(pendingSplitPayloadsRef.current);
                     showToast("Báo cáo chính đã lưu. Các báo cáo còn lại đã được đưa vào hàng đợi và sẽ tự đồng bộ khi có mạng.", "warning");
-                    finishDuplicateAction();
+                    await finishDuplicateAction();
                     return;
                 } catch (queueError: unknown) {
                     showToast(queueError instanceof Error ? queueError.message : "Không thể lưu báo cáo còn lại trên thiết bị.", "error");
@@ -614,13 +614,13 @@ const machineAutocompleteOptions =
             // Save the complete remainder atomically before clearing the form.
             if (pendingCount) queueRemainingMachineReports(pendingSplitPayloadsRef.current);
             showToast(pendingCount ? "Đã cập nhật báo cáo chính. Các báo cáo máy còn lại đã lưu an toàn và đang đồng bộ." : "Đã cập nhật báo cáo hiện có.", pendingCount ? "warning" : "success");
-            finishDuplicateAction();
+            await finishDuplicateAction();
         } catch (error: unknown) {
             if (shouldQueuePendingMachineReports(duplicatePrimaryCompletedRef.current, error)) {
                 try {
                     queueRemainingMachineReports(pendingSplitPayloadsRef.current);
                     showToast("Báo cáo chính đã cập nhật. Các báo cáo còn lại đã lưu vào hàng đợi offline.", "warning");
-                    finishDuplicateAction();
+                    await finishDuplicateAction();
                     return;
                 } catch (queueError: unknown) {
                     showToast(queueError instanceof Error ? queueError.message : "Không thể lưu báo cáo còn lại trên thiết bị.", "error");
