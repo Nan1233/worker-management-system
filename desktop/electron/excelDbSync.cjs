@@ -15,6 +15,18 @@ const asNumber = (value) => {
 };
 const asInteger = (value) => Math.round(asNumber(value));
 
+// Only an actually empty cell is a new-row marker. Never coerce booleans,
+// formulas, whitespace or fractional IDs into an existing report identity.
+function parseReportId(value, context) {
+  if (value === null || value === undefined || value === '') return null;
+  const id = typeof value === 'number' ? value :
+    typeof value === 'string' && /^[1-9][0-9]*$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(`ID báo cáo không hợp lệ (${context}). Hãy kiểm tra file trước khi đồng bộ.`);
+  }
+  return id;
+}
+
 function stableValue(value) {
   if (Array.isArray(value)) return value.map(stableValue);
   if (value && typeof value === 'object') {
@@ -126,8 +138,8 @@ function parseMeta(workbook) {
   }
   const reports = new Map();
   for (let row = 3; row <= metaSheet.rowCount; row += 1) {
-    const id = Number(metaSheet.getCell(row, 1).value);
-    if (!Number.isInteger(id) || id <= 0) continue;
+    const id = parseReportId(metaSheet.getCell(row, 1).value, `metadata dòng ${row}`);
+    if (id === null) continue;
     if (reports.has(id)) throw new Error(`Metadata Excel chứa ID báo cáo trùng: ${id}. Hãy kiểm tra file trước khi đồng bộ.`);
     let original;
     try { original = JSON.parse(String(metaSheet.getCell(row, 4).value || '')); } catch {}
@@ -248,14 +260,10 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     const first = sheet.getCell(row, 1).value;
     const parsedDate = excelDateToIso(first);
     if (parsedDate && !Number.isInteger(Number(first))) { activeDate = parsedDate; continue; }
-    const rawId = sheet.getCell(row, idColumn.index).value;
-    const id = Number(rawId);
     const stt = Number(first);
-    if (Number.isInteger(stt) && stt > 0 && rawId != null && rawId !== '' &&
-        (!['number', 'string'].includes(typeof rawId) || !Number.isSafeInteger(id) || id <= 0)) {
-      throw new Error(`ID báo cáo không hợp lệ tại dòng ${row}. Hãy kiểm tra file trước khi đồng bộ.`);
-    }
-    if (Number.isSafeInteger(id) && id > 0) {
+    if (!Number.isInteger(stt) || stt <= 0) continue;
+    const id = parseReportId(sheet.getCell(row, idColumn.index).value, `dòng ${row}`);
+    if (id !== null) {
       if (!meta.reports.has(id)) throw new Error(`ID báo cáo ${id} tại dòng ${row} không có trong metadata Excel.`);
       if (rowById.has(id)) throw new Error(`Excel chứa nhiều dòng cùng ID báo cáo ${id}. Hãy kiểm tra file trước khi đồng bộ.`);
       rowById.set(id, row);
@@ -340,8 +348,8 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     // Điều này loại bỏ dòng ngày, dòng TỔNG CỘNG và các dòng công thức/trang trí.
     const stt = Number(sheet.getCell(row, 1).value);
     if (!Number.isInteger(stt) || stt <= 0) continue;
-    const id = Number(sheet.getCell(row, idColumn.index).value);
-    if (Number.isInteger(id) && id > 0) continue;
+    const id = parseReportId(sheet.getCell(row, idColumn.index).value, `dòng ${row}`);
+    if (id !== null) continue;
     const current = currentByKey(sheet, row, meta.config.columns);
     const workerCode = asText(current.workerCode);
     const productName = asText(current.product);
@@ -432,6 +440,7 @@ module.exports = {
   readExcelChanges,
   _private: {
     parseMeta,
+    parseReportId,
     normalizeEditable,
     comparable,
     stableValue,
