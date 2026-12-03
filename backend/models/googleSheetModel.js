@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { callbackQuery } = require("../utils/callbackQuery");
 
 
 const GoogleSheet = {
@@ -9,12 +10,7 @@ const GoogleSheet = {
 
     findByDate(date){
 
-        return new Promise((resolve,reject)=>{
-
-
-            db.query(
-
-                `
+        return callbackQuery(db, `
                 SELECT *
 
                 FROM google_sheets
@@ -23,23 +19,7 @@ const GoogleSheet = {
 
                 `,
 
-                [date],
-
-                (err,result)=>{
-
-
-                    if(err)
-                        return reject(err);
-
-
-                    resolve(result[0]);
-
-                }
-
-            );
-
-
-        });
+                [date]).then(rows => rows[0]);
 
     },
 
@@ -53,12 +33,7 @@ const GoogleSheet = {
     create(data){
 
 
-        return new Promise((resolve,reject)=>{
-
-
-            db.query(
-
-                `
+        return callbackQuery(db, `
                 INSERT INTO google_sheets
 
                 (
@@ -80,27 +55,7 @@ const GoogleSheet = {
 
                     data.spreadsheet_url
 
-                ],
-
-
-                (err,result)=>{
-
-
-                    if(err)
-                        return reject(err);
-
-
-
-                    resolve(result);
-
-
-                }
-
-
-            );
-
-
-        });
+                ]);
 
 
     }
