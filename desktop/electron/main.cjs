@@ -70,6 +70,7 @@ let excelDbSyncRunning = false;
 const excelDbSyncState = new Map();
 const reportImportPreviewGuard = new ReportImportPreviewGuard();
 let reportImportSnapshot = null;
+let monthlyImportSnapshot = null;
 
 const appDataRoot = getDesktopDataRoot();
 app.setPath('userData', path.join(appDataRoot, 'UserData'));
@@ -760,10 +761,10 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
   const changes = [];
   const helperUpdatedFiles = [];
   const helperUpdateErrors = [];
-  for (const filePath of files) {
+  for (const filePath of files.sort()) {
     let parsed;
     try {
-      parsed = await readExcelChanges(filePath);
+      parsed = await readExcelChanges(filePath, { readOnly: true });
     } catch (error) {
       await writeLog('WARN', 'EXCEL_DB_PREVIEW_READ_SKIPPED', { filePath, ...normalizeError(error) });
       continue;
@@ -790,12 +791,16 @@ async function previewEditedExcelFilesToDb({ yearMonth = '' } = {}) {
   };
 }
 
-async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } = {}) {
+async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '', snapshot = null } = {}) {
   if (excelDbSyncRunning || syncRunning || quitting) return { skipped: true, reason: 'busy' };
   excelDbSyncRunning = true;
   try {
     const token = await waitForUsableRendererToken('', 2_000);
     if (!token) return { skipped: true, reason: 'no-token' };
+    if (source === 'manual-db-sync') {
+      const preview = await previewEditedExcelFilesToDb({ yearMonth });
+      if (!snapshot || snapshot.token !== token || snapshot.yearMonth !== yearMonth || snapshot.hash !== createHash('sha256').update(JSON.stringify(preview.changes)).digest('hex')) throw new Error('Dữ liệu hoặc phiên đăng nhập đã thay đổi. Hãy xem trước lại.');
+    }
     const files = await listExcelFiles(getExportRoot());
     let detected = 0;
     let succeeded = 0;
@@ -808,7 +813,7 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } =
       if (Math.abs(Number(state.mtimeMs || 0) - Number(stat.mtimeMs || 0)) < 1) continue;
       let parsed;
       try {
-        parsed = await readExcelChanges(filePath);
+        parsed = await readExcelChanges(filePath, { readOnly: true });
       } catch (error) {
         // File đang mở/đang save có thể tạm thời không đọc được; vòng sau sẽ thử lại.
         await writeLog('WARN', 'EXCEL_DB_SYNC_READ_SKIPPED', { filePath, source, ...normalizeError(error) });
@@ -819,6 +824,11 @@ async function syncEditedExcelFilesToDb({ source = 'watcher', yearMonth = '' } =
       if (!parsed.changes.length) { excelDbSyncState.set(filePath, { ...state, mtimeMs: stat.mtimeMs }); continue; }
       // The workbook snapshot is the optimistic-lock baseline. A version
       // from a previous successful sync must not authorize an older workbook.
+      if (snapshot) {
+        const expected = snapshot.changes.filter(change => change.filePath === filePath);
+        const actual = parsed.changes.map(change => ({ ...change, filePath, yearMonth: parsed.yearMonth || null }));
+        if (JSON.stringify(expected) !== JSON.stringify(actual)) { failed += actual.length; detected += actual.length; continue; }
+      }
       const failedBeforeFile = failed;
       const succeededBeforeFile = succeeded;
       detected += parsed.changes.length;
@@ -1749,7 +1759,9 @@ async function handlePreviewExcelDbSync(payload = {}) {
   if (!token) throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng nhập lại rồi thử.');
   currentToken = token;
   const yearMonth = /^\d{4}-\d{2}$/.test(String(payload.yearMonth || '')) ? String(payload.yearMonth) : '';
+  monthlyImportSnapshot = null;
   const result = await previewEditedExcelFilesToDb({ yearMonth });
+  monthlyImportSnapshot = { token, yearMonth, changes: result.changes, hash: createHash('sha256').update(JSON.stringify(result.changes)).digest('hex') };
   await writeLog('INFO', 'MANUAL_EXCEL_DB_PREVIEW', { yearMonth, detected: result.detected });
   return result;
 }
@@ -1759,7 +1771,10 @@ async function handleApplyExcelDbSync(payload = {}) {
   if (!token) throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng nhập lại rồi thử.');
   currentToken = token;
   const yearMonth = /^\d{4}-\d{2}$/.test(String(payload.yearMonth || '')) ? String(payload.yearMonth) : '';
-  const result = await syncEditedExcelFilesToDb({ source: 'manual-db-sync', yearMonth });
+  const snapshot = monthlyImportSnapshot;
+  monthlyImportSnapshot = null;
+  if (!snapshot || snapshot.token !== token || snapshot.yearMonth !== yearMonth) throw new Error('Hãy xem trước dữ liệu trước khi nhập.');
+  const result = await syncEditedExcelFilesToDb({ source: 'manual-db-sync', yearMonth, snapshot });
   // Never rebuild over the source workbook while unapplied edits remain.
   const months = result.detected > 0 && result.succeeded === result.detected && !result.failed && !result.forbidden && !result.skipped && Array.isArray(result.changedMonths) ? result.changedMonths : [];
   for (const month of months) {
