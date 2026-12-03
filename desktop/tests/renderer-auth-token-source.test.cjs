@@ -24,6 +24,8 @@ test('Electron reads hosted frontend sessionStorage first and falls back to loca
         });}
       }
     },
+    setTimeout,
+    clearTimeout,
     normalizeAccessToken:token=>String(token||'').trim()
   };
   const load = vm.runInNewContext(fnSource+'\nreadRendererAccessToken',context);
@@ -44,8 +46,23 @@ test('Electron still reads legacy native localStorage when sessionStorage is emp
         })
       }
     },
+    setTimeout,
+    clearTimeout,
     normalizeAccessToken:token=>String(token||'').trim()
   };
   const load=vm.runInNewContext(fnSource+'\nreadRendererAccessToken',context);
   assert.equal(await load(),'LEGACY_NATIVE_ACCESS_TOKEN');
+});
+
+test('Electron rejects a stalled renderer token read and clears its timer', async () => {
+  let cleared = false;
+  const timer = {};
+  const load = vm.runInNewContext(fnSource+'\nreadRendererAccessToken', {
+    mainWindow: { isDestroyed: () => false, webContents: { isDestroyed: () => false, executeJavaScript: () => new Promise(() => {}) } },
+    normalizeAccessToken: token => String(token || '').trim(),
+    setTimeout: (callback, delay) => { assert.equal(delay, 2000); queueMicrotask(callback); return timer; },
+    clearTimeout: value => { assert.equal(value, timer); cleared = true; }
+  });
+  await assert.rejects(load(), { code: 'RENDERER_TOKEN_TIMEOUT' });
+  assert.equal(cleared, true);
 });
