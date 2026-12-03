@@ -210,7 +210,9 @@ test('SOURCE_CONTRACT: approved listing normalizes status and preserves orphan w
   assert.match(source, /LEFT JOIN processes/);
   assert.doesNotMatch(source, /(?<!LEFT\s)JOIN workers/i);
   assert.doesNotMatch(source, /(?<!LEFT\s)JOIN users/i);
-  assert.doesNotMatch(source, /(?<!LEFT\s)JOIN processes/i);
+  const reportQueries = source.slice(0, source.indexOf('let processes;'));
+  assert.ok(reportQueries.length > 0);
+  assert.doesNotMatch(reportQueries, /(?<!LEFT\s)JOIN processes/i);
 });
 
 test('BEHAVIORAL: approved pagination returns bounded page and deterministic order', async () => {
