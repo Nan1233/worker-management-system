@@ -143,11 +143,16 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       ...(form.deductions ? [columnNumber(form.deductions[1])] : []),
       ...(code === 'MAI' ? [columnNumber('AW')] : [])
     );
-    assert.equal(sheet.columnCount,expectedLastCol,code+' no unused styled columns beyond last NG');
+    const idColumn = JSON.parse(String(sync.getCell('A1').value)).columns.find(field => field.key === 'id');
+    assert.equal(idColumn.index, expectedLastCol+1, code+' only sync ID follows the visible template');
+    assert.equal(sheet.columnCount,expectedLastCol+1,code+' no unused columns beyond sync ID');
+    assert.equal(sheet.getColumn(idColumn.index).hidden,true);
+    assert.equal(sheet.getCell(dataRow,idColumn.index).value,101);
+    assert.equal(sheet.getCell(form.header,idColumn.index).value,'_KTC_REPORT_ID');
     // Inspect row models without creating a cell beyond the table edge.
     // ExcelJS may return undefined for a missing cell's hasStyle.
     for (const rowIndex of [form.first-1,dataRow]) {
-      const outside=sheet.getRow(rowIndex)._cells?.[expectedLastCol];
+      const outside=sheet.getRow(rowIndex)._cells?.[expectedLastCol+1];
       assert.ok(!outside?.hasStyle,code+' no styled cell beyond right edge at row '+rowIndex);
       assert.ok(!outside?.value,code+' no value beyond right edge at row '+rowIndex);
     }
