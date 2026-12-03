@@ -58,3 +58,36 @@ test('duplicate candidates ignore comments but retain distinct business literals
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0].map(item => item.file), ['a.js', 'b.js']);
 });
+
+const { analyzeDependencies, resolveRelative, findCycles } = require('../scripts/sourceDependencyAudit.cjs');
+
+test('dependency audit resolves relative runtime imports and reports cycles', () => {
+  const records = [
+    analyze('backend/services/a.js', "const b = require('./b');"),
+    analyze('backend/services/b.js', "const a = require('./a');"),
+    analyze('frontend/src/example.ts', "import type { Example } from './types';\nimport { value } from '../../backend/services/a.js';"),
+    analyze('frontend/src/types.ts', 'export type Example = string;'),
+  ];
+  const result = analyzeDependencies(records);
+  assert.equal(result.edges, 3);
+  assert.equal(result.unresolvedRelativeReferences, 0);
+  assert.deepEqual(result.cyclicComponents, [['backend/services/a.js', 'backend/services/b.js']]);
+  assert.equal(result.boundaryCandidates.length, 1);
+  assert.equal(result.boundaryCandidates[0].reason, 'frontend-imports-server-or-desktop');
+});
+
+test('dependency audit resolves index modules and explicit JS references to TS', () => {
+  const files = new Set(['frontend/src/helpers/index.ts', 'frontend/src/other.ts']);
+  assert.equal(resolveRelative('frontend/src/a.ts', './helpers', files), 'frontend/src/helpers/index.ts');
+  assert.equal(resolveRelative('frontend/src/a.ts', './other.js', files), 'frontend/src/other.ts');
+  assert.equal(resolveRelative('frontend/src/a.ts', './missing', files), null);
+});
+
+test('dependency audit distinguishes self-cycle from acyclic edges', () => {
+  const graph = new Map([
+    ['a', new Set(['a'])],
+    ['b', new Set(['c'])],
+    ['c', new Set()],
+  ]);
+  assert.deepEqual(findCycles(graph), [['a']]);
+});
