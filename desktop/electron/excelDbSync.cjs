@@ -235,10 +235,16 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
 
   const extraColumns = meta.config.columns.filter((col) => col.key.startsWith('extra:'));
   const sourceFileName = path.basename(filePath);
+  const { WORKBOOK1_FORMS, FORMS } = require('./originalProcessExcelTemplate.cjs');
+  const workbook1Form = WORKBOOK1_FORMS[meta.config.processCode];
+  const originalForm = FORMS[meta.config.processCode];
+  const firstScanRow = workbook1Form?.sheet === sheet.name
+    ? workbook1Form.first - 1
+    : originalForm?.sheet === sheet.name ? originalForm.first : 6;
   const rowById = new Map();
   const rowDate = new Map();
   let activeDate = null;
-  for (let row = 6; row <= sheet.rowCount; row += 1) {
+  for (let row = firstScanRow; row <= sheet.rowCount; row += 1) {
     const first = sheet.getCell(row, 1).value;
     const parsedDate = excelDateToIso(first);
     if (parsedDate && !Number.isInteger(Number(first))) { activeDate = parsedDate; continue; }
@@ -313,7 +319,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
   }
   // Blank ID + real worker/product data means a manager intentionally added a new Excel row.
   // It is sent as CREATE and the backend remains authoritative for validation/calculation.
-  for (let row = 6; row <= sheet.rowCount; row += 1) {
+  for (let row = firstScanRow; row <= sheet.rowCount; row += 1) {
     // Chỉ coi dòng có STT số nguyên dương là dòng báo cáo mới.
     // Điều này loại bỏ dòng ngày, dòng TỔNG CỘNG và các dòng công thức/trang trí.
     const stt = Number(sheet.getCell(row, 1).value);
