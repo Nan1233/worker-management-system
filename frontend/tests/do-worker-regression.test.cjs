@@ -32,9 +32,9 @@ test('DO rejects mismatched NG without a machine and preserves user numbers',()=
 test('DO validates every row even if opposite errors cancel in the parent total',()=>{
   assert.match(validate([line({ngQuantity:'38',defects:{a:'74'}}),line({ngQuantity:'36',defects:{a:'0'}})]),/74.*38/);
 });
-test('DO legacy AUTO suffix maps only to a unique positive scoped base; exact and GC unchanged',()=>{
+test('DO explicit AUTO never maps to base; exact canonical spelling retained',()=>{
   const base={product_code:'6270-r7',standard_output:255};
-  assert.equal(getFullProductCode('6270-R7-AUTO',[base],'DO'),'6270-r7');
+  assert.equal(getFullProductCode('6270-R7-AUTO',[base],'DO'),'6270-R7-AUTO');
   assert.equal(getFullProductCode('6270-R7-AUTO',[base],'GC'),'6270-R7-AUTO');
   assert.equal(getFullProductCode('6270-R7-AUTO',[base,{...base}],'DO'),'6270-R7-AUTO');
   assert.equal(getFullProductCode('6270-R7-AUTO',[],'DO'),'6270-R7-AUTO');
@@ -45,8 +45,8 @@ test('DO product-only payloads keep per-row NG and canonical code without GC exe
   const products=[{product_code:'6270',standard_output:380},{product_code:'6270-r7',standard_output:255}];
   const result=buildProductionReportPayloads({processId:3,processCode:'DO',clientRequestId:'test',form:{workDate:'2026-11-28',shift:'A',productName:'6270',ttNg:'74',ttOk:'1608',actualOutput:'1682'},extraData:{},operationType:'CUT',isCutLongProcess:false,usesAnyMachine:true,usesMultiMachineLines:true,usesSingleMachine:false,machineLines:[line({productCode:'6270-AUTO'}),line({productCode:'6270-r7-AUTO',ngQuantity:'36',defects:{a:'36'},standardOutputPerHour:255})],machineOptions:[],productOptions:products,activeNgOptions:[{key:'a',id:1,code:'DO_NG_01',label:'Lớn'}],deductions:{},activeDeductionOptions:[]});
   assert.equal(result.length,2);
-  assert.equal(result[0].product_name,'6270');
-  assert.equal(result[1].product_name,'6270-r7');
+  assert.equal(result[0].product_name,'6270-AUTO');
+  assert.equal(result[1].product_name,'6270-R7-AUTO');
   assert.equal(result[0].tt_ng,38);
   assert.equal(result[1].tt_ng,36);
   for(const payload of result){
