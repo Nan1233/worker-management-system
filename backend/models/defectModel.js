@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { callbackQuery } = require("../utils/callbackQuery");
 
 
 
@@ -14,10 +15,7 @@ const Defect = {
 getByProcess(process_id){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        const sql = `
+    const sql = `
 
 
         SELECT
@@ -55,35 +53,9 @@ getByProcess(process_id){
 
         `;
 
+        return callbackQuery(db, sql,
 
-
-        db.query(
-
-            sql,
-
-            [process_id, process_id],
-
-
-            (err,rows)=>{
-
-
-                if(err)
-
-                    return reject(err);
-
-
-
-                resolve(rows);
-
-
-
-            }
-
-
-        );
-
-
-    });
+            [process_id, process_id]);
 
 
 },
@@ -99,13 +71,7 @@ getByProcess(process_id){
 getById(id){
 
 
-    return new Promise((resolve,reject)=>{
-
-
-        db.query(
-
-
-            `
+    return callbackQuery(db, `
 
             SELECT *
 
@@ -116,29 +82,7 @@ getById(id){
             `,
 
 
-            [id],
-
-
-            (err,result)=>{
-
-
-                if(err)
-
-                    return reject(err);
-
-
-
-                resolve(result[0]);
-
-
-
-            }
-
-
-        );
-
-
-    });
+            [id]).then(rows => rows[0]);
 
 
 }
