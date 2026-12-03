@@ -881,10 +881,18 @@ async function performSyncSingleMonth({ date, source }) {
   let mirrorReady = false;
   let mirrorFolder;
   let monthLock;
+  let nasLockError;
+  const isNasRoot = candidate => process.platform === 'win32' && sameWindowsPath(candidate, NAS_EXPORT_ROOT);
+  function assertNasWriteAllowed(candidate) {
+    if (isNasRoot(candidate) && (!monthLock || nasLockError)) {
+      throw Object.assign(new Error('NAS chưa có khóa đồng bộ hợp lệ; giữ yêu cầu để thử lại.'), { code: 'NAS_LOCK_UNAVAILABLE' });
+    }
+  }
 
   async function saveMonthlyCopy(filePath, buffer) {
     let primary;
     try {
+      assertNasWriteAllowed(root);
       primary = await atomicOverwrite(filePath, buffer, date, root);
       if (primary.saved && createHash('sha256').update(await fs.readFile(filePath)).digest('hex') !== createHash('sha256').update(buffer).digest('hex')) {
         throw new Error('Nội dung workbook chính không khớp');
@@ -897,6 +905,7 @@ async function performSyncSingleMonth({ date, source }) {
 
     const mirrorPath = path.join(mirrorFolder, path.basename(filePath));
     try {
+      assertNasWriteAllowed(mirrorRoot);
       if (!mirrorReady) {
         await fs.mkdir(mirrorFolder, { recursive: true });
         mirrorReady = true;
@@ -926,12 +935,17 @@ async function performSyncSingleMonth({ date, source }) {
     // Acquire the shared NAS month lock before fetching the authoritative snapshot.
     // Fail closed if another cooperating Desktop owns the lock. Never steal it by age.
     if (process.platform === 'win32') {
+      try {
       const lockFolder = path.join(NAS_EXPORT_ROOT, date.slice(0, 4), date.slice(5, 7));
       await fs.mkdir(lockFolder, { recursive: true });
       const lockPath = path.join(lockFolder, '.ktc-month-export.lock');
       const handle = await fs.open(lockPath, 'wx');
       monthLock = { handle, lockPath };
       await handle.writeFile(JSON.stringify({ host: os.hostname(), pid: process.pid, startedAt: new Date().toISOString() }));
+      } catch (error) {
+        nasLockError = error;
+        await writeLog('WARN', 'NAS_MONTH_LOCK_UNAVAILABLE_LOCAL_ONLY', { date, ...normalizeError(error) });
+      }
     }
     const companyData = await fetchCompanyData(date);
     const processCounts = Object.fromEntries(
@@ -1010,10 +1024,11 @@ async function performSyncSingleMonth({ date, source }) {
 
     const [year, month] = date.split('-');
     const folder = path.join(root, year, month);
-    await logPendingFiles(folder);
+    if (!isNasRoot(root) || !nasLockError) await logPendingFiles(folder);
     if (mirrorRoot) {
       mirrorFolder = path.join(mirrorRoot, year, month);
       try {
+        assertNasWriteAllowed(mirrorRoot);
         await fs.mkdir(mirrorFolder, { recursive: true });
         mirrorReady = true;
       } catch (error) {
