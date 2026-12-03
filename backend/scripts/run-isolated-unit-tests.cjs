@@ -27,7 +27,7 @@ delete env.NODE_OPTIONS;
 const results = [];
 for (const [index, file] of selected.entries()) {
   process.stdout.write('['+(index+1)+'/'+selected.length+'] '+file+' ... ');
-  const run = spawnSync(process.execPath, ['--test','--test-reporter=tap','--test-concurrency=1','--test-timeout=60000',path.join(testDir,file)], {
+  const run = spawnSync(process.execPath, ['--require',path.join(__dirname,'unit-test-network-guard.cjs'),'--test','--test-reporter=tap','--test-concurrency=1','--test-timeout=60000',path.join(testDir,file)], {
     cwd:root, env, encoding:'utf8', timeout:90000, maxBuffer:16*1024*1024, windowsHide:true
   });
   const stdout = run.stdout || '';
