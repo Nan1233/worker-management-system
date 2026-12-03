@@ -164,13 +164,16 @@ function createCloudflareConnection() {
   try {
     parsedUrl = new URL(databaseUrl);
   } catch (error) {
-    throw new Error("TIDB_DATABASE_URL không hợp lệ: " + getErrorDetail(error));
+    throw new Error("TIDB_DATABASE_URL không hợp lệ");
   }
   if (!parsedUrl.pathname || parsedUrl.pathname === "/") {
     const database = firstEnv("DB_NAME", "TIDB_DATABASE");
     if (database) parsedUrl.pathname = "/" + encodeURIComponent(database);
   }
-  parsedUrl.searchParams.set("sslMode", parsedUrl.searchParams.get("sslMode") || "verify_identity");
+  if (parsedUrl.protocol !== "mysql:" || !parsedUrl.hostname || !parsedUrl.username || !parsedUrl.password || !parsedUrl.pathname || parsedUrl.pathname === "/") {
+    throw Object.assign(new Error("Cấu hình kết nối TiDB thiếu hoặc không hợp lệ"), { code: "TIDB_CONFIG_INVALID" });
+  }
+  parsedUrl.searchParams.set("sslMode", "verify_identity");
   const conn = tidbConnect({ url: parsedUrl.toString() });
   let transaction = null;
   let closed = false;
