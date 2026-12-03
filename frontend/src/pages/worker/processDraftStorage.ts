@@ -487,6 +487,8 @@ export async function loadProcessDraftAsync(process: string): Promise<ProcessDra
     validDraftForOwner(d, process, workerId, workerCode) &&
     hasMeaningfulProcessDraft(d) &&
     Number(d.savedAt || 0) > clearedAt(key));
+  const current = getCurrentWorkerIdentity();
+  if (current.workerId !== workerId || current.workerCode !== workerCode) return null;
   const draft = candidates.sort((a, b) => b.savedAt - a.savedAt)[0];
   if (!draft) return null;
   const normalized = normalizeDraftForResume(draft);
@@ -502,7 +504,11 @@ export async function saveProcessDraftAsync(draft: ProcessDraft): Promise<void> 
   const { workerId, workerCode } = getCurrentWorkerIdentity();
   if (workerId == null && !workerCode) return;
   const key = keyFor(draft.process, workerId, workerCode);
-  if (isAutosaveSuppressed(draft.process, workerId, workerCode)) return;
+  try {
+    if (isAutosaveSuppressed(draft.process, workerId, workerCode)) return;
+  } catch {
+    // localStorage can be unavailable while IndexedDB remains usable.
+  }
   const epoch = draftEpochs.get(key) || 0;
   const owned = prepareOwnedDraft({ ...draft, savedAt: Date.now() }, workerId, workerCode);
   // Either localStorage or IndexedDB is enough to restore this snapshot.
