@@ -103,11 +103,14 @@ function validateCloudflareRuntimeSecrets(env = {}) {
   } else if (databaseUrl) {
     try {
       const parsed = new URL(databaseUrl);
-      if (parsed.protocol !== 'mysql:' || !parsed.hostname) missing.push('valid mysql:// TIDB_DATABASE_URL');
+      if (parsed.protocol !== 'mysql:' || !parsed.hostname || !parsed.username || !parsed.password || (parsed.pathname === '/' || !parsed.pathname) && !String(env.DB_NAME || env.TIDB_DATABASE || '').trim()) missing.push('valid mysql:// TIDB_DATABASE_URL');
     } catch {
       missing.push('valid TIDB_DATABASE_URL');
     }
   }
+
+  const ttl = Number(env.REFRESH_TOKEN_TTL_DAYS || 90);
+  if (!Number.isInteger(ttl) || ttl < 1 || ttl > 180) missing.push('REFRESH_TOKEN_TTL_DAYS (1..180)');
 
   if (missing.length) {
     const error = new Error(`Cloudflare Worker runtime secrets are incomplete: ${missing.join('; ')}`);
