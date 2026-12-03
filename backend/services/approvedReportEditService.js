@@ -56,6 +56,11 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
   const changeReason = String(reason || '').trim().slice(0, 500);
   if (!changeReason) throw httpError(422, 'CHANGE_REASON_REQUIRED', 'Vui lòng nhập lý do chỉnh sửa báo cáo đã duyệt');
 
+  if (source === 'excel' && (typeof expectedUpdatedAt !== 'string' ||
+      !expectedUpdatedAt.trim() || !Number.isFinite(Date.parse(expectedUpdatedAt)))) {
+    throw httpError(422, 'EXCEL_REPORT_VERSION_REQUIRED', 'Thiếu phiên bản báo cáo hợp lệ. Hãy xuất lại Excel từ hệ thống.');
+  }
+
   const connection = await db.promise().getConnection();
   try {
     await connection.beginTransaction();
