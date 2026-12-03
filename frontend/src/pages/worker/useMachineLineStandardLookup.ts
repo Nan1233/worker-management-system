@@ -87,8 +87,17 @@ export function useMachineLineStandardLookup({
         }
     }, [processCode, processId, workDate, updateMachineLine]);
 
-    const invalidateMachineLineStandardRequests = useCallback(() => {
-        contextGeneration.current += 1;
+    const invalidateMachineLineStandardRequests = useCallback((fromIndex?: number) => {
+        if (fromIndex === undefined) {
+            contextGeneration.current += 1;
+            return;
+        }
+        // Invalidate removed rows without cancelling requests for retained rows.
+        // Keep sequence tombstones so a re-added index cannot accept an old response.
+        for (const key of Object.keys(requestSequences.current)) {
+            const index = Number(key);
+            if (index >= fromIndex) requestSequences.current[index] += 1;
+        }
     }, []);
 
     return { refreshMachineLineStandard, invalidateMachineLineStandardRequests };
