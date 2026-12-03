@@ -5,9 +5,12 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'worker', 'ProcessPage.tsx'), 'utf8');
 
 test('machine standard resolver ignores stale async responses', () => {
-  assert.match(source, /machineStandardRequestSeqRef/);
-  assert.match(source, /const isCurrentRequest = \(\) => machineStandardRequestSeqRef\.current\[index\] === requestSeq/);
-  assert.match(source, /if \(!isCurrentRequest\(\)\) return;[\s\S]*resolved_output_per_hour/);
+  const hook = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'worker', 'useMachineLineStandardLookup.ts'), 'utf8');
+  assert.match(source, /useMachineLineStandardLookup\(\{/);
+  assert.match(hook, /requestSequences\.current\[index\] = requestSeq/);
+  assert.match(hook, /const isCurrentRequest = \(\) => contextGeneration\.current === generation && requestSequences\.current\[index\] === requestSeq/);
+  assert.match(hook, /if \(!isCurrentRequest\(\)\) return;[\s\S]*resolved_output_per_hour/);
+  assert.match(hook, /catch \(error\) \{\s*if \(!isCurrentRequest\(\)\) return;/);
 });
 
 test('worker and master-data loads are fenced when process changes', () => {
