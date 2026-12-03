@@ -36,7 +36,7 @@ function loadSubmissionHarness() {
   const rollback = async (connection) => { connection.pendingReport = null; };
   const createModel = {
     findSimilarTempReport: async () => null,
-    findSimilarApprovedReport: async () => null,
+    findSimilarApprovedReportWithoutRowLock: async () => null,
     lockClientRequestId: async () => {},
     lockLogicalDuplicateKey: async () => {},
     lockMachineCapacityKeys: async () => {},

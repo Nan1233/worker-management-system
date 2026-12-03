@@ -78,7 +78,7 @@ function loadCreateModelHarness() {
     );
     return row ? { ...row, report_type: row.status === 'approved' ? 'approved' : 'temp' } : null;
   };
-  model.findSimilarApprovedReport = async () => null;
+  model.findSimilarApprovedReportWithoutRowLock = async () => null;
   model.create = async (data) => {
     const id = nextId++;
     const row = { id, status: 'pending', ...data };
