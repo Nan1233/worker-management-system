@@ -22,4 +22,4 @@ function handleSyncRequest(loadData) {
 exports.preview = handleSyncRequest((req) => service.preview(req.body || {}, req.user));
 exports.apply = handleSyncRequest((req) => service.apply(req.body || {}, req.user));
 exports.listBatches = handleSyncRequest((req) => service.listBatches(req.query.limit, req.user));
-exports.getBatchLogs = handleSyncRequest((req) => service.getBatchLogs(Number(req.params.id), req.user));
+exports.getBatchLogs = handleSyncRequest((req) => service.getBatchLogs(Number(req.params.id), req.user, req.query.page !== undefined || req.query.page_size !== undefined ? { page: req.query.page, pageSize: req.query.page_size } : null));
