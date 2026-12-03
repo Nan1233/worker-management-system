@@ -87,5 +87,9 @@ export function useMachineLineStandardLookup({
         }
     }, [processCode, processId, workDate, updateMachineLine]);
 
-    return { refreshMachineLineStandard };
+    const invalidateMachineLineStandardRequests = useCallback(() => {
+        contextGeneration.current += 1;
+    }, []);
+
+    return { refreshMachineLineStandard, invalidateMachineLineStandardRequests };
 }
