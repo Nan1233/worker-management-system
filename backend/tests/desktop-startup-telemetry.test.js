@@ -39,7 +39,8 @@ test('anonymous startup telemetry needs no login and is strictly rate-limited', 
   assert.match(routes, /windowMs:\s*60 \* 60 \* 1000/);
   assert.match(routes, /limit:\s*12/);
   assert.match(routes, /keyGenerator:\s*\(req\) => `startup:\$\{hashKey\(safeClientIp\(req\), 'startup-ip'\)\}`/);
-  assert.match(routes, /startupDiag\.submit\(0, req\.body\)/);
+  assert.match(routes, /anonymousStartupLimiter, desktopStartupController\.submitAnonymous/);
+  assert.match(read('controllers/desktopStartupController.js'), /startupDiag\.submit\(0, req\.body\)/);
 });
 
 test('renderer only loads and sends telemetry after frontend load and first paints', () => {
