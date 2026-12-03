@@ -771,6 +771,28 @@ else if (
 }
 
 async function postExcelChanges(changes) {
+  // Persist an intent before sending. An uncertain or partial response must
+  // be reconciled by an administrator, not blindly replayed after restart.
+  const rows = changes.map(change => { const { source, ...row } = change; return row; });
+  const keys = [...new Set(rows.map(row => createHash('sha256').update(JSON.stringify([API_BASE_URL, row.id])).digest('hex')))].sort();
+  const folder = path.join(app.getPath('userData'), 'excel-import-inflight');
+  await fs.mkdir(folder, { recursive: true });
+  const acquired = [];
+  try {
+    for (const key of keys) {
+      const target = path.join(folder, key + '.json');
+      const handle = await fs.open(target, 'wx');
+      acquired.push(target);
+      try { await handle.writeFile(JSON.stringify({ startedAt: new Date().toISOString(), key })); await handle.sync(); }
+      finally { await handle.close(); }
+    }
+  } catch (error) {
+    for (const target of acquired) await fs.rm(target, { force: true }).catch(() => {});
+    throw Object.assign(new Error('Có yêu cầu nhập trước chưa được đối chiếu. Không tự động gửi lại.'), { code: 'EXCEL_IMPORT_RECONCILIATION_REQUIRED', cause: error });
+  }
+  const release = async () => {
+    for (const target of acquired) await fs.rm(target, { force: true }).catch(error => writeLog('WARN', 'EXCEL_IMPORT_INTENT_RELEASE_FAILED', normalizeError(error)));
+  };
   const response = await authenticatedFetch(`${API_BASE_URL}/production/excel-sync`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -779,6 +801,7 @@ async function postExcelChanges(changes) {
   if (response.status === 401 || response.status === 403) {
     const error = new Error('Tài khoản hiện tại không có quyền đồng bộ chỉnh sửa Excel về DB.');
     error.code = 'EXCEL_DB_SYNC_FORBIDDEN';
+    await release();
     throw error;
   }
   const payload = await response.json().catch(() => ({}));
@@ -786,6 +809,7 @@ async function postExcelChanges(changes) {
   if (!Number.isInteger(payload.succeeded) || !Number.isInteger(payload.failed) || payload.succeeded < 0 || payload.failed < 0 || payload.succeeded + payload.failed !== changes.length) {
     throw Object.assign(new Error('Backend trả kết quả nhập không đầy đủ; cần đối chiếu trước khi thử lại.'), { code: 'EXCEL_IMPORT_OUTCOME_UNKNOWN' });
   }
+  if (payload.failed === 0) await release();
   return payload;
 }
 
