@@ -128,7 +128,11 @@ async function fetchWithTimeout(url, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    // Keep the deadline active until the response body has arrived, not
+    // merely until headers arrive. Preserve the Response interface.
+    const bytes = response.body ? await response.arrayBuffer() : null;
+    return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
   } catch (error) {
     if (error?.name === 'AbortError') {
       const timeoutError = new Error(`Máy chủ phản hồi quá ${Math.round(REQUEST_TIMEOUT_MS / 1000)} giây.`);
@@ -137,7 +141,7 @@ async function fetchWithTimeout(url, options = {}) {
     }
     const networkError = new Error(
       `Không kết nối được backend KTC (${API_BASE_URL}). ` +
-      'Kiểm tra Internet hoặc chờ Render khởi động rồi thử lại.'
+      'Kiểm tra Internet và trạng thái máy chủ rồi thử lại.'
     );
     networkError.code = 'API_FETCH_FAILED';
     networkError.cause = error;
