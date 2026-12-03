@@ -487,8 +487,23 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
     }
   }
+  async function assertTargetUnchanged() {
+    let current;
+    try { current = await fs.stat(filePath); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (Boolean(current) !== Boolean(existingStat) ||
+        (current && (current.mtimeMs !== existingStat.mtimeMs || current.size !== existingStat.size ||
+          current.ctimeMs !== existingStat.ctimeMs))) {
+      throw Object.assign(new Error('Workbook đã thay đổi sau khi kiểm tra. Hãy đồng bộ lại.'), { code: 'EXCEL_TARGET_CHANGED' });
+    }
+  }
   const backupPath = await backupExistingExcel(filePath, syncDate, exportRoot);
-  await fs.writeFile(temporaryPath, buffer, { flag: 'wx' });
+  try {
+    await fs.writeFile(temporaryPath, buffer, { flag: 'wx' });
+  } catch (error) {
+    await fs.rm(temporaryPath, { force: true }).catch(() => {});
+    throw error;
+  }
 
   let lastError;
   for (let attempt = 1; attempt <= RETRY_COUNT; attempt += 1) {
@@ -496,13 +511,19 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
       // Rename within the same directory is an atomic replacement when the
       // target is unlocked. NEVER delete the old workbook first: if rename
       // subsequently fails, the user must retain their last good report.
+      await assertTargetUnchanged();
       await fs.rename(temporaryPath, filePath);
+      excelDbSyncState.delete(filePath);
       // Pending chỉ là bản chờ khi file đang khóa. Khi lần đồng bộ mới đã ghi
       // thành công từ dữ liệu DB mới nhất, xóa pending cũ để tránh áp dụng dữ liệu cũ.
       await fs.rm(`${filePath}.pending.xlsx`, { force: true }).catch(() => {});
       return { saved: true, pendingPath: null, backupPath };
     } catch (error) {
       lastError = error;
+      if (error.code === 'EXCEL_TARGET_CHANGED') {
+        await fs.rm(temporaryPath, { force: true }).catch(() => {});
+        throw error;
+      }
       if (!['EPERM', 'EACCES', 'EBUSY', 'EAGAIN', 'EIO', 'ETIMEDOUT', 'ENETUNREACH', 'ECONNRESET'].includes(error.code) || attempt === RETRY_COUNT) break;
       await wait(RETRY_DELAY_MS * attempt);
     }
@@ -517,7 +538,10 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot) {
     throw error;
   }
 
-  const reloadResult = await reloadOpenExcelWorkbook(filePath, pendingPath);
+  // Do not close/reopen a workbook automatically after a failed replacement.
+  // Its contents may have changed while the OS lock was held. A fresh export
+  // must inspect it again before attempting replacement.
+  const reloadResult = { reloaded: false, reason: 'fresh-rebuild-required' };
   if (reloadResult.reloaded) {
     await writeLog('INFO', 'OPEN_EXCEL_RELOADED', { filePath, backupPath });
     return { saved: true, pendingPath: null, backupPath, reloadedOpenWorkbook: true };
