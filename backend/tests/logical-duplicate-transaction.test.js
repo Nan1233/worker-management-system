@@ -91,8 +91,8 @@ function loadCreateModelHarness() {
   model.replaceMachineLines = async () => {};
   model.logAction = async () => {};
 
-  const original = model.createCompleteReport.bind(model);
-  model.createCompleteReport = async (args) => {
+  const { createCompleteReport: original } = require(submissionServicePath);
+  const createCompleteReport = async (args) => {
     const key = args.data.logical_duplicate_key;
     const previous = lockQueues.get(key) || Promise.resolve();
     let release;
@@ -107,7 +107,7 @@ function loadCreateModelHarness() {
     }
   };
 
-  return { model, rows, committed, rolledBack };
+  return { model: { createCompleteReport }, rows, committed, rolledBack };
 }
 
 function payload(overrides = {}) {
