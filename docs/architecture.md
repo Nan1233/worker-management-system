@@ -49,3 +49,5 @@ Ranh giới trên là kiến trúc mục tiêu, không phải xác nhận mọi 
 - Approved duplicate lookup no longer mutates the create model at service import time. The submission path explicitly uses findSimilarApprovedReportWithoutRowLock, retaining its existing SQL; the original locked model method remains available. Lock-policy unification requires separate concurrency validation.
 
 - Standard resolution pure policy (dates, decimal validation, historical effective ranges, work types and snapshot consistency) is isolated in domain/standardResolutionPolicy. The resolver retains its existing public exports, query injection and cache ownership.
+
+- Product standard lookup SQL and warmed-row filtering are isolated in a model factory with injected query/cache dependencies. Frontend access-token expiry policy is separate from the Axios session lifecycle.

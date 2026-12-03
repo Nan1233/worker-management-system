@@ -1,3 +1,4 @@
+import { isAccessTokenExpired, shouldRefreshAccessToken } from "./accessTokenExpiry";
 import axios, {
     AxiosHeaders
 } from "axios";
@@ -75,7 +76,6 @@ interface RefreshResponse {
     user?: AuthUser;
 }
 
-const TOKEN_REFRESH_LEEWAY_MS = 2 * 60 * 1000;
 const REFRESH_REQUEST_TIMEOUT_MS = 20_000;
 const TRANSIENT_REFRESH_COOLDOWN_MS = 10_000;
 const CROSS_TAB_LOGIN_MARKER_KEY = "ktcCrossTabAuthInvalidated";
@@ -115,45 +115,6 @@ export function getAuthGeneration(): number {
 
 function staleSessionError(): Error {
     return new axios.CanceledError("Phản hồi thuộc phiên đăng nhập cũ đã bị hủy.");
-}
-
-function decodeJwtExpiration(token: string): number | null {
-    try {
-        const payloadPart = token.split(".")[1];
-        if (!payloadPart) return null;
-
-        const normalized = payloadPart
-            .replace(/-/g, "+")
-            .replace(/_/g, "/");
-        const padded = normalized.padEnd(
-            Math.ceil(normalized.length / 4) * 4,
-            "="
-        );
-        const payload = JSON.parse(atob(padded)) as {
-            exp?: number;
-        };
-
-        return Number.isFinite(payload.exp)
-            ? Number(payload.exp) * 1000
-            : null;
-    } catch {
-        return null;
-    }
-}
-
-function isAccessTokenExpired(token: string): boolean {
-    const expiresAt = decodeJwtExpiration(token);
-    return Boolean(expiresAt && expiresAt <= Date.now());
-}
-
-function shouldRefreshAccessToken(token: string): boolean {
-    const expiresAt = decodeJwtExpiration(token);
-
-    if (!expiresAt) {
-        return false;
-    }
-
-    return expiresAt - Date.now() <= TOKEN_REFRESH_LEEWAY_MS;
 }
 
 function isConfirmedInvalidRefresh(error: unknown): boolean {
