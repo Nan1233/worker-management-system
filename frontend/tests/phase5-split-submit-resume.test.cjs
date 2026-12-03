@@ -28,6 +28,7 @@ test('duplicate create and update resume pending split payloads without replayin
 test('completed primary is reset on successful finish and new duplicate challenge', () => {
   const finish = section('const finishDuplicateAction = useCallback(', 'const handleCreateDuplicateAnyway = async () => {');
   assert.match(finish, /duplicatePrimaryCompletedRef\.current = false;/);
-  const submit = section('const handleSubmit =', 'showToast("Lưu báo cáo thành công. Các báo cáo đã được gửi chờ duyệt."');
+  const workflow = fs.readFileSync(path.join(__dirname, '../src/pages/worker/processSubmitWorkflow.ts'), 'utf8');
+  const submit = workflow.slice(workflow.indexOf('const handleSubmit ='), workflow.indexOf('showToast("Lưu báo cáo thành công. Các báo cáo đã được gửi chờ duyệt."'));
   assert.match(submit, /duplicatePrimaryCompletedRef\.current = false;/);
 });

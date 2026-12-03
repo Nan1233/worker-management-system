@@ -22,9 +22,9 @@ test('F02 submission requires an idempotency request ID before writing data', ()
 });
 
 test('F02 frontend recovers only unsent split requests after connection loss', () => {
-  const page = read('frontend/src/pages/worker/ProcessPage.tsx');
+  const page = read('frontend/src/pages/worker/processSubmitWorkflow.ts');
   const submitStart = page.indexOf('const handleSubmit =');
-  const submitEnd = page.indexOf('const handleReset =', submitStart);
+  const submitEnd = page.indexOf('return handleSubmit;', submitStart);
   assert.ok(submitStart >= 0 && submitEnd > submitStart);
   const submit = page.slice(submitStart, submitEnd);
   assert.match(submit, /for \(let index = 0; index < payloads\.length; index \+= 1\)/);

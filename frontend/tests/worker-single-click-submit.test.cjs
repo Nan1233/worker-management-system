@@ -76,7 +76,7 @@ test('duplicate-report confirmation dialog (a separate business rule, not a gene
 });
 
 test('ProcessPage.handleSubmit still runs frontend validation before calling the backend create API in the same action', () => {
-  const page = read('src/pages/worker/ProcessPage.tsx');
+  const page = read('src/pages/worker/processSubmitWorkflow.ts');
   const handlerStart = page.indexOf('const handleSubmit =');
   assert.ok(handlerStart >= 0);
   const handlerBody = page.slice(handlerStart, handlerStart + 4000);
@@ -88,7 +88,7 @@ test('ProcessPage.handleSubmit still runs frontend validation before calling the
 });
 
 test('a failed submit keeps the entered form data (no reset/draft-clear/navigate in the catch path)', () => {
-  const page = read('src/pages/worker/ProcessPage.tsx');
+  const page = read('src/pages/worker/processSubmitWorkflow.ts');
   const handlerStart = page.indexOf('const handleSubmit =');
   const catchStart = page.indexOf('catch (error: unknown)', handlerStart);
   const catchEnd = page.indexOf('finally', catchStart);
@@ -100,7 +100,7 @@ test('a failed submit keeps the entered form data (no reset/draft-clear/navigate
 });
 
 test('submitLockRef still guards against duplicate submits from rapid repeat clicks', () => {
-  const page = read('src/pages/worker/ProcessPage.tsx');
+  const page = read('src/pages/worker/processSubmitWorkflow.ts');
   const handlerStart = page.indexOf('const handleSubmit =');
   const handlerBody = page.slice(handlerStart, handlerStart + 2000);
   assert.match(handlerBody, /if \(submitLockRef\.current\) return;/);
