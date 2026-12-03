@@ -1698,7 +1698,7 @@ function isAllowedNavigation(targetUrl) {
 async function readRendererAccessToken() {
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return '';
 
-  const token = await mainWindow.webContents.executeJavaScript(
+  const pending = mainWindow.webContents.executeJavaScript(
     `(() => {
       try {
         // The hosted Cloudflare frontend uses sessionStorage for accessToken.
@@ -1726,7 +1726,18 @@ async function readRendererAccessToken() {
     })()`,
     true
   );
-  return normalizeAccessToken(token);
+  let timer;
+  try {
+    const token = await Promise.race([
+      pending,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error('Renderer token read timed out'), { code: 'RENDERER_TOKEN_TIMEOUT' })), 2000);
+      })
+    ]);
+    return normalizeAccessToken(token);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function resolveDesktopToken(candidateToken) {
