@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
+  if (/utils\/dailyHoursLimit$/.test(request)) return { ...originalLoad.call(this, request, parent, isMain), DAILY_HOURS_ENFORCEMENT_ENABLED: true };
   if (/(^|\/)config\/db$/.test(request)) {
     const inert = () => { throw new Error('real database must not be used in this test'); };
     return { promise: inert, query: inert, getConnection: inert, execute: inert };
