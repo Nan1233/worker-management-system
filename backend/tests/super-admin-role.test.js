@@ -42,8 +42,12 @@ for (const middleware of ['middleware/authMiddleware', 'middleware/fastAuthMiddl
     const dbRoles = { 1: 'super_admin', 60002: 'admin', 5: 'manager' };
     const fakeDb = { promise: () => ({ query: async (_sql, params) => [[{ id: params[0], username: `u${params[0]}`, role: dbRoles[params[0]], status: 'active', worker_id: null, worker_status: null }], []] }) };
     const cache = { getOrLoadAuthUser: async (_key, loader) => loader(), setCachedAuthUser() {} };
-    const [auth] = withStubs({ 'config/db': fakeDb, 'utils/authUserCache': cache }, [middleware]);
-    const token = (payload) => `Bearer ${jwt.sign(payload, process.env.JWT_SECRET)}`;
+    const [auth] = withStubs({ 'config/db': fakeDb, 'utils/authUserCache': cache, 'services/refreshSessionService': { assertActiveAccessSession: async (id, sid) => Object.hasOwn(dbRoles, id) && sid === `test-session-${id}` } }, [middleware]);
+    const token = (payload) => `Bearer ${jwt.sign({ sid: `test-session-${payload.id}`, ...payload }, process.env.JWT_SECRET)}`;
+
+    const rejected = await run(auth, { headers: { authorization: token({ id: 1, sid: 'revoked-session' }) } });
+    assert.equal(rejected.status, 401);
+    assert.equal(rejected.body.code, 'SESSION_REPLACED');
 
     let r = await run(auth, { headers: { authorization: token({ id: 1, username: 'superadmin', role: 'admin' }) } });
     assert.equal(r.status, 'next');
