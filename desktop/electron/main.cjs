@@ -34,7 +34,6 @@ const {
   safeFileName,
   getExportRoot,
   getProcessExportPath,
-  cleanupMisplacedCompanyFiles,
 } = require('./excelPaths.cjs');
 
 const execFileAsync = promisify(execFile);

@@ -1,4 +1,4 @@
-const { app, ipcMain, dialog, BrowserWindow, session, net } = require('electron');
+const { app, ipcMain, dialog, session, net } = require('electron');
 const startupClock = process.hrtime.bigint();
 const startupElapsedMs = () => Number((process.hrtime.bigint() - startupClock) / 1000000n);
 const startupDiagnostics = {
