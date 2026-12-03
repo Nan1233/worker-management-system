@@ -1,4 +1,4 @@
-export const REJECT_REASONS = ["Báo cáo trùng", "Sai sản lượng", "Sai thời gian", "Sai máy hoặc sản phẩm", "Thiếu dữ liệu", "Lý do khác"];
+import { REJECT_REASONS } from "./reportRejectReasons";
 
 export default function ReportRejectFields({ reason, detail, onReasonChange, onDetailChange, detailLabel = "Chi tiết", placeholder = "Nhập thêm nếu cần...", rows = 3 }: {
     reason: string; detail: string; onReasonChange: (value: string) => void; onDetailChange: (value: string) => void;
