@@ -151,6 +151,8 @@ global.__KTC_STARTUP_MARK__('excel_patches_ready');
 void writeLauncherLog('INFO', 'STARTUP_EXCEL_PATCHES_READY', { elapsedMs: startupElapsedMs() });
 
 function normalizeExportRoot(value) {
+  // Store TEST must use its isolated default export root during acceptance.
+  if (desktopPackage.ktcStoreDistribution === true) return DEFAULT_EXPORT_ROOT;
   const raw = String(value || '').trim();
   if (!raw) return DEFAULT_EXPORT_ROOT;
   if (/^\\\\/.test(raw)) return raw.replace(/[\\/]+$/g, '');
@@ -165,7 +167,7 @@ function readConfiguredExportRoot() {
     if (!configured) return DEFAULT_EXPORT_ROOT;
 
     // Older builds used the relative alias for the NAS share.
-    if (/^linh\s*tinh$/i.test(configured)) return NAS_EXPORT_ROOT;
+    if (/^linh\s*tinh$/i.test(configured)) return desktopPackage.ktcStoreDistribution === true ? DEFAULT_EXPORT_ROOT : NAS_EXPORT_ROOT;
 
     return normalizeExportRoot(configured);
   } catch {
@@ -297,6 +299,9 @@ handleTrustedIpc('ktc-reset-export-root', async () => {
 });
 
 handleTrustedIpc('ktc-choose-export-root', async () => {
+  if (desktopPackage.ktcStoreDistribution === true) {
+    return { canceled: true, exportRoot: DEFAULT_EXPORT_ROOT };
+  }
   const current = normalizeExportRoot(process.env.KTC_EXPORT_ROOT || DEFAULT_EXPORT_ROOT);
   const result = await dialog.showOpenDialog({
     title: 'Chọn thư mục lưu Excel KTC',
