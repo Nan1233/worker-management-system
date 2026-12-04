@@ -6,13 +6,14 @@ on:
     paths:
       - '.github/workflows/simulated-electron-excel.yml'
       - 'frontend/tests/simulated-electron-excel.cjs'
+      - 'scripts/zero-cost/seed-load-fixture.cjs'
 permissions:
   contents: read
 jobs:
   electron-ui:
     if: github.ref == 'refs/heads/test'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     services:
       mysql:
         image: mysql:8.0
@@ -36,6 +37,7 @@ jobs:
       KTC_RUNTIME_ENV_CLASS: STAGING
       KTC_LOAD_CONFIRM: ISOLATED_TEST_ONLY
       KTC_SIM_MAX_USERS: '20'
+      KTC_FIXTURE_PROFILE: heavy-year
       LOGIN_NETWORK_RATE_LIMIT: 1000
       CORS_ORIGINS: https://127.0.0.1:5173
     steps:
