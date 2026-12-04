@@ -1061,7 +1061,7 @@ contract.cols.workTime = workTimeColumn;
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   const preSerialized = typeof beforeSerialize === 'function'
     ? await beforeSerialize(workbook, {cols:contract.cols}) : undefined;
-  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
   const outputBuffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer: outputBuffer, preSerialized, fileName, processCode: code, processName: processName || processCode, reportCount: reports.length, templateFile: TEMPLATE_NAME, templatePath, templateSheet: sheet.name, headerRow, dataStartRow, layout,
     columnContract: {
