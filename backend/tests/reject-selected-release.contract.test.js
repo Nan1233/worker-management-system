@@ -5,7 +5,9 @@ const model = fs.readFileSync(path.join(__dirname, "..", "models", "productionTe
 assert(model.includes("APPROVAL_SELECTION_STALE"));
 assert(model.includes("TEMP_REPORT_VERSION_CONFLICT"));
 assert(model.includes("AuditService.createReportVersion"));
-assert((model.match(/action: "REPORT_REJECTED"/g) || []).length === 1);
+assert(model.includes("buildRejectedReportActivity(row, cleanReason, reviewerId)"));
+const auditPayload = fs.readFileSync(path.join(__dirname, "..", "domain", "reviewAuditPayload.js"), "utf8");
+assert((auditPayload.match(/action: "REPORT_REJECTED"/g) || []).length === 1);
 const audit = fs.readFileSync(path.join(__dirname, "..", "services", "auditService.js"), "utf8");
 assert(audit.includes("notifyBatch"));
 console.log("PASS reject-selected-release.contract");
