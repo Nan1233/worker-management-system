@@ -113,11 +113,42 @@ jobs:
           exit 1
       - name: Run real Electron user actions
         run: xvfb-run -a node frontend/tests/simulated-electron-excel.cjs
+      - name: Collect sanitized Excel stage timings
+        if: always()
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs'),path=require('node:path');
+          const out=[];
+          function visit(dir,station){
+            for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+              const file=path.join(dir,entry.name);
+              if(entry.isDirectory())visit(file,station);
+              else if(entry.isFile()&&/^desktop\.log(?:\.\d+)?$/.test(entry.name)){
+                for(const line of fs.readFileSync(file,'utf8').split('\n')){
+                  const m=line.match(/^\[([^\]]+)\] \[\w+\] (EXCEL_STAGE_TIMING|COMPANY_DATA_RECEIVED|SYNC_START|MONTHLY_SPLIT_WORKBOOKS_START|SYNC_FINISH) (\{.*\})$/);
+                  if(!m)continue;
+                  try{
+                    const d=JSON.parse(m[3]),row={station,time:m[1],event:m[2]};
+                    for(const k of ['stage','processCode','reportCount','totalReportCount','elapsedMs','bytes','date','syncId','success','fileCount'])if(typeof d[k]==='string'||typeof d[k]==='number'||typeof d[k]==='boolean')row[k]=d[k];
+                    out.push(row);
+                  }catch{}
+                }
+              }
+            }
+          }
+          const root=process.env.RUNNER_TEMP;
+          for(const entry of fs.readdirSync(root,{withFileTypes:true}))if(entry.isDirectory()&&entry.name.startsWith('ktc-electron-'))visit(path.join(root,entry.name),entry.name);
+          fs.mkdirSync('validation-artifacts',{recursive:true});
+          fs.writeFileSync('validation-artifacts/excel-stage-timings.json',JSON.stringify(out,null,2));
+          console.log('Collected '+out.length+' allowlisted stage events');
+          NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: simulated-electron-user-results
-          path: validation-artifacts/simulated-electron.json
+          path: |
+            validation-artifacts/simulated-electron.json
+            validation-artifacts/excel-stage-timings.json
           if-no-files-found: warn
       - name: Remove disposable secrets
         if: always()
