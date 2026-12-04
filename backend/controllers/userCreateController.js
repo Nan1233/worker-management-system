@@ -35,7 +35,9 @@ async function insertAssignments(connection, role, userId, workerId, processIds)
   if (!Number.isInteger(Number(targetId)) || Number(targetId) <= 0) {
     throw Object.assign(new Error('ID đối tượng phân công không hợp lệ'), { status: 500 });
   }
-  for (const processId of processIds) await connection.query(`INSERT INTO ${table} (${idField}, process_id) VALUES (?, ?)`, [Number(targetId), processId]);
+  const placeholders = processIds.map(() => '(?, ?)').join(', ');
+  const values = processIds.flatMap(processId => [Number(targetId), processId]);
+  await connection.query(`INSERT INTO ${table} (${idField}, process_id) VALUES ${placeholders}`, values);
 }
 
 async function validateProcessIds(connection, processIds) {
@@ -118,7 +120,7 @@ async function validateUniqueUser(connection, username, role, workerCode) {
 
 exports.createUser = async (req, res) => {
   const connection = await db.promise().getConnection();
-  let leadTransaction = false;
+  let createTransaction = false;
   try {
     const body = req.body || {};
     const role = String(body.role || '').trim().toLowerCase();
@@ -184,10 +186,8 @@ exports.createUser = async (req, res) => {
       role,
       status: body.status === 'inactive' ? 'inactive' : 'active'
     });
-    if (req.user?.role === 'lead') {
-      await connection.beginTransaction();
-      leadTransaction = true;
-    }
+    await connection.beginTransaction();
+    createTransaction = true;
     await connection.query(userInsert.sql, userInsert.values);
     const userId = await findUserIdByUsername(connection, username);
 
@@ -211,12 +211,12 @@ exports.createUser = async (req, res) => {
     }
 
     await insertAssignments(connection, role, userId, workerId, processIds);
-    if (leadTransaction) { await connection.commit(); leadTransaction = false; }
+    if (createTransaction) { await connection.commit(); createTransaction = false; }
     clearWorkerProfile(userId);
     deleteCachedAuthUser(userId);
     return res.status(201).json({ success: true, message: 'Tạo người dùng thành công', data: { id: userId, worker_id: workerId } });
   } catch (error) {
-    if (leadTransaction) { try { await connection.rollback(); } catch (_) {} }
+    if (createTransaction) { try { await connection.rollback(); } catch (_) {} }
     const message = String(error?.message || '');
     if (error?.code === 'ER_DUP_ENTRY' || /duplicate entry/i.test(message) || /uq_users_username/i.test(message)) {
       if (/worker_code|uq_.*worker.*code/i.test(message)) return res.status(409).json({ success: false, code: 'WORKER_CODE_EXISTS', message: 'Mã công nhân đã tồn tại. Không thể tạo công nhân thứ hai với cùng mã.' });
