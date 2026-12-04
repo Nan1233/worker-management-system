@@ -1,0 +1,37 @@
+name: KTC Excel engine benchmark (isolated)
+on:
+  workflow_dispatch:
+  push:
+    branches: [test]
+    paths:
+      - '.github/workflows/excel-engine-benchmark.yml'
+      - 'desktop/scripts/benchmark-excel-engine.cjs'
+permissions:
+  contents: read
+jobs:
+  engine:
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [GC, MAI, DO, K1, K2, CAN, EP, XLBV, SX3, CVK]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+      - name: Run actual Excel engine without Electron or DB
+        env:
+          KTC_BENCH_CODES: ${{ matrix.code }}
+        run: node desktop/scripts/benchmark-excel-engine.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: excel-engine-${{ matrix.code }}
+          path: validation-artifacts/excel-engine-benchmark.json
+          if-no-files-found: warn
