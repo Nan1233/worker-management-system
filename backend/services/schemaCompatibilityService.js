@@ -15,7 +15,11 @@ async function hasColumn(tableName, columnName) {
   const column = assertIdentifier(columnName, 'Tên cột');
   const cacheKey = `${table}.${column}`.toLowerCase();
 
-  if (columnCache.has(cacheKey)) return columnCache.get(cacheKey);
+  const isWorker = process.env.KTC_CLOUDFLARE_WORKER === 'true' || Boolean(globalThis.__KTC_CLOUDFLARE_WORKER);
+  const cached = columnCache.get(cacheKey);
+  if (cached === true) return true;
+  if (cached && typeof cached.then === 'function' && !isWorker) return cached;
+  if (cached && cached.missingUntil > Date.now()) return false;
 
   const promise = (async () => {
     const [rows] = await db.promise().query(
@@ -30,13 +34,13 @@ async function hasColumn(tableName, columnName) {
     return Array.isArray(rows) && rows.length > 0;
   })();
 
-  columnCache.set(cacheKey, promise);
+  if (!isWorker) columnCache.set(cacheKey, promise);
   try {
     const result = await promise;
-    columnCache.set(cacheKey, result);
+    columnCache.set(cacheKey, result ? true : { missingUntil: Date.now() + 60_000 });
     return result;
   } catch (error) {
-    columnCache.delete(cacheKey);
+    if (columnCache.get(cacheKey) === promise) columnCache.delete(cacheKey);
     throw error;
   }
 }
