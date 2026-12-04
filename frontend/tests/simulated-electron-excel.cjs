@@ -11,6 +11,14 @@ async function main(){
  assert.equal(process.env.CI,'true');assert.equal(process.env.KTC_LOAD_CONFIRM,'ISOLATED_TEST_ONLY');
  const fixture=JSON.parse(await fs.readFile(process.env.KTC_SIM_FIXTURE,'utf8'));
  const result=[];const apps=[];
+ assert.ok(Array.isArray(fixture.volumes)&&fixture.volumes.length>0);
+ const volumes=fixture.volumes.filter(v=>Number.isSafeInteger(v.reportCount)&&v.reportCount>0).sort((a,b)=>a.reportCount-b.reportCount||a.code.localeCompare(b.code));
+ assert.equal(volumes.length,fixture.volumes.length);
+ const total=volumes.reduce((sum,v)=>sum+v.reportCount,0);
+ const distinct=[...new Map(volumes.map(v=>[v.reportCount,v])).values()];
+ const selectedVolumes=[...new Map([distinct[0],distinct[Math.floor(distinct.length/2)],distinct.at(-1)].map(v=>[v.code,v])).values()];
+ const scenarios=[...selectedVolumes.map(v=>({scope:v.code,reportCount:v.reportCount,expectedFiles:1})),{scope:'ALL',reportCount:total,expectedFiles:11}];
+ console.log(JSON.stringify({kind:'workload-plan',scenarios}));
  const maxUsers=Number(process.env.KTC_SIM_MAX_USERS||2);assert.ok([1,2,5,10,20].includes(maxUsers));
  const levels=[1,2,5,10,20].filter(n=>n<=maxUsers);
  const machine={platform:process.platform,logicalCpu:require('node:os').cpus().length,ramBytes:require('node:os').totalmem(),cpuModel:require('node:os').cpus()[0]?.model};
@@ -37,7 +45,8 @@ async function main(){
   assert.ok(path.resolve(exportRoot).startsWith(home+path.sep));
   apps[i].page=page;apps[i].exportRoot=exportRoot;
  }
- for(const scope of ['MAI','ALL'])for(let round=1;round<=3;round++){
+ for(const scenario of scenarios)for(let round=1;round<=3;round++){
+  const {scope,reportCount,expectedFiles}=scenario;
   const selected=apps.slice(0,users);
   for(const a of selected){
    await a.page.bringToFront();
@@ -56,20 +65,20 @@ async function main(){
    assert.ok(timing.click&&Number.isFinite(timing.elapsed));
    const elapsedMs=timing.elapsed;
    assert.equal(await button.getAttribute('data-export-state'),'success');
-   const files=await walk(a.exportRoot);assert.equal(files.length,scope==='ALL'?11:1);
+   const files=await walk(a.exportRoot);assert.equal(files.length,expectedFiles);
    const ExcelJS=require('../../desktop/node_modules/exceljs');
    for(const f of files){const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(f);assert.ok(wb.worksheets.length);await fs.unlink(f);}
    return {station:index+1,elapsedMs,clickEpochMs:timing.click.epoch,endEpochMs:timing.click.epoch+elapsedMs,driverMs:performance.now()-start,files:files.length};
   }));
   const rows=settled.map(x=>x.status==='fulfilled'?{success:true,...x.value}:{success:false,error:x.reason?.name||'Error'});
   const overlap=rows.every(x=>x.success)&&Math.max(...rows.map(x=>x.clickEpochMs))<=Math.min(...rows.map(x=>x.endEpochMs));
-  const record={users,scope,round,rows,overlap,clickSkewMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.clickEpochMs))-Math.min(...rows.map(x=>x.clickEpochMs)):null,maxMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.elapsedMs)):null};
+  const record={users,scope,reportCount,expectedFiles,round,rows,overlap,clickSkewMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.clickEpochMs))-Math.min(...rows.map(x=>x.clickEpochMs)):null,maxMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.elapsedMs)):null};
   result.push(record);console.log(JSON.stringify(record));
   if(rows.some(x=>!x.success)||!overlap||record.clickSkewMs>2000)throw Error('UI export trial failed or not concurrent');
  }
  }
  }finally{
- await fs.writeFile(path.join(root,'validation-artifacts','simulated-electron.json'),JSON.stringify({kind:'linux-electron-source-ui-disposable-mysql',excludes:['Windows','NAS','production network','cell-level parity'],machine,maxUsers,rounds:result},null,2));
+ await fs.writeFile(path.join(root,'validation-artifacts','simulated-electron.json'),JSON.stringify({kind:'linux-electron-source-ui-disposable-mysql',excludes:['Windows','NAS','production network','cell-level parity'],machine,maxUsers,scenarios,rounds:result},null,2));
  for(const {app} of apps)await app.close().catch(()=>{});
  }
 }
