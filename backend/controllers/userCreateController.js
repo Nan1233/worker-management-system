@@ -11,8 +11,13 @@ const buildInsert = (table, payload) => {
   return { sql: `INSERT INTO ${table} (${fields.map((field) => `\`${field.replace(/`/g, '``')}\``).join(',')}) VALUES (${fields.map(() => '?').join(',')})`, values: fields.map((field) => payload[field]) };
 };
 
-// TiDB Cloud / serverless drivers may not expose insertId reliably. Always
-// resolve generated IDs with a SELECT before using them as foreign keys.
+// The DB adapter normalizes TiDB lastInsertId to mysql2 insertId.
+// Use metadata only for a confirmed single-row insert; otherwise preserve the
+// existing identity lookup for drivers that omit or return unusable metadata.
+function confirmedInsertId(result) {
+  const id = Number(result?.insertId);
+  return Number(result?.affectedRows) === 1 && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 async function findUserIdByUsername(connection, username) {
   const [rows] = await connection.query('SELECT id FROM users WHERE username=? LIMIT 1', [username]);
   const id = Number(rows?.[0]?.id);
@@ -119,7 +124,7 @@ async function validateUniqueUser(connection, username, role, workerCode) {
 }
 
 exports.createUser = async (req, res) => {
-  const connection = await db.promise().getConnection();
+  let connection;
   let createTransaction = false;
   try {
     const body = req.body || {};
@@ -134,6 +139,8 @@ exports.createUser = async (req, res) => {
     if (!fullName) return res.status(400).json({ success: false, message: 'Họ tên không được để trống' });
 
     const processIds = normalizeProcessIds(body.process_ids);
+    if (!processIds.length) throw Object.assign(new Error('Phải phân ít nhất một công đoạn'), { status: 400 });
+    connection = await db.promise().getConnection();
     await validateProcessIds(connection, processIds);
     await assertProcessesScope(req.user, processIds, { executor: connection, action:'USER_CREATE' });
 
@@ -155,11 +162,11 @@ exports.createUser = async (req, res) => {
           `UPDATE users SET full_name=?, status=? WHERE id=?`,
           [fullName, body.status === 'inactive' ? 'inactive' : 'active', Number(existingUser.id)]
         );
-        await connection.query(
+        const [workerResult] = await connection.query(
           `INSERT INTO workers (user_id,worker_code,phone,department,position,training_percent,status) VALUES (?,?,?,?,?,?,?)`,
           [Number(existingUser.id), workerCode, String(body.phone || '').trim() || null, String(body.department || 'Sản xuất').trim() || 'Sản xuất', String(body.position || 'Công nhân').trim() || 'Công nhân', trainingPercent, body.status === 'inactive' ? 'inactive' : 'active']
         );
-        const workerId = await findWorkerIdByUserId(connection, Number(existingUser.id));
+        const workerId = confirmedInsertId(workerResult) ?? await findWorkerIdByUserId(connection, Number(existingUser.id));
         await insertAssignments(connection, 'worker', Number(existingUser.id), workerId, processIds);
         await connection.commit();
         clearWorkerProfile(Number(existingUser.id));
@@ -179,6 +186,10 @@ exports.createUser = async (req, res) => {
     if (!password) password = crypto.randomBytes(32).toString('hex');
     if (password.length < 6) return res.status(400).json({ success: false, message: 'Mật khẩu tối thiểu 6 ký tự' });
 
+    const trainingPercent = Number(body.training_percent ?? 100);
+    if (role === 'worker' && (!Number.isFinite(trainingPercent) || trainingPercent < 0 || trainingPercent > 100)) {
+      throw Object.assign(new Error('% học việc phải từ 0 đến 100'), { status: 400 });
+    }
     const userInsert = buildInsert('users', {
       username,
       password: await bcrypt.hash(password, 10),
@@ -188,15 +199,11 @@ exports.createUser = async (req, res) => {
     });
     await connection.beginTransaction();
     createTransaction = true;
-    await connection.query(userInsert.sql, userInsert.values);
-    const userId = await findUserIdByUsername(connection, username);
+    const [userResult] = await connection.query(userInsert.sql, userInsert.values);
+    const userId = confirmedInsertId(userResult) ?? await findUserIdByUsername(connection, username);
 
     let workerId = null;
     if (role === 'worker') {
-      const trainingPercent = Number(body.training_percent ?? 100);
-      if (!Number.isFinite(trainingPercent) || trainingPercent < 0 || trainingPercent > 100) {
-        throw Object.assign(new Error('% học việc phải từ 0 đến 100'), { status: 400 });
-      }
       const workerInsert = buildInsert('workers', {
         user_id: userId,
         worker_code: workerCode || null,
@@ -206,8 +213,8 @@ exports.createUser = async (req, res) => {
         training_percent: trainingPercent,
         status: body.status === 'inactive' ? 'inactive' : 'active'
       });
-      await connection.query(workerInsert.sql, workerInsert.values);
-      workerId = await findWorkerIdByUserId(connection, userId);
+      const [workerResult] = await connection.query(workerInsert.sql, workerInsert.values);
+      workerId = confirmedInsertId(workerResult) ?? await findWorkerIdByUserId(connection, userId);
     }
 
     await insertAssignments(connection, role, userId, workerId, processIds);
@@ -225,5 +232,5 @@ exports.createUser = async (req, res) => {
     if (error?.status) return res.status(error.status).json({ success: false, code: error.code, message: error.message });
     console.error('CREATE USER ERROR:', error);
     return res.status(500).json({ success: false, message: message || 'Không thể tạo người dùng' });
-  } finally { connection.release(); }
+  } finally { if (connection) await connection.release(); }
 };
