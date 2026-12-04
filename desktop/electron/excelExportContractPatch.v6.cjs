@@ -321,9 +321,9 @@ function relocateExcelFormula(formula, sourceRow, targetRow) {
     absolute === '$' ? full : column + String(Number(rowText) + delta));
 }
 
-async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {} } = {}) {
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
+async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {}, loadedWorkbook = null } = {}) {
+  const workbook = loadedWorkbook || new ExcelJS.Workbook();
+  if (!loadedWorkbook) await workbook.xlsx.load(buffer);
   const sheet = workbook.getWorksheet('Mài');
   if (!sheet) throw new Error('MAI Workbook1 export missing expected Mài sheet.');
   if (norm(sheet.getCell('L1').value) !== norm('Tổng TG trừ giờ')
@@ -466,7 +466,7 @@ async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {} } 
     setCalculated(41, 'AO', 'IFERROR(IF(AI' + r + '>0,AN' + r + '/AI' + r + ',0),0)',
       ngPercent, '0%');
   }
-  return { buffer: changed ? Buffer.from(await workbook.xlsx.writeBuffer()) : buffer, changed };
+  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer()) : buffer, changed };
 }
 
 /**
@@ -474,13 +474,13 @@ async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {} } 
  * styling and MAI reconciliations, so no older sample style can restore ".00".
  * Only presentation is changed; formula, DB values and time precision remain.
  */
-async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}) {
+async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}, loadedWorkbook = null) {
   const indexes = Object.entries(columnContract.cols || {})
     .filter(([key]) => ['standard', 'expectedOutput', 'outputPerHour', 'ok', 'ng'].includes(key))
     .map(([, index]) => Number(index)).filter(n => Number.isInteger(n) && n > 0);
   if (!indexes.length) return { buffer, changed: 0 };
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
+  const workbook = loadedWorkbook || new ExcelJS.Workbook();
+  if (!loadedWorkbook) await workbook.xlsx.load(buffer);
   const sheet = workbook.worksheets.find(item => item.state !== 'veryHidden' && item.state !== 'hidden');
   if (!sheet) return { buffer, changed: 0 };
   let changed = 0;
@@ -499,7 +499,7 @@ async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}) {
       }
     }
   }
-  return { buffer: changed ? Buffer.from(await workbook.xlsx.writeBuffer()) : buffer, changed };
+  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer()) : buffer, changed };
 }
 
 async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
@@ -555,15 +555,18 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
       throw new Error('Không thể xuất ' + item.processCode + ': không dùng đúng mẫu ' + expectedTemplateKind + '.');
     }
     if (item.processCode === 'MAI') {
-      const reconciled = await reconcileMaiWorkbookDeductions(built.buffer, { templateFormulas: built.maiOriginalFormulas || {} });
-      built.buffer = reconciled.buffer;
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(built.buffer);
+      const reconciled = await reconcileMaiWorkbookDeductions(built.buffer, { templateFormulas: built.maiOriginalFormulas || {}, loadedWorkbook: workbook });
+      const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract, workbook);
+      if (reconciled.changed || finalized.changed) built.buffer = Buffer.from(await workbook.xlsx.writeBuffer());
       built.deductionTotalsReconciled = reconciled.changed;
+      built.integerFormatsReconciled = finalized.changed;
+    } else {
+      const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract);
+      built.buffer = finalized.buffer;
+      built.integerFormatsReconciled = finalized.changed;
     }
-    // Last operation before writing: guarantees the explicit quantities are
-    // integer-formatted even when the company template contains 0.00 styles.
-    const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract);
-    built.buffer = finalized.buffer;
-    built.integerFormatsReconciled = finalized.changed;
     built.processCode = item.processCode;
     built.processName = processData.processName || processData.process_name || item.processCode;
     built.reportCount = reports.length;
