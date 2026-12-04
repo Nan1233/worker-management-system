@@ -15,7 +15,6 @@ import {
   Users,
 } from "lucide-react";
 import api from "../../services/api";
-import { getApprovedReports } from "../../services/productionService";
 import { getActivities, type ActivityItem } from "../../services/systemService";
 import { useToast } from "../../components/feedback/toastContext";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -156,39 +155,18 @@ export default function Workers() {
       const dateTo = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
       const dateFrom = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), "01"].join("-");
       try {
-        const firstPage = await getApprovedReports({ dateFrom, dateTo, page: 1, pageSize: 100, includeMeta: false });
-        const reports = [...firstPage.data];
-        for (let page = 2; page <= firstPage.pagination.total_pages; page += 1) {
-          if (!alive) return;
-          const result = await getApprovedReports({ dateFrom, dateTo, page, pageSize: 100, includeMeta: false });
-          reports.push(...result.data);
-        }
-        const totals: Record<string, { weighted: number; hours: number }> = {};
-        for (const report of reports as any[]) {
-          const code = String(report.worker_code || "").trim();
-          const hours = Number(report.actual_time ?? report.actual_hours ?? 0);
-          if (!code || !Number.isFinite(hours) || hours <= 0) continue;
-          const standard = Number(report.standard_output ?? report.target_output ?? 0);
-          const actual = Number(report.actual_output ?? ((report.tt_ok != null || report.tt_ng != null) ? Number(report.tt_ok ?? 0) + Number(report.tt_ng ?? 0) : report.tt ?? 0));
-          const storedTtDinhMuc = report.tt_dinh_muc;
-          const ttDinhMuc = storedTtDinhMuc !== null && storedTtDinhMuc !== undefined && storedTtDinhMuc !== ""
-            ? Number(storedTtDinhMuc)
-            : standard > 0 && hours > 0 ? standard * hours : 0;
-          const rawPercent = report.nang_suat_percent ?? report.nang_suat_percent_snapshot ?? report.productivity_percent;
-          const parsedPercent = rawPercent !== null && rawPercent !== undefined && rawPercent !== ""
-            ? Number(rawPercent)
-            : NaN;
-          const percent = Number.isFinite(parsedPercent)
-            ? parsedPercent
-            : ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0;
-          if (!Number.isFinite(percent) || percent < 0) continue;
-          if (!totals[code]) totals[code] = { weighted: 0, hours: 0 };
-          totals[code].weighted += percent * hours;
-          totals[code].hours += hours;
-        }
-        const result: Record<string, MonthlyTT> = {};
-        for (const [code, total] of Object.entries(totals)) {
-          result[code] = { percent: total.hours > 0 ? total.weighted / total.hours : null, hours: total.hours };
+        const response = await api.get("/production/", {
+          params: { date_from: dateFrom, date_to: dateTo, monthly_worker_summary: 1 },
+        });
+        if (!Array.isArray(response.data?.data)) throw new Error("Dữ liệu năng suất tháng không hợp lệ");
+        const result: Record<string, MonthlyTT> = Object.create(null);
+        for (const row of response.data.data) {
+          const code = String(row.worker_code || "").trim();
+          const hours = Number(row.hours);
+          const percent = Number(row.percent);
+          if (code && Number.isFinite(hours) && hours > 0 && Number.isFinite(percent) && percent >= 0) {
+            result[code] = { percent, hours };
+          }
         }
         if (alive) setMonthlyTTByWorkerCode(result);
       } catch {
