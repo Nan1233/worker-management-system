@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import ApprovedReports from "./ApprovedReports";
+import ExcelWorkflowTools from "../../components/system/ExcelWorkflowTools";
 import { getAccessToken } from "../../utils/authStorage";
 import { usePermissions } from "../../hooks/usePermissions";
 import DesktopExcelNotice from "../../components/system/DesktopExcelNotice";
@@ -125,6 +126,7 @@ export default function ApprovedReportsDesktopActions() {
                 {syncMessage && <span role="status" aria-live="polite" style={{ fontSize: 12, color: syncSuccess ? "#166534" : "#b42323" }}>{syncMessage}</span>}
                 </div></div>
             <ApprovedReports />
+            <ExcelWorkflowTools />
         </>
     );
 }
