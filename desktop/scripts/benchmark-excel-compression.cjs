@@ -33,7 +33,15 @@ async function child(){
    sh.eachRow({includeEmpty:true},(row,r)=>{
     add([r,row.height,row.hidden]);
     row.eachCell({includeEmpty:true},(cell,c)=>{
-     const value=f===built.summary&&sh.name==='BÌA'&&r===13&&c>=6&&c<=10?'volatile':cell.value;
+     let value=f===built.summary&&sh.name==='BÌA'&&r===13&&c>=6&&c<=10?'volatile':cell.value;
+     if(sh.name==='_KTC_SYNC'&&cell.address==='A1'&&typeof value==='string'){
+      const meta=JSON.parse(value);
+      if(Object.hasOwn(meta,'generatedAt')){
+       assert.ok(Number.isFinite(Date.parse(meta.generatedAt)));
+       delete meta.generatedAt;
+      }
+      value=meta;
+     }
      add([c,value,cell.numFmt,cell.font,cell.fill,cell.border,cell.alignment,cell.protection,cell.dataValidation]);
     });
    });
