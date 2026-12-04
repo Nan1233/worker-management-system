@@ -215,7 +215,11 @@ function repairWorkerRows(buffer, built, processData) {
 
 function processRows(payload) {
   const processes = payload?.processes || {};
-  return PROCESS_CODES.map((code) => {
+  const selected = payload?.partialProcessData === true ? payload.selectedProcessCodes : PROCESS_CODES;
+  if (!Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length || selected.some(code => !PROCESS_CODES.includes(code) || (payload.partialProcessData === true && !Object.prototype.hasOwnProperty.call(processes, code)))) {
+    throw new Error('Phạm vi dữ liệu Excel không hợp lệ.');
+  }
+  return selected.map((code) => {
     const data = processes[code] || {};
     return { processCode: code, processName: data.processName || data.process_name || code, data };
   });
@@ -565,8 +569,8 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
     built.reportCount = reports.length;
     processes.push(built);
   }
-  const summary = await monthly.buildMonthlySummaryWorkbookLocal({ date, payload });
-  return { mode: 'PROCESS_WORKBOOKS', processes, summary, expectedFileCount: processes.length + 1 };
+  const summary = payload.partialProcessData === true ? null : await monthly.buildMonthlySummaryWorkbookLocal({ date, payload });
+  return { mode: 'PROCESS_WORKBOOKS', processes, summary, expectedFileCount: processes.length + (summary ? 1 : 0) };
 }
 monthly.buildSplitMonthlyWorkbooksLocal = buildWorkerSplit;
 
