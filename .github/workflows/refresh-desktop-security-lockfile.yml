@@ -1,0 +1,30 @@
+name: Refresh desktop security lockfile
+on:
+  workflow_dispatch:
+  push:
+    branches: [test]
+    paths: ['.github/workflows/refresh-desktop-security-lockfile.yml']
+permissions:
+  contents: write
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Commit lockfile only
+        run: |
+          git diff --quiet -- desktop/package-lock.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add desktop/package-lock.json
+          git commit -m "fix(test): synchronize desktop security lockfile"
+          git push origin HEAD:test
