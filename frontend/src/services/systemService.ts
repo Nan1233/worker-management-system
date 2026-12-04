@@ -87,3 +87,11 @@ export interface ObservabilitySnapshot {
 export async function getObservability(){ const r=await api.get('/system/observability'); return r.data.data as ObservabilitySnapshot; }
 export interface ReadinessSnapshot { status:string; database?:{status?:string;latencyMs?:number}; timestamp?:string; }
 export async function getReadiness(){ const r=await api.get('/health/ready',{validateStatus:(status)=>status===200||status===503}); return r.data as ReadinessSnapshot; }
+
+export interface AccountSessionSummary { role:string; valid_accounts:number|string; recently_refreshed_accounts:number|string; }
+export interface AccountSessionSnapshot { data:AccountSessionSummary[]; recent_window_minutes:number; measured_at:string; }
+export async function getAccountSessions(signal?:AbortSignal):Promise<AccountSessionSnapshot>{
+ const r=await api.get('/system/account-sessions',{signal});
+ if(!Array.isArray(r.data?.data)) throw new Error('Invalid account session summary');
+ return r.data as AccountSessionSnapshot;
+}
