@@ -5,6 +5,17 @@ import type { CSSProperties } from "react";
 type MachineLine = NonNullable<ProductionReport["machine_lines"]>[number];
 const formatHours = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 const machineKey = (value: unknown) => String(value ?? "").trim().toUpperCase();
+// Use the same legacy single-machine fallback in list and detail views.
+function reportMachineLines(report: ProductionReport): MachineLine[] {
+    if (report.machine_lines?.length) return report.machine_lines;
+    const machine = machineKey(report.machine_no);
+    const raw = report.total_time ?? report.actual_time;
+    if (!machine || /[,;\/|+]/.test(machine) || raw == null || String(raw).trim() === "") return [];
+    const hours = Number(raw);
+    return Number.isFinite(hours) && hours >= 0
+        ? [{ machine_code: machine, machine_time_hours: hours } as MachineLine] : [];
+}
+
 async function loadShiftLines(report: ProductionReport): Promise<MachineLine[]> {
     const date = String(report.work_date || "").slice(0, 10);
     const code = String(report.worker_code || "").trim();
@@ -38,7 +49,7 @@ async function loadShiftLines(report: ProductionReport): Promise<MachineLine[]> 
     for (let i = 0; i < entries.length; i += 4) {
         const details = await Promise.all(entries.slice(i, i + 4).map(entry => getReportById(entry.id, entry.source) as Promise<ProductionReport>));
         for (const detail of details) {
-            if (Array.isArray(detail.machine_lines)) lines.push(...detail.machine_lines);
+            lines.push(...reportMachineLines(detail));
         }
     }
     return lines;
@@ -74,7 +85,7 @@ export function useMachineHourWarnings(report: ProductionReport | null | undefin
     useEffect(() => {
         let active = true;
         setLoaded(null);
-        if (!enabled || !report || !report.machine_lines?.length) return;
+        if (!enabled || !report || !reportMachineLines(report).length) return;
         void loadShiftLines(report).then(lines => {
             if(active) setLoaded({report,warnings:compareMachines(lines)});
         }).catch(() => {});
@@ -113,16 +124,7 @@ function visibleRowWarnings(reports: ProductionReport[], visible: ProductionRepo
         if (!visibleRows?.length) continue;
         const lines: MachineLine[] = [];
         for (const r of rows) {
-            if (r.machine_lines?.length) lines.push(...r.machine_lines);
-            else if ((r.total_time ?? r.actual_time) != null) {
-                const codes = rowMachineCodes(r);
-                if (codes.length !== 1) continue;
-                const machine = codes[0];
-                const rawHours = r.total_time ?? r.actual_time;
-                if (rawHours == null || String(rawHours).trim() === "") continue;
-                const hours = Number(rawHours);
-                if (Number.isFinite(hours) && hours >= 0) lines.push({machine_code:machine,machine_time_hours:hours} as MachineLine);
-            }
+            lines.push(...reportMachineLines(r));
         }
         const warnings = compareMachines(lines);
         for (const r of visibleRows) {
@@ -132,7 +134,7 @@ function visibleRowWarnings(reports: ProductionReport[], visible: ProductionRepo
     }
     return result;
 }
-// Fetch summary rows once per date/shift/process group, not one detail request per report.
+// Fetch summary rows per date/shift/process, then hydrate only relevant worker groups.
 export async function loadListMachineHourContext(visible: ProductionReport[]): Promise<ProductionReport[]> {
     const groups = new Map<string, ProductionReport>();
     for (const r of visible) {
@@ -140,6 +142,7 @@ export async function loadListMachineHourContext(visible: ProductionReport[]): P
         if (shiftGroup(r) && rowMachineCodes(r).length) groups.set(key,r);
     }
     const entries = [...groups.values()];
+    const relevantGroups = new Set(visible.map(shiftGroup).filter(Boolean));
     const all: ProductionReport[] = [];
     for (let i=0;i<entries.length;i+=4) {
         const batches = await Promise.all(entries.slice(i,i+4).map(async r => {
@@ -156,9 +159,25 @@ export async function loadListMachineHourContext(visible: ProductionReport[]): P
                 return rows;
             }));
             const approvedIds = new Set(sources[0].map(item=>Number(item.source_temp_id)).filter(Boolean));
-            return [...sources[0],...sources[1].filter(item=>item.status!=="approved" && !approvedIds.has(Number(item.id)))].filter(item=>item.status!=="rejected" && item.status!=="need_fix");
+            const seen = new Set<string>();
+            return [...sources[0].map(report => ({report,source:"approved" as const})),...sources[1].filter(item=>item.status!=="approved" && !approvedIds.has(Number(item.id))).map(report=>({report,source:"pending" as const}))].filter(({report,source})=> {
+                const key = `${source}:${report.id}`;
+                if (!report.id || seen.has(key) || !relevantGroups.has(shiftGroup(report)) || report.status==="rejected" || report.status==="need_fix") return false;
+                seen.add(key);
+                return true;
+            });
         }));
-        for(const batch of batches) all.push(...batch);
+        const selected = batches.flat();
+        // Summary endpoints can omit machine_lines. Never assign a multi-machine
+        // report total to one machine; hydrate the scoped reports in small batches.
+        for (let j=0;j<selected.length;j+=4) {
+            const details = await Promise.all(selected.slice(j,j+4).map(async ({report,source}) => {
+                if (report.machine_lines?.length) return report;
+                const detail = await getReportById(Number(report.id),source) as ProductionReport;
+                return { ...report, ...detail, machine_lines: detail.machine_lines };
+            }));
+            all.push(...details);
+        }
     }
     return all;
 }
