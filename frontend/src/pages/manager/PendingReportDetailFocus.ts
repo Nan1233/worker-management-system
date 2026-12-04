@@ -77,27 +77,33 @@ async function addDetailMetrics(detail: HTMLElement): Promise<void> {
 
 if (document.body) {
   let lastReportCode = "";
-  const observer = new MutationObserver(() => {
+  let lastDetail: HTMLElement | null = null;
+  let framePending = false;
+  const scan = () => {
+    framePending = false;
+    if (document.hidden) return;
     const detail = document.querySelector(DETAIL_SELECTOR) as HTMLElement | null;
     if (!detail) {
       lastReportCode = "";
+      lastDetail = null;
       return;
     }
-
     const code = detail.querySelector(CODE_SELECTOR)?.textContent?.trim() || "";
-    if (code && code !== lastReportCode) {
+    if (code && (code !== lastReportCode || detail !== lastDetail)) {
       lastReportCode = code;
+      lastDetail = detail;
       focusDetail(detail);
       void addDetailMetrics(detail);
     }
-  });
-
+  };
+  const schedule = () => {
+    if (document.hidden || framePending) return;
+    framePending = true;
+    window.requestAnimationFrame(scan);
+  };
+  const observer = new MutationObserver(schedule);
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-  window.setTimeout(() => {
-    const detail = document.querySelector(DETAIL_SELECTOR) as HTMLElement | null;
-    if (detail) {
-      focusDetail(detail);
-      void addDetailMetrics(detail);
-    }
-  }, 100);
+  window.addEventListener("hashchange", schedule);
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
 }
