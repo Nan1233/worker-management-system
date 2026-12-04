@@ -158,7 +158,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     if (needsOutputRecalculation) {
       const output = recalculateReportOutput({
         ttOk: validation.normalized.tt_ok,
-        defects: master.authoritativeDefects,
+        defects: masterRelevant ? master.authoritativeDefects : validation.normalized.defects,
       });
       validation.normalized.tt_ok = output.ttOk;
       validation.normalized.tt_ng = output.totalNg;
