@@ -303,8 +303,12 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   }
   // Hide obsolete right-hand daily OK/NG/% statistics and sample columns.
   // The original left-hand headings, their colors and date separator rows stay.
-  if (!workbook1) for(let col=lastMappedCol+1;col<=originalColumnCount;col++){
-    sheet.getColumn(col).hidden=true;
+  if (!workbook1) {
+    const activeDetailCols = new Set(extraDefects.map(item => item.col));
+    if (unmatchedMaiDeductionCol !== null) activeDetailCols.add(unmatchedMaiDeductionCol);
+    for(let col=lastMappedCol+1;col<=originalColumnCount;col++){
+      sheet.getColumn(col).hidden=!activeDetailCols.has(col);
+    }
   }
   const distinct = new Set();
   for (const field of mapping) {
