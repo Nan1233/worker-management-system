@@ -1775,7 +1775,9 @@ async function handleManualExcelSync(payload) {
   const processCodes = selected && selected.length < validCodes.length ? selected : null;
   const scope = processCodes || request.scope === 'month' ? 'month' : 'year';
   const startedAt = Date.now();
-  await writeLog('INFO', 'MANUAL_EXCEL_SYNC_REQUESTED', { date, scope });
+  const requestId = randomUUID();
+  const measurement = { requestId, date, scope, processCodes: processCodes || null };
+  await writeLog('INFO', 'MANUAL_EXCEL_SYNC_REQUESTED', measurement);
   try {
     const token = await waitForUsableRendererToken(request.token || '', 8_000);
     if (!token) {
@@ -1784,8 +1786,11 @@ async function handleManualExcelSync(payload) {
     await writeLog('INFO', 'MANUAL_EXCEL_TOKEN_RESOLVED', { date });
     const result = await enqueueManualExcelSync({ date, source: 'manual', token, scope, processCodes });
     await writeLog(result?.success ? 'INFO' : 'WARN', 'MANUAL_EXCEL_SYNC_FINISHED', {
-      date,
+      ...measurement,
       success: Boolean(result?.success),
+      primarySavedCount: result?.primarySavedCount ?? null,
+      mirrorSavedCount: result?.mirrorSavedCount ?? null,
+      mirrorErrorCount: Array.isArray(result?.mirrorErrors) ? result.mirrorErrors.length : null,
       skipped: Boolean(result?.skipped),
       code: result?.code || null,
       elapsedMs: Date.now() - startedAt
@@ -1793,7 +1798,7 @@ async function handleManualExcelSync(payload) {
     return result;
   } catch (error) {
     await writeLog('ERROR', 'MANUAL_EXCEL_SYNC_FAILED', {
-      date,
+      ...measurement,
       elapsedMs: Date.now() - startedAt,
       ...normalizeError(error)
     });
