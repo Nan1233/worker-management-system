@@ -18,9 +18,10 @@ test('product suggestions are scoped by operation mode and selected machine', ()
   assert.ok(rules.includes('mappedMachines.includes(selectedMachine)'));
   assert.ok(rules.includes('const selectedMachine = normalizeMachineKey(machineCode)'));
   assert.ok(rules.includes('Number(machine?.is_automatic || 0) === 1'));
-  assert.ok(page.includes('filterProductsForSelection'));
+
   const hook = fs.readFileSync(path.join(root, 'src/pages/worker/useProcessProductOptions.ts'), 'utf8');
   assert.ok(page.includes('useProcessProductOptions({'));
+  assert.ok(hook.includes('filterProductsForSelection({'));
   assert.ok(page.includes('products: scopedProductOptions'));
   assert.ok(hook.includes('getMachineProductOptions(line.machineCode)'));
   assert.ok(hook.includes('useEncodedMachineSuffix: processCode === "GC"'));
