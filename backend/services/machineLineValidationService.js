@@ -50,6 +50,24 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         // defect and exceed the Worker subrequest limit before the report was
         // persisted. Load the process master once and resolve everything from
         // memory afterwards.
+        // Reject malformed quantities before normalization or custom category writes.
+        // Blank quantities are treated as zero for untouched legacy form fields.
+        for (let index = 0; index < machineLines.length; index += 1) {
+            const line = machineLines[index] || {};
+            const validQuantity = (value) => {
+                if (value == null || (typeof value === "string" && !value.trim())) return true;
+                if (typeof value !== "number" && typeof value !== "string") return false;
+                return Number.isSafeInteger(Number(value)) && Number(value) >= 0;
+            };
+            if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
+                errors[`machine_lines.${index}.quantity`] = "OK và NG phải là số nguyên không âm";
+            }
+            if (Array.isArray(line.defects) && line.defects.some(item => !validQuantity(item?.quantity))) {
+                errors[`machine_lines.${index}.defects`] = "Số lượng từng lỗi NG phải là số nguyên không âm";
+            }
+        }
+        if (Object.keys(errors).length) return { valid: false, lines: [], totals: null, errors };
+
         // Register explicitly named "other" categories before loading the
         // process-scoped masters so machine-line resolution cannot discard them.
         await require("./customReportCategoryService").ensureCustomReportCategories({
@@ -65,7 +83,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                     defect_id: Number(item?.defect_type_id || item?.defect_id) || null,
                     defect_code: normalizeCode(item?.defect_code),
                     defect_name: normalizeCode(item?.defect_name),
-                    quantity: Math.max(0, Math.trunc(Number(item?.quantity) || 0))
+                    quantity: Number(item?.quantity || 0)
                 }))
                 .filter((item) => item.quantity > 0);
         });
