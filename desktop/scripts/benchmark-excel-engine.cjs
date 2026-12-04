@@ -37,4 +37,5 @@ async function main(){
  }
  if(failed)process.exitCode=1;
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={fixture};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
