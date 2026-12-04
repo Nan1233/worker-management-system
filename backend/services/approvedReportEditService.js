@@ -182,6 +182,35 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     const hasUpdatedBy = Array.isArray(updatedByColumn) && updatedByColumn.length > 0;
     const updateColumns = [...allowed.map((key) => `${key}=?`)];
     const updateValues = [...values];
+    // K1 form metadata is editable, but never accept arbitrary extra_data keys
+    // that could change the process or non-product-work classification.
+    if (Number(before.process_id) === 4 && Object.prototype.hasOwnProperty.call(inputPatch, 'extra_data')) {
+      const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+      const incoming = inputPatch.extra_data;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        throw httpError(422, 'INVALID_K1_EXTRA_DATA', 'Thông tin riêng Kiểm 1 không hợp lệ');
+      }
+      const extra = parseExtraData(before.extra_data, true);
+      for (const key of ['press_date','press_box_shift','k1_deduction_work','deduction_work']) {
+        if (!Object.prototype.hasOwnProperty.call(incoming, key)) continue;
+        const raw = incoming[key];
+        if (raw !== null && typeof raw !== 'string') throw httpError(422, 'INVALID_K1_EXTRA_DATA', 'Thông tin riêng Kiểm 1 phải là văn bản');
+        const value = String(raw ?? '').trim();
+        if (value.length > 500) throw httpError(422, 'INVALID_K1_EXTRA_DATA', 'Thông tin riêng Kiểm 1 quá dài');
+        if (key === 'press_date' && value) {
+          const date = new Date(value + 'T00:00:00Z');
+          if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== value) {
+            throw httpError(422, 'INVALID_K1_EXTRA_DATA', 'Ngày tháng Ép không hợp lệ');
+          }
+        }
+        if (key === 'k1_deduction_work' || key === 'deduction_work') {
+          extra.k1_deduction_work = value;
+          extra.deduction_work = value;
+        } else extra[key] = value;
+      }
+      updateColumns.push('extra_data=?');
+      updateValues.push(JSON.stringify(extra));
+    }
     if (hasUpdatedBy) {
       updateColumns.push('updated_by=?');
       updateValues.push(userId);
