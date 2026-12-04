@@ -8,7 +8,8 @@ function loadController(approveImpl) {
   const original = Module._load;
   Module._load = function (request, parent, ...rest) {
     if (/config\/db$/.test(request)) return { promise: () => ({ query: async () => [[{ process_id: 1 }]] }), query() {}, getConnection() {} };
-    if (/models\/productionTempModel$/.test(request)) return { approveSelected: approveImpl };
+    if (/services\/productionTempReviewService$/.test(request)) return { approveSelected: approveImpl }; 
+    if (/services\/productionTempReviewScopeService$/.test(request)) return { assertReviewProcessesScope: async () => true };
     if (/services\/permissionService$/.test(request)) return { hasPermission: async () => true };
     if (/services\/processAuthorizationService$/.test(request)) return { assertProcessesScope: async () => true, assertWorkerOwnership: async () => true };
     return original.call(this, request, parent, ...rest);
