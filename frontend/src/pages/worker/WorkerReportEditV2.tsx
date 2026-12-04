@@ -139,7 +139,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         const nextForm: FormState = {
           ...initialForm,
           workDate: s(data.work_date).slice(0, 10), shift: s(data.shift || "A"), workerCode: s(data.worker_code), workerName: s(data.full_name || data.worker_name),
-          trainingPercent: s(data.training_percent_snapshot ?? data.training_percent ?? data.hv_percent ?? ""), machineNo: s(data.machine_no).split(",")[0].trim() || s(firstLine?.machine_code), productName: s(data.product_name).split(",")[0].trim() || s(firstLine?.product_code), standardOutput: s(data.standard_output), actualOutput: s(data.actual_output), ttOk: s(data.tt_ok), ttNg: s(data.tt_ng), totalTime: `${total.hours}:${total.minutes}`, actualTime: `${actual.hours}:${actual.minutes}`, actualHours: actual.hours, actualMinutes: actual.minutes, deductionTime: `${deduction.hours}:${deduction.minutes}`, adjustmentCount: s(data.extra_data?.adjustment_count ?? data.adjustment_count ?? ""), note: s(data.note || data.notes), k1DeductionWork: s(data.extra_data?.k1_deduction_work || ""), kqdDapLai: s(data.kqd_dap_lai), kqdTuot: s(data.kqd_tuot), voDoLong: s(data.vo_do_long), xuocDoLong: s(data.xuoc_do_long), congGay: s(data.cong_gay), xoay: s(data.xoay), khongDut: s(data.khong_dut), baviaHut: s(data.bavia_hut), ppcm: s(data.ppcm), loiCaoSu: s(data.loi_cao_su), ngKichThuoc: s(data.ng_kich_thuoc), catLem: s(data.cat_lem), executionMethod: s(data.extra_data?.execution_method || data.execution_method || "AUTO")
+          trainingPercent: s(data.training_percent_snapshot ?? data.training_percent ?? data.hv_percent ?? ""), machineNo: s(data.machine_no).split(",")[0].trim() || s(firstLine?.machine_code), productName: s(data.product_name).split(",")[0].trim() || s(firstLine?.product_code), standardOutput: s(data.standard_output), actualOutput: s(data.actual_output), ttOk: s(data.tt_ok), ttNg: s(data.tt_ng), totalTime: `${total.hours}:${total.minutes}`, actualTime: `${actual.hours}:${actual.minutes}`, actualHours: actual.hours, actualMinutes: actual.minutes, deductionTime: `${deduction.hours}:${deduction.minutes}`, adjustmentCount: s(data.extra_data?.adjustment_count ?? data.adjustment_count ?? ""), note: s(data.note || data.notes), k1DeductionWork: s(data.extra_data?.k1_deduction_work ?? data.extra_data?.deduction_work ?? ""), kqdDapLai: s(data.kqd_dap_lai), kqdTuot: s(data.kqd_tuot), voDoLong: s(data.vo_do_long), xuocDoLong: s(data.xuoc_do_long), congGay: s(data.cong_gay), xoay: s(data.xoay), khongDut: s(data.khong_dut), baviaHut: s(data.bavia_hut), ppcm: s(data.ppcm), loiCaoSu: s(data.loi_cao_su), ngKichThuoc: s(data.ng_kich_thuoc), catLem: s(data.cat_lem), executionMethod: s(data.extra_data?.execution_method || data.execution_method || "AUTO")
         };
         setForm(nextForm);
         const normalizedOperation = s(data.operation_type || data.operation || "").trim().toUpperCase();
@@ -276,6 +276,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const onNumberBlur = () => setForm((current) => recalcQuality(current));
 
   const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute;
+  const isK1Report = Number(report?.process_id) === 4;
   const save = async () => {
     if (!report || readOnly) return;
     if (!managerRoute && !getWorkerEditWindow(report).editable) { setError("Báo cáo không còn ở trạng thái được phép sửa."); return; }
@@ -294,6 +295,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     let payload: any;
     if (approvedMachineNoteOnly) {
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
+      if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
@@ -394,7 +396,15 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       {!readOnly && approvedMachineNoteOnly && <section className="worker-form-card">
         <label htmlFor="approved-machine-note" className="worker-field-label">Ghi chú</label>
         <textarea id="approved-machine-note" name="note" className="worker-text-input" value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} maxLength={500} rows={3} disabled={saving} />
-        <p className="worker-field-hint">Báo cáo nhiều máy đã duyệt: số liệu từng máy được giữ nguyên, chỉ sửa được ghi chú.</p>
+        <p className="worker-field-hint">Số liệu máy đã duyệt được giữ nguyên; {isK1Report ? "chỉ sửa ghi chú và thông tin riêng Kiểm 1." : "chỉ sửa được ghi chú."}</p>
+      </section>}
+      {isK1Report && <section className="worker-form-card">
+        <h2 className="worker-card-title">Thông tin riêng Kiểm 1</h2>
+        <div className="worker-basic-grid">
+          <div className="worker-field-block"><label htmlFor="edit-k1-press-date" className="worker-field-label">Ngày tháng Ép</label><input id="edit-k1-press-date" type="date" className="worker-text-input" value={extraData.press_date || ""} onChange={e => setExtraData(current => ({ ...current, press_date: e.target.value }))} disabled={readOnly || saving} /></div>
+          <div className="worker-field-block"><label htmlFor="edit-k1-press-box" className="worker-field-label">Ca / thùng Ép</label><input id="edit-k1-press-box" className="worker-text-input" value={extraData.press_box_shift || ""} onChange={e => setExtraData(current => ({ ...current, press_box_shift: e.target.value }))} maxLength={500} disabled={readOnly || saving} /></div>
+          {approvedMachineNoteOnly && <div className="worker-field-block"><label htmlFor="edit-k1-deduction-work" className="worker-field-label">Công việc trừ giờ</label><input id="edit-k1-deduction-work" className="worker-text-input" value={form.k1DeductionWork || ""} onChange={e => setForm(current => ({ ...current, k1DeductionWork: e.target.value }))} maxLength={500} disabled={readOnly || saving} /></div>}
+        </div>
       </section>}
       <fieldset disabled={approvedMachineNoteOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <ProcessBasicInfoSection processCode={String(report?.process_code || capabilities.processCode)} form={form} setForm={setForm} onFormChange={onFormChange} isCutLongProcess={capabilities.isCutLongProcess} isInspectionProcess={capabilities.isInspectionProcess} isCvkMode={isCvkMode} setIsCvkMode={setIsCvkMode} operationType={operationType} setOperationType={setOperationType} cutExecutionMode={cutExecutionMode} setCutExecutionMode={setCutExecutionMode} operationMode={operationMode} setOperationMode={setOperationMode} usesMultiMachineLines={usesMultiMachineLines} usesSingleMachine={usesSingleMachine} productAutocompleteOptions={toProductAutocompleteOptions(editProductOptions)} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} productOptions={editProductOptions as any} machineAutocompleteOptions={machineAutocompleteOptions} machineOptions={editMachineOptions} loadingMasterData={loadingMasterData} machineCount={machineCount} maxMachineCount={maxMachineCount} machineLines={machineLines} resizeMachineLines={resizeMachineLines} updateMachineLine={updateLine} refreshMachineLineStandard={refreshMachineLineStandard} getMachineNgTotal={getMachineNgTotal} activeNgOptions={editNgOptions as any} activeDeductionOptions={editDeductionOptions as any} toggleMachineDefect={toggleMachineDefect} updateMachineDefectValue={updateMachineDefectValue} />
