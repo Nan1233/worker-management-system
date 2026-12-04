@@ -13,23 +13,23 @@ function normalizeRole(actor) {
   return String(actor?.role || '').trim().toLowerCase();
 }
 
-async function getCompanyProcessIds() {
-  const placeholders = PROCESS_CODES.map(() => '?').join(',');
+async function getCompanyProcessIds(codes = PROCESS_CODES) {
+  const placeholders = codes.map(() => '?').join(',');
   const [rows] = await db.promise().query(
     `SELECT id
        FROM processes
-      WHERE UPPER(process_code) IN (${placeholders})
+      WHERE UPPER(TRIM(process_code)) IN (${placeholders})
       ORDER BY id`,
-    PROCESS_CODES
+    codes
   );
   return rows.map((row) => Number(row.id)).filter((id) => Number.isInteger(id) && id > 0);
 }
 
-async function assertCompanyDataScope(actor) {
+async function assertCompanyDataScope(actor, codes = PROCESS_CODES) {
   if (!actor) return true;
   const scope = await getActorProcessScope(actor);
   if (scope.type === 'ALL') return true;
-  const companyProcessIds = await getCompanyProcessIds();
+  const companyProcessIds = await getCompanyProcessIds(codes);
   await assertProcessesScope(actor, companyProcessIds, {
     action: 'COMPANY_DATA_READ'
   });
@@ -42,18 +42,18 @@ function scopeCacheKey(yearMonth, actor, scope) {
   return `${yearMonth}:LIMITED:${Number(actor?.id) || 'unknown'}:${ids}`;
 }
 
-async function attachSubmissionTimestamps(processData) {
+async function attachSubmissionTimestamps(processData, codes = PROCESS_CODES) {
   return enrichCompanySubmissionTimestamps(
-    processData, PROCESS_CODES, (sql, params) => db.promise().query(sql, params).then(([rows]) => rows)
+    processData, codes, (sql, params) => db.promise().query(sql, params).then(([rows]) => rows)
   );
 }
 
-async function buildCompanyData(yearMonth, actor) {
-  await assertCompanyDataScope(actor);
-  const { processData, processIds, scope } = await loadBulkCompanyReports(yearMonth, actor);
-  await attachSubmissionTimestamps(processData);
+async function buildCompanyData(yearMonth, actor, codes = PROCESS_CODES) {
+  await assertCompanyDataScope(actor, codes);
+  const { processData, processIds, scope } = await loadBulkCompanyReports(yearMonth, actor, codes);
+  await attachSubmissionTimestamps(processData, codes);
 
-  const diagnostics = Object.fromEntries(PROCESS_CODES.map((code) => {
+  const diagnostics = Object.fromEntries(codes.map((code) => {
     const data = processData[code] || {};
     return [code, {
       reports: Array.isArray(data.reports) ? data.reports.length : 0,
@@ -64,7 +64,7 @@ async function buildCompanyData(yearMonth, actor) {
   }));
 
   const reportDates = [...new Set(
-    PROCESS_CODES.flatMap((code) => (processData[code]?.reports || [])
+    codes.flatMap((code) => (processData[code]?.reports || [])
       .map((report) => String(report.work_date || '').slice(0, 10))
       .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))
   )].sort();
@@ -81,7 +81,7 @@ async function buildCompanyData(yearMonth, actor) {
   // production snapshot for every report inside the Cloudflare Worker.
   // Desktop export already owns the calculation step and can perform it
   // locally without consuming the Worker CPU budget.
-  for (const code of PROCESS_CODES) {
+  for (const code of codes) {
     const data = processData[code];
     data.formulaSettingsByDate = Object.fromEntries(
       reportDates.map((date) => {
@@ -104,7 +104,9 @@ async function buildCompanyData(yearMonth, actor) {
   return {
     yearMonth,
     mode: 'SPLIT_MONTHLY_WORKBOOKS',
-    expectedFileCount: PROCESS_CODES.length + 1,
+    expectedFileCount: codes.length + (codes.length === PROCESS_CODES.length ? 1 : 0),
+    selectedProcessCodes: codes,
+    partialProcessData: codes.length !== PROCESS_CODES.length,
     calculationContractVersion: 2,
     dataSource: 'tidb.production_reports.approved',
     sourceTables: [
@@ -122,12 +124,12 @@ async function buildCompanyData(yearMonth, actor) {
   };
 }
 
-async function getCompanyData(yearMonth, actor) {
+async function getCompanyData(yearMonth, actor, codes = PROCESS_CODES) {
   const scope = actor
     ? await getActorProcessScope(actor)
     : { type: 'ALL', processIds: null };
-  await assertCompanyDataScope(actor);
-  const key = scopeCacheKey(yearMonth, actor, scope);
+  await assertCompanyDataScope(actor, codes);
+  const key = scopeCacheKey(yearMonth, actor, scope) + ':' + [...codes].sort().join(',');
 
   const cached = cacheByScope.get(key);
   if (cached && Date.now() - cached.createdAt < CACHE_TTL_MS) return cached.data;
@@ -138,7 +140,7 @@ async function getCompanyData(yearMonth, actor) {
   const running = isWorker ? null : inFlightByScope.get(key);
   if (running) return running;
 
-  const task = buildCompanyData(yearMonth, actor)
+  const task = buildCompanyData(yearMonth, actor, codes)
     .then((data) => {
       if (CACHE_TTL_MS > 0) {
         cacheByScope.set(key, { createdAt: Date.now(), data });
@@ -162,8 +164,11 @@ exports.get = async (req, res) => {
     return res.status(400).json({ success: false, message: 'Ngày xuất Excel không hợp lệ' });
   }
 
+  const rawCodes = req.query?.process_codes;
+  const codes = rawCodes === undefined ? PROCESS_CODES : [...new Set(String(rawCodes).split(',').map(code => code.trim().toUpperCase()))];
+  if (!codes.length || codes.some(code => !PROCESS_CODES.includes(code))) return res.status(400).json({ success: false, message: 'Công đoạn xuất Excel không hợp lệ' });
   try {
-    const data = await getCompanyData(selectedDate.slice(0, 7), req.user);
+    const data = await getCompanyData(selectedDate.slice(0, 7), req.user, codes);
     return res.status(200).json({ success: true, data });
   } catch (error) {
     console.error('[KTC] COMPANY_DATA_FAILED', {
