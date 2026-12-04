@@ -547,9 +547,13 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
     const built = ORIGINAL_COMPANY_CODES.has(item.processCode)
       ? await buildOriginalProcessWorkbookLocal({
           date, payload, processCode: item.processCode, onTemplateLoaded,
-          beforeSerialize: item.processCode === 'MAI' ? undefined : async (workbook, contract) => {
+          beforeSerialize: async (workbook, contract, templateFormulas) => {
+            const reconciled = item.processCode === 'MAI'
+              ? await reconcileMaiWorkbookDeductions(null, { templateFormulas, loadedWorkbook: workbook })
+              : null;
             const finalized = await enforceFinalQuantityNumberFormats(null, contract, workbook);
-            return { integerFormatsReconciled: finalized.changed };
+            return { integerFormatsReconciled: finalized.changed,
+              ...(reconciled ? { deductionTotalsReconciled: reconciled.changed } : {}) };
           }
         })
       : await buildWorkerProcessWorkbook({
@@ -569,7 +573,10 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
     if (ORIGINAL_COMPANY_CODES.has(item.processCode) && built.templateKind !== expectedTemplateKind) {
       throw new Error('Không thể xuất ' + item.processCode + ': không dùng đúng mẫu ' + expectedTemplateKind + '.');
     }
-    if (item.processCode === 'MAI') {
+    if (built.preSerialized) {
+      Object.assign(built, built.preSerialized);
+      delete built.preSerialized;
+    } else if (item.processCode === 'MAI') {
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(built.buffer);
       const reconciled = await reconcileMaiWorkbookDeductions(built.buffer, { templateFormulas: built.maiOriginalFormulas || {}, loadedWorkbook: workbook });
@@ -577,9 +584,6 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
       if (reconciled.changed || finalized.changed) built.buffer = Buffer.from(await workbook.xlsx.writeBuffer());
       built.deductionTotalsReconciled = reconciled.changed;
       built.integerFormatsReconciled = finalized.changed;
-    } else if (built.preSerialized) {
-      built.integerFormatsReconciled = built.preSerialized.integerFormatsReconciled;
-      delete built.preSerialized;
     } else {
       const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract);
       built.buffer = finalized.buffer;
