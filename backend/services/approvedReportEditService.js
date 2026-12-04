@@ -120,7 +120,17 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     });
     if (!master.valid) throw httpError(422, 'MASTER_DATA_INVALID', 'Dữ liệu danh mục không hợp lệ', master.errors);
 
-    const authorityChanged = ['product_name','machine_no','work_date'].some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key));
+    // Full-form edits may resend unchanged authority fields. Preserve the historical snapshot.
+    const authorityValue = (key, value) => {
+      if (value == null) return '';
+      if (key === 'work_date' && value instanceof Date) return value.toISOString().slice(0, 10);
+      const normalized = String(value).trim();
+      return key === 'work_date' ? normalized.slice(0, 10) : normalized;
+    };
+    const authorityChanged = ['product_name','machine_no','work_date'].some((key) =>
+      Object.prototype.hasOwnProperty.call(inputPatch, key) &&
+      authorityValue(key, validation.normalized[key]) !== authorityValue(key, before[key])
+    );
     validation.normalized.standard_output = authorityChanged ? Number(master.standardOutput) : Number(before.standard_output);
     validation.normalized.standard_version_id = authorityChanged ? master.standardVersionId : (before.standard_version_id || null);
     validation.normalized.machine_standard_id = authorityChanged ? master.machineStandardId : (before.machine_standard_id || null);
