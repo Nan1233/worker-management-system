@@ -222,16 +222,16 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   const sourceTempIds = [...new Set(
     reports.map((report) => Number(report.source_temp_id)).filter((id) => Number.isInteger(id) && id > 0)
   )];
-  if (sourceTempIds.length) {
-    const p = sourceTempIds.map(() => '?').join(',');
-    [tempDeductionRows, tempDefectRows] = await Promise.all([
+  for (const ids of chunkArray(sourceTempIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+    const p = ids.map(() => '?').join(',');
+    const [deductions, defects] = await Promise.all([
       query(
         `SELECT ptd.temp_report_id, ptd.deduction_type_id, dt.deduction_code, dt.deduction_name, ptd.hours
            FROM production_temp_deductions ptd
            LEFT JOIN deduction_types dt ON dt.id=ptd.deduction_type_id
           WHERE ptd.temp_report_id IN (${p})
           ORDER BY ptd.temp_report_id,COALESCE(dt.sort_order,999999),ptd.deduction_type_id`,
-        sourceTempIds
+        ids
       ),
       query(
         `SELECT ptd.temp_report_id, ptd.defect_type_id, dt.defect_code, dt.defect_name, ptd.quantity
@@ -239,9 +239,11 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
            LEFT JOIN defect_types dt ON dt.id=ptd.defect_type_id
           WHERE ptd.temp_report_id IN (${p})
           ORDER BY ptd.temp_report_id,COALESCE(dt.sort_order,999999),ptd.defect_type_id`,
-        sourceTempIds
+        ids
       )
     ]);
+    tempDeductionRows.push(...deductions);
+    tempDefectRows.push(...defects);
   }
 
   const deductionByReport = mapDetails(deductionRows, reportIds, (row) => ({
@@ -307,14 +309,15 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   }
   const eventIds = [...new Set([...eventByReport.values()].flat())].filter(Boolean);
   let eventRows = [];
-  if (eventIds.length) {
-    const p = eventIds.map(() => '?').join(',');
-    eventRows = await query(
+  for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+    const p = ids.map(() => '?').join(',');
+    const rows = await query(
       `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,maximum_output,standard_output
          FROM machine_production_events
         WHERE status='approved' AND id IN (${p})`,
-      eventIds
+      ids
     );
+    eventRows.push(...rows);
   }
   const eventMap = new Map(eventRows.map((row) => [Number(row.id), row]));
 
