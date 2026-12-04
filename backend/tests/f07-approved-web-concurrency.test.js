@@ -250,6 +250,7 @@ test('HT02 unchanged full-form authority fields preserve historical standard sna
   };
   let committed = false;
   let versionCount = 0;
+  let masterCalls = 0;
   const fakeConnection = {
     beginTransaction: async () => {},
     commit: async () => { committed = true; },
@@ -281,7 +282,7 @@ test('HT02 unchanged full-form authority fields preserve historical standard sna
     '../config/db': fakeDb,
     './auditService': { logActivity: async () => true },
     '../utils/reportValidation': { validateProductionReport: (payload) => ({ valid: true, normalized: { ...payload } }) },
-    './reportBusinessValidationService': { validateMasterData: async () => ({ valid: true, standardOutput: 900.77, standardVersionId: 22, machineStandardId: null, authoritativeDefects: [] }) },
+    './reportBusinessValidationService': { validateMasterData: async () => { masterCalls++; return { valid: true, standardOutput: 900.77, standardVersionId: 22, machineStandardId: null, authoritativeDefects: [] }; } },
     './reportGovernanceService': { isPeriodLocked: async () => false },
     './productionOutputCalculationService': { recalculateReportOutput: ({ ttOk }) => ({ ttOk, totalNg: 0, actualOutput: ttOk }) },
     './processAuthorizationService': { assertProcessScope: async () => true },
@@ -314,6 +315,7 @@ test('HT02 unchanged full-form authority fields preserve historical standard sna
       source: 'web'
     });
     assert.equal(committed, true);
+    assert.equal(masterCalls, 0, 'unchanged full-form fields must not resolve changed current master data');
     assert.equal(versionCount, 2, 'successful edit keeps pre/post version history');
     assert.equal(result.report.updated_at, '2026-08-13T00:00:05.000Z');
     assert.equal(result.report.note, 'new');
