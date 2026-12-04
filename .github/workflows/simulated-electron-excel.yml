@@ -7,6 +7,9 @@ on:
       - '.github/workflows/simulated-electron-excel.yml'
       - 'frontend/tests/simulated-electron-excel.cjs'
       - 'scripts/zero-cost/seed-load-fixture.cjs'
+      - 'desktop/electron/originalProcessExcelTemplate.cjs'
+      - 'desktop/electron/excelExportContractPatch.v6.cjs'
+      - 'desktop/electron/main.cjs'
 permissions:
   contents: read
 jobs:
