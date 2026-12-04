@@ -502,13 +502,16 @@ async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}, lo
   return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer()) : buffer, changed };
 }
 
-async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
+async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onStageTiming }) {
+  const clock = () => require('node:perf_hooks').performance.now();
+  const emit = async (stage, start, details) => { if (onStageTiming) await onStageTiming({stage, elapsedMs: Math.round(clock()-start), ...details}); };
   if (!payload || payload.dataSource !== 'tidb.production_reports.approved') {
     throw new Error('Excel chỉ được xuất từ production_reports đã duyệt trong TiDB.');
   }
   const sourceRows = processRows(payload);
   const processes = [];
   for (const item of sourceRows) {
+    const processStarted = clock();
     const processData = item.data || {};
     hydrateReportDetails(processData);
     if (item.processCode === 'GC' && Array.isArray(processData.reports)) {
@@ -539,6 +542,8 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
     }
     // Six process files are populated from the corresponding Workbook1 sheet.
     // K1 and K2 retain their established templates; SX3 and CVK are unchanged.
+    const buildStarted = clock();
+    await emit('prepare',processStarted,{processCode:item.processCode,reportCount:reports.length});
     const built = ORIGINAL_COMPANY_CODES.has(item.processCode)
       ? await buildOriginalProcessWorkbookLocal({
           date, payload, processCode: item.processCode, onTemplateLoaded
@@ -550,6 +555,8 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
           date,
           processData
         });
+    await emit('build',buildStarted,{processCode:item.processCode,reportCount:reports.length});
+    const finalizeStarted = clock();
     const expectedTemplateKind = WORKBOOK1_CODES.has(item.processCode) ? 'workbook1-sheet' : 'original-company';
     if (ORIGINAL_COMPANY_CODES.has(item.processCode) && built.templateKind !== expectedTemplateKind) {
       throw new Error('Không thể xuất ' + item.processCode + ': không dùng đúng mẫu ' + expectedTemplateKind + '.');
@@ -571,8 +578,11 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
     built.processName = processData.processName || processData.process_name || item.processCode;
     built.reportCount = reports.length;
     processes.push(built);
+    await emit('finalize',finalizeStarted,{processCode:item.processCode,reportCount:reports.length,bytes:built.buffer.length});
   }
+  const summaryStarted = clock();
   const summary = payload.partialProcessData === true ? null : await monthly.buildMonthlySummaryWorkbookLocal({ date, payload });
+  if(summary) await emit('summary',summaryStarted,{processCode:'ALL',bytes:summary.buffer.length});
   return { mode: 'PROCESS_WORKBOOKS', processes, summary, expectedFileCount: processes.length + (summary ? 1 : 0) };
 }
 monthly.buildSplitMonthlyWorkbooksLocal = buildWorkerSplit;
