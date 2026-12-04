@@ -16,6 +16,7 @@ export default function ExcelWorkflowTools() {
     const [busy, setBusy] = useState(false);
     const [outcome, setOutcome] = useState<"idle" | "running" | "success" | "error">("idle");
     const [processCode, setProcessCode] = useState("");
+    const [scope, setScope] = useState<"month" | "year">("month");
     const supportsScopedExport = typeof window.ktcDesktop?.syncProcessExcel === "function";
     const desktop = Boolean(window.ktcDesktop?.isDesktop);
 
@@ -52,7 +53,7 @@ export default function ExcelWorkflowTools() {
         try {
             const date = target.closest(".approved-review-screen")?.querySelector<HTMLInputElement>(".pending-date-filter input[type='date']")?.value;
             if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Hãy chọn ngày báo cáo để xác định kỳ Excel.");
-            const result = await exportSelectedApprovedExcel(date, supportsScopedExport && processCode ? [processCode] : undefined);
+            const result = await exportSelectedApprovedExcel(date, scope === "month" && supportsScopedExport && processCode ? [processCode] : undefined, scope);
             showToast(result.message || "Đã cập nhật Excel báo cáo đã duyệt", "success");
             setOutcome("success");
         } catch (error) {
@@ -65,7 +66,11 @@ export default function ExcelWorkflowTools() {
 
     return createPortal(
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        {supportsScopedExport && <select aria-label="Công đoạn xuất Excel" disabled={busy} value={processCode} onChange={event => setProcessCode(event.target.value)}>
+        <select aria-label="Kỳ xuất Excel" disabled={busy} value={scope} onChange={event => { setScope(event.target.value === "year" ? "year" : "month"); setProcessCode(""); }}>
+            <option value="month">Một tháng</option>
+            <option value="year">Cả năm</option>
+        </select>
+        {supportsScopedExport && scope === "month" && <select aria-label="Công đoạn xuất Excel" disabled={busy} value={processCode} onChange={event => setProcessCode(event.target.value)}>
             <option value="">Toàn bộ công đoạn</option>
             {Object.entries({ GC: "Gia công", MAI: "Mài", DO: "Đo", K1: "Kiểm 1", K2: "Kiểm 2", CAN: "Cán", EP: "Ép", XLBV: "Xử lý bavia", SX3: "Sản xuất 3", CVK: "CVK" }).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
         </select>}
