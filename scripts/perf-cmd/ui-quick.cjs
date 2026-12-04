@@ -9,6 +9,7 @@ const runs=Number(process.env.KTC_UI_RUNS||3);
 const limit=3000;
 const rows=[];
 const timings=[];
+const diagnostics=[];
 let browser;
 const historyApi=r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/api/production-temp/my');
 const profileApi=r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/api/workers/me');
@@ -21,6 +22,11 @@ async function main(){
  for(let run=1;run<=runs;run++){
   const ctx=await browser.newContext({serviceWorkers:'block'});
   const page=await ctx.newPage();
+  const apiPath=req=>{try{return new URL(req.url()).pathname;}catch{return '';}};
+  page.on('requestfailed',req=>{const path=apiPath(req);if(path.startsWith('/api/'))diagnostics.push({run,event:'requestfailed',path,method:req.method(),error:req.failure()?.errorText});});
+  page.on('response',res=>{const path=apiPath(res.request());if(path.startsWith('/api/'))diagnostics.push({run,event:'response',path,method:res.request().method(),status:res.status()});});
+  page.on('console',msg=>{if(/cors|cross.origin|access.control.allow.origin/i.test(msg.text()))diagnostics.push({run,event:'cors_warning'});});
+
   page.on('requestfinished',req=>{const url=new URL(req.url());if(url.pathname.endsWith('/api/auth/login')||url.pathname.endsWith('/api/workers/me')||url.pathname.endsWith('/api/production-temp/my')||['script','stylesheet'].includes(req.resourceType())){const t=req.timing();timings.push({run,path:url.pathname,type:req.resourceType(),start:t.startTime,ms:Math.round(t.responseEnd),waitMs:t.responseStart>=0&&t.requestStart>=0?Math.round(t.responseStart-t.requestStart):null});}});page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(15000);
   try{
    await measure(run,'open_login',async()=>{await page.goto(base,{waitUntil:'load'});await page.getByTestId('login-username').waitFor({state:'visible'});await paint(page);});
@@ -37,7 +43,7 @@ async function main(){
     await Promise.all([page.waitForResponse(historyApi,{timeout:15000}).then(good),page.getByRole('button',{name:/Lịch sử báo cáo/}).click()]);
     await page.locator('.whc-table-wrap tbody tr').first().waitFor({state:'visible'});await paint(page);
    });
-  }catch(e){console.log('Run '+run+' stopped at failed step');}
+  }catch(e){console.log('Run '+run+' stopped at failed step'); console.table(diagnostics.filter(x=>x.run===run)); if(origin.startsWith('http://127.0.0.1') && !diagnostics.some(x=>x.run===run&&x.event==='response'&&x.path==='/api/auth/login'&&x.method==='POST'&&x.status===200))break;}
   finally{await ctx.close();}
  }
 }
@@ -47,6 +53,6 @@ main().catch(e=>{console.error(e.message);process.exitCode=1;}).finally(async()=
  const samples=rows.filter(r=>r.operation===operation),ok=samples.filter(r=>r.success);
  const maxMs=samples.length?Math.max(...samples.map(r=>r.ms)):null;
  return {operation,expected:runs,samples:samples.length,successes:ok.length,failures:samples.length-ok.length,missing:runs-samples.length,maxMs,successfulMaxMs:ok.length?Math.max(...ok.map(r=>r.ms)):null,pass:ok.length===runs&&maxMs<=limit};});
- fs.writeFileSync('ktc-ui-result.json',JSON.stringify({target:origin,runs,maxBudgetMs:limit,summary,rows,timings,pass:summary.every(x=>x.pass)},null,2));
+ fs.writeFileSync('ktc-ui-result.json',JSON.stringify({target:origin,runs,maxBudgetMs:limit,summary,rows,timings,diagnostics,pass:summary.every(x=>x.pass)},null,2));
  console.table(summary);if(!summary.every(x=>x.pass))process.exitCode=1;
 });
