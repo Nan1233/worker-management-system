@@ -294,7 +294,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   // carry a deduction type ID with no matching template header (e.g. id 115).
   // Keep those hours visible in a clearly named overflow column rather than
   // silently dropping them or guessing the wrong deduction category.
-  const unmatchedMaiDeductionCol = workbook1 && code === "MAI" ? nextDefectCol : null;
+  const unmatchedMaiDeductionCol = (workbook1 && code === "MAI") || code === "K2" ? nextDefectCol : null;
   if (unmatchedMaiDeductionCol !== null) {
     const header = "Trừ giờ chưa ghép loại (giờ)";
     sheet.getCell(config.header, unmatchedMaiDeductionCol).value = header;
@@ -555,11 +555,11 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         const cell = row.getCell(unmatchedMaiDeductionCol);
         cell.value = missingHours;
         cell.numFmt = "#,##0.00";
-        cell.note = "Có khoản trừ giờ trong báo cáo đã duyệt chưa xác định được cột của mẫu Mài. Kiểm tra loại trừ trong dữ liệu nguồn; không tự gán sang loại khác.";
+        cell.note = "Có khoản trừ giờ trong báo cáo đã duyệt chưa xác định được cột của mẫu công đoạn. Kiểm tra loại trừ trong dữ liệu nguồn; không tự gán sang loại khác.";
       } else if (missingHours < -0.000001) {
         // A source/detail mapping collision is an integrity problem, not an
         // opportunity to silently subtract reported hours from a category.
-        throw new Error("MAI báo cáo " + (report.id ?? "?") +
+        throw new Error(code + " báo cáo " + (report.id ?? "?") +
           ": tổng giờ trừ chi tiết hiển thị lớn hơn dữ liệu nguồn; kiểm tra ánh xạ.");
       }
     }
