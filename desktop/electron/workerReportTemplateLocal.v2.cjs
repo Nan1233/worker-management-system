@@ -997,15 +997,18 @@ contract.cols.workTime = workTimeColumn;
     const clearCount = Math.max(0, sheet.rowCount - (dataStartRow + reports.length) + 1);
     clearDataRows(sheet, dataStartRow + reports.length, clearCount, sheet.columnCount);
   }
+  // The layout is complete: ExcelJS columnCount scans rows, so cache once.
+  const finalColumnCount = sheet.columnCount;
+  const finalRowCount = sheet.rowCount;
   // Hide only a true duplicate actual-time column; never hide K by letter.
   if (contract.cols.time && contract.cols.actualTime && contract.cols.time !== contract.cols.actualTime)
     sheet.getColumn(contract.cols.actualTime).hidden = true;
   // Giữ vị trí cột template để tránh dịch công thức Excel; ẩn hoàn toàn Ghi chú.
-  for (let c = 1; c <= sheet.columnCount; c += 1) {
+  for (let c = 1; c <= finalColumnCount; c += 1) {
     const heading = String(sheet.getRow(headerRow).getCell(c).value ?? '').trim().toLowerCase();
     if (heading === 'ghi chú' || heading === 'ghi chu') {
       sheet.getColumn(c).hidden = true;
-      for (let r = dataStartRow; r <= sheet.rowCount; r += 1) sheet.getRow(r).getCell(c).value = null;
+      for (let r = dataStartRow; r <= finalRowCount; r += 1) sheet.getRow(r).getCell(c).value = null;
     }
   }
   // Format after restoring sample row styles, which may contain 100.00%
@@ -1017,10 +1020,10 @@ contract.cols.workTime = workTimeColumn;
   const percentCols = new Set([
     contract.cols.training,contract.cols.achievement,contract.cols.ngRate
   ].filter(Boolean));
-  for(let r=dataStartRow;r<=sheet.rowCount;r++) {
+  for(let r=dataStartRow;r<=finalRowCount;r++) {
     const row=sheet.getRow(r);
     // Dates/separators have no numeric production values.
-    for(let col=1;col<=sheet.columnCount;col++) {
+    for(let col=1;col<=finalColumnCount;col++) {
       const cell=row.getCell(col);
       const v=cell.value;
       if(typeof v!=='number' && !(v&&typeof v==='object'&&typeof v.formula==='string'))continue;
@@ -1042,11 +1045,11 @@ contract.cols.workTime = workTimeColumn;
     }
     return typeof v==='object'?'':String(v);
   };
-  for(let col=1;col<=sheet.columnCount;col++){
+  for(let col=1;col<=finalColumnCount;col++){
     const column=sheet.getColumn(col);
     if(column.hidden)continue;
     let required=Number(column.width)||12;
-    for(let r=headerRow;r<=sheet.rowCount;r++){
+    for(let r=headerRow;r<=finalRowCount;r++){
       const cell=sheet.getRow(r).getCell(col);
       if(cell.type===ExcelJS.ValueType.Merge)continue;
       for(const line of cellText(cell).split(/\n/))
