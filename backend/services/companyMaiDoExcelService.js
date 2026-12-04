@@ -207,7 +207,7 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
   const headerRows = discoverHeaderRows(sheet, 300).filter((row) => row >= 343).slice(0, 31);
   if (headerRows.length < 28) throw new Error('File mẫu Mài không có đủ vùng nhập theo ngày');
   const grouped = groupByDay(buildMachineExcelRows(reports), yearMonth);
-  const inputColumns = [2, 4, 5, 6, 8, 9, ...Array.from({ length: 19 }, (_, index) => 13 + index), 32, 34, ...Array.from({ length: 14 }, (_, index) => 40 + index)];
+  const inputColumns = [2, 4, 5, 6, 8, 9, 12, ...Array.from({ length: 19 }, (_, index) => 13 + index), 32, 34, ...Array.from({ length: 14 }, (_, index) => 40 + index)];
 
   headerRows.forEach((headerRow, dayIndex) => {
     const day = dayIndex + 1;
@@ -230,7 +230,7 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
     }
     dayReports.forEach((report, index) => {
       const row = sheet.getRow(rowNumbers[index]);
-      const trainingFactorValue = trainingFactor(report.training_percent);
+      const trainingFactorValue = trainingFactor(report.training_percent_snapshot ?? report.training_percent);
       const actualTime = toNumber(report.actual_time);
       const standardRate = toNumber(report.standard_output);
       const plannedOutput = actualTime * trainingFactorValue * standardRate;
@@ -310,7 +310,7 @@ const fillDoSheet = (sheet, reports, yearMonth) => {
     }
     dayReports.forEach((report, index) => {
       const row = sheet.getRow(rowNumbers[index]);
-      const trainingFactorValue = trainingFactor(report.training_percent);
+      const trainingFactorValue = trainingFactor(report.training_percent_snapshot ?? report.training_percent);
       const actualTime = toNumber(report.actual_time);
       const standardRate = toNumber(report.standard_output);
       const plannedOutput = actualTime * trainingFactorValue * standardRate;
