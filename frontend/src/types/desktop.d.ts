@@ -8,6 +8,7 @@ declare global {
             markFrontendPaint?: () => void;
             saveExcel: (token: string, date: string) => Promise<DesktopExcelSyncResult>;
             syncAllExcel: (token: string, date: string, scope?: "month" | "year") => Promise<DesktopExcelSyncResult>;
+            syncProcessExcel?: (token: string, date: string, processCodes: string[]) => Promise<DesktopExcelSyncResult>;
             previewExcelDbSync: (token: string, yearMonth: string) => Promise<DesktopExcelDbSyncPreview>;
             applyExcelDbSync: (token: string, yearMonth: string) => Promise<DesktopExcelDbSyncResult>;
             previewReportImport: (token: string) => Promise<DesktopReportImportPreview>;
