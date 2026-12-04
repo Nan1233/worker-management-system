@@ -64,6 +64,11 @@ async function main(){
  assert.equal(names.length,scope==='ALL'?11:1);
  const ExcelJS=require('../../desktop/node_modules/exceljs');
  for(const name of names){const f=path.join(folder,name);const stat=await fs.stat(f);assert.ok(stat.size>0&&stat.mtimeMs>=actualStart-2000);const workbook=new ExcelJS.Workbook();await workbook.xlsx.readFile(f);assert.ok(workbook.worksheets.length>0);result.filesVerified++;}
+ // Archive verified workbooks outside the month directory for the next cold run.
+ const archive=path.join(root,'field-validation',station+'-'+startAt);
+ await fs.mkdir(path.dirname(archive),{recursive:true});
+ await fs.mkdir(archive);
+ for(const name of names)await fs.rename(path.join(folder,name),path.join(archive,name));
  result.success=true;
  }catch(e){if(!records.length)records.push({station,date,scope,startAt,success:false,state:'setup-or-ui-failed'});process.exitCode=1;console.error('Field test failed: '+String(e.name||'Error'));}
  finally{await fs.writeFile(output,JSON.stringify({kind:'real-electron-renderer-local-only',excludes:['NAS','cell-level data reconciliation'],records},null,2),{flag:'wx'});await browser.close();}
