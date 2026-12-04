@@ -56,6 +56,6 @@ test('/daily-hours endpoint uses the shared query and validates the optional edi
   assert.match(block, /getDailyHours\(\{ workerId, workDate, excludeTempReportId \}\)/);
   assert.match(readService, /queryCountedDailyHours\(/);
   assert.match(block, /exclude_report_id/);
-  assert.match(block, /limit_hours: 12/);
+  assert.match(readService, /limit_hours: 12/);
   assert.doesNotMatch(block, /SUM\(COALESCE\(actual_time/, 'must not sum parent actual_time only');
 });
