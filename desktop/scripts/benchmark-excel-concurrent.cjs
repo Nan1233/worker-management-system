@@ -40,7 +40,7 @@ async function worker({rows,period,startAt,dir}){
 }
 if(process.argv[2]==='worker'){
  process.once('message',async msg=>{
-  try{const result=await worker(msg);process.send({type:'exported',result});}
+  try{const result=await worker(msg);process.send({type:'exported',result},err=>{if(err)process.exitCode=1;process.disconnect();});}
   catch(e){process.send({type:'failed',error:String(e.stack||e)});process.exitCode=1;}
  });
  process.send({type:'ready'});
@@ -53,7 +53,8 @@ if(process.argv[2]==='worker'){
   const results=[];const output=path.join(dir,'results.json');let failed=false;
   for(const users of levels){
    const children=[];const ready=[],done=[];const startDir=path.join(dir,String(users)+'users');await fs.mkdir(startDir);
-   let minFree=os.freemem();const sampler=setInterval(()=>{minFree=Math.min(minFree,os.freemem());},500);
+   let minFree=os.freemem(),lowSamples=0,abortPressure;const pressure=new Promise((_,reject)=>{abortPressure=reject;});pressure.catch(()=>{});
+   const sampler=setInterval(()=>{const free=os.freemem();minFree=Math.min(minFree,free);lowSamples=free<128*1024*1024?lowSamples+1:0;if(lowSamples>=10)abortPressure(Error('HOST_MEMORY_PRESSURE: below 128 MiB for 5 seconds'));},500);
    try{
     for(let i=0;i<users;i++){
      const child=fork(__filename,['worker'],{stdio:['ignore','inherit','inherit','ipc']});children.push(child);
@@ -64,7 +65,7 @@ if(process.argv[2]==='worker'){
     await deadline(Promise.all(ready),60000);
     const startAt=Date.now()+1500;
     children.forEach((c,i)=>c.send({rows,period,startAt,dir:path.join(startDir,String(i+1))}));
-    const data=await deadline(Promise.all(done),period==='year'?1800000:300000);
+    const data=await deadline(Promise.race([Promise.all(done),pressure]),period==='year'?1800000:300000);
     // Release completed child heaps before reading workbooks for verification.
     await Promise.all(children.map(c=>new Promise(resolve=>{if(c.exitCode!==null||c.signalCode!==null)return resolve();c.once('exit',resolve);c.kill();})));
     const skew=Math.max(...data.map(x=>x.started))-Math.min(...data.map(x=>x.started));
@@ -75,9 +76,10 @@ if(process.argv[2]==='worker'){
     for(const d of data){assert.equal(d.total,expectedReports);assert.equal(d.files,expectedFiles);
      for(const f of d.manifest){const buf=await fs.readFile(f.file);assert.equal(createHash('sha256').update(buf).digest('hex'),f.sha256);const wb=new ExcelJS.Workbook();await wb.xlsx.load(buf);assert.ok(wb.worksheets.length);}
     }
-    results.push({users,success:true,maxMs:Math.max(...data.map(x=>x.elapsedMs)),startSkewMs:skew,verifyMs:Math.round(performance.now()-t),minSystemFreeBytes:minFree,usersDetail:data.map(({manifest,...d})=>d)});
+    const maxMs=Math.max(...data.map(x=>x.elapsedMs));const targetMs=(period==='year'?{1:300000,2:420000,5:600000,10:900000,20:1200000}:{1:30000,2:45000,5:60000,10:90000,20:120000})[users];
+    results.push({users,success:true,targetMs,performancePass:maxMs<=targetMs,maxMs,startSkewMs:skew,verifyMs:Math.round(performance.now()-t),minSystemFreeBytes:minFree,usersDetail:data.map(({manifest,...d})=>d)});
    }catch(e){failed=true;results.push({users,success:false,error:String(e.message),minSystemFreeBytes:minFree});}
-   finally{clearInterval(sampler);children.forEach(c=>c.kill());}
+   finally{clearInterval(sampler);await Promise.all(children.map(c=>new Promise(resolve=>{if(c.exitCode!==null||c.signalCode!==null)return resolve();c.once('exit',resolve);c.kill();})));}
    console.log(JSON.stringify(results.at(-1)));
    await fs.writeFile(output,JSON.stringify({kind:'concurrent-synthetic-engine-and-local-write-not-e2e',period,rows,results},null,2));
    if(failed)break;
