@@ -101,6 +101,9 @@ jobs:
           for n in 20 50 100 200 400; do
             KTC_LOAD_USERS="$n" KTC_LOAD_DURATION_SEC=60 node backend/scripts/testWorkerLoad.cjs | tee "validation-artifacts/worker-$n.json"
           done
+      - name: Worst-case 400 worker report write burst
+        shell: bash
+        run: node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
