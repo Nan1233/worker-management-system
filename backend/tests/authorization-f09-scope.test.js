@@ -199,7 +199,8 @@ test('pending approve/reject and edit require functional permission plus process
   assert.match(routes, /reject-selected[\s\S]*permission\("REPORT_APPROVE"\)/);
   assert.match(routes, /router\.put\("\/:id"[\s\S]*permission\("REPORT_PENDING_EDIT","REPORT_APPROVE","WORKER_ENTRY"\)/);
   assert.match(ctrl, /hasPermission\(req\.user, "REPORT_APPROVE"\)/);
-  assert.match(ctrl, /assertProcessesScope\(user, scopeRows\.map\(\(row\) => row\.process_id\), \{ action \}\)/);
+  const scopeService = read('services/productionTempReviewScopeService.js');
+  assert.match(scopeService, /assertProcessesScope\(user, scopeRows\.map\(\(row\) => row\.process_id\), \{ action \}\)/);
   assert.match(ctrl, /await assertReviewProcessesScope\(req\.user, ids, "REPORT_APPROVE"\)/);
   assert.match(ctrl, /await assertReviewProcessesScope\(req\.user, ids, "REPORT_REJECT"\)/);
   assert.match(ctrl, /requiredPermission[\s\S]*REPORT_PENDING_EDIT/);
