@@ -148,7 +148,10 @@ export default function Workers() {
   // của các báo cáo đã duyệt từ ngày đầu tháng đến hôm nay.
   useEffect(() => {
     let alive = true;
+    let monthlyRequestRunning = false;
     const loadMonthlyTT = async () => {
+      if (!alive || monthlyRequestRunning || document.hidden) return;
+      monthlyRequestRunning = true;
       const now = new Date();
       const dateTo = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
       const dateFrom = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), "01"].join("-");
@@ -156,6 +159,7 @@ export default function Workers() {
         const firstPage = await getApprovedReports({ dateFrom, dateTo, page: 1, pageSize: 100 });
         const reports = [...firstPage.data];
         for (let page = 2; page <= firstPage.pagination.total_pages; page += 1) {
+          if (!alive) return;
           const result = await getApprovedReports({ dateFrom, dateTo, page, pageSize: 100 });
           reports.push(...result.data);
         }
@@ -188,12 +192,16 @@ export default function Workers() {
         }
         if (alive) setMonthlyTTByWorkerCode(result);
       } catch {
-        if (alive) setMonthlyTTByWorkerCode({});
+        // Preserve the last successful result on transient network failures.
+      } finally {
+        monthlyRequestRunning = false;
       }
     };
-    void loadMonthlyTT();
+    const initialTimer = window.setTimeout(() => void loadMonthlyTT(), 1500);
     const timer = window.setInterval(() => void loadMonthlyTT(), 60_000);
-    return () => { alive = false; window.clearInterval(timer); };
+    const onVisible = () => { if (!document.hidden) void loadMonthlyTT(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { alive = false; window.clearTimeout(initialTimer); window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
   useEffect(() => {
     if (tab === "activity") void loadActivities();
