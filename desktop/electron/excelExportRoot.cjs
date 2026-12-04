@@ -6,7 +6,7 @@ const NAS_EXPORT_ROOT = '\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh';
 const LOCAL_FALLBACK_EXPORT_ROOT = path.join(os.homedir(), 'Documents', require('../package.json').ktcStoreDistribution === true ? 'KTC-Store-Test' : 'KTC', 'Bao cao san xuat');
 
 function resolveExportRoot(configured) {
-  const raw = String(configured || '').trim();
+  const raw = require('../package.json').ktcStoreDistribution === true ? '' : String(configured || '').trim();
   if (/[\u0000-\u001f]/.test(raw) || /^\\\\[?.]\\/.test(raw)) {
     throw Object.assign(new Error('Đường dẫn lưu Excel không hợp lệ'), { code: 'EXPORT_ROOT_INVALID' });
   }
