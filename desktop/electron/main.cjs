@@ -11,7 +11,9 @@ const { createDesktopHttpTransport, parseDownloadFileName } = require('./desktop
 const { normalizeAccessToken, isUsableAccessToken } = require('./authToken.cjs');
 // Load ExcelJS and workbook templates only when an export actually needs them.
 const getProcessSheets = () => require('./monthlyWorkbookLocal.cjs').PROCESS_SHEETS;
-const buildSplitMonthlyWorkbooksLocal = (...args) => require('./excelExportContractPatch.v6.cjs').buildWorkerSplit(...args);
+const buildSplitMonthlyWorkbooksLocal = options => process.env.KTC_EXCEL_WORKER === 'true'
+  ? require('./excelExportWorker.cjs').buildInWorker(options)
+  : require('./excelExportContractPatch.v6.cjs').buildWorkerSplit(options);
 const { getDesktopDataRoot, getDocumentsRoot } = require('./platformPaths.cjs');
 const readExcelChanges = (...args) => require('./excelDbSync.cjs').readExcelChanges(...args);
 const { createExcelBackupRetention } = require('./excelBackupRetention.cjs');
