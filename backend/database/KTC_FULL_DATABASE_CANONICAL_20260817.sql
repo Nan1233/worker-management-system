@@ -505,6 +505,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   user_agent VARCHAR(500) NULL,
   ip_address VARCHAR(80) NULL,
   last_used_at DATETIME NULL,
+  last_heartbeat_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_session_user (user_id, revoked_at, expires_at),
