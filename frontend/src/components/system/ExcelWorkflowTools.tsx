@@ -14,6 +14,8 @@ export default function ExcelWorkflowTools() {
     const [hash, setHash] = useState(window.location.hash);
     const [target, setTarget] = useState<HTMLElement | null>(null);
     const [busy, setBusy] = useState(false);
+    const [processCode, setProcessCode] = useState("");
+    const supportsScopedExport = typeof window.ktcDesktop?.syncProcessExcel === "function";
     const desktop = Boolean(window.ktcDesktop?.isDesktop);
 
     useEffect(() => {
@@ -48,7 +50,7 @@ export default function ExcelWorkflowTools() {
         try {
             const date = target.closest(".approved-review-screen")?.querySelector<HTMLInputElement>(".pending-date-filter input[type='date']")?.value;
             if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Hãy chọn ngày báo cáo để xác định kỳ Excel.");
-            const result = await exportSelectedApprovedExcel(date);
+            const result = await exportSelectedApprovedExcel(date, supportsScopedExport && processCode ? [processCode] : undefined);
             showToast(result.message || "Đã cập nhật Excel báo cáo đã duyệt", "success");
         } catch (error) {
             showToast(error instanceof Error ? error.message : "Không thể cập nhật Excel", "error");
@@ -58,9 +60,15 @@ export default function ExcelWorkflowTools() {
     };
 
     return createPortal(
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {supportsScopedExport && <select aria-label="Công đoạn xuất Excel" disabled={busy} value={processCode} onChange={event => setProcessCode(event.target.value)}>
+            <option value="">Toàn bộ công đoạn</option>
+            {Object.entries({ GC: "Gia công", MAI: "Mài", DO: "Đo", K1: "Kiểm 1", K2: "Kiểm 2", CAN: "Cán", EP: "Ép", XLBV: "Xử lý bavia", SX3: "Sản xuất 3", CVK: "CVK" }).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>}
         <button type="button" className="ktc-excel-footer-action" onClick={updateApprovedExcel} disabled={busy} aria-label="Cập nhật Excel báo cáo đã duyệt">
             <RefreshCw size={15} /> {busy ? "Đang cập nhật..." : "Cập nhật Excel"}
-        </button>,
+        </button>
+        </div>,
         target
     );
 }
