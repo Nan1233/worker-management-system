@@ -5,6 +5,24 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const ExcelJS=require('exceljs');
+const METRIC_COLUMNS=Object.freeze({machine:'F',training:'I',workingHours:'J',actualHours:'K',deductionHours:'L',product:'AG',targetQuantity:'AH',output:'AI',achievement:'AJ',outputPerHour:'AL',ok:'AM',ng:'AN',ngRate:'AO'});
+function readValue(cell){
+ const v=cell.value;
+ return v&&typeof v==='object'&&'formula' in v?v.result:v;
+}
+function verifyMetrics(row,metrics){
+ assert.ok(metrics&&typeof metrics==='object','Independent expected metrics required');
+ for(const [key,col] of Object.entries(METRIC_COLUMNS)){
+  assert.ok(Object.hasOwn(metrics,key),'Missing independent expected metric: '+key);
+  const expected=metrics[key],actual=readValue(row.getCell(col));
+  if(key==='machine'||key==='product'){
+   assert.equal(typeof expected,'string');assert.equal(String(actual??''),expected,'Mismatch '+key);
+  }else{
+   assert.ok(Number.isFinite(expected),'Invalid expected metric '+key);
+   assert.ok(Number.isFinite(actual)&&Math.abs(actual-expected)<=Math.max(1e-8,Math.abs(expected)*1e-9),'Mismatch '+key);
+  }
+ }
+}
 function verify(workbook,manifest){
  assert.match(manifest.yearMonth,/^\d{4}-\d{2}$/);
  assert.ok(Array.isArray(manifest.reports));
@@ -30,14 +48,15 @@ function verify(workbook,manifest){
   if(id===null||id===undefined||id===''){assert.notEqual(typeof row.getCell(1).value,'number','Data row missing report ID');continue;}
   assert.ok(Number.isSafeInteger(id)&&expected.has(id)&&!seen.has(id),'Unexpected or duplicate data ID');
   const r=expected.get(id);seen.add(id);
+  if(manifest.verifyMetrics===true)verifyMetrics(row,r.metrics);
   assert.equal(String(row.getCell('C').value??''),r.worker_code,'Worker identity mismatch');
   assert.equal(String(row.getCell('E').value??''),r.shift,'Shift mismatch');
   const day=row.getCell('AK').value;assert.ok(day instanceof Date);assert.equal(day.toISOString().slice(0,10),r.work_date,'Work date mismatch');
  }
  assert.equal(seen.size,expected.size,'Missing approved report rows');
  assert.equal(metadata.size,expected.size,'Missing approved report metadata');
- return {success:true,processCode:'MAI',yearMonth:manifest.yearMonth,verifiedReports:seen.size,verifiedFields:['id','worker_code','work_date','shift'],excludes:['OK/NG','machine hours','deductions','formulas','NAS']};
+ return {success:true,processCode:'MAI',yearMonth:manifest.yearMonth,verifiedReports:seen.size,verifiedFields:['id','worker_code','work_date','shift'],metricsVerified:manifest.verifyMetrics===true,excludes:manifest.verifyMetrics===true?['individual deduction and NG columns','formula semantics','NAS']:['OK/NG','machine hours','deductions','formulas','NAS']};
 }
 async function main(){const [file,manifestFile]=process.argv.slice(2);assert.ok(file&&manifestFile);const workbook=new ExcelJS.Workbook();await workbook.xlsx.readFile(file);console.log(JSON.stringify(verify(workbook,JSON.parse(await fs.readFile(manifestFile,'utf8'))),null,2));}
 if(require.main===module)main().catch(e=>{console.error(e.name+': MAI reconciliation failed');process.exitCode=1;});
-module.exports={verify};
+module.exports={verify,verifyMetrics,METRIC_COLUMNS};
