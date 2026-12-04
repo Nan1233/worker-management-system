@@ -19,6 +19,7 @@ export default function Reports() {
     const [searchKeyword, setSearchKeyword] = useState(""); const [searchQuery, setSearchQuery] = useState(""); const [process, setProcess] = useState(""); const [shift, setShift] = useState("");
     const [reports, setReports] = useState<ProductionReport[]>([]);
     const [machineContext, setMachineContext] = useState<ProductionReport[] | null>(null);
+    const [machineContextStatus, setMachineContextStatus] = useState<"loading" | "ready" | "error">("loading");
     const machineWarnings = useListMachineHourWarnings(reports, machineContext); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
     const [page, setPage] = useState(1); const [pages, setPages] = useState(1); const [total, setTotal] = useState(0);
     const [detail, setDetail] = useState<ProductionReport | null>(null); const [detailLoading, setDetailLoading] = useState(false); const [detailError, setDetailError] = useState(""); const [approving, setApproving] = useState(false);
@@ -47,7 +48,7 @@ export default function Reports() {
         reportAbortRef.current = controller;
         const isCurrentRequest = () => reportLoadSeqRef.current === requestSeq;
         try {
-            setLoading(true); setError("");
+            setLoading(true); setError(""); setMachineContext(null); setMachineContextStatus("loading");
             const r = range || { dateFrom: date, dateTo: date };
             const result = await getPendingReports({ dateFrom: r.dateFrom, dateTo: r.dateTo, processName: process || undefined, shift: shift || undefined, search: searchQuery || undefined, page, pageSize: 8, includeMeta: true, signal: controller.signal });
             if (!isCurrentRequest()) return;
@@ -59,11 +60,17 @@ export default function Reports() {
             // instead of briefly showing a mismatched empty page.
             if (page > lastPage) { setReports([]); setPage(lastPage); return; }
             const visible = result.data || [];
-            let context: ProductionReport[] | null = null;
-            try { context = await loadListMachineHourContext(visible); } catch { /* No partial-shift highlights on request failure. */ }
-            if (!isCurrentRequest()) return;
-            setMachineContext(context);
+            setMachineContext(null);
+            setMachineContextStatus("loading");
             setReports(visible);
+            // Show the list immediately; never use incomplete shift data for warnings.
+            void loadListMachineHourContext(visible).then(context => {
+                if (!isCurrentRequest()) return;
+                setMachineContext(context);
+                setMachineContextStatus("ready");
+            }).catch(() => {
+                if (isCurrentRequest()) setMachineContextStatus("error");
+            });
         } catch (e: any) {
             if (!isCurrentRequest()) return;
             // A transient reload failure must not erase the previous page or the
@@ -386,7 +393,7 @@ export default function Reports() {
                         <progress value={bulkProgress.completed} max={Math.max(1, bulkProgress.total)} />
                     </div>}
                     <div className={`pending-table-wrap ${reports.length === 0 ? "pending-table-empty" : ""}`} role="region" aria-label="Bảng báo cáo chờ duyệt, có thể cuộn ngang" tabIndex={0} style={{ overflowX: "auto" }}>
-                        <table className="pending-reference-table" style={{ width: "100%", borderCollapse: "collapse" }}><caption className="pending-table-caption">Danh sách báo cáo sản xuất chờ duyệt</caption>
+                        <table data-machine-context={machineContextStatus} className="pending-reference-table" style={{ width: "100%", borderCollapse: "collapse" }}><caption className="pending-table-caption">Danh sách báo cáo sản xuất chờ duyệt</caption>
                             <thead><tr><th className="select-col"><input type="checkbox" aria-label="Chọn tất cả báo cáo trên trang này" checked={allVisibleSelected} ref={node => { if (node) node.indeterminate = selectedVisibleCount > 0 && !allVisibleSelected; }} onChange={toggleVisibleSelection} disabled={loading || approving || bulkApproving || rejecting || reports.length === 0} /></th><th>Công nhân</th><th>Công đoạn</th><th>Mã máy</th><th>Mã SP</th><th>Ca</th><th>Ngày báo cáo</th><th>Thời gian (giờ)</th><th>TT OK</th><th>NG</th><th>% năng suất</th><th>% PP</th></tr></thead><tbody>
                                 {loading ? <ReportTableState columns={12}>Đang tải báo cáo...</ReportTableState> : error ? <ReportTableState columns={12} error><div role="alert">{error}</div><button type="button" onClick={() => void load()} disabled={loading} style={{ marginTop: 12, minHeight: 40, padding: "8px 16px", border: "1px solid #c24141", borderRadius: 8, background: "#fff", color: "#9f2828", fontWeight: 700, cursor: "pointer" }}>Thử tải lại</button></ReportTableState> : reports.length === 0 ? <ReportTableState columns={12}>Không có báo cáo chờ duyệt.</ReportTableState> : reports.map((r, i) => {
                                     const x = rowKpis[i];return <tr key={r.id ?? i} tabIndex={0} aria-selected={detail?.id === r.id} className={detail?.id === r.id ? "pending-row-active" : ""} onClick={() => void openDetail(r)} onKeyDown={e => {
@@ -400,6 +407,7 @@ export default function Reports() {
                             </tbody>
                         </table>
                     </div>
+                    {!loading && !error && machineContextStatus !== "ready" && <div role="status" style={{ fontSize: 12, padding: "4px 8px" }}>{machineContextStatus === "loading" ? "Đang tải cảnh báo giờ máy..." : "Chưa tải được cảnh báo giờ máy."}</div>}
                     <div className="pending-table-footer" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
                         <span role="status" aria-live="polite">Trang {page}/{pages} · {total} báo cáo</span>
                         <ReportPagination page={page} pages={pages} busy={loading || approving || bulkApproving || rejecting} onPrevious={() => setPage(p => Math.max(1, p - 1))} onNext={() => setPage(p => Math.min(pages, p + 1))} />
