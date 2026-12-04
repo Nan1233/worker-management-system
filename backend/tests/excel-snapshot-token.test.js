@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {issueSnapshot,verifySnapshot,TTL_MS}=require('../services/excelSnapshotToken');
+const base={actorId:1,yearMonth:'2026-12',codes:['GC','MAI'],timestamp:'2026-12-04 03:00:00.123456',secret:'x'.repeat(32),now:100000};
+const verify={actorId:1,yearMonth:'2026-12',processCode:'GC',secret:base.secret,now:base.now};
+test('valid snapshot preserves timestamp and scope',()=>{const p=verifySnapshot({...verify,token:issueSnapshot(base)});assert.equal(p.timestamp,base.timestamp);assert.deepEqual(p.codes,['GC','MAI']);assert.equal(p.exp-p.iat,TTL_MS);});
+for(const [name,change] of [['wrong actor',{actorId:2}],['wrong month',{yearMonth:'2026-11'}],['wrong process',{processCode:'DO'}],['expired',{now:base.now+TTL_MS}],['future issuance',{now:base.now-1}],['wrong key',{secret:'y'.repeat(32)}]])test('rejects '+name,()=>assert.throws(()=>verifySnapshot({...verify,...change,token:issueSnapshot(base)}),{code:'EXCEL_SNAPSHOT_INVALID'}));
+test('tampered body rejected',()=>{const [body,sig]=issueSnapshot(base).split('.');const p=JSON.parse(Buffer.from(body,'base64url'));p.codes.push('DO');assert.throws(()=>verifySnapshot({...verify,token:Buffer.from(JSON.stringify(p)).toString('base64url')+'.'+sig}),{code:'EXCEL_SNAPSHOT_INVALID'});});
+test('missing signing key fails closed',()=>assert.throws(()=>issueSnapshot({...base,secret:''}),{code:'EXCEL_SNAPSHOT_UNAVAILABLE'}));
+test('invalid month and duplicate scopes rejected',()=>{for(const change of [{yearMonth:'2026-13'},{codes:['GC','GC']}])assert.throws(()=>issueSnapshot({...base,...change}),{code:'EXCEL_SNAPSHOT_INVALID'});});
