@@ -594,6 +594,15 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
     built.reportCount = reports.length;
     processes.push(built);
     await emit('finalize',finalizeStarted,{processCode:item.processCode,reportCount:reports.length,bytes:built.buffer.length});
+    // Experimental bounded-heap mode: collect unreachable workbook objects
+    // between processes, never mutate the exported buffers or source reports.
+    if (process.env.KTC_EXCEL_GC_BETWEEN === 'true' && typeof global.gc === 'function') {
+      const gcStarted = clock();
+      const before = process.memoryUsage();
+      global.gc();
+      const after = process.memoryUsage();
+      await emit('gc',gcStarted,{processCode:item.processCode,heapBefore:before.heapUsed,heapAfter:after.heapUsed,rssBefore:before.rss,rssAfter:after.rss});
+    }
   }
   const summaryStarted = clock();
   const summary = payload.partialProcessData === true ? null : await monthly.buildMonthlySummaryWorkbookLocal({ date, payload, streaming: true });
