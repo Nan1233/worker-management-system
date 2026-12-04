@@ -21,8 +21,10 @@ async function main(){
  // This read-only scenario permits authentication, but blocks report writes.
  await ctx.route('**/api/**',route=>{const req=route.request(),u=new URL(req.url());return u.origin===apiOrigin&&(['GET','OPTIONS','HEAD'].includes(req.method())||(req.method()==='POST'&&['/api/auth/login','/api/auth/refresh','/api/auth/logout'].includes(u.pathname)))?route.continue():route.abort('blockedbyclient');});
  let operation='startup';
- page.on('requestfinished',async req=>{const u=new URL(req.url());if(u.origin!==apiOrigin)return;const t=req.timing(),res=await req.response();requests.push({run,operation,path:u.pathname,method:req.method(),status:res?.status(),ms:Math.round(t.responseEnd)});});
- page.on('requestfailed',req=>{const u=new URL(req.url());if(u.origin===apiOrigin)requests.push({run,operation,path:u.pathname,method:req.method(),error:req.failure()?.errorText});});
+ const requestOperations=new WeakMap();
+ page.on('request',req=>requestOperations.set(req,operation));
+ page.on('requestfinished',async req=>{const u=new URL(req.url());if(u.origin!==apiOrigin)return;const t=req.timing(),res=await req.response();requests.push({run,operation:requestOperations.get(req)||operation,path:u.pathname,method:req.method(),status:res?.status(),ms:Math.round(t.responseEnd)});});
+ page.on('requestfailed',req=>{const u=new URL(req.url());if(u.origin===apiOrigin)requests.push({run,operation:requestOperations.get(req)||operation,path:u.pathname,method:req.method(),error:req.failure()?.errorText});});
  try{
  await page.goto(origin+'/#/login',{waitUntil:'load'});
  await page.getByTestId('login-username').fill(code);
@@ -31,15 +33,15 @@ async function main(){
  await page.getByTestId('login-password').fill(password);
  operation='manager_login_dashboard';
  await measure(run,operation,async()=>{await page.getByTestId('login-submit').click();await page.waitForURL(/#\/manager(?:\/)?$/);await page.locator('.manager-dashboard:not(.dashboard-loading)').getByRole('heading',{name:/Chào bạn/}).waitFor();await paint(page);});
- for(const [name,menu,selector,warning] of [
- ['manager_pending','Chờ duyệt','.pending-reference-table',true],
- ['manager_approved','Đã duyệt','.pending-reference-table',true],
- ['manager_all_reports','Tất cả báo cáo','.manager-excel-scroll table',false],
- ['manager_workers','Nhân sự','.personnel-directory-card .personnel-table',false]]){
+ for(const [name,menu,selector,warning,expectedRoute] of [
+ ['manager_pending','Chờ duyệt','.pending-reference-table:has(caption.pending-table-caption)',true,'/manager/reports'],
+ ['manager_approved','Đã duyệt','.pending-reference-table:has(caption.approved-table-caption)',true,'/manager/approved'],
+ ['manager_all_reports','Tất cả báo cáo','.manager-excel-scroll table',false,'/manager/report-management'],
+ ['manager_workers','Nhân sự','.personnel-directory-card .personnel-table',false,'/manager/workers']]){
  operation=name;
  try{
  const started=performance.now();
- await measure(run,name,async()=>{await page.locator('.management-nav-group').getByRole('button',{name:menu,exact:true}).first().click();await readyTable(page,selector);const table=page.locator(selector).first();return {visibleRows:await table.locator('tbody tr').count(),empty:/Không có/i.test(await table.locator('tbody').innerText())};});
+ await measure(run,name,async()=>{await page.locator('.management-nav-group').getByRole('button',{name:menu,exact:true}).first().click();await page.waitForURL(u=>u.hash==='#'+expectedRoute);await readyTable(page,selector);const table=page.locator(selector).first();return {visibleRows:await table.locator('tbody tr').count(),empty:/Không có/i.test(await table.locator('tbody').innerText())};});
  if(warning&&await page.locator(selector).first().getAttribute('data-machine-context')!==null){
  operation=name+'_full_warnings';try{await page.waitForFunction(sel=>['ready','error'].includes(document.querySelector(sel)?.getAttribute('data-machine-context')),selector,{timeout:15000});if(await page.locator(selector).first().getAttribute('data-machine-context')!=='ready')throw Error('Warning data failed');await paint(page);rows.push({run,operation,ms:Math.ceil(performance.now()-started),success:true});}catch(e){rows.push({run,operation,ms:Math.ceil(performance.now()-started),success:false,error:e.name==='TimeoutError'?'TIMEOUT':'Warning data failed'});}
  }
