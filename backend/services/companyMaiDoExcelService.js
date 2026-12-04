@@ -287,7 +287,7 @@ const fillDoSheet = (sheet, reports, yearMonth) => {
   const headerRows = discoverHeaderRows(sheet, 200).filter((row) => row >= 207).slice(0, 31);
   if (headerRows.length < 28) throw new Error('File mẫu Đo không có đủ vùng nhập theo ngày');
   const grouped = groupByDay(buildMachineExcelRows(reports), yearMonth);
-  const inputColumns = [2, 4, 5, 6, 7, 8, ...Array.from({ length: 16 }, (_, index) => 12 + index), 28, 30, ...Array.from({ length: 15 }, (_, index) => 37 + index)];
+  const inputColumns = [2, 4, 5, 6, 7, 8, 11, ...Array.from({ length: 16 }, (_, index) => 12 + index), 28, 30, ...Array.from({ length: 15 }, (_, index) => 37 + index)];
 
   headerRows.forEach((headerRow, dayIndex) => {
     const day = dayIndex + 1;
