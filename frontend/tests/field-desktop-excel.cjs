@@ -13,6 +13,17 @@ async function main(){
  const scope=process.env.KTC_FIELD_SCOPE||'ALL';assert.ok(['ALL','MAI'].includes(scope));
  const station=process.env.KTC_FIELD_STATION;assert.match(station,/^[A-Za-z0-9_-]{1,40}$/);
  const startAt=Number(process.env.KTC_FIELD_START_EPOCH_MS);assert.ok(Number.isSafeInteger(startAt)&&startAt>Date.now()+5000&&startAt<Date.now()+300000);
+ const manifestFile=process.env.KTC_FIELD_MAI_MANIFEST;
+ let manifest=null,manifestHash=null;
+ if(scope==='MAI')assert.ok(manifestFile,'Independent MAI manifest is required');
+ if(manifestFile){
+  const bytes=await fs.readFile(manifestFile);
+  manifest=JSON.parse(bytes);
+  assert.equal(manifest.yearMonth,date.slice(0,7));
+  assert.equal(manifest.verifyMetrics,true,'Expected metrics are required for field reconciliation');
+  assert.ok(Array.isArray(manifest.reports)&&manifest.reports.length>0,'Use representative approved reports');
+  manifestHash=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+ }
  const output=path.resolve('field-excel-'+station+'-'+startAt+'.json');
  const browser=await chromium.connectOverCDP('http://127.0.0.1:9222');
  const records=[];
@@ -55,7 +66,7 @@ async function main(){
  const ui=await page.evaluate(()=>window.__ktcFieldMeasurement);
  const elapsedMs=ui.done-ui.click;
  assert.ok(Number.isFinite(elapsedMs)&&elapsedMs>=0);
- const result={station,date,scope,startAt,actualStart,clickEpochMs:ui.clickEpochMs,endEpochMs:ui.clickEpochMs+elapsedMs,elapsedMs,driverElapsedMs:performance.now()-t,firstBusyMs:ui.busy===null?null:ui.busy-ui.click,maxFrameGapMs:ui.maxFrameGapMs,maxLongTaskMs:ui.longTaskSupported?ui.maxLongTaskMs:null,longTaskCount:ui.longTaskSupported?ui.longTaskCount:null,visibilityLost:ui.visibilityLost,state:ui.state,filesVerified:0,success:false};
+ const result={station,date,scope,startAt,actualStart,clickEpochMs:ui.clickEpochMs,endEpochMs:ui.clickEpochMs+elapsedMs,elapsedMs,driverElapsedMs:performance.now()-t,firstBusyMs:ui.busy===null?null:ui.busy-ui.click,maxFrameGapMs:ui.maxFrameGapMs,maxLongTaskMs:ui.longTaskSupported?ui.maxLongTaskMs:null,longTaskCount:ui.longTaskSupported?ui.longTaskCount:null,visibilityLost:ui.visibilityLost,state:ui.state,filesVerified:0,dataIntegrity:'not-verified',maiReportsVerified:0,manifestHash,success:false};
  records.push(result);
  assert.equal(ui.state,'success');
  assert.equal(ui.visibilityLost,false,'Renderer hidden during measurement');
@@ -63,7 +74,8 @@ async function main(){
  const names=(await fs.readdir(folder)).filter(n=>/\.xlsx$/i.test(n)&&!n.startsWith('~$'));
  assert.equal(names.length,scope==='ALL'?11:1);
  const ExcelJS=require('../../desktop/node_modules/exceljs');
- for(const name of names){const f=path.join(folder,name);const stat=await fs.stat(f);assert.ok(stat.size>0&&stat.mtimeMs>=actualStart-2000);const workbook=new ExcelJS.Workbook();await workbook.xlsx.readFile(f);assert.ok(workbook.worksheets.length>0);result.filesVerified++;}
+ for(const name of names){const f=path.join(folder,name);const stat=await fs.stat(f);assert.ok(stat.size>0&&stat.mtimeMs>=actualStart-2000);const workbook=new ExcelJS.Workbook();await workbook.xlsx.readFile(f);assert.ok(workbook.worksheets.length>0);if(manifest&&/^05_MAI_/i.test(name)){const checked=require('../../desktop/scripts/verify-mai-field-export.cjs').verify(workbook,manifest);assert.equal(checked.metricsVerified,true);result.maiReportsVerified=checked.verifiedReports;result.dataIntegrity='mai-identity-and-metrics-verified';}result.filesVerified++;}
+ if(manifest)assert.equal(result.dataIntegrity,'mai-identity-and-metrics-verified','MAI workbook not reconciled');
  // Archive verified workbooks outside the month directory for the next cold run.
  const archive=path.join(root,'field-validation',station+'-'+startAt);
  await fs.mkdir(path.dirname(archive),{recursive:true});
@@ -71,6 +83,6 @@ async function main(){
  for(const name of names)await fs.rename(path.join(folder,name),path.join(archive,name));
  result.success=true;
  }catch(e){if(!records.length)records.push({station,date,scope,startAt,success:false,state:'setup-or-ui-failed'});process.exitCode=1;console.error('Field test failed: '+String(e.name||'Error'));}
- finally{await fs.writeFile(output,JSON.stringify({kind:'real-electron-renderer-local-only',excludes:['NAS','cell-level data reconciliation'],records},null,2),{flag:'wx'});await browser.close();}
+ finally{await fs.writeFile(output,JSON.stringify({kind:'real-electron-renderer-local-only',excludes:['NAS','non-MAI data reconciliation','individual deduction and NG columns','formula semantics'],records},null,2),{flag:'wx'});await browser.close();}
 }
 main().catch(e=>{console.error(e.name);process.exitCode=1;});
