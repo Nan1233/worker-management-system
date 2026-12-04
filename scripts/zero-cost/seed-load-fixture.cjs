@@ -30,8 +30,9 @@ async function main(){
  await db.execute("INSERT INTO production_reports(worker_id,process_id,work_date,shift,operation_mode,product_name,total_time,actual_time,deduction_time,standard_output,training_percent_snapshot,actual_output,tt_ok,tt_ng,status) VALUES(?,?,'2026-12-01','A','PRODUCT','SYNTHETIC',8,7.5,.5,100,100,700,700,0,'approved')",[w.workerId,w.processId]);
  }
  await db.commit();
+ const [volumes]=await db.query("SELECT p.process_code AS code, COUNT(*) AS reportCount FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE r.status='approved' AND r.work_date >= '2026-12-01' AND r.work_date < '2027-01-01' GROUP BY p.process_code ORDER BY reportCount, p.process_code");
  const out=process.argv[2];if(!out)throw Error('Private fixture output path required');
- fs.writeFileSync(out,JSON.stringify({date:'2026-12-01',workers,admins}),{flag:'wx',mode:0o600});
+ fs.writeFileSync(out,JSON.stringify({date:'2026-12-01',workers,admins,volumes:volumes.map(v=>({code:v.code,reportCount:Number(v.reportCount)}))}),{flag:'wx',mode:0o600});
  console.log('Seeded 400 workers, 20 admins, 619 reports, 10 processes');
  }catch(e){await db.rollback();throw e;}finally{await db.end();}
 }
