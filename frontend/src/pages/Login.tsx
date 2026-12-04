@@ -62,7 +62,7 @@ function Login() {
         if (!code) { setError("Vui lòng nhập mã nhân viên."); return; }
         setError(""); setAccessType(null); setStep("role-choice");
     };
-    const chooseRole = (type: AccessType) => { blurActiveLoginField(); setAccessType(type); setPassword(""); setError(""); if (type === "worker") { void completeLogin("worker"); return; } setStep("management-password"); };
+    const chooseRole = (type: AccessType) => { blurActiveLoginField(); setAccessType(type); setPassword(""); setError(""); if (type === "worker") { /* Download UI chunks while authentication is pending; no protected API calls or route changes. */ void Promise.all([import("../layouts/WorkerLayout"), import("./worker/WorkerHome")]).catch(() => undefined); void completeLogin("worker"); return; } setStep("management-password"); };
     const completeLogin = async (type: AccessType) => {
         if (loginInFlightRef.current) return;
         blurActiveLoginField();
