@@ -48,13 +48,30 @@ async function main(){
  for(const scenario of scenarios)for(let round=1;round<=3;round++){
   const {scope,reportCount,expectedFiles}=scenario;
   const selected=apps.slice(0,users);
+  const os=require('node:os');
+  const initialCpu=os.cpus().map(c=>({...c.times}));
+  let previousCpu=initialCpu,hostCpuMaxPct=0,hostRamUsedMaxBytes=os.totalmem()-os.freemem(),resourceSamples=0;
+  const sample=()=>{
+   const now=os.cpus().map(c=>c.times);
+   let total=0,idle=0;
+   for(let i=0;i<now.length;i++)for(const key of Object.keys(now[i])){
+    const delta=now[i][key]-previousCpu[i][key];total+=delta;if(key==='idle')idle+=delta;
+   }
+   previousCpu=now;
+   if(total>0)hostCpuMaxPct=Math.max(hostCpuMaxPct,100*(total-idle)/total);
+   hostRamUsedMaxBytes=Math.max(hostRamUsedMaxBytes,os.totalmem()-os.freemem());
+   resourceSamples++;
+  };
+
   for(const a of selected){
    await a.page.bringToFront();
    await a.page.locator(".approved-review-screen .pending-date-filter input[type='date']").fill(fixture.date);
    await a.page.getByRole('combobox',{name:'Công đoạn xuất Excel'}).selectOption(scope==='ALL'?'':scope);
    assert.equal((await walk(a.exportRoot)).length,0);
   }
-  const settled=await Promise.allSettled(selected.map(async(a,index)=>{
+  const sampler=setInterval(sample,100);
+  let settled;
+  try{settled=await Promise.allSettled(selected.map(async(a,index)=>{
    const button=a.page.getByTestId('approved-excel-update');
    await a.page.evaluate(()=>{
     const b=document.querySelector('[data-testid="approved-excel-update"]');
@@ -88,10 +105,10 @@ async function main(){
    const ExcelJS=require('../../desktop/node_modules/exceljs');
    for(const f of files){const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(f);assert.ok(wb.worksheets.length);await fs.unlink(f);}
    return {station:index+1,elapsedMs,clickEpochMs:timing.click.epoch,endEpochMs:timing.click.epoch+elapsedMs,firstBusyMs:timing.busy===null?null:timing.busy-timing.click.perf,maxFrameGapMs:timing.maxFrameGapMs,maxLongTaskMs:timing.longTaskSupported?timing.maxLongTaskMs:null,longTaskCount:timing.longTaskSupported?timing.longTaskCount:null,driverMs:performance.now()-start,files:files.length};
-  }));
+  }));}finally{clearInterval(sampler);sample();}
   const rows=settled.map(x=>x.status==='fulfilled'?{success:true,...x.value}:{success:false,error:x.reason?.name||'Error'});
   const overlap=rows.every(x=>x.success)&&Math.max(...rows.map(x=>x.clickEpochMs))<=Math.min(...rows.map(x=>x.endEpochMs));
-  const record={users,scope,reportCount,expectedFiles,round,rows,overlap,clickSkewMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.clickEpochMs))-Math.min(...rows.map(x=>x.clickEpochMs)):null,maxMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.elapsedMs)):null};
+  const record={users,scope,reportCount,expectedFiles,round,rows,overlap,resources:{kind:'shared-host-includes-verification',hostCpuMaxPct,hostRamUsedMaxBytes,resourceSamples,sampleIntervalMs:100},clickSkewMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.clickEpochMs))-Math.min(...rows.map(x=>x.clickEpochMs)):null,maxMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.elapsedMs)):null};
   result.push(record);console.log(JSON.stringify(record));
   if(rows.some(x=>!x.success)||!overlap||record.clickSkewMs>2000)throw Error('UI export trial failed or not concurrent');
  }
