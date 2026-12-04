@@ -1419,7 +1419,7 @@ async function buildMonthlyWorkbookLocal({ date, payload }) {
     results.push(renderProcessSheet(workbook, code, config, payload.processes?.[code] || {}, yearMonth, formulaSettingsFor(payload, code)));
   }
   addReconciliationSheet(workbook, payload);
-  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
   const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer, results, formulaReplacementCount: 0 };
 }
@@ -1466,7 +1466,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     }
     const preSerialized = typeof beforeSerialize === 'function'
       ? await beforeSerialize(original.workbook, {cols:originalCols}, original.maiOriginalFormulas || {}) : undefined;
-    const serializedWorkbook = await original.workbook.xlsx.writeBuffer();
+    const serializedWorkbook = await original.workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
     const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
     return {buffer, preSerialized, result:original.result, processCode:code, processName:config.title,
       fileName:processWorkbookFileName(code,date,payload), formulaReplacementCount:0,
@@ -1491,7 +1491,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
   }
   addExcelDbSyncMetadata(workbook, code, config, processData, yearMonth);
   addPhysicalMachineEventsMetadata(workbook, processData);
-  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
   const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return {
     buffer,
@@ -1515,7 +1515,7 @@ async function buildMonthlySummaryWorkbookLocal({ date, payload, streaming = fal
     const stream = new PassThrough();
     const chunks = [];
     stream.on('data', chunk => chunks.push(chunk));
-    const writer = new ExcelJS.stream.xlsx.WorkbookWriter({ stream, useStyles: true, useSharedStrings: false, creator: 'KTC Production Control' });
+    const writer = new ExcelJS.stream.xlsx.WorkbookWriter({ ...require('./excelZipOptions.cjs').streamingZipOptions(), stream, useStyles: true, useSharedStrings: false, creator: 'KTC Production Control' });
     addCover(writer, yearMonth, payload.diagnostics).commit();
     addSummary(writer, payload, yearMonth).commit();
     addReconciliationSheet(writer, payload, { streaming: true }).commit();
@@ -1529,7 +1529,7 @@ async function buildMonthlySummaryWorkbookLocal({ date, payload, streaming = fal
   addCover(workbook, yearMonth, payload.diagnostics);
   addSummary(workbook, payload, yearMonth);
   addReconciliationSheet(workbook, payload);
-  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
   const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return {
     buffer,
@@ -1585,7 +1585,7 @@ async function buildReconciliationWorkbook({ date, payload }) {
   }
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, count + 1), column: headers.length } };
   applyAllBorders(sheet, { fromRow: 1, toRow: Math.max(1, count + 1), fromCol: 1, toCol: headers.length });
-  const serializedWorkbook = await workbook.xlsx.writeBuffer();
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
   const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer, rowCount: count };
 }
