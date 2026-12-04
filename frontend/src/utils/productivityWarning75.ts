@@ -240,6 +240,10 @@ export function initializeProductivityWarning75() {
     initialized = true;
     const start = () => {
         const scan = () => {
+            if (document.visibilityState !== "visible") return;
+            const route = window.location.hash.replace(/^#/, "");
+            // Warning decoration is relevant to management screens only.
+            if (!/^\/(?:admin|admin-ops|manager|lead)(?:\/|$)/.test(route)) return;
             scanProductivityTables();
             scanDetailKpi();
         };
@@ -255,9 +259,8 @@ export function initializeProductivityWarning75() {
         scan();
         const observer = new MutationObserver(scheduleScan);
         observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-        window.setInterval(() => {
-            if (document.visibilityState === "visible") scheduleScan();
-        }, 1500);
+        // React renders produce DOM mutations; no periodic full-document scan.
+        window.addEventListener("hashchange", scheduleScan);
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible") scheduleScan();
         });
