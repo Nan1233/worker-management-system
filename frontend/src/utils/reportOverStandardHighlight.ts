@@ -7,6 +7,7 @@ function parsePercent(value: string) {
 }
 
 function refresh() {
+    if (document.visibilityState !== "visible" || !/^#\/(?:admin|admin-ops|manager|lead)(?:\/|$)/.test(window.location.hash)) return;
     document.querySelectorAll<HTMLTableElement>(TABLE_SELECTOR).forEach((table) => {
         // The manager pending/approved screens own their KPI badge styles;
         // never attach the historical full-row highlight classes to these tables.
@@ -39,7 +40,7 @@ let scheduled = false;
 function scheduleRefresh() {
     if (scheduled) return;
     scheduled = true;
-    queueMicrotask(() => {
+    window.requestAnimationFrame(() => {
         scheduled = false;
         refresh();
     });
@@ -49,6 +50,8 @@ const start = () => {
     refresh();
     const observer = new MutationObserver(scheduleRefresh);
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.addEventListener("hashchange", scheduleRefresh);
+    document.addEventListener("visibilitychange", scheduleRefresh);
 };
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
