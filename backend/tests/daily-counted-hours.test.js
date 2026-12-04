@@ -52,7 +52,9 @@ test('/daily-hours endpoint uses the shared query and validates the optional edi
   const registration = route.slice(start, route.indexOf('router.get("/pending"', start));
   assert.match(registration, /getDailyHours/);
   const block = fs.readFileSync(path.join(__dirname, '..', 'controllers', 'productionDailyHoursController.js'), 'utf8');
-  assert.match(block, /queryCountedDailyHours\(/);
+  const readService = fs.readFileSync(path.join(__dirname, '..', 'services', 'productionDailyHoursReadService.js'), 'utf8');
+  assert.match(block, /getDailyHours\(\{ workerId, workDate, excludeTempReportId \}\)/);
+  assert.match(readService, /queryCountedDailyHours\(/);
   assert.match(block, /exclude_report_id/);
   assert.match(block, /limit_hours: 12/);
   assert.doesNotMatch(block, /SUM\(COALESCE\(actual_time/, 'must not sum parent actual_time only');
