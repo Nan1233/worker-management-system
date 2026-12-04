@@ -64,6 +64,36 @@ const EVENT_DEFECT_ALIASES = new Map([["KQD_DAP_LAI", "KQD"], ["KQD_TUOT", "KQD"
 function normalizeEventDefect(row) { const raw = String(row.defect_code || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase(); const code = EVENT_DEFECT_ALIASES.get(raw) || raw; const name = CANONICAL_EVENT_DEFECTS.get(code); if (!name) return null; const quantity = Math.trunc(Number(row.quantity || 0)); if (quantity <= 0) return null; return { id: Number(row.id) || undefined, defect_type_id: Number(row.defect_type_id) || undefined, defect_code: code, defect_name: name, quantity }; }
 async function enrichApprovedReportMachineDefects(request, response) { const url = new URL(request.url); if (request.method !== "GET" || !/^\/api\/production\/\d+$/.test(url.pathname) || !response.ok) return response; try { const payload = await response.clone().json(); const data = payload?.data; if (!data || !Array.isArray(data.defects) || data.defects.length > 0) return response; const reportId = Number(url.pathname.split("/").pop()); const [rows] = await db.promise().query(`SELECT med.id,med.defect_type_id,med.defect_code,med.defect_name,med.quantity FROM production_report_machine_lines ml JOIN machine_production_event_defects med ON ml.machine_event_id=med.machine_event_id WHERE ml.report_id=? AND med.quantity>0 ORDER BY ml.sort_order,med.id`, [reportId]); const merged = new Map(); for (const row of rows || []) { const item = normalizeEventDefect(row); if (!item) continue; const key = item.defect_code; const existing = merged.get(key); if (existing) existing.quantity += item.quantity; else merged.set(key, item); } if (!merged.size) return response; data.defects = [...merged.values()]; const headers = new Headers(response.headers); headers.set("Cache-Control", "no-store"); return new Response(JSON.stringify(payload), { status: response.status, statusText: response.statusText, headers }); } catch (error) { console.error("[KTC] approved report machine NG enrichment failed", error); return response; } }
 
+// Local admission control: isolate-level only, not a distributed quota.
+// Reject excess expensive reads before any DB work, leaving writes and health
+// checks outside this gate. Never wait on another request's I/O in Workers.
+const configuredHeavyReadLimit = Number(process.env.KTC_HEAVY_READ_CONCURRENCY || 12);
+const heavyReadLimit = Number.isSafeInteger(configuredHeavyReadLimit) && configuredHeavyReadLimit > 0
+  ? Math.min(100, configuredHeavyReadLimit) : 12;
+let activeHeavyReads = 0;
+function isHeavyRead(request, pathname) {
+  if (request.method !== "GET") return false;
+  return /^\/api\/(?:dashboard\/summary|production\/?|reports\/export-excel(?:\/.*)?)$/.test(pathname);
+}
+function heavyReadBusy(request) {
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Retry-After": "3",
+    "Vary": "Origin",
+  });
+  const origin = getAllowedOrigin(request);
+  if (origin) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+    headers.set("Access-Control-Expose-Headers", "Retry-After");
+  }
+  return new Response(JSON.stringify({
+    success: false, code: "HEAVY_READ_BUSY",
+    message: "Hệ thống đang xử lý nhiều báo cáo. Vui lòng thử lại sau."
+  }), { status: 503, headers });
+}
+
 const wrappedServer = { async fetch(request, envArg, ctx) {
   const preflight = handleCorsPreflight(request); if (preflight) return preflight;
   // Reject disallowed browser origins before executing any state-changing handler.
@@ -74,7 +104,15 @@ const wrappedServer = { async fetch(request, envArg, ctx) {
   if (pathname === "/api/health" || pathname === "/api/health/ready") {
     if (!runtimeReadiness.ready) await initializeRuntime();
   }
-  const response = await httpHandler.fetch(request, envArg, ctx); return enrichApprovedReportMachineDefects(request, response);
+  const heavy = isHeavyRead(request, pathname);
+  if (heavy && activeHeavyReads >= heavyReadLimit) return heavyReadBusy(request);
+  if (heavy) activeHeavyReads += 1;
+  try {
+    const response = await httpHandler.fetch(request, envArg, ctx);
+    return await enrichApprovedReportMachineDefects(request, response);
+  } finally {
+    if (heavy) activeHeavyReads -= 1;
+  }
 } };
 
 export default wrappedServer;
