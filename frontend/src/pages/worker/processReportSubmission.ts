@@ -81,7 +81,9 @@ export function buildProductionReportPayload(args: {
     code:String(o.code||o.defect_code||""), label:String(o.label||o.defect_name||"") })).filter(o=>o.key)
     .map(o=>({ defect_type_id:o.key === "__otherNg" ? undefined : o.id, defect_code:o.key === "__otherNg" ? "" : o.code, defect_name:o.key === "__otherNg" ? String(args.form.otherNgName || "").trim() : o.label, custom_other:o.key === "__otherNg", quantity:num(args.form[o.key]) })).filter(x=>x.quantity>0);
 
-  for (const [field, code, name] of LEGACY_DEFECT_BINDINGS) {
+  // Kiểm 1/2 use their own process-scoped defect catalogue, not GC legacy fields.
+  const isInspectionProcess = [4, 5].includes(Number(args.processId)) || ["K1", "K2"].includes(String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase());
+  for (const [field, code, name] of (isInspectionProcess ? [] : LEGACY_DEFECT_BINDINGS)) {
     const quantity=num(args.form[String(field)]); if (quantity<=0) continue;
     const identity=normalizeDefectIdentity(code,name); const existing=formDefects.find(item=>normalizeDefectIdentity(item.defect_code,item.defect_name)===identity); if (existing) continue;
     const master=args.activeNgOptions.find(o=>normalizeDefectIdentity(String(o.code||o.defect_code||""),String(o.label||o.defect_name||""))===identity);
