@@ -454,7 +454,20 @@ api.interceptors.response.use(
                 retryCount: transientRetryCount,
             })
         ) {
-            const delayMs = transientRetryDelayMs(transientRetryCount);
+            const method = String(originalRequest.method || "GET").toUpperCase();
+            // A timeout/503 does not prove a mutation failed before commit.
+            // Let the submission workflow handle its own idempotency/offline queue.
+            if (!["GET", "HEAD", "OPTIONS"].includes(method) || axios.isCancel(error) || originalRequest.signal?.aborted) {
+                return Promise.reject(error);
+            }
+            const retryAfter = String(error.response?.headers?.["retry-after"] || "").trim();
+            const seconds = Number(retryAfter);
+            const retryAfterMs = retryAfter && Number.isFinite(seconds)
+                ? Math.max(0, seconds * 1000)
+                : retryAfter ? Math.max(0, Date.parse(retryAfter) - Date.now()) : 0;
+            // Do not silently retry before a long server cooldown expires.
+            if (retryAfterMs > 15_000) return Promise.reject(error);
+            const delayMs = Math.max(transientRetryDelayMs(transientRetryCount), Number.isFinite(retryAfterMs) ? retryAfterMs + Math.floor(Math.random() * 500) : 0);
 
             originalRequest._transientRetryCount =
                 transientRetryCount + 1;
@@ -469,6 +482,7 @@ api.interceptors.response.use(
             });
 
             await waitForTransientRetry(delayMs);
+            if (originalRequest.signal?.aborted || originalRequest._authGeneration !== getAuthEpoch()) return Promise.reject(staleSessionError());
             return api.request(originalRequest);
         }
         const isAuthRequest =
