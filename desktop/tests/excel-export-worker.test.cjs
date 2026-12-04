@@ -30,7 +30,16 @@ test('isolated worker preserves workbook content and layout',async()=>{
   sheet.eachRow((row,r)=>row.eachCell({includeEmpty:true},(cell,c)=>{
    const actual=other.getRow(r).getCell(c);
    for(const field of ['value','numFmt','font','fill','border','alignment','protection','dataValidation'])
-    assert.deepEqual(actual[field],cell[field],sheet.name+'!'+cell.address+' '+field);
+    {
+      let av=actual[field],ev=cell[field];
+      if(field==='value'&&sheet.name==='_KTC_SYNC'&&cell.address==='A1'){
+       av=JSON.parse(av);ev=JSON.parse(ev);
+       assert.ok(Number.isFinite(Date.parse(av.generatedAt)));
+       assert.ok(Number.isFinite(Date.parse(ev.generatedAt)));
+       delete av.generatedAt;delete ev.generatedAt;
+      }
+      assert.deepEqual(av,ev,sheet.name+'!'+cell.address+' '+field);
+    }
   }));
  }
 });
