@@ -1161,7 +1161,7 @@ function addSummary(workbook, payload, yearMonth) {
   return sheet;
 }
 
-function addReconciliationSheet(workbook, payload) {
+function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
   const sheet = workbook.addWorksheet('ĐỐI CHIẾU DỮ LIỆU', { views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
   const headers = ['Công đoạn','ID','Ngày','Mã NV','Tên NV','Tổng TG trừ','Cộng chi tiết trừ','Chênh lệch TG','Tổng NG','Cộng chi tiết NG','Chênh lệch NG','Kết quả'];
   headers.forEach((header, index) => {
@@ -1212,6 +1212,7 @@ function addReconciliationSheet(workbook, payload) {
           cell.style = reconciliationStyles.get(key);
         }
       });
+      if (streaming) sheet.getRow(rowNumber).commit();
       rowNumber += 1;
     }
   }
@@ -1488,9 +1489,21 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
  * File số 00: chỉ giữ thông tin chung của tháng. Các sheet công đoạn được tách
  * hoàn toàn sang 10 file riêng để không phải mở một workbook quá rộng/nặng.
  */
-async function buildMonthlySummaryWorkbookLocal({ date, payload }) {
+async function buildMonthlySummaryWorkbookLocal({ date, payload, streaming = false }) {
   assertApprovedDatabasePayload(payload);
   const yearMonth = String(payload.yearMonth || date || '').slice(0, 7);
+  if (streaming) {
+    const { PassThrough } = require('node:stream');
+    const stream = new PassThrough();
+    const chunks = [];
+    stream.on('data', chunk => chunks.push(chunk));
+    const writer = new ExcelJS.stream.xlsx.WorkbookWriter({ stream, useStyles: true, useSharedStrings: false, creator: 'KTC Production Control' });
+    addCover(writer, yearMonth, payload.diagnostics).commit();
+    addSummary(writer, payload, yearMonth).commit();
+    addReconciliationSheet(writer, payload, { streaming: true }).commit();
+    await writer.commit();
+    return { buffer: Buffer.concat(chunks), fileName: summaryWorkbookFileName(date, payload), formulaReplacementCount: 0 };
+  }
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KTC Production Control';
   workbook.created = new Date();
