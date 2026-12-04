@@ -596,7 +596,7 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
     await emit('finalize',finalizeStarted,{processCode:item.processCode,reportCount:reports.length,bytes:built.buffer.length});
   }
   const summaryStarted = clock();
-  const summary = payload.partialProcessData === true ? null : await monthly.buildMonthlySummaryWorkbookLocal({ date, payload });
+  const summary = payload.partialProcessData === true ? null : await monthly.buildMonthlySummaryWorkbookLocal({ date, payload, streaming: true });
   if(summary) await emit('summary',summaryStarted,{processCode:'ALL',bytes:summary.buffer.length});
   return { mode: 'PROCESS_WORKBOOKS', processes, summary, expectedFileCount: processes.length + (summary ? 1 : 0) };
 }
