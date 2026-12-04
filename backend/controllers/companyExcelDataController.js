@@ -132,7 +132,10 @@ async function getCompanyData(yearMonth, actor) {
   const cached = cacheByScope.get(key);
   if (cached && Date.now() - cached.createdAt < CACHE_TTL_MS) return cached.data;
 
-  const running = inFlightByScope.get(key);
+  // Workers cannot await I/O initiated by another incoming request.
+  // Reuse only completed snapshots there; Node can coalesce concurrent reads.
+  const isWorker = process.env.KTC_CLOUDFLARE_WORKER === 'true' || Boolean(globalThis.__KTC_CLOUDFLARE_WORKER);
+  const running = isWorker ? null : inFlightByScope.get(key);
   if (running) return running;
 
   const task = buildCompanyData(yearMonth, actor)
@@ -147,9 +150,9 @@ async function getCompanyData(yearMonth, actor) {
       }
       return data;
     })
-    .finally(() => inFlightByScope.delete(key));
+    .finally(() => { if (!isWorker) inFlightByScope.delete(key); });
 
-  inFlightByScope.set(key, task);
+  if (!isWorker) inFlightByScope.set(key, task);
   return task;
 }
 
