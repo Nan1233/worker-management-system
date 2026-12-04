@@ -77,9 +77,9 @@ async function run({origin,tokens,durationSec,thinkMs=15000,windowMs=30000,reque
       if (!stop) await sleep(Math.min(Math.max(0,deadline-performance.now()),thinkMs+Math.floor(Math.random()*thinkMs/2)));
     }
   }));
-  const byRoute=Object.fromEntries([...stats].map(([route,s])=>[route,{requests:s.all.length,statuses:s.statuses,p95Ms:percentile(s.all,.95),p99Ms:percentile(s.all,.99),successfulP95Ms:percentile(s.ok,.95)}]));
+  const byRoute=Object.fromEntries([...stats].map(([route,s])=>[route,{requests:s.all.length,statuses:s.statuses,minMs:Math.floor(s.all.reduce((a,b)=>Math.min(a,b),Infinity)),avgMs:Math.round(s.all.reduce((a,b)=>a+b,0)/s.all.length),p50Ms:percentile(s.all,.5),p95Ms:percentile(s.all,.95),p99Ms:percentile(s.all,.99),maxMs:Math.ceil(s.all.reduce((a,b)=>Math.max(a,b),0)),successfulMaxMs:s.ok.length?Math.ceil(s.ok.reduce((a,b)=>Math.max(a,b),0)):null,timeouts:s.statuses.TIMEOUT||0,successfulP95Ms:percentile(s.ok,.95)}]));
   const errorRate=total?failures/total:1;
-  return {users:tokens.length,durationSec:Math.round((performance.now()-start)/1000),requests:total,failures,errorRate,stoppedReason,byRoute,pass:!stop&&total>0&&errorRate<=.001&&Object.keys(byRoute).length===ROUTES.length&&Object.values(byRoute).every(x=>x.successfulP95Ms!==null&&x.successfulP95Ms<=1500)};
+  return {users:tokens.length,durationSec:Math.round((performance.now()-start)/1000),requests:total,failures,errorRate,maxMs:total?Math.max(...Object.values(byRoute).map(x=>x.maxMs)):null,timeouts:Object.values(byRoute).reduce((n,x)=>n+x.timeouts,0),requestsPerSec:Math.round(total/Math.max(.001,(performance.now()-start)/1000)*100)/100,stoppedReason,byRoute,pass:!stop&&total>0&&errorRate<=.001&&Object.keys(byRoute).length===ROUTES.length&&Object.values(byRoute).every(x=>x.successfulP95Ms!==null&&x.successfulP95Ms<=1500)};
 }
 async function main(){
   const origin=validateOrigin(process.env.KTC_LOAD_ORIGIN || 'http://127.0.0.1:19080',process.env.KTC_LOAD_CONFIRM);
