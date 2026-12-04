@@ -36,7 +36,10 @@ test('approved-report concurrency is implemented in the service, not a startup p
   assert.match(guard, /const enqueue = async/);
   assert.match(guard, /isRetryableLockError/);
   assert.match(service, /SELECT \* FROM production_reports WHERE id=\? FOR UPDATE/);
-  assert.match(service, /connection\.rollback\(\)/);
+  const transaction = read('backend/services/approvedReportTransaction.js');
+  assert.match(service, /withApprovedReportTransaction\(db, reportId,/);
+  assert.match(transaction, /await connection\.rollback\(\)/);
+  assert.match(transaction, /finally \{\s*connection\.release\(\)/);
 });
 
 test('runtime does not carry a source-rewriting approved-report preload', () => {
