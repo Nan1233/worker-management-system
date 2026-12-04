@@ -395,6 +395,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     const row=sheet.getRow(r);
     row.eachCell({includeEmpty:false},cell=>{if(cell.type!==ExcelJS.ValueType.Merge)cell.value=null;});
   }
+  // ExcelJS columnCount scans allocated rows; cache the known output width
+  // before populating report rows to avoid repeated whole-sheet scans.
+  const bodyColumnCount=Math.max(sheet.columnCount,lastMappedCol,...extraDefects.map(d=>d.col),unmatchedMaiDeductionCol||0);
   let rowIndex=workbook1 ? config.first-1 : config.first;
   const workbook1DataRows = [];
   const syncReportRows = [];
@@ -439,7 +442,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     const row=sheet.getRow(targetRowIndex);
     if (targetRowIndex>config.first+49) {
       row.height=baseStyle.height;
-      for(let col=1;col<=sheet.columnCount;col++){
+      for(let col=1;col<=bodyColumnCount;col++){
         const seed=baseStyle.getCell(col), cell=row.getCell(col);
         if(seed.hasStyle) cell.style=JSON.parse(JSON.stringify(seed.style));
       }
@@ -617,7 +620,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // the earlier pink row (observed on day 2 in MÀI and ĐO).
     for (const separatorRowIndex of workbook1SeparatorRows) {
       const row = sheet.getRow(separatorRowIndex);
-      for (let col = 1; col <= sheet.columnCount; col++) {
+      for (let col = 1; col <= bodyColumnCount; col++) {
         const cell = row.getCell(col);
         const independentStyle = separatorStyle?.cells[col-1]
           ? JSON.parse(JSON.stringify(separatorStyle.cells[col-1])) : {};
