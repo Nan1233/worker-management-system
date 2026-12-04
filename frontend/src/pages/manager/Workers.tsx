@@ -156,11 +156,11 @@ export default function Workers() {
       const dateTo = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
       const dateFrom = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), "01"].join("-");
       try {
-        const firstPage = await getApprovedReports({ dateFrom, dateTo, page: 1, pageSize: 100 });
+        const firstPage = await getApprovedReports({ dateFrom, dateTo, page: 1, pageSize: 100, includeMeta: false });
         const reports = [...firstPage.data];
         for (let page = 2; page <= firstPage.pagination.total_pages; page += 1) {
           if (!alive) return;
-          const result = await getApprovedReports({ dateFrom, dateTo, page, pageSize: 100 });
+          const result = await getApprovedReports({ dateFrom, dateTo, page, pageSize: 100, includeMeta: false });
           reports.push(...result.data);
         }
         const totals: Record<string, { weighted: number; hours: number }> = {};
