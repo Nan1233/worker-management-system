@@ -13,7 +13,7 @@ const root=path.resolve(__dirname,'../../validation-artifacts');
 async function worker({rows,period,startAt,dir}){
  const months=period==='year'?Array.from({length:12},(_,i)=>i+1):[12];
  await new Promise(r=>setTimeout(r,Math.max(0,startAt-Date.now())));
- const started=Date.now(),t=performance.now();let total=0,files=0;const manifest=[];
+ const started=Date.now(),t=performance.now();let total=0,files=0;const manifest=[],stageTotals={};
  for(const month of months){
   const ym='2026-'+String(month).padStart(2,'0'),n=period==='year'&&month<=6&&rows===5000?4000:rows;
   const processes={};
@@ -22,7 +22,7 @@ async function worker({rows,period,startAt,dir}){
    for(const report of data.reports){report.work_date=ym+'-'+String((Number(report.work_date.slice(-2))-1)%new Date(2026,month,0).getDate()+1).padStart(2,'0');report.entry_date=report.work_date;report.submitted_at=report.work_date+' 08:00:00';}
    processes[code]=data;
   }
-  const built=await buildWorkerSplit({appPath:path.resolve(__dirname,'..'),date:ym+'-01',payload:{dataSource:'tidb.production_reports.approved',yearMonth:ym,processes,formulaSettings:{}}});
+  const built=await buildWorkerSplit({appPath:path.resolve(__dirname,'..'),date:ym+'-01',payload:{dataSource:'tidb.production_reports.approved',yearMonth:ym,processes,formulaSettings:{},diagnostics:Object.fromEntries(PROCESS_CODES.map(code=>[code,{reports:n}]))},onStageTiming:d=>{const key=d.processCode+':'+d.stage;stageTotals[key]=(stageTotals[key]||0)+d.elapsedMs;}});
   assert.equal(built.processes.length,PROCESS_CODES.length);assert.ok(built.summary);
   const monthDir=path.join(dir,ym);await fs.mkdir(monthDir,{recursive:true});
   const seen=new Set();
@@ -36,7 +36,7 @@ async function worker({rows,period,startAt,dir}){
  }
  const elapsedMs=Math.round(performance.now()-t),finished=Date.now();
  // Verification is separately measured after every user's export finishes.
- return {started,finished,elapsedMs,total,files,manifest,peakRssBytes:process.resourceUsage().maxRSS*1024};
+ return {started,finished,elapsedMs,total,files,manifest,stageTotals,peakRssBytes:process.resourceUsage().maxRSS*1024};
 }
 if(process.argv[2]==='worker'){
  process.once('message',async msg=>{
@@ -65,6 +65,8 @@ if(process.argv[2]==='worker'){
     const startAt=Date.now()+1500;
     children.forEach((c,i)=>c.send({rows,period,startAt,dir:path.join(startDir,String(i+1))}));
     const data=await deadline(Promise.all(done),period==='year'?1800000:300000);
+    // Release completed child heaps before reading workbooks for verification.
+    await Promise.all(children.map(c=>new Promise(resolve=>{if(c.exitCode!==null||c.signalCode!==null)return resolve();c.once('exit',resolve);c.kill();})));
     const skew=Math.max(...data.map(x=>x.started))-Math.min(...data.map(x=>x.started));
     assert.ok(skew<=2000,'start skew exceeds 2 seconds');assert.ok(Math.max(...data.map(x=>x.started))<Math.min(...data.map(x=>x.finished)),'exports did not overlap');
     const expectedReports=PROCESS_CODES.length*(period==='year'?(rows===5000?54000:12*rows):rows);
