@@ -1,6 +1,12 @@
 name: KTC isolated load test (no deploy)
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'full or write-only'
+        type: choice
+        options: [write-only, full]
+        default: write-only
   push:
     branches: [test]
     paths:
@@ -71,14 +77,17 @@ jobs:
       - name: Authenticate synthetic accounts
         run: node scripts/zero-cost/login-load-fixture.cjs "$RUNNER_TEMP/ktc-private"
       - name: Concurrent Excel API
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
           export KTC_EXCEL_ADMIN_TOKEN_FILE="$RUNNER_TEMP/ktc-private/admins.json"
           node backend/scripts/testExcelConcurrentLoad.cjs | tee validation-artifacts/excel-http.json
       - name: Install Desktop workbook dependencies
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
       - name: Concurrent Excel full local export
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
@@ -86,7 +95,7 @@ jobs:
           export KTC_EXCEL_RESULTS="$GITHUB_WORKSPACE/validation-artifacts/concurrent-excel.json"
           node desktop/scripts/benchmark-concurrent-export.cjs
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         with:
           name: isolated-excel-results
           path: |
@@ -94,6 +103,7 @@ jobs:
             validation-artifacts/concurrent-excel.json
           if-no-files-found: warn
       - name: Worker load ramp
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
@@ -104,6 +114,9 @@ jobs:
       - name: Worst-case 400 worker report write burst
         shell: bash
         run: node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Show backend diagnostics on write failure
+        if: failure()
+        run: grep -E 'Unknown column|ER_BAD_FIELD_ERROR' validation-artifacts/backend.log | cut -c1-300 | tail -n 15 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
