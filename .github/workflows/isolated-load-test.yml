@@ -71,13 +71,18 @@ jobs:
       - name: Authenticate synthetic accounts
         run: node scripts/zero-cost/login-load-fixture.cjs "$RUNNER_TEMP/ktc-private"
       - name: Worker load ramp
+        shell: bash
         run: |
+          set -euo pipefail
           export KTC_LOAD_TOKEN_FILE="$RUNNER_TEMP/ktc-private/workers.json"
           for n in 20 50 100 200 400; do
             KTC_LOAD_USERS="$n" KTC_LOAD_DURATION_SEC=60 node backend/scripts/testWorkerLoad.cjs | tee "validation-artifacts/worker-$n.json"
           done
       - name: Concurrent Excel API
+        if: success() || failure()
+        shell: bash
         run: |
+          set -euo pipefail
           export KTC_EXCEL_ADMIN_TOKEN_FILE="$RUNNER_TEMP/ktc-private/admins.json"
           node backend/scripts/testExcelConcurrentLoad.cjs | tee validation-artifacts/excel-http.json
       - uses: actions/upload-artifact@v4
