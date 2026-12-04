@@ -9,12 +9,15 @@ const start=source.indexOf('function assertRejectedTempTransition(');
 const end=source.indexOf('module.exports = {',start);
 assert.ok(start>=0&&end>start);
 const events=[];
-const ctx={AuditService:{notifyUsers:async(ids,payload)=>{events.push({ids,payload});}},console:{warn:(message)=>events.push({warning:message})}};
+const { createReviewNotificationDelivery } = require('../services/reviewNotificationService');
+const fakeAuditService = { notifyUsers: async(ids,payload) => { events.push({ids,payload}); } };
+const ctx = {};
 const helpers=source.slice(source.indexOf('function createReviewTransitionConflictError('), source.indexOf('function assertApprovedTempTransition('));
-vm.runInNewContext(helpers+source.slice(start,end),ctx);
+vm.runInNewContext(helpers+source.slice(start,source.indexOf('function buildApprovalScopeQuery(',start)),ctx);
 const transition=vm.runInNewContext('assertRejectedTempTransition',ctx);
 const result=vm.runInNewContext('buildRejectionBatchResult',ctx);
-const deliver=vm.runInNewContext('deliverRejectedPostCommitNotifications',ctx);
+const originalWarn = console.warn;
+const { deliverRejectedPostCommitNotifications: deliver } = createReviewNotificationDelivery(fakeAuditService);
 
 test('rejection final update requires exactly one affected row with stable public 409',()=>{
   for(const affectedRows of [1,'1']) assert.doesNotThrow(()=>transition({affectedRows},{id:7}));
@@ -45,11 +48,16 @@ test('post-commit rejection delivery preserves recipient and payload references 
 });
 test('notification failure is logged but later rejection notifications still deliver',async()=>{
   events.length=0;
-  ctx.AuditService.notifyUsers=async(ids,payload)=>{
+  fakeAuditService.notifyUsers=async(ids,payload)=>{
     if(ids[0]===1)throw new Error('network');
     events.push({ids,payload});
   };
-  await deliver([{userIds:[1],payload:{}},{userIds:[2],payload:{ok:true}}]);
+  console.warn = (message) => events.push({warning:message});
+  try {
+    await deliver([{userIds:[1],payload:{}},{userIds:[2],payload:{ok:true}}]);
+  } finally {
+    console.warn = originalWarn;
+  }
   assert.equal(events.length,2);
   assert.match(events[0].warning,/Post-commit rejection notification failed: network/);
   assert.equal(events[1].ids[0],2);
