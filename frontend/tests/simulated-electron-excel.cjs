@@ -1,0 +1,66 @@
+'use strict';
+const {_electron}=require('@playwright/test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {performance}=require('node:perf_hooks');
+const root=path.resolve(__dirname,'../..');
+const origin='https://127.0.0.1:5173';
+async function walk(dir){let files=[];for(const e of await fs.readdir(dir,{withFileTypes:true}).catch(err=>{if(err.code==='ENOENT')return [];throw err;})){const p=path.join(dir,e.name);if(e.isDirectory())files.push(...await walk(p));else if(e.isFile()&&/\.xlsx$/i.test(e.name)&&!e.name.startsWith('~$'))files.push(p);}return files;}
+async function main(){
+ assert.equal(process.env.CI,'true');assert.equal(process.env.KTC_LOAD_CONFIRM,'ISOLATED_TEST_ONLY');
+ const fixture=JSON.parse(await fs.readFile(process.env.KTC_SIM_FIXTURE,'utf8'));
+ const result=[];const apps=[];
+ try{
+ for(let i=0;i<2;i++){
+  const home=await fs.mkdtemp(path.join(process.env.RUNNER_TEMP,'ktc-electron-'));
+  const app=await _electron.launch({executablePath:require('../../desktop/node_modules/electron'),args:[path.join(root,'desktop'),'--no-sandbox','--disable-dev-shm-usage','--ignore-certificate-errors-spki-list='+process.env.KTC_SIM_SPKI],env:{...process.env,HOME:home,XDG_CONFIG_HOME:path.join(home,'.config'),NODE_EXTRA_CA_CERTS:process.env.KTC_SIM_CERT},timeout:90000});
+  apps.push({app,home});
+  const page=await app.firstWindow({timeout:60000});
+  await page.goto(origin+'/#/login');const account=fixture.admins[i];
+  await page.getByPlaceholder('Nhập mã nhân viên').fill(account.username);
+  await page.getByRole('button',{name:/Tiếp tục/}).click();
+  await page.getByTestId('login-role-management').click();
+  await page.locator('input[type=password]').fill(account.password);
+  await page.getByRole('button',{name:/Đăng nhập|Tiếp tục|Vào/}).first().click();
+  await page.waitForURL(/#\/admin(?:\/|$)/,{timeout:30000});
+  await page.goto(origin+'/#/admin/approved');
+  const button=page.getByTestId('approved-excel-update');
+  await button.waitFor({state:'visible',timeout:30000});
+  assert.equal(await page.evaluate(()=>Boolean(window.ktcDesktop?.isDesktop)),true);
+  const exportRoot=await page.evaluate(()=>window.ktcDesktop.getExportRoot());
+  assert.ok(path.resolve(exportRoot).startsWith(home+path.sep));
+  apps[i].page=page;apps[i].exportRoot=exportRoot;
+ }
+ for(const users of [1,2])for(const scope of ['MAI','ALL'])for(let round=1;round<=3;round++){
+  const selected=apps.slice(0,users);
+  for(const a of selected){
+   await a.page.bringToFront();
+   await a.page.locator(".approved-review-screen .pending-date-filter input[type='date']").fill(fixture.date);
+   await a.page.getByRole('combobox',{name:'Công đoạn xuất Excel'}).selectOption(scope==='ALL'?'':scope);
+   assert.equal((await walk(a.exportRoot)).length,0);
+  }
+  const settled=await Promise.allSettled(selected.map(async(a,index)=>{
+   const button=a.page.getByTestId('approved-excel-update');
+   const start=performance.now();
+   await button.click();
+   await a.page.waitForFunction(()=>{const b=document.querySelector('[data-testid="approved-excel-update"]');return b&&!b.disabled&&['success','error'].includes(b.dataset.exportState);},{},{timeout:180000});
+   await a.page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const elapsedMs=performance.now()-start;
+   assert.equal(await button.getAttribute('data-export-state'),'success');
+   const files=await walk(a.exportRoot);assert.equal(files.length,scope==='ALL'?11:1);
+   const ExcelJS=require('../../desktop/node_modules/exceljs');
+   for(const f of files){const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(f);assert.ok(wb.worksheets.length);await fs.unlink(f);}
+   return {station:index+1,elapsedMs,files:files.length};
+  }));
+  const rows=settled.map(x=>x.status==='fulfilled'?{success:true,...x.value}:{success:false,error:x.reason?.name||'Error'});
+  const record={users,scope,round,rows,maxMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.elapsedMs)):null};
+  result.push(record);console.log(JSON.stringify(record));
+  if(rows.some(x=>!x.success))throw Error('UI export trial failed');
+ }
+ }finally{
+ await fs.writeFile(path.join(root,'validation-artifacts','simulated-electron.json'),JSON.stringify({kind:'linux-electron-source-ui-disposable-mysql',excludes:['Windows','NAS','production network','cell-level parity'],rounds:result},null,2));
+ for(const {app} of apps)await app.close().catch(()=>{});
+ }
+}
+main().catch(e=>{console.error(e.name+': '+String(e.message).slice(0,250));process.exitCode=1;});
