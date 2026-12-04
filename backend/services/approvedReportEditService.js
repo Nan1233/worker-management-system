@@ -107,7 +107,23 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // governs. A note/shift-style edit must not be blocked because the stored values (for example a
     // multi-machine "M05, M06" list or a product whose standard has since ended) no longer resolve today.
     const MASTER_RELEVANT_KEYS = ['product_name', 'machine_no', 'work_date', 'operation_type', 'operation_mode', 'defects', 'deductions', 'tt_ok', 'tt_ng', 'actual_output', 'actual_time', 'total_time', 'deduction_time', 'standard_output'];
-    const masterRelevant = MASTER_RELEVANT_KEYS.some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key));
+    const masterRelevant = MASTER_RELEVANT_KEYS.some((key) => {
+      if (!Object.prototype.hasOwnProperty.call(inputPatch, key)) return false;
+      // An unchanged full-form field must not force a historical report to resolve
+      // against today's master data. Collections are validated when explicitly edited.
+      if (key === 'defects' || key === 'deductions') return true;
+      const beforeValue = before[key];
+      const nextValue = validation.normalized[key];
+      if (key === 'work_date') {
+        const dateKey = (value) => value instanceof Date
+          ? value.toISOString().slice(0, 10)
+          : String(value ?? '').trim().slice(0, 10);
+        return dateKey(beforeValue) !== dateKey(nextValue);
+      }
+      const numericKeys = ['tt_ok','tt_ng','actual_output','actual_time','total_time','deduction_time','standard_output'];
+      if (numericKeys.includes(key)) return Number(beforeValue) !== Number(nextValue);
+      return String(beforeValue ?? '').trim() !== String(nextValue ?? '').trim();
+    });
     const master = !masterRelevant ? { valid: true, authoritativeDefects: [] } : await validateMasterData({
       workerId: before.worker_id,
       processId: before.process_id,
