@@ -1172,6 +1172,8 @@ function addReconciliationSheet(workbook, payload) {
   sheet.mergeCells(1, 1, 1, headers.length);
   sheet.getCell(1, 1).value = 'ĐỐI CHIẾU DỮ LIỆU TIỂU TIẾT VỚI BÁO CÁO ĐÃ DUYỆT';
   applyCellStyle(sheet.getCell(1, 1), { fill: COLORS.navy, fontColor: COLORS.white, bold: true, size: 16, border: false });
+  // Only this finished sheet shares styles: no later per-cell style mutation.
+  const reconciliationStyles = new Map();
   let rowNumber = 4;
   for (const [code, config] of Object.entries(PROCESS_SHEETS)) {
     const processData = payload.processes?.[code] || {};
@@ -1195,16 +1197,26 @@ function addReconciliationSheet(workbook, payload) {
       values.forEach((value, index) => {
         const cell = sheet.getCell(rowNumber, index + 1);
         cell.value = value;
-        if (index === 1 || [8,9,10].includes(index)) cell.numFmt = NUMBER_FORMATS.INTEGER;
-        if (index === 2) cell.numFmt = NUMBER_FORMATS.DATE;
-        if ([5,6,7].includes(index)) cell.numFmt = resolvedNumberFormat(value, NUMBER_FORMATS.DECIMAL);
-        applyCellStyle(cell, { fill: ok ? COLORS.white : COLORS.warning, align: [0,4].includes(index) ? 'left' : 'right' });
+        let numFmt;
+        if (index === 1 || [8,9,10].includes(index)) numFmt = NUMBER_FORMATS.INTEGER;
+        if (index === 2) numFmt = NUMBER_FORMATS.DATE;
+        if ([5,6,7].includes(index)) numFmt = resolvedNumberFormat(value, NUMBER_FORMATS.DECIMAL);
+        const fill = ok ? COLORS.white : COLORS.warning;
+        const align = [0,4].includes(index) ? 'left' : 'right';
+        const key = fill + '|' + align + '|' + (numFmt || '');
+        if (!reconciliationStyles.has(key)) {
+          if (numFmt) cell.numFmt = numFmt;
+          applyCellStyle(cell, { fill, align });
+          reconciliationStyles.set(key, cell.style);
+        } else {
+          cell.style = reconciliationStyles.get(key);
+        }
       });
       rowNumber += 1;
     }
   }
   sheet.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
-  applyAllBorders(sheet, { fromRow: 3, toRow: rowNumber - 1, fromCol: 1, toCol: headers.length });
+  // Header and every populated body cell already have the same thin border.
   return sheet;
 }
 
