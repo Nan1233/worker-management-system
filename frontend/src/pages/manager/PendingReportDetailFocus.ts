@@ -22,7 +22,7 @@ function focusDetail(detail: HTMLElement): void {
 function parseNumber(value: string | null | undefined): number {
   const raw = String(value || "").replace(/\s/g, "").replace(/%/g, "");
   if (!raw) return 0;
-  const normalized = raw.includes(",") && raw.includes(".")
+  const normalized = /^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(raw)
     ? raw.replace(/\./g, "").replace(",", ".")
     : raw.replace(/,/g, ".");
   const parsed = Number(normalized);
@@ -69,7 +69,8 @@ async function addDetailMetrics(detail: HTMLElement): Promise<void> {
   }
   const standardRate = Number(match.standard_output || 0);
   const actualTime = Number(match.actual_time || 0);
-  const trainingPercent = Math.min(100, Math.max(0, Number(match.training_percent ?? match.training_percent_snapshot ?? 100)));
+  const trainingValue = Number(match.training_percent_snapshot ?? match.training_percent ?? 100);
+  const trainingPercent = Number.isFinite(trainingValue) ? Math.min(100, Math.max(0, trainingValue)) : 100;
   const standard = standardRate * actualTime;
   const achievement = standard > 0 ? (totalOutput / standard) * (trainingPercent / 100) * 100 : 0;
   achievementCard.querySelector("strong")!.textContent = `${achievement.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`;
