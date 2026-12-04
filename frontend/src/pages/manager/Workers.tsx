@@ -111,12 +111,12 @@ export default function Workers() {
   const [transferError, setTransferError] = useState(false);
   const actionBusy = saving || transferBusy || promotingId !== null || deactivatingId !== null;
 
-  const load = async () => {
+  const load = async (refreshProcesses = true) => {
     const seq = ++personnelRequestSeqRef.current;
     setLoading(true); setLoadError("");
     try {
       const [usersResponse, processesResponse] = await Promise.all([
-        api.get("/users"), api.get("/users/options/processes"),
+        api.get("/users"), refreshProcesses || processes.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processes } }),
       ]);
       if (seq !== personnelRequestSeqRef.current) return;
       if (!Array.isArray(usersResponse.data?.data) || !Array.isArray(processesResponse.data?.data)) throw new Error("Dữ liệu nhân sự hoặc công đoạn không hợp lệ.");
@@ -296,7 +296,7 @@ export default function Workers() {
       }
       showToast(modal.id ? "Đã cập nhật nhân sự" : "Đã thêm nhân sự", "success");
       setModal(null);
-      await load();
+      await load(false);
     } catch (error: any) {
       const message = error?.response?.data?.message || "Không thể lưu nhân sự";
       setFormError(message);
