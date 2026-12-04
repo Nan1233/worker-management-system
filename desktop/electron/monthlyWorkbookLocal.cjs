@@ -789,9 +789,21 @@ function compareReportsForWorkbook(left, right) {
     || Number(left.id || 0) - Number(right.id || 0);
 }
 
+const workbookTextCollator = new Intl.Collator();
+const workbookNumericCollator = new Intl.Collator(undefined, { numeric: true });
 function sortReports(reports) {
-  // Do not mutate the caller's report order.
-  return [...(reports || [])].sort(compareReportsForWorkbook);
+  // Compute sort keys once per report; never mutate the caller's order.
+  return (reports || []).map(report => ({
+    report, date: dateKey(report.work_date), time: reportTimeKey(report),
+    worker: asText(report.worker_code), machine: machineDisplay(report),
+    id: Number(report.id || 0)
+  })).sort((left, right) =>
+    workbookTextCollator.compare(left.date, right.date)
+    || workbookTextCollator.compare(left.time, right.time)
+    || workbookNumericCollator.compare(left.worker, right.worker)
+    || workbookNumericCollator.compare(left.machine, right.machine)
+    || left.id - right.id
+  ).map(item => item.report);
 }
 
 function settingsForReport(report, fallback = {}, settingsByDate = {}) {
