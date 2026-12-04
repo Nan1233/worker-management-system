@@ -10,6 +10,7 @@ const limit=3000;
 const rows=[];
 const timings=[];
 const diagnostics=[];
+let blocker=null;
 let browser;
 const historyApi=r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/api/production-temp/my');
 const profileApi=r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/api/workers/me');
@@ -18,9 +19,19 @@ async function good(r){if(r.status()!==200)throw Error('HTTP '+r.status());const
 async function measure(run,operation,fn){const start=performance.now();try{await fn();rows.push({run,operation,ms:Math.ceil(performance.now()-start),success:true});}catch(e){rows.push({run,operation,ms:Math.ceil(performance.now()-start),success:false,error:e.name==='TimeoutError'?'TIMEOUT':String(e.message).split('\n')[0].slice(0,140)});throw e;}}
 async function main(){
  if(process.env.KTC_CONFIRM!=='AUTHORIZED_TEST_ONLY'||!code||!Number.isInteger(runs)||runs<1||runs>5)throw Error('Require authorized dedicated TEST worker code and 1..5 runs');
+ if(origin.startsWith('http://127.0.0.1')){
+  if(process.env.KTC_E2E_WORKER_CODE!=='800001' && !/^800[0-3][0-9]{2}$|^800400$/.test(code))throw Error('Local mode requires a synthetic worker code 800001..800400');
+  const ready=await fetch('http://127.0.0.1:19080/api/health/ready',{signal:AbortSignal.timeout(5000)});
+  if(!ready.ok)throw Error('Isolated local backend not ready');
+ }
  browser=await chromium.launch({channel:'msedge',headless:true});
  for(let run=1;run<=runs;run++){
   const ctx=await browser.newContext({serviceWorkers:'block'});
+  if(origin.startsWith('http://127.0.0.1'))await ctx.route('**/*',route=>{
+   const url=new URL(route.request().url());
+   if(url.protocol==='http:' && ['http://127.0.0.1:5173','http://127.0.0.1:19080'].includes(url.origin))return route.continue();
+   return route.abort('blockedbyclient');
+  });
   const page=await ctx.newPage();
   const apiPath=req=>{try{return new URL(req.url()).pathname;}catch{return '';}};
   page.on('requestfailed',req=>{const path=apiPath(req);if(path.startsWith('/api/'))diagnostics.push({run,event:'requestfailed',path,method:req.method(),error:req.failure()?.errorText});});
@@ -47,12 +58,12 @@ async function main(){
   finally{await ctx.close();}
  }
 }
-main().catch(e=>{console.error(e.message);process.exitCode=1;}).finally(async()=>{
+main().catch(e=>{blocker=e.message;console.error(e.message);process.exitCode=1;}).finally(async()=>{
  if(browser)await browser.close();
  const summary=['open_login','login_to_loaded_home','history_click_to_table'].map(operation=>{
  const samples=rows.filter(r=>r.operation===operation),ok=samples.filter(r=>r.success);
  const maxMs=samples.length?Math.max(...samples.map(r=>r.ms)):null;
  return {operation,expected:runs,samples:samples.length,successes:ok.length,failures:samples.length-ok.length,missing:runs-samples.length,maxMs,successfulMaxMs:ok.length?Math.max(...ok.map(r=>r.ms)):null,pass:ok.length===runs&&maxMs<=limit};});
- fs.writeFileSync('ktc-ui-result.json',JSON.stringify({target:origin,runs,maxBudgetMs:limit,summary,rows,timings,diagnostics,pass:summary.every(x=>x.pass)},null,2));
+ fs.writeFileSync('ktc-ui-result.json',JSON.stringify({target:origin,runs,maxBudgetMs:limit,summary,rows,timings,diagnostics,blocker,pass:summary.every(x=>x.pass)},null,2));
  console.table(summary);if(!summary.every(x=>x.pass))process.exitCode=1;
 });
