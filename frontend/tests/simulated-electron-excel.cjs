@@ -106,7 +106,13 @@ async function main(){
    });
    const start=performance.now();
    await button.click();
-   await a.page.waitForFunction(()=>Number.isFinite(window.__simMeasurement?.done),{},{timeout:period==='year'?1800000:300000});
+   try{
+    await a.page.waitForFunction(()=>Number.isFinite(window.__simMeasurement?.done),{},{timeout:period==='year'?1800000:300000});
+   }catch(error){
+    const state=await a.page.evaluate(()=>({measurement:window.__simMeasurement,buttonState:document.querySelector('[data-testid="approved-excel-update"]')?.dataset.exportState,visibility:document.visibilityState})).catch(()=>null);
+    console.log(JSON.stringify({kind:'export-timeout-diagnostic',station:index+1,period,date,state,filesSaved:(await walk(a.exportRoot)).length}));
+    throw error;
+   }
    const timing=await a.page.evaluate(()=>({...window.__simMeasurement,elapsed:window.__simMeasurement.done-window.__simMeasurement.click.perf}));
    assert.ok(timing.click&&Number.isFinite(timing.elapsed));
    const elapsedMs=timing.elapsed;
