@@ -31,7 +31,9 @@ test('F03 writes still use row locking and reject old edit versions', () => {
 test('F03 edit and create share the same machine line validation contract', () => {
   const edit = read('frontend/src/pages/worker/WorkerReportEditV2.tsx');
   const create = read('frontend/src/pages/worker/ProcessPage.tsx');
-  assert.match(create, /validateMachineLines\(/);
+  assert.match(create, /validateProcessForm\(/);
+  const sharedCreateValidation = read('frontend/src/pages/worker/validateProcessForm.ts');
+  assert.match(sharedCreateValidation, /validateMachineLines\(/);
   assert.match(edit, /validateMachineLines\(/);
   assert.match(edit, /buildProductionReportPayload\(/);
   assert.match(edit, /TEMP_REPORT_VERSION_CONFLICT/);
