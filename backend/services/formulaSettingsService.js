@@ -157,8 +157,7 @@ function historicalScopeFor(data, scopeCode, referenceDate, base) {
   return normalizeSettings(row, base);
 }
 
-async function getSettingsMap(referenceDate = null) {
-  const data = await loadAll();
+function resolveSettingsMap(data, referenceDate = null) {
   const global = isEffective(data.global, referenceDate)
     ? data.global
     : historicalScopeFor(data, 'GLOBAL', referenceDate, DEFAULT_SETTINGS)
@@ -186,6 +185,15 @@ async function getSettingsMap(referenceDate = null) {
           };
   }
   return map;
+}
+
+async function getSettingsMap(referenceDate = null) {
+  return resolveSettingsMap(await loadAll(), referenceDate);
+}
+
+async function getSettingsMapsForDates(dates) {
+  const snapshot = await loadAll();
+  return new Map([...new Set(dates)].map(date => [date, resolveSettingsMap(snapshot, date)]));
 }
 
 async function archiveCurrentScope(scopeCode, reason, userId) {
@@ -310,6 +318,7 @@ module.exports = {
   ensureSchema,
   loadAll,
   getSettingsMap,
+  getSettingsMapsForDates,
   saveScope,
   resetScope,
   normalizeSettings,
