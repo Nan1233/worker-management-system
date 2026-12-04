@@ -1273,6 +1273,7 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns, firstSo
   const dataSheetName = String(dataSheet.name || 'CẮT LỒNG').replace(/'/g, "''");
   const sourceRef = (row, col) => `'${dataSheetName}'!${dataSheet.getColumn(col).letter}${row}`;
 
+  const helperStyles = new Map();
   for (let sourceRow = firstSourceRow; sourceRow <= MAX_AUTO_SOURCE_ROW; sourceRow += 1) {
     const outRow = sourceRow - firstSourceRow + 4;
     const sttRef = sourceRef(sourceRow, 1);
@@ -1302,16 +1303,21 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns, firstSo
 
     for (let col = 1; col <= 10; col += 1) {
       const isEditableMeta = [6,7,8].includes(col);
-      applyCellStyle(helper.getCell(outRow, col), { fill: isEditableMeta ? COLORS.warning : COLORS.white, align: [3,5,10].includes(col) ? 'left' : 'center' });
+      const cell = helper.getCell(outRow, col);
+      // Styles are immutable after assignment; keep editable protection separate.
+      const fill = isEditableMeta || col === 9 ? COLORS.warning : COLORS.white;
+      const align = [3,5,10].includes(col) ? 'left' : 'center';
+      const key = [fill, align, isEditableMeta].join('|');
+      if (!helperStyles.has(key)) {
+        applyCellStyle(cell, { fill, align });
+        if (isEditableMeta) cell.protection = { locked:false };
+        helperStyles.set(key, cell.style);
+      } else cell.style = helperStyles.get(key);
     }
-    helper.getCell(outRow, 9).fill = solidFill(COLORS.warning);
     helper.getCell(outRow, 6).dataValidation = { type:'list', allowBlank:true, formulae:['"CẮT,LỒNG"'] };
     helper.getCell(outRow, 7).dataValidation = { type:'list', allowBlank:true, formulae:['"TAY,MÁY"'] };
-    helper.getCell(outRow, 6).protection = { locked:false };
-    helper.getCell(outRow, 7).protection = { locked:false };
-    helper.getCell(outRow, 8).protection = { locked:false };
   }
-  applyAllBorders(helper, { fromRow:3, toRow:MAX_AUTO_SOURCE_ROW - firstSourceRow + 4, fromCol:1, toCol:10 });
+  // Body and header already receive the same thin border from applyCellStyle.
   return helper;
 }
 
