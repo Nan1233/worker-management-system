@@ -79,15 +79,17 @@ function hydrateMachineLineDefects(machineLines, machineDefectsByLine, eventDefe
   });
 }
 
-async function loadBulkCompanyReports(yearMonth, actor) {
+async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_CODES) {
+  const codes = [...new Set(selectedCodes)];
+  if (!codes.length || codes.some(code => !PROCESS_CODES.includes(code))) throw Object.assign(new Error('Công đoạn xuất Excel không hợp lệ'), { status: 400 });
   const { start, next } = monthRange(yearMonth);
-  const placeholders = PROCESS_CODES.map(() => '?').join(',');
+  const placeholders = codes.map(() => '?').join(',');
   const allProcesses = await query(
     `SELECT id, process_code, process_name
        FROM processes
       WHERE UPPER(TRIM(process_code)) IN (${placeholders})
       ORDER BY id`,
-    PROCESS_CODES
+    codes
   );
 
   const scope = actor ? await getActorProcessScope(actor) : { type: 'ALL', processIds: null };
@@ -98,7 +100,7 @@ async function loadBulkCompanyReports(yearMonth, actor) {
 
   if (processIds.length) await assertReportVolume({ yearMonth, processIds });
 
-  const processData = Object.fromEntries(PROCESS_CODES.map((code) => [code, {
+  const processData = Object.fromEntries(codes.map((code) => [code, {
     processId: null,
     processCode: code,
     processName: code,
