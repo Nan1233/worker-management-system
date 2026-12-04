@@ -156,6 +156,19 @@ async function validateUniqueUser(connection, username, role, workerCode) {
 exports.createUser = async (req, res) => {
   let connection;
   let createTransaction = false;
+  const measure = process.env.KTC_PERSONNEL_TIMING === 'true';
+  const startedAt = Date.now();
+  let previousAt = startedAt;
+  const timings = {};
+  const mark = (stage) => {
+    if (!measure) return;
+    const now = Date.now();
+    timings[stage] = now - previousAt;
+    previousAt = now;
+  };
+  if (measure) res.once('finish', () => {
+    console.info('[KTC][PERSONNEL_CREATE_TIMING]', JSON.stringify({ status: res.statusCode, total_ms: Date.now() - startedAt, ...timings }));
+  });
   try {
     const body = req.body || {};
     const role = String(body.role || '').trim().toLowerCase();
@@ -171,11 +184,14 @@ exports.createUser = async (req, res) => {
     const processIds = normalizeProcessIds(body.process_ids);
     if (!processIds.length) throw Object.assign(new Error('Phải phân ít nhất một công đoạn'), { status: 400 });
     connection = await db.promise().getConnection();
+    mark('connection_ms');
     await validateProcessIds(connection, processIds, req.user);
+    mark('process_validation_ms');
 
     const workerCode = String(body.worker_code || '').trim();
     if (role === 'worker' && !workerCode && req.user?.role === 'lead') return res.status(400).json({ success:false, message:'Mã công nhân là bắt buộc' });
     const existingUser = await validateUniqueUser(connection, username, role, workerCode);
+    mark('duplicate_validation_ms');
     // An orphan has no worker_processes scope to prove ownership.
     if (existingUser && req.user?.role === 'lead') return res.status(409).json({ success:false, message:'Tài khoản đã tồn tại. Liên hệ quản lý để khôi phục hồ sơ công nhân.' });
 
@@ -226,10 +242,13 @@ exports.createUser = async (req, res) => {
       role,
       status: body.status === 'inactive' ? 'inactive' : 'active'
     });
+    mark('password_and_input_ms');
     await connection.beginTransaction();
     createTransaction = true;
+    mark('transaction_begin_ms');
     const [userResult] = await connection.query(userInsert.sql, userInsert.values);
     const userId = confirmedInsertId(userResult) ?? await findUserIdByUsername(connection, username);
+    mark('user_insert_ms');
 
     let workerId = null;
     if (role === 'worker') {
@@ -246,8 +265,11 @@ exports.createUser = async (req, res) => {
       workerId = confirmedInsertId(workerResult) ?? await findWorkerIdByUserId(connection, userId);
     }
 
+    mark('worker_insert_ms');
     await insertAssignments(connection, role, userId, workerId, processIds);
+    mark('assignment_ms');
     if (createTransaction) { await connection.commit(); createTransaction = false; }
+    mark('commit_ms');
     clearWorkerProfile(userId);
     deleteCachedAuthUser(userId);
     return res.status(201).json({ success: true, message: 'Tạo người dùng thành công', data: { id: userId, worker_id: workerId } });
