@@ -27,6 +27,8 @@ async function main(){
  assert.equal(path.resolve(root).toLowerCase(),path.resolve(require('node:os').homedir(),'Documents','KTC-Store-Test','Bao cao san xuat').toLowerCase());
  const folder=path.join(root,date.slice(0,4),date.slice(5,7));
  const button=page.getByTestId('approved-excel-update');
+ await page.bringToFront();
+ assert.equal(await page.evaluate(()=>document.visibilityState),'visible');
  await page.locator(".approved-review-screen .pending-date-filter input[type='date']").fill(date);
  await page.getByRole('combobox',{name:'Công đoạn xuất Excel'}).selectOption(scope==='ALL'?'':scope);
  await button.waitFor({state:'visible'});assert.equal(await button.isEnabled(),true);
@@ -34,27 +36,30 @@ async function main(){
  assert.equal(before.filter(n=>/\.xlsx$/i.test(n)).length,0,'Use a fresh isolated month folder; never overwrite prior results');
  await page.evaluate(()=>{
   const b=document.querySelector('[data-testid="approved-excel-update"]');
-  const stats={click:null,busy:null,done:null,state:null,maxFrameGapMs:0,maxLongTaskMs:0,longTaskCount:0};
+  const stats={click:null,clickEpochMs:null,busy:null,done:null,state:null,maxFrameGapMs:0,maxLongTaskMs:0,longTaskCount:0,longTaskSupported:PerformanceObserver.supportedEntryTypes.includes('longtask'),visibilityLost:false};
+  document.addEventListener('visibilitychange',()=>{if(stats.click!==null&&stats.done===null&&document.visibilityState!=='visible')stats.visibilityLost=true;});
   window.__ktcFieldMeasurement=stats;
   let last=performance.now(),active=true;
   const frame=t=>{if(!active)return;if(stats.click!==null)stats.maxFrameGapMs=Math.max(stats.maxFrameGapMs,t-last);last=t;requestAnimationFrame(frame);};
   requestAnimationFrame(frame);
   let observer;try{observer=new PerformanceObserver(list=>{for(const e of list.getEntries())if(stats.click!==null&&e.startTime>=stats.click){stats.longTaskCount++;stats.maxLongTaskMs=Math.max(stats.maxLongTaskMs,e.duration);}});observer.observe({entryTypes:['longtask']});}catch{}
-  b.addEventListener('click',()=>{stats.click=performance.now();last=stats.click;},{capture:true,once:true});
-  const mutation=new MutationObserver(()=>{if(stats.click===null)return;const state=b.getAttribute('data-export-state');if(state==='running'&&stats.busy===null)stats.busy=performance.now();if(state==='success'||state==='error'){stats.done=performance.now();stats.state=state;active=false;mutation.disconnect();setTimeout(()=>observer?.disconnect(),0);}});
+  b.addEventListener('click',()=>{stats.click=performance.now();stats.clickEpochMs=Date.now();last=stats.click;},{capture:true,once:true});
+  const mutation=new MutationObserver(()=>{if(stats.click===null)return;const state=b.getAttribute('data-export-state');if(state==='running'&&stats.busy===null)stats.busy=performance.now();if(state==='success'||state==='error'){stats.state=state;mutation.disconnect();requestAnimationFrame(()=>requestAnimationFrame(()=>{stats.done=performance.now();active=false;observer?.disconnect();}));}});
   mutation.observe(b,{attributes:true,attributeFilter:['data-export-state','aria-busy']});
  });
  assert.ok(Date.now()<startAt,'Missed scheduled start');
  await new Promise(resolve=>setTimeout(resolve,startAt-Date.now()));
  const actualStart=Date.now(),t=performance.now();
  await button.click({timeout:10000});
- await page.waitForFunction(()=>window.__ktcFieldMeasurement?.done!==null,{},{timeout:180000});
+ await page.waitForFunction(()=>Number.isFinite(window.__ktcFieldMeasurement?.done),{},{timeout:180000});
  const ui=await page.evaluate(()=>window.__ktcFieldMeasurement);
  const elapsedMs=ui.done-ui.click;
  assert.ok(Number.isFinite(elapsedMs)&&elapsedMs>=0);
- const result={station,date,scope,startAt,actualStart,elapsedMs,driverElapsedMs:performance.now()-t,firstBusyMs:ui.busy===null?null:ui.busy-ui.click,maxFrameGapMs:ui.maxFrameGapMs,maxLongTaskMs:ui.maxLongTaskMs,longTaskCount:ui.longTaskCount,state:ui.state,filesVerified:0,success:false};
+ const result={station,date,scope,startAt,actualStart,clickEpochMs:ui.clickEpochMs,endEpochMs:ui.clickEpochMs+elapsedMs,elapsedMs,driverElapsedMs:performance.now()-t,firstBusyMs:ui.busy===null?null:ui.busy-ui.click,maxFrameGapMs:ui.maxFrameGapMs,maxLongTaskMs:ui.longTaskSupported?ui.maxLongTaskMs:null,longTaskCount:ui.longTaskSupported?ui.longTaskCount:null,visibilityLost:ui.visibilityLost,state:ui.state,filesVerified:0,success:false};
  records.push(result);
  assert.equal(ui.state,'success');
+ assert.equal(ui.visibilityLost,false,'Renderer hidden during measurement');
+ assert.ok(Math.abs(ui.clickEpochMs-startAt)<=2000,'Click missed concurrent start window');
  const names=(await fs.readdir(folder)).filter(n=>/\.xlsx$/i.test(n)&&!n.startsWith('~$'));
  assert.equal(names.length,scope==='ALL'?11:1);
  const ExcelJS=require('../../desktop/node_modules/exceljs');
