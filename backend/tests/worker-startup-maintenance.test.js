@@ -15,8 +15,15 @@ test('Worker startup retains database, schema and Excel recovery before readines
  assert.doesNotMatch(body,/createRuntimeInitializationGate/);
 });
 test('machine, standard and defect controllers populate caches on demand',()=>{
- for(const name of ['machineController','productStandardController','defectController']){
-  const code=fs.readFileSync(path.join(__dirname,'../controllers',name+'.js'),'utf8');
-  assert.match(code,/await getOrLoadMasterData\(/);
- }
+ const read = (relative) => fs.readFileSync(path.join(__dirname, '..', relative), 'utf8');
+ const machine = read('controllers/machineController.js');
+ const machineService = read('services/machineCatalogueService.js');
+ assert.match(machine, /getMachinesByProcess\(processId\)/);
+ assert.match(machineService, /getOrLoadMasterData\(/);
+ const standard = read('controllers/productStandardController.js');
+ assert.match(standard, /getOrLoadMasterData\(/);
+ const defect = read('controllers/defectController.js');
+ const defectService = read('services/defectCatalogueService.js');
+ assert.match(defect, /getDefectsByProcess\(processId\)/);
+ assert.match(defectService, /getOrLoadMasterData\(/);
 });
