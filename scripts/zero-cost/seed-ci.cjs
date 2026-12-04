@@ -5,7 +5,7 @@ const fs=require('fs');
 const path=require('path');
 const cfg={host:process.env.DB_HOST||'127.0.0.1',port:Number(process.env.DB_PORT||3306),user:process.env.DB_USER,password:process.env.DB_PASSWORD,database:process.env.DB_NAME};
 const OUT=path.resolve(process.env.KTC_VALIDATION_DIR||'validation-artifacts','fixture.json');
-const ids={GC:1,MAI:2,K1:3,K2:4,DO:60001,CAN:60002,EP:60003,XLBV:60004,SX3:60005};
+const ids={GC:1,MAI:2,DO:3,K1:4,K2:5,XLBV:6,EP:7,CAN:8,SX3:9};
 const procNames={GC:'Cắt/Lồng',MAI:'Mài',K1:'Kiểm 1',K2:'Kiểm 2',DO:'Đo',CAN:'Cán',EP:'Ép',XLBV:'Xử lý Bavia',SX3:'Sản xuất 3'};
 const machines={GC:['5','6','7','11','1','C13'],MAI:['MAI-1','MAI-2','MAI-3','MAI-4'],K1:['K1-1'],K2:['K2-1'],DO:['DO-1'],CAN:['CAN-1'],EP:['EP-1']};
 async function main(){
@@ -28,7 +28,7 @@ async function main(){
  const fixture={worker:{username:workerUser,code:workerCode},manager:{username:managerUser,password:managerPassword},processes:{},date:today};
  for(const [code,pid] of Object.entries(ids)){
    const product=`E2E_${code}`;
-   await db.execute(`INSERT INTO product_standards(process_id,work_type,product_code,standard_output,status) VALUES(?, '', ?,100,'active') ON DUPLICATE KEY UPDATE standard_output=100,status='active'`,[pid,product,exclude]);
+   await db.execute(`INSERT INTO product_standards(process_id,work_type,product_code,standard_output,status) VALUES(?, '', ?,100,'active') ON DUPLICATE KEY UPDATE standard_output=100,status='active'`,[pid,product]);
    const [[ps]]=await db.execute(`SELECT id FROM product_standards WHERE process_id=? AND product_code=?`,[pid,product]);
    await db.execute(`INSERT INTO product_standard_versions(process_id,product_code,standard_output,version_no,effective_from,effective_to,status) SELECT ?,?,100,1,'2020-01-01',NULL,'active' WHERE NOT EXISTS (SELECT 1 FROM product_standard_versions WHERE process_id=? AND product_code=? AND status='active')`,[pid,product,pid,product]);
    const machineRows=[];
