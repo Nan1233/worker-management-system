@@ -20,6 +20,7 @@ export default function ApprovedReports() {
     const [searchKeyword, setSearchKeyword] = useState(""); const [searchQuery, setSearchQuery] = useState(""); const [process, setProcess] = useState(""); const [shift, setShift] = useState("");
     const [reports, setReports] = useState<ProductionReport[]>([]);
     const [machineContext, setMachineContext] = useState<ProductionReport[] | null>(null);
+    const [machineContextStatus, setMachineContextStatus] = useState<"loading" | "ready" | "error">("loading");
     const machineWarnings = useListMachineHourWarnings(reports, machineContext); const [processOptions, setProcessOptions] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
     const [page, setPage] = useState(1); const [pages, setPages] = useState(1); const [total, setTotal] = useState(0);
     const [reportImportPreview, setReportImportPreview] = useState<{ filePath?: string; fileName?: string; detected: number; creates?: number; updates?: number } | null>(null);
@@ -44,7 +45,7 @@ export default function ApprovedReports() {
         const requestSeq = ++reportLoadSeqRef.current;
         const isCurrentRequest = () => reportLoadSeqRef.current === requestSeq;
         try {
-            setLoading(true); setError("");
+            setLoading(true); setError(""); setMachineContext(null); setMachineContextStatus("loading");
             const r = range || { dateFrom: date, dateTo: date };
             const filters = { dateFrom: r.dateFrom, dateTo: r.dateTo, processName: process || undefined, shift: shift || undefined, search: searchQuery || undefined };
             const result = await getApprovedReports({ ...filters, page, pageSize: 20 });
@@ -54,11 +55,17 @@ export default function ApprovedReports() {
             if (result.processes) setProcessOptions(result.processes.map(item => String(item?.process_name || item?.process_code || "")).filter(Boolean).sort((a, b) => a.localeCompare(b, "vi")));
             if (page > lastPage) { setReports([]); setPage(lastPage); return; }
             const visible = result.data || [];
-            let context: ProductionReport[] | null = null;
-            try { context = await loadListMachineHourContext(visible); } catch { /* No partial-shift highlights on request failure. */ }
-            if (!isCurrentRequest()) return;
-            setMachineContext(context);
+            setMachineContext(null);
+            setMachineContextStatus("loading");
             setReports(visible);
+            // Show the list immediately; never use incomplete shift data for warnings.
+            void loadListMachineHourContext(visible).then(context => {
+                if (!isCurrentRequest()) return;
+                setMachineContext(context);
+                setMachineContextStatus("ready");
+            }).catch(() => {
+                if (isCurrentRequest()) setMachineContextStatus("error");
+            });
 
         } catch (e: unknown) {
             if (!isCurrentRequest()) return;
@@ -230,12 +237,13 @@ export default function ApprovedReports() {
             <div className={`pending-workspace ${detail ? "" : "list-only"}`} style={{ marginTop: 12 }}>
                 <section className="pending-list-card">
                     <div className="pending-list-tabs"><button type="button" className="pending-list-tab active">Danh sách đã duyệt <span className="tab-badge" style={{ background: "#e8f8f0", color: "#159266" }}>{total}</span></button></div>
-                    <div className={`pending-table-wrap ${!loading && !error && reports.length === 0 ? "pending-table-empty" : ""}`} role="region" aria-label="Bảng báo cáo đã duyệt, có thể cuộn ngang" tabIndex={0} style={{ overflowX: "auto" }}><table className="pending-reference-table" style={{ width: "100%", borderCollapse: "collapse" }}><caption className="approved-table-caption">Danh sách báo cáo đã duyệt</caption>
+                    <div className={`pending-table-wrap ${!loading && !error && reports.length === 0 ? "pending-table-empty" : ""}`} role="region" aria-label="Bảng báo cáo đã duyệt, có thể cuộn ngang" tabIndex={0} style={{ overflowX: "auto" }}><table data-machine-context={machineContextStatus} className="pending-reference-table" style={{ width: "100%", borderCollapse: "collapse" }}><caption className="approved-table-caption">Danh sách báo cáo đã duyệt</caption>
                         <thead><tr><th>Công nhân</th><th>Công đoạn</th><th>Mã máy</th><th>Mã SP</th><th>Ca</th><th>Ngày báo cáo</th><th>Thời gian (giờ)</th><th>TT OK</th><th>NG</th><th>% năng suất</th><th>% PP</th></tr></thead><tbody>{loading ? <ReportTableState columns={11}>Đang tải báo cáo...</ReportTableState> : error ? <ReportTableState columns={11} error><div role="alert">{error}</div><button type="button" className="approved-retry-button" onClick={refreshReports}>Thử tải lại</button></ReportTableState> : reports.length === 0 ? <ReportTableState columns={11}>Không có báo cáo đã duyệt.</ReportTableState> : reports.map((r, i) => { const x = rowKpis[i]; return <tr key={r.id ?? i} data-report-id={r.id} tabIndex={0} aria-selected={detail?.id === r.id} className={detail?.id === r.id ? "pending-row-active" : ""} onClick={() => void openDetail(r)} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); void openDetail(r); } }} style={{ cursor: "pointer" }}>
                             <td className="report-worker-cell"><strong>{text(r.full_name || r.worker_name)}</strong><small>{text(r.worker_code)}</small></td><td>{text(r.process_name)}</td><td className="report-code-cell">{reportCodes(r, "machine")}</td><td className="report-code-cell">{reportCodes(r, "product")}</td><td><span className="shift-chip">{text(r.shift)}</span></td><td>{dateText(r.work_date)}</td><td title={machineWarnings.get(r)} className={machineWarnings.has(r) ? "report-machine-hour-shorter" : undefined}>{machineWarnings.has(r) ? <span>{fmt(x.totalTime || x.actualTime)}</span> : fmt(x.totalTime || x.actualTime)}</td><td>{fmt(x.ok)}</td><td>{fmt(x.ng)}</td>
                             <td className={`report-productivity-cell ${x.nangSuat <= 75 || x.nangSuat > 100 ? "is-low" : "is-normal"}`}><span>{pct(x.nangSuat)}</span></td><td className={`report-pp-cell ${x.pp === 0 ? "is-zero" : x.pp >= 1 ? "is-elevated" : "is-normal"}`}><span>{pct(x.pp)}</span></td>
                         </tr>; })}</tbody>
                     </table></div>
+                    {!loading && !error && machineContextStatus !== "ready" && <div role="status" style={{ fontSize: 12, padding: "4px 8px" }}>{machineContextStatus === "loading" ? "Đang tải cảnh báo giờ máy..." : "Chưa tải được cảnh báo giờ máy."}</div>}
                     <div className="pending-table-footer" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 13 }}><span role="status" aria-live="polite">Trang {page}/{pages} · {total} báo cáo</span><ReportPagination page={page} pages={pages} busy={loading} onPrevious={() => setPage(p => Math.max(1, p - 1))} onNext={() => setPage(p => Math.min(pages, p + 1))} /></div>
                 </section>
                 {detail && <aside className="pending-detail-card approved-detail-card" aria-label={`Chi tiết báo cáo #${detail.id}`}>
