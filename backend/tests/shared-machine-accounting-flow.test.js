@@ -142,15 +142,17 @@ test('split GC reports re-check the 12-hour cap under the worker lock only once 
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   assert.match(source, /data\._daily_hours_machine_lines = machineLines/);
   assert.match(source, /childData\._skip_daily_hours_enforcement = index > 0/);
-  const guardSource = fs.readFileSync(path.join(root, 'models/productionTempCreateModel.js'), 'utf8');
+  const guardSource = fs.readFileSync(path.join(root, 'models/productionTempDailyHoursPolicy.js'), 'utf8');
   assert.match(guardSource, /SELECT id FROM workers WHERE id=\? FOR UPDATE/);
+  assert.match(fs.readFileSync(path.join(root, 'models/productionTempCreateModel.js'), 'utf8'), /enforceDailyHoursLocked\(executor, data\)/);
 });
 
 test('GC process code is resolved from the database when the client sends only process_id', () => {
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   const groupingSource = fs.readFileSync(path.join(root, 'services/productionMachineReportGrouping.js'), 'utf8');
-  assert.match(source, /const resolvedProcessCode = String\(processRows\?\.\[0\]\?\.process_code/);
-  assert.match(source, /if \(resolvedProcessCode\) \{\s*data\.process_code = resolvedProcessCode;/);
+  const dailyPolicy = fs.readFileSync(path.join(root, 'models/productionTempDailyHoursPolicy.js'), 'utf8');
+  assert.match(dailyPolicy, /const resolvedProcessCode = String\(processRows\?\.\[0\]\?\.process_code/);
+  assert.match(dailyPolicy, /if \(resolvedProcessCode\) \{\s*data\.process_code = resolvedProcessCode;/);
   assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
   assert.match(source, /const authoritativeProcess = await query\(db/);
   assert.match(source, /data\.process_code = authoritativeCode;/);
@@ -288,7 +290,11 @@ test('parallel-machine daily hours aggregate net hours by machine before taking 
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   const createModel = fs.readFileSync(path.join(root, 'models/productionTempCreateModel.js'), 'utf8');
   const updateModel = fs.readFileSync(path.join(root, 'models/productionTempUpdateModel.js'), 'utf8');
-  for (const code of [source, createModel, updateModel]) assert.match(code, /incomingDailyWorkHours\(/);
+  const policy = fs.readFileSync(path.join(root, 'models/productionTempDailyHoursPolicy.js'), 'utf8');
+  assert.match(policy, /incomingDailyWorkHours\(/);
+  assert.match(source, /enforceDailyWorkerHours\(/);
+  assert.match(createModel, /enforceDailyHoursLocked\(/);
+  assert.match(updateModel, /checkDailyHours\(/);
   const { incomingDailyWorkHours } = require('../services/productionDailyHoursCalculation');
   const lines = [
     {machine_code:'5',machine_time_hours:3,deduction_time_hours:1},
