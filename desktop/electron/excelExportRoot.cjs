@@ -3,7 +3,7 @@ const path = require('node:path');
 const os = require('node:os');
 
 const NAS_EXPORT_ROOT = '\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh';
-const LOCAL_FALLBACK_EXPORT_ROOT = path.join(os.homedir(), 'Documents', 'KTC', 'Bao cao san xuat');
+const LOCAL_FALLBACK_EXPORT_ROOT = path.join(os.homedir(), 'Documents', require('../package.json').ktcStoreDistribution === true ? 'KTC-Store-Test' : 'KTC', 'Bao cao san xuat');
 
 function resolveExportRoot(configured) {
   const raw = String(configured || '').trim();
