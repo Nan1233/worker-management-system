@@ -19,13 +19,15 @@ async function main(){
  const total=volumes.reduce((sum,v)=>sum+v.reportCount,0);
  const distinct=[...new Map(volumes.map(v=>[v.reportCount,v])).values()];
  const selectedVolumes=[...new Map([distinct[0],distinct[Math.floor(distinct.length/2)],distinct.at(-1)].map(v=>[v.code,v])).values()];
- const scenarios=fixture.profile==='heavy-year'?[
+ const allScenarios=fixture.profile==='heavy-year'?[
  {scope:'ALL',period:'month',date:'2026-12-01',reportCount:fixture.months['2026-12'].reduce((sum,v)=>sum+v.reportCount,0),expectedFiles:11},
  {scope:'ALL',period:'year',date:'2026-12-01',reportCount:fixture.total,expectedFiles:132}
  ]:[...selectedVolumes.map(v=>({scope:v.code,period:'month',date:fixture.date,reportCount:v.reportCount,expectedFiles:1})),{scope:'ALL',period:'month',date:fixture.date,reportCount:total,expectedFiles:11}];
+ const periodFilter=process.env.KTC_SIM_PERIOD||'all';assert.ok(['all','month','year'].includes(periodFilter));
+ const scenarios=allScenarios.filter(s=>periodFilter==='all'||s.period===periodFilter);assert.ok(scenarios.length);
  console.log(JSON.stringify({kind:'workload-plan',scenarios}));
  const maxUsers=Number(process.env.KTC_SIM_MAX_USERS||2);assert.ok([1,2,5,10,20].includes(maxUsers));
- const levels=[1,2,5,10,20].filter(n=>n<=maxUsers);
+ const levels=process.env.KTC_SIM_EXACT_USERS==='true'?[maxUsers]:[1,2,5,10,20].filter(n=>n<=maxUsers);
  const machine={platform:process.platform,logicalCpu:require('node:os').cpus().length,ramBytes:require('node:os').totalmem(),cpuModel:require('node:os').cpus()[0]?.model};
  try{
  for(const scenario of scenarios){
