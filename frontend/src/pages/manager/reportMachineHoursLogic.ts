@@ -62,8 +62,8 @@ function compareMachines(lines: MachineLine[]) {
     }
     for (const {machine,hours} of events.values()) totals.set(machine, (totals.get(machine) ?? 0) + hours);
     const rounded = [...totals].map(([machine,hours]) => [machine,Math.round(hours*100)] as const);
-    const max = Math.max(0,...rounded.map(([,hours])=>hours));
-    const result: Record<string,string> = {};
+    const max = rounded.reduce((highest, [,hours]) => Math.max(highest,hours),0);
+    const result: Record<string,string> = Object.create(null);
     if (rounded.length > 1) for (const [machine,hours] of rounded) {
         if (hours < max) result[machine] = `Tổng giờ máy trong ca ${formatHours.format(hours/100)} giờ; thấp hơn mốc ${formatHours.format(max/100)} giờ: ${formatHours.format((max-hours)/100)} giờ.`;
     }
@@ -86,7 +86,8 @@ export const machineHourWarningStyle: CSSProperties = { backgroundColor:"#fff0b8
 
 const rowMachineCodes = (r: ProductionReport) => [...new Set((r.machine_lines?.length ? r.machine_lines.map(l => machineKey(l.machine_code || l.machine_id)) : [machineKey(r.machine_no)]).filter(Boolean))];
 const shiftGroup = (r: ProductionReport) => {
-    const worker = String(r.worker_code || r.worker_id || "").trim();
+    const workerId = Number(r.worker_id);
+    const worker = Number.isSafeInteger(workerId) && workerId > 0 ? `id:${workerId}` : String(r.worker_code || "").trim() ? `code:${String(r.worker_code).trim().toUpperCase()}` : "";
     const date = String(r.work_date || "").slice(0,10);
     return worker && date && r.shift && r.process_id ? JSON.stringify([worker,date,r.shift,r.process_id]) : "";
 };
@@ -117,7 +118,9 @@ function visibleRowWarnings(reports: ProductionReport[], visible: ProductionRepo
                 const codes = rowMachineCodes(r);
                 if (codes.length !== 1) continue;
                 const machine = codes[0];
-                const hours = Number(r.total_time ?? r.actual_time);
+                const rawHours = r.total_time ?? r.actual_time;
+                if (rawHours == null || String(rawHours).trim() === "") continue;
+                const hours = Number(rawHours);
                 if (Number.isFinite(hours) && hours >= 0) lines.push({machine_code:machine,machine_time_hours:hours} as MachineLine);
             }
         }
