@@ -33,7 +33,11 @@ async function main(){
   const app=await _electron.launch({executablePath:require('../../desktop/node_modules/electron'),args:[path.join(root,'desktop'),'--no-sandbox','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--ignore-certificate-errors-spki-list='+process.env.KTC_SIM_SPKI],env:{...process.env,HOME:home,XDG_CONFIG_HOME:path.join(home,'.config'),NODE_EXTRA_CA_CERTS:process.env.KTC_SIM_CERT},timeout:90000});
   apps.push({app,home});
   const page=await app.firstWindow({timeout:60000});
-  await page.goto(origin+'/#/login');const account=fixture.admins[i];
+  // The real launcher navigates to its configured frontend asynchronously.
+  // Wait for the actual login UI rather than racing it with page.goto().
+  await page.waitForURL(url=>url.origin===origin,{timeout:60000});
+  await page.getByPlaceholder('Nhập mã nhân viên').waitFor({state:'visible',timeout:60000});
+  const account=fixture.admins[i];
   await page.getByPlaceholder('Nhập mã nhân viên').fill(account.username);
   await page.getByRole('button',{name:/Tiếp tục/}).click();
   await page.getByTestId('login-role-management').click();
