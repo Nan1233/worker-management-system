@@ -98,7 +98,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     : allProcesses.filter((row) => scope.processIds.has(Number(row.id)));
   const processIds = processes.map((row) => Number(row.id));
 
-  if (processIds.length) await assertReportVolume({ yearMonth, processIds });
+  if (processIds.length) await assertReportVolume({ yearMonth, processIds, perProcess: true });
 
   const processData = Object.fromEntries(codes.map((code) => [code, {
     processId: null,
