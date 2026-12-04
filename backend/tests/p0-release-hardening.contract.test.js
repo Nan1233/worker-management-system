@@ -61,7 +61,9 @@ test('P0 runtime schema verifier uses a minimum structural contract and keeps fu
 
 
 test('P0 shared-machine accounting keeps GC 5/6/7/11 at four workers and preserves physical event links', () => {
-  const factory = read('services/factoryMachineRuleService.js');
+  const factory = read('domain/factoryMachineRuleService.js');
+  const facade = read('services/factoryMachineRuleService.js');
+  assert.match(facade, /require\('\.\.\/domain\/factoryMachineRuleService'\)/);
   const createModel = read('models/productionTempCreateModel.js');
   assert.match(factory, /GC_SHARED_MACHINE_NUMBERS/);
   assert.match(factory, /DEFAULT_SHARED_WORKERS_PER_MACHINE = 4/);
