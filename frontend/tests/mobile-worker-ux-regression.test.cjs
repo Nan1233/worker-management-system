@@ -16,6 +16,9 @@ test("mobile worker nav contains five primary destinations and no logout item", 
 test("worker accepts any Internet path and does not gate on company IP", () => {
   const s = read("src/pages/worker/ProcessPage.tsx");
   assert.doesNotMatch(s, /getCompanyNetworkAccess|networkAllowed|networkChecking/);
-  assert.match(s, /if \(!navigator\.onLine\)/);
-  assert.match(s, /queueRemainingMachineReports\(payloads\)/);
+  const workflow = read('src/pages/worker/processSubmitWorkflow.ts');
+  assert.match(s, /createProcessSubmitWorkflow\(/);
+  assert.doesNotMatch(workflow, /getCompanyNetworkAccess|networkAllowed|networkChecking/);
+  assert.match(workflow, /if \(!navigator\.onLine\)/);
+  assert.match(workflow, /queueRemainingMachineReports\(payloads\)/);
 });
