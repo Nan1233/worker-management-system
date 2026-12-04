@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { initializeAuthSession } from "../services/api";
+import { sendAccountHeartbeat } from "../services/systemService";
 import {
   getAccessToken,
   claimActiveBrowserTab,
@@ -56,6 +57,47 @@ export default function AuthBootstrap({ children }: { children: ReactNode }) {
 
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    let controller: AbortController | null = null;
+    let lastAttempt = 0;
+    let unavailableUntil = 0;
+    const pulse = async () => {
+      if (document.hidden || !navigator.onLine || isLoginRoute() || !getAccessToken() || controller || Date.now() < unavailableUntil || Date.now()-lastAttempt < 55000) return;
+      lastAttempt = Date.now();
+      const request = new AbortController();
+      controller = request;
+      try {
+        if (!(await sendAccountHeartbeat(request.signal))) unavailableUntil = Date.now()+300000;
+      } catch { /* Presence is optional; never block the production form. */ }
+      finally { if (controller === request) controller = null; }
+    };
+    const onSessionChange = () => {
+      controller?.abort();
+      controller = null;
+      lastAttempt = 0;
+      unavailableUntil = 0;
+      void pulse();
+    };
+    const timer = window.setInterval(() => void pulse(), 60000);
+    const first = window.setTimeout(() => void pulse(), 3000);
+    const onVisible = () => { if (document.hidden) controller?.abort(); else void pulse(); };
+    const onOnline = () => { void pulse(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("ktc:auth-epoch-changed", onSessionChange);
+    window.addEventListener("hashchange", onOnline);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      controller?.abort();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("ktc:auth-epoch-changed", onSessionChange);
+      window.removeEventListener("hashchange", onOnline);
+    };
+  }, [authReady]);
 
   if (!authReady) {
     return <div className="app-loading" role="status">Đang khôi phục phiên đăng nhập…</div>;
