@@ -23,7 +23,7 @@ function normalizeApprovedReportPatch(inputPatch, before, isMachineReport) {
 
 // Preserve the audit field order and existing null/empty-array semantics.
 function getApprovedReportChangedFields(before, after) {
-  const trackedKeys = ['work_date','shift','operation_type','operation_mode','machine_no','product_name','training_percent_snapshot','actual_time','total_time','deduction_time','actual_output','tt_ok','tt_ng','note'];
+  const trackedKeys = ['work_date','shift','operation_type','operation_mode','machine_no','product_name','training_percent_snapshot','actual_time','total_time','deduction_time','actual_output','tt_ok','tt_ng','note','extra_data'];
   const changedFields = {};
   for (const key of trackedKeys) {
     if (JSON.stringify(before?.[key] ?? null) !== JSON.stringify(after?.[key] ?? null)) {
