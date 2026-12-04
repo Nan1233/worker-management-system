@@ -20,7 +20,13 @@ async function child(){
  for(const f of [...built.processes,built.summary]){
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(f.buffer);
   const hash=createHash('sha256');
-  const add=v=>hash.update(JSON.stringify(v)+'\n');
+  const canonical=v=>{
+   if(v instanceof Date)return v.toISOString();
+   if(Array.isArray(v))return v.map(canonical);
+   if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));
+   return v;
+  };
+  const add=v=>hash.update(JSON.stringify(canonical(v))+'\n');
   for(const sh of wb.worksheets){
    add([sh.name,sh.rowCount,sh.columnCount,sh.views,sh.pageSetup,sh.model.merges]);
    for(let c=1;c<=sh.columnCount;c++)add(sh.getColumn(c).width);
@@ -39,7 +45,7 @@ async function child(){
 if(process.argv[2]==='child')child().catch(e=>{console.error(e);process.exitCode=1;});
 else {
  const results=[];
- for(const level of ['default','1','3']){
+ for(const level of ['default','default','1','3']){
   const env={...process.env};delete env.KTC_EXCEL_ZIP_LEVEL;
   if(level!=='default')env.KTC_EXCEL_ZIP_LEVEL=level;
   const proc=spawnSync(process.execPath,[__filename,'child'],{env,encoding:'utf8',timeout:300000});
