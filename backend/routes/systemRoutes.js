@@ -20,6 +20,24 @@ router.patch(
   validate({ id: { in: 'params', type: 'positiveInt', required: true } }),
   c.markNotificationRead
 );
+// Read-only session presence. Recent refresh activity is not a live online indicator.
+router.get('/account-sessions', auth, role('admin'), permission('SYSTEM_HEALTH_VIEW'), async (req, res, next) => {
+  try {
+    const db = require('../config/db');
+    const [rows] = await db.promise().query(`
+      SELECT u.role, COUNT(DISTINCT u.id) AS valid_accounts,
+        COUNT(DISTINCT CASE WHEN s.last_used_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE) THEN u.id END) AS recently_refreshed_accounts
+      FROM user_sessions s
+      JOIN users u ON u.id=s.user_id AND u.status='active'
+      WHERE s.family_id IS NOT NULL AND s.revoked_at IS NULL
+        AND s.consumed_at IS NULL AND s.expires_at>NOW()
+        AND (u.role <> 'worker' OR EXISTS (SELECT 1 FROM workers w WHERE w.user_id=u.id AND w.status='active'))
+      GROUP BY u.role ORDER BY u.role
+    `);
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: rows, recent_window_minutes: 15, measured_at: new Date().toISOString() });
+  } catch (error) { next(error); }
+});
 router.get('/observability', auth, role('admin','manager'), permission('SYSTEM_HEALTH_VIEW'), c.getObservability);
 router.get('/activities', auth, role('admin','admin_ops','manager','lead'), permission('AUDIT_VIEW'), c.getActivities);
 router.get('/deleted-reports', auth, role('admin','admin_ops','manager','lead'), permission('AUDIT_VIEW'), c.getDeletedReports);
