@@ -11,6 +11,7 @@ async function main(){
  assert.equal(process.env.CI,'true');assert.equal(process.env.KTC_LOAD_CONFIRM,'ISOLATED_TEST_ONLY');
  const fixture=JSON.parse(await fs.readFile(process.env.KTC_SIM_FIXTURE,'utf8'));
  const result=[];const apps=[];
+ const summary=()=>scenarios.flatMap(s=>levels.map(users=>{const rounds=result.filter(r=>r.users===users&&r.period===s.period&&r.date===s.date&&r.scope===s.scope);const valid=rounds.filter(r=>r.overlap&&r.clickSkewMs<=2000&&r.rows.length===users&&r.rows.every(v=>v.success));return {...s,users,completedRounds:rounds.length,validRounds:valid.length,attempted:rounds.reduce((n,r)=>n+r.rows.length,0),successful:rounds.reduce((n,r)=>n+r.rows.filter(v=>v.success).length,0),maxMs:valid.length===3?Math.max(...valid.map(r=>r.maxMs)):null,status:valid.length===3?'PASS':rounds.length?'INCOMPLETE_OR_FAILED':'NOT_RUN'};}));
  assert.ok(Array.isArray(fixture.volumes)&&fixture.volumes.length>0);
  const volumes=fixture.volumes.filter(v=>Number.isSafeInteger(v.reportCount)&&v.reportCount>0).sort((a,b)=>a.reportCount-b.reportCount||a.code.localeCompare(b.code));
  assert.equal(volumes.length,fixture.volumes.length);
@@ -123,7 +124,7 @@ async function main(){
  }
  }
  }finally{
- await fs.writeFile(path.join(root,'validation-artifacts','simulated-electron.json'),JSON.stringify({kind:'linux-electron-source-ui-disposable-mysql',excludes:['Windows','NAS','production network','cell-level parity'],machine,maxUsers,scenarios,rounds:result},null,2));
+ await fs.writeFile(path.join(root,'validation-artifacts','simulated-electron.json'),JSON.stringify({kind:'linux-electron-source-ui-disposable-mysql',excludes:['Windows','NAS','production network','cell-level parity'],machine,maxUsers,scenarios,summary:summary(),rounds:result},null,2));
  for(const {app} of apps)await app.close().catch(()=>{});
  }
 }
