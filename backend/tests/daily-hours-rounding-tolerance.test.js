@@ -16,17 +16,20 @@ test('daily 12h limit tolerates 4-decimal rounding but still rejects real overru
 test('all three daily-hours checks use the shared whole-minute boundary helper', () => {
   // Submission orchestration moved from models/productionTempModel.js (now a facade) into
   // services/productionTempSubmissionService.js; the guard set is unchanged.
-  for (const file of ['services/productionTempSubmissionService.js', 'models/productionTempCreateModel.js', 'models/productionTempUpdateModel.js']) {
+  for (const file of ['models/productionTempDailyHoursPolicy.js']) {
     const source = read(file);
     assert.match(source, /exceedsDailyHoursLimit\(/, file);
     assert.doesNotMatch(source, /DAILY_HOURS_LIMIT \+ 0\.000001/, file);
   }
   assert.doesNotMatch(read('models/productionTempModel.js'), /require\([^\n]*services\/productionTempSubmissionService|\.\.\.submissionService/, 'model facade must not import or re-export the submission service');
   assert.match(read('controllers/productionTempWorkerController.js'), /submissionService\.createCompleteReport\(/, 'worker controller must call the submission service directly');
+  assert.match(read('services/productionTempSubmissionService.js'), /await enforceDailyWorkerHours\(data, db, machineLines\)/);
+  assert.match(read('models/productionTempCreateModel.js'), /await enforceDailyHoursLocked\(executor, data\)/);
+  assert.match(read('models/productionTempUpdateModel.js'), /checkDailyHours\(/);
 });
 
 test('the read endpoint and every 12-hour guard count existing hours with the same shared query', () => {
-  for (const file of ['controllers/productionDailyHoursController.js', 'services/productionTempSubmissionService.js', 'models/productionTempCreateModel.js', 'models/productionTempUpdateModel.js']) {
+  for (const file of ['services/productionDailyHoursReadService.js', 'models/productionTempDailyHoursPolicy.js']) {
     const source = read(file);
     assert.match(source, /queryCountedDailyHours\(/, `${file} must use utils/dailyCountedHours`);
     assert.doesNotMatch(source, /AS counted_hours FROM/, `${file} must not carry its own counted-hours SQL`);
