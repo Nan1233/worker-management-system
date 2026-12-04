@@ -121,7 +121,7 @@ export function buildProductionReportPayload(args: {
 
   const workerNg = Math.max(0, Math.trunc(num(args.form.ttNg)));
   const formDefectTotal = formDefects.reduce((sum, item) => sum + Math.max(0, Math.trunc(num(item.quantity))), 0);
-  if ((args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
+  if (!isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
     defects = [{ ...formDefects[0], quantity: workerNg }];
   }
 
