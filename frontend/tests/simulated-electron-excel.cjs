@@ -56,19 +56,38 @@ async function main(){
   }
   const settled=await Promise.allSettled(selected.map(async(a,index)=>{
    const button=a.page.getByTestId('approved-excel-update');
-   await a.page.evaluate(()=>{const b=document.querySelector('[data-testid="approved-excel-update"]');window.__simClick=null;b.addEventListener('click',()=>{window.__simClick={epoch:Date.now(),perf:performance.now()};},{capture:true,once:true});});
+   await a.page.evaluate(()=>{
+    const b=document.querySelector('[data-testid="approved-excel-update"]');
+    const m={click:null,done:null,state:null,busy:null,maxFrameGapMs:0,maxLongTaskMs:0,longTaskCount:0,longTaskSupported:PerformanceObserver.supportedEntryTypes.includes('longtask')};
+    window.__simMeasurement=m;
+    let last=0;
+    const tick=t=>{if(m.done!==null)return;if(m.click!==null){m.maxFrameGapMs=Math.max(m.maxFrameGapMs,t-last);last=t;}requestAnimationFrame(tick);};
+    requestAnimationFrame(tick);
+    const consume=entries=>{for(const e of entries)if(m.click&&e.startTime>=m.click.perf){m.maxLongTaskMs=Math.max(m.maxLongTaskMs,e.duration);m.longTaskCount++;}};
+    let observer;if(m.longTaskSupported){observer=new PerformanceObserver(list=>consume(list.getEntries()));observer.observe({entryTypes:['longtask']});}
+    b.addEventListener('click',()=>{m.click={epoch:Date.now(),perf:performance.now()};last=m.click.perf;},{capture:true,once:true});
+    const mutation=new MutationObserver(()=>{
+     if(!m.click)return;
+     const state=b.dataset.exportState;
+     if(state==='running'&&m.busy===null)m.busy=performance.now();
+     if(!b.disabled&&['success','error'].includes(state)){
+      mutation.disconnect();m.state=state;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{m.done=performance.now();if(observer){consume(observer.takeRecords());observer.disconnect();}}));
+     }
+    });
+    mutation.observe(b,{attributes:true,attributeFilter:['data-export-state','disabled','aria-busy']});
+   });
    const start=performance.now();
    await button.click();
-   await a.page.waitForFunction(()=>{const b=document.querySelector('[data-testid="approved-excel-update"]');return b&&!b.disabled&&['success','error'].includes(b.dataset.exportState);},{},{timeout:180000});
-   await a.page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-   const timing=await a.page.evaluate(()=>({click:window.__simClick,elapsed:performance.now()-window.__simClick?.perf}));
+   await a.page.waitForFunction(()=>Number.isFinite(window.__simMeasurement?.done),{},{timeout:180000});
+   const timing=await a.page.evaluate(()=>({...window.__simMeasurement,elapsed:window.__simMeasurement.done-window.__simMeasurement.click.perf}));
    assert.ok(timing.click&&Number.isFinite(timing.elapsed));
    const elapsedMs=timing.elapsed;
    assert.equal(await button.getAttribute('data-export-state'),'success');
    const files=await walk(a.exportRoot);assert.equal(files.length,expectedFiles);
    const ExcelJS=require('../../desktop/node_modules/exceljs');
    for(const f of files){const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(f);assert.ok(wb.worksheets.length);await fs.unlink(f);}
-   return {station:index+1,elapsedMs,clickEpochMs:timing.click.epoch,endEpochMs:timing.click.epoch+elapsedMs,driverMs:performance.now()-start,files:files.length};
+   return {station:index+1,elapsedMs,clickEpochMs:timing.click.epoch,endEpochMs:timing.click.epoch+elapsedMs,firstBusyMs:timing.busy===null?null:timing.busy-timing.click.perf,maxFrameGapMs:timing.maxFrameGapMs,maxLongTaskMs:timing.longTaskSupported?timing.maxLongTaskMs:null,longTaskCount:timing.longTaskSupported?timing.longTaskCount:null,driverMs:performance.now()-start,files:files.length};
   }));
   const rows=settled.map(x=>x.status==='fulfilled'?{success:true,...x.value}:{success:false,error:x.reason?.name||'Error'});
   const overlap=rows.every(x=>x.success)&&Math.max(...rows.map(x=>x.clickEpochMs))<=Math.min(...rows.map(x=>x.endEpochMs));
