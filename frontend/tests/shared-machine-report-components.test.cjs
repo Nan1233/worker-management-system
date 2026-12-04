@@ -23,7 +23,7 @@ test('machine selectors preserve optional machine and reset rules', () => {
   assert.equal(product.props.disabled, false);
   assert.deepEqual(requests, ['']);
   machine.props.onChange('M1');
-  assert.deepEqual(updates[0], [0, { machineCode: 'M1', productCode: '', standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardError: '' }]);
+  assert.deepEqual(updates[0], [0, { machineCode: 'M1', productCode: '', standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardLoading: false, standardError: '' }]);
   const gc = MachineProductSelector({ ...props, processCode: 'GC', isMaiStyleProcess: false });
   assert.equal(gc.props.children[2].props.disabled, true);
 });
