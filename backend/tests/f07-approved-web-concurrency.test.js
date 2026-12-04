@@ -262,8 +262,14 @@ test('HT02 unchanged full-form authority fields preserve historical standard sna
       if (/SELECT \* FROM production_report_defects/i.test(normalized)) return [[], []];
       if (/SELECT \* FROM production_report_deductions/i.test(normalized)) return [[], []];
       if (/UPDATE production_reports SET/i.test(normalized)) {
-        assert.equal(params[9], 617.1, 'historical standard must be retained');
-        assert.equal(params[10], 11, 'historical version must be retained');
+        const columns = normalized.split(/ SET /i)[1].split(/ WHERE /i)[0].split(',');
+        const valueFor = (field) => {
+          const index = columns.findIndex((column) => column.trim() === `${field}=?`);
+          assert.ok(index >= 0, `missing ${field} in UPDATE`);
+          return params[index];
+        };
+        assert.equal(valueFor('standard_output'), 617.1, 'historical standard must be retained');
+        assert.equal(valueFor('standard_version_id'), 11, 'historical version must be retained');
         currentRow = { ...currentRow, note: 'new', updated_at: '2026-08-13T00:00:05.000Z' };
         return [{ affectedRows: 1 }, []];
       }
