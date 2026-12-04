@@ -20,13 +20,35 @@ router.patch(
   validate({ id: { in: 'params', type: 'positiveInt', required: true } }),
   c.markNotificationRead
 );
+// Heartbeat is session-bound, not user-supplied. No new session is created.
+router.post('/account-heartbeat', auth, async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const { hasColumn } = require('../services/schemaCompatibilityService');
+    if (!(await hasColumn('user_sessions', 'last_heartbeat_at'))) {
+      return res.status(200).json({ success: true, heartbeat_available: false });
+    }
+    const db = require('../config/db');
+    await db.promise().query(`
+      UPDATE user_sessions SET last_heartbeat_at=NOW()
+      WHERE user_id=? AND family_id=? AND revoked_at IS NULL
+        AND consumed_at IS NULL AND expires_at>NOW()
+        AND (last_heartbeat_at IS NULL OR last_heartbeat_at < DATE_SUB(NOW(), INTERVAL 45 SECOND))
+    `, [req.user.id, req.user.sid]);
+    return res.json({ success: true, heartbeat_available: true });
+  } catch (error) { next(error); }
+});
 // Read-only session presence. Recent refresh activity is not a live online indicator.
 router.get('/account-sessions', auth, role('admin'), permission('SYSTEM_HEALTH_VIEW'), async (req, res, next) => {
   try {
     const db = require('../config/db');
+    const { hasColumn } = require('../services/schemaCompatibilityService');
+    const available = await hasColumn('user_sessions', 'last_heartbeat_at');
+    const onlineColumn = available ? ', COUNT(DISTINCT CASE WHEN s.last_heartbeat_at >= DATE_SUB(NOW(), INTERVAL 3 MINUTE) THEN u.id END) AS online_accounts' : ', NULL AS online_accounts';
     const [rows] = await db.promise().query(`
       SELECT u.role, COUNT(DISTINCT u.id) AS valid_accounts,
         COUNT(DISTINCT CASE WHEN s.last_used_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE) THEN u.id END) AS recently_refreshed_accounts
+        ${onlineColumn}
       FROM user_sessions s
       JOIN users u ON u.id=s.user_id AND u.status='active'
       WHERE s.family_id IS NOT NULL AND s.revoked_at IS NULL
@@ -35,7 +57,7 @@ router.get('/account-sessions', auth, role('admin'), permission('SYSTEM_HEALTH_V
       GROUP BY u.role ORDER BY u.role
     `);
     res.set('Cache-Control', 'no-store');
-    res.json({ success: true, data: rows, recent_window_minutes: 15, measured_at: new Date().toISOString() });
+    res.json({ success: true, data: rows, recent_window_minutes: 15, heartbeat_available: available, online_window_minutes: 3, measured_at: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 router.get('/observability', auth, role('admin','manager'), permission('SYSTEM_HEALTH_VIEW'), c.getObservability);
