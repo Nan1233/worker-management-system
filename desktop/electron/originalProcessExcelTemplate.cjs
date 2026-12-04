@@ -124,15 +124,31 @@ const completeBorder = source => {
   }
   return border;
 };
-function matchMasterValue(header, types, values) {
-  const name = norm(header);
-  if (!name) return null;
-  const matches = types.filter(item => [item.label, ...(item.aliases || [])].some(a => {
-    if (String(a).startsWith("id:") || String(a).startsWith("code:")) return false;
-    return norm(String(a).replace(/^name:/,"")) === name;
-  }));
-  if (matches.length !== 1) return null;
-  return [matches[0].key,...(matches[0].aliases||[])].map(key=>values.get(key)).find(v=>v!==undefined) ?? null;
+// Compile the static master-name mapping once per workbook, not per report.
+// Preserve ambiguous-name rejection, alias precedence and null/zero semantics.
+function compileMasterMatcher(types) {
+  const index = new Map();
+  for (const item of types) {
+    const names = new Set([item.label, ...(item.aliases || [])]
+      .map(String)
+      .filter(a => !a.startsWith("id:") && !a.startsWith("code:"))
+      .map(a => norm(a.replace(/^name:/,""))).filter(Boolean));
+    for (const name of names) {
+      if (index.has(name)) index.set(name, null);
+      else index.set(name, [item.key, ...(item.aliases || [])]);
+    }
+  }
+  const headers = new Map();
+  return (header, values) => {
+    if (!headers.has(header)) headers.set(header, index.get(norm(header)) || null);
+    const keys = headers.get(header);
+    if (!keys) return null;
+    for (const key of keys) {
+      const value = values.get(key);
+      if (value !== undefined) return value ?? null;
+    }
+    return null;
+  };
 }
 // FE and export receive the same per-process defect master data from the API.
 // Resolve by stable ID/code first; names are only a fallback for legacy reports.
@@ -190,6 +206,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   }
   const deductionTypes = helpers.processDetailTypes(code,processData,"deductionTypes","deductions","deduction");
   const defectTypes = helpers.processDetailTypes(code,processData,"defectTypes","defects","defect");
+  const matchDeduction = compileMasterMatcher(deductionTypes);
+  const matchDefect = compileMasterMatcher(defectTypes);
   // The user-approved export rule applies to all company process forms that
   // contain BOTH gross/work hours and a duplicate actual-time column.
   // Never hide a literal K in other forms: e.g. K1 K is late/early hours.
@@ -551,7 +569,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     const deductionDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"deduction"),"deduction");
     for(const d of detailCols){
-      const value=matchMasterValue(d.header,deductionTypes,deductionDetails);
+      const value=matchDeduction(d.header,deductionDetails);
       if(value!==null)row.getCell(d.col).value=value;
     }
     if (unmatchedMaiDeductionCol !== null) {
@@ -596,7 +614,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     const defectDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"defect"),"defect");
     for(const d of [...mappedDefects,...extraDefects]){
-      const value=d.type ? [d.type.key,...(d.type.aliases||[])].map(key=>defectDetails.get(key)).find(v=>v!==undefined) ?? null : matchMasterValue(d.header,defectTypes,defectDetails);
+      const value=d.type ? [d.type.key,...(d.type.aliases||[])].map(key=>defectDetails.get(key)).find(v=>v!==undefined) ?? null : matchDefect(d.header,defectDetails);
       if(value!==null)row.getCell(d.col).value=value;
     }
   }
