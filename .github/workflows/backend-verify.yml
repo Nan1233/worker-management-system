@@ -2,6 +2,12 @@ name: KTC backend verification (no deploy)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [test]
+    paths:
+      - 'backend/**'
+      - 'frontend/src/pages/worker/**'
+      - '.github/workflows/backend-verify.yml'
 
 permissions:
   contents: read
