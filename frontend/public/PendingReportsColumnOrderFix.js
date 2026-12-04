@@ -22,7 +22,18 @@
       header.dataset.kpiOrderFixed = '1';
     });
   };
-  const observer = new MutationObserver(() => window.setTimeout(run, 0));
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled || document.hidden || !window.location.hash.includes('#/manager/reports')) return;
+    scheduled = true;
+    window.requestAnimationFrame(() => {
+      scheduled = false;
+      if (!document.hidden) run();
+    });
+  };
+  const observer = new MutationObserver(schedule);
   observer.observe(document.body, { childList: true, subtree: true });
-  window.setTimeout(run, 120);
+  window.addEventListener('hashchange', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  schedule();
 })();
