@@ -1,0 +1,33 @@
+name: HT09 isolated Excel benchmark (no deploy)
+on:
+  workflow_dispatch:
+  push:
+    branches: [test]
+    paths:
+      - 'desktop/scripts/benchmark-monthly-export.cjs'
+      - '.github/workflows/ht09-excel-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/benchmark-monthly-export.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ht09-synthetic-workbook-benchmark
+          path: desktop/benchmark-monthly-export.json
+          if-no-files-found: warn
