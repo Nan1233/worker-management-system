@@ -520,7 +520,7 @@ function applyCellStyle(cell, options = {}) {
 
 function addCover(workbook, yearMonth, diagnostics) {
   const [year, month] = yearMonth.split('-');
-  const sheet = workbook.addWorksheet('BÌA', { views: [{ showGridLines: false }] });
+  const sheet = workbook.addWorksheet('BÌA', { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } }, views: [{ showGridLines: false }] });
   sheet.columns = Array.from({ length: 12 }, () => ({ width: 12 }));
   sheet.mergeCells('B3:L5');
   sheet.getCell('B3').value = 'BÁO CÁO SẢN XUẤT THÁNG';
@@ -1115,7 +1115,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
 }
 
 function addSummary(workbook, payload, yearMonth) {
-  const sheet = workbook.addWorksheet('TỔNG HỢP THÁNG', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
+  const sheet = workbook.addWorksheet('TỔNG HỢP THÁNG', { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 }, views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
   const columns = [
     ['Công đoạn', 24], ['Số báo cáo', 12], ['Số nhân viên', 14], ['Tổng thời gian', 16], ['Thời gian thực tế', 16],
     ['Tổng thời gian trừ', 14], ['Tổng OK', 12], ['Tổng NG', 12], ['Tổng SP', 12], ['Tỷ lệ NG', 12]
@@ -1162,7 +1162,7 @@ function addSummary(workbook, payload, yearMonth) {
 }
 
 function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
-  const sheet = workbook.addWorksheet('ĐỐI CHIẾU DỮ LIỆU', { views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
+  const sheet = workbook.addWorksheet('ĐỐI CHIẾU DỮ LIỆU', { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
   const headers = ['Công đoạn','ID','Ngày','Mã NV','Tên NV','Tổng TG trừ','Cộng chi tiết trừ','Chênh lệch TG','Tổng NG','Cộng chi tiết NG','Chênh lệch NG','Kết quả'];
   headers.forEach((header, index) => {
     sheet.getCell(3, index + 1).value = header;
