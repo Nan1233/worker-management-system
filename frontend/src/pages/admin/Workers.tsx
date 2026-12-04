@@ -63,9 +63,10 @@ export default function AdminWorkers() {
   const [editLoading, setEditLoading] = useState(false);
   const actionBusy = saving || transferBusy || promotingId !== null || deactivatingId !== null || editLoading;
 
-  const load = async (refreshProcesses = true) => {
+  const load = async (refreshProcesses = true, background = false) => {
     const seq = ++loadSeqRef.current;
-    setLoading(true); setLoadError("");
+    if (!background) setLoading(true);
+    setLoadError("");
     try {
       const [usersResponse, processResponse] = await Promise.all([api.get("/users"), refreshProcesses || processes.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processes } })]);
       if (seq !== loadSeqRef.current) return;
@@ -202,7 +203,10 @@ export default function AdminWorkers() {
       else await api.post("/users", { ...body, password: modal.password });
       showToast(modal.id ? "Đã cập nhật tài khoản" : "Đã tạo tài khoản", "success");
       setModal(null);
-      await load(false);
+      // Only release the create form after the server confirms the write.
+      // Reconcile the list in the background; retain existing behavior for edits/other roles.
+      if (!modal.id && modal.role === "worker") void load(false, true);
+      else await load(false);
     } catch (error:any) {
       const message = error?.response?.data?.message || "Không thể lưu tài khoản";
       setFormError(message);

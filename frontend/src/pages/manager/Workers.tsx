@@ -110,9 +110,10 @@ export default function Workers() {
   const [transferError, setTransferError] = useState(false);
   const actionBusy = saving || transferBusy || promotingId !== null || deactivatingId !== null;
 
-  const load = async (refreshProcesses = true) => {
+  const load = async (refreshProcesses = true, background = false) => {
     const seq = ++personnelRequestSeqRef.current;
-    setLoading(true); setLoadError("");
+    if (!background) setLoading(true);
+    setLoadError("");
     try {
       const [usersResponse, processesResponse] = await Promise.all([
         api.get("/users"), refreshProcesses || processes.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processes } }),
@@ -274,7 +275,10 @@ export default function Workers() {
       }
       showToast(modal.id ? "Đã cập nhật nhân sự" : "Đã thêm nhân sự", "success");
       setModal(null);
-      await load(false);
+      // Only release the create form after the server confirms the write.
+      // Reconcile the list in the background; retain existing behavior for edits/other roles.
+      if (!modal.id && modal.role === "worker") void load(false, true);
+      else await load(false);
     } catch (error: any) {
       const message = error?.response?.data?.message || "Không thể lưu nhân sự";
       setFormError(message);

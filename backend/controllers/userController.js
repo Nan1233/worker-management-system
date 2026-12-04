@@ -80,7 +80,7 @@ exports.getAllUsers = async (req, res) => {
       scope = `AND EXISTS (SELECT 1 FROM manager_processes actor_mp WHERE actor_mp.manager_id=? AND actor_mp.process_id IN (SELECT wp2.process_id FROM worker_processes wp2 WHERE u.role='worker' AND wp2.worker_id=w.id UNION SELECT mp2.process_id FROM manager_processes mp2 WHERE u.role IN ('manager','lead') AND mp2.manager_id=u.id))`;
       params.push(actorId);
     }
-    const [rows] = await db.promise().query(
+    const listQuery = db.promise().query(
       `SELECT u.id,u.username,u.full_name,u.role,w.position AS position,u.status,u.created_at,w.id AS worker_id,w.worker_code,w.phone,w.department,w.training_percent,w.status AS worker_status,
        CASE WHEN u.role='worker' THEN (SELECT GROUP_CONCAT(wp2.process_id ORDER BY wp2.process_id) FROM worker_processes wp2 WHERE wp2.worker_id=w.id AND (?='admin' OR EXISTS (SELECT 1 FROM manager_processes actor_scope WHERE actor_scope.manager_id=? AND actor_scope.process_id=wp2.process_id))) ELSE (SELECT GROUP_CONCAT(mp2.process_id ORDER BY mp2.process_id) FROM manager_processes mp2 WHERE mp2.manager_id=u.id AND (?='admin' OR EXISTS (SELECT 1 FROM manager_processes actor_scope WHERE actor_scope.manager_id=? AND actor_scope.process_id=mp2.process_id))) END AS process_ids,
        CASE WHEN u.role='worker' THEN (SELECT GROUP_CONCAT(p2.process_name ORDER BY wp2.process_id SEPARATOR ', ') FROM worker_processes wp2 JOIN processes p2 ON p2.id=wp2.process_id WHERE wp2.worker_id=w.id AND (?='admin' OR EXISTS (SELECT 1 FROM manager_processes actor_scope WHERE actor_scope.manager_id=? AND actor_scope.process_id=wp2.process_id))) ELSE (SELECT GROUP_CONCAT(p2.process_name ORDER BY mp2.process_id SEPARATOR ', ') FROM manager_processes mp2 JOIN processes p2 ON p2.id=mp2.process_id WHERE mp2.manager_id=u.id AND (?='admin' OR EXISTS (SELECT 1 FROM manager_processes actor_scope WHERE actor_scope.manager_id=? AND actor_scope.process_id=mp2.process_id))) END AS process_names
@@ -92,7 +92,8 @@ exports.getAllUsers = async (req, res) => {
       managerCountSql += ' AND mp.process_id IN (SELECT process_id FROM manager_processes WHERE manager_id=?)';
       managerCountParams.push(req.user.id);
     }
-    const [[managerCountRow]] = await db.promise().query(managerCountSql, managerCountParams);
+    const countQuery = db.promise().query(managerCountSql, managerCountParams);
+    const [[rows], [[managerCountRow]]] = await Promise.all([listQuery, countQuery]);
     return res.json({ success:true, data:rows, allowed_roles:roles, manager_count:Number(managerCountRow?.manager_count || 0) });
   } catch (error) { return publicError(res, error, 'Không thể lấy danh sách người dùng'); }
 };
