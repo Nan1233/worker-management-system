@@ -337,6 +337,12 @@ async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {} } 
   };
   let changed = 0;
   workbook.calcProperties.fullCalcOnLoad = true;
+  const overflowCol = (() => {
+    for (let col = 49; col <= sheet.getRow(1).cellCount; col += 1) {
+      if (norm(sheet.getCell(1, col).value) === norm('Trừ giờ chưa ghép loại (giờ)')) return col;
+    }
+    return null;
+  })();
   for (let r = 3; r <= sheet.rowCount; r += 1) {
     const row = sheet.getRow(r);
     // Date separators and empty template rows are not production records.
@@ -345,12 +351,6 @@ async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {} } 
     // Include the explicit unmapped deduction overflow (after the defect block).
     // Otherwise the total can still be zero when only an obsolete type ID
     // was saved in the approved record.
-    const overflowCol = (() => {
-      for (let col = 49; col <= sheet.getRow(1).cellCount; col += 1) {
-        if (norm(sheet.getCell(1, col).value) === norm('Trừ giờ chưa ghép loại (giờ)')) return col;
-      }
-      return null;
-    })();
     const detailNumbers = Array.from({ length: 20 }, (_, i) => Number(row.getCell(13 + i).value));
     if (overflowCol !== null) detailNumbers.push(Number(row.getCell(overflowCol).value));
     const displayedHours = detailNumbers
