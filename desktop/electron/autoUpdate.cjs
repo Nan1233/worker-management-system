@@ -1,7 +1,7 @@
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { resolveUpdateChannel } = require('./updateChannel.cjs');
-const { ktcDeploymentEnvironment, ktcDisplayVersion } = require('../package.json');
+const { ktcDeploymentEnvironment, ktcDisplayVersion, ktcStoreDistribution } = require('../package.json');
 const visibleVersion = (version) => ktcDeploymentEnvironment === 'test' && ktcDisplayVersion ? ktcDisplayVersion : version;
 
 // electron-builder portable executables are replaced manually; the installer
@@ -28,7 +28,7 @@ function logUpdate(event, payload = {}) {
 }
 
 async function checkForUpdates() {
-  if (!app.isPackaged || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
+  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
   checking = true;
   try {
     logUpdate('CHECK', { currentVersion: app.getVersion() });
@@ -56,7 +56,7 @@ autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { versio
 autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
 
 autoUpdater.on('update-available', async (info) => {
-  if (!app.isPackaged || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
+  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
   updateDialogOpen = true;
 
   try {
@@ -89,7 +89,7 @@ autoUpdater.on('update-available', async (info) => {
 });
 
 autoUpdater.on('update-downloaded', async (info) => {
-  if (!app.isPackaged || isPortableBuild() || installDialogOpen || shuttingDown) return;
+  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
   installDialogOpen = true;
   try {
   logUpdate('DOWNLOADED', { version: info?.version });
@@ -115,7 +115,7 @@ autoUpdater.on('update-downloaded', async (info) => {
 });
 
 app.whenReady().then(() => {
-  if (!app.isPackaged || isPortableBuild()) return;
+  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
   const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
   const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
   firstCheck.unref?.();
