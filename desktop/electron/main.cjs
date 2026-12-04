@@ -110,15 +110,17 @@ const { fetchWithTimeout, readApiError } = createDesktopHttpTransport({
   requestTimeoutMs: REQUEST_TIMEOUT_MS
 });
 
-async function fetchCompanyData(date, processCodes = null) {
-  const url = `${API_BASE_URL}/reports/export-excel/company-data?date=${encodeURIComponent(date)}${processCodes ? '&process_codes=' + encodeURIComponent(processCodes.join(',')) : ''}`;
+async function fetchCompanyData(date, processCodes = null, fresh = false) {
+  const url = `${API_BASE_URL}/reports/export-excel/company-data?date=${encodeURIComponent(date)}${processCodes ? '&process_codes=' + encodeURIComponent(processCodes.join(',')) : ''}${fresh ? '&fresh=1' : ''}`;
   const response = await authenticatedFetch(url, { method: 'GET' });
   if (response.status === 401 || response.status === 403) {
     throw new Error('Phiên đăng nhập đã hết hạn hoặc không có quyền xuất Excel.');
   }
   if (!response.ok) {
+    const apiError = await response.clone().json().catch(() => null);
     const message = await readApiError(response);
     const error = new Error(`Backend xuất Excel lỗi: ${message}`);
+    error.apiCode = apiError?.code;
     error.code = `COMPANY_DATA_HTTP_${response.status}`;
     throw error;
   }
@@ -952,7 +954,8 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
         await logSync('WARN', 'NAS_MONTH_LOCK_UNAVAILABLE_LOCAL_ONLY', { date, ...normalizeError(error) });
       }
     }
-    const companyData = await fetchCompanyData(date, processCodes);
+    const companyData = partial ? await fetchCompanyData(date, processCodes)
+      : await require('./segmentedCompanyExport.cjs').fetchCompleteCompanyData({date,codes:Object.keys(getProcessSheets()),fetchData:fetchCompanyData});
     const processCounts = Object.fromEntries(
       Object.entries(companyData?.processes || {}).map(([code, data]) => [
         code,
