@@ -25,15 +25,46 @@ async function main(){
  await db.execute('INSERT INTO worker_processes(worker_id,process_id) VALUES(?,?)',[w.insertId,proc.id]);
  workers.push({username:code,workerId:w.insertId,processId:proc.id});
  }
- for(let i=0;i<619;i++){
- const w=workers[i%workers.length];
- await db.execute("INSERT INTO production_reports(worker_id,process_id,work_date,shift,operation_mode,product_name,total_time,actual_time,deduction_time,standard_output,training_percent_snapshot,actual_output,tt_ok,tt_ng,status) VALUES(?,?,'2026-12-01','A','PRODUCT','SYNTHETIC',8,7.5,.5,100,100,700,700,0,'approved')",[w.workerId,w.processId]);
+ const profile=process.env.KTC_FIXTURE_PROFILE||'baseline';
+ if(!['baseline','heavy-year'].includes(profile))throw Error('Unknown fixture profile');
+ const insert='INSERT INTO production_reports(worker_id,process_id,work_date,shift,operation_mode,product_name,total_time,actual_time,deduction_time,standard_output,training_percent_snapshot,actual_output,tt_ok,tt_ng,status) VALUES ?';
+ const makeRow=(w,date,shift)=>[w.workerId,w.processId,date,shift,'PRODUCT','SYNTHETIC',8,7.5,.5,100,100,700,700,0,'approved'];
+ async function flush(rows){if(rows.length)await db.query(insert,[rows]);}
+ if(profile==='baseline'){
+  const rows=[];for(let i=0;i<619;i++)rows.push(makeRow(workers[i%workers.length],'2026-12-01','A'));
+  await flush(rows);
+ }else{
+  for(let month=1;month<=12;month++){
+   const count=month<=6?4000:5000;
+   const days=new Date(Date.UTC(2026,month,0)).getUTCDate();
+   const rows=[];
+   for(const proc of processes){
+    const group=workers.filter(w=>w.processId===proc.id);
+    if(!group.length)throw Error('Missing workers for process');
+    for(let i=0;i<count;i++){
+     const day=1+(i%days);
+     const date='2026-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+     rows.push(makeRow(group[Math.floor(i/days)%group.length],date,['A','B','C','D'][Math.floor(i/(days*group.length))%4]));
+     if(rows.length===500){await flush(rows);rows.length=0;}
+    }
+   }
+   await flush(rows);console.log('Seeded month '+month+' reports '+count*processes.length);
+  }
  }
  await db.commit();
- const [volumes]=await db.query("SELECT p.process_code AS code, COUNT(*) AS reportCount FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE r.status='approved' AND r.work_date >= '2026-12-01' AND r.work_date < '2027-01-01' GROUP BY p.process_code ORDER BY reportCount, p.process_code");
+ const [counts]=await db.query("SELECT DATE_FORMAT(r.work_date,'%Y-%m') AS yearMonth,p.process_code AS code,COUNT(*) AS reportCount FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE r.status='approved' AND r.work_date >= '2026-01-01' AND r.work_date < '2027-01-01' GROUP BY yearMonth,p.process_code ORDER BY yearMonth,p.process_code");
+ const months={};
+ for(const v of counts)(months[v.yearMonth]??=[]).push({code:v.code,reportCount:Number(v.reportCount)});
+ const volumes=months['2026-12']||[];
+ const total=Object.values(months).flat().reduce((sum,v)=>sum+v.reportCount,0);
+ if(total!==(profile==='heavy-year'?540000:619))throw Error('Fixture report count mismatch');
+ if(profile==='heavy-year'){
+  if(Object.keys(months).length!==12)throw Error('Incomplete year');
+  for(const [ym,entries] of Object.entries(months))if(entries.length!==10||entries.some(v=>v.reportCount!==(Number(ym.slice(5))<=6?4000:5000)))throw Error('Month process count mismatch');
+ }
  const out=process.argv[2];if(!out)throw Error('Private fixture output path required');
- fs.writeFileSync(out,JSON.stringify({date:'2026-12-01',workers,admins,volumes:volumes.map(v=>({code:v.code,reportCount:Number(v.reportCount)}))}),{flag:'wx',mode:0o600});
- console.log('Seeded 400 workers, 20 admins, 619 reports, 10 processes');
+ fs.writeFileSync(out,JSON.stringify({date:'2026-12-01',workers,admins,profile,months,volumes,total}),{flag:'wx',mode:0o600});
+ console.log('Seeded 400 workers, 20 admins, '+total+' reports, 10 processes');
  }catch(e){await db.rollback();throw e;}finally{await db.end();}
 }
 main().catch(e=>{console.error(e.code||e.message);process.exitCode=1;});
