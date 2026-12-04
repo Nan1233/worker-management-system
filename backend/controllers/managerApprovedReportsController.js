@@ -81,6 +81,77 @@ exports.getApprovedReports = async (req, res) => {
 
     const whereSql = where.join(' AND ');
 
+    if (String(req.query?.monthly_worker_summary ?? '') === '1') {
+      const start = Date.parse(dateFrom + 'T00:00:00Z');
+      const end = Date.parse(dateTo + 'T00:00:00Z');
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end - start > 30 * 86400000) {
+        return res.status(400).json({ success: false, code: 'INVALID_DATE_RANGE', message: 'Chỉ tổng hợp tối đa 31 ngày' });
+      }
+      const [rows] = await db.promise().query(
+        `SELECT pr.*, w.worker_code,
+              CASE
+                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                THEN COALESCE(NULLIF(pr.actual_time,0),(
+                  SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0)))
+                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                ),0)
+                ELSE pr.actual_time
+              END AS actual_time,
+              CASE
+                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                THEN COALESCE(NULLIF(pr.tt_dinh_muc,0),(
+                  SELECT SUM(
+                    GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
+                    * GREATEST(0,COALESCE(ml.standard_output,0))
+                  )
+                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                ),0)
+                ELSE pr.tt_dinh_muc
+              END AS tt_dinh_muc,
+              CASE
+                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                 AND COALESCE(pr.standard_output,0)=0
+                THEN COALESCE((
+                  SELECT SUM(
+                           GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
+                           * GREATEST(0,COALESCE(ml.standard_output,0))
+                         )
+                         / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
+                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                ),0)
+                ELSE pr.standard_output
+              END AS standard_output
+         FROM production_reports pr
+         LEFT JOIN workers w ON pr.worker_id=w.id
+         LEFT JOIN users u ON w.user_id=u.id
+         LEFT JOIN processes p ON pr.process_id=p.id
+         WHERE ${whereSql}`, params);
+      const totals = new Map();
+      for (const report of rows) {
+        const code = String(report.worker_code || '').trim();
+        const hours = Number(report.actual_time ?? report.actual_hours ?? 0);
+        if (!code || !Number.isFinite(hours) || hours <= 0) continue;
+        const standard = Number(report.standard_output ?? report.target_output ?? 0);
+        const actual = Number(report.actual_output ?? ((report.tt_ok != null || report.tt_ng != null) ? Number(report.tt_ok ?? 0) + Number(report.tt_ng ?? 0) : report.tt ?? 0));
+        const stored = report.tt_dinh_muc;
+        const target = stored !== null && stored !== undefined && stored !== '' ? Number(stored) : standard > 0 ? standard * hours : 0;
+        const raw = report.nang_suat_percent ?? report.nang_suat_percent_snapshot ?? report.productivity_percent;
+        const parsed = raw !== null && raw !== undefined && raw !== '' ? Number(raw) : NaN;
+        const percent = Number.isFinite(parsed) ? parsed : target > 0 ? actual / target * 100 : 0;
+        if (!Number.isFinite(percent) || percent < 0) continue;
+        const total = totals.get(code) || { weighted: 0, hours: 0 };
+        total.weighted += percent * hours;
+        total.hours += hours;
+        totals.set(code, total);
+      }
+      return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
+        worker_code, percent: total.weighted / total.hours, hours: total.hours
+      })) });
+    }
+
     const [countRows] = await db.promise().query(
       `SELECT COUNT(*) AS total
          FROM production_reports pr
