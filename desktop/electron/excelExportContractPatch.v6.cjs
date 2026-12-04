@@ -557,7 +557,11 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
           processCode: item.processCode,
           processName: processData.processName || processData.process_name || item.processCode,
           date,
-          processData
+          processData,
+          beforeSerialize: async (workbook, contract) => {
+            const finalized = await enforceFinalQuantityNumberFormats(null, contract, workbook);
+            return { integerFormatsReconciled: finalized.changed };
+          }
         });
     await emit('build',buildStarted,{processCode:item.processCode,reportCount:reports.length});
     const finalizeStarted = clock();
