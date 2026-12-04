@@ -57,6 +57,9 @@ const RETRY_COUNT = 4;
 let mainWindow = null;
 let syncTimer = null;
 let currentToken = '';
+const snapshotCacheEnabled = process.env.KTC_EXCEL_SNAPSHOT_CACHE === 'true';
+const { snapshotKey, createSnapshotCache } = require('./excelSnapshotCache.cjs');
+const excelSnapshotCache = createSnapshotCache();
 let syncRunning = false;
 let manualSyncTail = Promise.resolve();
 let queuedManualSyncCount = 0;
@@ -955,8 +958,12 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
       }
     }
     const fetchStarted = Date.now();
-    const companyData = partial ? await fetchCompanyData(date, processCodes)
-      : await require('./segmentedCompanyExport.cjs').fetchCompleteCompanyData({date,codes:Object.keys(getProcessSheets()),fetchData:fetchCompanyData});
+    const snapshotToken = currentToken;
+    const companyData = partial ? await fetchCompanyData(date, processCodes, snapshotCacheEnabled)
+      : await require('./segmentedCompanyExport.cjs').fetchCompleteCompanyData({date,codes:Object.keys(getProcessSheets()),fetchData:snapshotCacheEnabled
+        ? (d,c) => fetchCompanyData(d,c,true) : fetchCompanyData});
+    const cacheKey = snapshotCacheEnabled && snapshotToken === currentToken
+      ? snapshotKey({ apiBaseUrl: API_BASE_URL, token: snapshotToken, date, payload: companyData }) : null;
     const processCounts = Object.fromEntries(
       Object.entries(companyData?.processes || {}).map(([code, data]) => [
         code,
@@ -1053,7 +1060,9 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
       excelEngine: 'desktop-local'
     });
 
-    const built = await buildSplitMonthlyWorkbooksLocal({
+    const cachedWorkbookSet = excelSnapshotCache.get(cacheKey);
+    if (cachedWorkbookSet) await logSync('INFO', 'EXCEL_SNAPSHOT_CACHE_HIT', { date, ...excelSnapshotCache.stats() });
+    const built = cachedWorkbookSet || await buildSplitMonthlyWorkbooksLocal({
       appPath: app.getAppPath(),
       date,
       payload: companyData,
@@ -1093,6 +1102,10 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
     // File tổng hợp: 00_TONG_HOP_SAN_XUAT_MM-YYYY.xlsx
     if (partial && built.summary) throw new Error('Không được ghi tổng hợp với dữ liệu một phần.');
     if (!partial && !built.summary) throw new Error('Thiếu workbook tổng hợp.');
+    if (!cachedWorkbookSet && cacheKey && snapshotToken === currentToken) {
+      const stored = excelSnapshotCache.put(cacheKey, built);
+      await logSync('INFO', 'EXCEL_SNAPSHOT_CACHE_MISS', { date, stored, ...excelSnapshotCache.stats() });
+    }
     if (!partial) {
     const summaryFilePath = path.join(
       folder,
@@ -2067,5 +2080,6 @@ app.on('before-quit', () => {
   excelDbSyncTimer = null;
   tokenDiscoveryTimer = null;
   currentToken = '';
+  excelSnapshotCache.clear();
   stopAutomaticSync();
 });
