@@ -9,8 +9,9 @@ const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').b
 const { createDesktopLogger, normalizeError } = require('./desktopLog.cjs');
 const { createDesktopHttpTransport, parseDownloadFileName } = require('./desktopHttpTransport.cjs');
 const { normalizeAccessToken, isUsableAccessToken } = require('./authToken.cjs');
-const { PROCESS_SHEETS } = require('./monthlyWorkbookLocal.cjs');
-const { buildWorkerSplit: buildSplitMonthlyWorkbooksLocal } = require('./excelExportContractPatch.v6.cjs');
+// Load ExcelJS and workbook templates only when an export actually needs them.
+const getProcessSheets = () => require('./monthlyWorkbookLocal.cjs').PROCESS_SHEETS;
+const buildSplitMonthlyWorkbooksLocal = (...args) => require('./excelExportContractPatch.v6.cjs').buildWorkerSplit(...args);
 const { getDesktopDataRoot, getDocumentsRoot } = require('./platformPaths.cjs');
 const readExcelChanges = (...args) => require('./excelDbSync.cjs').readExcelChanges(...args);
 const { createExcelBackupRetention } = require('./excelBackupRetention.cjs');
@@ -1035,7 +1036,7 @@ async function performSyncSingleMonth({ date, source }) {
     await logSync('INFO', 'MONTHLY_SPLIT_WORKBOOKS_START', {
       date,
       folder,
-      expectedFileCount: Object.keys(PROCESS_SHEETS).length + 1,
+      expectedFileCount: Object.keys(getProcessSheets()).length + 1,
       excelEngine: 'desktop-local'
     });
 
@@ -1048,7 +1049,7 @@ async function performSyncSingleMonth({ date, source }) {
       }
     });
 
-    const expectedProcessCodes = Object.keys(PROCESS_SHEETS);
+    const expectedProcessCodes = Object.keys(getProcessSheets());
     const builtProcessCodes = (built.processes || []).map((item) => String(item.processCode || '').toUpperCase());
     const missingProcessCodes = expectedProcessCodes.filter((code) => !builtProcessCodes.includes(code));
     if (missingProcessCodes.length || builtProcessCodes.length !== expectedProcessCodes.length) {
@@ -1233,7 +1234,7 @@ async function performSyncSingleMonth({ date, source }) {
     }
   }
 
-  const expectedFileCount = Object.keys(PROCESS_SHEETS).length + 1;
+  const expectedFileCount = Object.keys(getProcessSheets()).length + 1;
   const primarySuccess = files.length === expectedFileCount && files.every((file) => file.success === true);
   const success = primarySuccess && (!mirrorRoot || mirrorSavedCount === expectedFileCount) && mirrorErrors.length === 0;
   if (success) await recordRetryMonth(date, false).catch(error => writeLog('WARN', 'EXCEL_RETRY_JOURNAL_FAILED', normalizeError(error)));
