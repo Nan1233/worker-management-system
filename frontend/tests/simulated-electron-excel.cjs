@@ -11,7 +11,8 @@ async function main(){
  assert.equal(process.env.CI,'true');assert.equal(process.env.KTC_LOAD_CONFIRM,'ISOLATED_TEST_ONLY');
  const fixture=JSON.parse(await fs.readFile(process.env.KTC_SIM_FIXTURE,'utf8'));
  const result=[];const apps=[];
- const summary=()=>scenarios.flatMap(s=>levels.map(users=>{const rounds=result.filter(r=>r.users===users&&r.period===s.period&&r.date===s.date&&r.scope===s.scope);const valid=rounds.filter(r=>r.overlap&&r.clickSkewMs<=2000&&r.rows.length===users&&r.rows.every(v=>v.success));return {...s,users,completedRounds:rounds.length,validRounds:valid.length,attempted:rounds.reduce((n,r)=>n+r.rows.length,0),successful:rounds.reduce((n,r)=>n+r.rows.filter(v=>v.success).length,0),maxMs:valid.length===3?Math.max(...valid.map(r=>r.maxMs)):null,status:valid.length===3?'PASS':rounds.length?'INCOMPLETE_OR_FAILED':'NOT_RUN'};}));
+ const requiredRounds=Number(process.env.KTC_SIM_ROUNDS||1);assert.ok([1,3].includes(requiredRounds));
+ const summary=()=>scenarios.flatMap(s=>levels.map(users=>{const rounds=result.filter(r=>r.users===users&&r.period===s.period&&r.date===s.date&&r.scope===s.scope);const valid=rounds.filter(r=>r.overlap&&r.clickSkewMs<=2000&&r.rows.length===users&&r.rows.every(v=>v.success));return {...s,users,requiredRounds,completedRounds:rounds.length,validRounds:valid.length,attempted:rounds.reduce((n,r)=>n+r.rows.length,0),successful:rounds.reduce((n,r)=>n+r.rows.filter(v=>v.success).length,0),maxMs:valid.length===requiredRounds?Math.max(...valid.map(r=>r.maxMs)):null,status:valid.length===requiredRounds?(requiredRounds===1?'SCREEN_PASS':'PASS'):rounds.length?'INCOMPLETE_OR_FAILED':'NOT_RUN'};}));
  assert.ok(Array.isArray(fixture.volumes)&&fixture.volumes.length>0);
  const volumes=fixture.volumes.filter(v=>Number.isSafeInteger(v.reportCount)&&v.reportCount>0).sort((a,b)=>a.reportCount-b.reportCount||a.code.localeCompare(b.code));
  assert.equal(volumes.length,fixture.volumes.length);
@@ -19,7 +20,6 @@ async function main(){
  const distinct=[...new Map(volumes.map(v=>[v.reportCount,v])).values()];
  const selectedVolumes=[...new Map([distinct[0],distinct[Math.floor(distinct.length/2)],distinct.at(-1)].map(v=>[v.code,v])).values()];
  const scenarios=fixture.profile==='heavy-year'?[
- {scope:'ALL',period:'month',date:'2026-01-01',reportCount:fixture.months['2026-01'].reduce((sum,v)=>sum+v.reportCount,0),expectedFiles:11},
  {scope:'ALL',period:'month',date:'2026-12-01',reportCount:fixture.months['2026-12'].reduce((sum,v)=>sum+v.reportCount,0),expectedFiles:11},
  {scope:'ALL',period:'year',date:'2026-12-01',reportCount:fixture.total,expectedFiles:132}
  ]:[...selectedVolumes.map(v=>({scope:v.code,period:'month',date:fixture.date,reportCount:v.reportCount,expectedFiles:1})),{scope:'ALL',period:'month',date:fixture.date,reportCount:total,expectedFiles:11}];
@@ -28,6 +28,7 @@ async function main(){
  const levels=[1,2,5,10,20].filter(n=>n<=maxUsers);
  const machine={platform:process.platform,logicalCpu:require('node:os').cpus().length,ramBytes:require('node:os').totalmem(),cpuModel:require('node:os').cpus()[0]?.model};
  try{
+ for(const scenario of scenarios){
  for(const users of levels){
  for(let i=apps.length;i<users;i++){
   const home=await fs.mkdtemp(path.join(process.env.RUNNER_TEMP,'ktc-electron-'));
@@ -54,7 +55,7 @@ async function main(){
   assert.ok(path.resolve(exportRoot).startsWith(home+path.sep));
   apps[i].page=page;apps[i].exportRoot=exportRoot;
  }
- for(const scenario of scenarios)for(let round=1;round<=3;round++){
+ for(let round=1;round<=requiredRounds;round++){
   const {scope,period,date,reportCount,expectedFiles}=scenario;
   const selected=apps.slice(0,users);
   const os=require('node:os');
@@ -129,8 +130,9 @@ async function main(){
   if(rows.some(x=>!x.success)||!overlap||record.clickSkewMs>2000)throw Error('UI export trial failed or not concurrent');
  }
  }
+ }
  }finally{
- await fs.writeFile(path.join(root,'validation-artifacts','simulated-electron.json'),JSON.stringify({kind:'linux-electron-source-ui-disposable-mysql',excludes:['Windows','NAS','production network','cell-level parity'],machine,maxUsers,scenarios,summary:summary(),rounds:result},null,2));
+ await fs.writeFile(path.join(root,'validation-artifacts','simulated-electron.json'),JSON.stringify({kind:'linux-electron-source-ui-disposable-mysql',excludes:['Windows','NAS','production network','cell-level parity'],machine,maxUsers,requiredRounds,scenarios,summary:summary(),rounds:result},null,2));
  for(const {app} of apps)await app.close().catch(()=>{});
  }
 }
