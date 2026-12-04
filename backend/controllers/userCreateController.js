@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const db = require('../config/db');
 const { clearWorkerProfile } = require('../utils/workerProfileCache');
 const { deleteCachedAuthUser } = require('../utils/authUserCache');
-const { assertProcessesScope } = require('../services/processAuthorizationService');
+const { assertProcessesScope, scopeError } = require('../services/processAuthorizationService');
 
 const normalizeProcessIds = (value) => [...new Set((Array.isArray(value) ? value : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
 const buildInsert = (table, payload) => {
@@ -45,11 +45,28 @@ async function insertAssignments(connection, role, userId, workerId, processIds)
   await connection.query(`INSERT INTO ${table} (${idField}, process_id) VALUES ${placeholders}`, values);
 }
 
-async function validateProcessIds(connection, processIds) {
+async function validateProcessIds(connection, processIds, actor) {
   if (!processIds.length) throw Object.assign(new Error('Phải phân ít nhất một công đoạn'), { status: 400 });
-  const [rows] = await connection.query(`SELECT id FROM processes WHERE id IN (${processIds.map(() => '?').join(',')}) AND status='active'`, processIds);
+  const role = String(actor?.role || '').trim().toLowerCase();
+  const actorId = Number(actor?.id);
+  const limited = ['manager', 'lead', 'admin_ops'].includes(role) && Number.isInteger(actorId) && actorId > 0 && processIds.every(Number.isSafeInteger);
+  const placeholders = processIds.map(() => '?').join(',');
+  const [rows] = limited
+    ? await connection.query(
+        `SELECT p.id, EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.manager_id=? AND mp.process_id=p.id) AS in_scope
+         FROM processes p WHERE p.id IN (${placeholders}) AND p.status='active'`,
+        [actorId, ...processIds])
+    : await connection.query(`SELECT id FROM processes WHERE id IN (${placeholders}) AND status='active'`, processIds);
   const valid = new Set(rows.map((row) => Number(row.id)));
   if (valid.size !== processIds.length) throw Object.assign(new Error('Có công đoạn không tồn tại hoặc đã ngừng sử dụng'), { status: 400 });
+  // Preserve central authorization for admin and malformed/unsupported actors.
+  // Scoped actors must have a current DB assignment for every requested process.
+  if (!limited) return assertProcessesScope(actor, processIds, { executor: connection, action:'USER_CREATE' });
+  const allowed = new Set(rows.filter(row => Number(row.in_scope) === 1).map(row => Number(row.id)));
+  const forbidden = processIds.filter(id => !allowed.has(id));
+  if (forbidden.length) throw scopeError('Một hoặc nhiều công đoạn nằm ngoài phạm vi phụ trách', {
+    forbidden_process_ids: forbidden, action:'USER_CREATE'
+  });
 }
 
 async function findExistingUser(connection, username) {
@@ -154,8 +171,7 @@ exports.createUser = async (req, res) => {
     const processIds = normalizeProcessIds(body.process_ids);
     if (!processIds.length) throw Object.assign(new Error('Phải phân ít nhất một công đoạn'), { status: 400 });
     connection = await db.promise().getConnection();
-    await validateProcessIds(connection, processIds);
-    await assertProcessesScope(req.user, processIds, { executor: connection, action:'USER_CREATE' });
+    await validateProcessIds(connection, processIds, req.user);
 
     const workerCode = String(body.worker_code || '').trim();
     if (role === 'worker' && !workerCode && req.user?.role === 'lead') return res.status(400).json({ success:false, message:'Mã công nhân là bắt buộc' });
