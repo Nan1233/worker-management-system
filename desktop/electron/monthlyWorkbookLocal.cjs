@@ -740,8 +740,17 @@ function setGroupHeader(sheet, columns, processConfig) {
 
 function parseExtraData(report) {
   if (!report?.extra_data) return {};
-  if (typeof report.extra_data === 'object' && !Array.isArray(report.extra_data)) return report.extra_data;
-  try { const value = JSON.parse(String(report.extra_data)); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
+  let extra;
+  if (typeof report.extra_data === 'object' && !Array.isArray(report.extra_data)) extra = report.extra_data;
+  else {
+    try { const value = JSON.parse(String(report.extra_data)); extra = value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
+  }
+  // K1 worker forms historically saved k1_deduction_work while both workbook
+  // renderers read deduction_work. Resolve the legacy alias without mutating DB data.
+  if (extra.k1_deduction_work != null && !String(extra.deduction_work ?? '').trim()) {
+    return { ...extra, deduction_work: extra.k1_deduction_work };
+  }
+  return extra;
 }
 
 function rowValues(processCode, report, deductionTypes, defectTypes, settings) {
