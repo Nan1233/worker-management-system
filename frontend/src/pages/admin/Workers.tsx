@@ -63,11 +63,11 @@ export default function AdminWorkers() {
   const [editLoading, setEditLoading] = useState(false);
   const actionBusy = saving || transferBusy || promotingId !== null || deactivatingId !== null || editLoading;
 
-  const load = async () => {
+  const load = async (refreshProcesses = true) => {
     const seq = ++loadSeqRef.current;
     setLoading(true); setLoadError("");
     try {
-      const [usersResponse, processResponse] = await Promise.all([api.get("/users"), api.get("/users/options/processes")]);
+      const [usersResponse, processResponse] = await Promise.all([api.get("/users"), refreshProcesses || processes.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processes } })]);
       if (seq !== loadSeqRef.current) return;
       if (!Array.isArray(usersResponse.data?.data) || !Array.isArray(processResponse.data?.data)) throw new Error("Dữ liệu tài khoản hoặc công đoạn không hợp lệ.");
       setPeople(usersResponse.data.data);
@@ -202,7 +202,7 @@ export default function AdminWorkers() {
       else await api.post("/users", { ...body, password: modal.password });
       showToast(modal.id ? "Đã cập nhật tài khoản" : "Đã tạo tài khoản", "success");
       setModal(null);
-      await load();
+      await load(false);
     } catch (error:any) {
       const message = error?.response?.data?.message || "Không thể lưu tài khoản";
       setFormError(message);
