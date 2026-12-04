@@ -546,7 +546,11 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
     await emit('prepare',processStarted,{processCode:item.processCode,reportCount:reports.length});
     const built = ORIGINAL_COMPANY_CODES.has(item.processCode)
       ? await buildOriginalProcessWorkbookLocal({
-          date, payload, processCode: item.processCode, onTemplateLoaded
+          date, payload, processCode: item.processCode, onTemplateLoaded,
+          beforeSerialize: item.processCode === 'MAI' ? undefined : async (workbook, contract) => {
+            const finalized = await enforceFinalQuantityNumberFormats(null, contract, workbook);
+            return { integerFormatsReconciled: finalized.changed };
+          }
         })
       : await buildWorkerProcessWorkbook({
           appPath,
@@ -569,6 +573,9 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
       if (reconciled.changed || finalized.changed) built.buffer = Buffer.from(await workbook.xlsx.writeBuffer());
       built.deductionTotalsReconciled = reconciled.changed;
       built.integerFormatsReconciled = finalized.changed;
+    } else if (built.preSerialized) {
+      built.integerFormatsReconciled = built.preSerialized.integerFormatsReconciled;
+      delete built.preSerialized;
     } else {
       const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract);
       built.buffer = finalized.buffer;
