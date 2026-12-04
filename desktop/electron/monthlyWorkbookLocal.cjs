@@ -1410,7 +1410,7 @@ async function buildMonthlyWorkbookLocal({ date, payload }) {
  * Tạo một workbook chỉ chứa đúng một sheet công đoạn.
  * Dùng cho Desktop để mỗi công đoạn là một file Excel độc lập, nhẹ và dễ mở/chỉnh.
  */
-async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded }) {
+async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded, beforeSerialize }) {
   assertApprovedDatabasePayload(payload);
   const code = String(processCode || '').trim().toUpperCase();
   const config = PROCESS_SHEETS[code];
@@ -1439,15 +1439,17 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     }
     addExcelDbSyncMetadata(original.workbook, code, { ...config, sheet: original.sheet.name }, processData, yearMonth, original.mapping);
     addPhysicalMachineEventsMetadata(original.workbook, processData);
-    const serializedWorkbook = await original.workbook.xlsx.writeBuffer();
-    const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
     const originalCols = {};
     for (const field of original.mapping || []) {
       if (typeof field.key === 'string' && !field.key.startsWith('defect:') && !field.key.startsWith('deduction:') && originalCols[field.key] == null) {
         originalCols[field.key] = field.index;
       }
     }
-    return {buffer, result:original.result, processCode:code, processName:config.title,
+    const preSerialized = typeof beforeSerialize === 'function'
+      ? await beforeSerialize(original.workbook, {cols:originalCols}, original.maiOriginalFormulas || {}) : undefined;
+    const serializedWorkbook = await original.workbook.xlsx.writeBuffer();
+    const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
+    return {buffer, preSerialized, result:original.result, processCode:code, processName:config.title,
       fileName:processWorkbookFileName(code,date,payload), formulaReplacementCount:0,
       templateKind:WORKBOOK1_FORMS[code] ? "workbook1-sheet" : "original-company", columnContract:{cols:originalCols}, maiOriginalFormulas:original.maiOriginalFormulas || {}};
   }
