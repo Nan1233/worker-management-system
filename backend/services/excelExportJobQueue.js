@@ -2,10 +2,18 @@ const store = require('./excelExportJobStore');
 const manager = require('./excelExportJobManager');
 let pumpTimer = null;
 let pumping = false;
+let scheduledAt = Infinity;
 
 function schedule(delay = 25) {
+  const due = Date.now() + delay;
+  if (pumpTimer && scheduledAt <= due) return;
   clearTimeout(pumpTimer);
-  pumpTimer = setTimeout(() => pump().catch((e) => console.error('EXCEL JOB PUMP ERROR:', e)), delay);
+  scheduledAt = due;
+  pumpTimer = setTimeout(() => {
+    pumpTimer = null;
+    scheduledAt = Infinity;
+    pump().catch((e) => { console.error('EXCEL JOB PUMP ERROR:', e); schedule(5000); });
+  }, delay);
   pumpTimer.unref?.();
 }
 
@@ -16,7 +24,7 @@ async function enqueue(type, payload, options = {}) {
 }
 
 async function pump() {
-  if (pumping || manager.getActiveStatus()) return;
+  if (pumping || manager.getActiveStatus()) { schedule(1000); return; }
   pumping = true;
   try {
     const next = await store.claimNextReady();
@@ -39,8 +47,10 @@ async function pump() {
     }
   } finally {
     pumping = false;
-    const pending = await store.nextReady().catch(() => null);
-    if (pending) schedule(1000);
+    // A retry may be queued for a future time, so checking only ready jobs
+    // would leave it stranded until another export request arrives.
+    const delay = await store.nextQueuedDelay().catch(() => 5000);
+    if (delay !== null) schedule(Math.max(1000, Math.min(60000, delay)));
   }
 }
 
