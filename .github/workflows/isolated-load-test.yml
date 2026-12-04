@@ -85,6 +85,14 @@ jobs:
           export KTC_EXCEL_ADMIN_TOKEN_FILE="$RUNNER_TEMP/ktc-private/admins.json"
           export KTC_EXCEL_RESULTS="$GITHUB_WORKSPACE/validation-artifacts/concurrent-excel.json"
           node desktop/scripts/benchmark-concurrent-export.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-excel-results
+          path: |
+            validation-artifacts/excel-http.json
+            validation-artifacts/concurrent-excel.json
+          if-no-files-found: warn
       - name: Worker load ramp
         shell: bash
         run: |
