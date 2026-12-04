@@ -6,6 +6,8 @@ on:
     paths:
       - 'frontend/**'
       - 'desktop/**'
+      - 'backend/controllers/companyExcelDataController.js'
+      - 'backend/services/bulkCompanyExcelDataService.js'
       - '.github/workflows/p0-regression-gate.yml'
 permissions:
   contents: read
