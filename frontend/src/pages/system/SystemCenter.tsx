@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Download, Edit3, History, Plus, Search, Trash2, UserRound, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { getActivities, getNotifications, markAllNotificationsRead, markNotificationRead, type ActivityItem, type NotificationItem } from "../../services/systemService";
+import { getAccountSessions, type AccountSessionSnapshot, getActivities, getNotifications, markAllNotificationsRead, markNotificationRead, type ActivityItem, type NotificationItem } from "../../services/systemService";
 import { publishNotificationCount } from "../../hooks/useNotificationBadge";
 import { getStoredUser } from "../../utils/authStorage";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -26,6 +26,29 @@ function ActivityDetail({item,onClose}:{item:ActivityItem;onClose:()=>void}) {
   let metadata:Record<string,unknown>={};
   try { const parsed=typeof row.metadata_json === "string" ? JSON.parse(row.metadata_json) : row.metadata_json; if(parsed&&typeof parsed === "object"&&!Array.isArray(parsed))metadata=parsed as Record<string,unknown>; } catch { /* ignore malformed metadata */ }
   return <div className="audit-modal-backdrop" onMouseDown={onClose}><aside className="audit-modal" onMouseDown={e=>e.stopPropagation()}><header><div><span>CHI TIẾT HOẠT ĐỘNG</span><h2>{row.description||actionLabel[row.action]||row.action}</h2></div><button type="button" onClick={onClose} aria-label="Đóng"><X size={19}/></button></header><div className="audit-detail-grid"><div><span>Thời gian</span><strong>{dateText(row.created_at)}</strong></div><div><span>Người thực hiện</span><strong>{valueText(row.full_name||row.username)}</strong></div><div><span>Vai trò</span><strong>{roleLabel[String(row.role||"")]||valueText(row.role)}</strong></div><div><span>Hành động</span><strong>{actionLabel[row.action]||row.action}</strong></div><div><span>Chức năng</span><strong>{entityLabel[String(row.entity_type||"")]||valueText(row.entity_type)}</strong></div><div><span>ID đối tượng</span><strong>{valueText(row.entity_id)}</strong></div><div><span>IP thiết bị</span><strong>{valueText(row.ip_address)}</strong></div><div><span>Nội dung</span><strong>{valueText(row.description)}</strong></div></div>{Object.keys(metadata).length>0&&<div className="audit-detail-meta"><h3>Dữ liệu chi tiết</h3>{Object.entries(metadata).map(([key,val])=><div key={key}><span>{key.replace(/_/g," ")}</span><strong>{valueText(val)}</strong></div>)}</div>}</aside></div>;
+}
+
+function AccountSessionPanel() {
+  const [snapshot,setSnapshot]=useState<AccountSessionSnapshot|null>(null);
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setBusy(true);setError("");
+    getAccountSessions(controller.signal).then(value=>{if(!controller.signal.aborted)setSnapshot(value);})
+      .catch(()=>{if(!controller.signal.aborted)setError("Không tải được thống kê phiên.");})
+      .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
+    return ()=>controller.abort();
+  },[revision]);
+  const total=snapshot?.data.reduce((sum,row)=>sum+Number(row.valid_accounts||0),0)??0;
+  const recent=snapshot?.data.reduce((sum,row)=>sum+Number(row.recently_refreshed_accounts||0),0)??0;
+  return <section className="audit-table-card" aria-label="Thống kê phiên đăng nhập">
+    <header className="audit-page-header"><div><h2>Phiên đăng nhập</h2><p>Phiên còn hiệu lực và hoạt động refresh gần đây; không phải số người online trực tiếp.</p></div><button type="button" className="audit-secondary" disabled={busy} onClick={()=>setRevision(v=>v+1)}>{busy?"Đang tải…":"Làm mới"}</button></header>
+    {error&&<p role="alert">{error}{snapshot?" Đang hiển thị dữ liệu lần tải thành công trước.":""}</p>}
+    {snapshot&&<><p>Tổng tài khoản có phiên hợp lệ: <strong>{total}</strong> · Refresh trong {snapshot.recent_window_minutes} phút: <strong>{recent}</strong></p><p>Cập nhật: {dateText(snapshot.measured_at)}</p>
+      <div className="audit-table-wrap"><table><thead><tr><th>Vai trò</th><th>Phiên hợp lệ (tài khoản)</th><th>Refresh gần đây (tài khoản)</th></tr></thead><tbody>{snapshot.data.map(row=><tr key={row.role}><td>{roleLabel[row.role]||row.role}</td><td>{Number(row.valid_accounts)}</td><td>{Number(row.recently_refreshed_accounts)}</td></tr>)}</tbody></table></div></>}
+  </section>;
 }
 
 export default function SystemCenter() {
@@ -79,6 +102,7 @@ export default function SystemCenter() {
 
   return <section className="system-center audit-page">
     <header className="audit-page-header"><div><h1><History size={28}/> Nhật ký hoạt động</h1><p>Theo dõi các hoạt động trên hệ thống của quản lý và công nhân.</p></div></header>
+    {currentUser?.role==="admin"&&can("SYSTEM_HEALTH_VIEW")&&<AccountSessionPanel/>}
     <section className="audit-filter-card"><div className="audit-filter-date"><CalendarDays size={16}/><input aria-label="Từ ngày" type="date" value={from} onChange={e=>{setFrom(e.target.value);setPage(1)}}/><span>–</span><input aria-label="Đến ngày" type="date" min={from||undefined} value={to} onChange={e=>{setTo(e.target.value);setPage(1)}}/><span className="audit-date-chevron">⌄</span></div><label className="audit-select"><select value={role} onChange={e=>{setRole(e.target.value);setPage(1)}}><option value="">Tất cả người dùng</option>{roles.map(x=><option key={x} value={x}>{roleLabel[x]||x}</option>)}</select></label><label className="audit-select"><select value={action} onChange={e=>{setAction(e.target.value);setPage(1)}}><option value="">Tất cả hành động</option>{Object.entries(actionLabel).filter(([k])=>k===k.toUpperCase()).slice(0,20).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="audit-select"><select value={entity} onChange={e=>{setEntity(e.target.value);setPage(1)}}><option value="">Tất cả chức năng</option>{entities.map(x=><option key={x} value={x}>{entityLabel[x]||x}</option>)}</select></label><label className="audit-search"><input value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}} placeholder="Tìm kiếm nội dung..."/><Search size={17}/></label><button className="audit-export" type="button" onClick={exportCsv}><Download size={16}/> Xuất Excel</button></section>
     <section className="audit-stat-grid"><article><span className="audit-stat-icon blue"><Activity size={22}/></span><div><small>Tổng hoạt động</small><strong>{filtered.length.toLocaleString("vi-VN")}</strong><em>Hoạt động</em></div></article><article><span className="audit-stat-icon green"><UserRound size={22}/></span><div><small>Người dùng</small><strong>{new Set(activities.map(x=>(x as any).user_id||(x as any).username||(x as any).full_name)).size}</strong><em>Đã thực hiện</em></div></article><article><span className="audit-stat-icon orange"><Plus size={22}/></span><div><small>Thêm mới</small><strong>{countBy(["CREATE","CREATED","INSERT","ADD"])}</strong><em>Hoạt động</em></div></article><article><span className="audit-stat-icon purple"><Edit3 size={22}/></span><div><small>Cập nhật</small><strong>{countBy(["UPDATE","UPDATED","EDIT"])}</strong><em>Hoạt động</em></div></article><article><span className="audit-stat-icon red"><Trash2 size={22}/></span><div><small>Xóa</small><strong>{countBy(["DELETE","DELETED","REMOVE"])}</strong><em>Hoạt động</em></div></article></section>
     {error&&<div className="audit-error">{error}<button onClick={()=>void load()}>Thử lại</button></div>}
