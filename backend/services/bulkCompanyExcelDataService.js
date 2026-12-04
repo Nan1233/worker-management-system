@@ -7,7 +7,7 @@ const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
 const { resolveReportDefects } = require('../domain/gcWorkerDefectResolver.cjs');
 
 const PROCESS_CODES = ['CAN','EP','XLBV','GC','MAI','DO','K1','K2','SX3','CVK'];
-const query = (sql, params = []) => db.promise().query(sql, params).then(([rows]) => rows);
+const defaultQuery = (sql, params = []) => db.promise().query(sql, params).then(([rows]) => rows);
 
 function monthRange(yearMonth) {
   const [year, month] = String(yearMonth).split('-').map(Number);
@@ -79,7 +79,11 @@ function hydrateMachineLineDefects(machineLines, machineDefectsByLine, eventDefe
   });
 }
 
-async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_CODES) {
+async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_CODES, options = {}) {
+  // Internal only: callers must supply a snapshot-bound query before enabling pages.
+  const page = options.page;
+  if (page && (selectedCodes.length !== 1 || typeof options.query !== 'function' || !Number.isSafeInteger(page.afterId) || page.afterId < 0 || !Number.isInteger(page.limit) || page.limit < 1 || page.limit > 500)) throw Object.assign(new Error('Invalid Excel page options'), {status:400});
+  const query = options.query || defaultQuery;
   const codes = [...new Set(selectedCodes)];
   if (!codes.length || codes.some(code => !PROCESS_CODES.includes(code))) throw Object.assign(new Error('Công đoạn xuất Excel không hợp lệ'), { status: 400 });
   const { start, next } = monthRange(yearMonth);
@@ -98,7 +102,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     : allProcesses.filter((row) => scope.processIds.has(Number(row.id)));
   const processIds = processes.map((row) => Number(row.id));
 
-  if (processIds.length) await assertReportVolume({ yearMonth, processIds, perProcess: true });
+  if (processIds.length && !page) await assertReportVolume({ yearMonth, processIds, perProcess: true });
 
   const processData = Object.fromEntries(codes.map((code) => [code, {
     processId: null,
@@ -152,8 +156,8 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
         AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
         AND pr.work_date >= ? AND pr.work_date < ?
         AND pr.process_id IN (${processPlaceholders})
-      ORDER BY pr.work_date, w.worker_code, pr.machine_no, pr.created_at, pr.id`,
-    [start, next, ...processIds]
+      ${page ? 'AND pr.id > ? ORDER BY pr.id LIMIT ?' : 'ORDER BY pr.work_date, w.worker_code, pr.machine_no, pr.created_at, pr.id'}`,
+    [start, next, ...processIds, ...(page ? [page.afterId, page.limit] : [])]
   );
 
   for (const report of reports) {
@@ -178,7 +182,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
 
   const reportIds = reports.map((report) => Number(report.id));
   const [physicalMachineEvents, deductionTypes, defectTypes] = await Promise.all([
-    query(
+    page ? Promise.resolve([]) : query(
       `SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,e.work_date,e.shift,
               e.physical_ok_quantity,e.physical_ng_quantity,e.physical_counted_output,e.physical_total_output,
               e.machine_time_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id ,e.status
