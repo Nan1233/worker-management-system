@@ -954,6 +954,7 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
         await logSync('WARN', 'NAS_MONTH_LOCK_UNAVAILABLE_LOCAL_ONLY', { date, ...normalizeError(error) });
       }
     }
+    const fetchStarted = Date.now();
     const companyData = partial ? await fetchCompanyData(date, processCodes)
       : await require('./segmentedCompanyExport.cjs').fetchCompleteCompanyData({date,codes:Object.keys(getProcessSheets()),fetchData:fetchCompanyData});
     const processCounts = Object.fromEntries(
@@ -976,7 +977,8 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
       yearMonth: companyData?.yearMonth || String(date).slice(0, 7),
       dataSource: companyData?.dataSource || 'unknown',
       totalReportCount,
-      processCounts
+      processCounts,
+      elapsedMs: Date.now() - fetchStarted
     });
 
     const requestedYearMonth = String(date).slice(0, 7);
@@ -1055,6 +1057,7 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
       appPath: app.getAppPath(),
       date,
       payload: companyData,
+      onStageTiming: async (details) => { await logSync('INFO', 'EXCEL_STAGE_TIMING', details); },
       onTemplateLoaded: async (details) => {
         await logSync('INFO', 'ORIGINAL_TEMPLATE_LOADED', { date, ...details });
       }
