@@ -1033,6 +1033,7 @@ contract.cols.workTime = workTimeColumn;
     }
   }
   // Automatically size visible columns for the actual report values.
+  const integerWidthFormatter = new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
   const cellText=(cell)=>{
     const raw=cell.value;
     const v=raw&&typeof raw==='object'&&'result' in raw?raw.result:raw;
@@ -1041,7 +1042,7 @@ contract.cols.workTime = workTimeColumn;
     if(typeof v==='number'){
       if(String(cell.numFmt||'').includes('%'))return Math.round(v*100)+'%';
       if(String(cell.numFmt||'').includes('.00'))return v.toFixed(2);
-      return v.toLocaleString('en-US',{maximumFractionDigits:0});
+      return integerWidthFormatter.format(v);
     }
     return typeof v==='object'?'':String(v);
   };
