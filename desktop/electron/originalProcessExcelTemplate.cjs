@@ -2,6 +2,9 @@
 // KTC process-specific original workbook adapter. Never substitute a GC layout for another process.
 const fs = require("fs");
 const path = require("path");
+// Reuse identical Intl options for each cell instead of allocating a formatter per value.
+const widthDecimalFormatter = new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const widthIntegerFormatter = new Intl.NumberFormat("en-US",{maximumFractionDigits:0});
 const TEMPLATE_ROOT = process.resourcesPath && fs.existsSync(path.join(process.resourcesPath, "templates"))
   ? path.join(process.resourcesPath, "templates")
   : path.resolve(__dirname, "../../backend/templates");
@@ -756,8 +759,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if (cell.numFmt && cell.numFmt.includes("%"))
           return (v*100).toFixed(0)+"%";
         if (String(cell.numFmt||"").includes(".00"))
-          return v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-        return v.toLocaleString("en-US",{maximumFractionDigits:0});
+          return widthDecimalFormatter.format(v);
+        return widthIntegerFormatter.format(v);
       }
       if (typeof v === "object") {
         if (v.result !== undefined && v.result !== null && v.result !== "") {
@@ -766,8 +769,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
             if(String(cell.numFmt||"").includes("%"))
               return (result*100).toFixed(0)+"%";
             if(String(cell.numFmt||"").includes(".00"))
-              return result.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-            return result.toLocaleString("en-US",{maximumFractionDigits:0});
+              return widthDecimalFormatter.format(result);
+            return widthIntegerFormatter.format(result);
           }
           return String(v.result);
         }
@@ -964,8 +967,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if(v instanceof Date)shown="00/00/0000";
         else if(typeof v==="number"){
           if(pctCols.has(col))shown=String(Math.round(v*100))+"%";
-          else if(timeCols.has(col))shown=v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-          else shown=v.toLocaleString("en-US",{maximumFractionDigits:0});
+          else if(timeCols.has(col))shown=widthDecimalFormatter.format(v);
+          else shown=widthIntegerFormatter.format(v);
         }else if(typeof v==="object")continue;
         else shown=String(v);
         for(const part of shown.split(/\n/))width=Math.max(width,part.length+3);
