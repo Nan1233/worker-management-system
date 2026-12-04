@@ -1,0 +1,101 @@
+name: KTC concurrent Excel scale test (no deploy)
+on:
+  workflow_dispatch:
+  push:
+    branches: [test]
+    paths:
+      - '.github/workflows/concurrent-excel-scale.yml'
+permissions:
+  contents: read
+jobs:
+  load:
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-ci-root
+          MYSQL_DATABASE: worker_management_staging_local
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: disposable-ci-fixture
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: fixture
+      DB_PASSWORD: disposable-ci-fixture
+      DB_NAME: worker_management_staging_local
+      DB_SSL: 'false'
+      PORT: 19080
+      NODE_ENV: test
+      KTC_RUNTIME_ENV_CLASS: STAGING
+      KTC_LOAD_CONFIRM: ISOLATED_TEST_ONLY
+      KTC_LOAD_ORIGIN: http://127.0.0.1:19080
+      LOGIN_NETWORK_RATE_LIMIT: 1000
+      KTC_EXCEL_CONCURRENCY: '10,20'
+      KTC_EXCEL_TEST_DATE: '2026-12-01'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - name: Initialize disposable schema
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/ktc-private"
+          mkdir -p validation-artifacts
+          node scripts/zero-cost/extract-synthetic-schema.cjs "$RUNNER_TEMP/ktc-private/schema.sql"
+          export MYSQL_PWD="$DB_PASSWORD"
+          mysql -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" < "$RUNNER_TEMP/ktc-private/schema.sql"
+          mysql -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" -e "CREATE TABLE ktc_integration_marker (id INT PRIMARY KEY,purpose VARCHAR(64)); INSERT INTO ktc_integration_marker VALUES (1,'DISPOSABLE_SYNTHETIC_TEST_ONLY');"
+          node scripts/zero-cost/seed-load-fixture.cjs "$RUNNER_TEMP/ktc-private/fixture.json"
+      - name: Start real backend
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          (cd backend && node server.js) > validation-artifacts/backend.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/ktc-private/backend.pid"
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:19080/api/health/ready; then exit 0; fi
+            sleep 2
+          done
+          tail -n 30 validation-artifacts/backend.log
+          exit 1
+      - name: Authenticate synthetic accounts
+        run: node scripts/zero-cost/login-load-fixture.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Concurrent Excel API
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_EXCEL_ADMIN_TOKEN_FILE="$RUNNER_TEMP/ktc-private/admins.json"
+          node backend/scripts/testExcelConcurrentLoad.cjs | tee validation-artifacts/excel-http.json
+      - name: Install Desktop workbook dependencies
+        run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+      - name: Concurrent Excel full local export
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_EXCEL_ADMIN_TOKEN_FILE="$RUNNER_TEMP/ktc-private/admins.json"
+          export KTC_EXCEL_RESULTS="$GITHUB_WORKSPACE/validation-artifacts/concurrent-excel.json"
+          node desktop/scripts/benchmark-concurrent-export.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-excel-results
+          path: |
+            validation-artifacts/excel-http.json
+            validation-artifacts/concurrent-excel.json
+          if-no-files-found: warn
+      - name: Clean private fixture
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/ktc-private/backend.pid"; then kill "$(cat "$RUNNER_TEMP/ktc-private/backend.pid")" || true; fi
+          rm -rf "$RUNNER_TEMP/ktc-private"
