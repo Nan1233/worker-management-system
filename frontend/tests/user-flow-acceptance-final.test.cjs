@@ -29,19 +29,23 @@ test('login keeps one retry for transient failures but never auto-retries rate l
 
 test('worker 429 preserves form and is not put into the offline mutation queue', () => {
   const page = read('src/pages/worker/ProcessPage.tsx');
-  const catchIndex = page.indexOf('} catch (error: any) {');
-  const rateIndex = page.indexOf('=== 429', catchIndex);
-  const transientIndex = page.indexOf('isTransientNetworkFailure(error)', catchIndex);
-  const enqueueIndex = page.indexOf('queueRemainingMachineReports(payloads.slice(index))', catchIndex);
+  assert.match(page, /createProcessSubmitWorkflow\(/);
+  const workflow = read('src/pages/worker/processSubmitWorkflow.ts');
+  const catchIndex = workflow.indexOf('} catch (error: any) {');
+  const rateIndex = workflow.indexOf('=== 429', catchIndex);
+  const transientIndex = workflow.indexOf('isTransientNetworkFailure(error)', catchIndex);
+  const enqueueIndex = workflow.indexOf('queueRemainingMachineReports(payloads.slice(index))', catchIndex);
   assert.ok(rateIndex > catchIndex && rateIndex < transientIndex, '429 must be handled before transient/offline classification');
   assert.ok(enqueueIndex > transientIndex, 'offline queue must remain only on transient path');
-  assert.match(page.slice(rateIndex, transientIndex), /showToast\([\s\S]*"warning"\)/);
-  assert.match(page.slice(rateIndex, transientIndex), /return;/);
+  assert.match(workflow.slice(rateIndex, transientIndex), /showToast\([\s\S]*"warning"\)/);
+  assert.match(workflow.slice(rateIndex, transientIndex), /return;/);
 });
 
 test('duplicate confirmation is bound to the current form snapshot and synchronously locked', () => {
   const page = read('src/pages/worker/ProcessPage.tsx');
-  assert.match(page, /formSignature:\s*getDuplicateFormSignature\(\)/);
+  const workflow = read('src/pages/worker/processSubmitWorkflow.ts');
+  assert.match(page, /createProcessSubmitWorkflow\(/);
+  assert.match(workflow, /formSignature:\s*getDuplicateFormSignature\(\)/);
   assert.match(page, /duplicatePrompt\.formSignature === getDuplicateFormSignature\(\)/);
   assert.match(page, /Dữ liệu trên form đã thay đổi sau khi phát hiện báo cáo trùng/);
   assert.match(page, /handleCreateDuplicateAnyway = async \(\) => \{[\s\S]{0,180}submitLockRef\.current[\s\S]{0,180}submitLockRef\.current = true/);
