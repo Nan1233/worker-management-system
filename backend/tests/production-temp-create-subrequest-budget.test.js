@@ -52,7 +52,7 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
   const fakeDb = { getConnection(cb) { setImmediate(() => cb(null, conn)); }, query(sql, p, cb) { record(sql); (typeof p === 'function' ? p : cb)(null, answer(sql, false, Array.isArray(p) ? p : []), []); } };
   const target = require.resolve('../services/productionTempSubmissionService');
   // These modules capture config/db at require time, so each scenario needs a fresh copy.
-  for (const name of ['../models/productionTempCreateModel', '../services/productionTempSubmissionService', '../models/productionTempModelShared', '../services/factoryMachineRuleService', '../services/trainingSnapshotService', '../services/auditService']) {
+  for (const name of ['../models/productionTempDailyHoursPolicy', '../models/productionTempCreateModel', '../services/productionTempSubmissionService', '../models/productionTempModelShared', '../services/factoryMachineRuleService', '../services/trainingSnapshotService', '../services/auditService']) {
     try { delete require.cache[require.resolve(name)]; } catch { /* optional module */ }
   }
   const original = Module._load;
