@@ -291,6 +291,9 @@ export function useProcessMasterData(processId: number, processCode: string) {
 
     const generation = ++requestGeneration.current;
     setLoading(true);
+    // Do not retain another process's NG/deduction IDs while the new catalogue loads.
+    setActiveNgOptions([]);
+    setActiveDeductionOptions([]);
 
     const isProcessSelectionRoute =
       typeof window !== "undefined" &&
@@ -392,6 +395,7 @@ export function useProcessMasterData(processId: number, processCode: string) {
 
     return () => {
       alive = false;
+      requestGeneration.current += 1;
       window.removeEventListener("ktc:auth-ready", reloadAfterAuthRecovery);
       window.removeEventListener(AUTH_EPOCH_CHANGED_EVENT, reloadAfterAuthRecovery);
       window.removeEventListener(CONNECTION_RESTORED_EVENT, reloadAfterAuthRecovery);
