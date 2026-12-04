@@ -949,7 +949,7 @@ function normalizeGcDefectHeaders(sheet, headerRow) {
   return true;
 }
 
-async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {} }) {
+async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {}, beforeSerialize }) {
   const { templatePath, buffer: templateBuffer } = await getTemplateBuffer(appPath);
   const reports = Array.isArray(processData?.reports) ? [...processData.reports] : [];
   const [year, month] = String(date).slice(0, 7).split('-');
@@ -1058,9 +1058,11 @@ contract.cols.workTime = workTimeColumn;
     column.width=Math.min(80,Math.ceil(required));
   }
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
+  const preSerialized = typeof beforeSerialize === 'function'
+    ? await beforeSerialize(workbook, {cols:contract.cols}) : undefined;
   const serializedWorkbook = await workbook.xlsx.writeBuffer();
   const outputBuffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
-  return { buffer: outputBuffer, fileName, processCode: code, processName: processName || processCode, reportCount: reports.length, templateFile: TEMPLATE_NAME, templatePath, templateSheet: sheet.name, headerRow, dataStartRow, layout,
+  return { buffer: outputBuffer, preSerialized, fileName, processCode: code, processName: processName || processCode, reportCount: reports.length, templateFile: TEMPLATE_NAME, templatePath, templateSheet: sheet.name, headerRow, dataStartRow, layout,
     columnContract: {
       cols: contract.cols,
       detailColumns: contract.detailColumns,
