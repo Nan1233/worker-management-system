@@ -63,21 +63,40 @@ async function findExistingUser(connection, username) {
 }
 
 async function validateUniqueUser(connection, username, role, workerCode) {
-  const existing = await findExistingUser(connection, username);
+  // Fetch independent identity checks in one round trip for worker creation.
+  // Preserve normalized comparisons and username-first error precedence.
+  let existing;
+  let workerMatch = null;
+  if (role === 'worker' && workerCode) {
+    const [matches] = await connection.query(
+      `SELECT 'username' AS match_kind, matched_user.*
+       FROM (
+         SELECT u.id,u.username,u.full_name,u.role,u.status,w.id AS worker_id,w.worker_code
+         FROM users u LEFT JOIN workers w ON w.user_id=u.id
+         WHERE LOWER(TRIM(u.username))=LOWER(TRIM(?)) LIMIT 1
+       ) matched_user
+       UNION ALL
+       SELECT 'worker_code' AS match_kind, matched_worker.*
+       FROM (
+         SELECT u.id,u.username,u.full_name,u.role,u.status,w.id AS worker_id,w.worker_code
+         FROM workers w LEFT JOIN users u ON u.id=w.user_id
+         WHERE LOWER(TRIM(w.worker_code))=LOWER(TRIM(?)) LIMIT 1
+       ) matched_worker`,
+      [username, workerCode]
+    );
+    existing = matches.find(row => row.match_kind === 'username') || null;
+    workerMatch = matches.find(row => row.match_kind === 'worker_code') || null;
+  } else {
+    existing = await findExistingUser(connection, username);
+  }
   if (existing) {
     // A previous failed/legacy seed can leave a worker user without its
     // workers row. That account is repairable when the user is creating the
     // same worker again; do not force a second username.
     if (existing.role === 'worker' && role === 'worker' && !existing.worker_id) {
       if (!workerCode) throw Object.assign(new Error('Mã công nhân là bắt buộc để khôi phục tài khoản công nhân này'), { status: 400 });
-      const [workers] = await connection.query(
-        `SELECT w.id,w.worker_code,u.username,u.full_name,u.role
-         FROM workers w LEFT JOIN users u ON u.id=w.user_id
-         WHERE LOWER(TRIM(w.worker_code))=LOWER(TRIM(?)) LIMIT 1`,
-        [workerCode]
-      );
-      if (workers.length) {
-        const duplicate = workers[0];
+      if (workerMatch) {
+        const duplicate = workerMatch;
         throw Object.assign(
           new Error(`Mã công nhân "${duplicate.worker_code}" đã tồn tại${duplicate.full_name ? ` (${duplicate.full_name})` : ''}${duplicate.username ? ` với tài khoản "${duplicate.username}"` : ''}. Vui lòng kiểm tra lại.`),
           { status: 409, code: 'WORKER_CODE_EXISTS' }
@@ -106,14 +125,8 @@ async function validateUniqueUser(connection, username, role, workerCode) {
   }
 
   if (role === 'worker' && workerCode) {
-    const [workers] = await connection.query(
-      `SELECT w.id,w.worker_code,u.username,u.full_name,u.role
-       FROM workers w LEFT JOIN users u ON u.id=w.user_id
-       WHERE LOWER(TRIM(w.worker_code))=LOWER(TRIM(?)) LIMIT 1`,
-      [workerCode]
-    );
-    if (workers.length) {
-      const existing = workers[0];
+    if (workerMatch) {
+      const existing = workerMatch;
       throw Object.assign(
         new Error(`Mã công nhân "${existing.worker_code}" đã tồn tại${existing.full_name ? ` (${existing.full_name})` : ''}${existing.username ? ` với tài khoản "${existing.username}"` : ''}. Không tạo bản ghi công nhân thứ hai cho cùng một mã.`),
         { status: 409, code: 'WORKER_CODE_EXISTS' }
