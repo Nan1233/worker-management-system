@@ -1,5 +1,9 @@
 name: KTC simulated Electron user acceptance (isolated)
 on:
+  push:
+    branches: [test]
+    paths:
+      - '.github/workflows/simulated-electron-excel.yml'
   workflow_dispatch:
     inputs:
       period:
@@ -47,8 +51,8 @@ jobs:
       KTC_LOAD_CONFIRM: ISOLATED_TEST_ONLY
       KTC_SIM_MAX_USERS: ${{ matrix.users }}
       KTC_SIM_EXACT_USERS: 'true'
-      KTC_SIM_PERIOD: ${{ inputs.period }}
-      KTC_SIM_ROUNDS: ${{ inputs.rounds }}
+      KTC_SIM_PERIOD: ${{ inputs.period || 'month' }}
+      KTC_SIM_ROUNDS: ${{ inputs.rounds || '1' }}
       KTC_FIXTURE_PROFILE: heavy-year
       LOGIN_NETWORK_RATE_LIMIT: 1000
       CORS_ORIGINS: https://127.0.0.1:5173
@@ -154,7 +158,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simulated-electron-${{ inputs.period }}-${{ matrix.users }}users-${{ inputs.rounds }}rounds
+          name: simulated-electron-${{ inputs.period || 'month' }}-${{ matrix.users }}users-${{ inputs.rounds || '1' }}rounds
           path: |
             validation-artifacts/simulated-electron.json
             validation-artifacts/excel-stage-timings.json
