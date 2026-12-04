@@ -7,7 +7,9 @@ const source = fs.readFileSync(path.resolve(__dirname, '../src/pages/worker/proc
 test('validation focus targets time minutes and quality NG errors', () => {
   assert.match(source, /normalized\.includes\("số phút"\)/);
   assert.match(source, /selector = '#ttNg'/);
-  assert.match(page, /focusValidationTarget\(validationMessage\)/);
+  assert.match(page, /createProcessSubmitWorkflow\(/);
+  const workflow = fs.readFileSync(path.resolve(__dirname, '../src/pages/worker/processSubmitWorkflow.ts'), 'utf8');
+  assert.match(workflow, /focusValidationTarget\(validationMessage\)/);
 });
 test('NG section is not expanded by every Vietnamese word containing ng', () => {
   assert.doesNotMatch(source, /if \(normalized\.includes\("ng"\)\) setShowNg\(true\)/);
