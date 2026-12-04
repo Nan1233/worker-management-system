@@ -363,7 +363,9 @@ export default function ReportReviewDetail() {
               <div><span>Máy</span><strong>{report.machine_no || "—"}</strong></div>
               <div><span>Sản phẩm</span><strong>{report.product_name || "—"}</strong></div>
               <div><span>% học việc</span><strong>{fmt(report.training_percent ?? 100)}%</strong></div>
-              <div><span>Thời gian thực tế</span><strong>{fmt(report.actual_time)} giờ</strong></div>
+              <div><span>Thời gian thực tế</span><strong>{report.actual_time == null ? "—" : `${fmt(report.actual_time)} giờ`}</strong></div>
+              <div><span>Thời gian trừ</span><strong>{report.deduction_time == null ? "—" : `${fmt(report.deduction_time)} giờ`}</strong></div>
+              <div><span>Tổng thời gian</span><strong>{report.total_time == null ? "—" : `${fmt(report.total_time)} giờ`}</strong></div>
             </div>
           </section>
 

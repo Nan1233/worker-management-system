@@ -211,7 +211,9 @@ function makeHarness() {
     }
   }
 
+  const accessTokenExpiry = loadTs('src/services/accessTokenExpiry.ts', 'src/services/__auth-runtime-token-expiry.cjs', {});
   const apiModule = loadTs('src/services/api.ts', 'src/services/__auth-runtime-api.cjs', {
+    './accessTokenExpiry': accessTokenExpiry,
     axios: axiosMock,
     '../config/env': { API_BASE_URL: 'https://ktc.example.test/api', REQUEST_TIMEOUT_MS: 30000 },
     '../utils/transientRequestPolicy': {
