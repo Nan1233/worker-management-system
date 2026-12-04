@@ -13,11 +13,13 @@ test('phase 4 worker history supports recoverable error and filter-empty states'
 });
 test('phase 4 worker entry focuses validation and handles offline submission', () => {
   const s = read('pages/worker/ProcessPage.tsx');
-  assert.match(s, /focusValidationTarget\(validationMessage\)/);
+  const workflow = read('pages/worker/processSubmitWorkflow.ts');
+  assert.match(s, /createProcessSubmitWorkflow\(/);
+  assert.match(workflow, /focusValidationTarget\(validationMessage\)/);
   const focus = read('pages/worker/processValidationFocus.ts');
   assert.match(s, /focusProcessValidationTarget/);
   assert.match(focus, /selector = '#ttNg'/);
-  assert.match(s, /queueRemainingMachineReports\(payloads\)/);
+  assert.match(workflow, /queueRemainingMachineReports\(payloads\)/);
   assert.match(read('pages/worker/processMachineReportQueue.ts'), /enqueueOfflineReports\(reports\)/);
 });
 test('phase 4 manager detail ignores obsolete requests', () => {
