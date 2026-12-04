@@ -44,7 +44,7 @@ router.get('/account-sessions', auth, role('admin'), permission('SYSTEM_HEALTH_V
     const db = require('../config/db');
     const { hasColumn } = require('../services/schemaCompatibilityService');
     const available = await hasColumn('user_sessions', 'last_heartbeat_at');
-    const onlineColumn = available ? ', COUNT(DISTINCT CASE WHEN s.last_heartbeat_at >= DATE_SUB(NOW(), INTERVAL 3 MINUTE) THEN u.id END) AS online_accounts' : ', NULL AS online_accounts';
+    const onlineColumn = available ? ', COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM user_sessions h WHERE h.user_id=s.user_id AND h.family_id=s.family_id AND h.revoked_at IS NULL AND h.last_heartbeat_at >= DATE_SUB(NOW(), INTERVAL 3 MINUTE)) THEN u.id END) AS online_accounts' : ', NULL AS online_accounts';
     const [rows] = await db.promise().query(`
       SELECT u.role, COUNT(DISTINCT u.id) AS valid_accounts,
         COUNT(DISTINCT CASE WHEN s.last_used_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE) THEN u.id END) AS recently_refreshed_accounts
