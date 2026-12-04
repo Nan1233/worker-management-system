@@ -118,6 +118,12 @@ async function nextReady() {
   return normalize(rows[0]);
 }
 
+async function nextQueuedDelay() {
+  const rows = await query("SELECT MIN(GREATEST(0,TIMESTAMPDIFF(MICROSECOND,NOW(),COALESCE(next_attempt_at,NOW())))/1000) AS delay_ms FROM excel_export_jobs WHERE status='queued'");
+  const delay = rows[0]?.delay_ms;
+  return delay == null ? null : Number(delay);
+}
+
 async function recoverStaleRunning(maxAgeMinutes = 10) {
   await ensureTable();
   const minutes = Math.min(1440, Math.max(1, Number(maxAgeMinutes) || 10));
@@ -143,5 +149,6 @@ module.exports = {
   complete,
   fail,
   nextReady,
+  nextQueuedDelay,
   recoverStaleRunning
 };
