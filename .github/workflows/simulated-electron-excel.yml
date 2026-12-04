@@ -1,20 +1,26 @@
 name: KTC simulated Electron user acceptance (isolated)
 on:
   workflow_dispatch:
-  push:
-    branches: [test]
-    paths:
-      - '.github/workflows/simulated-electron-excel.yml'
-      - 'frontend/tests/simulated-electron-excel.cjs'
-      - 'scripts/zero-cost/seed-load-fixture.cjs'
-      - 'desktop/electron/originalProcessExcelTemplate.cjs'
-      - 'desktop/electron/excelExportContractPatch.v6.cjs'
-      - 'desktop/electron/main.cjs'
+    inputs:
+      period:
+        description: 'month or year; run month first'
+        type: choice
+        options: [month, year]
+        default: month
+      rounds:
+        description: '1 screening; 3 acceptance'
+        type: choice
+        options: ['1', '3']
+        default: '1'
 permissions:
   contents: read
 jobs:
   electron-ui:
     if: github.ref == 'refs/heads/test'
+    strategy:
+      fail-fast: false
+      matrix:
+        users: [1, 2, 5, 10, 20]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     services:
@@ -39,7 +45,10 @@ jobs:
       NODE_ENV: test
       KTC_RUNTIME_ENV_CLASS: STAGING
       KTC_LOAD_CONFIRM: ISOLATED_TEST_ONLY
-      KTC_SIM_MAX_USERS: '20'
+      KTC_SIM_MAX_USERS: ${{ matrix.users }}
+      KTC_SIM_EXACT_USERS: 'true'
+      KTC_SIM_PERIOD: ${{ inputs.period }}
+      KTC_SIM_ROUNDS: ${{ inputs.rounds }}
       KTC_FIXTURE_PROFILE: heavy-year
       LOGIN_NETWORK_RATE_LIMIT: 1000
       CORS_ORIGINS: https://127.0.0.1:5173
@@ -145,7 +154,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simulated-electron-user-results
+          name: simulated-electron-${{ inputs.period }}-${{ matrix.users }}users-${{ inputs.rounds }}rounds
           path: |
             validation-artifacts/simulated-electron.json
             validation-artifacts/excel-stage-timings.json
