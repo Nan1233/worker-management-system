@@ -43,11 +43,12 @@ function AccountSessionPanel() {
   },[revision]);
   const total=snapshot?.data.reduce((sum,row)=>sum+Number(row.valid_accounts||0),0)??0;
   const recent=snapshot?.data.reduce((sum,row)=>sum+Number(row.recently_refreshed_accounts||0),0)??0;
+  const online=snapshot?.heartbeat_available ? snapshot.data.reduce((sum,row)=>sum+Number(row.online_accounts||0),0) : null;
   return <section className="audit-table-card" aria-label="Thống kê phiên đăng nhập">
-    <header className="audit-page-header"><div><h2>Phiên đăng nhập</h2><p>Phiên còn hiệu lực và hoạt động refresh gần đây; không phải số người online trực tiếp.</p></div><button type="button" className="audit-secondary" disabled={busy} onClick={()=>setRevision(v=>v+1)}>{busy?"Đang tải…":"Làm mới"}</button></header>
+    <header className="audit-page-header"><div><h2>Phiên đăng nhập</h2><p>Thống kê phiên hợp lệ, refresh và sự hiện diện của ứng dụng theo heartbeat.</p></div><button type="button" className="audit-secondary" disabled={busy} onClick={()=>setRevision(v=>v+1)}>{busy?"Đang tải…":"Làm mới"}</button></header>
     {error&&<p role="alert">{error}{snapshot?" Đang hiển thị dữ liệu lần tải thành công trước.":""}</p>}
-    {snapshot&&<><p>Tổng tài khoản có phiên hợp lệ: <strong>{total}</strong> · Refresh trong {snapshot.recent_window_minutes} phút: <strong>{recent}</strong></p><p>Cập nhật: {dateText(snapshot.measured_at)}</p>
-      <div className="audit-table-wrap"><table><thead><tr><th>Vai trò</th><th>Phiên hợp lệ (tài khoản)</th><th>Refresh gần đây (tài khoản)</th></tr></thead><tbody>{snapshot.data.map(row=><tr key={row.role}><td>{roleLabel[row.role]||row.role}</td><td>{Number(row.valid_accounts)}</td><td>{Number(row.recently_refreshed_accounts)}</td></tr>)}</tbody></table></div></>}
+    {snapshot&&<><p>Tổng tài khoản có phiên hợp lệ: <strong>{total}</strong> · Refresh trong {snapshot.recent_window_minutes} phút: <strong>{recent}</strong></p><p>Online theo heartbeat ({snapshot.online_window_minutes??3} phút): <strong>{online===null?"Chưa hỗ trợ":online}</strong></p><p>Cập nhật: {dateText(snapshot.measured_at)} · Heartbeat không chứng minh người dùng đang thao tác.</p>
+      <div className="audit-table-wrap"><table><thead><tr><th>Vai trò</th><th>Phiên hợp lệ (tài khoản)</th><th>Refresh gần đây (tài khoản)</th><th>Online theo heartbeat</th></tr></thead><tbody>{snapshot.data.map(row=><tr key={row.role}><td>{roleLabel[row.role]||row.role}</td><td>{Number(row.valid_accounts)}</td><td>{Number(row.recently_refreshed_accounts)}</td><td>{snapshot.heartbeat_available&&row.online_accounts!=null?Number(row.online_accounts):"—"}</td></tr>)}</tbody></table></div></>}
   </section>;
 }
 
