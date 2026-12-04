@@ -1361,13 +1361,20 @@ async function syncAllProcessExcel({ date, source = 'manual', token: requestedTo
   if (!token) throw new Error('Chưa đăng nhập hoặc thiếu token.');
   currentToken = token;
 
-  if (syncRunning || excelDbSyncRunning) {
-    throw new Error(`Lỗi điều phối đồng bộ: ${source} được chạy khi một tác vụ khác chưa kết thúc.`);
+  const automatic = source === 'automatic' || source === 'automatic-retry';
+  if (automatic && (syncRunning || excelDbSyncRunning || queuedManualSyncCount > 0)) {
+    return { skipped: true, reason: 'busy', success: false };
   }
-
+  if (!automatic) {
+    while (syncRunning || excelDbSyncRunning || automaticSyncRunning) {
+      if (quitting) throw new Error('Ứng dụng đang đóng, không thể tiếp tục cập nhật Excel.');
+      await wait(250);
+    }
+  }
+  if (quitting) throw new Error('Ứng dụng đang đóng, không thể tiếp tục cập nhật Excel.');
   syncRunning = true;
-  await writeLog('INFO', 'EXCEL_SYNC_LOCK_ACQUIRED', { date, source, queuedManualSyncCount });
   try {
+    await writeLog('INFO', 'EXCEL_SYNC_LOCK_ACQUIRED', { date, source, queuedManualSyncCount });
     return await (scope === 'month' ? performSyncSingleMonth({ date, source }) : performSync({ date, source }));
   } finally {
     syncRunning = false;
@@ -1381,15 +1388,18 @@ function enqueueManualExcelSync(request) {
   const queuePosition = queuedManualSyncCount;
 
   const task = manualSyncTail.then(async () => {
-    queuedManualSyncCount = Math.max(0, queuedManualSyncCount - 1);
-    await writeLog('INFO', 'MANUAL_EXCEL_SYNC_DEQUEUED', {
-      date: request.date,
-      queuePosition,
-      waitedMs: Date.now() - queuedAt,
-      remaining: queuedManualSyncCount
-    });
-    if (quitting) throw new Error('Ứng dụng đang đóng, không thể tiếp tục cập nhật Excel.');
-    return syncAllProcessExcel(request);
+    try {
+      await writeLog('INFO', 'MANUAL_EXCEL_SYNC_DEQUEUED', {
+        date: request.date,
+        queuePosition,
+        waitedMs: Date.now() - queuedAt,
+        remaining: Math.max(0, queuedManualSyncCount - 1)
+      });
+      if (quitting) throw new Error('Ứng dụng đang đóng, không thể tiếp tục cập nhật Excel.');
+      return await syncAllProcessExcel(request);
+    } finally {
+      queuedManualSyncCount = Math.max(0, queuedManualSyncCount - 1);
+    }
   });
 
   manualSyncTail = task.catch(() => undefined);
