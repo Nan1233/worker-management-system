@@ -209,7 +209,7 @@ function repairWorkerRows(buffer, built, processData) {
       // using a range-restricted one-to-one mapping. Do not rewrite them here.
     }
 
-    return Buffer.from(await workbook.xlsx.writeBuffer());
+    return Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions()));
   })();
 }
 
@@ -466,7 +466,7 @@ async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {}, l
     setCalculated(41, 'AO', 'IFERROR(IF(AI' + r + '>0,AN' + r + '/AI' + r + ',0),0)',
       ngPercent, '0%');
   }
-  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer()) : buffer, changed };
+  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions())) : buffer, changed };
 }
 
 /**
@@ -499,7 +499,7 @@ async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}, lo
       }
     }
   }
-  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer()) : buffer, changed };
+  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions())) : buffer, changed };
 }
 
 async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onStageTiming }) {
@@ -581,7 +581,7 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
       await workbook.xlsx.load(built.buffer);
       const reconciled = await reconcileMaiWorkbookDeductions(built.buffer, { templateFormulas: built.maiOriginalFormulas || {}, loadedWorkbook: workbook });
       const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract, workbook);
-      if (reconciled.changed || finalized.changed) built.buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+      if (reconciled.changed || finalized.changed) built.buffer = Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions()));
       built.deductionTotalsReconciled = reconciled.changed;
       built.integerFormatsReconciled = finalized.changed;
     } else {
