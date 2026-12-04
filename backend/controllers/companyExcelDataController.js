@@ -162,7 +162,10 @@ exports.get = async (req, res) => {
   const codes = rawCodes === undefined ? PROCESS_CODES : [...new Set(String(rawCodes).split(',').map(code => code.trim().toUpperCase()))];
   if (!codes.length || codes.some(code => !PROCESS_CODES.includes(code))) return res.status(400).json({ success: false, message: 'Công đoạn xuất Excel không hợp lệ' });
   try {
-    const data = await getCompanyData(selectedDate.slice(0, 7), req.user, codes);
+    // Revalidation for segmented Desktop exports must not reuse an older cache snapshot.
+    const data = req.query?.fresh === '1'
+      ? await buildCompanyData(selectedDate.slice(0, 7), req.user, codes)
+      : await getCompanyData(selectedDate.slice(0, 7), req.user, codes);
     return res.status(200).json({ success: true, data });
   } catch (error) {
     console.error('[KTC] COMPANY_DATA_FAILED', {
