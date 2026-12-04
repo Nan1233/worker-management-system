@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { loadBulkCompanyReports, PROCESS_CODES } = require('../services/bulkCompanyExcelDataService');
-const { getSettingsMap } = require('../services/formulaSettingsService');
+const { getSettingsMapsForDates } = require('../services/formulaSettingsService');
 const { attachSubmissionTimestamps: enrichCompanySubmissionTimestamps } = require('../services/companySubmissionTimestamps');
 const { assertProcessesScope, getActorProcessScope } = require('../services/processAuthorizationService');
 
@@ -69,13 +69,7 @@ async function buildCompanyData(yearMonth, actor, codes = PROCESS_CODES) {
       .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))
   )].sort();
 
-  const mapsByDate = new Map();
-  // Load formula settings once per date. The bulk report query above is the
-  // important subrequest reduction; sequential loading also prevents a burst
-  // of duplicate cache misses inside one Cloudflare Worker invocation.
-  for (const date of reportDates) {
-    mapsByDate.set(date, await getSettingsMap(date));
-  }
+  const mapsByDate = await getSettingsMapsForDates([...reportDates, `${yearMonth}-01`]);
 
   // Keep the formula settings in the response, but do NOT calculate a
   // production snapshot for every report inside the Cloudflare Worker.
@@ -91,7 +85,7 @@ async function buildCompanyData(yearMonth, actor, codes = PROCESS_CODES) {
     );
   }
 
-  const formulaSettings = await getSettingsMap(`${yearMonth}-01`);
+  const formulaSettings = mapsByDate.get(`${yearMonth}-01`);
 
   if (process.env.KTC_DEBUG_EXPORTS === 'true') console.log('[KTC] Company Excel data loaded', {
     yearMonth,
