@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('ktcDesktop', {
   markFrontendPaint: () => ipcRenderer.send('ktc-frontend-painted'),
   saveExcel: (token, date) => ipcRenderer.invoke('ktc-save-excel', { token, date }),
   syncAllExcel: (token, date, scope) => ipcRenderer.invoke('ktc-sync-all-excel', { token, date, scope }),
+  syncProcessExcel: (token, date, processCodes) => ipcRenderer.invoke('ktc-sync-all-excel', { token, date, scope: 'month', processCodes }),
   previewExcelDbSync: (token, yearMonth) => ipcRenderer.invoke('ktc-preview-excel-db-sync', { token, yearMonth }),
   applyExcelDbSync: (token, yearMonth) => ipcRenderer.invoke('ktc-apply-excel-db-sync', { token, yearMonth }),
   previewReportImport: (token) => ipcRenderer.invoke('ktc-preview-report-import', { token }),
