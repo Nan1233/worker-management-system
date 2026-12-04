@@ -43,11 +43,15 @@ async function main(){
  assert.equal(base.origin,'http://127.0.0.1:19080');assert.equal(base.href,base.origin+'/');
  const date=process.env.KTC_EXCEL_TEST_DATE;assert.match(date,/^\d{4}-\d{2}-\d{2}$/);
  const tokens=JSON.parse(await fs.readFile(process.env.KTC_EXCEL_ADMIN_TOKEN_FILE,'utf8'));
- const ids=new Set();for(const token of tokens.slice(0,5)){const p=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));assert.equal(p.role,'admin');assert.ok(Number.isSafeInteger(Number(p.id))&&Number(p.id)>0&&p.exp*1000>Date.now());ids.add(Number(p.id));}assert.equal(ids.size,5);
+ const levels=String(process.env.KTC_EXCEL_CONCURRENCY||'1,2,5').split(',').map(Number);
+ assert.ok(levels.length>0&&levels.every(n=>[1,2,5,10,20].includes(n))&&new Set(levels).size===levels.length,'Invalid concurrency levels');
+ const maxUsers=Math.max(...levels);
+ assert.ok(Array.isArray(tokens)&&tokens.length>=maxUsers,'Insufficient independent test accounts');
+ const ids=new Set();for(const token of tokens.slice(0,maxUsers)){const p=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));assert.equal(p.role,'admin');assert.ok(Number.isSafeInteger(Number(p.id))&&Number(p.id)>0&&p.exp*1000>Date.now());ids.add(Number(p.id));}assert.equal(ids.size,maxUsers);
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-concurrent-'));
  const results=[];const output=process.env.KTC_EXCEL_RESULTS||'concurrent-excel.json';
  try{
- for(const n of [1,2,5])for(const scope of ['MAI','ALL']){
+ for(const n of levels)for(const scope of ['MAI','ALL']){
  const records=await Promise.all(tokens.slice(0,n).map((token,i)=>launch({base:base.origin,date,token,scope,folder:path.join(root,n+'-'+scope+'-'+i)})));
  const times=records.filter(x=>x.verified).map(x=>x.elapsedMs).sort((a,b)=>a-b);
  const row={users:n,scope,success:times.length,errors:n-times.length,meanMs:times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):null,p95Ms:times.length?Math.round(times[Math.ceil(times.length*.95)-1]):null,maxMs:times.length?Math.round(times.at(-1)):null,records};results.push(row);console.log(JSON.stringify(row));
