@@ -446,6 +446,10 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     if (targetRowIndex>config.first+49) {
       row.height=baseStyle.height;
       for(let col=1;col<=bodyColumnCount;col++){
+        const snapshot=originalBodyStyle.cells[col-1];
+        // The following body-style pass replaces these styles in full.
+        // Keep the seed fallback for cells not fully covered by that pass.
+        if(col<=lastMappedCol && snapshot?.style) continue;
         const seed=baseStyle.getCell(col), cell=row.getCell(col);
         if(seed.hasStyle) cell.style=JSON.parse(JSON.stringify(seed.style));
       }
