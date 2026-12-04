@@ -17,7 +17,11 @@ async function main(){
  const total=volumes.reduce((sum,v)=>sum+v.reportCount,0);
  const distinct=[...new Map(volumes.map(v=>[v.reportCount,v])).values()];
  const selectedVolumes=[...new Map([distinct[0],distinct[Math.floor(distinct.length/2)],distinct.at(-1)].map(v=>[v.code,v])).values()];
- const scenarios=[...selectedVolumes.map(v=>({scope:v.code,reportCount:v.reportCount,expectedFiles:1})),{scope:'ALL',reportCount:total,expectedFiles:11}];
+ const scenarios=fixture.profile==='heavy-year'?[
+ {scope:'ALL',period:'month',date:'2026-01-01',reportCount:fixture.months['2026-01'].reduce((sum,v)=>sum+v.reportCount,0),expectedFiles:11},
+ {scope:'ALL',period:'month',date:'2026-12-01',reportCount:fixture.months['2026-12'].reduce((sum,v)=>sum+v.reportCount,0),expectedFiles:11},
+ {scope:'ALL',period:'year',date:'2026-12-01',reportCount:fixture.total,expectedFiles:132}
+ ]:[...selectedVolumes.map(v=>({scope:v.code,period:'month',date:fixture.date,reportCount:v.reportCount,expectedFiles:1})),{scope:'ALL',period:'month',date:fixture.date,reportCount:total,expectedFiles:11}];
  console.log(JSON.stringify({kind:'workload-plan',scenarios}));
  const maxUsers=Number(process.env.KTC_SIM_MAX_USERS||2);assert.ok([1,2,5,10,20].includes(maxUsers));
  const levels=[1,2,5,10,20].filter(n=>n<=maxUsers);
@@ -46,7 +50,7 @@ async function main(){
   apps[i].page=page;apps[i].exportRoot=exportRoot;
  }
  for(const scenario of scenarios)for(let round=1;round<=3;round++){
-  const {scope,reportCount,expectedFiles}=scenario;
+  const {scope,period,date,reportCount,expectedFiles}=scenario;
   const selected=apps.slice(0,users);
   const os=require('node:os');
   const initialCpu=os.cpus().map(c=>({...c.times}));
@@ -65,8 +69,9 @@ async function main(){
 
   for(const a of selected){
    await a.page.bringToFront();
-   await a.page.locator(".approved-review-screen .pending-date-filter input[type='date']").fill(fixture.date);
-   await a.page.getByRole('combobox',{name:'Công đoạn xuất Excel'}).selectOption(scope==='ALL'?'':scope);
+   await a.page.locator(".approved-review-screen .pending-date-filter input[type='date']").fill(date);
+   await a.page.getByRole('combobox',{name:'Kỳ xuất Excel'}).selectOption(period);
+   if(period==='month')await a.page.getByRole('combobox',{name:'Công đoạn xuất Excel'}).selectOption(scope==='ALL'?'':scope);
    assert.equal((await walk(a.exportRoot)).length,0);
   }
   const sampler=setInterval(sample,100);
@@ -96,7 +101,7 @@ async function main(){
    });
    const start=performance.now();
    await button.click();
-   await a.page.waitForFunction(()=>Number.isFinite(window.__simMeasurement?.done),{},{timeout:180000});
+   await a.page.waitForFunction(()=>Number.isFinite(window.__simMeasurement?.done),{},{timeout:period==='year'?1800000:300000});
    const timing=await a.page.evaluate(()=>({...window.__simMeasurement,elapsed:window.__simMeasurement.done-window.__simMeasurement.click.perf}));
    assert.ok(timing.click&&Number.isFinite(timing.elapsed));
    const elapsedMs=timing.elapsed;
@@ -108,7 +113,7 @@ async function main(){
   }));}finally{clearInterval(sampler);sample();}
   const rows=settled.map(x=>x.status==='fulfilled'?{success:true,...x.value}:{success:false,error:x.reason?.name||'Error'});
   const overlap=rows.every(x=>x.success)&&Math.max(...rows.map(x=>x.clickEpochMs))<=Math.min(...rows.map(x=>x.endEpochMs));
-  const record={users,scope,reportCount,expectedFiles,round,rows,overlap,resources:{kind:'shared-host-includes-verification',hostCpuMaxPct,hostRamUsedMaxBytes,resourceSamples,sampleIntervalMs:100},clickSkewMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.clickEpochMs))-Math.min(...rows.map(x=>x.clickEpochMs)):null,maxMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.elapsedMs)):null};
+  const record={users,scope,period,date,reportCount,expectedFiles,round,rows,overlap,resources:{kind:'shared-host-includes-verification',hostCpuMaxPct,hostRamUsedMaxBytes,resourceSamples,sampleIntervalMs:100},clickSkewMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.clickEpochMs))-Math.min(...rows.map(x=>x.clickEpochMs)):null,maxMs:rows.every(x=>x.success)?Math.max(...rows.map(x=>x.elapsedMs)):null};
   result.push(record);console.log(JSON.stringify(record));
   if(rows.some(x=>!x.success)||!overlap||record.clickSkewMs>2000)throw Error('UI export trial failed or not concurrent');
  }
