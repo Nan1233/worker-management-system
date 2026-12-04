@@ -1,0 +1,118 @@
+name: KTC simulated Electron user acceptance (isolated)
+on:
+  workflow_dispatch:
+  push:
+    branches: [test]
+    paths:
+      - '.github/workflows/simulated-electron-excel.yml'
+      - 'frontend/tests/simulated-electron-excel.cjs'
+permissions:
+  contents: read
+jobs:
+  electron-ui:
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-ci-root
+          MYSQL_DATABASE: worker_management_staging_local
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: disposable-ci-fixture
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: fixture
+      DB_PASSWORD: disposable-ci-fixture
+      DB_NAME: worker_management_staging_local
+      DB_SSL: 'false'
+      PORT: 19080
+      NODE_ENV: test
+      KTC_RUNTIME_ENV_CLASS: STAGING
+      KTC_LOAD_CONFIRM: ISOLATED_TEST_ONLY
+      LOGIN_NETWORK_RATE_LIMIT: 1000
+      CORS_ORIGINS: https://127.0.0.1:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix desktop --no-audit --no-fund
+      - name: Initialize isolated fixture
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/ktc-private"
+          mkdir -p validation-artifacts
+          node scripts/zero-cost/extract-synthetic-schema.cjs "$RUNNER_TEMP/ktc-private/schema.sql"
+          export MYSQL_PWD="$DB_PASSWORD"
+          mysql -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" < "$RUNNER_TEMP/ktc-private/schema.sql"
+          mysql -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" -e "CREATE TABLE ktc_integration_marker (id INT PRIMARY KEY,purpose VARCHAR(64)); INSERT INTO ktc_integration_marker VALUES (1,'DISPOSABLE_SYNTHETIC_TEST_ONLY');"
+          node scripts/zero-cost/seed-load-fixture.cjs "$RUNNER_TEMP/ktc-private/fixture.json"
+      - name: Start real isolated backend
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          (cd backend && node server.js) > "$RUNNER_TEMP/ktc-private/backend.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:19080/api/health/ready; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Prepare loopback TLS and CI-only deployment profile
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -keyout "$RUNNER_TEMP/ktc-private/key.pem" -out "$RUNNER_TEMP/ktc-private/cert.pem"
+          echo "KTC_SIM_SPKI=$(openssl x509 -in "$RUNNER_TEMP/ktc-private/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)" >> "$GITHUB_ENV"
+          echo "KTC_SIM_CERT=$RUNNER_TEMP/ktc-private/cert.pem" >> "$GITHUB_ENV"
+          echo "KTC_SIM_FIXTURE=$RUNNER_TEMP/ktc-private/fixture.json" >> "$GITHUB_ENV"
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const p='desktop/electron/deploymentProfile.cjs';
+          const old=fs.readFileSync(p,'utf8');
+          const next=old.replace('https://ktc-fe-test.nan978971.workers.dev','https://127.0.0.1:5173').replace('https://ktc-be-test.nan978971.workers.dev/api','https://127.0.0.1:5173/api');
+          if(next===old||!next.includes("apiUrl: 'https://127.0.0.1:5173/api'"))throw Error('profile patch failed');
+          fs.writeFileSync(p,next);
+          NODE
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const p='desktop/package.json';
+          const pkg=JSON.parse(fs.readFileSync(p,'utf8'));
+          pkg.ktcStoreDistribution=true;
+          pkg.ktcDeploymentEnvironment='test';
+          fs.writeFileSync(p,JSON.stringify(pkg));
+          NODE
+      - name: Start real frontend with loopback HTTPS proxy
+        working-directory: frontend
+        run: |
+          export VITE_API_URL=https://127.0.0.1:5173/api
+          export NODE_ENV=development
+          node --input-type=module - <<'NODE' > "$RUNNER_TEMP/ktc-private/frontend.log" 2>&1 &
+          import {createServer} from 'vite';
+          import fs from 'node:fs';
+          const dir=process.env.RUNNER_TEMP+'/ktc-private';
+          const server=await createServer({mode:'development',server:{host:'127.0.0.1',port:5173,strictPort:true,https:{key:fs.readFileSync(dir+'/key.pem'),cert:fs.readFileSync(dir+'/cert.pem')},proxy:{'/api':{target:'http://127.0.0.1:19080',changeOrigin:false}}}});
+          await server.listen();
+          NODE
+          for i in $(seq 1 60); do
+            if curl -fsS --cacert "$KTC_SIM_CERT" https://127.0.0.1:5173/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Run real Electron user actions
+        run: xvfb-run -a node frontend/tests/simulated-electron-excel.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulated-electron-user-results
+          path: validation-artifacts/simulated-electron.json
+          if-no-files-found: warn
+      - name: Remove disposable secrets
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ktc-private"
