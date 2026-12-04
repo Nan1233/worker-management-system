@@ -222,3 +222,98 @@ test('F07 F06 restore compatibility policy remains unchanged and optional', () =
   const source = readBackend('services/approvedReportRestoreService.js');
   assert.match(source, /restoreApprovedReportVersion\(\{[\s\S]*expectedUpdatedAt = null/);
 });
+
+test('HT02 unchanged full-form authority fields preserve historical standard snapshot', async () => {
+  const originalLoad = Module._load;
+  let currentRow = {
+    id: 10,
+    process_id: 2,
+    worker_id: 5,
+    work_date: '2026-08-12',
+    shift: 'A',
+    operation_mode: 'HAND',
+    operation_type: 'NORMAL',
+    machine_no: 'M5',
+    product_name: 'P1',
+    actual_time: 8,
+    deduction_time: 0,
+    total_time: 8,
+    standard_output: 617.1,
+    standard_version_id: 11,
+    machine_standard_id: null,
+    actual_output: 100,
+    tt_ok: 100,
+    tt_ng: 0,
+    note: 'old',
+    updated_at: '2026-08-13T00:00:00.000Z',
+    created_at: '2026-08-12T00:00:00.000Z'
+  };
+  let committed = false;
+  let versionCount = 0;
+  const fakeConnection = {
+    beginTransaction: async () => {},
+    commit: async () => { committed = true; },
+    rollback: async () => {},
+    release: () => {},
+    query: async (sql, params) => {
+      const normalized = String(sql).replace(/\s+/g, ' ').trim();
+      if (/SELECT \* FROM production_reports WHERE id=\? FOR UPDATE/i.test(normalized)) return [[{ ...currentRow }], []];
+      if (/SELECT \* FROM production_reports WHERE id=\? LIMIT 1/i.test(normalized)) return [[{ ...currentRow }], []];
+      if (/SELECT \* FROM production_report_defects/i.test(normalized)) return [[], []];
+      if (/SELECT \* FROM production_report_deductions/i.test(normalized)) return [[], []];
+      if (/UPDATE production_reports SET/i.test(normalized)) {
+        assert.equal(params[9], 617.1, 'historical standard must be retained');
+        assert.equal(params[10], 11, 'historical version must be retained');
+        currentRow = { ...currentRow, note: 'new', updated_at: '2026-08-13T00:00:05.000Z' };
+        return [{ affectedRows: 1 }, []];
+      }
+      return [[], []];
+    }
+  };
+  const fakeDb = { promise: () => ({ getConnection: async () => fakeConnection }) };
+  const stubs = {
+    '../config/db': fakeDb,
+    './auditService': { logActivity: async () => true },
+    '../utils/reportValidation': { validateProductionReport: (payload) => ({ valid: true, normalized: { ...payload } }) },
+    './reportBusinessValidationService': { validateMasterData: async () => ({ valid: true, standardOutput: 900.77, standardVersionId: 22, machineStandardId: null, authoritativeDefects: [] }) },
+    './reportGovernanceService': { isPeriodLocked: async () => false },
+    './productionOutputCalculationService': { recalculateReportOutput: ({ ttOk }) => ({ ttOk, totalNg: 0, actualOutput: ttOk }) },
+    './processAuthorizationService': { assertProcessScope: async () => true },
+    './approvedVersionSnapshotService': {
+      createApprovedReportVersion: async () => ++versionCount,
+      parseSnapshotJson: () => ({}),
+      loadApprovedAggregateSnapshot: async () => ({}),
+      validateApprovedVersionSnapshot: () => ({ valid: true }),
+      assertApprovedVersionSnapshotSafe: () => true,
+      approvedSnapshotsEqual: () => true,
+      REPORT_FIELDS: [],
+      MACHINE_LINE_FIELDS: []
+    }
+  };
+  Module._load = function(request, parent, isMain) {
+    if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  const servicePath = path.join(backendRoot, 'services/approvedReportEditService.js');
+  delete require.cache[require.resolve(servicePath)];
+  try {
+    const { updateApprovedReport } = require(servicePath);
+    const result = await updateApprovedReport({
+      reportId: 10,
+      patch: { note: 'new', product_name: 'P1', machine_no: 'M5', work_date: '2026-08-12' },
+      reason: 'matching token',
+      userId: 77,
+      actor: { id: 77, role: 'admin' },
+      expectedUpdatedAt: '2026-08-13T00:00:00.000Z',
+      source: 'web'
+    });
+    assert.equal(committed, true);
+    assert.equal(versionCount, 2, 'successful edit keeps pre/post version history');
+    assert.equal(result.report.updated_at, '2026-08-13T00:00:05.000Z');
+    assert.equal(result.report.note, 'new');
+  } finally {
+    Module._load = originalLoad;
+    delete require.cache[require.resolve(servicePath)];
+  }
+});
+
