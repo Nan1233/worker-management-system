@@ -88,10 +88,15 @@ export async function getObservability(){ const r=await api.get('/system/observa
 export interface ReadinessSnapshot { status:string; database?:{status?:string;latencyMs?:number}; timestamp?:string; }
 export async function getReadiness(){ const r=await api.get('/health/ready',{validateStatus:(status)=>status===200||status===503}); return r.data as ReadinessSnapshot; }
 
-export interface AccountSessionSummary { role:string; valid_accounts:number|string; recently_refreshed_accounts:number|string; }
-export interface AccountSessionSnapshot { data:AccountSessionSummary[]; recent_window_minutes:number; measured_at:string; }
+export interface AccountSessionSummary { role:string; valid_accounts:number|string; recently_refreshed_accounts:number|string; online_accounts?:number|string|null; }
+export interface AccountSessionSnapshot { data:AccountSessionSummary[]; recent_window_minutes:number; measured_at:string; heartbeat_available?:boolean; online_window_minutes?:number; }
 export async function getAccountSessions(signal?:AbortSignal):Promise<AccountSessionSnapshot>{
  const r=await api.get('/system/account-sessions',{signal});
  if(!Array.isArray(r.data?.data)) throw new Error('Invalid account session summary');
  return r.data as AccountSessionSnapshot;
+}
+
+export async function sendAccountHeartbeat(signal?:AbortSignal):Promise<boolean>{
+ const r=await api.post('/system/account-heartbeat',{}, {signal});
+ return r.data?.heartbeat_available===true;
 }
