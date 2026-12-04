@@ -76,9 +76,19 @@ function run(type, payload, options = {}) {
   activeJobId = id;
 
   return new Promise((resolve, reject) => {
-    const worker = new Worker(path.join(__dirname, '../workers/excelExportWorker.js'), {
-      workerData: { type, payload }
-    });
+    let worker;
+    try {
+      worker = new Worker(path.join(__dirname, '../workers/excelExportWorker.js'), {
+        workerData: { type, payload }
+      });
+    } catch (error) {
+      job.status = 'failed';
+      job.finishedAt = Date.now();
+      job.error = error.message;
+      if (activeJobId === id) activeJobId = null;
+      reject(error);
+      return;
+    }
     job.status = 'running';
     job.startedAt = Date.now();
 
@@ -89,9 +99,10 @@ function run(type, payload, options = {}) {
       clearTimeout(timer);
       job.status = status;
       job.finishedAt = Date.now();
-      activeJobId = null;
       worker.removeAllListeners();
-      worker.terminate().catch(() => undefined);
+      // Retain the heavy-task slot until the previous worker has stopped.
+      const terminated = worker.terminate().catch(() => undefined);
+      terminated.finally(() => { if (activeJobId === id) activeJobId = null; }).then(() => {
       if (status === 'completed') {
         job.result = value;
         resolve({ jobId: id, ...value });
@@ -102,11 +113,11 @@ function run(type, payload, options = {}) {
         error.jobId = id;
         reject(error);
       }
+      });
     };
 
     const timeoutMs = Math.max(Number(options.timeoutMs || DEFAULT_TIMEOUT_MS), 30000);
     const timer = setTimeout(() => {
-      worker.terminate().catch(() => undefined);
       const error = new Error(`Tác vụ Excel vượt quá thời gian ${Math.round(timeoutMs / 1000)} giây`);
       error.statusCode = 504;
       error.code = 'EXCEL_JOB_TIMEOUT';
@@ -134,7 +145,7 @@ function run(type, payload, options = {}) {
       finish('failed', error);
     });
     worker.once('exit', (code) => {
-      if (!settled && code !== 0) finish('failed', new Error(`Excel worker dừng với mã ${code}`));
+      if (!settled) finish('failed', new Error(`Excel worker dừng trước khi trả kết quả (mã ${code})`));
     });
   });
 }
