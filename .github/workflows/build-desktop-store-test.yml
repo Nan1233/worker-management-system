@@ -1,0 +1,52 @@
+name: Build KTC Store package (TEST only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ktc-store-test
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/test'
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      KTC_STORE_IDENTITY_NAME: ${{ vars.KTC_STORE_IDENTITY_NAME }}
+      KTC_STORE_PUBLISHER: ${{ vars.KTC_STORE_PUBLISHER }}
+      KTC_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.KTC_STORE_PUBLISHER_DISPLAY_NAME }}
+      KTC_STORE_APPLICATION_ID: ${{ vars.KTC_STORE_APPLICATION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Validate Store configuration
+        run: node -e "require('./electron-builder.store.cjs')"
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Bundle TEST frontend
+        run: node scripts/buildBundledFrontend.cjs
+      - name: Verify source and Excel regressions
+        run: npm run check
+      - name: Verify Excel smoke tests
+        run: npm run smoke:excel
+      - name: Package AppX without publishing
+        run: npx electron-builder --config electron-builder.store.cjs --win appx --x64 --publish never
+      - name: Verify artifact and hash
+        shell: pwsh
+        run: |
+          $packages = @(Get-ChildItem release-store -File -Filter *.appx)
+          if ($packages.Count -ne 1) { throw 'Expected exactly one AppX artifact' }
+          Get-FileHash $packages[0].FullName -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KTC-Store-TEST-appx
+          path: desktop/release-store/*.appx
+          if-no-files-found: error
+          retention-days: 14
