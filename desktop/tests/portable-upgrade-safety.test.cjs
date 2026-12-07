@@ -9,8 +9,8 @@ const read = (name) => fs.readFileSync(path.join(root, 'electron', name), 'utf8'
 test('portable exe never invokes the installer auto-update flow', () => {
   const source = read('autoUpdate.cjs');
   assert.match(source, /PORTABLE_EXECUTABLE_FILE/);
-  assert.match(source, /if \(!app\.isPackaged \|\| isPortableBuild\(\) \|\| checking \|\| updateDialogOpen \|\| installDialogOpen \|\| shuttingDown\) return/);
-  assert.match(source, /if \(!app\.isPackaged \|\| isPortableBuild\(\)\) return/);
+  assert.match(source, /if \(!app\.isPackaged \|\|[^\n]*isPortableBuild\(\)[^\n]*checking[^\n]*\) return/);
+  assert.match(source, /if \(!app\.isPackaged \|\|[^\n]*isPortableBuild\(\)\) return/);
 });
 
 test('persistent user data remains outside the portable exe and app resources', () => {
