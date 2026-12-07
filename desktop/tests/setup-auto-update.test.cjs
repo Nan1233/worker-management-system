@@ -53,6 +53,8 @@ test('Production release keeps the visible Desktop version while publishing a hi
   assert.equal(pkg.version, '1.9.27');
   assert.equal(pkg.ktcDisplayVersion, '1.9.17');
   assert.equal(production.extraMetadata.ktcDeploymentEnvironment, 'production');
+  assert.equal(production.buildVersion, '1.9.17');
+  assert.equal(production.extraMetadata.ktcDisplayVersion, '1.9.17');
   assert.match(source, /const visibleVersion = \(version\) => ktcDisplayVersion \|\| version/);
   assert.deepEqual(resolveUpdateChannel('production'), { channel: 'latest', allowPrerelease: false });
 });
