@@ -9,6 +9,17 @@ function compareYearMonth(yearA, monthA, yearB, monthB) {
   return Number(`${yearA}${monthA}`) - Number(`${yearB}${monthB}`);
 }
 
+function resolveBackupFolderName({ relativePath, filePath }) {
+  const parts = String(relativePath || '').split(path.sep);
+  const folder = parts.length >= 2 ? parts[1] : '';
+  if (/^(?:0?[1-9]|1[0-2])$/.test(folder)) {
+    const base = path.basename(String(filePath || ''), path.extname(String(filePath || '')));
+    const stable = base.replace(/(?:\\s+THÁNG\\s+|[_\\s-]+)(?:0?[1-9]|1[0-2])[-_]\\d{4}$/iu, '');
+    return stable || 'Tong hop';
+  }
+  return folder || path.basename(String(filePath || ''), path.extname(String(filePath || ''))) || 'Tong hop';
+}
+
 function backupSeriesKey(fileName) {
   const value = path.basename(String(fileName || ''));
   const match = value.match(/_(\d{4}-\d{2}-\d{2})\.xlsx$/i);
@@ -128,7 +139,7 @@ async function pruneExcelBackupRetention(processBackupRoot, policy = { daily: 14
 }
 
 
-  return { compactCompletedBackupMonths, pruneExcelBackupRetention };
+  return { compactCompletedBackupMonths, pruneExcelBackupRetention, resolveBackupFolderName };
 }
 
 module.exports = { createExcelBackupRetention };
