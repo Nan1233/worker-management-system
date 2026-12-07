@@ -12,21 +12,23 @@ async function withTempDir(task) {
   try { await task(dir); } finally { await fs.rm(dir, { recursive: true, force: true }); }
 }
 
-test("completed months compact to last named workbook and current month stays untouched", async () => {
+test("completed months retain the latest backup of each workbook and current month stays untouched", async () => {
   await withTempDir(async (dir) => {
     const previous = path.join(dir, "2026", "10");
     const current = path.join(dir, "2026", "11");
     await fs.mkdir(previous, { recursive: true });
     await fs.mkdir(current, { recursive: true });
-    for (const file of ["a.xlsx", "b.xlsx"]) {
+    for (const file of ["MAI_2026-10-01.xlsx", "MAI_2026-10-20.xlsx", "DO_2026-10-15.xlsx"]) {
       await fs.writeFile(path.join(previous, file), file);
+    }
+    for (const file of ["MAI_2026-11-01.xlsx", "DO_2026-11-01.xlsx"]) {
       await fs.writeFile(path.join(current, file), file);
     }
     const events = [];
     const { compactCompletedBackupMonths } = createExcelBackupRetention({ writeLog: async (...args) => events.push(args) });
     await compactCompletedBackupMonths(dir, "2026", "11");
-    assert.deepEqual(await fs.readdir(previous), ["b.xlsx"]);
-    assert.deepEqual((await fs.readdir(current)).sort(), ["a.xlsx", "b.xlsx"]);
+    assert.deepEqual((await fs.readdir(previous)).sort(), ["DO_2026-10-15.xlsx", "MAI_2026-10-20.xlsx"]);
+    assert.deepEqual((await fs.readdir(current)).sort(), ["DO_2026-11-01.xlsx", "MAI_2026-11-01.xlsx"]);
     assert.equal(events[0][1], "EXCEL_BACKUP_MONTH_COMPACTED");
   });
 });
@@ -40,5 +42,18 @@ test("retention keeps the newest date when daily policy is one and other limits 
     const { pruneExcelBackupRetention } = createExcelBackupRetention();
     await pruneExcelBackupRetention(dir, { daily: 1, weekly: 0, monthly: 0 });
     assert.deepEqual(await fs.readdir(dir), [newer]);
+  });
+});
+
+test("retention keeps daily backups independently for each workbook", async () => {
+  await withTempDir(async (dir) => {
+    const names = [
+      "MAI_2026-10-01.xlsx", "MAI_2026-10-02.xlsx",
+      "DO_2026-10-01.xlsx", "DO_2026-10-02.xlsx"
+    ];
+    for (const name of names) await fs.writeFile(path.join(dir, name), name);
+    const { pruneExcelBackupRetention } = createExcelBackupRetention();
+    await pruneExcelBackupRetention(dir, { daily: 1, weekly: 0, monthly: 0 });
+    assert.deepEqual((await fs.readdir(dir)).sort(), ["DO_2026-10-02.xlsx", "MAI_2026-10-02.xlsx"]);
   });
 });
