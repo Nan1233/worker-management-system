@@ -14,7 +14,7 @@ function resolveBackupFolderName({ relativePath, filePath }) {
   const folder = parts.length >= 2 ? parts[1] : '';
   if (/^(?:0?[1-9]|1[0-2])$/.test(folder)) {
     const base = path.basename(String(filePath || ''), path.extname(String(filePath || '')));
-    const stable = base.replace(/(?:\\s+THÁNG\\s+|[_\\s-]+)(?:0?[1-9]|1[0-2])[-_]\\d{4}$/iu, '');
+    const stable = base.replace(/(?:\s+THÁNG\s+|[_\s-]+)(?:0?[1-9]|1[0-2])[-_]\d{4}$/iu, '');
     return stable || 'Tong hop';
   }
   return folder || path.basename(String(filePath || ''), path.extname(String(filePath || ''))) || 'Tong hop';
