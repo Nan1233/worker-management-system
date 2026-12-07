@@ -88,3 +88,18 @@ Official setup guidance:
 ## Security blocker — existing DB credentials
 
 During earlier configuration inspection, secret-bearing database settings were exposed in a diagnostic response. Do not copy or reuse those values. Rotate the affected database credentials through the existing Cloudflare secret-management workflow and review access logs. Do not paste replacement secrets into chat or commit them to GitHub. This integration must remain disabled until the exposure is remediated and the current DB principal's effective grants are verified as read-only. If the existing principal has write privileges and creating a separate read-only principal remains prohibited, stop: application-level SELECT allowlisting alone does not meet a strict DB-enforced read-only requirement.
+
+
+## Authorization policy mapping
+
+- Added `backend/services/chatgptQueryAuthorization.js` to map the v1 query families to existing KTC permission codes:
+  - report aggregates → `STATISTICS_VIEW`
+  - approved report list → `REPORT_APPROVED_VIEW`
+  - pending report list → `REPORT_PENDING_VIEW`
+  - worker directory → `USER_VIEW`
+  - machines and standards → `MASTER_VIEW`
+  - period/process reconciliation → `REPORT_APPROVED_VIEW`
+- Broad ChatGPT query access is limited by this policy to `admin`, `admin_ops`, `manager`, and `lead`; worker-level reconciliation remains excluded from v1.
+- Added `backend/tests/chatgpt-query-authorization.test.js`.
+- Important: `getQueryAuthorization` only returns a policy decision and required permission code. It does not query effective permissions or enforce manager-process scope. A future route must still call the existing `hasPermission(req.user, permission)` and `getActorProcessScope(req.user)` / `scopeSql(...)` before any query. Never trust a process_id supplied by the caller as proof of authorization.
+- No route has been mounted, no SQL template has been executed, and no API deployment has occurred.
