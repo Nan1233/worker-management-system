@@ -70,8 +70,9 @@ Official setup guidance:
 - [x] Identified that the TEST Worker is configured to use the existing production database.
 - [x] Verified from official TiDB documentation that `START TRANSACTION READ ONLY` is not an effective write-prevention boundary.
 - [x] Replaced the arbitrary-SQL design with a fixed query-ID allowlist as the safer application-layer approach.
-- [ ] Define approved query catalog and data fields.
+- [x] Draft complete five-group query catalog and field/permission requirements (`docs/CHATGPT_QUERY_CATALOG.md`).
+- [x] Add a proposed OpenAPI contract (`docs/openapi/chatgpt-tidb-readonly.openapi.yaml`); it is explicitly not a live endpoint contract yet.
 - [ ] Finalize caller authentication and user-level authorization mapping.
-- [ ] Implement the allowlisted endpoint and automated tests with mocks.
-- [ ] Publish final OpenAPI schema and GPT instructions.
+- [ ] Verify exact DB schema and implement each allowlisted query with automated mock/contract tests.
+- [ ] Finalize OpenAPI against the implemented route and configure the GPT Action.
 - [ ] Security review and explicit deployment approval; then controlled smoke test.
