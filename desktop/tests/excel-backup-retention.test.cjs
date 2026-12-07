@@ -57,3 +57,15 @@ test("retention keeps daily backups independently for each workbook", async () =
     assert.deepEqual((await fs.readdir(dir)).sort(), ["DO_2026-10-02.xlsx", "MAI_2026-10-02.xlsx"]);
   });
 });
+
+test("monthly backup folders use stable workbook identities across month suffixes", () => {
+  const { resolveBackupFolderName } = createExcelBackupRetention();
+  assert.equal(resolveBackupFolderName({
+    relativePath: path.join("2026", "12", "00_TONG_HOP_SAN_XUAT_12-2026.xlsx"),
+    filePath: path.join("00_TONG_HOP_SAN_XUAT_12-2026.xlsx")
+  }), "00_TONG_HOP_SAN_XUAT");
+  assert.equal(resolveBackupFolderName({
+    relativePath: path.join("2026", "Mài - Đo", "A+B MÀI - ĐO THÁNG 12-2026.xlsx"),
+    filePath: path.join("A+B MÀI - ĐO THÁNG 12-2026.xlsx")
+  }), "Mài - Đo");
+});
