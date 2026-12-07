@@ -155,3 +155,15 @@ Implemented internal adapters in `backend/services/chatgptProductionReportListQu
 This intentionally reuses the application's existing manager-process filtering, status conditions, split-parent exclusion for approved reports, pagination, pending child enrichment, and machine-line KPI derivation. It disables optional process metadata in the ChatGPT result and projects report and machine-line fields through an explicit response allowlist rather than returning the model's full `SELECT *` rows.
 
 Tests were added in `backend/tests/chatgpt-production-report-list-queries.test.js` for delegation, role scope behavior, pagination inputs, and response projection. Tests have not yet been executed. These are internal services only: no route, GPT Action, live DB access, or deployment has been added. The `worker_code` filter currently uses the existing model's multi-field search behavior (worker code, name, machine, product, and process), not an exact-match lookup.
+
+
+## Implementation status update — quality aggregates
+
+Added `backend/services/chatgptProductionQualityQueries.js` for:
+- `quality.ok_ng.summary`: counts approved, non-split-parent reports; OK comes from `production_reports.tt_ok`, while NG is summed from authoritative `production_report_defects.quantity` detail rows.
+- `quality.defects.by_type`: active defect master types grouped by code/name, with optional exact defect-code filter.
+- `quality.defects.by_process`: defect detail totals grouped by process, with optional exact defect-code filter.
+
+The SQL uses bound parameters, the same approved/split-parent date filters as the first aggregate set, and the actor's process scope. The underlying KTC detail model confirms the defect relationship `production_report_defects.report_id` → `production_reports.id`, `defect_type_id` → `defect_types.id`, and the quantity field.
+
+Not yet implemented: `quality.defects.by_product`. The catalog currently names a `product_code` filter, but the approved report field used by existing list/detail flows is `product_name`; the exact product-code mapping must be confirmed before adding a filter or grouping that could mislabel results. The quality query tests are authored but have not been run. No live DB query, API route, GPT Action, or deployment has occurred.
