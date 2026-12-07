@@ -39,3 +39,27 @@ jobs:
       - name: API segmentation, backup retention and updater contracts
         run: node --test tests/segmented-company-export.test.cjs tests/excel-backup-retention.test.cjs tests/setup-auto-update.test.cjs tests/deployment-profile.test.cjs
 
+
+  backend-api-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked Backend dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Check Desktop API compatibility contracts
+        run: |
+          node --check controllers/companyExcelDataController.js
+          node --check controllers/excelEditSyncController.js
+          node --check services/bulkCompanyExcelDataService.js
+          node --check services/excelExportGuards.js
+          node --check services/formulaSettingsService.js
+          node --test tests/desktop-excel-partial-api.contract.test.js
