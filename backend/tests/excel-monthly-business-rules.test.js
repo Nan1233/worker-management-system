@@ -5,7 +5,17 @@ const path = require('node:path');
 
 const monthlyPath = path.join(__dirname, '../../desktop/electron/monthlyWorkbookLocal.cjs');
 const monthly = fs.readFileSync(monthlyPath, 'utf8');
-const { _private: { sortReports } } = require(monthlyPath);
+// Load the Desktop module with Backend's installed dependencies available.
+// The source lives under desktop/electron, while CI installs exceljs in backend/node_modules.
+const Module = require('node:module');
+const monthlyModule = new Module(monthlyPath, module);
+monthlyModule.filename = monthlyPath;
+monthlyModule.paths = [
+  ...Module._nodeModulePaths(path.dirname(monthlyPath)),
+  ...Module._nodeModulePaths(path.resolve(__dirname, '..'))
+];
+monthlyModule.load(monthlyPath);
+const { _private: { sortReports } } = monthlyModule.exports;
 const legacyDesktop = fs.readFileSync(path.join(__dirname, '../../desktop/electron/companyExcelLocal.cjs'), 'utf8');
 const legacyBackend = fs.readFileSync(path.join(__dirname, '../services/companyExcelExportService.js'), 'utf8');
 const smoke = fs.readFileSync(path.join(__dirname, '../../desktop/scripts/smokeExcel.cjs'), 'utf8');
