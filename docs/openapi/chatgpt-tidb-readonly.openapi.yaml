@@ -1,0 +1,107 @@
+openapi: 3.1.0
+info:
+  title: KTC Read-only Query API
+  version: 0.1.0
+  description: >
+    Proposed contract only. This API is not implemented or deployed. Requests
+    use fixed query identifiers; arbitrary SQL is never accepted.
+servers:
+  - url: https://ktc-be-test.nan978971.workers.dev
+    description: Existing Worker host. Do not use until security approval; it is configured to use production DB.
+paths:
+  /api/chatgpt/query:
+    post:
+      operationId: runKtcSavedQuery
+      summary: Run one approved KTC query by identifier
+      description: >
+        Proposed only. Requires per-user authentication and server-side
+        permission/process-scope enforcement. Never accepts SQL text.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [query_id, filters]
+              properties:
+                query_id:
+                  type: string
+                  enum:
+                    - reports.summary
+                    - reports.by_day
+                    - reports.by_process
+                    - reports.by_shift
+                    - reports.top_products
+                    - reports.machine_hours
+                    - reports.approved.list
+                    - reports.pending.list
+                    - quality.ok_ng.summary
+                    - quality.defects.by_type
+                    - quality.defects.by_process
+                    - quality.defects.by_product
+                    - workers.directory
+                    - machines.by_process
+                    - standards.by_process
+                    - standards.resolve
+                    - reconcile.period_totals
+                    - reconcile.process_totals
+                    - reconcile.worker_totals
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    from: { type: string, format: date }
+                    to: { type: string, format: date }
+                    process_id: { type: integer, minimum: 1 }
+                    shift: { type: string, maxLength: 10 }
+                    worker_code: { type: string, maxLength: 20 }
+                    product_code: { type: string, maxLength: 40 }
+                    machine_code: { type: string, maxLength: 40 }
+                    defect_code: { type: string, maxLength: 40 }
+                    work_date: { type: string, format: date }
+                    page: { type: integer, minimum: 1, maximum: 1000 }
+                    page_size: { type: integer, minimum: 1, maximum: 100 }
+                    limit: { type: integer, minimum: 1, maximum: 10 }
+                    period_a_from: { type: string, format: date }
+                    period_a_to: { type: string, format: date }
+                    period_b_from: { type: string, format: date }
+                    period_b_to: { type: string, format: date }
+      responses:
+        '200':
+          description: Bounded query result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, query_id, data, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  query_id: { type: string }
+                  data:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      additionalProperties: true
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      row_count: { type: integer, minimum: 0, maximum: 100 }
+                      duration_ms: { type: integer, minimum: 0 }
+                      truncated: { type: boolean }
+        '400': { description: Invalid query ID or filters }
+        '401': { description: Authentication required }
+        '403': { description: Permission or process scope denied }
+        '429': { description: Rate limit exceeded }
+        '503': { description: Query service unavailable }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
