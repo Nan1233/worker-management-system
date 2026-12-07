@@ -124,3 +124,23 @@ The existing API's `verifyToken` middleware authenticates a specific KTC user an
 4. Add unit/contract tests with mock DB fixtures for each query ID and negative authorization cases.
 5. Generate OpenAPI from the implemented route contract.
 6. Deploy only after a security review and explicit approval because `ktc-be-test` points at the production database.
+
+
+## Implementation status update — first production aggregates
+
+Implemented fixed SQL templates for:
+- `reports.summary`
+- `reports.by_day`
+- `reports.by_process`
+- `reports.by_shift`
+- `reports.top_products`
+
+Implementation: `backend/services/chatgptProductionAggregateQueries.js`.
+
+The implementation uses the existing `production_reports` and `processes` tables, counts only approved reports, excludes split-parent reports using the same `split_from_report_id` exclusion found in the existing approved-report controller, binds date/process/limit values, and applies the authenticated actor's process scope to every query. The grouping and sorting expressions are server constants, not caller input.
+
+Important limitations:
+- This first SQL set sums the stored `tt_ok` and `tt_ng` columns. It does not yet calculate machine-line detail, machine hours, defect categories, or standard-based target output.
+- `reports.machine_hours` and all other query IDs remain unimplemented in the executor.
+- The caller must validate the request and run the KTC authorization gate first, then pass its returned scope to this executor. This module is not an HTTP endpoint and is not independently safe to expose.
+- Unit tests with a fake DB executor were added but have not been run in this environment. No live DB query or deployment has occurred.
