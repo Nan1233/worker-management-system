@@ -156,20 +156,7 @@ const normalizeCode = (value) => safeText(value)
   .replace(/^_+|_+$/g, '')
   .toUpperCase();
 
-const dateKey = (value) => {
-  if (!value) return '';
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-};
-
-const toExcelDate = (value) => {
-  const key = dateKey(value);
-  if (!key) return null;
-  const [year, month, day] = key.split('-').map(Number);
-  return new Date(year, month - 1, day);
-};
+const { normalizeDateKey: dateKey, toExcelDate } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'excelDateKey.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'excelDateKey.cjs') : '../../shared/excelDateKey.cjs');
 
 const isFormulaValue = (value) => Boolean(value && typeof value === 'object' &&
   (typeof value.formula === 'string' || typeof value.sharedFormula === 'string' ||
@@ -652,9 +639,12 @@ function getMetrics(report) {
   const actualTime = isGiaCongMachine
     ? (hasValue(report.actual_time) ? Math.max(0, num(report.actual_time)) : Math.max(0, workerTotalTime - workerDeductionTime))
     : num(report.actual_time ?? report.working_time ?? report.work_time);
-  const rawTraining = report.training_percent === null || report.training_percent === undefined || (typeof report.training_percent === 'string' && report.training_percent.trim() === '')
-    ? 100
-    : num(report.training_percent);
+  // Approved historical snapshot takes precedence over mutable worker master data.
+  const snapshot = report.training_percent_snapshot;
+  const trainingSource = snapshot !== null && snapshot !== undefined && String(snapshot).trim() !== ''
+    ? snapshot : report.training_percent;
+  const rawTraining = trainingSource === null || trainingSource === undefined || String(trainingSource).trim() === ''
+    ? 100 : num(trainingSource);
   const trainingPercent = Math.min(100, Math.max(0, rawTraining));
   const trainingFactor = trainingPercent / 100;
   // Không làm tròn định mức theo giờ. Nhiều mã có định mức thập phân
@@ -700,11 +690,14 @@ function writeDetailColumns(row, report, layout, deductionTypes, defectTypes) {
     for (const [column, value] of totalsByColumn) setCell(row, column, value, '0.00');
   } else {
     const [start, end] = layout.deductions;
+    const totalsByType = new Map();
+    for (const item of report.deductions || []) {
+      const typeId = Number(item.deduction_type_id);
+      if (Number.isNaN(typeId)) continue;
+      totalsByType.set(typeId, (totalsByType.get(typeId) ?? 0) + num(item.hours));
+    }
     deductionTypes.slice(0, end - start + 1).forEach((type, index) => {
-      const typeId = Number(type.id);
-      const value = (report.deductions || [])
-        .filter((item) => Number(item.deduction_type_id) === typeId)
-        .reduce((sum, item) => sum + num(item.hours), 0);
+      const value = totalsByType.get(Number(type.id)) ?? 0;
       setCell(row, start + index, value, '0.00');
     });
   }
@@ -719,27 +712,20 @@ function writeDetailColumns(row, report, layout, deductionTypes, defectTypes) {
     for (const [column, value] of totalsByColumn) setCell(row, column, value, '#,##0');
   } else {
     const [start, end] = layout.defects;
+    const totalsByType = new Map();
+    for (const item of report.defects || []) {
+      const typeId = Number(item.defect_type_id);
+      if (Number.isNaN(typeId)) continue;
+      totalsByType.set(typeId, (totalsByType.get(typeId) ?? 0) + num(item.quantity));
+    }
     defectTypes.slice(0, end - start + 1).forEach((type, index) => {
-      const typeId = Number(type.id);
-      const value = (report.defects || [])
-        .filter((item) => Number(item.defect_type_id) === typeId)
-        .reduce((sum, item) => sum + num(item.quantity), 0);
+      const value = totalsByType.get(Number(type.id)) ?? 0;
       setCell(row, start + index, value, '#,##0');
     });
   }
 }
 
 
-function excelColumnName(columnNumber) {
-  let value = Number(columnNumber);
-  let result = '';
-  while (value > 0) {
-    value -= 1;
-    result = String.fromCharCode(65 + (value % 26)) + result;
-    value = Math.floor(value / 26);
-  }
-  return result;
-}
 
 function getMachineLines(report) {
   if (Array.isArray(report.machine_lines)) return report.machine_lines;

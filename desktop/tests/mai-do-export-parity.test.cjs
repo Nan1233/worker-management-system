@@ -100,15 +100,17 @@ const cases = [
 ];
 
 for (const item of cases) {
-  test(`${item.code}: xuất từ đúng template gốc và giữ nguyên công thức/style/sheet`, async () => {
+  test(`${item.code}: xuất từ đúng template gốc và giữ nguyên công thức/style/sheet`, async (t) => {
     const sourcePath = path.join(templateRoot, item.file);
     assert.ok(fs.existsSync(sourcePath), `Thiếu template test: ${sourcePath}`);
 
+    t.diagnostic(item.code + ': reading original OOXML');
     const originalRaw = await readRawWorkbook(sourcePath);
     const originalRawSheet = originalRaw.sheets.find((sheet) => sheet.name === item.sheet);
     assert.ok(originalRawSheet, `Template gốc thiếu sheet ${item.sheet}`);
     const originalSheetStates = originalRaw.sheets.map((sheet) => [sheet.name, sheet.state]);
 
+    t.diagnostic(item.code + ': building workbook');
     const built = await buildProcessExcelLocal({
       appPath: path.join(repoRoot, 'desktop'),
       date: '2026-10-01',
@@ -122,6 +124,7 @@ for (const item of cases) {
 
     // Inspect OOXML for workbook structure/formulas, and use ExcelJS's effective
     // style model for formatting parity after the same relationship normalization.
+    t.diagnostic(item.code + ': checking output OOXML');
     const outputRaw = await readRawWorkbook(built.buffer);
     const outputRawSheet = outputRaw.sheets.find((sheet) => sheet.name === item.sheet);
     assert.ok(outputRawSheet, `Workbook xuất thiếu sheet ${item.sheet}`);
@@ -133,12 +136,15 @@ for (const item of cases) {
     // Compare ExcelJS's effective style objects after applying the same compatibility
     // normalization to both workbooks. Raw OOXML IDs/attribute order are serializer
     // details and can change during a valid ExcelJS round-trip.
+    t.diagnostic(item.code + ': loading original ExcelJS workbook');
     const originalWorkbook = await readExcelJsWorkbook(sourcePath);
+    t.diagnostic(item.code + ': loading exported ExcelJS workbook');
     const outputWorkbook = await readExcelJsWorkbook(built.buffer);
     const originalStyleSheet = originalWorkbook.getWorksheet(item.sheet);
     const outputStyleSheet = outputWorkbook.getWorksheet(item.sheet);
     assert.ok(originalStyleSheet, `ExcelJS không đọc được sheet gốc ${item.sheet}`);
     assert.ok(outputStyleSheet, `ExcelJS không đọc được sheet xuất ${item.sheet}`);
+    t.diagnostic(item.code + ': comparing effective cell styles');
     const originalStyles = styleSnapshot(originalStyleSheet);
     const outputStyles = styleSnapshot(outputStyleSheet);
     for (const [address, style] of Object.entries(originalStyles)) {

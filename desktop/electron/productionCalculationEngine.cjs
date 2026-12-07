@@ -1,46 +1,23 @@
 'use strict';
 
-const DEFAULT_SETTINGS = Object.freeze({
-  apply_training_percent: 1,
-  output_formula: 'ENTERED_X_TRAINING',
-  output_per_hour_formula: 'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME',
-  achievement_formula: 'OUTPUT_PER_HOUR_DIV_STANDARD',
-  ng_rate_formula: 'NG_DIV_OK_PLUS_NG',
-  actual_time_formula: 'DATABASE_SNAPSHOT'
-});
-
-function asNumber(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const number = Number(String(value).replace(/,/g, '').trim());
-  return Number.isFinite(number) ? number : null;
-}
-
-function asInteger(value) {
-  const number = asNumber(value);
-  return number === null ? null : Math.round(number);
-}
-
-function normalizeTrainingPercent(value, defaultPercent = 100) {
-  if (value === null || value === undefined) return defaultPercent;
-  if (typeof value === 'string' && value.trim() === '') return defaultPercent;
-  const number = asNumber(value);
-  if (number === null) return defaultPercent;
-  return Math.min(100, Math.max(0, number));
-}
-
-function trainingFactor(value, defaultPercent = 100) {
-  return normalizeTrainingPercent(value, defaultPercent) / 100;
-}
+const {
+  DEFAULT_SETTINGS,
+  asNumber,
+  asInteger,
+  normalizeTrainingPercent,
+  trainingFactor,
+  defectQuantity,
+  machineLineHours,
+  resolveSettings,
+  parseJsonArray: parseArray,
+  calculateAdjustedOutput: calculateSharedAdjustedOutput
+} = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 // Process/operation codes are compared case-insensitively (e.g. 'gc' / 'GC',
 // 'machine' / 'MACHINE'). Restored after 7d2fe072 removed it while
 // calculateProductionMetrics still depends on it.
 function normalizeCode(value) {
   return String(value ?? '').trim().toUpperCase();
-}
-
-function defectQuantity(item) {
-  return asInteger(item?.quantity) || 0;
 }
 
 function calculateNg(report = {}) {
@@ -50,17 +27,6 @@ function calculateNg(report = {}) {
   const detailNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
   const allNg = databaseNg === null ? detailNg : databaseNg;
   return { allNg, countedNg: allNg, detailNg };
-}
-
-function machineLineHours(report = {}) {
-  const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
-  return lines.reduce((sum, line) => (
-    sum + (asNumber(line?.hours ?? line?.actual_time ?? line?.machine_time) || 0)
-  ), 0);
-}
-
-function resolveSettings(settings = {}) {
-  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
 }
 
 function calculateActualTime(report = {}, settings = {}, workingTime = null, deductionTime = null) {
@@ -84,31 +50,9 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {}, databaseOutput = null }) {
-  // actual_output is stored by the report and must be preserved in Excel.
+  // Preserve approved database output instead of recalculating it.
   if (databaseOutput !== null && databaseOutput !== undefined) return asInteger(databaseOutput);
-
-  const resolved = resolveSettings(settings);
-  let output = null;
-  if (resolved.output_formula === 'ENTERED_OUTPUT') output = enteredOutput;
-  else if (resolved.output_formula === 'OK_PLUS_NG') {
-    output = ok !== null && countedNg !== null ? ok + countedNg : null;
-  } else if (resolved.output_formula === 'OK_X_TRAINING') {
-    output = ok === null || (resolved.apply_training_percent && factor === null) ? null : ok * (resolved.apply_training_percent ? factor : 1);
-  } else {
-    output = enteredOutput === null || (resolved.apply_training_percent && factor === null) ? null : enteredOutput * (resolved.apply_training_percent ? factor : 1);
-  }
-  return output === null ? null : Math.round(output);
-}
-
-function parseArray(value) {
-  if (Array.isArray(value)) return value;
-  if (!value) return [];
-  try {
-    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_error) {
-    return [];
-  }
+  return calculateSharedAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings });
 }
 
 function positiveHours(value) {

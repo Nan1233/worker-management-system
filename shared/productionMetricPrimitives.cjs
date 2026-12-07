@@ -1,0 +1,134 @@
+'use strict';
+
+// Shared, environment-independent primitives for backend calculations and
+// Desktop Excel snapshots. The engines intentionally retain separate rules
+// for approved database snapshots versus editable report calculations.
+const DEFAULT_SETTINGS = Object.freeze({
+  apply_training_percent: 1,
+  output_formula: 'ENTERED_X_TRAINING',
+  output_per_hour_formula: 'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME',
+  achievement_formula: 'OUTPUT_PER_HOUR_DIV_STANDARD',
+  ng_rate_formula: 'NG_DIV_OK_PLUS_NG',
+  actual_time_formula: 'DATABASE_SNAPSHOT'
+});
+
+function asNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(String(value).replace(/,/g, '').trim());
+  return Number.isFinite(number) ? number : null;
+}
+
+function asInteger(value) {
+  const number = asNumber(value);
+  return number === null ? null : Math.round(number);
+}
+
+function normalizeTrainingPercent(value, defaultPercent = 100) {
+  if (value === null || value === undefined) return defaultPercent;
+  if (typeof value === 'string' && value.trim() === '') return defaultPercent;
+  const number = asNumber(value);
+  if (number === null) return defaultPercent;
+  return Math.min(100, Math.max(0, number));
+}
+
+function trainingFactor(value, defaultPercent = 100) {
+  return normalizeTrainingPercent(value, defaultPercent) / 100;
+}
+
+function defectQuantity(item) {
+  return asInteger(item?.quantity) || 0;
+}
+
+function machineLineHours(report = {}) {
+  const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
+  return lines.reduce((sum, line) => (
+    sum + (asNumber(line?.hours ?? line?.actual_time ?? line?.machine_time) || 0)
+  ), 0);
+}
+
+function resolveSettings(settings = {}) {
+  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
+}
+
+const parseJsonArray = (value) => {
+  if (Array.isArray(value)) return value;
+  if (!value) return [];
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_error) {
+    return [];
+  }
+};
+
+function hasMachineReference(report, lines) {
+  const mode = String(report.operation_mode || '').trim().toUpperCase();
+  return lines.length > 0
+    || mode === 'MACHINE'
+    || (!mode && [report.machine_no, report.machine_code, report.machine]
+      .some((value) => String(value ?? '').trim() !== ''));
+}
+
+function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {} }) {
+  const resolved = resolveSettings(settings);
+  const { output_formula: formula, apply_training_percent: applyTrainingPercent } = resolved;
+
+  if (formula === 'ENTERED_OUTPUT') {
+    return enteredOutput === null ? null : Math.round(enteredOutput);
+  }
+
+  if (formula === 'OK_PLUS_NG') {
+    return ok === null || countedNg === null ? null : Math.round(ok + countedNg);
+  }
+
+  const baseOutput = formula === 'OK_X_TRAINING' ? ok : enteredOutput;
+  if (baseOutput === null || (applyTrainingPercent && factor === null)) {
+    return null;
+  }
+
+  const trainingMultiplier = applyTrainingPercent ? factor : 1;
+  return Math.round(baseOutput * trainingMultiplier);
+}
+
+// Preserve read-only object identity for exports; validators request a shallow copy.
+function parseExtraData(value, copyObject = false) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return copyObject ? { ...value } : value;
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+  return {};
+}
+
+function appendDeductionEntry(target, id, code, name, hours) {
+  const key = id ? 'ID:' + id : (code ? 'CODE:' + code.toUpperCase() : 'NAME:' + name.toUpperCase());
+  const existing = target.find((entry) => entry._key === key);
+  if (existing) existing.hours += hours;
+  else target.push({
+    _key: key,
+    ...(id ? { deduction_type_id: id } : {}),
+    deduction_code: code,
+    deduction_name: name,
+    hours
+  });
+}
+
+module.exports = {
+  DEFAULT_SETTINGS,
+  asNumber,
+  asInteger,
+  normalizeTrainingPercent,
+  trainingFactor,
+  defectQuantity,
+  machineLineHours,
+  resolveSettings,
+  parseJsonArray,
+  hasMachineReference,
+  calculateAdjustedOutput,
+  parseExtraData,
+  appendDeductionEntry
+};

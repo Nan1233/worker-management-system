@@ -114,20 +114,22 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   const visible = opened.worksheets
     .filter((sheet) => sheet.state !== 'veryHidden' && sheet.state !== 'hidden')
     .map((sheet) => sheet.name);
-  assert.deepEqual(visible, ['CẮT LỒNG', 'TAY MÁY CẮT LỒNG']);
-  const sheet = opened.getWorksheet('CẮT LỒNG');
+  // The approved Workbook1 template names its visible GC sheet 'Gia công'.
+  // Preserve that template name instead of renaming the exported worksheet.
+  assert.deepEqual(visible, ['Gia công', 'TAY MÁY CẮT LỒNG']);
+  const sheet = opened.getWorksheet('Gia công');
   assert.equal(sheet.views[0].xSplit, 4);
-  assert.equal(sheet.views[0].ySplit, 5);
+  assert.equal(sheet.views[0].ySplit, 3, 'freeze only the Workbook1 GC header, not report rows');
 
-  // Derive positions from header text rather than relying on column order.
-  const header = new Map();
-  sheet.getRow(5).eachCell((cell, column) => header.set(String(cell.value), column));
-  for (const key of ['Mã NV', 'Tổng thời gian', 'Thời gian thực tế', 'Tổng thời gian trừ', 'OK', 'Tổng NG', 'ID']) {
-    assert.ok(header.has(key), 'missing XLSX header ' + key);
-  }
+  // Use the actual Workbook1 metadata mapping, not legacy header names.
+  const config = JSON.parse(String(opened.getWorksheet('_KTC_SYNC').getCell('A1').value));
+  const mapping = new Map(config.columns.map(field => [field.key, field.index]));
+  const header = new Map(Object.entries({'Mã NV':'workerCode','Tổng thời gian':'workingTime','Thời gian thực tế':'actualTime','Tổng thời gian trừ':'deductionTime','OK':'ok','Tổng NG':'ng','ID':'id'}).map(([label,key])=>[label,mapping.get(key)]));
+  for (const [label,index] of header) assert.ok(Number.isInteger(index) && index>0, 'missing XLSX mapping '+label);
+  assert.equal(sheet.getColumn(header.get('ID')).hidden,true);
 
   const workerRows = new Map();
-  for (let row = 6; row <= sheet.rowCount; row += 1) {
+  for (let row = 5; row <= sheet.rowCount; row += 1) {
     const code = String(sheet.getCell(row, header.get('Mã NV')).value || '');
     if (code === 'W001' || code === 'W002') workerRows.set(code, row);
   }
@@ -138,7 +140,9 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
     const snapshot = _private.reportSnapshot(report);
     assert.equal(sheet.getCell(row, header.get('ID')).value, report.id);
     assert.equal(sheet.getCell(row, header.get('Tổng thời gian')).value, snapshot.workingTime);
-    assert.equal(sheet.getCell(row, header.get('Thời gian thực tế')).value, snapshot.actualTime);
+    // Workbook1 mirrors participation hours in the hidden secondary time column.
+    assert.equal(sheet.getCell(row, header.get('Thời gian thực tế')).value, snapshot.workingTime);
+    assert.equal(sheet.getColumn(header.get('Thời gian thực tế')).hidden, true);
     assert.equal(sheet.getCell(row, header.get('Tổng thời gian trừ')).value, snapshot.deductionTime);
     assert.equal(sheet.getCell(row, header.get('OK')).value, snapshot.ok);
     assert.equal(sheet.getCell(row, header.get('Tổng NG')).value, snapshot.ng);
@@ -147,6 +151,13 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   assert.equal(
     reports.reduce((sum, report) => sum + _private.reportSnapshot(report).workingTime, 0), 7
   );
+
+  const helper = opened.getWorksheet('TAY MÁY CẮT LỒNG');
+  assert.ok(helper);
+  assert.match(helper.getCell('C4').value.formula, /'Gia công'!C5\b/,
+    'first helper row references first Workbook1 report');
+  assert.match(helper.getCell('C5').value.formula, /'Gia công'!C6\b/,
+    'second helper row references second Workbook1 report');
 
   const metadata = opened.getWorksheet('_KTC_MACHINE_EVENTS');
   assert.ok(metadata);
