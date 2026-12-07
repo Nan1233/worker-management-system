@@ -69,6 +69,16 @@ async function executeKtcMasterDataQuery({
     return { query_id: queryId, data: rows || [] };
   }
 
+  if (queryId === 'machines.by_process' || queryId === 'standards.by_process' || queryId === 'standards.resolve') {
+    const processId = Number(filters.process_id);
+    if (!Number.isSafeInteger(processId) || processId <= 0) {
+      throw queryError('PROCESS_ID_REQUIRED', 'Truy vấn này bắt buộc có process_id');
+    }
+    if (scope.type !== 'ALL' && (!scope.processIds || !scope.processIds.has(processId))) {
+      throw queryError('PROCESS_SCOPE_FORBIDDEN', 'Công đoạn nằm ngoài phạm vi được phân quyền', 403);
+    }
+  }
+
   if (queryId === 'machines.by_process') {
     const [rows] = await executor.promise().query(`
       SELECT m.machine_code,m.machine_name,p.process_code,m.status,
