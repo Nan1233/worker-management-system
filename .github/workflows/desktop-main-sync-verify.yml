@@ -11,6 +11,7 @@ on:
       - 'backend/services/bulkCompanyExcelDataService.js'
       - 'backend/services/excelExportGuards.js'
       - 'backend/services/formulaSettingsService.js'
+      - 'backend/tests/desktop-excel-partial-api.contract.test.js'
       - '.github/workflows/desktop-main-sync-verify.yml'
 
 permissions:
