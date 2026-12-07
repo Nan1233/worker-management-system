@@ -169,10 +169,12 @@ jobs:
             const failures = [...text.matchAll(/^not ok \d+ - (.+)$/gm)].map((match) => match[1].trim());
             const reportedFailures = text.match(/^# fail (\d+)$/m);
             if (!tests || !reportedFailures) throw new Error(`Incomplete TAP output: ${file}`);
-            if (Number(reportedFailures[1]) !== failures.length) {
-              throw new Error(`TAP failure count mismatch in ${file}: summary=${reportedFailures[1]}, parsed=${failures.length}`);
+            if (failures.length < Number(reportedFailures[1])) {
+              throw new Error(`TAP output is incomplete in ${file}: summary=${reportedFailures[1]}, parsed=${failures.length}`);
             }
-            return { total: Number(tests[1]), failures };
+            // Node's TAP reporter can emit an additional failed parent-suite record.
+            // Compare unique failing test labels, not raw TAP record count.
+            return { total: Number(tests[1]), failures: [...new Set(failures)] };
           }
 
           function compare(label, baselineFile, prFile) {
