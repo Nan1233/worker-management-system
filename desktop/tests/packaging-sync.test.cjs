@@ -23,7 +23,7 @@ test('Excel v6 builder is imported explicitly without rewriting main source', ()
   const v6 = source('electron/excelExportContractPatch.v6.cjs');
   const main = source('electron/main.cjs');
   assert.doesNotMatch(v6, /patchMainSource|Module\._extensions|module\._compile/);
-  assert.match(main, /buildWorkerSplit: buildSplitMonthlyWorkbooksLocal/);
+  assert.match(main, /const buildSplitMonthlyWorkbooksLocal = options => process\.env\.KTC_EXCEL_WORKER === 'true'[\s\S]*require\('\.\/excelExportWorker\.cjs'\)\.buildInWorker\(options\)[\s\S]*require\('\.\/excelExportContractPatch\.v6\.cjs'\)\.buildWorkerSplit\(options\)/);
   assert.match(main, /const primarySuccess =/);
   assert.doesNotMatch(launcher, /require\(['"]\.\/excelReportDateSubmissionPatch\.cjs/);
   assert.doesNotMatch(source('electron/excelReportDateSubmissionPatch.cjs'), /Module\._extensions|module\._compile/);
