@@ -66,6 +66,29 @@ async function keepOnlyLastBackupInMonth(monthFolder) {
 }
 
 
+async function compactCompletedBackupMonths(processBackupRoot, currentYear, currentMonth) {
+  let yearEntries;
+  try {
+    yearEntries = await fs.readdir(processBackupRoot, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code === 'ENOENT') return;
+    throw error;
+  }
+
+  for (const yearEntry of yearEntries) {
+    if (!yearEntry.isDirectory() || !/^\\d{4}$/.test(yearEntry.name)) continue;
+    const yearFolder = path.join(processBackupRoot, yearEntry.name);
+    const monthEntries = await fs.readdir(yearFolder, { withFileTypes: true }).catch(() => []);
+    for (const monthEntry of monthEntries) {
+      if (!monthEntry.isDirectory() || !/^\\d{2}$/.test(monthEntry.name)) continue;
+      if (compareYearMonth(yearEntry.name, monthEntry.name, currentYear, currentMonth) < 0) {
+        await keepOnlyLastBackupInMonth(path.join(yearFolder, monthEntry.name));
+      }
+    }
+  }
+}
+
+
 function backupDateFromName(fileName) {
   const match = String(fileName || '').match(/_(\d{4})-(\d{2})-(\d{2})\.xlsx$/i);
   if (!match) return null;
