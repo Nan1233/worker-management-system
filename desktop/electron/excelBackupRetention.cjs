@@ -76,11 +76,11 @@ async function compactCompletedBackupMonths(processBackupRoot, currentYear, curr
   }
 
   for (const yearEntry of yearEntries) {
-    if (!yearEntry.isDirectory() || !/^\\d{4}$/.test(yearEntry.name)) continue;
+    if (!yearEntry.isDirectory() || !/^\d{4}$/.test(yearEntry.name)) continue;
     const yearFolder = path.join(processBackupRoot, yearEntry.name);
     const monthEntries = await fs.readdir(yearFolder, { withFileTypes: true }).catch(() => []);
     for (const monthEntry of monthEntries) {
-      if (!monthEntry.isDirectory() || !/^\\d{2}$/.test(monthEntry.name)) continue;
+      if (!monthEntry.isDirectory() || !/^\d{2}$/.test(monthEntry.name)) continue;
       if (compareYearMonth(yearEntry.name, monthEntry.name, currentYear, currentMonth) < 0) {
         await keepOnlyLastBackupInMonth(path.join(yearFolder, monthEntry.name));
       }
