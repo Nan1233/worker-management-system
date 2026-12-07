@@ -54,6 +54,8 @@ async function executeKtcMasterDataQuery({
     const params = [actor.id];
     const workerCodeClause = filters.worker_code ? ' AND TRIM(w.worker_code)=?' : '';
     if (filters.worker_code) params.push(filters.worker_code.trim());
+    const processClause = filters.process_id !== undefined ? ' AND wp.process_id=?' : '';
+    if (filters.process_id !== undefined) params.push(filters.process_id);
     const scoped = scopeSql(scope, 'wp.process_id');
     params.push(...scoped.params);
     const [rows] = await executor.promise().query(`
@@ -62,7 +64,7 @@ async function executeKtcMasterDataQuery({
       INNER JOIN users u ON u.id=w.user_id
       INNER JOIN worker_processes wp ON wp.worker_id=w.id
       INNER JOIN manager_processes mp ON mp.process_id=wp.process_id AND mp.manager_id=?
-      WHERE 1=1 ${workerCodeClause} ${scoped.clause}
+      WHERE 1=1 ${workerCodeClause} ${processClause} ${scoped.clause}
       ORDER BY CASE WHEN w.status='active' THEN 0 ELSE 1 END,u.full_name,w.worker_code
       LIMIT 100
     `, params);
