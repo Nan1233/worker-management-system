@@ -2,7 +2,7 @@ const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { resolveUpdateChannel } = require('./updateChannel.cjs');
 const { ktcDeploymentEnvironment, ktcDisplayVersion, ktcStoreDistribution } = require('../package.json');
-const visibleVersion = (version) => ktcDeploymentEnvironment === 'test' && ktcDisplayVersion ? ktcDisplayVersion : version;
+const visibleVersion = (version) => ktcDisplayVersion || version;
 
 // electron-builder portable executables are replaced manually; the installer
 // updater must not attempt to install over a portable running executable.
