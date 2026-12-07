@@ -1,4 +1,4 @@
-# ChatGPT ↔ TiDB read-only integration (implementation plan)
+# ChatGPT ↔ TiDB bounded read-only integration (implementation plan)
 
 Status: **design only — no endpoint is implemented or deployed by this commit**.
 
@@ -10,41 +10,54 @@ Database: `worker_management`.
 
 The checked-in `backend/wrangler.jsonc` explicitly says the TEST Worker intentionally uses the existing production database. Therefore, deploying a new query endpoint to this Worker would expose production data even though the Worker is named `test`. Do not deploy or run SQL against it as a test.
 
+## TiDB read-only transaction finding
+
+Official TiDB documentation states that `START TRANSACTION READ ONLY` is parsed for MySQL compatibility but **still allows write operations**. The `READ ONLY` transaction modifier is therefore not a security boundary in TiDB:
+- https://docs.pingcap.com/tidb/stable/sql-statement-start-transaction/
+- https://docs.pingcap.com/tidb/v7.5/sql-statement-set-transaction/
+
+Do not claim that a read-only transaction or a `SELECT` prefix check makes the existing DB credential read-only. The inspected repository configuration does not establish that the bound DB credential has read-only privileges.
+
 ## Intended integration
 
 1. A Custom GPT uses a GPT Action (OpenAPI) to call an HTTPS endpoint on the existing Worker.
-2. The Worker authenticates a dedicated integration token, applies request and query limits, validates SQL, executes read-only queries, and returns bounded JSON.
-3. TiDB remains the existing database. No new server, service, database, or database account is part of this design.
+2. The endpoint accepts only a **server-defined query identifier and validated parameters**. It does not accept arbitrary SQL from the GPT.
+3. The Worker authenticates the caller, maps the query identifier to a fixed SQL template, binds all values as parameters, applies strict limits, and returns bounded JSON.
+4. TiDB remains the existing database. No new server, service, database, or database account is part of this design.
+
+This is an application-layer allowlist, **not** a database-enforced read-only guarantee. If database-enforced read-only is a hard requirement, the current constraint of not creating or using an already read-only DB principal may prevent completion. Do not silently represent the weaker design as equivalent.
 
 GPT Actions are configured in the GPT editor; adding an OpenAPI file to GitHub does not automatically install an Action in ChatGPT.
 
-## Mandatory security gate
+## Security requirements
 
-The existing Worker has DB credentials in its Cloudflare bindings. The inspected configuration does not establish that those credentials are read-only. Application-side checks alone are not equivalent to TiDB-enforced read-only privileges.
-
-Before implementing arbitrary SQL execution, verify that the existing TiDB account is already read-only. If it is not, the requirement “no new DB account” conflicts with a strong database-enforced read-only guarantee. Do not silently weaken this guarantee.
-
-Never rely on a regex such as `/^SELECT/`. The eventual implementation must use a real SQL parser and allow only a single read-only query AST. Reject multi-statements, DML/DDL, transaction control, locking reads, outfile/dumpfile, stored procedures, user variables, system schemas, comments/obfuscation bypasses, and unsupported statement types. Enforce:
-- fixed database/schema scope;
-- statement timeout and bounded result rows/bytes;
-- rate limits and concurrency limits;
-- no schema mutations or writes;
-- no raw credentials, tokens, or SQL parameter values in logs;
-- audit metadata (request ID, actor, duration, row count), without sensitive payloads;
-- fail closed on parser errors or unknown syntax.
+- No raw SQL field or arbitrary SQL execution endpoint.
+- Every query identifier maps to one reviewed, fixed SQL template in backend code.
+- Bind user values through placeholders; never concatenate untrusted values into SQL.
+- Allowlist tables, columns, joins, sort keys, and filter operators per query template.
+- Reject unknown query IDs, unknown parameters, malformed values, and unsupported filters.
+- Enforce fixed database/schema scope; bounded rows, response bytes, and execution time.
+- Apply authentication, per-identity rate limits, concurrency limits, and request-size limits.
+- Return only fields explicitly approved for that query; avoid unrestricted `SELECT * `.
+- No writes, DDL, transaction-control statements, stored procedures, or user-supplied SQL fragments.
+- Do not log raw credentials, tokens, SQL parameter values, or sensitive result rows.
+- Audit request ID, authenticated actor, query ID, duration, and row count only.
+- Fail closed on missing configuration, unknown query IDs, parser/validation errors, or limit violations.
+- Keep access to sensitive employee and production data scoped to the authenticated user's authorization. Do not use a shared integration identity to bypass existing application authorization.
 
 ## Deployment and testing rules
 
 - Do not deploy to `ktc-be-test` until the production-database exposure is explicitly accounted for.
 - Do not execute test queries against the current Worker: its configured DB is production.
-- Test parser and route logic with mocks/fixtures first.
-- A live smoke test must use a harmless, bounded SELECT only after read-only enforcement is independently verified.
+- Test query registry, parameter validation, authorization, limits, and route behavior with mocks/fixtures first.
+- Use synthetic fixtures for automated tests; do not load real production rows into test snapshots.
+- A live smoke test requires explicit approval and a reviewed, harmless, bounded query after the exposure risk is addressed.
 - Do not commit secrets, tokens, connection strings, or JWTs.
 - Keep `main` and `test` unchanged; submit a reviewable PR from this branch only after implementation and tests pass.
 
 ## GPT Action setup
 
-After the endpoint exists and is deployed, configure a Custom GPT Action in the GPT editor using an OpenAPI schema for that exact endpoint and API-key authentication. The OpenAPI document should be published only after the route contract and authentication header are finalized.
+After the endpoint exists and is deployed, configure a Custom GPT Action in the GPT editor using an OpenAPI schema for the exact query-ID contract and API-key authentication. The API key authenticates the integration; it must not bypass user-level data authorization. Publish the OpenAPI document only after the route contract and authentication model are finalized.
 
 Official setup guidance:
 - https://developers.openai.com/api/docs/actions/getting-started
@@ -55,7 +68,10 @@ Official setup guidance:
 - [x] Created isolated feature branch from `test`.
 - [x] Inspected Worker entrypoint, DB adapter, Wrangler config, and route conventions.
 - [x] Identified that the TEST Worker is configured to use the existing production database.
-- [ ] Verify whether the existing TiDB credential is database-enforced read-only.
-- [ ] Implement parser-backed read-only endpoint and automated tests.
+- [x] Verified from official TiDB documentation that `START TRANSACTION READ ONLY` is not an effective write-prevention boundary.
+- [x] Replaced the arbitrary-SQL design with a fixed query-ID allowlist as the safer application-layer approach.
+- [ ] Define approved query catalog and data fields.
+- [ ] Finalize caller authentication and user-level authorization mapping.
+- [ ] Implement the allowlisted endpoint and automated tests with mocks.
 - [ ] Publish final OpenAPI schema and GPT instructions.
-- [ ] Deploy only after security review; then test through GPT Action.
+- [ ] Security review and explicit deployment approval; then controlled smoke test.
