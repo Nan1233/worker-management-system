@@ -67,7 +67,7 @@ async function executeProductionQualityQuery({
     WHERE ${whereSql}`;
   } else if (queryId === 'quality.defects.by_type') {
     sql = `SELECT
-      dt.id AS defect_type_id, dt.defect_code, dt.defect_name,
+      dt.id AS defect_type_id, dt.defect_code, dt.defect_name, dt.sort_order,
       COUNT(DISTINCT d.report_id) AS report_count,
       COALESCE(SUM(GREATEST(COALESCE(d.quantity,0),0)),0) AS total_ng
     FROM production_reports pr
@@ -76,7 +76,7 @@ async function executeProductionQualityQuery({
     WHERE ${whereSql}
       AND dt.status='active'
       AND (? IS NULL OR dt.defect_code=?)
-    GROUP BY dt.id,dt.defect_code,dt.defect_name
+    GROUP BY dt.id,dt.defect_code,dt.defect_name,dt.sort_order
     ORDER BY total_ng DESC,dt.sort_order ASC,dt.id ASC`;
     queryParams = [...params, filters.defect_code ?? null, filters.defect_code ?? null];
   } else {
