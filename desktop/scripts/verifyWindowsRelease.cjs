@@ -46,7 +46,7 @@ function sha256(file) {
   return hash.digest('hex');
 }
 
-function verify(file) {
+function verify(file, { requireTrusted = false } = {}) {
   if (!fs.existsSync(file)) throw new Error('Missing build artifact: ' + file);
   const signature = readAuthenticode(file);
   if (!signature.thumbprint || !['Valid', 'UntrustedRoot', 'NotTrusted'].includes(signature.status)) {
@@ -54,6 +54,9 @@ function verify(file) {
   }
   if (signature.expires && Date.parse(signature.expires) < Date.now()) {
     throw new Error('Signing certificate expired: ' + path.basename(file));
+  }
+  if (requireTrusted && signature.status !== 'Valid') {
+    throw new Error('Production release requires a trusted Authenticode signature for ' + path.basename(file) + ': ' + signature.status);
   }
   if (signature.status !== 'Valid') {
     console.warn('[WARN] ' + path.basename(file) + ': signature is present but Windows does not trust the certificate (' + signature.status + ').');
@@ -76,7 +79,8 @@ function main() {
   const setup = path.join(release, pkg.build.nsis.artifactName);
   const appExe = path.join(release, 'win-unpacked', pkg.build.productName + '.exe');
 
-  const artifacts = [verify(setup), verify(appExe)];
+  const requireTrusted = process.argv.includes('--strict');
+  const artifacts = [verify(setup, { requireTrusted }), verify(appExe, { requireTrusted })];
   const manifest = {
     packageVersion: pkg.version,
     verifiedAt: new Date().toISOString(),
