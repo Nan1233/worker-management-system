@@ -11,7 +11,17 @@ const workbookSourcePath = path.resolve(
 );
 
 const source = fs.readFileSync(workbookSourcePath, 'utf8');
-const { _private: { sortReports } } = require(workbookSourcePath);
+// Load the Desktop module with Backend's installed dependencies available.
+// The source lives under desktop/electron, while CI installs exceljs in backend/node_modules.
+const Module = require('node:module');
+const workbookModule = new Module(workbookSourcePath, module);
+workbookModule.filename = workbookSourcePath;
+workbookModule.paths = [
+  ...Module._nodeModulePaths(path.dirname(workbookSourcePath)),
+  ...Module._nodeModulePaths(path.resolve(__dirname, '..'))
+];
+workbookModule.load(workbookSourcePath);
+const { _private: { sortReports } } = workbookModule.exports;
 
 test('monthly workbook freezes only through worker name', () => {
   assert.match(
