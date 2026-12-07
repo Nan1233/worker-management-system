@@ -1,0 +1,126 @@
+# ChatGPT query catalog for KTC
+
+Status: **catalog proposal — no endpoint or GPT Action is implemented/deployed yet**.
+Branch: `feature/chatgpt-tidb-readonly`.
+
+This catalog covers all five groups requested for the first release. It deliberately defines query intents rather than accepting SQL text. Exact SQL templates, selected columns, and permission checks must be reviewed against the live schema before implementation.
+
+## Common contract
+
+- All date values use `YYYY-MM-DD`; date ranges are inclusive and limited to 31 days by default. Longer ranges require a separate reviewed report query.
+- Default page size: 25; maximum: 100. Maximum returned rows per call: 100.
+- Every request has a server-side query ID. No caller-supplied SQL, table names, column names, ORDER BY fragments, operators, or raw SQL expressions.
+- Filters are validated by type and allowlist. All values are bound parameters.
+- The server applies the authenticated user's role, process scope, and permission checks before returning data.
+- Only explicitly selected response fields are returned. Do not return password hashes, phone numbers, tokens, session IDs, raw JSON blobs, internal audit payloads, or unrestricted `SELECT *`.
+- Errors must not reveal SQL, DB connection details, stack traces, or parameter values.
+- Audit metadata only: request ID, actor ID, role, query ID, duration, row count, outcome.
+
+## Group 1 — Production report statistics
+
+Query IDs:
+- `reports.summary`: aggregate count of approved reports, OK, NG, and totals by requested date range.
+- `reports.by_day`: daily report count, OK and NG.
+- `reports.by_process`: totals grouped by process.
+- `reports.by_shift`: totals grouped by shift.
+- `reports.top_products`: top product codes by counted output, bounded to 10.
+- `reports.machine_hours`: approved machine event totals/hours for the date range, only when machine-event scope is authorized.
+
+Inputs:
+- `from`, `to` (required ISO dates).
+- `process_id` (optional positive integer; must be within actor's assigned process scope).
+- `shift` (optional; exact allowlisted shift code).
+- `limit` (optional integer 1–10 for top products).
+
+Output: aggregate rows only; no individual employee detail unless a separate query and permission allow it.
+
+## Group 2 — Approved and pending reports
+
+Query IDs:
+- `reports.approved.list`: paginated approved reports.
+- `reports.pending.list`: paginated pending/needs-fix reports.
+
+Inputs:
+- `from`, `to` (required ISO dates, maximum 31 days).
+- `process_id` (optional, scoped).
+- `shift` (optional).
+- `worker_code` (optional exact normalized code).
+- `status` (server-fixed by query ID; never caller-defined).
+- `page` (default 1; max 1000).
+- `page_size` (default 25; max 100).
+
+Output allowlist: report ID, work date, shift, process code/name, worker code, display name where authorized, machine number, product name/code, OK, NG, status, created/updated timestamps. Do not return note/free-text by default.
+
+Authorization:
+- Approved reports must use the existing `REPORT_APPROVED_VIEW` permission and `manager_processes` process scope.
+- Pending reports must use the existing pending-report permission and same process-scope rules as `production-temp/pending`; do not bypass that service's filtering.
+
+## Group 3 — OK/NG and defect statistics
+
+Query IDs:
+- `quality.ok_ng.summary`: total OK/NG and NG rate for date range.
+- `quality.defects.by_type`: NG quantities grouped by defect code/name.
+- `quality.defects.by_process`: defect quantities grouped by process and defect.
+- `quality.defects.by_product`: defect quantities grouped by product code and defect.
+
+Inputs:
+- `from`, `to` (required ISO dates, maximum 31 days).
+- `process_id` (optional, scoped).
+- `defect_code` (optional exact code from defect master data).
+- `product_code` (optional exact/normalized product code, bounded length).
+
+Output: aggregates only. No worker-level ranking or personal performance inference in this initial group.
+
+## Group 4 — Workers, machines, and standards
+
+Query IDs:
+- `workers.directory`: minimal worker directory for authorized managers.
+- `machines.by_process`: active machine list for one authorized process.
+- `standards.by_process`: active product standards for one authorized process.
+- `standards.resolve`: resolve a product standard by process, machine, product, and work date.
+
+Inputs:
+- `process_id` (required positive integer, actor must have process access).
+- `worker_code` (optional exact code for a single worker lookup).
+- `machine_code` and `product_code` (required for standard resolution).
+- `work_date` (required ISO date for historical standard resolution).
+
+Output allowlist:
+- Worker: worker code, display name, department, position, active status. Do not expose phone, username, auth role, or user ID.
+- Machine: machine code/name, process code, active status.
+- Standard: product code/name, work type, standard output, and applicable machine codes.
+- No personal contact data.
+
+Authorization:
+- Worker directory requires the existing user-view permission and manager scope.
+- Machine/standard lookup must follow the existing `MASTER_VIEW` / `WORKER_ENTRY` permission and process-access middleware semantics.
+- Standard resolution must use the existing product-standard resolver, not duplicate its business rules.
+
+## Group 5 — Period comparison and reconciliation
+
+Query IDs:
+- `reconcile.period_totals`: compare aggregate report totals across two date ranges.
+- `reconcile.process_totals`: compare OK/NG/report counts by process between two ranges.
+- `reconcile.worker_totals`: compare report counts and OK/NG by worker code only when explicitly authorized for employee-level reporting.
+- `reconcile.missing_or_unmapped`: **not included in v1** until source-of-truth rules for missing employee/product codes and Excel imports are specified and approved.
+
+Inputs:
+- `period_a_from`, `period_a_to`, `period_b_from`, `period_b_to` (required ISO dates).
+- `process_id` (optional, scoped).
+- Period length maximum 31 days each.
+- Worker-level comparison requires a separate permission gate; default is aggregate-only.
+
+Output: period A, period B, absolute difference, percentage difference (null when baseline is zero). Never infer or silently reconcile missing data.
+
+## Required authentication decision
+
+The existing API's `verifyToken` middleware authenticates a specific KTC user and its permission checks depend on that user. A single shared GPT API key would create a shared identity and could bypass per-user authorization if used as a substitute. Therefore, production implementation must use a per-user authentication design compatible with the existing role and permission model (for example, OAuth/token exchange with verified identity), or explicitly reduce the feature to non-sensitive aggregate data under a separately approved service policy. Do not put a user's JWT in the GPT instructions or a shared action configuration.
+
+## Implementation gates
+
+1. Inspect the exact table schema and existing query services for each query ID.
+2. Finalize per-user authentication and permission mapping.
+3. Implement fixed SQL templates and parameter validation; no arbitrary SQL.
+4. Add unit/contract tests with mock DB fixtures for each query ID and negative authorization cases.
+5. Generate OpenAPI from the implemented route contract.
+6. Deploy only after a security review and explicit approval because `ktc-be-test` points at the production database.
