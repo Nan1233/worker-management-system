@@ -60,7 +60,9 @@
     "release:verify:windows": "node scripts/verifyWindowsRelease.cjs",
     "dist:win:verified": "npm run release:signing-check && npm run dist:win && npm run release:verify:windows",
     "test:release-signing": "node --test tests/release-signing.test.cjs",
-    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs"
+    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs",
+    "release:verify:production": "node scripts/verifyWindowsRelease.cjs --strict",
+    "release:verify:manifest": "node scripts/verifyStableUpdateManifest.cjs"
   },
   "devDependencies": {
     "electron": "45.6.0",
