@@ -45,3 +45,23 @@ test('TEST beta release auto-selects versions without manual semver input', () =
   assert.match(workflow, /npm version \$env:RELEASE_VERSION/);
 });
 
+
+test('Production release keeps the visible Desktop version while publishing a higher technical version', () => {
+  const pkg = require('../package.json');
+  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
+  const production = require('../electron-builder.production.json');
+  assert.equal(pkg.version, '1.9.27');
+  assert.equal(pkg.ktcDisplayVersion, '1.9.17');
+  assert.equal(production.extraMetadata.ktcDeploymentEnvironment, 'production');
+  assert.match(source, /const visibleVersion = \(version\) => ktcDisplayVersion \|\| version/);
+  assert.deepEqual(resolveUpdateChannel('production'), { channel: 'latest', allowPrerelease: false });
+});
+
+test('Production release workflow requires trusted signing and publishes latest.yml', () => {
+  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-production.yml'), 'utf8');
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /release:verify:production/);
+  assert.match(workflow, /release:verify:manifest/);
+  assert.match(workflow, /release\/latest\.yml/);
+  assert.match(workflow, /--latest/);
+});
