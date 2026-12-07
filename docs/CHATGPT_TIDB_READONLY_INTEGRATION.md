@@ -76,3 +76,15 @@ Official setup guidance:
 - [ ] Verify exact DB schema and implement each allowlisted query with automated mock/contract tests.
 - [ ] Finalize OpenAPI against the implemented route and configure the GPT Action.
 - [ ] Security review and explicit deployment approval; then controlled smoke test.
+
+
+## Implementation progress — request contract
+
+- Added `backend/services/chatgptQueryContract.js`: strict query-ID and filter allowlist, date validation, 31-day range bounds, pagination/limit bounds, and required standard-resolution inputs.
+- Added `backend/tests/chatgpt-query-contract.test.js`: Node built-in tests for valid input, arbitrary SQL rejection, unknown filter rejection, impossible dates, long date ranges, pagination, process IDs, and required resolver fields.
+- These tests have been committed but **have not been executed in this environment**. Run `node --test tests/chatgpt-query-contract.test.js` from `backend/` in CI or a local checkout before relying on them.
+- The validator is not a database security boundary. It does not execute queries, authenticate users, enforce permissions, or guarantee read-only database privileges. No route has been mounted and no SQL has been run.
+
+## Security blocker — existing DB credentials
+
+During earlier configuration inspection, secret-bearing database settings were exposed in a diagnostic response. Do not copy or reuse those values. Rotate the affected database credentials through the existing Cloudflare secret-management workflow and review access logs. Do not paste replacement secrets into chat or commit them to GitHub. This integration must remain disabled until the exposure is remediated and the current DB principal's effective grants are verified as read-only. If the existing principal has write privileges and creating a separate read-only principal remains prohibited, stop: application-level SELECT allowlisting alone does not meet a strict DB-enforced read-only requirement.
