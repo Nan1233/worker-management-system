@@ -192,7 +192,8 @@ test('desktop monthly export is split into one summary file and ten process file
   }
   assert.match(desktopMain, /MONTHLY_SPLIT_WORKBOOKS_START/);
   assert.match(desktopMain, /buildSplitMonthlyWorkbooksLocal/);
-  assert.match(desktopMain, /expectedFileCount = Object\.keys\(PROCESS_SHEETS\)\.length \+ 1/);
+  assert.match(desktopMain, /const partial = Array\.isArray\(processCodes\)/);
+  assert.match(desktopMain, /const expectedFileCount = partial \? processCodes\.length : Object\.keys\(getProcessSheets\(\)\)\.length \+ 1/);
 });
 
 test('company Excel calculation source uses all-NG output and multi-machine performance', () => {

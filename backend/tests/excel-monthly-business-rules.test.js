@@ -3,7 +3,19 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const monthly = fs.readFileSync(path.join(__dirname, '../../desktop/electron/monthlyWorkbookLocal.cjs'), 'utf8');
+const monthlyPath = path.join(__dirname, '../../desktop/electron/monthlyWorkbookLocal.cjs');
+const monthly = fs.readFileSync(monthlyPath, 'utf8');
+// Load the Desktop module with Backend's installed dependencies available.
+// The source lives under desktop/electron, while CI installs exceljs in backend/node_modules.
+const Module = require('node:module');
+const monthlyModule = new Module(monthlyPath, module);
+monthlyModule.filename = monthlyPath;
+monthlyModule.paths = [
+  ...Module._nodeModulePaths(path.dirname(monthlyPath)),
+  ...Module._nodeModulePaths(path.resolve(__dirname, '..'))
+];
+monthlyModule.load(monthlyPath);
+const { _private: { sortReports } } = monthlyModule.exports;
 const legacyDesktop = fs.readFileSync(path.join(__dirname, '../../desktop/electron/companyExcelLocal.cjs'), 'utf8');
 const legacyBackend = fs.readFileSync(path.join(__dirname, '../services/companyExcelExportService.js'), 'utf8');
 const smoke = fs.readFileSync(path.join(__dirname, '../../desktop/scripts/smokeExcel.cjs'), 'utf8');
@@ -20,8 +32,12 @@ test('monthly workbook preserves zero training and uses canonical calculation en
 test('monthly workbook separates report and entry dates and sorts consistently', () => {
   assert.match(monthly, /date: asDate\(report\.work_date\)/);
   assert.match(monthly, /entryDate: asDateTime\(report\.created_at\)/);
-  assert.match(monthly, /reportTimeKey\(a\)\.localeCompare\(reportTimeKey\(b\)\)/);
-  assert.match(monthly, /machineDisplay\(a\)\.localeCompare/);
+  const ordered = sortReports([
+    { id: 3, work_date: '2026-08-02', created_at: '2026-08-02T08:00:00', worker_code: '599', machine_no: '2' },
+    { id: 2, work_date: '2026-08-01', created_at: '2026-08-01T09:00:00', worker_code: '599', machine_no: '1' },
+    { id: 1, work_date: '2026-08-01', created_at: '2026-08-01T08:00:00', worker_code: '599', machine_no: '10' }
+  ]);
+  assert.deepEqual(ordered.map((report) => report.id), [1, 2, 3]);
 });
 
 test('daily sequence, freeze and clear time labels are enforced', () => {

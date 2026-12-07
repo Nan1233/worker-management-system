@@ -2,11 +2,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 function safePart(value, fallback = 'Cong doan') {
-  return String(value || fallback)
+  const candidate = String(value || fallback)
     .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-')
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/g, '')
-    .trim() || fallback;
+    .trim();
+  // Windows device names are reserved even when followed by a file extension.
+  if (/^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(candidate)) return `_${candidate}`;
+  return candidate || fallback;
 }
 
 function safeFile(value, fallback) {
@@ -38,7 +41,10 @@ function processReportFileName({ processCode, processName, month, year }) {
 }
 
 function assertDate(date) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
+  const value = String(date || '');
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const parsed = match ? new Date(value + 'T00:00:00Z') : null;
+  if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new Error('Ngày đồng bộ Excel không hợp lệ');
   }
 }

@@ -11,6 +11,17 @@ const workbookSourcePath = path.resolve(
 );
 
 const source = fs.readFileSync(workbookSourcePath, 'utf8');
+// Load the Desktop module with Backend's installed dependencies available.
+// The source lives under desktop/electron, while CI installs exceljs in backend/node_modules.
+const Module = require('node:module');
+const workbookModule = new Module(workbookSourcePath, module);
+workbookModule.filename = workbookSourcePath;
+workbookModule.paths = [
+  ...Module._nodeModulePaths(path.dirname(workbookSourcePath)),
+  ...Module._nodeModulePaths(path.resolve(__dirname, '..'))
+];
+workbookModule.load(workbookSourcePath);
+const { _private: { sortReports } } = workbookModule.exports;
 
 test('monthly workbook freezes only through worker name', () => {
   assert.match(
@@ -70,16 +81,15 @@ test('monthly workbook resets sequence for each report date', () => {
   );
 });
 
-test('monthly reports are ordered by report date and input time', () => {
-  assert.match(
-    source,
-    /dateKey\(a\.work_date\)\.localeCompare\(dateKey\(b\.work_date\)\)/,
-    'Báo cáo phải được nhóm theo ngày báo cáo'
-  );
+test('monthly reports are ordered by report date, input time and worker code', () => {
+  const reports = [
+    { id: 4, work_date: '2026-12-02', created_at: '2026-12-02T08:00:00', worker_code: '599' },
+    { id: 3, work_date: '2026-12-01', created_at: '2026-12-01T09:00:00', worker_code: '599' },
+    { id: 2, work_date: '2026-12-01', created_at: '2026-12-01T08:00:00', worker_code: '600' },
+    { id: 1, work_date: '2026-12-01', created_at: '2026-12-01T08:00:00', worker_code: '599' }
+  ];
+  const originalIds = reports.map((report) => report.id);
 
-  assert.match(
-    source,
-    /reportTimeKey\(a\)\.localeCompare\(reportTimeKey\(b\)\)/,
-    'Trong cùng ngày phải ưu tiên thứ tự thời gian'
-  );
+  assert.deepEqual(sortReports(reports).map((report) => report.id), [1, 2, 3, 4]);
+  assert.deepEqual(reports.map((report) => report.id), originalIds, 'Sort không được mutate dữ liệu đầu vào');
 });

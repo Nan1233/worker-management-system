@@ -82,24 +82,25 @@ function normalizeRowDates(row) {
   };
 }
 
-async function loadAll({ force = false } = {}) {
-  if (!force && cache && Date.now() - cacheAt < CACHE_TTL_MS) return cache;
+async function loadAll({ force = false, executor = null } = {}) {
+  const source = executor || db.promise();
+  if (!executor && !force && cache && Date.now() - cacheAt < CACHE_TTL_MS) return cache;
   await ensureSchema();
-  const [processRows] = await db.promise().query(`
+  const [processRows] = await source.query(`
     SELECT id, process_code, process_name
     FROM processes
     WHERE status = 'active'
     ORDER BY id
   `);
   const [[settingRows], [historyRows]] = await Promise.all([
-    db.promise().query(`
+    source.query(`
       SELECT scope_code, process_id, effective_from, effective_to, apply_training_percent, output_formula,
              output_per_hour_formula, achievement_formula, ng_rate_formula,
              actual_time_formula, threshold_red, threshold_orange,
              threshold_yellow, threshold_green, version_no, updated_at
       FROM production_formula_settings
     `),
-    db.promise().query(`
+    source.query(`
       SELECT id, scope_code, process_id, effective_from, effective_to, settings_json,
              source_version_no, change_reason, created_by, created_at
       FROM production_formula_setting_versions
@@ -134,9 +135,9 @@ async function loadAll({ force = false } = {}) {
       effective_to: row.effective_to ?? settings?.effective_to ?? null
     });
   });
-  cache = { global, scopes, processes: processRows, history };
-  cacheAt = Date.now();
-  return cache;
+  const result = { global, scopes, processes: processRows, history };
+  if (!executor) { cache = result; cacheAt = Date.now(); }
+  return result;
 }
 
 function isEffective(settings, referenceDate) {
@@ -157,8 +158,7 @@ function historicalScopeFor(data, scopeCode, referenceDate, base) {
   return normalizeSettings(row, base);
 }
 
-async function getSettingsMap(referenceDate = null) {
-  const data = await loadAll();
+function resolveSettingsMap(data, referenceDate = null) {
   const global = isEffective(data.global, referenceDate)
     ? data.global
     : historicalScopeFor(data, 'GLOBAL', referenceDate, DEFAULT_SETTINGS)
@@ -186,6 +186,15 @@ async function getSettingsMap(referenceDate = null) {
           };
   }
   return map;
+}
+
+async function getSettingsMap(referenceDate = null) {
+  return resolveSettingsMap(await loadAll(), referenceDate);
+}
+
+async function getSettingsMapsForDates(dates, options = {}) {
+  const snapshot = await loadAll(options);
+  return new Map([...new Set(dates)].map(date => [date, resolveSettingsMap(snapshot, date)]));
 }
 
 async function archiveCurrentScope(scopeCode, reason, userId) {
@@ -310,6 +319,7 @@ module.exports = {
   ensureSchema,
   loadAll,
   getSettingsMap,
+  getSettingsMapsForDates,
   saveScope,
   resetScope,
   normalizeSettings,

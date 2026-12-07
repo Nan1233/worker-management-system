@@ -35,6 +35,6 @@ test('company-data contract preserves approved database snapshots for Desktop ca
 test('company-data advertises the current split workbook contract', () => {
   const controller = fs.readFileSync(path.join(__dirname, '../controllers/companyExcelDataController.js'), 'utf8');
   assert.match(controller, /mode:\s*'SPLIT_MONTHLY_WORKBOOKS'/);
-  assert.match(controller, /expectedFileCount:\s*PROCESS_CODES\.length \+ 1/);
+  assert.match(controller, /expectedFileCount:\s*codes\.length \+ \(codes\.length === PROCESS_CODES\.length \? 1 : 0\)/);
   assert.match(controller, /calculationContractVersion:\s*2/);
 });

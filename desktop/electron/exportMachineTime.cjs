@@ -6,16 +6,7 @@ const number = (value) => {
   return Number.isFinite(result) ? result : 0;
 };
 
-const parseArray = (value) => {
-  if (Array.isArray(value)) return value;
-  if (!value) return [];
-  try {
-    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_) {
-    return [];
-  }
-};
+const { parseJsonArray: parseArray, hasMachineReference: hasMachineOf, appendDeductionEntry } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const machineLinesOf = (report) => {
   if (Array.isArray(report?.machineLines)) return report.machineLines;
@@ -24,30 +15,13 @@ const machineLinesOf = (report) => {
   return [];
 };
 
-const hasMachineOf = (report, lines) => {
-  const mode = String(report?.operation_mode || '').trim().toUpperCase();
-  return lines.length > 0
-    || mode === 'MACHINE'
-    || (!mode && [report?.machine_no, report?.machine_code, report?.machine]
-      .some((value) => String(value ?? '').trim() !== ''));
-};
-
 function addDeduction(target, item) {
   const hours = Math.max(0, number(item?.hours ?? item?.deduction_hours ?? item?.duration_hours ?? item?.time_hours));
   if (!hours) return;
   const id = Number(item?.deduction_type_id ?? item?.id) || 0;
   const code = String(item?.deduction_code ?? item?.deduction_type_code ?? item?.code ?? '').trim();
   const name = String(item?.deduction_name ?? item?.deduction_type_name ?? item?.name ?? '').trim();
-  const key = id ? 'ID:' + id : (code ? 'CODE:' + code.toUpperCase() : 'NAME:' + name.toUpperCase());
-  const existing = target.find((entry) => entry._key === key);
-  if (existing) existing.hours += hours;
-  else target.push({
-    _key: key,
-    ...(id ? { deduction_type_id: id } : {}),
-    deduction_code: code,
-    deduction_name: name,
-    hours
-  });
+  appendDeductionEntry(target, id, code, name, hours);
 }
 
 /** Resolve one worker's credited participation; never substitute shared event duration. */
@@ -107,19 +81,19 @@ function resolveExportTimes(report = {}) {
   }
 
   const events = new Map();
-  for (const event of [
-    ...(Array.isArray(report.eventLines) ? report.eventLines : []),
-    ...(Array.isArray(report.physicalMachineEvents) ? report.physicalMachineEvents : [])
-  ]) {
-    const id = Number(event?.id);
-    if (id > 0 && !events.has(id)) events.set(id, event);
+  for (const source of [report.eventLines, report.physicalMachineEvents]) {
+    if (!Array.isArray(source)) continue;
+    for (const event of source) {
+      const id = Number(event?.id);
+      if (id > 0 && !events.has(id)) events.set(id, event);
+    }
   }
 
   let totalHours = 0;
   let deductionHours = 0;
   const seenEvents = new Set();
   const machineDeductions = [];
-  for (const [index, line] of lines.entries()) {
+  for (const line of lines) {
     const eventId = Number(line?.machine_event_id) || 0;
     if (eventId && seenEvents.has(eventId)) continue;
     if (eventId) seenEvents.add(eventId);
@@ -140,15 +114,6 @@ function resolveExportTimes(report = {}) {
     deductionHours += Math.max(0, lineDeduction);
     for (const item of detailRows) addDeduction(machineDeductions, item);
 
-    // Legacy lines may store a total deduction without a typed breakdown.
-    if (!detailRows.length && lineDeduction > 0) {
-      machineDeductions.push({
-        _key: 'UNMAPPED:' + (eventId ? 'EVENT:' + eventId : 'LINE:' + (Number(line?.id) || index)),
-        deduction_name: '',
-        deduction_code: '',
-        hours: lineDeduction
-      });
-    }
   }
 
   // If there are no machine details, do not silently substitute worker time.
@@ -164,7 +129,7 @@ function resolveExportTimes(report = {}) {
     totalHours,
     deductionHours,
     actualHours: Math.max(0, totalHours - deductionHours),
-    deductions: machineDeductions.filter((item) => !String(item._key || '').startsWith('UNMAPPED:')).map(({ _key, ...item }) => item)
+    deductions: machineDeductions.map(({ _key, ...item }) => item)
   };
 }
 

@@ -1,9 +1,5 @@
 'use strict';
 
-const fs = require('node:fs/promises');
-const fsSync = require('node:fs');
-const Module = require('node:module');
-const path = require('node:path');
 const ExcelJS = require('exceljs');
 const monthly = require('./monthlyWorkbookLocal.cjs');
 // Capture the unpatched per-process builder for seven original company forms.
@@ -11,7 +7,8 @@ const buildOriginalProcessWorkbookLocal = monthly.buildCompanyOriginalProcessWor
 if (typeof buildOriginalProcessWorkbookLocal !== 'function') {
   throw new Error('Missing unwrapped original company Excel template builder.');
 }
-const ORIGINAL_COMPANY_CODES = new Set(['MAI', 'DO', 'K1', 'K2', 'CAN', 'EP', 'XLBV']);
+const ORIGINAL_COMPANY_CODES = new Set(['GC', 'MAI', 'DO', 'K1', 'K2', 'CAN', 'EP', 'XLBV']);
+const WORKBOOK1_CODES = new Set(['GC', 'MAI', 'DO', 'CAN', 'EP', 'XLBV']);
 
 if (typeof global.findDataStartRow !== 'function') {
   global.findDataStartRow = function findDataStartRow(sheet, headerRow) {
@@ -212,13 +209,17 @@ function repairWorkerRows(buffer, built, processData) {
       // using a range-restricted one-to-one mapping. Do not rewrite them here.
     }
 
-    return Buffer.from(await workbook.xlsx.writeBuffer());
+    return Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions()));
   })();
 }
 
 function processRows(payload) {
   const processes = payload?.processes || {};
-  return PROCESS_CODES.map((code) => {
+  const selected = payload?.partialProcessData === true ? payload.selectedProcessCodes : PROCESS_CODES;
+  if (!Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length || selected.some(code => !PROCESS_CODES.includes(code) || (payload.partialProcessData === true && !Object.prototype.hasOwnProperty.call(processes, code)))) {
+    throw new Error('Phạm vi dữ liệu Excel không hợp lệ.');
+  }
+  return selected.map((code) => {
     const data = processes[code] || {};
     return { processCode: code, processName: data.processName || data.process_name || code, data };
   });
@@ -279,70 +280,259 @@ function hydrateReportDetails(processData) {
   }
 }
 
-// Legacy aggregation helper retained for compatibility with older callers.
-// The active monthly export below deliberately does not use it: each process
-// is built from its own payload and written to its own workbook.
-function mergeProcessData(rows) {
-  const merged = { processName: 'Báo cáo công nhân', reports: [], deductionTypes: [], defectTypes: [] };
-  const seenDeduction = new Set();
-  const seenDefect = new Set();
-  for (const item of rows) {
-    const data = item.data || {};
-    hydrateReportDetails(data);
-    for (const report of Array.isArray(data.reports) ? data.reports : []) {
-      merged.reports.push({ ...report, process_code: report.process_code || item.processCode });
-    }
-    for (const type of Array.isArray(data.deductionTypes) ? data.deductionTypes : []) {
-      const key = type?.id != null ? `ID:${type.id}` : `CODE:${type?.deduction_code || type?.code || type?.deduction_name || type?.name || ''}`;
-      if (seenDeduction.has(key)) continue;
-      seenDeduction.add(key);
-      merged.deductionTypes.push(type);
-    }
-    for (const type of Array.isArray(data.defectTypes) ? data.defectTypes : []) {
-      const key = type?.id != null ? `ID:${type.id}` : `CODE:${type?.defect_code || type?.code || type?.defect_name || type?.name || ''}`;
-      if (seenDefect.has(key)) continue;
-      seenDefect.add(key);
-      merged.defectTypes.push(type);
-    }
-  }
 
-  // Some export payloads include detail rows but omit the process-level type
-  // catalogue. Derive only the missing type definitions from the persisted
-  // detail rows so writeDetailBlock can resolve them by ID/code/name.
-  for (const report of merged.reports) {
-    for (const detail of Array.isArray(report.deductions) ? report.deductions : []) {
-      const id = detail?.deduction_type_id ?? detail?.id;
-      const code = detail?.deduction_type_code || detail?.deduction_code || detail?.code || '';
-      const name = detail?.deduction_type_name || detail?.deduction_name || detail?.name || '';
-      if (id == null && !code && !name) continue;
-      const key = id != null ? `ID:${id}` : `CODE:${code || name}`;
-      if (seenDeduction.has(key)) continue;
-      seenDeduction.add(key);
-      merged.deductionTypes.push({ id: id ?? undefined, deduction_code: code, code, deduction_name: name, name });
-    }
-    for (const detail of Array.isArray(report.defects) ? report.defects : []) {
-      const id = detail?.defect_type_id ?? detail?.id;
-      const code = detail?.defect_type_code || detail?.defect_code || detail?.code || '';
-      const name = detail?.defect_type_name || detail?.defect_name || detail?.name || detail?.label || '';
-      if (id == null && !code && !name) continue;
-      const key = id != null ? `ID:${id}` : `CODE:${code || name}`;
-      if (seenDefect.has(key)) continue;
-      seenDefect.add(key);
-      merged.defectTypes.push({ id: id ?? undefined, defect_code: code, code, defect_name: name, name });
-    }
+function gcSplitMetadata(report) {
+  const value = report?.extra_data ?? report?.extraData ?? report?.rawDetail?.extra_data;
+  if (value && typeof value === 'object') return value;
+  if (typeof value === 'string') {
+    try { return JSON.parse(value) || {}; } catch (_) { return {}; }
   }
-  return merged;
+  return {};
 }
 
-async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
+// Remove only verified split parents. Never divide historical machine totals.
+function filterVerifiedGcSplitParents(reports) {
+  const byId = new Map(reports.map((report) => [String(report?.id), report]));
+  return reports.filter((report) => {
+    const extra = gcSplitMetadata(report);
+    if (extra.split_status !== 'SPLIT_PARENT') return true;
+    const childIds = extra.split_into_report_ids;
+    if (!Array.isArray(childIds) || !childIds.length) return true;
+    const children = childIds.map((id) => byId.get(String(id)));
+    if (children.some((child) => !child)) return true;
+    if (children.some((child) => String(gcSplitMetadata(child).split_from_report_id) !== String(report.id))) return true;
+    for (const key of ['tt_ok', 'tt_ng']) {
+      const parentValue = Number(report[key]);
+      const childValues = children.map((child) => Number(child[key]));
+      if (!Number.isFinite(parentValue) || childValues.some((value) => !Number.isFinite(value))) return true;
+      if (Math.abs(childValues.reduce((sum, value) => sum + value, 0) - parentValue) > 0.000001) return true;
+    }
+    return false;
+  });
+}
+
+// Final export boundary for Workbook1 Mài. Historical MACHINE-mode reports
+// can contain 0 in their approved parent deduction snapshot while the detail
+// columns (M:AF) are nonzero. Reconcile the written workbook itself, after
+// template mapping, without modifying DB time/productivity or GC accounting.
+function relocateExcelFormula(formula, sourceRow, targetRow) {
+  const delta = targetRow - sourceRow;
+  return String(formula).replace(/(\$?[A-Z]{1,3})(\$?)(\d+)/g, (full, column, absolute, rowText) =>
+    absolute === '$' ? full : column + String(Number(rowText) + delta));
+}
+
+async function reconcileMaiWorkbookDeductions(buffer, { templateFormulas = {}, loadedWorkbook = null } = {}) {
+  const workbook = loadedWorkbook || new ExcelJS.Workbook();
+  if (!loadedWorkbook) await workbook.xlsx.load(buffer);
+  const sheet = workbook.getWorksheet('Mài');
+  if (!sheet) throw new Error('MAI Workbook1 export missing expected Mài sheet.');
+  if (norm(sheet.getCell('L1').value) !== norm('Tổng TG trừ giờ')
+    || norm(sheet.getCell('C1').value) !== norm('Mã số')) {
+    throw new Error('MAI deduction column contract changed; refusing an unsafe rewrite.');
+  }
+  const noteText = (cell) => {
+    if (typeof cell.note === 'string') return cell.note;
+    if (Array.isArray(cell.note?.texts)) return cell.note.texts.map(item => item.text || '').join('');
+    return '';
+  };
+  let changed = 0;
+  workbook.calcProperties.fullCalcOnLoad = true;
+  const overflowCol = (() => {
+    for (let col = 49; col <= sheet.getRow(1).cellCount; col += 1) {
+      if (norm(sheet.getCell(1, col).value) === norm('Trừ giờ chưa ghép loại (giờ)')) return col;
+    }
+    return null;
+  })();
+  for (let r = 3; r <= sheet.rowCount; r += 1) {
+    const row = sheet.getRow(r);
+    // Date separators and empty template rows are not production records.
+    if (!Number.isFinite(Number(row.getCell(1).value))
+      || !String(row.getCell(3).value ?? '').trim()) continue;
+    // Include the explicit unmapped deduction overflow (after the defect block).
+    // Otherwise the total can still be zero when only an obsolete type ID
+    // was saved in the approved record.
+    const detailNumbers = Array.from({ length: 20 }, (_, i) => Number(row.getCell(13 + i).value));
+    if (overflowCol !== null) detailNumbers.push(Number(row.getCell(overflowCol).value));
+    const displayedHours = detailNumbers
+      .reduce((sum, n) => sum + (Number.isFinite(n) && n > 0 ? n : 0), 0);
+    const recorded = Number(row.getCell(12).value);
+    // A nonzero approved total can disagree with the rendered detail columns.
+    // Keep it intact: the source may contain an unresolved legacy deduction ID.
+    // Attach a visible Excel note so the operator can correct the mapping.
+    if (displayedHours > 0 && Number.isFinite(recorded) && recorded > 0
+        && Math.abs(recorded - displayedHours) > 0.01) {
+      const totalCell = row.getCell(12);
+      const note = 'CẦN ĐỐI SOÁT: Tổng giờ trừ (' + recorded.toFixed(4)
+        + ') khác tổng các cột chi tiết (' + displayedHours.toFixed(4)
+        + '). Kiểm tra loại trừ giờ trong báo cáo đã duyệt; không tự điều chỉnh.';
+      if (noteText(totalCell) !== note) {
+        totalCell.note = note;
+        changed += 1;
+      }
+    }
+    if (displayedHours > 0 && (!Number.isFinite(recorded) || Math.abs(recorded) < 0.000001)) {
+      row.getCell(12).value = displayedHours;
+      changed += 1;
+    }
+    // Old MAI MACHINE snapshots can have actualTime=0 even though J (total
+    // worked hours) and L (deduction hours) are populated. AJ is output/AH
+    // where AH is the TOTAL production target, never hourly SP/h.
+    // Work from the finalized Excel cells, never from a stale cached metric.
+    const numberAt = (column) => {
+      const cellValue = row.getCell(column).value;
+      const raw = cellValue && typeof cellValue === 'object' && 'result' in cellValue
+        ? cellValue.result : cellValue;
+      if (raw === null || raw === undefined || raw === '') return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    };
+    const totalHours = numberAt(10); // J (visible work hours)
+    const deductionHours = numberAt(12); // L, recorded separately
+    let actualHours = numberAt(11); // K (hidden duplicate)
+    // Ensure both export paths implement the same company rule.
+    // Never subtract L: deductions are an independent report measure.
+    if (totalHours !== null && (actualHours === null || Math.abs(actualHours - totalHours) > 0.000001)) {
+      row.getCell(11).value = totalHours;
+      actualHours = totalHours;
+      changed += 1;
+    }
+    const output = numberAt(35); // AI, KQSX
+    // A legacy export may still put SP/h (plain number) in AH.
+    // Convert it to the company's total standard once, then keep it a
+    // formula. A subsequent reconciliation sees the formula and does NOT
+    // multiply again.
+    const standardCell = row.getCell(34);
+    const originalStandardValue = standardCell.value;
+    if (typeof originalStandardValue === 'number' && Number.isFinite(originalStandardValue)) {
+      const target = totalHours !== null && totalHours >= 0
+        ? originalStandardValue * totalHours : null;
+      standardCell.value = target === null ? null : {
+        formula: 'IFERROR(' + String(originalStandardValue) + '*J' + r + ',"")',
+        result: target
+      };
+      changed += 1;
+    }
+    // Standard target is a quantity, never a decimal hours/rate display.
+    standardCell.numFmt = '#,##0';
+    // K is the approved TiDB actual_time snapshot. It must not be inferred
+    // from J-L: historical MAI MACHINE rows have different time semantics.
+    if ((actualHours === null || actualHours <= 0) && output !== null && output > 0) {
+      const actualCell = row.getCell(11);
+      const note = 'CẦN ĐỐI SOÁT GIỜ: J không có thời gian làm việc dương nhưng có sản lượng. '
+        + 'Không thể tính SL/H và % thực tích từ thời gian J.';
+      if (noteText(actualCell) !== note) {
+        actualCell.note = note;
+        changed += 1;
+      }
+    }
+    // Copy actual company template formulas where supplied, relocating only
+    // relative row references. If source sample cells have no formula, use the
+    // equivalent native Excel formula (never a hard-coded calculation result).
+    // The number in result is only an Excel cached preview; Excel recalculates
+    // these cells when any DB input changes after opening the workbook.
+    const setCalculated = (column, templateLetter, fallback, cached, format) => {
+      const source = templateFormulas[templateLetter];
+      // The company's new hourly-rate rule is the visible working-time column J.
+      // Older source AL formulas may refer to K, so never reintroduce K here.
+      const formula = (templateLetter === 'AL' || templateLetter === 'AJ') ? fallback
+        : typeof source?.formula === 'string'
+          ? relocateExcelFormula(source.formula, Number(source.sourceRow), r)
+          : fallback;
+      const cell = row.getCell(column);
+      const value = cached === null || cached === undefined || !Number.isFinite(cached) ? '' : cached;
+      const previous = cell.value;
+      if (!previous || typeof previous !== 'object' || previous.formula !== formula || (previous.result ?? '') !== value) {
+        cell.value = { formula, result: value };
+        changed += 1;
+      }
+      cell.numFmt = format;
+    };
+    const finalHours = numberAt(10); // MAI SL/H uses visible J, not hidden K
+    const finalOutput = numberAt(35);
+    const finalStandard = numberAt(34);
+    const finalNg = numberAt(37);
+    const rate = finalHours !== null && finalHours > 0 && finalOutput !== null && finalOutput >= 0
+      ? finalOutput / finalHours : null;
+    // AH now contains the TOTAL standard (hourly DB standard × visible J).
+    // The correct achievement is output / total standard, not SL/H / AH.
+    const percent = finalStandard !== null && finalStandard > 0 && finalOutput !== null
+      ? finalOutput / finalStandard : null;
+    const ngPercent = finalOutput !== null && finalOutput > 0 && finalNg !== null && finalNg >= 0
+      ? finalNg / finalOutput : (finalOutput === 0 ? 0 : null);
+    setCalculated(38, 'AL', 'IFERROR(IF(OR(J' + r + '<=0,AI' + r + '=""),"",AI' + r + '/J' + r + '),"")',
+      rate, '#,##0');
+    setCalculated(36, 'AJ', 'IFERROR(IF(AH' + r + '>0,AI' + r + '/AH' + r + ',""),"")',
+      percent, '0%');
+    setCalculated(41, 'AO', 'IFERROR(IF(AI' + r + '>0,AN' + r + '/AI' + r + ',0),0)',
+      ngPercent, '0%');
+  }
+  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions())) : buffer, changed };
+}
+
+/**
+ * Final exported-XLSX formatting contract. This runs after all template clones,
+ * styling and MAI reconciliations, so no older sample style can restore ".00".
+ * Only presentation is changed; formula, DB values and time precision remain.
+ */
+async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}, loadedWorkbook = null) {
+  const indexes = Object.entries(columnContract.cols || {})
+    .filter(([key]) => ['standard', 'expectedOutput', 'outputPerHour', 'ok', 'ng'].includes(key))
+    .map(([, index]) => Number(index)).filter(n => Number.isInteger(n) && n > 0);
+  if (!indexes.length) return { buffer, changed: 0 };
+  const workbook = loadedWorkbook || new ExcelJS.Workbook();
+  if (!loadedWorkbook) await workbook.xlsx.load(buffer);
+  const sheet = workbook.worksheets.find(item => item.state !== 'veryHidden' && item.state !== 'hidden');
+  if (!sheet) return { buffer, changed: 0 };
+  let changed = 0;
+  for (let rowNumber = 1; rowNumber <= sheet.rowCount; rowNumber++) {
+    const row = sheet.getRow(rowNumber);
+    // Only approved report rows have a numeric sequence in column A.
+    if (!Number.isFinite(Number(row.getCell(1).value)) || Number(row.getCell(1).value) < 1) continue;
+    for (const col of indexes) {
+      const cell = row.getCell(col);
+      const value = cell.value;
+      const isNumber = typeof value === 'number' && Number.isFinite(value);
+      const isFormula = Boolean(value && typeof value === 'object' && typeof value.formula === 'string');
+      if ((isNumber || isFormula) && cell.numFmt !== '#,##0') {
+        cell.numFmt = '#,##0';
+        changed++;
+      }
+    }
+  }
+  return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions())) : buffer, changed };
+}
+
+async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onStageTiming }) {
+  const clock = () => require('node:perf_hooks').performance.now();
+  const emit = async (stage, start, details) => { if (onStageTiming) await onStageTiming({stage, elapsedMs: Math.round(clock()-start), ...details}); };
   if (!payload || payload.dataSource !== 'tidb.production_reports.approved') {
     throw new Error('Excel chỉ được xuất từ production_reports đã duyệt trong TiDB.');
   }
   const sourceRows = processRows(payload);
   const processes = [];
   for (const item of sourceRows) {
+    const processStarted = clock();
     const processData = item.data || {};
     hydrateReportDetails(processData);
+    if (item.processCode === 'GC' && Array.isArray(processData.reports)) {
+      processData.reports = filterVerifiedGcSplitParents(processData.reports);
+      // A multi-machine approved row has no trustworthy per-machine quantities.
+      // Refuse to export a combined-machine Excel row instead of inventing OK/NG.
+      for (const report of processData.reports) {
+        const machineNames = String(report.machine_no || '')
+          .split(/[,;\\n]+/).map((value) => value.trim()).filter(Boolean);
+        const lineNames = Array.isArray(report.machineLines)
+          ? [...new Set(report.machineLines.map((line) => String(line.machine_code || line.machine_no || line.machine_name || '').trim()).filter(Boolean))]
+          : [];
+        if (machineNames.length > 1 || lineNames.length > 1) {
+          throw new Error(
+            'Không thể xuất GC: báo cáo ' + report.id +
+            ' vẫn gộp nhiều máy (' + (machineNames.length > 1 ? machineNames : lineNames).join(', ') +
+            '). Cần tách và đối soát OK/NG theo từng máy trong TiDB trước khi xuất.'
+          );
+        }
+      }
+    }
     const reports = Array.isArray(processData.reports) ? processData.reports : [];
     for (const report of reports) {
       if (report?.dataSource !== 'production_reports' || report?.isApprovedDatabaseRecord !== true) {
@@ -350,153 +540,76 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded }) {
       }
       report.process_code = report.process_code || item.processCode;
     }
-    // GC, SX3 and CVK keep the existing v6 export unchanged.
-    // The seven company-specific processes must use their original Excel templates.
+    // Six process files are populated from the corresponding Workbook1 sheet.
+    // K1 and K2 retain their established templates; SX3 and CVK are unchanged.
+    const buildStarted = clock();
+    await emit('prepare',processStarted,{processCode:item.processCode,reportCount:reports.length});
     const built = ORIGINAL_COMPANY_CODES.has(item.processCode)
       ? await buildOriginalProcessWorkbookLocal({
-          date, payload, processCode: item.processCode, onTemplateLoaded
+          date, payload, processCode: item.processCode, onTemplateLoaded,
+          beforeSerialize: async (workbook, contract, templateFormulas) => {
+            const reconciled = item.processCode === 'MAI'
+              ? await reconcileMaiWorkbookDeductions(null, { templateFormulas, loadedWorkbook: workbook })
+              : null;
+            const finalized = await enforceFinalQuantityNumberFormats(null, contract, workbook);
+            return { integerFormatsReconciled: finalized.changed,
+              ...(reconciled ? { deductionTotalsReconciled: reconciled.changed } : {}) };
+          }
         })
       : await buildWorkerProcessWorkbook({
           appPath,
           processCode: item.processCode,
           processName: processData.processName || processData.process_name || item.processCode,
           date,
-          processData
+          processData,
+          beforeSerialize: async (workbook, contract) => {
+            const finalized = await enforceFinalQuantityNumberFormats(null, contract, workbook);
+            return { integerFormatsReconciled: finalized.changed };
+          }
         });
-    if (ORIGINAL_COMPANY_CODES.has(item.processCode) && built.templateKind !== 'original-company') {
-      throw new Error('Không thể xuất ' + item.processCode + ': chưa sử dụng mẫu Excel gốc.');
+    await emit('build',buildStarted,{processCode:item.processCode,reportCount:reports.length});
+    const finalizeStarted = clock();
+    const expectedTemplateKind = WORKBOOK1_CODES.has(item.processCode) ? 'workbook1-sheet' : 'original-company';
+    if (ORIGINAL_COMPANY_CODES.has(item.processCode) && built.templateKind !== expectedTemplateKind) {
+      throw new Error('Không thể xuất ' + item.processCode + ': không dùng đúng mẫu ' + expectedTemplateKind + '.');
+    }
+    if (built.preSerialized) {
+      Object.assign(built, built.preSerialized);
+      delete built.preSerialized;
+    } else if (item.processCode === 'MAI') {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(built.buffer);
+      const reconciled = await reconcileMaiWorkbookDeductions(built.buffer, { templateFormulas: built.maiOriginalFormulas || {}, loadedWorkbook: workbook });
+      const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract, workbook);
+      if (reconciled.changed || finalized.changed) built.buffer = Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions()));
+      built.deductionTotalsReconciled = reconciled.changed;
+      built.integerFormatsReconciled = finalized.changed;
+    } else {
+      const finalized = await enforceFinalQuantityNumberFormats(built.buffer, built.columnContract);
+      built.buffer = finalized.buffer;
+      built.integerFormatsReconciled = finalized.changed;
     }
     built.processCode = item.processCode;
     built.processName = processData.processName || processData.process_name || item.processCode;
     built.reportCount = reports.length;
     processes.push(built);
+    await emit('finalize',finalizeStarted,{processCode:item.processCode,reportCount:reports.length,bytes:built.buffer.length});
+    // Experimental bounded-heap mode: collect unreachable workbook objects
+    // between processes, never mutate the exported buffers or source reports.
+    if (process.env.KTC_EXCEL_GC_BETWEEN === 'true' && typeof global.gc === 'function') {
+      const gcStarted = clock();
+      const before = process.memoryUsage();
+      global.gc();
+      const after = process.memoryUsage();
+      await emit('gc',gcStarted,{processCode:item.processCode,heapBefore:before.heapUsed,heapAfter:after.heapUsed,rssBefore:before.rss,rssAfter:after.rss});
+    }
   }
-  const summary = await monthly.buildMonthlySummaryWorkbookLocal({ date, payload });
-  return { mode: 'PROCESS_WORKBOOKS', processes, summary, expectedFileCount: processes.length + 1 };
+  const summaryStarted = clock();
+  const summary = payload.partialProcessData === true ? null : await monthly.buildMonthlySummaryWorkbookLocal({ date, payload, streaming: true });
+  if(summary) await emit('summary',summaryStarted,{processCode:'ALL',bytes:summary.buffer.length});
+  return { mode: 'PROCESS_WORKBOOKS', processes, summary, expectedFileCount: processes.length + (summary ? 1 : 0) };
 }
 monthly.buildSplitMonthlyWorkbooksLocal = buildWorkerSplit;
 
-function cleanupLegacyMonthlyFilesSource() {
-  return `
-async function __ktcCleanupLegacyMonthlyLayout(root, date, keepFileNames = []) {
-  try {
-    const [year, month] = String(date).split('-');
-    const monthFolder = path.join(root, year, month);
-    const keep = new Set((keepFileNames || []).map((name) => String(name).toLowerCase()));
-    const processFileRe = new RegExp('^\\\\d{2}_[A-Z0-9_]+_' + month + '-' + year + '\\\\.xlsx$', 'i');
-    const entries = await fs.readdir(monthFolder, { withFileTypes: true }).catch(() => []);
-    const removed = [];
-    for (const entry of entries) {
-      const full = path.join(monthFolder, entry.name);
-      if (entry.isDirectory()) continue;
-      const lower = entry.name.toLowerCase();
-      if (keep.has(lower)) continue;
-      const legacySummary = /^00_TONG_HOP_SAN_XUAT_\\d{2}-\\d{4}\\.xlsx$/i.test(entry.name);
-      const staleProcessFile = processFileRe.test(entry.name);
-      const leftover = /\\.pending\\.xlsx$/i.test(entry.name) || /\\.tmp$/i.test(entry.name);
-      if (legacySummary || staleProcessFile || leftover) {
-        await fs.rm(full, { force: true });
-        removed.push(entry.name);
-      }
-    }
-    if (removed.length) await writeLog('INFO', 'EXCEL_MONTH_FOLDER_CLEANED', { monthFolder, removed });
-  } catch (error) {
-    await writeLog('WARN', 'EXCEL_LEGACY_LAYOUT_CLEANUP_FAILED', { root, date, message: error?.message || String(error) });
-  }
-}
-`;
-}
-
-function patchMainSource(source) {
-  let next = String(source);
-  if (!next.includes('const PROCESS_CODES = Object.freeze([')) {
-    next = `const PROCESS_CODES = Object.freeze(['CAN', 'EP', 'XLBV', 'GC', 'MAI', 'DO', 'K1', 'K2', 'SX3', 'CVK']);\n${next}`;
-  }
-
-  // Keep the legacy single-file branch for compatibility, while the active
-  // PROCESS_WORKBOOKS contract continues through the ten-workbook path.
-  const validationStart = next.indexOf('    const expectedProcessCodes = Object.keys(PROCESS_SHEETS);');
-  const summaryStart = next.indexOf('    const summaryFilePath = path.join(', validationStart);
-  const splitLogStart = next.indexOf("    await writeLog('INFO', 'MONTHLY_SPLIT_WORKBOOKS_UPDATED', {", summaryStart);
-  if (validationStart < 0 || summaryStart < 0 || splitLogStart < 0) {
-    throw new Error('KTC monthly export patch could not locate the complete validation/write block; refusing to load main.cjs.');
-  }
-
-  const singleFileBlock = `    const isWorkerSingleFile = built?.mode === 'WORKER_REPORT_SINGLE_FILE';
-    if (isWorkerSingleFile) {
-      const actualCount = Array.isArray(built.processes) ? built.processes.length : 0;
-      const expectedCount = Number.isFinite(Number(built.expectedFileCount)) ? Number(built.expectedFileCount) : actualCount;
-      if (actualCount !== expectedCount) {
-        throw Object.assign(new Error('Số workbook không khớp: yêu cầu ' + expectedCount + ', tạo được ' + actualCount + '.'),
-          { code: 'MONTHLY_PROCESS_WORKBOOKS_INCOMPLETE' });
-      }
-      for (const processBuilt of built.processes || []) {
-        const filePath = path.join(folder, safeFileName(processBuilt.fileName, 'BAO_CAO_CONG_NHAN_' + month + '-' + year + '.xlsx'));
-        const writeResult = await atomicOverwrite(filePath, processBuilt.buffer, date);
-        files.push({
-          category: 'MONTHLY_PROCESS',
-          processId: -1,
-          processCode: processBuilt.processCode || 'ALL',
-          processName: processBuilt.processName || 'Báo cáo công nhân',
-          fileName: path.basename(filePath),
-          filePath,
-          folder,
-          size: processBuilt.buffer.length,
-          saved: writeResult.saved,
-          pendingPath: writeResult.pendingPath,
-          backupPath: writeResult.backupPath,
-          success: writeResult.saved === true,
-          source: 'desktop-local',
-          reportCount: processBuilt.reportCount
-        });
-        await writeLog('INFO', 'MONTHLY_WORKER_TEMPLATE_UPDATED', {
-          date, filePath, saved: writeResult.saved, pendingPath: writeResult.pendingPath || null
-        });
-      }
-    } else {
-      const expectedProcessCodes = Object.keys(PROCESS_SHEETS);
-      const builtProcessCodes = (built.processes || []).map((item) => String(item.processCode || '').toUpperCase());
-      const missingProcessCodes = expectedProcessCodes.filter((code) => !builtProcessCodes.includes(code));
-      if (missingProcessCodes.length || builtProcessCodes.length !== expectedProcessCodes.length) {
-        throw Object.assign(
-          new Error('Thiếu workbook công đoạn: ' + (missingProcessCodes.join(', ') || 'danh sách công đoạn không khớp') + '.'),
-          { code: 'MONTHLY_PROCESS_WORKBOOKS_INCOMPLETE' }
-        );
-      }
-
-`;
-  next = next.slice(0, validationStart) + singleFileBlock + next.slice(summaryStart, splitLogStart) +
-    '    } // end legacy multi-workbook branch.\n' + next.slice(splitLogStart);
-
-  next = next.replace(
-    'const expectedFileCount = Object.keys(PROCESS_SHEETS).length + 1;',
-    "const expectedFileCount = files.filter((file) => file.category === 'MONTHLY_PROCESS').length === 1 ? 1 : Object.keys(PROCESS_SHEETS).length + 1;"
-  );
-  next = next.replace(/mode: 'desktop-local-monthly-workbooks'/g, "mode: 'desktop-local-worker-template'");
-
-  const cleanupFn = cleanupLegacyMonthlyFilesSource();
-  const marker = '\nasync function syncAllProcessExcel';
-  if (!next.includes('__ktcCleanupLegacyMonthlyLayout')) {
-    next = next.replace(marker, () => `\n${cleanupFn}${marker}`);
-  }
-  const successMarker = 'const success = files.length === expectedFileCount && files.every((file) => file.success === true);';
-  if (!next.includes('if (success) await __ktcCleanupLegacyMonthlyLayout')) {
-    next = next.replace(successMarker, `${successMarker}\n  if (success) await __ktcCleanupLegacyMonthlyLayout(root, date, files.map((file) => file.fileName).filter(Boolean));`);
-  }
-  return next;
-}
-
-const originalCjsLoader = Module._extensions['.cjs'] || Module._extensions['.js'];
-if (typeof originalCjsLoader !== 'function') throw new TypeError('CommonJS loader is unavailable');
-if (!global.__KTC_WORKER_TEMPLATE_MAIN_PATCH__) {
-  global.__KTC_WORKER_TEMPLATE_MAIN_PATCH__ = true;
-  Module._extensions['.cjs'] = function patchedCjsLoader(module, filename) {
-    if (path.basename(filename).toLowerCase() === 'main.cjs' && filename.endsWith(path.join('electron', 'main.cjs'))) {
-      const source = fsSync.readFileSync(filename, 'utf8');
-      return module._compile(patchMainSource(source), filename);
-    }
-    return originalCjsLoader(module, filename);
-  };
-}
-
-module.exports = { buildWorkerSplit, PROCESS_CODES, PROCESS_FILE_PREFIXES };
+// The active builder emits PROCESS_WORKBOOKS. Main owns validated writes and NAS synchronization.
+module.exports = { buildWorkerSplit, reconcileMaiWorkbookDeductions, enforceFinalQuantityNumberFormats, PROCESS_CODES, PROCESS_FILE_PREFIXES };

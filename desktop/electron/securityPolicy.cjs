@@ -9,7 +9,7 @@ const DEFAULT_TRUSTED_WEB_ORIGIN = 'https://ktc-frontend.nan978971.workers.dev';
 function normalizedFilePathFromUrl(targetUrl) {
   try {
     const url = new URL(String(targetUrl || ''));
-    if (url.protocol !== 'file:') return null;
+    if (url.protocol !== 'file:' || url.hostname) return null;
     let pathname = decodeURIComponent(url.pathname || '');
     if (process.platform === 'win32' && /^\/[A-Za-z]:\//.test(pathname)) pathname = pathname.slice(1);
     return path.resolve(pathname);
@@ -26,7 +26,7 @@ function getTrustedWebOrigin() {
 function isTrustedRendererNavigation(targetUrl, trustedFiles = []) {
   try {
     const parsed = new URL(String(targetUrl || ''));
-    if (parsed.origin === getTrustedWebOrigin()) return true;
+    if (parsed.protocol === 'https:' && parsed.origin === getTrustedWebOrigin()) return true;
   } catch {
     // Continue with the packaged file check below.
   }
@@ -35,6 +35,24 @@ function isTrustedRendererNavigation(targetUrl, trustedFiles = []) {
   if (!candidate) return false;
   const trusted = new Set((trustedFiles || []).map((file) => path.resolve(String(file || ''))));
   return trusted.has(candidate);
+}
+
+function isTrustedIpcSender(event, trustedFiles = []) {
+  try {
+    const sender = event?.sender;
+    const frame = event?.senderFrame;
+    return Boolean(sender && !sender.isDestroyed() && frame &&
+      frame === sender.mainFrame &&
+      isTrustedRendererNavigation(frame.url, trustedFiles));
+  } catch {
+    return false;
+  }
+}
+
+function assertTrustedIpcSender(event, trustedFiles = []) {
+  if (!isTrustedIpcSender(event, trustedFiles)) {
+    throw Object.assign(new Error('Nguồn yêu cầu Desktop không được phép.'), { code: 'KTC_IPC_FORBIDDEN' });
+  }
 }
 
 function isSafeExternalUrl(targetUrl) {
@@ -51,7 +69,10 @@ function isRetrySafeMethod(method) {
 }
 
 function assertImportFileSize(statOrSize, maxBytes = DEFAULT_IMPORT_MAX_BYTES) {
-  const size = typeof statOrSize === 'number' ? statOrSize : Number(statOrSize?.size || 0);
+  if (typeof statOrSize?.isFile === 'function' && !statOrSize.isFile()) {
+    throw Object.assign(new Error('Đường dẫn import không phải file Excel.'), { code: 'KTC_IMPORT_FILE_STAT_INVALID' });
+  }
+  const size = typeof statOrSize === 'number' ? statOrSize : Number(statOrSize?.size ?? NaN);
   if (!Number.isFinite(size) || size < 0) {
     const error = new Error('Không xác định được kích thước file Excel import.');
     error.code = 'KTC_IMPORT_FILE_STAT_INVALID';
@@ -111,6 +132,8 @@ module.exports = {
   DEFAULT_TRUSTED_WEB_ORIGIN,
   normalizedFilePathFromUrl,
   isTrustedRendererNavigation,
+  isTrustedIpcSender,
+  assertTrustedIpcSender,
   isSafeExternalUrl,
   isRetrySafeMethod,
   assertImportFileSize,
