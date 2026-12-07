@@ -51,6 +51,7 @@ async function executeProductionQualityQuery({
 
   const { sql: whereSql, params } = buildReportWhere(filters, scope);
   let sql;
+  let queryParams = params;
 
   if (queryId === 'quality.ok_ng.summary') {
     sql = `SELECT
