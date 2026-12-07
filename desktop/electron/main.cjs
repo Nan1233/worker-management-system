@@ -209,7 +209,7 @@ async function downloadProcessExcel(token, date, rawProcessInfo, attempt = 1) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const { compactCompletedBackupMonths, pruneExcelBackupRetention } = createExcelBackupRetention({ writeLog });
+const { compactCompletedBackupMonths, pruneExcelBackupRetention, resolveBackupFolderName } = createExcelBackupRetention({ writeLog });
 
 async function backupExistingExcel(filePath, syncDate, exportRoot) {
   let sourceFound = false;
@@ -222,7 +222,7 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
     const [year, month] = syncDate.split('-');
     const relative = path.relative(exportRoot || getExportRoot(), filePath);
     const relativeParts = relative.split(path.sep);
-    const processName = safeFolderName(path.basename(filePath, path.extname(filePath)) || 'Tong hop');
+    const processName = safeFolderName(resolveBackupFolderName({ relativePath: relative, filePath }));
     const processBackupRoot = path.join(
       getDocumentsRoot(),
       'KTC',
