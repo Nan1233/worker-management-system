@@ -27,13 +27,13 @@ function buildWhere(filters, scope) {
   const scoped = scopeSql(scope, 'pr.process_id');
   if (scoped.clause) {
     where.push(scoped.clause.replace(/^\\s*AND\\s+/i, ''));
-    params.push(...scoped.params.slice(params.length));
+    params.push(...scoped.params);
   }
   return { sql: where.join(' AND '), params };
 }
 
 /**
- * Execute only the four reviewed aggregate query shapes below.
+ * Execute only the reviewed aggregate query shapes below.
  * Caller must run validateKtcQueryRequest and authorizeKtcChatgptQuery first.
  * No raw SQL, identifiers, grouping, or sorting can be supplied by the caller.
  */
