@@ -1,6 +1,6 @@
 # ChatGPT query catalog for KTC
 
-Status: **catalog proposal — no endpoint or GPT Action is implemented/deployed yet**.
+Status: **query catalog and internal query services partially implemented; no HTTP endpoint, GPT Action, or deployment yet**.
 Branch: `feature/chatgpt-tidb-readonly`.
 
 This catalog covers all five groups requested for the first release. It deliberately defines query intents rather than accepting SQL text. Exact SQL templates, selected columns, and permission checks must be reviewed against the live schema before implementation.
@@ -144,3 +144,14 @@ Important limitations:
 - `reports.machine_hours` and all other query IDs remain unimplemented in the executor.
 - The caller must validate the request and run the KTC authorization gate first, then pass its returned scope to this executor. This module is not an HTTP endpoint and is not independently safe to expose.
 - Unit tests with a fake DB executor were added but have not been run in this environment. No live DB query or deployment has occurred.
+
+
+## Implementation status update — approved and pending report lists
+
+Implemented internal adapters in `backend/services/chatgptProductionReportListQueries.js` for:
+- `reports.approved.list`: delegates to the existing `ProductionTemp.getApproved` model.
+- `reports.pending.list`: delegates to the existing `ProductionTemp.getPending` model.
+
+This intentionally reuses the application's existing manager-process filtering, status conditions, split-parent exclusion for approved reports, pagination, pending child enrichment, and machine-line KPI derivation. It disables optional process metadata in the ChatGPT result and projects report and machine-line fields through an explicit response allowlist rather than returning the model's full `SELECT *` rows.
+
+Tests were added in `backend/tests/chatgpt-production-report-list-queries.test.js` for delegation, role scope behavior, pagination inputs, and response projection. Tests have not yet been executed. These are internal services only: no route, GPT Action, live DB access, or deployment has been added. The `worker_code` filter currently uses the existing model's multi-field search behavior (worker code, name, machine, product, and process), not an exact-match lookup.
