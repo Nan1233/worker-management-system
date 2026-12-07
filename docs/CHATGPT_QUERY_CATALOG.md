@@ -167,3 +167,16 @@ Added `backend/services/chatgptProductionQualityQueries.js` for:
 The SQL uses bound parameters, the same approved/split-parent date filters as the first aggregate set, and the actor's process scope. The underlying KTC detail model confirms the defect relationship `production_report_defects.report_id` → `production_reports.id`, `defect_type_id` → `defect_types.id`, and the quantity field.
 
 Not yet implemented: `quality.defects.by_product`. The catalog currently names a `product_code` filter, but the approved report field used by existing list/detail flows is `product_name`; the exact product-code mapping must be confirmed before adding a filter or grouping that could mislabel results. The quality query tests are authored but have not been run. No live DB query, API route, GPT Action, or deployment has occurred.
+
+
+## Implementation status update — workers, machines, and standards
+
+Added `backend/services/chatgptMasterDataQueries.js` for:
+- `workers.directory`: returns only worker code, display name, department, position, and active status. For non-admin managers it joins `worker_processes` to `manager_processes` and constrains results to the actor's process assignments; optional worker-code lookup is exact.
+- `machines.by_process`: returns active machine code/name and operational configuration for one authorized process.
+- `standards.by_process`: follows the existing product-standard model's active-status and positive-output rules, including the explicit GC zero-output exceptions `XUATNHAP`, `KTCD`, and `TAIPP`; includes machine-specific standard eligibility.
+- `standards.resolve`: delegates to the existing historical `productStandardLookupService.resolveByMachineAndProduct` instead of reimplementing standard-resolution rules.
+
+The service requires an authenticated actor and resolved process scope, and explicitly checks the requested process against that scope for machine/standard lookups. It does not return phone, username, role, user ID, or worker ID.
+
+Tests were added in `backend/tests/chatgpt-master-data-queries.test.js` with a fake DB executor and a stubbed standard resolver. Tests have not been run. These remain internal service modules: no HTTP endpoint, GPT Action, live DB query, or deployment has been added.
