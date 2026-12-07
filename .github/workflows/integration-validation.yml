@@ -165,9 +165,9 @@ jobs:
           function readResults(file) {
             if (!fs.existsSync(file)) throw new Error(`Missing test result artifact: ${file}`);
             const text = fs.readFileSync(file, 'utf8');
-            const tests = text.match(/^# tests (\\d+)$/m);
-            const failures = [...text.matchAll(/^not ok \\d+ - (.+)$/gm)].map((match) => match[1].trim());
-            const reportedFailures = text.match(/^# fail (\\d+)$/m);
+            const tests = text.match(/^# tests (\d+)$/m);
+            const failures = [...text.matchAll(/^not ok \d+ - (.+)$/gm)].map((match) => match[1].trim());
+            const reportedFailures = text.match(/^# fail (\d+)$/m);
             if (!tests || !reportedFailures) throw new Error(`Incomplete TAP output: ${file}`);
             if (Number(reportedFailures[1]) !== failures.length) {
               throw new Error(`TAP failure count mismatch in ${file}: summary=${reportedFailures[1]}, parsed=${failures.length}`);
