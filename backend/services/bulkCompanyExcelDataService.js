@@ -7,7 +7,7 @@ const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
 const { resolveReportDefects } = require('../domain/gcWorkerDefectResolver.cjs');
 
 const PROCESS_CODES = ['CAN','EP','XLBV','GC','MAI','DO','K1','K2','SX3','CVK'];
-const query = (sql, params = []) => db.promise().query(sql, params).then(([rows]) => rows);
+const defaultQuery = (sql, params = []) => db.promise().query(sql, params).then(([rows]) => rows);
 
 function monthRange(yearMonth) {
   const [year, month] = String(yearMonth).split('-').map(Number);
@@ -79,15 +79,21 @@ function hydrateMachineLineDefects(machineLines, machineDefectsByLine, eventDefe
   });
 }
 
-async function loadBulkCompanyReports(yearMonth, actor) {
+async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_CODES, options = {}) {
+  // Internal only: callers must supply a snapshot-bound query before enabling pages.
+  const page = options.page;
+  if (page && (selectedCodes.length !== 1 || typeof options.query !== 'function' || !Number.isSafeInteger(page.afterId) || page.afterId < 0 || !Number.isInteger(page.limit) || page.limit < 1 || page.limit > 500)) throw Object.assign(new Error('Invalid Excel page options'), {status:400});
+  const query = options.query || defaultQuery;
+  const codes = [...new Set(selectedCodes)];
+  if (!codes.length || codes.some(code => !PROCESS_CODES.includes(code))) throw Object.assign(new Error('Công đoạn xuất Excel không hợp lệ'), { status: 400 });
   const { start, next } = monthRange(yearMonth);
-  const placeholders = PROCESS_CODES.map(() => '?').join(',');
+  const placeholders = codes.map(() => '?').join(',');
   const allProcesses = await query(
     `SELECT id, process_code, process_name
        FROM processes
       WHERE UPPER(TRIM(process_code)) IN (${placeholders})
       ORDER BY id`,
-    PROCESS_CODES
+    codes
   );
 
   const scope = actor ? await getActorProcessScope(actor) : { type: 'ALL', processIds: null };
@@ -96,9 +102,9 @@ async function loadBulkCompanyReports(yearMonth, actor) {
     : allProcesses.filter((row) => scope.processIds.has(Number(row.id)));
   const processIds = processes.map((row) => Number(row.id));
 
-  if (processIds.length) await assertReportVolume({ yearMonth, processIds });
+  if (processIds.length && !page) await assertReportVolume({ yearMonth, processIds, perProcess: true });
 
-  const processData = Object.fromEntries(PROCESS_CODES.map((code) => [code, {
+  const processData = Object.fromEntries(codes.map((code) => [code, {
     processId: null,
     processCode: code,
     processName: code,
@@ -150,8 +156,8 @@ async function loadBulkCompanyReports(yearMonth, actor) {
         AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
         AND pr.work_date >= ? AND pr.work_date < ?
         AND pr.process_id IN (${processPlaceholders})
-      ORDER BY pr.work_date, w.worker_code, pr.machine_no, pr.created_at, pr.id`,
-    [start, next, ...processIds]
+      ${page ? 'AND pr.id > ? ORDER BY pr.id LIMIT ?' : 'ORDER BY pr.work_date, w.worker_code, pr.machine_no, pr.created_at, pr.id'}`,
+    [start, next, ...processIds, ...(page ? [page.afterId, page.limit] : [])]
   );
 
   for (const report of reports) {
@@ -176,7 +182,7 @@ async function loadBulkCompanyReports(yearMonth, actor) {
 
   const reportIds = reports.map((report) => Number(report.id));
   const [physicalMachineEvents, deductionTypes, defectTypes] = await Promise.all([
-    query(
+    page ? Promise.resolve([]) : query(
       `SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,e.work_date,e.shift,
               e.physical_ok_quantity,e.physical_ng_quantity,e.physical_counted_output,e.physical_total_output,
               e.machine_time_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id ,e.status
@@ -220,16 +226,16 @@ async function loadBulkCompanyReports(yearMonth, actor) {
   const sourceTempIds = [...new Set(
     reports.map((report) => Number(report.source_temp_id)).filter((id) => Number.isInteger(id) && id > 0)
   )];
-  if (sourceTempIds.length) {
-    const p = sourceTempIds.map(() => '?').join(',');
-    [tempDeductionRows, tempDefectRows] = await Promise.all([
+  for (const ids of chunkArray(sourceTempIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+    const p = ids.map(() => '?').join(',');
+    const [deductions, defects] = await Promise.all([
       query(
         `SELECT ptd.temp_report_id, ptd.deduction_type_id, dt.deduction_code, dt.deduction_name, ptd.hours
            FROM production_temp_deductions ptd
            LEFT JOIN deduction_types dt ON dt.id=ptd.deduction_type_id
           WHERE ptd.temp_report_id IN (${p})
           ORDER BY ptd.temp_report_id,COALESCE(dt.sort_order,999999),ptd.deduction_type_id`,
-        sourceTempIds
+        ids
       ),
       query(
         `SELECT ptd.temp_report_id, ptd.defect_type_id, dt.defect_code, dt.defect_name, ptd.quantity
@@ -237,9 +243,11 @@ async function loadBulkCompanyReports(yearMonth, actor) {
            LEFT JOIN defect_types dt ON dt.id=ptd.defect_type_id
           WHERE ptd.temp_report_id IN (${p})
           ORDER BY ptd.temp_report_id,COALESCE(dt.sort_order,999999),ptd.defect_type_id`,
-        sourceTempIds
+        ids
       )
     ]);
+    tempDeductionRows.push(...deductions);
+    tempDefectRows.push(...defects);
   }
 
   const deductionByReport = mapDetails(deductionRows, reportIds, (row) => ({
@@ -305,14 +313,15 @@ async function loadBulkCompanyReports(yearMonth, actor) {
   }
   const eventIds = [...new Set([...eventByReport.values()].flat())].filter(Boolean);
   let eventRows = [];
-  if (eventIds.length) {
-    const p = eventIds.map(() => '?').join(',');
-    eventRows = await query(
+  for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+    const p = ids.map(() => '?').join(',');
+    const rows = await query(
       `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,maximum_output,standard_output
          FROM machine_production_events
         WHERE status='approved' AND id IN (${p})`,
-      eventIds
+      ids
     );
+    eventRows.push(...rows);
   }
   const eventMap = new Map(eventRows.map((row) => [Number(row.id), row]));
 
