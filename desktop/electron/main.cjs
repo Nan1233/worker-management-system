@@ -222,7 +222,7 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
     const [year, month] = syncDate.split('-');
     const relative = path.relative(exportRoot || getExportRoot(), filePath);
     const relativeParts = relative.split(path.sep);
-    const processName = safeFolderName(relativeParts.length >= 2 ? relativeParts[1] : 'Tong hop');
+    const processName = safeFolderName(path.basename(filePath, path.extname(filePath)) || 'Tong hop');
     const processBackupRoot = path.join(
       getDocumentsRoot(),
       'KTC',
