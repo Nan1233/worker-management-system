@@ -20,7 +20,7 @@ test('Desktop company-data API supports scoped process reads and explicit fresh 
   assert.match(controller, /partialProcessData/);
   assert.match(service, /loadBulkCompanyReports\(yearMonth, actor, selectedCodes\s*=\s*PROCESS_CODES/);
   assert.match(service, /codes\.map\(\(\)\s*=>\s*'\?'\)/);
-  assert.match(service, /perProcess:\s*codes\.length\s*!==\s*PROCESS_CODES\.length/);
+  assert.match(service, /perProcess:\s*true/);
   assert.match(guards, /perProcess\s*=\s*false/);
 });
 
