@@ -1,0 +1,41 @@
+name: Desktop main sync verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'shared/**'
+      - 'backend/controllers/companyExcelDataController.js'
+      - 'backend/controllers/excelEditSyncController.js'
+      - 'backend/services/bulkCompanyExcelDataService.js'
+      - 'backend/services/excelExportGuards.js'
+      - 'backend/services/formulaSettingsService.js'
+      - '.github/workflows/desktop-main-sync-verify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-regression:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install locked Desktop dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Static and contract checks
+        run: npm run check
+      - name: Excel and workbook regression suite
+        run: npm run smoke:excel
+      - name: API segmentation, backup retention and updater contracts
+        run: node --test tests/segmented-company-export.test.cjs tests/excel-backup-retention.test.cjs tests/setup-auto-update.test.cjs tests/deployment-profile.test.cjs
+
