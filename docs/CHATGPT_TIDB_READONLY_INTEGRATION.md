@@ -103,3 +103,13 @@ During earlier configuration inspection, secret-bearing database settings were e
 - Added `backend/tests/chatgpt-query-authorization.test.js`.
 - Important: `getQueryAuthorization` only returns a policy decision and required permission code. It does not query effective permissions or enforce manager-process scope. A future route must still call the existing `hasPermission(req.user, permission)` and `getActorProcessScope(req.user)` / `scopeSql(...)` before any query. Never trust a process_id supplied by the caller as proof of authorization.
 - No route has been mounted, no SQL template has been executed, and no API deployment has occurred.
+
+
+## Effective authorization gate added
+
+- Added `backend/services/chatgptQueryExecutionAuthorization.js`.
+- This layer now calls the existing effective-permission service (`hasPermission`) and existing process-scope services (`getActorProcessScope`, `assertProcessScope`) before a saved query can be handed to an executor.
+- It returns the actor's scope so the SQL executor can apply `scopeSql` to every process-data query. If no process filter is supplied, the SQL executor must still constrain results to the returned scope; absence of a caller filter must never mean all processes.
+- Added dependency-injected tests for permission denial, process-scope denial, scope propagation, and worker-role rejection.
+- This is still an authorization service, not an HTTP route or SQL executor. No query is run here. The future route must pass the authenticated `req.user`, call this gate, and pass the returned scope to each fixed SQL template. Never use a shared GPT secret as a substitute for KTC user identity.
+- Tests are committed but not executed in this environment. No production DB access or deployment was performed.
