@@ -85,6 +85,29 @@ function getRefreshTokenExpiresAt() {
     return expiresAt.toISOString().slice(0, 19).replace("T", " ");
 }
 
+function safeAuthDiagnosticText(value) {
+    return String(value || "")
+        .replace(/mysql:\/\/[^@\s/]+@/gi, "mysql://[REDACTED]@")
+        .replace(/https?:\/\/[^/\s:@]+:[^@\s/]+@/gi, "https://[REDACTED]@")
+        .replace(/\bBearer\s+\S+/gi, "Bearer [REDACTED]")
+        .replace(/\b[a-f0-9]{64}\b/gi, "[REDACTED_TOKEN]")
+        .replace(/[\r\n\t]+/g, " ")
+        .slice(0, 500);
+}
+
+function safeAuthErrorDiagnostics(error, stage) {
+    const stack = typeof error?.stack === "string"
+        ? error.stack.split("\n").slice(0, 8).map(safeAuthDiagnosticText)
+        : [];
+    return {
+        stage,
+        name: safeAuthDiagnosticText(error?.name || "Error"),
+        code: safeAuthDiagnosticText(error?.code || "AUTH_LOGIN_FAILED"),
+        message: safeAuthDiagnosticText(error?.message || "Unknown error"),
+        stack
+    };
+}
+
 function findExactUserByUsername(username) {
     return new Promise((resolve, reject) => {
         userModel.findExactByUsername(username, (error, results) => {
@@ -191,7 +214,8 @@ function generateAccessToken(user, familyId) {
     );
 }
 
-async function issueLoginSession(req, res, user) {
+async function issueLoginSession(req, res, user, onStage = () => {}) {
+    onStage("read_previous_session_credential");
     const bodyPreviousRefreshToken = shouldReturnRefreshToken(req) &&
         typeof req.body?.previous_refresh_token === "string"
         ? req.body.previous_refresh_token.trim()
@@ -202,6 +226,7 @@ async function issueLoginSession(req, res, user) {
     // Khi đổi tài khoản, thu hồi phiên cũ trước khi tạo phiên mới. Điều này
     // ngăn tab/PWA cũ dùng refresh token trước đó để ghi đè tài khoản vừa đăng nhập.
     if (previousRefreshToken) {
+        onStage("revoke_previous_session");
         try {
             // A missing/expired token is an allowed no-op (service returns found:false).
             // Infrastructure failures must stop login before creating a new family.
@@ -216,6 +241,7 @@ async function issueLoginSession(req, res, user) {
         }
     }
 
+    onStage("create_session_family");
     const expiresAt = getRefreshTokenExpiresAt();
     const userAgent =
         typeof req.headers["user-agent"] === "string"
@@ -232,6 +258,7 @@ async function issueLoginSession(req, res, user) {
         expires_at: expiresAt
     });
     const refreshToken = rootSession.refreshToken;
+    onStage("sign_access_token");
     const accessToken = generateAccessToken(user, rootSession.familyId);
 
     // Làm nóng cache xác thực để các API ngay sau đăng nhập không phải
@@ -246,6 +273,7 @@ async function issueLoginSession(req, res, user) {
         worker_status: user.worker_status || (user.role === "worker" ? "active" : null)
     });
 
+    onStage("set_refresh_cookie");
     setRefreshCookie(res, refreshToken, rootSession.expiresAt);
 
     const responseBody = {
@@ -294,6 +322,7 @@ async function issueLoginSession(req, res, user) {
 }
 
 exports.login = async (req, res) => {
+    let stage = "read_login_input";
     try {
         const username =
             typeof req.body?.username === "string"
@@ -327,6 +356,7 @@ exports.login = async (req, res) => {
             });
         }
 
+        stage = "resolve_login_account";
         const resolvedAccount = await resolveLoginAccount(username, accessType);
 
         if (resolvedAccount.ambiguous) {
@@ -376,7 +406,7 @@ exports.login = async (req, res) => {
                 });
             }
 
-            return issueLoginSession(req, res, user);
+            return issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
         }
 
         if (accessType === "management") {
@@ -405,6 +435,7 @@ exports.login = async (req, res) => {
             });
         }
 
+        stage = "verify_management_password";
         const passwordIsValid = await bcrypt.compare(
             password,
             user.password
@@ -418,12 +449,9 @@ exports.login = async (req, res) => {
             });
         }
 
-        return issueLoginSession(req, res, user);
+        return issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
     } catch (error) {
-        console.error("AUTH_LOGIN_ERROR", {
-            code: typeof error?.code === "string" ? error.code : "AUTH_LOGIN_FAILED",
-            name: typeof error?.name === "string" ? error.name : "Error"
-        });
+        console.error("AUTH_LOGIN_ERROR", safeAuthErrorDiagnostics(error, stage));
 
         const databaseUnavailable = [
             "ECONNREFUSED",
