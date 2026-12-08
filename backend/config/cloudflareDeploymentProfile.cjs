@@ -110,14 +110,22 @@ function validateCloudflareRuntimeSecrets(env = {}) {
       } else if (configuredDatabase && urlDatabase && urlDatabase !== configuredDatabase) {
         missing.push('TIDB_DATABASE_URL database must match DB_NAME');
       }
-      if (String(env.KTC_ENVIRONMENT || '').trim().toLowerCase() === 'test') {
-        if (configuredDatabase !== 'worker_management_test' || (urlDatabase && urlDatabase !== 'worker_management_test')) {
-          missing.push('TEST Worker must connect only to worker_management_test');
-        }
-      }
     } catch {
       missing.push('valid TIDB_DATABASE_URL');
     }
+  }
+
+  if (String(env.KTC_ENVIRONMENT || '').trim().toLowerCase() === 'test'
+    && String(env.DB_NAME || env.TIDB_DATABASE || '').trim() !== 'worker_management_test') {
+    missing.push('TEST Worker must use DB_NAME=worker_management_test');
+  }
+  if (databaseUrl && String(env.KTC_ENVIRONMENT || '').trim().toLowerCase() === 'test') {
+    try {
+      const urlDatabase = decodeURIComponent(String(new URL(databaseUrl).pathname || '').replace(/^\\/+/, '')).trim();
+      if (urlDatabase && urlDatabase !== 'worker_management_test') {
+        missing.push('TEST TiDB URL must target worker_management_test');
+      }
+    } catch {}
   }
 
   const ttl = Number(env.REFRESH_TOKEN_TTL_DAYS || 90);
