@@ -47,11 +47,11 @@ test('Production Beta build keeps production endpoints, Beta feed, and separate 
   assert.deepEqual(resolveUpdateChannel(productionBeta.extraMetadata.ktcDeploymentEnvironment, productionBeta.extraMetadata.ktcUpdateChannel), { channel: 'beta', allowPrerelease: true });
 });
 
-test('Production release workflow requires trusted signing and publishes latest.yml', () => {
+test('Production release workflow publishes unsigned migration and stable feeds', () => {
   const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-production.yml'), 'utf8');
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow, /release:verify:production/);
-  assert.match(workflow, /release:verify:manifest/);
+  assert.doesNotMatch(workflow, /release:verify:production/);
+  assert.match(workflow, /electron-builder\.production-beta\.json/);\n  assert.match(workflow, /release:verify:manifest/);\n  assert.match(workflow, /CSC_IDENTITY_AUTO_DISCOVERY: 'false'/);\n  assert.match(workflow, /beta\.yml/);
   assert.match(workflow, /release\/latest\.yml/);
   assert.match(workflow, /--latest/);
 });
