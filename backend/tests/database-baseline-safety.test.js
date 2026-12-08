@@ -23,6 +23,18 @@ test('standalone baseline has exactly the same 50 table definitions as canonical
   assert.deepEqual(baselineTables, canonicalTables);
 });
 
+test('baseline preflight is a separate read-only check', () => {
+  const preflight = read('database/KTC_DATABASE_BASELINE_PREFLIGHT.sql');
+  assert.ok(preflight.includes('SELECT DATABASE() AS target_database'));
+  assert.ok(preflight.includes('existing_base_table_count'));
+  for (const line of preflight.split(/\\r?\\n/)) {
+    const statement = line.trim().toUpperCase();
+    for (const prefix of ['INSERT ', 'UPDATE ', 'DELETE ', 'DROP ', 'ALTER ', 'TRUNCATE ', 'CREATE ', 'USE ']) {
+      assert.equal(statement.startsWith(prefix), false, line);
+    }
+  }
+});
+
 test('standalone baseline never creates, selects, drops, truncates or deletes a database/table', () => {
   const baseline = read('database/KTC_DATABASE_BASELINE_FINAL.sql');
   const forbidden = ['DROP DATABASE', 'CREATE DATABASE', 'USE ', 'DROP TABLE', 'DELETE ', 'TRUNCATE '];
