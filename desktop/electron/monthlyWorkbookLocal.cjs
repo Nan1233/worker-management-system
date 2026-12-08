@@ -1,7 +1,8 @@
 const ExcelJS = require('exceljs');
-const { FORMS: ORIGINAL_KTC_FORMS, renderOriginalProcessTemplate } = require('./originalProcessExcelTemplate.cjs');
+const { createPhysicalMachineMetadata } = require('./monthlyWorkbookPhysicalEvents.cjs');
+const { FORMS: ORIGINAL_KTC_FORMS, WORKBOOK1_FORMS, renderOriginalProcessTemplate } = require('./originalProcessExcelTemplate.cjs');
 const { calculateProductionMetrics, DEFAULT_SETTINGS, trainingFactor, calculateNg } = require('./productionCalculationEngine.cjs');
-const { EXCEL_SYNC_CONTRACT_VERSION } = require('../../shared/excelSyncContract.cjs');
+const { EXCEL_SYNC_CONTRACT_VERSION } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'excelSyncContract.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'excelSyncContract.cjs') : '../../shared/excelSyncContract.cjs');
 
 const PROCESS_SHEETS = Object.freeze({
   CAN: { sheet: 'CÁN', title: 'CÁN', deductionGroup: 'CHI TIẾT THỜI GIAN TRỪ', defectGroup: 'CHI TIẾT NG' },
@@ -63,11 +64,11 @@ const PROCESS_TEMPLATE_SCHEMAS = Object.freeze({
   },
   MAI: {
     deductions: ['Thiếu sản lượng','Bật máy, xét máy, đầu giờ','Chuyển mã','Chỉnh máy','Chờ chỉnh máy','Mài đá','Bảo dưỡng máy','Ko có KHSX, Dừng máy ko HT','Chờ hàng, hết hàng','Khí yếu','Nghỉ giải lao','Giao ca','Dừng máy đi hỗ trợ','5s, đổ bụi,xì bụi,lấy bụi','Học việc','Thổi bụi,lấy bụi','Đi đo kiểm soát','Đi muộn/về sớm','Tắt máy hút bụi','Mất điện'],
-    defects: ['KQD ĐẢO','Xô cs','PPCM Mất điện','Hàng rơi','K-coleet','Thiếu - lẫn cs CSH','Lỗi cao su']
+    defects: ['KQD ĐẢO','Xô cs','PPCM / Mất điện','Hàng rơi','K- coleet','Thiếu - lẫn cs / CSH','Lỗi cao su']
   },
   DO: {
     deductions: ['Thiếu sản lượng','Chỉnh máy','Mất điện','Ko có KHSX','Chờ chỉnh máy','Nghỉ giải lao','Giao ca','Dừng máy đi hỗ trợ','5s/lấy bụi','Rải hàng, mài, cv khác','Lưu DL','KS DF, KS đầu giờ','Thổi bụi','Khác,đẩy hàng xuất','Đi muộn về sớm','Kiểm kho','Học việc, đào tạo'],
-    defects: ['Lớn','Nhỏ','Fure cao su','Fure trục','Trục cong','Lệch điểm','Lỗi cao su','Đảo cs','Lỗi trục','Chưa mài','Mài 2 lần','HỞ VAI']
+    defects: ['Lớn','Nhỏ','Fure cao su','Fure trục','Trục cong','Lệch điểm','Lỗi cao su','Đảo cs','Lỗi trục','Chưa mài','Mài 2 lần','Hở vai']
   },
   K1: {
     extras: [
@@ -153,7 +154,7 @@ const COLORS = Object.freeze({
   actualOutput: 'FFE4DFEC',
   rateGood: 'FFC6E0B4',
   rateWarning: 'FFFFE699',
-  rateBad: 'FFF4B084'
+  rateBad: 'FFFF5252'
 });
 
 const asText = (value) => String(value ?? '').trim();
@@ -288,6 +289,22 @@ function excelOperationModeLabel(value) {
 
 function reportSnapshot(report, settings = {}) {
   const metrics = report.calculationSnapshot || calculateProductionMetrics(report, settings);
+  // Some approved legacy reports have deduction_time=0 even though their
+  // persisted deduction details contain hours. Keep the approved DB snapshot
+  // unchanged, but make the exported total agree with those detail columns.
+  // GC MACHINE has its own per-machine accounting; never substitute the
+  // parent/physical-event hours for worker credits.
+  const isGcMachine = normalize(report.process_code) === 'GC'
+    && normalize(report.operation_mode) === 'MACHINE';
+  const detailDeductionHours = isGcMachine ? 0 : reportDetailItems(report, report.process_code, 'deduction')
+    .reduce((sum, item) => sum + Math.max(0, detailValue(item, 'deduction') || 0), 0);
+  const reportedDeductionHours = asNumber(metrics.deductionTime);
+  const exportDeductionHours = !isGcMachine && detailDeductionHours > 0
+    && (reportedDeductionHours === null || Math.abs(reportedDeductionHours) < 0.000001)
+    ? detailDeductionHours : reportedDeductionHours;
+  // Source-of-truth rule: effective work time, output, and the hourly
+  // standard are approved TiDB fields. Never invent historical MACHINE hours
+  // from total-minus-deduction when the database snapshot is zero.
   return {
     id: asNumber(report.id),
     date: asDate(report.work_date),
@@ -303,7 +320,7 @@ function reportSnapshot(report, settings = {}) {
     standard: metrics.standard,
     workingTime: metrics.workingTime,
     actualTime: metrics.actualTime,
-    deductionTime: metrics.deductionTime,
+    deductionTime: exportDeductionHours,
     ok: metrics.ok,
     ng: metrics.allNg,
     countedNg: metrics.countedNg,
@@ -503,7 +520,7 @@ function applyCellStyle(cell, options = {}) {
 
 function addCover(workbook, yearMonth, diagnostics) {
   const [year, month] = yearMonth.split('-');
-  const sheet = workbook.addWorksheet('BÌA', { views: [{ showGridLines: false }] });
+  const sheet = workbook.addWorksheet('BÌA', { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } }, views: [{ showGridLines: false }] });
   sheet.columns = Array.from({ length: 12 }, () => ({ width: 12 }));
   sheet.mergeCells('B3:L5');
   sheet.getCell('B3').value = 'BÁO CÁO SẢN XUẤT THÁNG';
@@ -611,7 +628,6 @@ function makeColumns(processCode, deductionTypes, defectTypes) {
     { key: 'achievement', header: 'Tỷ lệ đạt', group: 'summary', width: 11, format: NUMBER_FORMATS.PERCENT },
     { key: 'ngRate', header: 'Tỷ lệ NG', group: 'summary', width: 11, format: NUMBER_FORMATS.PERCENT },
     { key: 'status', header: 'Trạng thái', group: 'summary', width: 13 },
-    { key: 'note', header: 'Ghi chú', group: 'summary', width: 28, align: 'left' },
     { key: 'id', header: 'ID', group: 'summary', width: 10, format: NUMBER_FORMATS.INTEGER }
   );
 
@@ -641,7 +657,7 @@ function makeColumns(processCode, deductionTypes, defectTypes) {
     },
     CAN: {
       fields: ['stt','workerCode','workerName','shift','machine','extra:material_code','product','extra:rolling_hours','workingTime','actualTime','deductionTime','@deduction','standard','enteredOutput','output','achievement','outputPerHour','ngRate','ng','@defect','ok','extra:stop_reason'],
-      headers: { machine: 'Số máy cán', product: 'Mã SP Cán', standard: 'Định mức (kg/h)', enteredOutput: 'Thực tích nhập (kg)', output: 'Thực tích cán (kg)', outputPerHour: 'KG/H', achievement: '% thực tích', ng: 'Tổng lỗi Cán' },
+      headers: { machine: 'Số máy cán', product: 'Mã SP Cán', standard: 'Định mức (kg)', enteredOutput: 'Thực tích nhập (kg)', output: 'Thực tích cán (kg)', outputPerHour: 'KG/H', achievement: '% thực tích', ng: 'Tổng lỗi Cán' },
       decimalFields: ['enteredOutput','output','ok','ng']
     },
     EP: {
@@ -724,8 +740,17 @@ function setGroupHeader(sheet, columns, processConfig) {
 
 function parseExtraData(report) {
   if (!report?.extra_data) return {};
-  if (typeof report.extra_data === 'object' && !Array.isArray(report.extra_data)) return report.extra_data;
-  try { const value = JSON.parse(String(report.extra_data)); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
+  let extra;
+  if (typeof report.extra_data === 'object' && !Array.isArray(report.extra_data)) extra = report.extra_data;
+  else {
+    try { const value = JSON.parse(String(report.extra_data)); extra = value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
+  }
+  // K1 worker forms historically saved k1_deduction_work while both workbook
+  // renderers read deduction_work. Resolve the legacy alias without mutating DB data.
+  if (extra.k1_deduction_work != null && !String(extra.deduction_work ?? '').trim()) {
+    return { ...extra, deduction_work: extra.k1_deduction_work };
+  }
+  return extra;
 }
 
 function rowValues(processCode, report, deductionTypes, defectTypes, settings) {
@@ -756,14 +781,29 @@ function rowValues(processCode, report, deductionTypes, defectTypes, settings) {
   return values;
 }
 
+function compareReportsForWorkbook(left, right) {
+  return dateKey(left.work_date).localeCompare(dateKey(right.work_date))
+    || reportTimeKey(left).localeCompare(reportTimeKey(right))
+    || asText(left.worker_code).localeCompare(asText(right.worker_code), undefined, { numeric: true })
+    || machineDisplay(left).localeCompare(machineDisplay(right), undefined, { numeric: true })
+    || Number(left.id || 0) - Number(right.id || 0);
+}
+
+const workbookTextCollator = new Intl.Collator();
+const workbookNumericCollator = new Intl.Collator(undefined, { numeric: true });
 function sortReports(reports) {
-  return [...(reports || [])].sort((a, b) =>
-    dateKey(a.work_date).localeCompare(dateKey(b.work_date)) ||
-    reportTimeKey(a).localeCompare(reportTimeKey(b)) ||
-    asText(a.worker_code).localeCompare(asText(b.worker_code), undefined, { numeric: true }) ||
-    machineDisplay(a).localeCompare(machineDisplay(b), undefined, { numeric: true }) ||
-    Number(a.id || 0) - Number(b.id || 0)
-  );
+  // Compute sort keys once per report; never mutate the caller's order.
+  return (reports || []).map(report => ({
+    report, date: dateKey(report.work_date), time: reportTimeKey(report),
+    worker: asText(report.worker_code), machine: machineDisplay(report),
+    id: Number(report.id || 0)
+  })).sort((left, right) =>
+    workbookTextCollator.compare(left.date, right.date)
+    || workbookTextCollator.compare(left.time, right.time)
+    || workbookNumericCollator.compare(left.worker, right.worker)
+    || workbookNumericCollator.compare(left.machine, right.machine)
+    || left.id - right.id
+  ).map(item => item.report);
 }
 
 function settingsForReport(report, fallback = {}, settingsByDate = {}) {
@@ -847,6 +887,12 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
   sheet.getRow(5).height = 38;
   sheet.getRow(5).hidden = false;
   sheet.getRow(5).outlineLevel = 0;
+  const workingColumnIndex = columns.findIndex(column => column.key === 'workingTime');
+  const actualColumnIndex = columns.findIndex(column => column.key === 'actualTime');
+  const outputColumnIndex = columns.findIndex(column => column.key === 'output');
+  const mirrorTime = workingColumnIndex >= 0 && actualColumnIndex >= 0
+    && workingColumnIndex !== actualColumnIndex;
+  if (mirrorTime) sheet.getColumn(actualColumnIndex + 1).hidden = true;
 
   const dataStartRow = 6;
   const numericTotals = new Array(columns.length).fill(0);
@@ -905,12 +951,67 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     const reportSettings = settingsForReport(report, settings, processData?.formulaSettingsByDate || {});
     const values = rowValues(code, report, deductionTypes, defectTypes, reportSettings);
     values.stt = sequenceInDate;
+    if (mirrorTime) values.actualTime = values.workingTime;
+    const visibleHours = Number(workingColumnIndex >= 0 ? values.workingTime : values.actualTime);
+    const hourlyStandard = Number(values.standard);
+    const expectedQuantity = values.standard != null && Number.isFinite(hourlyStandard)
+      && Number.isFinite(visibleHours) && visibleHours >= 0
+      ? hourlyStandard * visibleHours : null;
+    if (expectedQuantity !== null) values.standard = expectedQuantity;
+    if (expectedQuantity !== null && expectedQuantity > 0 && values.output != null
+      && Number.isFinite(Number(values.output)))
+      values.achievement = Number(values.output) / expectedQuantity;
 
     columns.forEach((column, columnIndex) => {
       const cell = sheet.getCell(rowNumber, columnIndex + 1);
       const value = values[column.key];
-      cell.value = value === undefined ? null : value;
-      if (column.format) cell.numFmt = resolvedNumberFormat(value, column.format);
+      if (column.key === 'standard' && expectedQuantity !== null) {
+        const hoursIndex = workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex;
+        if (hoursIndex >= 0) {
+          const hoursRef = sheet.getColumn(hoursIndex + 1).letter + rowNumber;
+          cell.value = {
+            formula: 'IFERROR(' + String(hourlyStandard) + '*' + hoursRef + ',"")',
+            result: expectedQuantity
+          };
+        } else cell.value = expectedQuantity;
+      } else if (column.key === 'achievement' && expectedQuantity !== null
+        && outputColumnIndex >= 0) {
+        const targetIndex = columns.findIndex(item => item.key === 'standard');
+        const outputRef = sheet.getColumn(outputColumnIndex + 1).letter + rowNumber;
+        const targetRef = sheet.getColumn(targetIndex + 1).letter + rowNumber;
+        cell.value = {
+          formula: 'IFERROR(IF(' + targetRef + '>0,' + outputRef + '/' + targetRef + ',""),"")',
+          result: expectedQuantity > 0 && Number.isFinite(Number(values.output))
+            ? Number(values.output) / expectedQuantity : ''
+        };
+      } else if (column.key === 'outputPerHour' && outputColumnIndex >= 0
+        && (workingColumnIndex >= 0 || actualColumnIndex >= 0)) {
+        const hoursIndex = workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex;
+        const hours = Number(workingColumnIndex >= 0 ? values.workingTime : values.actualTime);
+        const output = Number(values.output);
+        const preview = Number.isFinite(hours) && hours > 0 && Number.isFinite(output)
+          ? output / hours : '';
+        const outputRef = sheet.getColumn(outputColumnIndex + 1).letter + rowNumber;
+        const hoursRef = sheet.getColumn(hoursIndex + 1).letter + rowNumber;
+        cell.value = {
+          formula: 'IFERROR(IF(OR(' + hoursRef + '<=0,' + outputRef + '=""),"",' +
+            outputRef + '/' + hoursRef + '),"")',
+          result: preview
+        };
+      } else {
+        cell.value = value === undefined ? null : value;
+      }
+      // Only real hours/deductions use decimal display. All quantities,
+      // rates, targets and percentages are whole-number presentations.
+      const isDuration = ['workingTime','actualTime','deductionTime'].includes(column.key)
+        || column.group === 'deduction'
+        || /(?:time|hours|minutes|duration)/i.test(column.key);
+      const isPercent = ['training','achievement','ngRate'].includes(column.key);
+      if (isPercent) cell.numFmt = '0%';
+      else if (isDuration) cell.numFmt = '#,##0.00';
+      else if (column.format === NUMBER_FORMATS.DATE) cell.numFmt = NUMBER_FORMATS.DATE;
+      else if (typeof value === 'number' || cell.value?.formula) cell.numFmt = '#,##0';
+      else if (column.format) cell.numFmt = resolvedNumberFormat(value, column.format);
       const numericValue = typeof value === 'number' && Number.isFinite(value) ? value : null;
       // Rule tháng 07/2026: nền dữ liệu mặc định trắng, không zebra/rainbow.
       // Chỉ các chỉ số tổng hợp chính mới có màu cố định; chi tiết trừ giờ/NG luôn nền trắng.
@@ -919,8 +1020,8 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
       let fontColor = COLORS.black;
       const machineMode = asText(report.operation_mode).toUpperCase() === 'MACHINE';
       const editableCore = machineMode
-        ? new Set(['training','note'])
-        : new Set(['shift','machine','product','training','actualTime','ok','note']);
+        ? new Set(['training'])
+        : new Set(['shift','machine','product','training','actualTime','ok']);
       const editableCell = editableCore.has(column.key) || (!machineMode && (column.key.startsWith('deduction:') || column.key.startsWith('defect:')));
 
       if (column.key === 'workingTime' || column.key === 'outputPerHour') fill = COLORS.blueLight;
@@ -987,6 +1088,32 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     if (column.format) cell.numFmt = resolvedNumberFormat(value, column.format);
     applyCellStyle(cell, { fill: COLORS.navy, fontColor: COLORS.white, bold: true, align: 'right' });
   });
+  // Fit to report contents (not only fixed schema widths). Keep hidden
+  // duplicate time columns hidden; expand every visible data-bearing column.
+  const displayedText = (cell) => {
+    const v = cell.value && typeof cell.value === 'object' && 'result' in cell.value
+      ? cell.value.result : cell.value;
+    if (v == null || v === '') return '';
+    if (v instanceof Date) return '00/00/0000';
+    if (typeof v === 'number') {
+      if (String(cell.numFmt||'').includes('%')) return String(Math.round(v*100))+'%';
+      if (String(cell.numFmt||'').includes('.00'))
+        return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      return v.toLocaleString('en-US',{maximumFractionDigits:0});
+    }
+    return typeof v === 'object' ? '' : String(v);
+  };
+  for (let col=1; col<=lastColumn; col++) {
+    const excelCol=sheet.getColumn(col);
+    if(excelCol.hidden) continue;
+    let needed=Number(excelCol.width)||10;
+    for(let r=5;r<totalRowNumber;r++) {
+      const cell=sheet.getRow(r).getCell(col);
+      for(const part of displayedText(cell).split(/\n/))
+        needed=Math.max(needed,part.length+4);
+    }
+    excelCol.width=Math.min(70,Math.ceil(needed));
+  }
   sheet.getRow(totalRowNumber).height = 24;
   sheet.autoFilter = { from: { row: 5, column: 1 }, to: { row: Math.max(5, totalRowNumber - 1), column: lastColumn } };
   sheet.pageSetup = {
@@ -1000,7 +1127,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
 }
 
 function addSummary(workbook, payload, yearMonth) {
-  const sheet = workbook.addWorksheet('TỔNG HỢP THÁNG', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
+  const sheet = workbook.addWorksheet('TỔNG HỢP THÁNG', { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 }, views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
   const columns = [
     ['Công đoạn', 24], ['Số báo cáo', 12], ['Số nhân viên', 14], ['Tổng thời gian', 16], ['Thời gian thực tế', 16],
     ['Tổng thời gian trừ', 14], ['Tổng OK', 12], ['Tổng NG', 12], ['Tổng SP', 12], ['Tỷ lệ NG', 12]
@@ -1046,8 +1173,8 @@ function addSummary(workbook, payload, yearMonth) {
   return sheet;
 }
 
-function addReconciliationSheet(workbook, payload) {
-  const sheet = workbook.addWorksheet('ĐỐI CHIẾU DỮ LIỆU', { views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
+function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
+  const sheet = workbook.addWorksheet('ĐỐI CHIẾU DỮ LIỆU', { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
   const headers = ['Công đoạn','ID','Ngày','Mã NV','Tên NV','Tổng TG trừ','Cộng chi tiết trừ','Chênh lệch TG','Tổng NG','Cộng chi tiết NG','Chênh lệch NG','Kết quả'];
   headers.forEach((header, index) => {
     sheet.getCell(3, index + 1).value = header;
@@ -1057,6 +1184,8 @@ function addReconciliationSheet(workbook, payload) {
   sheet.mergeCells(1, 1, 1, headers.length);
   sheet.getCell(1, 1).value = 'ĐỐI CHIẾU DỮ LIỆU TIỂU TIẾT VỚI BÁO CÁO ĐÃ DUYỆT';
   applyCellStyle(sheet.getCell(1, 1), { fill: COLORS.navy, fontColor: COLORS.white, bold: true, size: 16, border: false });
+  // Only this finished sheet shares styles: no later per-cell style mutation.
+  const reconciliationStyles = new Map();
   let rowNumber = 4;
   for (const [code, config] of Object.entries(PROCESS_SHEETS)) {
     const processData = payload.processes?.[code] || {};
@@ -1068,23 +1197,39 @@ function addReconciliationSheet(workbook, payload) {
         .reduce((sum, value) => sum + (detailValue(value, 'deduction') || 0), 0);
       const detailNg = reportDetailItems(report, code, 'defect')
         .reduce((sum, value) => sum + (detailValue(value, 'defect') || 0), 0);
-      const deductionDiff = (item.deductionTime || 0) - detailDeduction;
+      // The reconciliation sheet audits approved DB snapshots, not the
+      // corrected display total in the process sheet. Surface legacy
+      // inconsistencies so they can be repaired at their source.
+      const approvedDeduction = asNumber(report.calculationSnapshot?.deductionTime
+        ?? calculateProductionMetrics(report, itemSettings).deductionTime) || 0;
+      const deductionDiff = approvedDeduction - detailDeduction;
       const ngDiff = (item.ng || 0) - detailNg;
       const ok = Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
-      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,item.deductionTime,detailDeduction,deductionDiff,item.ng,detailNg,ngDiff,ok?'OK':'LỆCH'];
+      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,item.ng,detailNg,ngDiff,ok?'OK':'LỆCH'];
       values.forEach((value, index) => {
         const cell = sheet.getCell(rowNumber, index + 1);
         cell.value = value;
-        if (index === 1 || [8,9,10].includes(index)) cell.numFmt = NUMBER_FORMATS.INTEGER;
-        if (index === 2) cell.numFmt = NUMBER_FORMATS.DATE;
-        if ([5,6,7].includes(index)) cell.numFmt = resolvedNumberFormat(value, NUMBER_FORMATS.DECIMAL);
-        applyCellStyle(cell, { fill: ok ? COLORS.white : COLORS.warning, align: [0,4].includes(index) ? 'left' : 'right' });
+        let numFmt;
+        if (index === 1 || [8,9,10].includes(index)) numFmt = NUMBER_FORMATS.INTEGER;
+        if (index === 2) numFmt = NUMBER_FORMATS.DATE;
+        if ([5,6,7].includes(index)) numFmt = resolvedNumberFormat(value, NUMBER_FORMATS.DECIMAL);
+        const fill = ok ? COLORS.white : COLORS.warning;
+        const align = [0,4].includes(index) ? 'left' : 'right';
+        const key = fill + '|' + align + '|' + (numFmt || '');
+        if (!reconciliationStyles.has(key)) {
+          if (numFmt) cell.numFmt = numFmt;
+          applyCellStyle(cell, { fill, align });
+          reconciliationStyles.set(key, cell.style);
+        } else {
+          cell.style = reconciliationStyles.get(key);
+        }
       });
+      if (streaming) sheet.getRow(rowNumber).commit();
       rowNumber += 1;
     }
   }
   sheet.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
-  applyAllBorders(sheet, { fromRow: 3, toRow: rowNumber - 1, fromCol: 1, toCol: headers.length });
+  // Header and every populated body cell already have the same thin border.
   return sheet;
 }
 
@@ -1092,21 +1237,9 @@ function addReconciliationSheet(workbook, payload) {
 
 const GC_HELPER_SHEET = 'TAY MÁY CẮT LỒNG';
 
-function operationTypeLabel(value) {
-  const text = asText(value).toUpperCase();
-  if (['CUT','CẮT','CAT'].includes(text)) return 'CẮT';
-  if (['NEST','LỒNG','LONG'].includes(text)) return 'LỒNG';
-  return '';
-}
 
-function operationModeLabel(value) {
-  const text = asText(value).toUpperCase();
-  if (['MACHINE','MÁY','MAY'].includes(text)) return 'MÁY';
-  if (['MANUAL','TAY','THỦ CÔNG','THU CONG'].includes(text)) return 'TAY';
-  return '';
-}
 
-function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
+function addGcModeHelperSheet(workbook, dataSheet, processData, columns, firstSourceRow = 6) {
   const helper = workbook.addWorksheet(GC_HELPER_SHEET, { views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
   helper.mergeCells('A1:J1');
   helper.getCell('A1').value = 'BỔ SUNG THÔNG TIN TAY/MÁY - CẮT/LỒNG';
@@ -1130,7 +1263,7 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
   const operationModeCol = columnNumberByKey('operationMode');
   const machineCol = columnNumberByKey('machine');
 
-  // Helper row 4 maps to source row 6, row 5 -> source row 7, ...
+  // Helper row 4 maps to the first report row of the selected template.
   // Pre-seed enough formula rows so rows added manually in Excel appear immediately
   // without needing Electron/EXE to regenerate the helper sheet first.
   // STT số nguyên dương là điều kiện duy nhất để một dòng nguồn xuất hiện ở sheet phụ.
@@ -1140,8 +1273,9 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
   const dataSheetName = String(dataSheet.name || 'CẮT LỒNG').replace(/'/g, "''");
   const sourceRef = (row, col) => `'${dataSheetName}'!${dataSheet.getColumn(col).letter}${row}`;
 
-  for (let sourceRow = 6; sourceRow <= MAX_AUTO_SOURCE_ROW; sourceRow += 1) {
-    const outRow = sourceRow - 2;
+  const helperStyles = new Map();
+  for (let sourceRow = firstSourceRow; sourceRow <= MAX_AUTO_SOURCE_ROW; sourceRow += 1) {
+    const outRow = sourceRow - firstSourceRow + 4;
     const sttRef = sourceRef(sourceRow, 1);
     const validExpr = `AND(ISNUMBER(${sttRef}),${sttRef}>0)`;
     const formula = (expr) => ({ formula: `IF(${validExpr},${expr},\"\")` });
@@ -1169,16 +1303,21 @@ function addGcModeHelperSheet(workbook, dataSheet, processData, columns) {
 
     for (let col = 1; col <= 10; col += 1) {
       const isEditableMeta = [6,7,8].includes(col);
-      applyCellStyle(helper.getCell(outRow, col), { fill: isEditableMeta ? COLORS.warning : COLORS.white, align: [3,5,10].includes(col) ? 'left' : 'center' });
+      const cell = helper.getCell(outRow, col);
+      // Styles are immutable after assignment; keep editable protection separate.
+      const fill = isEditableMeta || col === 9 ? COLORS.warning : COLORS.white;
+      const align = [3,5,10].includes(col) ? 'left' : 'center';
+      const key = [fill, align, isEditableMeta].join('|');
+      if (!helperStyles.has(key)) {
+        applyCellStyle(cell, { fill, align });
+        if (isEditableMeta) cell.protection = { locked:false };
+        helperStyles.set(key, cell.style);
+      } else cell.style = helperStyles.get(key);
     }
-    helper.getCell(outRow, 9).fill = solidFill(COLORS.warning);
     helper.getCell(outRow, 6).dataValidation = { type:'list', allowBlank:true, formulae:['"CẮT,LỒNG"'] };
     helper.getCell(outRow, 7).dataValidation = { type:'list', allowBlank:true, formulae:['"TAY,MÁY"'] };
-    helper.getCell(outRow, 6).protection = { locked:false };
-    helper.getCell(outRow, 7).protection = { locked:false };
-    helper.getCell(outRow, 8).protection = { locked:false };
   }
-  applyAllBorders(helper, { fromRow:3, toRow:MAX_AUTO_SOURCE_ROW - 2, fromCol:1, toCol:10 });
+  // Body and header already receive the same thin border from applyCellStyle.
   return helper;
 }
 
@@ -1189,6 +1328,8 @@ function typeIdFromSyncKey(key) {
 
 function syncOriginalPatch(report) {
   return {
+    work_date: dateKey(report.work_date),
+    worker_code: asText(report.worker_code),
     shift: asText(report.shift),
     operation_type: asText(report.operation_type),
     operation_mode: asText(report.operation_mode),
@@ -1209,92 +1350,7 @@ function syncOriginalPatch(report) {
   };
 }
 
-function parseMachineDeductionDetails(value) {
-  if (Array.isArray(value)) return value;
-  if (!value) return [];
-  try {
-    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_) {
-    return [];
-  }
-}
-
-function machineEventDeductionSnapshot(lines) {
-  if (!lines.length) return { hours: null, detailsJson: null, status: 'NO_PARTICIPANT_LINE' };
-  const snapshots = lines.map((line) => {
-    const details = parseMachineDeductionDetails(line.deductions_json ?? line.deductions)
-      .map((item) => ({
-        deduction_type_id: Number(item?.deduction_type_id ?? item?.id) || null,
-        deduction_code: asText(item?.deduction_code ?? item?.deduction_type_code ?? item?.code),
-        deduction_name: asText(item?.deduction_name ?? item?.name),
-        hours: Math.max(0, asNumber(item?.hours) || 0)
-      }))
-      .filter((item) => item.hours > 0)
-      .sort((a, b) => (a.deduction_type_id || 0) - (b.deduction_type_id || 0)
-        || a.deduction_code.localeCompare(b.deduction_code));
-    const detailHours = details.reduce((sum, item) => sum + item.hours, 0);
-    const hours = Math.max(
-      detailHours,
-      Math.max(0, asNumber(line.deduction_time_hours) || 0),
-      Math.max(0, asNumber(line.adjustment_minutes) || 0) / 60
-    );
-    return { hours: Number(hours.toFixed(4)), details };
-  });
-  const signatures = new Set(snapshots.map((item) => JSON.stringify(item)));
-  if (signatures.size > 1) {
-    return { hours: null, detailsJson: null, status: 'CONFLICTING_PARTICIPANT_LINES' };
-  }
-  const snapshot = snapshots[0];
-  return {
-    hours: snapshot.hours,
-    detailsJson: JSON.stringify(snapshot.details),
-    status: snapshot.hours > 0
-      ? (snapshot.details.length ? 'RECORDED_ONCE' : 'TOTAL_ONLY_NO_BREAKDOWN')
-      : 'NO_DEDUCTION_RECORDED'
-  };
-}
-
-function addPhysicalMachineEventsMetadata(workbook, processData) {
-  const existing = workbook.getWorksheet('_KTC_MACHINE_EVENTS');
-  if (existing) workbook.removeWorksheet(existing.id);
-  const sheet = workbook.addWorksheet('_KTC_MACHINE_EVENTS');
-  sheet.state = 'veryHidden';
-  sheet.addRow([
-    'event_id','work_date','shift','machine_id','machine_code','product_code',
-    'physical_ok','physical_ng','physical_counted_output','physical_total_output',
-    'machine_time_hours','maximum_output','standard_output',
-    'status','machine_deduction_hours','machine_deductions_json','machine_deduction_status'
-  ]);
-
-  const linesByEvent = new Map();
-  for (const report of processData?.reports || []) {
-    for (const line of (Array.isArray(report.machineLines) ? report.machineLines : [])) {
-      const eventId = Number(line.machine_event_id) || 0;
-      if (!eventId) continue;
-      if (!linesByEvent.has(eventId)) linesByEvent.set(eventId, []);
-      linesByEvent.get(eventId).push(line);
-    }
-  }
-
-  const seen = new Set();
-  for (const event of processData?.physicalMachineEvents || []) {
-    const id = Number(event.id || 0);
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    const deduction = machineEventDeductionSnapshot(linesByEvent.get(id) || []);
-    sheet.addRow([
-      id, event.work_date || null, asText(event.shift), Number(event.machine_id || 0) || null,
-      asText(event.machine_code), asText(event.product_code),
-      asNumber(event.physical_ok_quantity), asNumber(event.physical_ng_quantity),
-      asNumber(event.physical_counted_output), asNumber(event.physical_total_output),
-      asNumber(event.machine_time_hours), asNumber(event.maximum_output),
-      asNumber(event.standard_output),
-      asText(event.status), deduction.hours, deduction.detailsJson, deduction.status
-    ]);
-  }
-  return sheet;
-}
+const { addPhysicalMachineEventsMetadata } = createPhysicalMachineMetadata({ asText, asNumber });
 
 function addExcelDbSyncMetadata(workbook, code, processConfig, processData, yearMonth, templateMapping = null) {
   const deductionTypes = processDetailTypes(code, processData, 'deductionTypes', 'deductions', 'deduction');
@@ -1306,10 +1362,25 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
     if (column.key.startsWith('defect:')) entry.typeId = typeIdFromSyncKey(column.key.slice('defect:'.length));
     return entry;
   });
+  const { currentByKey, normalizeEditable, normalizeOperationMode } = require('./excelDbSync.cjs')._private;
+  const dataSheet = workbook.getWorksheet(processConfig.sheet);
+  const idColumn = editable.find(column => column.key === 'id');
+  const exportedRows = new Map();
+  if (dataSheet && idColumn) {
+    dataSheet.eachRow((row, index) => {
+      const id = row.getCell(idColumn.index).value;
+      if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) {
+        if (exportedRows.has(id)) throw new Error(`ID báo cáo trùng khi xuất Excel: ${id}`);
+        exportedRows.set(id, index);
+      }
+    });
+  }
   const sheet = workbook.addWorksheet('_KTC_SYNC');
   sheet.state = 'veryHidden';
   sheet.getCell('A1').value = JSON.stringify({
     version: EXCEL_SYNC_CONTRACT_VERSION,
+    desktopVersion: require('../package.json').version,
+    exportCodeRevision: 'mai-total-final-20261120',
     processCode: code,
     sheetName: processConfig.sheet,
     generatedAt: new Date().toISOString(),
@@ -1319,11 +1390,17 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
   });
   sheet.addRow(['report_id', 'expected_updated_at', 'operation_mode', 'original_json']);
   for (const report of processData?.reports || []) {
+    const original = syncOriginalPatch(report);
+    const row = exportedRows.get(Number(report.id));
+    if (!row) throw new Error(`Không tìm thấy dòng Excel của báo cáo ${report.id}`);
+    const current = currentByKey(dataSheet, row, editable);
+    current.workDate = original.work_date;
+    original.exported_values = normalizeEditable(current, editable, normalizeOperationMode(report.operation_mode), original);
     sheet.addRow([
       Number(report.id),
       report.updated_at || report.created_at || null,
       asText(report.operation_mode).toUpperCase(),
-      JSON.stringify(syncOriginalPatch(report))
+      JSON.stringify(original)
     ]);
   }
 }
@@ -1342,7 +1419,8 @@ async function buildMonthlyWorkbookLocal({ date, payload }) {
     results.push(renderProcessSheet(workbook, code, config, payload.processes?.[code] || {}, yearMonth, formulaSettingsFor(payload, code)));
   }
   addReconciliationSheet(workbook, payload);
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer, results, formulaReplacementCount: 0 };
 }
 
@@ -1351,7 +1429,7 @@ async function buildMonthlyWorkbookLocal({ date, payload }) {
  * Tạo một workbook chỉ chứa đúng một sheet công đoạn.
  * Dùng cho Desktop để mỗi công đoạn là một file Excel độc lập, nhẹ và dễ mở/chỉnh.
  */
-async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded }) {
+async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded, beforeSerialize }) {
   assertApprovedDatabasePayload(payload);
   const code = String(processCode || '').trim().toUpperCase();
   const config = PROCESS_SHEETS[code];
@@ -1359,24 +1437,40 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
 
   const yearMonth = String(payload.yearMonth || date || '').slice(0, 7);
   const processData = payload.processes?.[code] || {};
-  if (ORIGINAL_KTC_FORMS[code]) {
+  if (WORKBOOK1_FORMS[code] || ORIGINAL_KTC_FORMS[code]) {
     const original = await renderOriginalProcessTemplate({
       ExcelJS, code, processData, yearMonth, settings: formulaSettingsFor(payload,code),
       helpers: { sortReports, dateKey, processDetailTypes, reportSnapshot, settingsForReport,
         parseExtraData, detailMap, reportDetailItems }, onTemplateLoaded
     });
-    addExcelDbSyncMetadata(original.workbook, code, config, processData, yearMonth, original.mapping);
+    if (code === 'GC' && WORKBOOK1_FORMS[code]) {
+      // Preserve the machine/manual editing helper for the new GC worksheet.
+      // Use the Workbook1 first report row rather than the legacy row 6.
+      const mappingByIndex = new Map();
+      let maxIndex = -Infinity;
+      for (const field of original.mapping) {
+        maxIndex = Math.max(maxIndex, field.index);
+        if (!mappingByIndex.has(field.index)) mappingByIndex.set(field.index, field);
+      }
+      const mappedColumns = Array.from({ length: maxIndex },
+        (_, index) => ({ key: mappingByIndex.get(index + 1)?.key || '' }));
+      addGcModeHelperSheet(original.workbook, original.sheet, processData, mappedColumns, WORKBOOK1_FORMS[code].first);
+    }
+    addExcelDbSyncMetadata(original.workbook, code, { ...config, sheet: original.sheet.name }, processData, yearMonth, original.mapping);
     addPhysicalMachineEventsMetadata(original.workbook, processData);
-    const buffer = Buffer.from(await original.workbook.xlsx.writeBuffer());
     const originalCols = {};
     for (const field of original.mapping || []) {
       if (typeof field.key === 'string' && !field.key.startsWith('defect:') && !field.key.startsWith('deduction:') && originalCols[field.key] == null) {
         originalCols[field.key] = field.index;
       }
     }
-    return {buffer, result:original.result, processCode:code, processName:config.title,
+    const preSerialized = typeof beforeSerialize === 'function'
+      ? await beforeSerialize(original.workbook, {cols:originalCols}, original.maiOriginalFormulas || {}) : undefined;
+    const serializedWorkbook = await original.workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
+    const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
+    return {buffer, preSerialized, result:original.result, processCode:code, processName:config.title,
       fileName:processWorkbookFileName(code,date,payload), formulaReplacementCount:0,
-      templateKind:"original-company", columnContract:{cols:originalCols}};
+      templateKind:WORKBOOK1_FORMS[code] ? "workbook1-sheet" : "original-company", columnContract:{cols:originalCols}, maiOriginalFormulas:original.maiOriginalFormulas || {}};
   }
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KTC Production Control';
@@ -1397,7 +1491,8 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
   }
   addExcelDbSyncMetadata(workbook, code, config, processData, yearMonth);
   addPhysicalMachineEventsMetadata(workbook, processData);
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return {
     buffer,
     result,
@@ -1412,9 +1507,21 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
  * File số 00: chỉ giữ thông tin chung của tháng. Các sheet công đoạn được tách
  * hoàn toàn sang 10 file riêng để không phải mở một workbook quá rộng/nặng.
  */
-async function buildMonthlySummaryWorkbookLocal({ date, payload }) {
+async function buildMonthlySummaryWorkbookLocal({ date, payload, streaming = false }) {
   assertApprovedDatabasePayload(payload);
   const yearMonth = String(payload.yearMonth || date || '').slice(0, 7);
+  if (streaming) {
+    const { PassThrough } = require('node:stream');
+    const stream = new PassThrough();
+    const chunks = [];
+    stream.on('data', chunk => chunks.push(chunk));
+    const writer = new ExcelJS.stream.xlsx.WorkbookWriter({ ...require('./excelZipOptions.cjs').streamingZipOptions(), stream, useStyles: true, useSharedStrings: false, creator: 'KTC Production Control' });
+    addCover(writer, yearMonth, payload.diagnostics).commit();
+    addSummary(writer, payload, yearMonth).commit();
+    addReconciliationSheet(writer, payload, { streaming: true }).commit();
+    await writer.commit();
+    return { buffer: Buffer.concat(chunks), fileName: summaryWorkbookFileName(date, payload), formulaReplacementCount: 0 };
+  }
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KTC Production Control';
   workbook.created = new Date();
@@ -1422,7 +1529,8 @@ async function buildMonthlySummaryWorkbookLocal({ date, payload }) {
   addCover(workbook, yearMonth, payload.diagnostics);
   addSummary(workbook, payload, yearMonth);
   addReconciliationSheet(workbook, payload);
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return {
     buffer,
     fileName: summaryWorkbookFileName(date, payload),
@@ -1445,7 +1553,7 @@ async function buildReconciliationWorkbook({ date, payload }) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KTC Production Control';
   const sheet = workbook.addWorksheet('DATA_DB', { views: [{ state: 'frozen', ySplit: 1 }] });
-  const headers = ['Công đoạn','ID','Ngày báo cáo','Ngày nhập','Mã NV','Tên NV','Ca','Máy','Mã SP','% học việc','Định mức','Tổng thời gian','Thời gian thực tế','Tổng thời gian trừ','OK','NG','SP công nhân nhập','Tổng SP quy đổi','Trừ giờ JSON','NG JSON','Máy JSON','Trạng thái','Ghi chú'];
+  const headers = ['Công đoạn','ID','Ngày báo cáo','Ngày nhập','Mã NV','Tên NV','Ca','Máy','Mã SP','% học việc','Định mức','Tổng thời gian','Thời gian thực tế','Tổng thời gian trừ','OK','NG','SP công nhân nhập','Tổng SP quy đổi','Trừ giờ JSON','NG JSON','Máy JSON','Trạng thái'];
   sheet.addRow(headers);
   headers.forEach((_, index) => {
     applyCellStyle(sheet.getCell(1, index + 1), { fill: COLORS.navy, fontColor: COLORS.white, bold: true });
@@ -1458,7 +1566,7 @@ async function buildReconciliationWorkbook({ date, payload }) {
     for (const report of sortReports(processData.reports)) {
       const itemSettings = settingsForReport(report, baseSettings, processData.formulaSettingsByDate || {});
       const value = reportSnapshot(report, itemSettings);
-      const row = sheet.addRow([config.title,value.id,value.date,value.entryDate,value.workerCode,value.workerName,value.shift,value.machine,value.product,value.training,value.standard,value.workingTime,value.actualTime,value.deductionTime,value.ok,value.ng,value.enteredOutput,value.output,JSON.stringify(report.deductions || []),JSON.stringify(report.defects || []),JSON.stringify(report.machineLines || []),report.status,value.note]);
+      const row = sheet.addRow([config.title,value.id,value.date,value.entryDate,value.workerCode,value.workerName,value.shift,value.machine,value.product,value.training,value.standard,value.workingTime,value.actualTime,value.deductionTime,value.ok,value.ng,value.enteredOutput,value.output,JSON.stringify(report.deductions || []),JSON.stringify(report.defects || []),JSON.stringify(report.machineLines || []),report.status]);
       row.getCell(2).numFmt = NUMBER_FORMATS.INTEGER;
       row.getCell(3).numFmt = NUMBER_FORMATS.DATE;
       row.getCell(4).numFmt = NUMBER_FORMATS.DATE;
@@ -1477,7 +1585,8 @@ async function buildReconciliationWorkbook({ date, payload }) {
   }
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, count + 1), column: headers.length } };
   applyAllBorders(sheet, { fromRow: 1, toRow: Math.max(1, count + 1), fromCol: 1, toCol: headers.length });
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
+  const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
   return { buffer, rowCount: count };
 }
 

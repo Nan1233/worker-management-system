@@ -15,13 +15,12 @@ const PROFILES = Object.freeze({
 
 function resolveDesktopDeploymentProfile(value = 'test') {
   const environment = String(value || '').trim().toLowerCase();
-  const profile = PROFILES[environment];
-  if (!profile) {
+  if (!Object.prototype.hasOwnProperty.call(PROFILES, environment)) {
     const error = new Error('KTC Desktop deployment environment must be test or production');
     error.code = 'DESKTOP_DEPLOYMENT_PROFILE_INVALID';
     throw error;
   }
-  return profile;
+  return PROFILES[environment];
 }
 
 module.exports = { PROFILES, resolveDesktopDeploymentProfile };
