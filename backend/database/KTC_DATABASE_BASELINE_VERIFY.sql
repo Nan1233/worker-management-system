@@ -20,6 +20,39 @@ SELECT p.process_code,
        (SELECT COUNT(*) FROM deduction_types d WHERE d.process_id=p.id AND d.status='active') AS active_deductions
 FROM processes p
 ORDER BY p.id;
+-- This result set must be empty after the required template sync.
+SELECT expected.process_code,
+       expected.expected_defects,
+       COALESCE(actual.active_defects, 0) AS actual_defects,
+       expected.expected_deductions,
+       COALESCE(actual.active_deductions, 0) AS actual_deductions
+FROM (
+  SELECT 'GC' AS process_code, 9 AS expected_defects, 16 AS expected_deductions
+  UNION ALL SELECT 'MAI', 7, 11
+  UNION ALL SELECT 'K1', 43, 3
+  UNION ALL SELECT 'K2', 53, 15
+  UNION ALL SELECT 'DO', 5, 17
+  UNION ALL SELECT 'CAN', 4, 6
+  UNION ALL SELECT 'EP', 7, 8
+  UNION ALL SELECT 'XLBV', 14, 0
+) expected
+LEFT JOIN processes p ON p.process_code=expected.process_code
+LEFT JOIN (
+  SELECT process_id,
+         SUM(CASE WHEN master_type='defect' THEN total ELSE 0 END) AS active_defects,
+         SUM(CASE WHEN master_type='deduction' THEN total ELSE 0 END) AS active_deductions
+  FROM (
+    SELECT process_id, 'defect' AS master_type, COUNT(*) AS total
+    FROM defect_types WHERE status='active' GROUP BY process_id
+    UNION ALL
+    SELECT process_id, 'deduction' AS master_type, COUNT(*) AS total
+    FROM deduction_types WHERE status='active' GROUP BY process_id
+  ) counts
+  GROUP BY process_id
+) actual ON actual.process_id=p.id
+WHERE p.id IS NULL
+   OR COALESCE(actual.active_defects, 0) <> expected.expected_defects
+   OR COALESCE(actual.active_deductions, 0) <> expected.expected_deductions;
 SELECT COUNT(*) AS k2_defect_prefix_mismatches
 FROM defect_types d JOIN processes p ON p.id=d.process_id
 WHERE p.process_code='K2' AND d.status='active' AND d.defect_code NOT LIKE 'K2_NG_%';
