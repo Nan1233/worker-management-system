@@ -1,7 +1,7 @@
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { resolveUpdateChannel } = require('./updateChannel.cjs');
-const { ktcDeploymentEnvironment, ktcDisplayVersion, ktcStoreDistribution } = require('../package.json');
+const { ktcDeploymentEnvironment, ktcDisplayVersion, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
 const visibleVersion = (version) => ktcDisplayVersion || version;
 
 // electron-builder portable executables are replaced manually; the installer
@@ -40,15 +40,13 @@ async function checkForUpdates() {
   }
 }
 
-// TEST installers are updated only from beta.yml / prerelease GitHub assets.
-// Never let an experimental TEST build receive production latest.yml releases.
-const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment);
+// Deployment environment selects FE/BE endpoints; update channel is independently
+// configurable so a Production-connected build can continue receiving Beta updates.
+const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment, ktcUpdateChannel);
 autoUpdater.channel = updateSettings.channel;
-// Do not switch channels automatically when resolving a newer release.
 autoUpdater.allowDowngrade = false;
 autoUpdater.allowPrerelease = updateSettings.allowPrerelease;
 autoUpdater.autoDownload = false;
-// An explicit 'Later' must not silently install when the worker closes KTC.
 autoUpdater.autoInstallOnAppQuit = false;
 
 autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
@@ -92,21 +90,21 @@ autoUpdater.on('update-downloaded', async (info) => {
   if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
   installDialogOpen = true;
   try {
-  logUpdate('DOWNLOADED', { version: info?.version });
-  const result = await dialog.showMessageBox({
-    type: 'info',
-    title: 'KTC Production Control - Sẵn sàng cập nhật',
-    message: `Bản cập nhật KTC ${visibleVersion(info.version)} đã tải xong.`,
-    detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
-    buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
-    defaultId: 0,
-    cancelId: 1,
-    noLink: true
-  }).catch(() => ({ response: 1 }));
+    logUpdate('DOWNLOADED', { version: info?.version });
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: 'KTC Production Control - Sẵn sàng cập nhật',
+      message: `Bản cập nhật KTC ${visibleVersion(info.version)} đã tải xong.`,
+      detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
+      buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true
+    }).catch(() => ({ response: 1 }));
 
-  if (result.response === 0 && !shuttingDown) {
-    autoUpdater.quitAndInstall(false, true);
-  }
+    if (result.response === 0 && !shuttingDown) {
+      autoUpdater.quitAndInstall(false, true);
+    }
   } catch (error) {
     logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
   } finally {

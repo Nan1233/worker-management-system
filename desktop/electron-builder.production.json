@@ -2,7 +2,8 @@
   "extends": "./package.json",
   "extraMetadata": {
     "ktcDeploymentEnvironment": "production",
-    "ktcDisplayVersion": "1.9.18"
+    "ktcDisplayVersion": "1.9.18",
+    "ktcUpdateChannel": "beta"
   },
   "buildVersion": "1.9.27"
 }
