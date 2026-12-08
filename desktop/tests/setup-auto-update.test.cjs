@@ -17,10 +17,10 @@ test('unknown deployment profile fails closed', () => {
 test('updater starts after launch and does not silently install on quit', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
   const launcher = fs.readFileSync(path.resolve(__dirname, '../electron/launcher.cjs'), 'utf8');
-  assert.match(source, /autoUpdater\\.channel = updateSettings\\.channel/);
-  assert.match(source, /autoUpdater\\.autoInstallOnAppQuit = false/);
-  assert.match(source, /autoUpdater\\.allowDowngrade = false/);
-  assert.match(source, /isPortableBuild\\(\\)/);
+  assert.match(source, /autoUpdater\.channel = updateSettings\.channel/);
+  assert.match(source, /autoUpdater\.autoInstallOnAppQuit = false/);
+  assert.match(source, /autoUpdater\.allowDowngrade = false/);
+  assert.match(source, /isPortableBuild\(\)/);
   assert.match(launcher, /AUTO_UPDATER_LOADED_AFTER_STARTUP/);
 });
 
@@ -33,15 +33,15 @@ test('Production release keeps the visible Desktop version separate from its tec
   assert.equal(production.extraMetadata.ktcDeploymentEnvironment, 'production');
   assert.equal(production.buildVersion, '1.9.27');
   assert.equal(production.extraMetadata.ktcDisplayVersion, '1.9.18');
-  assert.match(source, /const visibleVersion = \\(version\\) => ktcDisplayVersion \\|\\| version/);
+  assert.match(source, /const visibleVersion = \(version\) => ktcDisplayVersion \|\| version/);
   assert.deepEqual(resolveUpdateChannel('production'), { channel: 'latest', allowPrerelease: false });
 });
 
 test('Production release workflow requires trusted signing and publishes latest.yml', () => {
   const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-production.yml'), 'utf8');
-  assert.match(workflow, /github\\.ref == 'refs\\/heads\\/main'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /release:verify:production/);
   assert.match(workflow, /release:verify:manifest/);
-  assert.match(workflow, /release\\/latest\\.yml/);
+  assert.match(workflow, /release\/latest\.yml/);
   assert.match(workflow, /--latest/);
 });
