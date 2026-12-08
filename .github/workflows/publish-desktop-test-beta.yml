@@ -85,6 +85,12 @@ jobs:
           npm run check
           npm run smoke:excel
 
+      - name: Prepare complete Production Beta build configuration
+        shell: pwsh
+        env:
+          BUILD_MODE: ${{ inputs.build_mode }}
+        run: node scripts/prepareProductionBetaBuildConfig.cjs $env:BUILD_MODE
+
       - name: Verify signing configuration for official Beta publication
         if: inputs.build_mode == 'signed-beta'
         run: npm run release:signing-check
@@ -93,11 +99,11 @@ jobs:
         if: inputs.build_mode == 'unsigned-internal'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --config electron-builder.production-beta-unsigned.json --win nsis --x64 --publish never
+        run: npx electron-builder --config electron-builder.generated.production-beta.json --win nsis --x64 --publish never
 
       - name: Build signed Setup for official Beta publication
         if: inputs.build_mode == 'signed-beta'
-        run: npx electron-builder --config electron-builder.production-beta.json --win nsis --x64 --publish never
+        run: npx electron-builder --config electron-builder.generated.production-beta.json --win nsis --x64 --publish never
 
       - name: Verify trusted Authenticode signatures
         if: inputs.build_mode == 'signed-beta'
