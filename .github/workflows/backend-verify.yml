@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ktc-backend-verify-test
+  group: ktc-backend-verify-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
