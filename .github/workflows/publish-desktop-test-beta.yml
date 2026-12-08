@@ -1,17 +1,19 @@
-name: Publish KTC TEST Setup auto-update (beta)
+name: Build KTC MAIN Production Beta (unsigned test / signed Beta release)
 
-# Builds MAIN Desktop against Production FE/BE. A signed run publishes the
-# official Beta feed. An unsigned run is an internal artifact only and never
-# creates a Release or updates the Beta feed.
+# Choose unsigned-internal when no code-signing certificate is configured.
+# It only creates a downloadable internal artifact; it does NOT publish an
+# update feed and cannot automatically migrate existing TEST installations.
+# Choose signed-beta only when CSC_LINK and CSC_KEY_PASSWORD are configured.
+# It publishes the official Beta update feed after Authenticode verification.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Technical version, e.g. 1.9.28-beta.13'
+        description: 'Technical version, e.g. 1.9.28-beta.13 (base version must exceed desktop/package.json)'
         required: true
         type: string
       build_mode:
-        description: 'signed-beta publishes the Beta feed; unsigned-internal only uploads an artifact'
+        description: 'unsigned-internal = no certificate, artifact only (recommended now); signed-beta = publish Beta auto-update feed, requires signing certificate'
         required: true
         type: choice
         options:
@@ -51,7 +53,7 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
 
-      - name: Validate technical version and mode
+      - name: Validate technical version and selected build mode
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -59,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
-            throw 'Use a SemVer prerelease version, e.g. 1.9.28-beta.13'
+            throw 'Use a technical prerelease version, e.g. 1.9.28-beta.13'
           }
           $baseVersion = $env:RELEASE_VERSION -replace '-beta\.\d+$', ''
           $currentVersion = node -p "require('./package.json').version"
@@ -68,19 +70,17 @@ jobs:
           }
           if ($env:BUILD_MODE -eq 'signed-beta') {
             if ([string]::IsNullOrWhiteSpace($env:CSC_LINK)) {
-              throw 'Missing GitHub Actions secret CSC_LINK; configure the signing certificate before running signed-beta.'
+              throw 'Missing CSC_LINK. Select unsigned-internal or configure the signing certificate.'
             }
             if ([string]::IsNullOrWhiteSpace($env:CSC_KEY_PASSWORD)) {
-              throw 'Missing GitHub Actions secret CSC_KEY_PASSWORD; configure the certificate password before running signed-beta.'
+              throw 'Missing CSC_KEY_PASSWORD. Select unsigned-internal or configure the certificate password.'
             }
-
             $releaseUri = "https://api.github.com/repos/${{ github.repository }}/releases/tags/v$env:RELEASE_VERSION"
             $releaseResponse = Invoke-WebRequest -Uri $releaseUri -Method Get -Headers @{
               Authorization = "Bearer $env:GH_TOKEN"
               Accept = 'application/vnd.github+json'
               'X-GitHub-Api-Version' = '2022-11-28'
             } -SkipHttpErrorCheck
-
             if ($releaseResponse.StatusCode -eq 200) {
               throw 'This release tag already exists; choose a new version.'
             }
@@ -103,7 +103,7 @@ jobs:
           npm run check
           npm run smoke:excel
 
-      - name: Prepare complete Production Beta build configuration
+      - name: Generate builder configuration for selected mode
         shell: pwsh
         env:
           BUILD_MODE: ${{ inputs.build_mode }}
@@ -113,13 +113,13 @@ jobs:
         if: inputs.build_mode == 'signed-beta'
         run: npm run release:signing-check
 
-      - name: Build unsigned Setup for internal testing
+      - name: Build unsigned Setup (internal test only; no update feed)
         if: inputs.build_mode == 'unsigned-internal'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --config electron-builder.generated.production-beta.json --win nsis --x64 --publish never
 
-      - name: Build signed Setup for official Beta publication
+      - name: Build signed Setup (official Beta feed)
         if: inputs.build_mode == 'signed-beta'
         run: npx electron-builder --config electron-builder.generated.production-beta.json --win nsis --x64 --publish never
 
@@ -150,7 +150,7 @@ jobs:
             throw "beta.yml does not reference requested technical version $env:RELEASE_VERSION"
           }
 
-      - name: Publish prerelease to the existing Beta feed
+      - name: Publish signed prerelease to Beta auto-update feed
         if: inputs.build_mode == 'signed-beta'
         shell: pwsh
         env:
@@ -168,7 +168,7 @@ jobs:
             --title "KTC MAIN $env:RELEASE_VERSION (Production endpoints)" `
             --notes "Built from main. Production FE/BE, existing Beta feed, signed Authenticode verified."
 
-      - name: Archive unsigned internal Setup
+      - name: Archive unsigned internal Setup (not an updater release)
         if: inputs.build_mode == 'unsigned-internal'
         uses: actions/upload-artifact@v4
         with:
