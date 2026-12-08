@@ -1,0 +1,92 @@
+name: Build KTC MAIN Production Beta Setup (unsigned internal)
+
+# Internal test artifact only. Never creates a GitHub Release or updater feed.
+# Official Production releases continue to require CSC_LINK + CSC_KEY_PASSWORD
+# and the separate signed release workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Technical test version, e.g. 1.9.28-beta.13'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktc-main-production-beta-unsigned
+  cancel-in-progress: false
+
+jobs:
+  build-unsigned-internal:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Validate technical test version
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
+            throw 'Use a technical prerelease version such as 1.9.28-beta.13'
+          }
+          $baseVersion = $env:RELEASE_VERSION -replace '-beta\.\d+$', ''
+          $currentVersion = node -p "require('./package.json').version"
+          if ([version]$baseVersion -le [version]$currentVersion) {
+            throw "Technical version must be higher than current package version $currentVersion"
+          }
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Stamp technical test version (no repository commit)
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: npm version $env:RELEASE_VERSION --no-git-tag-version
+
+      - name: Verify source and Excel contracts
+        run: |
+          npm run check
+          npm run smoke:excel
+
+      - name: Build unsigned Setup for internal testing only
+        run: npx electron-builder --config electron-builder.production-beta-unsigned.json --win nsis --x64 --publish never
+
+      - name: Verify unsigned test artifact and create checksum
+        shell: pwsh
+        run: |
+          $setup = 'release/KTC-Production-Control-Setup.exe'
+          if (-not (Test-Path $setup)) { throw "Setup artifact missing: $setup" }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "SHA256  KTC-Production-Control-Setup.exe  $hash" | Set-Content 'release/SHA256SUMS-UNSIGNED-INTERNAL.txt' -Encoding ascii
+          Write-Host "Unsigned internal test artifact SHA256: $hash"
+
+      - name: Archive unsigned internal Setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: KTC-MAIN-Production-Beta-UNSIGNED-INTERNAL-${{ inputs.version }}
+          path: |
+            desktop/release/KTC-Production-Control-Setup.exe
+            desktop/release/SHA256SUMS-UNSIGNED-INTERNAL.txt
+          retention-days: 14
