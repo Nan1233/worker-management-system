@@ -21,6 +21,9 @@ test('Cloudflare TEST profile is explicitly isolated to TEST frontend origin', (
   assert.equal(config.name, 'ktc-be-test');
   assert.equal(config.vars.KTC_ENVIRONMENT, 'test');
   assert.equal(config.vars.NODE_ENV, 'test');
+  assert.equal(config.vars.DB_NAME, 'worker-management-test');
+  assert.equal(config.vars.KTC_EXPECTED_DB_NAME, 'worker-management-test');
+  assert.equal(config.vars.KTC_DATABASE_SOURCE, 'test');
   assert.deepEqual(config.secrets.required, ['JWT_SECRET', 'DB_PASSWORD', 'TIDB_DATABASE_URL']);
   assert.equal(config.vars.KTC_FRONTEND_ORIGIN, TEST_FRONTEND_ORIGIN);
   const profile = resolveCloudflareDeploymentProfile(config.vars);
@@ -34,6 +37,9 @@ test('Cloudflare production profile is explicit and does not contain secrets', (
   assert.equal(config.name, 'ktc-backend');
   assert.equal(config.vars.KTC_ENVIRONMENT, 'production');
   assert.equal(config.vars.NODE_ENV, 'production');
+  assert.equal(config.vars.DB_NAME, 'worker-management');
+  assert.equal(config.vars.KTC_EXPECTED_DB_NAME, 'worker-management');
+  assert.equal(config.vars.KTC_DATABASE_SOURCE, 'main');
   assert.deepEqual(config.secrets.required, ['JWT_SECRET', 'DB_PASSWORD', 'TIDB_DATABASE_URL']);
   assert.equal(config.vars.KTC_FRONTEND_ORIGIN, PRODUCTION_FRONTEND_ORIGIN);
   assert.equal(config.vars.KTC_RUN_MASTER_DATA_BOOTSTRAP, 'false');
