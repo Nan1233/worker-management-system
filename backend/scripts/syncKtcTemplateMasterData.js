@@ -221,6 +221,21 @@ async function main() {
           throw new Error(`Post-sync verification failed: ${item.processCode}.${item.table}; expected ${item.expected}, got ${actual}`);
         }
       }
+      for (const [processCode, table, column, prefix] of [
+        ['MAI', 'defect_types', 'defect_code', 'MAI_NG_'],
+        ['K2', 'defect_types', 'defect_code', 'K2_NG_'],
+        ['K2', 'deduction_types', 'deduction_code', 'KTC_DED_K2_'],
+      ]) {
+        const processId = processes.get(processCode).id;
+        const [rows] = await db.execute(
+          `SELECT COUNT(*) AS total FROM ${table}
+            WHERE process_id = ? AND status = 'active' AND ${column} NOT LIKE ?`,
+          [processId, `${prefix}%`],
+        );
+        if (Number(rows[0]?.total || 0) !== 0) {
+          throw new Error(`Post-sync code-prefix verification failed: ${processCode}.${table} requires ${prefix}`);
+        }
+      }
       // SX3 is intentionally outside this template sync and is left untouched.
       await db.commit();
       console.log('KTC_TEMPLATE_MASTER_SYNC_APPLIED_AND_VERIFIED');
