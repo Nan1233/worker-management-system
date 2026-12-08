@@ -1,0 +1,78 @@
+name: KTC TEST Backend Deploy
+
+on:
+  push:
+    branches:
+      - test
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-ktc-test-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktc-test-backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify-and-deploy:
+    name: Verify and deploy ktc-be-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout TEST branch
+        uses: actions/checkout@v4
+        with:
+          ref: test
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Guard deployment target
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Eq '"name"[[:space:]]*:[[:space:]]*"ktc-be-test"' backend/wrangler.jsonc
+          grep -Eq '"DB_NAME"[[:space:]]*:[[:space:]]*"worker_management_test"' backend/wrangler.jsonc
+          grep -Eq '"KTC_ENVIRONMENT"[[:space:]]*:[[:space:]]*"test"' backend/wrangler.jsonc
+          if grep -Eq '"name"[[:space:]]*:[[:space:]]*"ktc-backend"' backend/wrangler.jsonc; then
+            echo "Refusing deployment: production Worker name detected."
+            exit 1
+          fi
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+
+      - name: Run backend source checks
+        run: npm run check
+        working-directory: backend
+
+      - name: Run backend unit tests
+        run: npm test
+        working-directory: backend
+
+      - name: Deploy TEST Worker only
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          workingDirectory: backend
+          command: deploy
+
+      - name: Run post-deploy smoke checks
+        env:
+          KTC_SMOKE_WAIT_SECONDS: "30"
+          KTC_TEST_SUPERADMIN_USERNAME: superadmin
+          KTC_TEST_SUPERADMIN_PASSWORD: ${{ secrets.KTC_TEST_SUPERADMIN_PASSWORD }}
+          KTC_TEST_ADMIN_USERNAME: ${{ secrets.KTC_TEST_ADMIN_USERNAME }}
+          KTC_TEST_ADMIN_PASSWORD: ${{ secrets.KTC_TEST_ADMIN_PASSWORD }}
+          KTC_TEST_WORKER_CODE: ${{ secrets.KTC_TEST_WORKER_CODE }}
+        run: node scripts/testDeploySmoke.cjs
