@@ -96,16 +96,16 @@ function buildTypePlan(rows, names, table, processId, codePrefix) {
   const actions = [];
   for (const item of target) {
     const matches = byName.get(item.normalized) || [];
-    const keep = matches[0];
     const codeOwner = codeOwners.get(item.code.toUpperCase());
-    if (codeOwner && (!keep || Number(codeOwner.id) !== Number(keep.id))) {
+    if (codeOwner && normalize(codeOwner.item_name) !== item.normalized) {
       throw new Error(`Target code collision in ${table} for ${item.code}; existing row id=${codeOwner.id}, label=${codeOwner.item_name}`);
     }
+    const keep = codeOwner || matches[0];
     if (keep) {
       if (String(keep.item_code || '').trim() !== item.code || keep.status !== 'active' || Number(keep.sort_order) !== item.sortOrder) {
         actions.push({ kind: 'activate', table, id: keep.id, codeColumn, code: item.code, sortOrder: item.sortOrder, label: keep.item_name });
       }
-      for (const duplicate of matches.slice(1)) {
+      for (const duplicate of matches.filter((row) => Number(row.id) !== Number(keep.id))) {
         if (duplicate.status !== 'inactive') {
           actions.push({ kind: 'deactivate', table, id: duplicate.id, label: duplicate.item_name });
         }
