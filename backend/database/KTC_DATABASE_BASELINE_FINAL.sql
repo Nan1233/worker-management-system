@@ -33,7 +33,7 @@ SET NAMES utf8mb4;
 
 
 -- ==================== 001_core_master_schema.sql ====================
--- KTC 001: Khởi tạo các bảng master lõi. An toàn khi chạy trên DB đã có dữ liệu.
+-- KTC 001: Khởi tạo các bảng master lõi cho database mới, trống.
 CREATE TABLE users (
   id BIGINT NOT NULL AUTO_INCREMENT,
   username VARCHAR(120) NOT NULL,
@@ -693,7 +693,7 @@ CREATE TABLE user_permission_overrides (
 
 -- ==================== 010_audit_governance_demo.sql ====================
 -- KTC demo hardening: audit/version history and governance support tables.
--- Safe on existing databases because every object is CREATE IF NOT EXISTS.
+-- Clean-database-only DDL. This standalone baseline intentionally uses plain CREATE TABLE.
 
 CREATE TABLE activity_logs (
   id BIGINT NOT NULL AUTO_INCREMENT,
@@ -9950,7 +9950,7 @@ ON DUPLICATE KEY UPDATE apply_training_percent=VALUES(apply_training_percent), o
 
 -- ==================== 012_factory_machine_rules_20260810.sql ====================
 -- KTC 012 - Quy tắc máy theo thực tế xưởng ngày 10/08/2026.
--- An toàn khi chạy lại; không xóa báo cáo sản xuất.
+-- One-time initialization only; do not rerun against an existing database.
 
 
 -- Mặc định mọi máy: máy thường, 1 người/máy, sản lượng theo sản phẩm.
