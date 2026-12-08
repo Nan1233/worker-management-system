@@ -2,14 +2,6 @@ name: GC machine-hours remote audit (TEST, read-only)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [test]
-    paths:
-      - 'scripts/gcMachineTimeRemoteSmoke.cjs'
-      - 'backend/scripts/auditHistoricalMachineHoursRemote.cjs'
-      - 'backend/scripts/auditGcExcelPayload.cjs'
-      - 'backend/tests/historical-machine-hours-audit.test.js'
-      - '.github/workflows/gc-machine-hours-test-audit.yml'
     inputs:
       smoke_date:
         description: "Month to verify with manager login (YYYY-MM-DD)"
@@ -21,7 +13,14 @@ on:
         required: true
         default: "2020-01"
         type: string
-
+  push:
+    branches: [test]
+    paths:
+      - 'scripts/gcMachineTimeRemoteSmoke.cjs'
+      - 'backend/scripts/auditHistoricalMachineHoursRemote.cjs'
+      - 'backend/scripts/auditGcExcelPayload.cjs'
+      - 'backend/tests/historical-machine-hours-audit.test.js'
+      - '.github/workflows/gc-machine-hours-test-audit.yml'
 permissions:
   contents: read
 
