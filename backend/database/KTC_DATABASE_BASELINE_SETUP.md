@@ -62,6 +62,7 @@ SX3 is kept separate from this template sync and remains as seeded by the canoni
 ## Safety
 
 - Do not run this SQL on a populated database. The plain `CREATE TABLE` statements intentionally fail if tables already exist.
+- TiDB DDL is not one atomic transaction. If the baseline fails after creating some tables, do not rerun it on that partially initialized database; discard that isolated TEST database, create a fresh empty one, and start again.
 - Do not run the template sync with `--apply` unless `KTC_DB_ENV=TEST`, `KTC_ALLOW_TEMPLATE_MASTER_SYNC=1`, and `DB_NAME` clearly identifies a TEST/staging/dev database.
 - Do not run historical migration files to prepare this baseline.
 - No TiDB execution is claimed until the SQL and verification queries have actually been run against the isolated TEST database.
