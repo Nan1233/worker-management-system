@@ -19,7 +19,7 @@ function codeFor(prefix, index, name) {
   if (prefix === 'DEF_K2') return ordinalCode('K2_NG', index);
   if (prefix === 'DEF_MAI') return ordinalCode('MAI_NG', index);
   if (prefix === 'DEF_GC') {
-    const match = String(name || '').match(/^((?:CAT|LONG)\\d{2})\\s*-/i);
+    const match = String(name || '').match(/^((?:CAT|LONG)\d{2})\s*-/i);
     if (!match) throw new Error(`GC defect label must start with CATxx/LONGxx: ${name}`);
     return match[1].toUpperCase();
   }
