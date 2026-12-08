@@ -256,7 +256,7 @@ async function acquireToken() {
   if (!MANAGER_USERNAME || !MANAGER_PASSWORD) {
     throw new Error('Set KTC_E2E_MANAGER_USERNAME and KTC_E2E_MANAGER_PASSWORD, or provide KTC_AUDIT_TOKEN');
   }
-  const baseUrl = String(process.env.KTC_CLOUDFLARE_API_URL || new URL(API_URL).origin).replace(/\\/$/, '');
+  const baseUrl = String(process.env.KTC_CLOUDFLARE_API_URL || new URL(API_URL).origin).replace(/\/$/, '');
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', Accept: 'application/json' },
