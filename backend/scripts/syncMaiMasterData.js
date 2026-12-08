@@ -45,10 +45,10 @@ function normalize(value) {
 
 function tableMeta(table) {
   if (table === 'defect_types') {
-    return { code: 'defect_code', name: 'defect_name', prefix: 'KTC_MAI_DEF' };
+    return { code: 'defect_code', name: 'defect_name', prefix: 'MAI_NG' };
   }
   if (table === 'deduction_types') {
-    return { code: 'deduction_code', name: 'deduction_name', prefix: 'KTC_MAI_DED' };
+    return { code: 'deduction_code', name: 'deduction_name', prefix: 'KTC_DED_MAI' };
   }
   throw new Error('Unsupported master table');
 }
@@ -75,13 +75,18 @@ async function syncType(db, table, names, processId) {
     desiredKeys.add(key);
     const matches = grouped.get(key) || [];
     const keep = matches[0];
+    const desiredCode = `${meta.prefix}_${String(index + 1).padStart(3, '0')}`;
+    const codeOwner = existing.find((row) => String(row.item_code || '').trim().toUpperCase() === desiredCode.toUpperCase());
+    if (codeOwner && (!keep || Number(codeOwner.id) !== Number(keep.id))) {
+      throw new Error(`Target code collision in ${table}: ${desiredCode} is already used by row ${codeOwner.id}`);
+    }
     if (keep) {
-      actions.push({ kind: 'activate', table, id: keep.id, label: keep.item_name, sortOrder: index + 1 });
+      actions.push({ kind: 'activate', table, id: keep.id, label: keep.item_name, sortOrder: index + 1, code: desiredCode });
       for (const duplicate of matches.slice(1)) {
         actions.push({ kind: 'deactivate', table, id: duplicate.id, label: duplicate.item_name });
       }
     } else {
-      actions.push({ kind: 'insert', table, code: `${meta.prefix}_${String(index + 1).padStart(3, '0')}`, label: name, sortOrder: index + 1 });
+      actions.push({ kind: 'insert', table, code: desiredCode, label: name, sortOrder: index + 1 });
     }
   }
 
@@ -96,8 +101,8 @@ async function syncType(db, table, names, processId) {
     if (!apply) continue;
     if (action.kind === 'activate') {
       await db.execute(
-        `UPDATE ${table} SET status = 'active', sort_order = ? WHERE id = ?`,
-        [action.sortOrder, action.id]
+        `UPDATE ${table} SET ${meta.code} = ?, status = 'active', sort_order = ? WHERE id = ?`,
+        [action.code, action.sortOrder, action.id]
       );
     } else if (action.kind === 'deactivate') {
       await db.execute(`UPDATE ${table} SET status = 'inactive' WHERE id = ?`, [action.id]);
