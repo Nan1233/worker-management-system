@@ -104,7 +104,7 @@ function validateCloudflareRuntimeSecrets(env = {}) {
     try {
       const parsed = new URL(databaseUrl);
       const configuredDatabase = String(env.DB_NAME || env.TIDB_DATABASE || '').trim();
-      const urlDatabase = decodeURIComponent(String(parsed.pathname || '').replace(/^\\/+/, '')).trim();
+      const urlDatabase = decodeURIComponent(String(parsed.pathname || '').replace(/^\/+/, '')).trim();
       if (parsed.protocol !== 'mysql:' || !parsed.hostname || !parsed.username || !parsed.password || (!urlDatabase && !configuredDatabase)) {
         missing.push('valid mysql:// TIDB_DATABASE_URL');
       } else if (configuredDatabase && urlDatabase && urlDatabase !== configuredDatabase) {
