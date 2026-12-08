@@ -8,6 +8,11 @@ on:
       - 'desktop/**'
       - 'backend/controllers/companyExcelDataController.js'
       - 'backend/services/bulkCompanyExcelDataService.js'
+      - 'backend/services/giaCongMachineAccounting.js'
+      - 'backend/services/machineProductionEventService.js'
+      - 'backend/services/factoryMachineRuleService.js'
+      - 'backend/services/productionTempSubmissionService.js'
+      - 'backend/tests/shared-machine-accounting-flow.test.js'
       - '.github/workflows/p0-regression-gate.yml'
 permissions:
   contents: read
@@ -29,6 +34,21 @@ jobs:
       - run: npm test
       - if: always()
         run: npm run typecheck
+  backend-gc-shared-machine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/shared-machine-accounting-flow.test.js
   desktop:
     runs-on: ubuntu-latest
     timeout-minutes: 10
