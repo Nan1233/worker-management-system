@@ -22,7 +22,7 @@ test('monthly workbook separates report and entry dates and sorts consistently',
   assert.match(monthly, /entryDate: asDateTime\(report\.created_at\)/);
   assert.match(monthly, /function sortReports\(reports\)[\s\S]*workbookTextCollator\.compare\(left\.date, right\.date\)/);
   assert.match(monthly, /workbookTextCollator\.compare\(left\.time, right\.time\)/);
-  assert.match(monthly, /machineDisplay(a).localeCompare/);
+  assert.match(monthly, /machineDisplay\(a\)\.localeCompare/);
 });
 
 test('daily sequence, freeze and clear time labels are enforced', () => {
