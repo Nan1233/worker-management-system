@@ -19,7 +19,8 @@
 -- product_standards.encoding_code; production_reports[_temp].updated_by;
 -- standard_source VARCHAR(64) in event and machine-line tables.
 -- PRE-FLIGHT: confirm the selected database name in this result before continuing.
-SELECT DATABASE() AS target_database_before_run;
+SELECT DATABASE() AS target_database_before_run,
+       (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE') AS existing_base_table_count;
 SET NAMES utf8mb4;
 
 -- ============================================================================
