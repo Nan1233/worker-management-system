@@ -170,6 +170,13 @@ function createCloudflareConnection() {
     const database = firstEnv("DB_NAME", "TIDB_DATABASE");
     if (database) parsedUrl.pathname = "/" + encodeURIComponent(database);
   }
+  const expectedDatabase = firstEnv("KTC_EXPECTED_DB_NAME");
+  const configuredDatabase = decodeURIComponent(parsedUrl.pathname.replace(/^\\//, ""));
+  if (expectedDatabase && configuredDatabase !== expectedDatabase) {
+    throw Object.assign(new Error("TiDB database không khớp môi trường Worker đã khai báo"), {
+      code: "TIDB_DATABASE_ENVIRONMENT_MISMATCH"
+    });
+  }
   if (parsedUrl.protocol !== "mysql:" || !parsedUrl.hostname || !parsedUrl.username || !parsedUrl.password || !parsedUrl.pathname || parsedUrl.pathname === "/") {
     throw Object.assign(new Error("Cấu hình kết nối TiDB thiếu hoặc không hợp lệ"), { code: "TIDB_CONFIG_INVALID" });
   }
