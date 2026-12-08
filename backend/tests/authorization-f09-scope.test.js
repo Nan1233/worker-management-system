@@ -400,7 +400,11 @@ test('Lead can create workers but cannot create higher roles, import or promote'
   const promotion = read('controllers/workerPromotionController.js');
   const ui = read('../frontend/src/pages/manager/Workers.tsx');
   assert.ok(create.includes("req.user?.role === 'lead' && role !== 'worker'"));
-  assert.ok(create.includes("assertProcessesScope(req.user, processIds"));
+  // Lead scope is enforced against current manager_processes assignments
+  // inside validateProcessIds; it is intentionally checked inline in one query
+  // rather than delegated to assertProcessesScope.
+  assert.ok(create.includes("manager_processes mp WHERE mp.manager_id=? AND mp.process_id=p.id"));
+  assert.ok(create.includes("const forbidden = processIds.filter(id => !allowed.has(id)"));
   assert.ok(routes.includes("req.user?.role === 'lead' ? res.status(403)"));
   assert.ok(promotion.includes("!['admin', 'manager'].includes"));
   assert.ok(ui.includes('canPromote={!isAdminOps && !isLead}'));
