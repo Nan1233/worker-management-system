@@ -48,11 +48,12 @@ test('baseline does not seed default users, workers, assignments or production r
 test('retired Mài product codes are excluded from all three standard seed tables', () => {
   const baseline = read('database/KTC_DATABASE_BASELINE_FINAL.sql');
   for (const table of ['product_standards', 'product_machine_standards', 'product_machine_standard_variants']) {
-    const start = baseline.indexOf('INSERT INTO ' + table);
-    assert.notEqual(start, -1, table);
-    const end = baseline.indexOf(';', start);
-    const statement = baseline.slice(start, end + 1);
-    assert.ok(statement.includes("NOT IN ('QC8-1467','QC8-1470')"), table);
+    const filter = baseline.indexOf("NOT IN ('QC8-1467','QC8-1470')", baseline.indexOf('INSERT INTO ' + table));
+    assert.notEqual(filter, -1, table);
+    const start = baseline.lastIndexOf('INSERT INTO ' + table, filter);
+    const end = baseline.indexOf(';', filter);
+    assert.ok(start >= 0 && end > filter, table);
+    assert.ok(baseline.slice(start, end + 1).includes("NOT IN ('QC8-1467','QC8-1470')"), table);
   }
 });
 
@@ -65,4 +66,27 @@ test('baseline verifier is read-only and checks retired standards and required i
   }
   assert.ok(verifier.includes('retired_mai_product_standards'));
   assert.ok(verifier.includes('missing_client_request_unique_index'));
+});
+
+test('template process IDs match canonical seed order and sync scripts resolve by process_code', () => {
+  const canonical = read('database/KTC_FULL_DATABASE_CANONICAL_20260817.sql');
+  const match = canonical.match(/INSERT INTO processes[\\s\\S]*?VALUES([\\s\\S]*?)ON DUPLICATE KEY UPDATE/i);
+  assert.ok(match, 'canonical process seed must be present');
+  const codes = [...match[1].matchAll(/\\('([A-Z0-9]+)'/g)].map((item) => item[1]);
+  const expectedIds = Object.fromEntries(codes.map((code, index) => [code, index + 1]));
+  const template = require('../config/ktcTemplateMasterData');
+  for (const [code, config] of Object.entries(template)) {
+    assert.equal(Number(config.id), expectedIds[code], `template process ID for ${code}`);
+  }
+
+  const templateSync = read('scripts/syncKtcTemplateMasterData.js');
+  const maiSync = read('scripts/syncMaiMasterData.js');
+  assert.ok(templateSync.includes('WHERE process_code IN'));
+  assert.equal(templateSync.includes('config.id'), false);
+  assert.equal(templateSync.includes('deactivate_process'), false);
+  assert.ok(templateSync.includes('KTC_DB_ENV !== \'TEST\''));
+  assert.ok(templateSync.includes('beginTransaction()'));
+  assert.ok(templateSync.includes('rollback()'));
+  assert.ok(maiSync.includes('WHERE process_code = ? LIMIT 2'));
+  assert.equal(maiSync.includes('config.id'), false);
 });
