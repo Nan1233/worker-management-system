@@ -1,0 +1,70 @@
+name: GC machine-hours remote audit (TEST, read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      smoke_date:
+        description: "Month to verify with manager login (YYYY-MM-DD)"
+        required: true
+        default: "2026-09-01"
+        type: string
+      audit_from_month:
+        description: "First month for historical audit (YYYY-MM)"
+        required: true
+        default: "2020-01"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktc-gc-machine-hours-test-audit
+  cancel-in-progress: false
+
+jobs:
+  remote-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      KTC_CLOUDFLARE_API_URL: https://ktc-be-test.nan978971.workers.dev
+      KTC_AUDIT_API_URL: https://ktc-be-test.nan978971.workers.dev/api/reports/export-excel/company-data
+      KTC_E2E_MANAGER_USERNAME: ${{ secrets.KTC_E2E_MANAGER_USERNAME }}
+      KTC_E2E_MANAGER_PASSWORD: ${{ secrets.KTC_E2E_MANAGER_PASSWORD }}
+      KTC_AUDIT_TOKEN: ${{ secrets.KTC_AUDIT_TOKEN }}
+      KTC_E2E_DATE: ${{ inputs.smoke_date }}
+      KTC_AUDIT_FROM_MONTH: ${{ inputs.audit_from_month }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Validate TEST-only target and required credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$KTC_CLOUDFLARE_API_URL" = "https://ktc-be-test.nan978971.workers.dev"
+          test "$KTC_AUDIT_API_URL" = "https://ktc-be-test.nan978971.workers.dev/api/reports/export-excel/company-data"
+          [[ "$KTC_E2E_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          [[ "$KTC_AUDIT_FROM_MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]
+          test -n "$KTC_E2E_MANAGER_USERNAME"
+          test -n "$KTC_E2E_MANAGER_PASSWORD"
+          test -n "$KTC_AUDIT_TOKEN"
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run remote GC machine accounting smoke (read-only)
+        run: npm run gc:remote-smoke
+      - name: Audit historical GC machine hours (read-only)
+        run: npm run audit:historical-machine-hours:remote > gc-machine-hours-audit.json
+      - name: Upload historical audit report
+        if: always() && hashFiles('backend/gc-machine-hours-audit.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: gc-machine-hours-test-audit
+          path: backend/gc-machine-hours-audit.json
+          if-no-files-found: error
+          retention-days: 14
