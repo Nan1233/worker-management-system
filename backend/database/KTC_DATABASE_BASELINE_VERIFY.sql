@@ -8,6 +8,21 @@ SELECT DATABASE() AS selected_database;
 SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE';
 SELECT COUNT(*) AS process_count FROM processes;
 SELECT process_code, id, status FROM processes ORDER BY id;
+-- This result set must be empty: frontend form schemas use these fixed process IDs.
+SELECT expected.process_code, expected.expected_id, p.id AS actual_id
+FROM (
+  SELECT 'GC' AS process_code, 1 AS expected_id
+  UNION ALL SELECT 'MAI', 2
+  UNION ALL SELECT 'DO', 3
+  UNION ALL SELECT 'K1', 4
+  UNION ALL SELECT 'K2', 5
+  UNION ALL SELECT 'XLBV', 6
+  UNION ALL SELECT 'EP', 7
+  UNION ALL SELECT 'CAN', 8
+  UNION ALL SELECT 'SX3', 9
+) expected
+LEFT JOIN processes p ON p.process_code=expected.process_code
+WHERE p.id IS NULL OR p.id<>expected.expected_id;
 SELECT COUNT(*) AS active_machine_count FROM machines WHERE status='active';
 SELECT COUNT(*) AS active_product_standard_count FROM product_standards WHERE status='active';
 SELECT COUNT(*) AS active_product_standard_variant_count FROM product_standard_variants WHERE status='active';
