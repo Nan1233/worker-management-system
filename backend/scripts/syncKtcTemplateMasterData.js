@@ -14,7 +14,7 @@ const cfg = {
 };
 
 const EXCLUDED_PROCESS_CODES = ['SX3'];
-const normalize = (value) => String(value ?? '').replace(/\\s+/g, ' ').trim().toLowerCase();
+const normalize = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 const codeFor = (prefix, index) => `KTC_${prefix}_${String(index + 1).padStart(3, '0')}`;
 const apply = process.argv.includes('--apply');
 
@@ -216,11 +216,15 @@ async function main() {
       }
       for (const processCode of EXCLUDED_PROCESS_CODES) {
         const processId = processes.get(processCode).id;
-        const [rows] = await db.execute(
-          "SELECT COUNT(*) AS total FROM defect_types WHERE process_id = ? AND status = 'active'",
-          [processId],
-        );
-        if (Number(rows[0]?.total || 0) !== 0) throw new Error(`Excluded process ${processCode} still has active defects`);
+        for (const table of ['defect_types', 'deduction_types']) {
+          const [rows] = await db.execute(
+            `SELECT COUNT(*) AS total FROM ${table} WHERE process_id = ? AND status = 'active'`,
+            [processId],
+          );
+          if (Number(rows[0]?.total || 0) !== 0) throw new Error(`Excluded process ${processCode} still has active ${table}`);
+        }
+        const [processRows] = await db.execute('SELECT status FROM processes WHERE id = ?', [processId]);
+        if (processRows[0]?.status !== 'inactive') throw new Error(`Excluded process ${processCode} is not inactive`);
       }
       await db.commit();
       console.log('KTC_TEMPLATE_MASTER_SYNC_APPLIED_AND_VERIFIED');
