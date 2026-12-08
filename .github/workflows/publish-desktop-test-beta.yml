@@ -120,14 +120,41 @@ jobs:
       - name: Build unsigned MAIN Setup with Production endpoints and existing Beta channel
         run: npx electron-builder --config .electron-builder.production-beta.generated.json --win nsis --x64 --publish never
 
-      - name: Verify migration update assets and checksum
+      - name: Generate Beta update manifest and verify migration assets
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          foreach ($path in @('release/KTC-Production-Control-Setup.exe', 'release/KTC-Production-Control-Setup.exe.blockmap', 'release/beta.yml')) {
-            if (-not (Test-Path $path)) { throw "Required Beta update asset missing: $path" }
-          }
+          node -e "
+            const fs = require('node:fs');
+            const crypto = require('node:crypto');
+            const path = require('node:path');
+            const version = process.env.RELEASE_VERSION;
+            const exe = 'release/KTC-Production-Control-Setup.exe';
+            const blockmap = exe + '.blockmap';
+            for (const file of [exe, blockmap]) {
+              if (!fs.existsSync(file)) throw new Error('Required build asset missing: ' + file);
+            }
+            const bytes = fs.readFileSync(exe);
+            const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
+            const size = bytes.length;
+            const blockMapSize = fs.statSync(blockmap).size;
+            const fileName = path.basename(exe);
+            const yaml = [
+              'version: ' + JSON.stringify(version),
+              'files:',
+              '  - url: ' + JSON.stringify(fileName),
+              '    sha512: ' + JSON.stringify(sha512),
+              '    size: ' + size,
+              '    blockMapSize: ' + blockMapSize,
+              'path: ' + JSON.stringify(fileName),
+              'sha512: ' + JSON.stringify(sha512),
+              'releaseDate: ' + JSON.stringify(new Date().toISOString()),
+              ''
+            ].join('\\n');
+            fs.writeFileSync('release/beta.yml', yaml, 'utf8');
+            console.log('Generated beta.yml for ' + version + ' (' + size + ' bytes).');
+          "
           $manifest = Get-Content 'release/beta.yml' -Raw
           if ($manifest -notmatch [regex]::Escape($env:RELEASE_VERSION)) {
             throw "beta.yml does not reference requested version $env:RELEASE_VERSION"
