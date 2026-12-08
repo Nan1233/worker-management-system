@@ -14,7 +14,17 @@ const cfg = {
 };
 
 const normalize = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-const codeFor = (prefix, index) => `KTC_${prefix}_${String(index + 1).padStart(3, '0')}`;
+const ordinalCode = (prefix, index) => `${prefix}_${String(index + 1).padStart(3, '0')}`;
+function codeFor(prefix, index, name) {
+  if (prefix === 'DEF_K2') return ordinalCode('K2_NG', index);
+  if (prefix === 'DEF_MAI') return ordinalCode('MAI_NG', index);
+  if (prefix === 'DEF_GC') {
+    const match = String(name || '').match(/^((?:CAT|LONG)\\d{2})\\s*-/i);
+    if (!match) throw new Error(`GC defect label must start with CATxx/LONGxx: ${name}`);
+    return match[1].toUpperCase();
+  }
+  return ordinalCode(`KTC_${prefix}`, index);
+}
 const apply = process.argv.includes('--apply');
 
 function validateArguments() {
@@ -65,7 +75,7 @@ function buildTypePlan(rows, names, table, processId, codePrefix) {
     name,
     normalized: normalize(name),
     sortOrder: index + 1,
-    code: codeFor(codePrefix, index),
+    code: codeFor(codePrefix, index, name),
   }));
   const seen = new Set();
   for (const item of target) {
@@ -82,13 +92,18 @@ function buildTypePlan(rows, names, table, processId, codePrefix) {
     byName.get(key).push(row);
   }
 
+  const codeOwners = new Map(rows.map((row) => [String(row.item_code || '').trim().toUpperCase(), row]));
   const actions = [];
   for (const item of target) {
     const matches = byName.get(item.normalized) || [];
     const keep = matches[0];
+    const codeOwner = codeOwners.get(item.code.toUpperCase());
+    if (codeOwner && (!keep || Number(codeOwner.id) !== Number(keep.id))) {
+      throw new Error(`Target code collision in ${table} for ${item.code}; existing row id=${codeOwner.id}, label=${codeOwner.item_name}`);
+    }
     if (keep) {
-      if (keep.status !== 'active' || Number(keep.sort_order) !== item.sortOrder) {
-        actions.push({ kind: 'activate', table, id: keep.id, sortOrder: item.sortOrder, label: keep.item_name });
+      if (String(keep.item_code || '').trim() !== item.code || keep.status !== 'active' || Number(keep.sort_order) !== item.sortOrder) {
+        actions.push({ kind: 'activate', table, id: keep.id, codeColumn, code: item.code, sortOrder: item.sortOrder, label: keep.item_name });
       }
       for (const duplicate of matches.slice(1)) {
         if (duplicate.status !== 'inactive') {
@@ -125,8 +140,8 @@ async function applyTypeActions(db, actions) {
   for (const action of actions) {
     if (action.kind === 'activate') {
       await db.execute(
-        `UPDATE ${action.table} SET sort_order = ?, status = 'active' WHERE id = ?`,
-        [action.sortOrder, action.id],
+        `UPDATE ${action.table} SET ${action.codeColumn} = ?, sort_order = ?, status = 'active' WHERE id = ?`,
+        [action.code, action.sortOrder, action.id],
       );
     } else if (action.kind === 'deactivate') {
       await db.execute(`UPDATE ${action.table} SET status = 'inactive' WHERE id = ?`, [action.id]);
