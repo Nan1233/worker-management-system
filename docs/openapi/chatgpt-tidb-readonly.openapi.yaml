@@ -3,11 +3,13 @@ info:
   title: KTC Read-only Query API
   version: 0.2.0
   description: >
-    Implemented on the feature branch only; not deployed. Requests use fixed
-    query identifiers and the authenticated KTC user's permissions; arbitrary SQL is never accepted.
+    Implemented on the feature branch only; not deployed. The main and test Workers
+    are separate servers, each authenticating against its own database. Arbitrary SQL is never accepted.
 servers:
+  - url: https://ktc-backend.nan978971.workers.dev
+    description: Main Worker; authenticates and queries worker-management.
   - url: https://ktc-be-test.nan978971.workers.dev
-    description: Existing Worker host. Do not use until security approval; it is configured to use production DB.
+    description: Test Worker; authenticates and queries worker-management-test after its DB URL secret is corrected.
 paths:
   /api/chatgpt/query:
     post:
@@ -70,6 +72,7 @@ paths:
                 properties:
                   success: { type: boolean, const: true }
                   request_id: { type: [string, 'null'] }
+                  database_source: { type: string, enum: [main, test] }
                   data:
                     type: object
                     required: [query_id, filters, data]
