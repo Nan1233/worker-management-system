@@ -142,6 +142,7 @@ mount("/api/users", userRoutes, "userRoutes");
 mount("/api/workers", workerRoutes, "workerRoutes");
 mount("/api/production", productionRoutes, "productionRoutes");
 mount("/api/production-temp", productionTempRoutes, "productionTempRoutes");
+mount("/api/chatgpt", require("./routes/chatgptQueryRoutes"), "chatgptQueryRoutes");
 mount("/api/manager", managerRoutes, "managerRoutes");
 mount("/api/reports", reportExportRoutes, "reportExportRoutes");
 mount("/api/sync-jobs", syncJobRoutes, "syncJobRoutes");
