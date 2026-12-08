@@ -21,8 +21,8 @@
     "KTC_CLOUDFLARE_WORKER": "true",
     "KTC_EXPOSE_SCHEMA_DIAGNOSTICS": "false",
     "KTC_ENVIRONMENT": "test",
-    // TEST intentionally uses the existing production database. Connection credentials remain in Cloudflare secrets.
-    "DB_NAME": "worker_management",
+    // TEST must use its isolated database; runtime also rejects a URL that targets another database.
+    "DB_NAME": "worker_management_test",
     "KTC_FRONTEND_ORIGIN": "https://ktc-fe-test.nan978971.workers.dev",
     "CORS_ORIGINS": "https://ktc-fe-test.nan978971.workers.dev",
     // Keep this origin explicit so the TEST Worker never inherits production CORS.

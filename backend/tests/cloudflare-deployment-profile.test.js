@@ -21,6 +21,7 @@ test('Cloudflare TEST profile is explicitly isolated to TEST frontend origin', (
   assert.equal(config.name, 'ktc-be-test');
   assert.equal(config.vars.KTC_ENVIRONMENT, 'test');
   assert.equal(config.vars.NODE_ENV, 'test');
+  assert.equal(config.vars.DB_NAME, 'worker_management_test');
   assert.deepEqual(config.secrets.required, ['JWT_SECRET', 'DB_PASSWORD', 'TIDB_DATABASE_URL']);
   assert.equal(config.vars.KTC_FRONTEND_ORIGIN, TEST_FRONTEND_ORIGIN);
   const profile = resolveCloudflareDeploymentProfile(config.vars);
@@ -118,6 +119,24 @@ test('Cloudflare Worker uses profile-driven CORS and has no request-triggered ma
   assert.match(worker, /resolveCloudflareDeploymentProfile/);
   assert.doesNotMatch(worker, /ensureCloudflareSeeded|ensureGcDefectMasterData|ensureGcLong2801Lt/);
   assert.doesNotMatch(worker, /masterDataCache\.clear/);
+});
+
+test('Cloudflare TEST rejects MAIN database names and mismatched TiDB URL paths', () => {
+  const base = {
+    KTC_ENVIRONMENT: 'test',
+    DB_NAME: 'worker_management_test',
+    TIDB_DATABASE_URL: 'mysql://user:password@tidb.example:4000/worker_management_test',
+    JWT_SECRET: 'x'.repeat(40),
+  };
+  assert.deepEqual(validateCloudflareRuntimeSecrets(base), { valid: true });
+  assert.throws(() => validateCloudflareRuntimeSecrets({
+    ...base,
+    DB_NAME: 'worker_management',
+  }), { code: 'CLOUDFLARE_RUNTIME_SECRET_MISSING' });
+  assert.throws(() => validateCloudflareRuntimeSecrets({
+    ...base,
+    TIDB_DATABASE_URL: 'mysql://user:password@tidb.example:4000/worker_management',
+  }), { code: 'CLOUDFLARE_RUNTIME_SECRET_MISSING' });
 });
 
 test('Cloudflare runtime requires TiDB connection material and a strong JWT secret', () => {

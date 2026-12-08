@@ -22,11 +22,11 @@ const RUNTIME_REQUIRED_COLUMNS = Object.freeze({
   workers: ['id', 'user_id', 'worker_code', 'status'],
   worker_processes: ['worker_id', 'process_id'],
   machines: ['id', 'process_id', 'machine_code', 'machine_name', 'status'],
-  product_standards: ['id', 'process_id', 'product_code', 'standard_output', 'status'],
+  product_standards: ['id', 'process_id', 'product_code', 'encoding_code', 'standard_output', 'status'],
   defect_types: ['id', 'process_id', 'defect_code', 'defect_name', 'status'],
   deduction_types: ['id', 'process_id', 'deduction_code', 'deduction_name', 'status'],
   production_reports_temp: ['id', 'worker_id', 'process_id', 'work_date', 'status', 'updated_by'],
-  production_reports: ['id', 'worker_id', 'process_id', 'work_date', 'status'],
+  production_reports: ['id', 'worker_id', 'process_id', 'work_date', 'status', 'updated_by'],
   notifications: ['id', 'user_id', 'type', 'title', 'message', 'link_url', 'entity_type', 'entity_id', 'is_read', 'read_at', 'created_at'],
 });
 
@@ -83,6 +83,14 @@ async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
     const identityStartedAt = Date.now();
     const dbName = await currentDatabase(executor, fastStartup);
     const databaseLatencyMs = Date.now() - identityStartedAt;
+    if (isWorker) {
+      const expectedDatabase = String(process.env.DB_NAME || process.env.TIDB_DATABASE || '').trim();
+      if (expectedDatabase && dbName !== expectedDatabase) {
+        const error = new Error('Connected database does not match configured DB_NAME');
+        error.code = 'DATABASE_IDENTITY_MISMATCH';
+        throw error;
+      }
+    }
 
     const [tableRows] = await executor.query(
       `SELECT TABLE_NAME
@@ -236,13 +244,15 @@ async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
   } catch (error) {
     const code = String(error?.code || 'DATABASE_UNAVAILABLE');
     const reason =
-      code === 'ER_ACCESS_DENIED_ERROR' || code === 'ER_DBACCESS_DENIED_ERROR'
-        ? 'ACCESS_DENIED'
-        : /ssl|tls|certificate/i.test(String(error?.message || ''))
-          ? 'TLS_ERROR'
-          : /timeout|timed out|etimedout/i.test(String(error?.message || ''))
-            ? 'TIMEOUT'
-            : 'CONNECTION_ERROR';
+      code === 'DATABASE_IDENTITY_MISMATCH'
+        ? 'DATABASE_IDENTITY_MISMATCH'
+        : code === 'ER_ACCESS_DENIED_ERROR' || code === 'ER_DBACCESS_DENIED_ERROR'
+          ? 'ACCESS_DENIED'
+          : /ssl|tls|certificate/i.test(String(error?.message || ''))
+            ? 'TLS_ERROR'
+            : /timeout|timed out|etimedout/i.test(String(error?.message || ''))
+              ? 'TIMEOUT'
+              : 'CONNECTION_ERROR';
 
     return {
       ready: false,

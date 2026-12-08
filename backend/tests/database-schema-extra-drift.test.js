@@ -89,6 +89,30 @@ function mockExecutor() {
   };
 }
 
+test('Cloudflare Worker readiness fails closed when SELECT DATABASE() returns MAIN', async () => {
+  const previousWorker = globalThis.__KTC_CLOUDFLARE_WORKER;
+  const previousDbName = process.env.DB_NAME;
+  globalThis.__KTC_CLOUDFLARE_WORKER = true;
+  process.env.DB_NAME = 'worker_management_test';
+  try {
+    const executor = {
+      async query(sql) {
+        assert.match(String(sql), /SELECT DATABASE\(\)/i);
+        return [[{ db_name: 'worker_management' }]];
+      },
+    };
+    const result = await verifyDatabaseSchema({ executor });
+    assert.equal(result.ready, false);
+    assert.equal(result.status, 'DATABASE_UNAVAILABLE');
+    assert.equal(result.reason, 'DATABASE_IDENTITY_MISMATCH');
+  } finally {
+    if (previousWorker === undefined) delete globalThis.__KTC_CLOUDFLARE_WORKER;
+    else globalThis.__KTC_CLOUDFLARE_WORKER = previousWorker;
+    if (previousDbName === undefined) delete process.env.DB_NAME;
+    else process.env.DB_NAME = previousDbName;
+  }
+});
+
 test('legacy migration-era extras do not block canonical runtime readiness', async () => {
   const result = await verifyDatabaseSchema({ executor: mockExecutor() });
 
