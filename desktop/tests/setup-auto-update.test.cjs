@@ -29,18 +29,22 @@ test('updater starts after launch and does not silently install on quit', () => 
   assert.match(launcher, /AUTO_UPDATER_LOADED_AFTER_STARTUP/);
 });
 
-test('Production-connected Beta release keeps production endpoints and the user-facing version separate from technical version', () => {
+test('Production Beta build keeps production endpoints, Beta feed, and separate user-facing version', () => {
   const pkg = require('../package.json');
   const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
   const production = require('../electron-builder.production.json');
+  const productionBeta = require('../electron-builder.production-beta.json');
   assert.equal(pkg.version, '1.9.27');
   assert.equal(pkg.ktcDisplayVersion, '1.9.17');
   assert.equal(production.extraMetadata.ktcDeploymentEnvironment, 'production');
-  assert.equal(production.extraMetadata.ktcUpdateChannel, 'beta');
-  assert.equal(production.buildVersion, '1.9.27');
   assert.equal(production.extraMetadata.ktcDisplayVersion, '1.9.18');
+  assert.equal(resolveUpdateChannel(production.extraMetadata.ktcDeploymentEnvironment, production.extraMetadata.ktcUpdateChannel).channel, 'latest');
+  assert.equal(productionBeta.extraMetadata.ktcDeploymentEnvironment, 'production');
+  assert.equal(productionBeta.extraMetadata.ktcUpdateChannel, 'beta');
+  assert.equal(productionBeta.buildVersion, '1.9.27');
+  assert.equal(productionBeta.extraMetadata.ktcDisplayVersion, '1.9.18');
   assert.match(source, /const visibleVersion = \(version\) => ktcDisplayVersion \|\| version/);
-  assert.deepEqual(resolveUpdateChannel(production.extraMetadata.ktcDeploymentEnvironment, production.extraMetadata.ktcUpdateChannel), { channel: 'beta', allowPrerelease: true });
+  assert.deepEqual(resolveUpdateChannel(productionBeta.extraMetadata.ktcDeploymentEnvironment, productionBeta.extraMetadata.ktcUpdateChannel), { channel: 'beta', allowPrerelease: true });
 });
 
 test('Production release workflow requires trusted signing and publishes latest.yml', () => {

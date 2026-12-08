@@ -76,7 +76,7 @@ jobs:
           npm run release:signing-check
 
       - name: Build Setup from main with Production endpoints and Beta updater channel
-        run: npx electron-builder --config electron-builder.production.json --win nsis --x64 --publish never
+        run: npx electron-builder --config electron-builder.production-beta.json --win nsis --x64 --publish never
 
       - name: Verify trusted Authenticode signatures
         run: npm run release:verify:production
