@@ -1,7 +1,9 @@
 -- KTC DATABASE BASELINE VERIFICATION (READ ONLY)
 -- Run after KTC_DATABASE_BASELINE_FINAL.sql, with the same database selected.
--- Expected values: 50 tables, 9 processes, 0 seeded users/workers/reports,
--- 0 retired MAI standards, and 0 orphan master-data relationships.
+-- Run before administrator bootstrap. After template sync, expected active master counts:
+-- GC 9/16; MAI 7/11; K1 43/3; K2 53/15; DO 5/17; CAN 4/6; EP 7/8; XLBV 14/0.
+-- Expected: 50 tables, 9 processes, no seeded users/workers/reports, no retired
+-- MAI codes, no K2/MAI code-prefix mismatches, and no orphan master relationships.
 SELECT DATABASE() AS selected_database;
 SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE';
 SELECT COUNT(*) AS process_count FROM processes;
@@ -13,6 +15,20 @@ SELECT COUNT(*) AS active_machine_standard_count FROM product_machine_standards 
 SELECT COUNT(*) AS active_machine_standard_variant_count FROM product_machine_standard_variants WHERE is_active=1;
 SELECT COUNT(*) AS active_defect_count FROM defect_types WHERE status='active';
 SELECT COUNT(*) AS active_deduction_count FROM deduction_types WHERE status='active';
+SELECT p.process_code,
+       (SELECT COUNT(*) FROM defect_types d WHERE d.process_id=p.id AND d.status='active') AS active_defects,
+       (SELECT COUNT(*) FROM deduction_types d WHERE d.process_id=p.id AND d.status='active') AS active_deductions
+FROM processes p
+ORDER BY p.id;
+SELECT COUNT(*) AS k2_defect_prefix_mismatches
+FROM defect_types d JOIN processes p ON p.id=d.process_id
+WHERE p.process_code='K2' AND d.status='active' AND d.defect_code NOT LIKE 'K2_NG_%';
+SELECT COUNT(*) AS k2_deduction_prefix_mismatches
+FROM deduction_types d JOIN processes p ON p.id=d.process_id
+WHERE p.process_code='K2' AND d.status='active' AND d.deduction_code NOT LIKE 'KTC_DED_K2_%';
+SELECT COUNT(*) AS mai_defect_prefix_mismatches
+FROM defect_types d JOIN processes p ON p.id=d.process_id
+WHERE p.process_code='MAI' AND d.status='active' AND d.defect_code NOT LIKE 'MAI_NG_%';
 SELECT COUNT(*) AS users_seeded FROM users;
 SELECT COUNT(*) AS workers_seeded FROM workers;
 SELECT COUNT(*) AS temp_reports_seeded FROM production_reports_temp;
