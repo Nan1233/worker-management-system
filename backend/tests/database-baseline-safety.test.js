@@ -95,6 +95,11 @@ test('template process IDs match canonical seed order and sync scripts resolve b
   assert.ok(templateSync.includes("KTC_DB_ENV !== 'TEST'"));
   assert.ok(templateSync.includes('beginTransaction()'));
   assert.ok(templateSync.includes('rollback()'));
+  assert.ok(templateSync.includes("ordinalCode('K2_NG'"));
+  assert.ok(templateSync.includes("ordinalCode('MAI_NG'"));
+  assert.ok(templateSync.includes("prefix === 'DEF_GC'"));
   assert.ok(maiSync.includes('WHERE process_code = ? LIMIT 2'));
   assert.equal(maiSync.includes('config.id'), false);
+  assert.ok(maiSync.includes("prefix: 'MAI_NG'"));
+  assert.ok(maiSync.includes("prefix: 'KTC_DED_MAI'"));
 });
