@@ -67,8 +67,26 @@ jobs:
             throw "Technical version must be higher than current package version $currentVersion"
           }
           if ($env:BUILD_MODE -eq 'signed-beta') {
-            gh release view "v$env:RELEASE_VERSION" --repo "${{ github.repository }}" --json tagName 2>$null
-            if ($LASTEXITCODE -eq 0) { throw 'This release tag already exists; choose a new version.' }
+            if ([string]::IsNullOrWhiteSpace($env:CSC_LINK)) {
+              throw 'Missing GitHub Actions secret CSC_LINK; configure the signing certificate before running signed-beta.'
+            }
+            if ([string]::IsNullOrWhiteSpace($env:CSC_KEY_PASSWORD)) {
+              throw 'Missing GitHub Actions secret CSC_KEY_PASSWORD; configure the certificate password before running signed-beta.'
+            }
+
+            $releaseUri = "https://api.github.com/repos/${{ github.repository }}/releases/tags/v$env:RELEASE_VERSION"
+            $releaseResponse = Invoke-WebRequest -Uri $releaseUri -Method Get -Headers @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept = 'application/vnd.github+json'
+              'X-GitHub-Api-Version' = '2022-11-28'
+            } -SkipHttpErrorCheck
+
+            if ($releaseResponse.StatusCode -eq 200) {
+              throw 'This release tag already exists; choose a new version.'
+            }
+            if ($releaseResponse.StatusCode -ne 404) {
+              throw "Could not verify release tag availability (HTTP $($releaseResponse.StatusCode))."
+            }
           }
 
       - name: Install locked dependencies
