@@ -121,7 +121,7 @@ function validateCloudflareRuntimeSecrets(env = {}) {
   }
   if (databaseUrl && String(env.KTC_ENVIRONMENT || '').trim().toLowerCase() === 'test') {
     try {
-      const urlDatabase = decodeURIComponent(String(new URL(databaseUrl).pathname || '').replace(/^\\/+/, '')).trim();
+      const urlDatabase = decodeURIComponent(String(new URL(databaseUrl).pathname || '').replace(/^\/+/, '')).trim();
       if (urlDatabase && urlDatabase !== 'worker_management_test') {
         missing.push('TEST TiDB URL must target worker_management_test');
       }
