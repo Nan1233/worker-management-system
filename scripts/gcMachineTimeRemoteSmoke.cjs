@@ -66,9 +66,28 @@ function expectedAccounting(report) {
       .filter(([id]) => Number.isInteger(id) && id > 0)
   );
 
-  // This oracle intentionally uses only physical machine-line fields.
-  // report.deductions and report.deduction_time are Worker-credit fields and
-  // must never be projected onto physical machine accounting.
+  // Mirror the production compatibility rule for old single-machine reports:
+  // only explicit machine-level report fields may be used, and only when there
+  // is exactly one MACHINE line with no positive line-level deduction detail.
+  // Worker-credit report.deductions / deduction_time are never valid fallbacks.
+  const positiveHours = (value) => Math.max(0, Number(value) || 0);
+  const hasPositiveDeduction = (items) =>
+    items.some((item) => positiveHours(item?.hours) > 0);
+  const reportMachineDeductions = parseArray(report?.machineDeductions);
+  const isLegacySingleMachine = lines.length === 1
+    && String(report?.operation_mode || '').trim().toUpperCase() === 'MACHINE';
+  const hasLineBreakdown = lines.some((line) =>
+    hasPositiveDeduction(parseArray(line?.deductions_json))
+  );
+  const safeReportFallback = isLegacySingleMachine && !hasLineBreakdown
+    ? reportMachineDeductions
+    : [];
+  const hasLegacySingleLineDeduction = isLegacySingleMachine
+    && report?.machineDeductionTime !== null
+    && report?.machineDeductionTime !== undefined
+    && String(report.machineDeductionTime).trim() !== ''
+    && !hasLineBreakdown;
+
   const seenEvents = new Set();
   const seenDeductionKeys = new Set();
   let grossHours = 0;
@@ -99,13 +118,18 @@ function expectedAccounting(report) {
       : `LINE:${Number(line?.id) || index}`;
     if (seenDeductionKeys.has(deductionKey)) continue;
 
-    const detailHours = parseArray(line?.deductions_json)
+    const storedLineDeductions = parseArray(line?.deductions_json);
+    const lineDeductions = hasPositiveDeduction(storedLineDeductions)
+      ? storedLineDeductions
+      : safeReportFallback;
+    const detailHours = lineDeductions
       .reduce((sum, item) => sum + positive(item?.hours), 0);
     const lineDeductionHours = Math.max(
       0,
       positive(line?.deduction_time_hours),
       positive(line?.adjustment_minutes) / 60,
-      detailHours
+      detailHours,
+      hasLegacySingleLineDeduction ? positive(report.machineDeductionTime) : 0
     );
     if (lineDeductionHours > 0) {
       seenDeductionKeys.add(deductionKey);
