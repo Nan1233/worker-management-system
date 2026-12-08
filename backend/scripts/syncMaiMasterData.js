@@ -74,15 +74,15 @@ async function syncType(db, table, names, processId) {
     if (!key || desiredKeys.has(key)) throw new Error(`Duplicate/empty target label in ${table}: ${name}`);
     desiredKeys.add(key);
     const matches = grouped.get(key) || [];
-    const keep = matches[0];
     const desiredCode = `${meta.prefix}_${String(index + 1).padStart(3, '0')}`;
     const codeOwner = existing.find((row) => String(row.item_code || '').trim().toUpperCase() === desiredCode.toUpperCase());
-    if (codeOwner && (!keep || Number(codeOwner.id) !== Number(keep.id))) {
+    if (codeOwner && normalize(codeOwner.item_name) !== key) {
       throw new Error(`Target code collision in ${table}: ${desiredCode} is already used by row ${codeOwner.id}`);
     }
+    const keep = codeOwner || matches[0];
     if (keep) {
       actions.push({ kind: 'activate', table, id: keep.id, label: keep.item_name, sortOrder: index + 1, code: desiredCode });
-      for (const duplicate of matches.slice(1)) {
+      for (const duplicate of matches.filter((row) => Number(row.id) !== Number(keep.id))) {
         actions.push({ kind: 'deactivate', table, id: duplicate.id, label: duplicate.item_name });
       }
     } else {
