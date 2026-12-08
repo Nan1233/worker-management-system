@@ -20,6 +20,9 @@
   "vars": {
     "KTC_CLOUDFLARE_WORKER": "true",
     "KTC_ENVIRONMENT": "production",
+    "DB_NAME": "worker-management",
+    "KTC_EXPECTED_DB_NAME": "worker-management",
+    "KTC_DATABASE_SOURCE": "main",
     "KTC_FRONTEND_ORIGIN": "https://ktc-frontend.nan978971.workers.dev",
     "KTC_RUN_MASTER_DATA_BOOTSTRAP": "false",
     "KTC_EXPOSE_SCHEMA_DIAGNOSTICS": "false",
