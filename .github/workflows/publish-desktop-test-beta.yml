@@ -1,11 +1,13 @@
 name: Publish KTC TEST Setup auto-update (beta)
 
-# A controlled release only. Normal push builds remain artifacts, not updates.
+# This named workflow can be dispatched from main to build the MAIN Desktop
+# against Production FE/BE while publishing only to the existing Beta feed.
+# It does not publish stable latest.yml and does not deploy Workers or touch DBs.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'New TEST version, e.g. 1.9.18-beta.1 (must increase each release)'
+        description: 'MAIN Production-connected Beta technical version, e.g. 1.9.28-beta.1'
         required: true
         type: string
 
@@ -13,69 +15,87 @@ permissions:
   contents: write
 
 concurrency:
-  group: ktc-test-beta-release
+  group: ktc-main-production-connected-beta
   cancel-in-progress: false
 
 jobs:
-  publish-test-setup:
-    if: github.ref == 'refs/heads/test'
+  publish-main-production-beta:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
       run:
         working-directory: desktop
+    env:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout main
+        uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: desktop/package-lock.json
 
-      - name: Validate release version and uniqueness
+      - name: Validate technical release version and uniqueness
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
-            throw 'TEST releases require a semver beta version, e.g. 1.9.18-beta.1'
+            throw 'MAIN Production-connected Beta releases require a SemVer prerelease, e.g. 1.9.28-beta.1'
           }
-          $existing = gh release view "v$env:RELEASE_VERSION" --repo "${{ github.repository }}" --json tagName 2>$null
-          if ($LASTEXITCODE -eq 0) { throw 'This release tag already exists; choose a new higher version.' }
+          $baseVersion = $env:RELEASE_VERSION -replace '-beta\.\d+$', ''
+          $currentVersion = node -p "require('./package.json').version"
+          if ([version]$baseVersion -le [version]$currentVersion) {
+            throw "Technical version must be higher than current package version $currentVersion"
+          }
+          gh release view "v$env:RELEASE_VERSION" --repo "${{ github.repository }}" --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) { throw 'This release tag already exists; choose a new version.' }
           exit 0
 
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Stamp release version in package metadata (no repository commit)
+      - name: Stamp technical prerelease version (no repository commit)
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: npm version $env:RELEASE_VERSION --no-git-tag-version
 
-      - name: Build bundled TEST frontend
-        run: node scripts/buildBundledFrontend.cjs
-
-      - name: Validate app and Excel exports
+      - name: Verify source, Excel contracts, and signing configuration
         run: |
           npm run check
           npm run smoke:excel
+          npm run release:signing-check
 
-      - name: Build Setup and beta update metadata
-        run: npx electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
+      - name: Build Setup from main with Production endpoints and Beta updater channel
+        run: npx electron-builder --config electron-builder.production-beta.json --win nsis --x64 --publish never
 
-      - name: Check all assets needed by electron-updater
+      - name: Verify trusted Authenticode signatures
+        run: npm run release:verify:production
+
+      - name: Verify Beta update assets
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          foreach ($path in @('release/KTC-Production-Control-Setup.exe', 'release/KTC-Production-Control-Setup.exe.blockmap', 'release/beta.yml')) {
-            if (-not (Test-Path $path)) { throw "Update asset missing: $path. Refusing to publish incomplete release." }
+          foreach ($path in @('release/KTC-Production-Control-Setup.exe', 'release/KTC-Production-Control-Setup.exe.blockmap', 'release/beta.yml', 'release/KTC-release-verification.json', 'release/SHA256SUMS.txt')) {
+            if (-not (Test-Path $path)) { throw "Required Beta release asset missing: $path" }
+          }
+          $manifest = Get-Content 'release/beta.yml' -Raw
+          if ($manifest -notmatch [regex]::Escape($env:RELEASE_VERSION)) {
+            throw "beta.yml does not reference requested technical version $env:RELEASE_VERSION"
           }
 
-      - name: Publish GitHub prerelease with beta.yml
+      - name: Publish prerelease to the existing Beta feed
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,14 +105,16 @@ jobs:
             "release/KTC-Production-Control-Setup.exe" `
             "release/KTC-Production-Control-Setup.exe.blockmap" `
             "release/beta.yml" `
+            "release/KTC-release-verification.json" `
+            "release/SHA256SUMS.txt" `
             --repo "${{ github.repository }}" `
             --prerelease --latest=false `
-            --title "KTC TEST $env:RELEASE_VERSION" `
-            --notes "TEST desktop installer auto-update. Does not target production clients."
+            --title "KTC MAIN $env:RELEASE_VERSION (Production endpoints)" `
+            --notes "Built from main. Uses Production FE/BE endpoints and the existing Beta auto-update channel. Technical version: $env:RELEASE_VERSION. User-facing update version: 1.9.18. This is a prerelease and does not publish stable latest.yml."
 
       - name: Archive installed-version Setup
         uses: actions/upload-artifact@v4
         with:
-          name: KTC-TEST-Setup-${{ inputs.version }}
+          name: KTC-MAIN-Production-Beta-Setup-${{ inputs.version }}
           path: desktop/release/KTC-Production-Control-Setup.exe
           retention-days: 30
