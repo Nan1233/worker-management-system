@@ -7,6 +7,10 @@
 -- It creates the 50 canonical tables and seeds process, machine, product-standard,
 -- defect, deduction, machine-standard and global formula master data.
 -- Bootstrap the first administrator separately with backend/scripts/createSuperAdmin.js.
+-- REQUIRED after SQL initialization: run backend/scripts/syncKtcTemplateMasterData.js
+-- first with --dry-run, review its plan, then --apply on TEST only. This aligns the
+-- active per-process defect/deduction codes (including MAI_NG_*, K2_NG_*,
+-- KTC_DED_K2_*) with current worker-form source. SX3 is deliberately left untouched.
 -- It deliberately does not seed users, workers, worker/manager assignments,
 -- default credentials, retired product_aliases mappings, or production reports.
 -- Run only against a fresh isolated TEST database; never run on a populated DB.
