@@ -1,25 +1,16 @@
-name: Build KTC MAIN Production Beta (unsigned test / signed Beta release)
+name: Publish KTC TEST Setup auto-update (beta)
 
-# Choose unsigned-internal when no code-signing certificate is configured.
-# It only creates a downloadable internal artifact; it does NOT publish an
-# update feed and cannot automatically migrate existing TEST installations.
-# Choose signed-beta only when CSC_LINK and CSC_KEY_PASSWORD are configured.
-# It publishes the official Beta update feed after Authenticode verification.
+# Keep the established TEST auto-update workflow name and beta.yml feed.
+# This controlled migration builds MAIN against Production FE/BE so existing
+# TEST installations can detect the higher version through their beta feed.
+# It does not deploy Workers, change databases, or publish stable latest.yml.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Technical version, e.g. 1.9.28-beta.13 (base version must exceed desktop/package.json)'
+        description: 'Migration prerelease version higher than installed TEST build, e.g. 1.9.28-beta.1'
         required: true
         type: string
-      build_mode:
-        description: 'unsigned-internal = no certificate, artifact only (recommended now); signed-beta = publish Beta auto-update feed, requires signing certificate'
-        required: true
-        type: choice
-        options:
-          - unsigned-internal
-          - signed-beta
-        default: unsigned-internal
 
 permissions:
   contents: write
@@ -37,8 +28,7 @@ jobs:
       run:
         working-directory: desktop
     env:
-      CSC_LINK: ${{ secrets.CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -53,46 +43,37 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
 
-      - name: Validate technical version and selected build mode
+      - name: Validate migration version and release tag
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-          BUILD_MODE: ${{ inputs.build_mode }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
-            throw 'Use a technical prerelease version, e.g. 1.9.28-beta.13'
+            throw 'Use a Beta prerelease version, e.g. 1.9.28-beta.1'
           }
           $baseVersion = $env:RELEASE_VERSION -replace '-beta\.\d+$', ''
           $currentVersion = node -p "require('./package.json').version"
           if ([version]$baseVersion -le [version]$currentVersion) {
-            throw "Technical version must be higher than current package version $currentVersion"
+            throw "Migration version must be higher than main package version $currentVersion"
           }
-          if ($env:BUILD_MODE -eq 'signed-beta') {
-            if ([string]::IsNullOrWhiteSpace($env:CSC_LINK)) {
-              throw 'Missing CSC_LINK. Select unsigned-internal or configure the signing certificate.'
-            }
-            if ([string]::IsNullOrWhiteSpace($env:CSC_KEY_PASSWORD)) {
-              throw 'Missing CSC_KEY_PASSWORD. Select unsigned-internal or configure the certificate password.'
-            }
-            $releaseUri = "https://api.github.com/repos/${{ github.repository }}/releases/tags/v$env:RELEASE_VERSION"
-            $releaseResponse = Invoke-WebRequest -Uri $releaseUri -Method Get -Headers @{
-              Authorization = "Bearer $env:GH_TOKEN"
-              Accept = 'application/vnd.github+json'
-              'X-GitHub-Api-Version' = '2022-11-28'
-            } -SkipHttpErrorCheck
-            if ($releaseResponse.StatusCode -eq 200) {
-              throw 'This release tag already exists; choose a new version.'
-            }
-            if ($releaseResponse.StatusCode -ne 404) {
-              throw "Could not verify release tag availability (HTTP $($releaseResponse.StatusCode))."
-            }
+          $releaseUri = "https://api.github.com/repos/${{ github.repository }}/releases/tags/v$env:RELEASE_VERSION"
+          $releaseResponse = Invoke-WebRequest -Uri $releaseUri -Method Get -Headers @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          } -SkipHttpErrorCheck
+          if ($releaseResponse.StatusCode -eq 200) {
+            throw 'This release tag already exists; choose a new version.'
+          }
+          if ($releaseResponse.StatusCode -ne 404) {
+            throw "Could not verify release tag availability (HTTP $($releaseResponse.StatusCode))."
           }
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Stamp technical version (no repository commit)
+      - name: Stamp migration version (no repository commit)
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -103,55 +84,25 @@ jobs:
           npm run check
           npm run smoke:excel
 
-      - name: Generate builder configuration for selected mode
-        shell: pwsh
-        env:
-          BUILD_MODE: ${{ inputs.build_mode }}
-        run: node scripts/prepareProductionBetaBuildConfig.cjs $env:BUILD_MODE
+      - name: Build unsigned MAIN Setup with Production endpoints and existing Beta channel
+        run: npx electron-builder --config electron-builder.production-beta.json --win nsis --x64 --publish never
 
-      - name: Verify signing configuration for official Beta publication
-        if: inputs.build_mode == 'signed-beta'
-        run: npm run release:signing-check
-
-      - name: Build unsigned Setup (internal test only; no update feed)
-        if: inputs.build_mode == 'unsigned-internal'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --config electron-builder.generated.production-beta.json --win nsis --x64 --publish never
-
-      - name: Build signed Setup (official Beta feed)
-        if: inputs.build_mode == 'signed-beta'
-        run: npx electron-builder --config electron-builder.generated.production-beta.json --win nsis --x64 --publish never
-
-      - name: Verify trusted Authenticode signatures
-        if: inputs.build_mode == 'signed-beta'
-        run: npm run release:verify:production
-
-      - name: Verify unsigned internal artifact and checksum
-        if: inputs.build_mode == 'unsigned-internal'
-        shell: pwsh
-        run: |
-          $setup = 'release/KTC-Production-Control-Setup.exe'
-          if (-not (Test-Path $setup)) { throw "Setup artifact missing: $setup" }
-          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-          "SHA256  KTC-Production-Control-Setup.exe  $hash" | Set-Content 'release/SHA256SUMS-UNSIGNED-INTERNAL.txt' -Encoding ascii
-
-      - name: Verify signed Beta update assets
-        if: inputs.build_mode == 'signed-beta'
+      - name: Verify migration update assets and checksum
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          foreach ($path in @('release/KTC-Production-Control-Setup.exe', 'release/KTC-Production-Control-Setup.exe.blockmap', 'release/beta.yml', 'release/KTC-release-verification.json', 'release/SHA256SUMS.txt')) {
-            if (-not (Test-Path $path)) { throw "Required Beta release asset missing: $path" }
+          foreach ($path in @('release/KTC-Production-Control-Setup.exe', 'release/KTC-Production-Control-Setup.exe.blockmap', 'release/beta.yml')) {
+            if (-not (Test-Path $path)) { throw "Required Beta update asset missing: $path" }
           }
           $manifest = Get-Content 'release/beta.yml' -Raw
           if ($manifest -notmatch [regex]::Escape($env:RELEASE_VERSION)) {
-            throw "beta.yml does not reference requested technical version $env:RELEASE_VERSION"
+            throw "beta.yml does not reference requested version $env:RELEASE_VERSION"
           }
+          $hash = (Get-FileHash 'release/KTC-Production-Control-Setup.exe' -Algorithm SHA256).Hash.ToLower()
+          "SHA256  KTC-Production-Control-Setup.exe  $hash" | Set-Content 'release/SHA256SUMS-UNSIGNED-MIGRATION.txt' -Encoding ascii
 
-      - name: Publish signed prerelease to Beta auto-update feed
-        if: inputs.build_mode == 'signed-beta'
+      - name: Publish unsigned migration package to the existing Beta update feed
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,27 +112,8 @@ jobs:
             "release/KTC-Production-Control-Setup.exe" `
             "release/KTC-Production-Control-Setup.exe.blockmap" `
             "release/beta.yml" `
-            "release/KTC-release-verification.json" `
-            "release/SHA256SUMS.txt" `
+            "release/SHA256SUMS-UNSIGNED-MIGRATION.txt" `
             --repo "${{ github.repository }}" `
             --prerelease --latest=false `
-            --title "KTC MAIN $env:RELEASE_VERSION (Production endpoints)" `
-            --notes "Built from main. Production FE/BE, existing Beta feed, signed Authenticode verified."
-
-      - name: Archive unsigned internal Setup (not an updater release)
-        if: inputs.build_mode == 'unsigned-internal'
-        uses: actions/upload-artifact@v4
-        with:
-          name: KTC-MAIN-Production-Beta-UNSIGNED-INTERNAL-${{ inputs.version }}
-          path: |
-            desktop/release/KTC-Production-Control-Setup.exe
-            desktop/release/SHA256SUMS-UNSIGNED-INTERNAL.txt
-          retention-days: 14
-
-      - name: Archive signed Beta Setup
-        if: inputs.build_mode == 'signed-beta'
-        uses: actions/upload-artifact@v4
-        with:
-          name: KTC-MAIN-Production-Beta-Setup-${{ inputs.version }}
-          path: desktop/release/KTC-Production-Control-Setup.exe
-          retention-days: 30
+            --title "KTC MAIN $env:RELEASE_VERSION (Production migration)" `
+            --notes "Unsigned migration package built from main. Uses Production FE/BE endpoints and preserves the existing beta.yml update feed so installed TEST Desktop clients can detect this update. SHA256 checksum included."
