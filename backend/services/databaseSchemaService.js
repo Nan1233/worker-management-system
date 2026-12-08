@@ -22,11 +22,11 @@ const RUNTIME_REQUIRED_COLUMNS = Object.freeze({
   workers: ['id', 'user_id', 'worker_code', 'status'],
   worker_processes: ['worker_id', 'process_id'],
   machines: ['id', 'process_id', 'machine_code', 'machine_name', 'status'],
-  product_standards: ['id', 'process_id', 'product_code', 'standard_output', 'status'],
+  product_standards: ['id', 'process_id', 'product_code', 'encoding_code', 'standard_output', 'status'],
   defect_types: ['id', 'process_id', 'defect_code', 'defect_name', 'status'],
   deduction_types: ['id', 'process_id', 'deduction_code', 'deduction_name', 'status'],
   production_reports_temp: ['id', 'worker_id', 'process_id', 'work_date', 'status', 'updated_by'],
-  production_reports: ['id', 'worker_id', 'process_id', 'work_date', 'status'],
+  production_reports: ['id', 'worker_id', 'process_id', 'work_date', 'status', 'updated_by'],
   notifications: ['id', 'user_id', 'type', 'title', 'message', 'link_url', 'entity_type', 'entity_id', 'is_read', 'read_at', 'created_at'],
 });
 
