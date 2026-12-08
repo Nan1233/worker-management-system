@@ -12,6 +12,7 @@ const router = express.Router();
 router.post('/query', authMiddleware, async (req, res, next) => {
   const startedAt = Date.now();
   let queryId = 'invalid';
+  const databaseSource = String(process.env.KTC_DATABASE_SOURCE || 'unconfigured').toLowerCase();
   try {
     const request = validateKtcQueryRequest(req.body);
     queryId = request.queryId;
@@ -54,11 +55,12 @@ router.post('/query', authMiddleware, async (req, res, next) => {
       actorId: Number(req.user.id),
       role: String(req.user.role || ''),
       queryId,
+      databaseSource,
       durationMs: Date.now() - startedAt,
       rowCount: Array.isArray(result?.data) ? result.data.length : 1,
       outcome: 'success'
     }));
-    return res.status(200).json({ success: true, request_id: req.requestId || null, data: result });
+    return res.status(200).json({ success: true, request_id: req.requestId || null, database_source: databaseSource, data: result });
   } catch (error) {
     console.warn(JSON.stringify({
       type: 'chatgpt_query',
