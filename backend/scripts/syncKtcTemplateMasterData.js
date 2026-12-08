@@ -190,10 +190,6 @@ async function main() {
       for (const item of plan) {
         if (item.kind === 'activate_process') {
           await db.execute("UPDATE processes SET status = 'active' WHERE id = ?", [item.processId]);
-        } else if (item.kind === 'deactivate_process') {
-          await db.execute("UPDATE processes SET status = 'inactive' WHERE id = ?", [item.processId]);
-          await db.execute("UPDATE defect_types SET status = 'inactive' WHERE process_id = ?", [item.processId]);
-          await db.execute("UPDATE deduction_types SET status = 'inactive' WHERE process_id = ?", [item.processId]);
         } else if (item.kind === 'activate' || item.kind === 'deactivate' || item.kind === 'insert') {
           await applyTypeActions(db, [item]);
         }
