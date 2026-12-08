@@ -1,8 +1,5 @@
 name: Publish KTC Desktop Production Setup
 
-# Build one Production Setup and publish it to both feeds:
-# - beta.yml on a prerelease for already-installed TEST clients to migrate.
-# - latest.yml on a stable release for the migrated Production client and future updates.
 on:
   workflow_dispatch:
 
@@ -21,6 +18,8 @@ jobs:
     defaults:
       run:
         working-directory: desktop
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -42,33 +41,39 @@ jobs:
           npm run check
           npm run smoke:excel
 
-      - name: Build unsigned Production NSIS Setup
-        run: npx electron-builder --config electron-builder.production.json --win nsis --x64 --publish never
+      # Build migration package with production endpoints but beta updater feed.
+      - name: Build unsigned Production Beta migration Setup
+        run: npx electron-builder --config electron-builder.production-beta.json --win nsis --x64 --publish never
 
-      - name: Verify stable auto-update manifest against Setup bytes
-        run: npm run release:verify:manifest
-
-      - name: Prepare TEST-to-Production migration feed
+      - name: Verify migration manifest and preserve migration assets
         shell: pwsh
         run: |
-          Copy-Item "release/latest.yml" "release/beta.yml" -Force
-          if (-not (Test-Path "release/KTC-Production-Control-Setup.exe")) { throw "Production Setup is missing." }
-          if (-not (Test-Path "release/KTC-Production-Control-Setup.exe.blockmap")) { throw "Production blockmap is missing." }
-          if (-not (Test-Path "release/beta.yml")) { throw "Migration beta.yml is missing." }
+          npm run release:verify:manifest
+          New-Item -ItemType Directory -Force "release/migration" | Out-Null
+          Copy-Item "release/KTC-Production-Control-Setup.exe" "release/migration/KTC-Production-Control-Setup.exe" -Force
+          Copy-Item "release/KTC-Production-Control-Setup.exe.blockmap" "release/migration/KTC-Production-Control-Setup.exe.blockmap" -Force
+          Copy-Item "release/latest.yml" "release/migration/beta.yml" -Force
 
-      - name: Publish migration prerelease for existing TEST clients
+      # Rebuild with stable updater channel for all future Production updates.
+      - name: Build unsigned stable Production Setup
+        run: npx electron-builder --config electron-builder.production.json --win nsis --x64 --publish never
+
+      - name: Verify stable manifest against Setup bytes
+        run: npm run release:verify:manifest
+
+      - name: Publish TEST-to-Production migration prerelease
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = node -p "require('./package.json').version"
           $migrationTag = "v$version-beta.1"
-          gh release create $migrationTag "release/KTC-Production-Control-Setup.exe" "release/KTC-Production-Control-Setup.exe.blockmap" "release/beta.yml" --repo "${{ github.repository }}" --prerelease --latest=false --title "KTC Production migration $version" --notes "One-time migration release for existing KTC TEST Desktop installations. This installer runs the Production Desktop build and then follows the stable latest.yml feed."
+          gh release create $migrationTag "release/migration/KTC-Production-Control-Setup.exe" "release/migration/KTC-Production-Control-Setup.exe.blockmap" "release/migration/beta.yml" --repo "${{ github.repository }}" --prerelease --latest=false --title "KTC Production migration $version" --notes "Migration package for existing TEST Desktop installations. Connects to Production and switches future updates to the stable latest.yml feed."
 
-      - name: Publish stable Production release for future updates
+      - name: Publish stable Production release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = node -p "require('./package.json').version"
-          gh release create "v$version" "release/KTC-Production-Control-Setup.exe" "release/KTC-Production-Control-Setup.exe.blockmap" "release/latest.yml" --repo "${{ github.repository }}" --title "KTC Production $version" --notes "KTC Desktop Production release. Uses the official Production Web frontend and Production API. Unsigned Setup; update manifest is verified against the exact Setup bytes." --latest
+          gh release create "v$version" "release/KTC-Production-Control-Setup.exe" "release/KTC-Production-Control-Setup.exe.blockmap" "release/latest.yml" --repo "${{ github.repository }}" --title "KTC Production $version" --notes "KTC Desktop Production release. Uses the Production frontend and API. Unsigned Setup; update manifest verified against exact Setup bytes." --latest
