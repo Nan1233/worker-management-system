@@ -10,10 +10,8 @@
   "workers_dev": true,
   "previews": {},
   "keep_vars": true,
-  // Keep credentials in Cloudflare Secret bindings; never move them into vars/Git.
-  "secrets": {
-    "required": ["JWT_SECRET", "DB_PASSWORD", "TIDB_DATABASE_URL"]
-  },
+  // Runtime validates credential values regardless of whether Cloudflare binds them as vars or Secrets.
+  // Keep actual credentials out of this file and Git; TEST account bindings may be plain_text during testing.
   "observability": {
     "enabled": true,
     "redact_query_string": true
