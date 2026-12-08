@@ -10,6 +10,7 @@
   "workers_dev": true,
   "previews": {},
   "keep_vars": true,
+  // Keep credentials in Cloudflare Secret bindings; never move them into vars/Git.
   "secrets": {
     "required": ["JWT_SECRET", "DB_PASSWORD", "TIDB_DATABASE_URL"]
   },
@@ -17,6 +18,7 @@
     "enabled": true,
     "redact_query_string": true
   },
+  // All non-sensitive runtime configuration is readable plaintext in this vars block.
   "vars": {
     "KTC_CLOUDFLARE_WORKER": "true",
     "KTC_EXPOSE_SCHEMA_DIAGNOSTICS": "false",
