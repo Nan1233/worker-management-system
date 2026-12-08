@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: KTC Read-only Query API
-  version: 0.1.0
+  version: 0.2.0
   description: >
-    Proposed contract only. This API is not implemented or deployed. Requests
-    use fixed query identifiers; arbitrary SQL is never accepted.
+    Implemented on the feature branch only; not deployed. Requests use fixed
+    query identifiers and the authenticated KTC user's permissions; arbitrary SQL is never accepted.
 servers:
   - url: https://ktc-be-test.nan978971.workers.dev
     description: Existing Worker host. Do not use until security approval; it is configured to use production DB.
@@ -14,8 +14,9 @@ paths:
       operationId: runKtcSavedQuery
       summary: Run one approved KTC query by identifier
       description: >
-        Proposed only. Requires per-user authentication and server-side
-        permission/process-scope enforcement. Never accepts SQL text.
+        Available in feature branch only. Requires the caller's existing KTC
+        Bearer JWT; the endpoint revalidates the user, permission and process scope.
+        Only the implemented query IDs below are accepted. Never accepts SQL text.
       security:
         - bearerAuth: []
       requestBody:
@@ -35,20 +36,8 @@ paths:
                     - reports.by_process
                     - reports.by_shift
                     - reports.top_products
-                    - reports.machine_hours
                     - reports.approved.list
                     - reports.pending.list
-                    - quality.ok_ng.summary
-                    - quality.defects.by_type
-                    - quality.defects.by_process
-                    - quality.defects.by_product
-                    - workers.directory
-                    - machines.by_process
-                    - standards.by_process
-                    - standards.resolve
-                    - reconcile.period_totals
-                    - reconcile.process_totals
-                    - reconcile.worker_totals
                 filters:
                   type: object
                   additionalProperties: false
@@ -77,23 +66,25 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [success, query_id, data, meta]
+                required: [success, request_id, data]
                 properties:
                   success: { type: boolean, const: true }
-                  query_id: { type: string }
+                  request_id: { type: [string, 'null'] }
                   data:
-                    type: array
-                    maxItems: 100
-                    items:
-                      type: object
-                      additionalProperties: true
-                  meta:
                     type: object
-                    additionalProperties: false
+                    required: [query_id, filters, data]
                     properties:
-                      row_count: { type: integer, minimum: 0, maximum: 100 }
-                      duration_ms: { type: integer, minimum: 0 }
-                      truncated: { type: boolean }
+                      query_id: { type: string }
+                      filters: { type: object }
+                      data:
+                        type: array
+                        maxItems: 100
+                        items:
+                          type: object
+                          additionalProperties: true
+                      pagination:
+                        type: [object, 'null']
+                        additionalProperties: true
         '400': { description: Invalid query ID or filters }
         '401': { description: Authentication required }
         '403': { description: Permission or process scope denied }
