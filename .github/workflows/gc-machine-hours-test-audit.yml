@@ -40,8 +40,8 @@ jobs:
       KTC_AUDIT_API_URL: https://ktc-be-test.nan978971.workers.dev/api/reports/export-excel/company-data
       KTC_E2E_MANAGER_USERNAME: ${{ secrets.KTC_E2E_MANAGER_USERNAME }}
       KTC_E2E_MANAGER_PASSWORD: ${{ secrets.KTC_E2E_MANAGER_PASSWORD }}
-      KTC_E2E_DATE: ${{ inputs.smoke_date }}
-      KTC_AUDIT_FROM_MONTH: ${{ inputs.audit_from_month }}
+      KTC_E2E_DATE: ${{ inputs.smoke_date || '2026-09-01' }}
+      KTC_AUDIT_FROM_MONTH: ${{ inputs.audit_from_month || '2020-01' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
