@@ -151,7 +151,7 @@ jobs:
               'sha512: ' + JSON.stringify(sha512),
               'releaseDate: ' + JSON.stringify(new Date().toISOString()),
               ''
-            ].join('\\n');
+            ].join('\n');
             fs.writeFileSync('release/beta.yml', yaml, 'utf8');
             console.log('Generated beta.yml for ' + version + ' (' + size + ' bytes).');
           "
