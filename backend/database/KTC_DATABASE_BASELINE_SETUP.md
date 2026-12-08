@@ -44,7 +44,7 @@ This procedure is for a **new, empty TEST database only**. It does not run migra
    The bootstrap script obtains a password from a protected environment variable or hidden prompt; do not add a default password to SQL.
 10. Add/import workers and manager-process assignments through the approved admin workflow. This baseline intentionally does not seed user accounts, worker accounts, assignments or production reports.
 
-## Expected active catalogue counts after step 6
+## Expected active catalogue counts after step 7
 
 | Process | Defects | Deductions |
 |---|---:|---:|
