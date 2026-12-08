@@ -49,10 +49,10 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ($env:RELEASE_VERSION -notmatch '^\\d+\\.\\d+\\.\\d+-beta\\.\\d+$') {
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
             throw 'MAIN Production-connected Beta releases require a SemVer prerelease, e.g. 1.9.28-beta.1'
           }
-          $baseVersion = $env:RELEASE_VERSION -replace '-beta\\.\\d+$', ''
+          $baseVersion = $env:RELEASE_VERSION -replace '-beta\.\d+$', ''
           $currentVersion = node -p "require('./package.json').version"
           if ([version]$baseVersion -le [version]$currentVersion) {
             throw "Technical version must be higher than current package version $currentVersion"
