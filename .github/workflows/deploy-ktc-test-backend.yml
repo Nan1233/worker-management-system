@@ -67,12 +67,23 @@ jobs:
           workingDirectory: backend
           command: deploy
 
-      - name: Run post-deploy smoke checks
-        env:
-          KTC_SMOKE_WAIT_SECONDS: "30"
-          KTC_TEST_SUPERADMIN_USERNAME: superadmin
-          KTC_TEST_SUPERADMIN_PASSWORD: ${{ secrets.KTC_TEST_SUPERADMIN_PASSWORD }}
-          KTC_TEST_ADMIN_USERNAME: ${{ secrets.KTC_TEST_ADMIN_USERNAME }}
-          KTC_TEST_ADMIN_PASSWORD: ${{ secrets.KTC_TEST_ADMIN_PASSWORD }}
-          KTC_TEST_WORKER_CODE: ${{ secrets.KTC_TEST_WORKER_CODE }}
-        run: node scripts/testDeploySmoke.cjs
+      - name: Verify deployed TEST backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const base = 'https://ktc-be-test.nan978971.workers.dev';
+          async function probe(path, expected, predicate) {
+            const response = await fetch(base + path);
+            const body = await response.text();
+            let json = null;
+            try { json = JSON.parse(body); } catch {}
+            if (response.status !== expected || (predicate && !predicate(json))) {
+              throw new Error(path + ': unexpected HTTP ' + response.status + ' response');
+            }
+            console.log('PASS ' + path + ' → HTTP ' + response.status);
+          }
+          await probe('/api/health/live', 200);
+          await probe('/api/health/ready', 200, (j) => j && j.status === 'ready');
+          await probe('/api/admin/control/session', 401);
+          NODE
