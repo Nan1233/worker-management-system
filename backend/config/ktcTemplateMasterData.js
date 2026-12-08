@@ -4,7 +4,7 @@
  * Cắt -> CAT01..CAT04; Lồng -> LONG01..LONG05.
  * Historical DB defect rows are not deleted; the Cloudflare seed marks them inactive.
  * Process IDs mirror the canonical clean-build order; sync scripts must still resolve by process_code.
- * SX3 is intentionally excluded from the worker production-process template.
+ * SX3 remains an active worker process but is managed by a separate master-data flow.
  */
 module.exports = {
   "GC": {"id":1,"name":"Cắt/Lồng","deductions":["Thiếu sản lượng","Bật máy, xét máy","Chuyển mã","Chỉnh máy","Chờ chỉnh máy","Mất điện","Mất khí","Chờ hàng","bảo dưỡng máy","Nghỉ giải lao","Giao ca","Dừng máy đi hỗ trợ","Giặt cs/cân cs, tuốt-tái pp, GL","5s","Học việc, đào tạo","Đi muộn về sớm"],"defects":["CAT01 - Cao su xoay","CAT02 - Cắt không đứt","CAT03 - Lỗi kích thước","CAT04 - Cắt không đứt","LONG01 - KQD","LONG02 - Xước","LONG03 - Vỡ","LONG04 - Trục cong","LONG05 - Lỗi cao su"]},
