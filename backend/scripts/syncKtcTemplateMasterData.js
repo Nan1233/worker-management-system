@@ -13,7 +13,6 @@ const cfg = {
   connectTimeout: 10000,
 };
 
-const EXCLUDED_PROCESS_CODES = ['SX3'];
 const normalize = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 const codeFor = (prefix, index) => `KTC_${prefix}_${String(index + 1).padStart(3, '0')}`;
 const apply = process.argv.includes('--apply');
@@ -38,7 +37,8 @@ function validateArguments() {
 }
 
 async function resolveProcessIds(db) {
-  const codes = [...Object.keys(template), ...EXCLUDED_PROCESS_CODES];
+  // Resolve only processes managed by this template; SX3 has its own master-data flow.
+  const codes = Object.keys(template);
   const placeholders = codes.map(() => '?').join(', ');
   const [rows] = await db.execute(
     `SELECT id, process_code, process_name, status
@@ -170,11 +170,6 @@ async function main() {
         plan.push({ kind: 'verify_count', table, processCode, processId: process.id, expected: result.expectedActiveCount });
       }
     }
-    for (const processCode of EXCLUDED_PROCESS_CODES) {
-      const process = processes.get(processCode);
-      plan.push({ kind: 'deactivate_process', processCode, processId: process.id });
-    }
-
     console.log(JSON.stringify({
       mode: apply ? 'APPLY' : 'DRY_RUN',
       dbHost: cfg.host,
@@ -214,18 +209,7 @@ async function main() {
           throw new Error(`Post-sync verification failed: ${item.processCode}.${item.table}; expected ${item.expected}, got ${actual}`);
         }
       }
-      for (const processCode of EXCLUDED_PROCESS_CODES) {
-        const processId = processes.get(processCode).id;
-        for (const table of ['defect_types', 'deduction_types']) {
-          const [rows] = await db.execute(
-            `SELECT COUNT(*) AS total FROM ${table} WHERE process_id = ? AND status = 'active'`,
-            [processId],
-          );
-          if (Number(rows[0]?.total || 0) !== 0) throw new Error(`Excluded process ${processCode} still has active ${table}`);
-        }
-        const [processRows] = await db.execute('SELECT status FROM processes WHERE id = ?', [processId]);
-        if (processRows[0]?.status !== 'inactive') throw new Error(`Excluded process ${processCode} is not inactive`);
-      }
+      // SX3 is intentionally outside this template sync and is left untouched.
       await db.commit();
       console.log('KTC_TEMPLATE_MASTER_SYNC_APPLIED_AND_VERIFIED');
     } catch (error) {
