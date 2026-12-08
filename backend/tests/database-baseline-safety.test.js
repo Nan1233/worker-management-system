@@ -70,13 +70,21 @@ test('baseline verifier is read-only and checks retired standards and required i
 
 test('template process IDs match canonical seed order and sync scripts resolve by process_code', () => {
   const canonical = read('database/KTC_FULL_DATABASE_CANONICAL_20260817.sql');
-  const match = canonical.match(/INSERT INTO processes[\\s\\S]*?VALUES([\\s\\S]*?)ON DUPLICATE KEY UPDATE/i);
-  assert.ok(match, 'canonical process seed must be present');
-  const codes = [...match[1].matchAll(/\\('([A-Z0-9]+)'/g)].map((item) => item[1]);
+  const seedStart = canonical.indexOf('INSERT INTO processes');
+  const valuesStart = canonical.indexOf('VALUES', seedStart) + 'VALUES'.length;
+  const valuesEnd = canonical.indexOf('ON DUPLICATE KEY UPDATE', valuesStart);
+  assert.ok(seedStart >= 0 && valuesStart >= 0 && valuesEnd > valuesStart);
+  const codes = canonical.slice(valuesStart, valuesEnd).split('\n')
+    .map((line) => {
+      const firstQuote = line.indexOf("'");
+      const secondQuote = line.indexOf("'", firstQuote + 1);
+      return firstQuote >= 0 && secondQuote > firstQuote ? line.slice(firstQuote + 1, secondQuote) : null;
+    })
+    .filter(Boolean);
   const expectedIds = Object.fromEntries(codes.map((code, index) => [code, index + 1]));
   const template = require('../config/ktcTemplateMasterData');
   for (const [code, config] of Object.entries(template)) {
-    assert.equal(Number(config.id), expectedIds[code], `template process ID for ${code}`);
+    assert.equal(Number(config.id), expectedIds[code], 'template process ID for ' + code);
   }
 
   const templateSync = read('scripts/syncKtcTemplateMasterData.js');
@@ -84,7 +92,7 @@ test('template process IDs match canonical seed order and sync scripts resolve b
   assert.ok(templateSync.includes('WHERE process_code IN'));
   assert.equal(templateSync.includes('config.id'), false);
   assert.equal(templateSync.includes('deactivate_process'), false);
-  assert.ok(templateSync.includes('KTC_DB_ENV !== \'TEST\''));
+  assert.ok(templateSync.includes("KTC_DB_ENV !== 'TEST'"));
   assert.ok(templateSync.includes('beginTransaction()'));
   assert.ok(templateSync.includes('rollback()'));
   assert.ok(maiSync.includes('WHERE process_code = ? LIMIT 2'));
