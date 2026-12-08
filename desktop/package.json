@@ -99,7 +99,6 @@
       ],
       "icon": "assets/icon.ico",
       "signAndEditExecutable": true,
-      "signExecutable": true,
       "requestedExecutionLevel": "asInvoker"
     },
     "publish": [
