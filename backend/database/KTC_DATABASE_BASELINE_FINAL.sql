@@ -18,7 +18,8 @@
 -- Current source-required fields are already present in this branch's canonical DDL:
 -- product_standards.encoding_code; production_reports[_temp].updated_by;
 -- standard_source VARCHAR(64) in event and machine-line tables.
--- PRE-FLIGHT: confirm the selected database name in this result before continuing.
+-- INFORMATIONAL ONLY: run KTC_DATABASE_BASELINE_PREFLIGHT.sql separately first.
+-- This SELECT does not automatically abort the file if the selected DB is wrong.
 SELECT DATABASE() AS target_database_before_run,
        (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE') AS existing_base_table_count;
 SET NAMES utf8mb4;
