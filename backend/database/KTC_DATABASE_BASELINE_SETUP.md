@@ -4,23 +4,25 @@ This procedure is for a **new, empty TEST database only**. It does not run migra
 
 ## Files
 
-1. `KTC_DATABASE_BASELINE_FINAL.sql` — creates the 50 canonical tables and loads the baseline process, machine, product-standard and formula data.
-2. `KTC_DATABASE_BASELINE_VERIFY.sql` — read-only checks.
-3. `../scripts/syncKtcTemplateMasterData.js` — required application-master synchronization for active defect/deduction catalogues.
+1. `KTC_DATABASE_BASELINE_PREFLIGHT.sql` — confirms the selected database and that it has zero tables.
+2. `KTC_DATABASE_BASELINE_FINAL.sql` — creates the 50 canonical tables and loads the baseline process, machine, product-standard and formula data.
+3. `KTC_DATABASE_BASELINE_VERIFY.sql` — read-only checks.
+4. `../scripts/syncKtcTemplateMasterData.js` — required application-master synchronization for active defect/deduction catalogues.
 
 ## Required order
 
 1. Create a separate, empty database in TiDB Cloud. Do not select the current production or existing TEST database.
 2. Select that new database in the TiDB SQL editor.
-3. Run `KTC_DATABASE_BASELINE_FINAL.sql`. The first query returns `target_database_before_run`; stop if it is not the new TEST database.
-4. Run `KTC_DATABASE_BASELINE_VERIFY.sql` once before creating the first administrator. At this point the expected user, worker and report seed counts are zero.
-5. In the backend directory, review the template sync plan first:
+3. Run `KTC_DATABASE_BASELINE_PREFLIGHT.sql` separately. Continue only if `target_database` is the new TEST database and `existing_base_table_count = 0`. This is a manual check; it does not lock or stop execution automatically.
+4. Run `KTC_DATABASE_BASELINE_FINAL.sql` only after the preflight passes.
+5. Run `KTC_DATABASE_BASELINE_VERIFY.sql` once before creating the first administrator. At this point the expected user, worker and report seed counts are zero.
+6. In the backend directory, review the template sync plan first:
 
    ```powershell
    npm run db:sync-template-master -- --dry-run
    ```
 
-6. Only after confirming the environment points to the new TEST database, apply the catalogue sync:
+7. Only after confirming the environment points to the new TEST database, apply the catalogue sync:
 
    ```powershell
    $env:KTC_DB_ENV = "TEST"
@@ -32,15 +34,15 @@ This procedure is for a **new, empty TEST database only**. It does not run migra
 
    The script resolves process IDs by `process_code`, runs in a transaction, verifies active row counts and rolls back on failure. It updates the active defect/deduction catalogue for GC, MAI, DO, K1, K2, CAN, EP and XLBV. It does not deactivate or rewrite SX3.
 
-7. Run `KTC_DATABASE_BASELINE_VERIFY.sql` again. Confirm the process-level active catalogue counts and that K2/MAI code-prefix mismatch counts are zero.
-8. Create the first administrator separately:
+8. Run `KTC_DATABASE_BASELINE_VERIFY.sql` again. Confirm the process-level active catalogue counts and that K2/MAI code-prefix mismatch counts are zero.
+9. Create the first administrator separately:
 
    ```powershell
    node scripts/createSuperAdmin.js --apply
    ```
 
    The bootstrap script obtains a password from a protected environment variable or hidden prompt; do not add a default password to SQL.
-9. Add/import workers and manager-process assignments through the approved admin workflow. This baseline intentionally does not seed user accounts, worker accounts, assignments or production reports.
+10. Add/import workers and manager-process assignments through the approved admin workflow. This baseline intentionally does not seed user accounts, worker accounts, assignments or production reports.
 
 ## Expected active catalogue counts after step 6
 
