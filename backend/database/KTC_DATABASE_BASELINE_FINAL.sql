@@ -1,11 +1,12 @@
 -- KTC DATABASE BASELINE FINAL
--- Source: branch test @ ba4cad6c0e39324fe27fd8ff6a67f4e431d38918
+-- Source: branch test @ 1aefcbb51b46e33fa8e651f4396d3daa166df700
 -- One-time initialization for a NEW, EMPTY database only.
 -- Before running, create/select the intended target database with utf8mb4.
 -- This file intentionally does NOT CREATE, DROP, or USE a database.
 -- No migrations are executed or required by this file.
 -- It creates the 50 canonical tables and seeds process, machine, product-standard,
 -- defect, deduction, machine-standard and global formula master data.
+-- Bootstrap the first administrator separately with backend/scripts/createSuperAdmin.js.
 -- It deliberately does not seed users, workers, worker/manager assignments,
 -- default credentials, retired product_aliases mappings, or production reports.
 -- Run only against a fresh isolated TEST database; never run on a populated DB.
@@ -629,9 +630,7 @@ CREATE TABLE google_sheets (
 );
 
 -- ==================== 005_entry_date_compatibility.sql ====================
-UPDATE production_reports
-SET entry_date = COALESCE(DATE(created_at), work_date)
-WHERE entry_date IS NULL;
+-- No production report rows are seeded in this baseline; no report backfill is needed.
 
 -- ==================== 006_extra_data_compatibility.sql ====================
 
@@ -10180,7 +10179,7 @@ UNION ALL
 SELECT 'QC8-9520' AS product_code, 300.000000 AS output_per_hour
 UNION ALL
 SELECT 'QC8-9968' AS product_code, 300.000000 AS output_per_hour
-) src ON 1=1 WHERE p.process_code='MAI' GROUP BY p.id, src.product_code
+) src ON 1=1 WHERE p.process_code='MAI' AND src.product_code NOT IN ('QC8-1467','QC8-1470') GROUP BY p.id, src.product_code
 ON DUPLICATE KEY UPDATE product_code=VALUES(product_code);
 
 INSERT INTO product_machine_standard_variants (process_id,product_code,machine_code,standard_time_seconds,calculated_output_per_hour,source_name,source_sheet,source_row_number,source_note,is_active)
