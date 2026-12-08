@@ -38,6 +38,5 @@ test('company-data advertises the current split workbook contract', () => {
   assert.match(controller, /expectedFileCount:\s*codes\.length \+ \(codes\.length === PROCESS_CODES\.length \? 1 : 0\)/);
   assert.match(controller, /selectedProcessCodes:\s*codes/);
   assert.match(controller, /partialProcessData:\s*codes\.length !== PROCESS_CODES\.length/);
-  assert.match(controller, /selectedProcessCodes:\\s*codes/);
-  assert.match(controller, /partialProcessData:\\s*codes\\.length !== PROCESS_CODES\\.length/);  assert.match(controller, /calculationContractVersion:\s*2/);
+  assert.match(controller, /calculationContractVersion:\s*2/);
 });
