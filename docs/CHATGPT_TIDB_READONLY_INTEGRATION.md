@@ -1,14 +1,14 @@
 # ChatGPT ↔ TiDB bounded read-only integration (implementation plan)
 
-Status: **design only — no endpoint is implemented or deployed by this commit**.
+Status: **query endpoint implemented on the feature branch; not deployed or runtime-verified**.
 
 Target branch: `feature/chatgpt-tidb-readonly` (created from `test`).
 Existing runtime: Cloudflare Worker `ktc-be-test`.
-Database: `worker_management`.
+Databases: `worker-management` (main) and `worker-management-test` (test).
 
 ## Important environment finding
 
-The checked-in `backend/wrangler.jsonc` explicitly says the TEST Worker intentionally uses the existing production database. Therefore, deploying a new query endpoint to this Worker would expose production data even though the Worker is named `test`. Do not deploy or run SQL against it as a test.
+The original TEST profile was configured to use the main database. This branch now declares `worker-management-test` as the expected TEST database and `worker-management` as the expected production database. The DB adapter fails closed if the database path inside `TIDB_DATABASE_URL` does not match the expected name. The Cloudflare secret itself is not changed by a Git commit; the TEST Worker remains blocked until its `TIDB_DATABASE_URL` secret is updated to point to `worker-management-test`.
 
 ## TiDB read-only transaction finding
 
@@ -20,10 +20,10 @@ Do not claim that a read-only transaction or a `SELECT` prefix check makes the e
 
 ## Intended integration
 
-1. A Custom GPT uses a GPT Action (OpenAPI) to call an HTTPS endpoint on the existing Worker.
-2. The endpoint accepts only a **server-defined query identifier and validated parameters**. It does not accept arbitrary SQL from the GPT.
-3. The Worker authenticates the caller, maps the query identifier to a fixed SQL template, binds all values as parameters, applies strict limits, and returns bounded JSON.
-4. TiDB remains the existing database. No new server, service, database, or database account is part of this design.
+1. A client uses the same query contract against two separate HTTPS Workers: main (`ktc-backend`) and test (`ktc-be-test`).
+2. Each Worker accepts only a **server-defined query identifier and validated parameters**. It does not accept arbitrary SQL.
+3. Each Worker authenticates the caller against its own DB, maps the query identifier to a fixed SQL template, binds values, applies strict limits, and returns bounded JSON labelled `database_source`.
+4. The caller chooses `main` or `test` by calling the corresponding Worker. To read both, call both endpoints independently and keep the results separated. The JWT and user permissions are validated independently in each database.
 
 This is an application-layer allowlist, **not** a database-enforced read-only guarantee. If database-enforced read-only is a hard requirement, the current constraint of not creating or using an already read-only DB principal may prevent completion. Do not silently represent the weaker design as equivalent.
 
@@ -47,8 +47,8 @@ GPT Actions are configured in the GPT editor; adding an OpenAPI file to GitHub d
 
 ## Deployment and testing rules
 
-- Do not deploy to `ktc-be-test` until the production-database exposure is explicitly accounted for.
-- Do not execute test queries against the current Worker: its configured DB is production.
+- Do not deploy until the TEST Worker secret `TIDB_DATABASE_URL` points to `worker-management-test` and the production Worker secret points to `worker-management`.
+- The DB adapter now rejects a Worker whose URL database name does not match `KTC_EXPECTED_DB_NAME`; no live query should be run until the secret path is verified.
 - Test query registry, parameter validation, authorization, limits, and route behavior with mocks/fixtures first.
 - Use synthetic fixtures for automated tests; do not load real production rows into test snapshots.
 - A live smoke test requires explicit approval and a reviewed, harmless, bounded query after the exposure risk is addressed.
@@ -77,7 +77,7 @@ Official setup guidance:
   - `reports.pending.list`
 - Other IDs in the wider contract are rejected with HTTP 501 until their fixed SQL/model adapters and tests exist. The OpenAPI file was narrowed to the seven implemented IDs and aligned to the actual response envelope.
 - Logs contain request/actor/query metadata only; filters, SQL, tokens and returned rows are not logged.
-- The route and mount are committed on the feature branch. **No JavaScript test suite or runtime smoke test has been executed in this environment**, so this is not yet a verified release.
+- The route and mount are committed on the feature branch. Each Worker uses its own deployment profile and DB-bound auth middleware. **No JavaScript test suite or runtime smoke test has been executed in this environment**, so this is not yet a verified release.
 - The endpoint requires a per-user KTC Bearer JWT. A shared GPT Action API key is not an acceptable substitute for the user's KTC identity. The OpenAPI bearer scheme describes the endpoint contract but does not configure a GPT Action automatically.
 
 ## Remaining release gates
@@ -138,3 +138,14 @@ During earlier configuration inspection, secret-bearing database settings were e
 - Added dependency-injected tests for permission denial, process-scope denial, scope propagation, and worker-role rejection.
 - This is still an authorization service, not an HTTP route or SQL executor. No query is run here. The future route must pass the authenticated `req.user`, call this gate, and pass the returned scope to each fixed SQL template. Never use a shared GPT secret as a substitute for KTC user identity.
 - Tests are committed but not executed in this environment. No production DB access or deployment was performed.
+
+
+## Dual-database isolation update
+
+- `backend/wrangler.jsonc` declares `KTC_DATABASE_SOURCE=test` and expects `worker-management-test`.
+- `backend/wrangler.production.jsonc` declares `KTC_DATABASE_SOURCE=main` and expects `worker-management`.
+- `backend/config/db.js` checks the database name encoded in `TIDB_DATABASE_URL` against `KTC_EXPECTED_DB_NAME` and fails closed on mismatch. This prevents a TEST Worker silently reading the main database.
+- The query response includes `database_source` so consumers can distinguish results.
+- Each Worker authenticates and authorizes against its own database. To read both, issue one request to each Worker with a token valid for that environment; do not reuse the main DB identity as a test identity.
+- **Not done by Git:** update the Cloudflare secret `TIDB_DATABASE_URL` on `ktc-be-test` to the test DB URL, and verify the production Worker URL names the main DB. Secret values must never be committed or pasted into chat.
+- Tests have not yet been run; no deployment or live DB query has occurred.
