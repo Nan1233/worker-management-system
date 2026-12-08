@@ -3,8 +3,8 @@
 /**
  * Read-only historical GC machine-hours audit through the KTC TEST API.
  * This intentionally does not connect directly to a local database and never
- * writes to the database. Requires an admin/manager token permitted to read
- * company export data from the configured test API.
+ * writes to the database. Requires manager credentials or a valid token
+ * permitted to read company export data from the configured TEST API.
  *
  * Environment:
  *   KTC_AUDIT_API_URL (optional; defaults to KTC BE test company-data endpoint)
@@ -26,8 +26,10 @@ const STATIC_TOKEN = String(process.env.KTC_AUDIT_TOKEN || process.env.TOKEN || 
 const MANAGER_USERNAME = String(process.env.KTC_E2E_MANAGER_USERNAME || '').trim();
 const MANAGER_PASSWORD = String(process.env.KTC_E2E_MANAGER_PASSWORD || '');
 const CUTOFF = String(process.env.KTC_AUDIT_CUTOFF || new Date().toISOString().slice(0, 10)).trim();
-if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(CUTOFF)
-    || new Date(`${CUTOFF}T00:00:00.000Z`).toISOString().slice(0, 10) !== CUTOFF) {
+const cutoffDate = new Date(`${CUTOFF}T00:00:00.000Z`);
+if (!/^\d{4}-\d{2}-\d{2}$/.test(CUTOFF)
+    || Number.isNaN(cutoffDate.getTime())
+    || cutoffDate.toISOString().slice(0, 10) !== CUTOFF) {
   throw new Error('KTC_AUDIT_CUTOFF must be a valid YYYY-MM-DD date');
 }
 const MAX_MACHINE_HOURS = 12;
