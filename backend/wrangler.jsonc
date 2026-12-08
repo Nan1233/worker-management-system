@@ -25,6 +25,8 @@
     "DB_NAME": "worker_management_test",
     "KTC_FRONTEND_ORIGIN": "https://ktc-fe-test.nan978971.workers.dev",
     "CORS_ORIGINS": "https://ktc-fe-test.nan978971.workers.dev",
+    // Never write TEST activity to the production Google spreadsheet.
+    "ENABLE_GOOGLE_SHEET_SYNC": "false",
     // Keep this origin explicit so the TEST Worker never inherits production CORS.
     "KTC_RUN_MASTER_DATA_BOOTSTRAP": "false",
     "KTC_RUN_BUILD_DB_MIGRATIONS": "false",
