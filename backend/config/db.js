@@ -171,7 +171,7 @@ function createCloudflareConnection() {
     if (database) parsedUrl.pathname = "/" + encodeURIComponent(database);
   }
   const expectedDatabase = firstEnv("KTC_EXPECTED_DB_NAME");
-  const configuredDatabase = decodeURIComponent(parsedUrl.pathname.replace(/^\\//, ""));
+  const configuredDatabase = decodeURIComponent(parsedUrl.pathname.replace(/^\//, ""));
   if (expectedDatabase && configuredDatabase !== expectedDatabase) {
     throw Object.assign(new Error("TiDB database không khớp môi trường Worker đã khai báo"), {
       code: "TIDB_DATABASE_ENVIRONMENT_MISMATCH"
