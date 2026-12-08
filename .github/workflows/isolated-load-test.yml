@@ -11,6 +11,14 @@ on:
     branches: [test]
     paths:
       - '.github/workflows/isolated-load-test.yml'
+      - 'backend/database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'
+      - 'backend/scripts/testWorkerLoad.cjs'
+      - 'scripts/zero-cost/extract-synthetic-schema.cjs'
+      - 'scripts/zero-cost/seed-load-fixture.cjs'
+      - 'scripts/zero-cost/worker-write-burst.cjs'
+      - 'backend/services/**'
+      - 'backend/routes/**'
+      - 'backend/middleware/**'
 permissions:
   contents: read
 jobs:
@@ -103,7 +111,6 @@ jobs:
             validation-artifacts/concurrent-excel.json
           if-no-files-found: warn
       - name: Worker load ramp
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
