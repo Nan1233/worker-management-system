@@ -1,8 +1,7 @@
 {
   "extends": "./electron-builder.production-beta.json",
   "win": {
-    "signAndEditExecutable": false,
-    "signExecutable": false
+    "signAndEditExecutable": false
   },
   "forceCodeSigning": false
 }
