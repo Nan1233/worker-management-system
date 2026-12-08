@@ -18,6 +18,7 @@ const state = {
   passwordValid: true,
   failRevoke: false,
   failCreate: false,
+  failLookup: false,
 };
 
 const worker = {
@@ -41,6 +42,7 @@ function resetState() {
   state.passwordValid = true;
   state.failRevoke = false;
   state.failCreate = false;
+  state.failLookup = false;
 }
 
 function seedToken(token, familyId = token) {
@@ -85,6 +87,7 @@ const mocks = {
   jwt: { sign: () => 'ACCESS_TOKEN_TEST_ONLY' },
   userModel: {
     findExactByUsername(username, callback) {
+      if (state.failLookup) return callback(new URIError("URI malformed"));
       callback(null, state.users.filter((user) => user.username === username));
     },
     findAllByWorkerCode(code, callback) {
@@ -413,6 +416,37 @@ test('ambiguous worker code returns a generic failure without candidate identiti
     assert.equal(response.body.code, 'INVALID_CREDENTIALS');
     assert.ok(!JSON.stringify(response.body).includes('worker-12'));
     assert.equal(state.calls.some((call) => call.op === 'create'), false);
+  } finally {
+    console.error = originalError;
+  }
+});
+
+
+test('unexpected login failures log a safe stage, error name, message and stack without changing the public response', async () => {
+  resetState();
+  state.failLookup = true;
+  const originalError = console.error;
+  const captured = [];
+  console.error = (...args) => captured.push(args);
+  try {
+    const response = makeResponse();
+    await controller.login(makeRequest({
+      body: { username: 'manager-21', access_type: 'management', password: 'correct-password' },
+      userAgent: 'Mozilla/5.0',
+      origin: 'https://app.example.test',
+    }), response);
+
+    assert.equal(response.statusCode, 500);
+    assert.equal(response.body.code, 'AUTH_LOGIN_FAILED');
+    assert.equal(response.body.message, 'Không thể đăng nhập lúc này');
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0][0], 'AUTH_LOGIN_ERROR');
+    assert.equal(captured[0][1].stage, 'resolve_login_account');
+    assert.equal(captured[0][1].name, 'URIError');
+    assert.equal(captured[0][1].message, 'URI malformed');
+    assert.ok(Array.isArray(captured[0][1].stack));
+    assert.ok(captured[0][1].stack.length > 0);
+    assert.ok(!JSON.stringify(captured).includes('correct-password'));
   } finally {
     console.error = originalError;
   }
