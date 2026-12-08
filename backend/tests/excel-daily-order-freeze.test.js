@@ -73,13 +73,13 @@ test('monthly workbook resets sequence for each report date', () => {
 test('monthly reports are ordered by report date and input time', () => {
   assert.match(
     source,
-    /function sortReports\\(reports\\)[\\s\\S]*workbookTextCollator\\.compare\\(left\\.date, right\\.date\\)/,
+    /function sortReports\(reports\)[\s\S]*workbookTextCollator\.compare\(left\.date, right\.date\)/,
     'Báo cáo phải được nhóm theo ngày báo cáo'
   );
 
   assert.match(
     source,
-    /workbookTextCollator\\.compare\\(left\\.time, right\\.time\\)/,
+    /workbookTextCollator\.compare\(left\.time, right\.time\)/,
     'Trong cùng ngày phải ưu tiên thứ tự thời gian nhập'
   );
 });
