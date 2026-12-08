@@ -63,6 +63,31 @@ Official setup guidance:
 - https://developers.openai.com/api/docs/actions/getting-started
 - https://help.openai.com/en/articles/9442513-configuring-actions-in-gpts
 
+## Implementation progress — authenticated query route
+
+- Added `backend/routes/chatgptQueryRoutes.js` and mounted it at `POST /api/chatgpt/query` in `backend/server.js`.
+- The route uses the existing KTC Bearer JWT middleware, revalidates the current user from the database, then runs the query contract validator and effective KTC permission/process-scope authorization.
+- The route currently executes only these fixed query IDs:
+  - `reports.summary`
+  - `reports.by_day`
+  - `reports.by_process`
+  - `reports.by_shift`
+  - `reports.top_products`
+  - `reports.approved.list`
+  - `reports.pending.list`
+- Other IDs in the wider contract are rejected with HTTP 501 until their fixed SQL/model adapters and tests exist. The OpenAPI file was narrowed to the seven implemented IDs and aligned to the actual response envelope.
+- Logs contain request/actor/query metadata only; filters, SQL, tokens and returned rows are not logged.
+- The route and mount are committed on the feature branch. **No JavaScript test suite or runtime smoke test has been executed in this environment**, so this is not yet a verified release.
+- The endpoint requires a per-user KTC Bearer JWT. A shared GPT Action API key is not an acceptable substitute for the user's KTC identity. The OpenAPI bearer scheme describes the endpoint contract but does not configure a GPT Action automatically.
+
+## Remaining release gates
+
+1. Run `npm run check` and the focused ChatGPT query tests in `backend/`, then the full backend test suite.
+2. Review the exact SQL and authorization behavior, especially manager/lead/admin_ops process scoping and the report-list model's own scope enforcement.
+3. Rotate the previously exposed DB credentials and verify the effective DB grants. The current Worker points to the production database; do not deploy or run live queries until the security gate is cleared.
+4. Approve the per-user authentication flow for the intended GPT client. Do not paste JWTs into shared GPT instructions or commit them.
+5. Only then deploy and perform a bounded smoke test with an explicitly approved account/query.
+
 ## Current completion
 
 - [x] Created isolated feature branch from `test`.
