@@ -10,8 +10,8 @@ const template = require('../config/ktcTemplateMasterData');
 
 const PROCESS_CODE = 'MAI';
 const config = template[PROCESS_CODE];
-if (!config || Number(config.id) !== 2) {
-  throw new Error('Unexpected Mài master configuration; refusing to run.');
+if (!config) {
+  throw new Error('Missing Mài master configuration; refusing to run.');
 }
 
 const apply = process.argv.includes('--apply');
@@ -53,12 +53,12 @@ function tableMeta(table) {
   throw new Error('Unsupported master table');
 }
 
-async function syncType(db, table, names) {
+async function syncType(db, table, names, processId) {
   const meta = tableMeta(table);
   const [existing] = await db.execute(
     `SELECT id, ${meta.code} AS item_code, ${meta.name} AS item_name, status, sort_order
        FROM ${table} WHERE process_id = ? ORDER BY id`,
-    [Number(config.id)]
+    [processId]
   );
   const grouped = new Map();
   for (const row of existing) {
@@ -104,7 +104,7 @@ async function syncType(db, table, names) {
     } else if (action.kind === 'insert' && table === 'defect_types') {
       await db.execute(
         `INSERT INTO defect_types (process_id, defect_code, defect_name, sort_order, status) VALUES (?, ?, ?, ?, 'active')`,
-        [Number(config.id), action.code, action.label, action.sortOrder]
+        [processId, action.code, action.label, action.sortOrder]
       );
     } else if (action.kind === 'insert') {
       await db.execute(
@@ -119,28 +119,32 @@ async function main() {
   if (!dbConfig.user || !dbConfig.password || !dbConfig.database) {
     throw new Error('DB_USER, DB_PASSWORD, and DB_NAME must be provided via environment variables.');
   }
-  console.log(JSON.stringify({ mode: apply ? 'APPLY' : 'DRY_RUN', dbHost: dbConfig.host, dbPort: dbConfig.port, dbName: dbConfig.database, processId: Number(config.id), processCode: PROCESS_CODE }));
+  console.log(JSON.stringify({ mode: apply ? 'APPLY' : 'DRY_RUN', dbHost: dbConfig.host, dbPort: dbConfig.port, dbName: dbConfig.database, processId, processCode: PROCESS_CODE }));
   const db = await mysql.createConnection(dbConfig);
   try {
     const [processRows] = await db.execute(
-      'SELECT id, process_code, process_name FROM processes WHERE id = ? LIMIT 1',
-      [Number(config.id)]
+      'SELECT id, process_code, process_name FROM processes WHERE process_code = ? LIMIT 2',
+      [PROCESS_CODE]
     );
-    const process = processRows[0];
-    if (!process || normalize(process.process_code) !== 'mai' || normalize(process.process_name) !== 'mai') {
-      throw new Error('Database process id=2 is not confirmed as Mài; refusing to continue.');
+    if (processRows.length !== 1 || normalize(processRows[0]?.process_code) !== 'mai' || normalize(processRows[0]?.process_name) !== 'mai') {
+      throw new Error('Database must contain exactly one Mài process identified by process_code=MAI; refusing to continue.');
+    }
+    const processId = Number(processRows[0].id);
+    if (!Number.isSafeInteger(processId) || processId <= 0) {
+      throw new Error('Resolved Mài process has an invalid database ID; refusing to continue.');
     }
 
+    console.log(JSON.stringify({ mode: apply ? 'APPLY' : 'DRY_RUN', dbHost: dbConfig.host, dbPort: dbConfig.port, dbName: dbConfig.database, processId, processCode: PROCESS_CODE }));
     if (apply) await db.beginTransaction();
     try {
-      await syncType(db, 'deduction_types', config.deductions || []);
-      await syncType(db, 'defect_types', config.defects || []);
+      await syncType(db, 'deduction_types', config.deductions || [], processId);
+      await syncType(db, 'defect_types', config.defects || [], processId);
 
       if (apply) {
         for (const [table, expected] of [['deduction_types', 11], ['defect_types', 7]]) {
           const [rows] = await db.execute(
             `SELECT COUNT(*) AS total FROM ${table} WHERE process_id = ? AND status = 'active'`,
-            [Number(config.id)]
+            [processId]
           );
           if (Number(rows[0]?.total) !== expected) {
             throw new Error(`Post-sync verification failed for ${table}: expected ${expected}, got ${rows[0]?.total}`);
