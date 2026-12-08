@@ -6,16 +6,13 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const TEMPLATE_NAME = 'Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx';
-const MULTI_PROCESS_TEMPLATE_NAME = 'Mau_Bao_Cao_6_Cong_Doan.xlsx';
-const PROCESS_TEMPLATE_SHEETS = Object.freeze({
-  GC: 'Gia công', MAI: 'Mài', DO: 'Đo', XLBV: 'XLBV', EP: 'Ép', CAN: 'Cán'
-});
 const PROCESS_FILE_PREFIXES = Object.freeze({
   CAN: '01_CAN', EP: '02_EP', XLBV: '03_XU_LY_BAVIA', GC: '04_CAT_LONG',
   MAI: '05_MAI', DO: '06_DO', K1: '07_KIEM_1', K2: '08_KIEM_2', SX3: '09_SAN_XUAT_3', CVK: '10_CONG_VIEC_KHAC'
 });
 
-const cachedTemplateBuffers = new Map();
+let cachedTemplatePath = '';
+let cachedTemplateBuffer = null;
 
 const normalize = (value) => String(value ?? '')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -136,67 +133,28 @@ function canonicalDetailKey(value) {
   return normalize(DETAIL_ALIASES[normalize(value)] || normalize(value));
 }
 
-function templateCandidates(appPath, templateName = TEMPLATE_NAME) {
+function templateCandidates(appPath) {
   const candidates = [
-    path.resolve(appPath || process.cwd(), '..', 'backend', 'templates', templateName),
-    path.resolve(appPath || process.cwd(), 'backend', 'templates', templateName),
-    path.resolve(__dirname, '..', '..', 'backend', 'templates', templateName),
-    path.resolve(process.cwd(), 'backend', 'templates', templateName)
+    path.resolve(appPath || process.cwd(), '..', 'backend', 'templates', TEMPLATE_NAME),
+    path.resolve(appPath || process.cwd(), 'backend', 'templates', TEMPLATE_NAME),
+    path.resolve(__dirname, '..', '..', 'backend', 'templates', TEMPLATE_NAME),
+    path.resolve(process.cwd(), 'backend', 'templates', TEMPLATE_NAME)
   ];
-  if (process.resourcesPath) candidates.unshift(path.join(process.resourcesPath, 'templates', templateName));
+  if (process.resourcesPath) candidates.unshift(path.join(process.resourcesPath, 'templates', TEMPLATE_NAME));
   return [...new Set(candidates)];
 }
-async function resolveTemplatePath(appPath, templateName = TEMPLATE_NAME) {
-  for (const candidate of templateCandidates(appPath, templateName)) {
+async function resolveTemplatePath(appPath) {
+  for (const candidate of templateCandidates(appPath)) {
     try { await fs.access(candidate); return candidate; } catch (_) {}
   }
-  throw Object.assign(new Error(`Không tìm thấy template ${templateName}`), { code: 'KTC_WORKER_TEMPLATE_MISSING' });
+  throw Object.assign(new Error(`Không tìm thấy template ${TEMPLATE_NAME}`), { code: 'KTC_WORKER_TEMPLATE_MISSING' });
 }
-async function getTemplateBuffer(appPath, templateName = TEMPLATE_NAME) {
-  const templatePath = await resolveTemplatePath(appPath, templateName);
-  const cached = cachedTemplateBuffers.get(templatePath);
-  if (cached) return { templatePath, buffer: cached };
-  const buffer = await fs.readFile(templatePath);
-  cachedTemplateBuffers.set(templatePath, buffer);
-  return { templatePath, buffer };
-}
-
-function selectProcessTemplateSheet(workbook, processCode) {
-  const expectedName = PROCESS_TEMPLATE_SHEETS[String(processCode || '').toUpperCase()];
-  const sheet = expectedName
-    ? workbook.worksheets.find((item) => normalize(item.name) === normalize(expectedName))
-    : (workbook.worksheets.find((item) => item.state !== 'hidden') || workbook.worksheets[0]);
-  if (!sheet) {
-    throw Object.assign(
-      new Error(expectedName
-        ? `Template không có sheet ${expectedName} cho công đoạn ${processCode}`
-        : 'Template công nhân không có worksheet.'),
-      { code: 'KTC_PROCESS_TEMPLATE_SHEET_MISSING' }
-    );
-  }
-  if (expectedName) {
-    for (const other of [...workbook.worksheets]) {
-      if (other.id !== sheet.id) workbook.removeWorksheet(other.id);
-    }
-  }
-  sheet.state = 'visible';
-
-  // Some source files use formula cells only to mirror header text. Convert the
-  // cached display result to plain text so recalculation cannot create #REF!/circular headers.
-  for (let rowNumber = 1; rowNumber <= Math.min(sheet.rowCount, 5); rowNumber += 1) {
-    const row = sheet.getRow(rowNumber);
-    for (let column = 1; column <= sheet.columnCount; column += 1) {
-      const cell = row.getCell(column);
-      const value = cell.value;
-      if (!value || typeof value !== 'object' || !value.formula) continue;
-      const rawResult = value.result;
-      const result = rawResult && typeof rawResult === 'object' && rawResult.error
-        ? rawResult.error
-        : rawResult;
-      cell.value = result == null || /^#REF!?$/i.test(String(result).trim()) ? null : result;
-    }
-  }
-  return sheet;
+async function getTemplateBuffer(appPath) {
+  const templatePath = await resolveTemplatePath(appPath);
+  if (cachedTemplateBuffer && cachedTemplatePath === templatePath) return { templatePath, buffer: cachedTemplateBuffer };
+  cachedTemplatePath = templatePath;
+  cachedTemplateBuffer = await fs.readFile(templatePath);
+  return { templatePath, buffer: cachedTemplateBuffer };
 }
 
 function cellText(cell) {
@@ -257,6 +215,24 @@ function asDate(value) {
   const vn = new Date(date.getTime() + 7 * 3600 * 1000);
   return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
 }
+function asSubmissionDateTime(value) {
+  if (!value) return null;
+  if (value instanceof Date) {
+    const parts = {
+      year: value.getUTCFullYear(), month: value.getUTCMonth() + 1, day: value.getUTCDate(),
+      hour: value.getUTCHours(), minute: value.getUTCMinutes(), second: value.getUTCSeconds()
+    };
+    return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second));
+  }
+  const text = String(value).trim();
+  const mysql = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$/);
+  if (mysql) return new Date(Date.UTC(Number(mysql[1]), Number(mysql[2]) - 1, Number(mysql[3]), Number(mysql[4]), Number(mysql[5]), Number(mysql[6])));
+  const iso = new Date(text);
+  if (Number.isNaN(iso.getTime())) return null;
+  const vn = new Date(iso.getTime() + 7 * 3600 * 1000);
+  return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), vn.getUTCHours(), vn.getUTCMinutes(), vn.getUTCSeconds()));
+}
+
 function detailItems(report, kind) {
   const keys = kind === 'deduction'
     ? ['deductions', 'deductionDetails', 'deduction_details', 'deductionRows', 'deduction_rows']
@@ -319,16 +295,6 @@ function detailScore(header, candidates) {
     }
   }
   return best;
-}
-function detailColumn(map, type, kind) {
-  const candidates = typeCandidates(type, kind);
-  if (!candidates.length) return null;
-  let best = null;
-  for (const [column, header] of map.entries()) {
-    const score = detailScore(header, candidates);
-    if (score > (best?.score ?? 0)) best = { column, score };
-  }
-  return best?.column || null;
 }
 
 // Assign each DB detail type to at most one template column inside its own
@@ -526,23 +492,6 @@ function buildColumnContract(map, processData) {
   };
 }
 
-function buildDetailValueMap(report, processData, kind) {
-  const values = new Map();
-  for (const item of detailItems(report, kind)) {
-    const value = detailValue(item, kind);
-    if (!value) continue;
-    const type = resolveType(item, processData, kind);
-    const rawKeys = type ? typeKeys(type, kind) : itemKeys(item, kind);
-    const candidates = new Set(rawKeys.flatMap(detailVariants).map(canonicalDetailKey).filter(Boolean));
-    if (type) for (const candidate of typeCandidates(type, kind)) candidates.add(candidate);
-    for (const candidate of candidates) values.set(candidate, (values.get(candidate) || 0) + value);
-  }
-  return values;
-}
-function valueForType(values, type, kind) {
-  for (const candidate of typeCandidates(type, kind)) if (values.has(candidate)) return values.get(candidate);
-  return 0;
-}
 function writeValue(row, column, value) { if (column) row.getCell(column).value = value == null ? null : value; }
 function clearDataRows(sheet, startRow, count, columnCount) {
   for (let r = startRow; r < startRow + count; r += 1) {
@@ -635,23 +584,17 @@ function addDerivedColumns(sheet, headerRow, contract) {
   }
 }
 
-// Planned output of the shift = định mức 1h x thời gian thực tế x % học việc.
+// Total standard in exported reports = approved hourly standard × visible
+// working hours. Training % is a separate display field.
 function plannedOutputFor(report) {
   const has = (value) => value !== null && value !== undefined && String(value).trim() !== '';
   let trainingPercent = 100;
   if (has(report.training_percent_snapshot)) trainingPercent = number(report.training_percent_snapshot);
   else if (has(report.training_percent)) trainingPercent = number(report.training_percent);
   const exportTimes = resolveWorkerParticipationTimes(report);
-  const effectiveTime = exportTimes.hasMachine
-    ? exportTimes.actualHours
-    : (has(report.actual_time)
-      ? number(report.actual_time)
-      : (has(report.total_time) ? number(report.total_time) - number(report.deduction_time) : null));
   const perHour = has(report.standard_output) ? number(report.standard_output) : null;
-  const planned = perHour === null || effectiveTime === null
-    ? null
-    : Math.round(perHour * effectiveTime * (trainingPercent / 100) * 100) / 100;
-  return { planned, trainingPercent };
+  const planned = perHour === null ? null : perHour * exportTimes.totalHours;
+  return { planned, trainingPercent, perHour };
 }
 
 function applyReportRow(row, report, contract, processData, index) {
@@ -661,8 +604,9 @@ function applyReportRow(row, report, contract, processData, index) {
     ? { ...report, deductions: exportTimes.deductions }
     : report;
   set(contract.cols.stt, index + 1);
-  set(contract.cols.entryDate, asDate(report.entry_date || report.created_at));
-  set(contract.cols.date, asDate(report.work_date || report.entry_date));
+  set(contract.cols.entryDate, asSubmissionDateTime(report.submitted_at));
+  if (contract.cols.entryDate) row.getCell(contract.cols.entryDate).numFmt = 'dd/mm/yyyy hh:mm:ss';
+  set(contract.cols.date, asDate(report.work_date));
   set(contract.cols.workerCode, report.worker_code);
   set(contract.cols.workerName, report.full_name || report.worker_name || report.name);
   set(contract.cols.shift, report.shift);
@@ -695,15 +639,27 @@ function applyReportRow(row, report, contract, processData, index) {
     cell.value = asDateTime(report.submitted_at || report.created_at || report.entry_date);
     cell.numFmt = 'dd/mm/yyyy hh:mm';
   }
-  const { planned, trainingPercent } = plannedOutputFor(report);
+  const { planned, trainingPercent, perHour } = plannedOutputFor(report);
   if (contract.cols.training) {
     const cell = row.getCell(contract.cols.training);
     cell.value = trainingPercent / 100;
     cell.numFmt = '0%';
   }
-  set(contract.cols.standard, planned);
-  set(contract.cols.time, contract.timeKind === 'TOTAL' ? exportTimes.totalHours : exportTimes.actualHours);
-  if (contract.cols.actualTime && contract.cols.actualTime !== contract.cols.time) set(contract.cols.actualTime, exportTimes.actualHours);
+  if (contract.cols.standard) {
+    const cell = row.getCell(contract.cols.standard);
+    const hoursColumn = contract.cols.time || contract.cols.actualTime;
+    if (perHour !== null && hoursColumn) {
+      const hoursRef = columnLetter(hoursColumn) + row.number;
+      cell.value = { formula: 'IFERROR(' + String(perHour) + '*' + hoursRef + ',"")',
+        result: planned ?? '' };
+    } else cell.value = planned;
+    cell.numFmt = '#,##0';
+  }
+  // All exported process sheets use the visible working-time column as the
+  // denominator. The duplicate actual-time cell mirrors it for legacy formulas.
+  set(contract.cols.time, exportTimes.totalHours);
+  if (contract.cols.actualTime && contract.cols.actualTime !== contract.cols.time)
+    set(contract.cols.actualTime, exportTimes.totalHours);
   set(contract.cols.deductionTotal, exportTimes.deductionHours);
   if (contract.cols.workTime && contract.cols.time && contract.cols.deductionTotal) {
     if (contract.timeKind === 'TOTAL') {
@@ -720,11 +676,41 @@ function applyReportRow(row, report, contract, processData, index) {
   set(contract.cols.ok, number(report.tt_ok ?? report.actual_output));
   set(contract.cols.ng, number(report.tt_ng));
   set(contract.cols.output, number(report.actual_output ?? report.tt_ok));
-  set(contract.cols.achievement, number(report.calculationSnapshot?.achievement_rate ?? report.achievement_rate));
-  set(contract.cols.outputPerHour, number(report.calculationSnapshot?.actual_per_hour ?? report.actual_output_per_hour));
+  if (contract.cols.achievement && contract.cols.output && contract.cols.standard) {
+    const quantity = number(report.actual_output ?? report.tt_ok);
+    const cached = planned !== null && planned > 0 && Number.isFinite(quantity)
+      ? quantity / planned : '';
+    const outputRef = columnLetter(contract.cols.output) + row.number;
+    const standardRef = columnLetter(contract.cols.standard) + row.number;
+    const cell = row.getCell(contract.cols.achievement);
+    cell.value = {
+      formula: 'IFERROR(IF(' + standardRef + '>0,' + outputRef + '/' + standardRef + ',""),"")',
+      result: cached
+    };
+    cell.numFmt = '0%';
+  } else {
+    set(contract.cols.achievement, number(report.calculationSnapshot?.achievement_rate ?? report.achievement_rate));
+  }
+  const hourlyTimeCol = contract.cols.time || contract.cols.actualTime;
+  if (contract.cols.outputPerHour && contract.cols.output && hourlyTimeCol) {
+    const cachedOutput = number(report.actual_output ?? report.tt_ok);
+    const visibleHours = exportTimes.totalHours;
+    const cachedRate = Number.isFinite(cachedOutput) && Number.isFinite(visibleHours) && visibleHours > 0
+      ? cachedOutput / visibleHours : '';
+    const outputRef = columnLetter(contract.cols.output) + row.number;
+    const timeRef = columnLetter(hourlyTimeCol) + row.number;
+    const cell = row.getCell(contract.cols.outputPerHour);
+    cell.value = {
+      formula: 'IFERROR(IF(OR(' + timeRef + '<=0,' + outputRef + '=""),"",' + outputRef + '/' + timeRef + '),"")',
+      result: cachedRate
+    };
+    cell.numFmt = '#,##0';
+  } else {
+    set(contract.cols.outputPerHour, number(report.calculationSnapshot?.actual_per_hour ?? report.actual_output_per_hour));
+  }
   set(contract.cols.ngRate, number(report.calculationSnapshot?.ng_rate ?? report.ng_rate));
   set(contract.cols.status, report.status);
-  set(contract.cols.note, report.note || report.review_note);
+  // Ghi chú báo cáo không còn là cột xuất; dữ liệu lịch sử vẫn lưu trong DB.
   set(contract.cols.id, Number(report.id) || null);
 
   writeDetailBlock(row, reportForDetails, processData, contract.deductions, 'deduction');
@@ -838,13 +824,13 @@ function writeGroupedByDate(sheet, reports, contract, processData, dateRowNumber
   else sheet.spliceRows(dateRowNumber, sheet.rowCount - dateRowNumber + 1);
 
   const dayKey = (report) => {
-    const day = asDate(report.work_date || report.entry_date);
+    const day = asDate(report.work_date);
     return day ? day.toISOString().slice(0, 10) : '';
   };
   const ordered = [...reports].sort((a, b) => dayKey(a).localeCompare(dayKey(b)) || number(a?.id) - number(b?.id));
   const groups = new Map();
   for (const report of ordered) {
-    const day = asDate(report.work_date || report.entry_date);
+    const day = asDate(report.work_date);
     const key = day ? day.toISOString().slice(0, 10) : '';
     if (!groups.has(key)) groups.set(key, { day, reports: [] });
     groups.get(key).reports.push(report);
@@ -963,22 +949,28 @@ function normalizeGcDefectHeaders(sheet, headerRow) {
   return true;
 }
 
-async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {} }) {
+async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {}, beforeSerialize }) {
+  const { templatePath, buffer: templateBuffer } = await getTemplateBuffer(appPath);
   const reports = Array.isArray(processData?.reports) ? [...processData.reports] : [];
   const [year, month] = String(date).slice(0, 7).split('-');
   const code = String(processCode || '').toUpperCase();
-  const templateName = PROCESS_TEMPLATE_SHEETS[code] ? MULTI_PROCESS_TEMPLATE_NAME : TEMPLATE_NAME;
-  const { templatePath, buffer: templateBuffer } = await getTemplateBuffer(appPath, templateName);
   const prefix = PROCESS_FILE_PREFIXES[code] || code || 'PROCESS';
   const fileName = `${prefix}_${month}-${year}.xlsx`;
+  if (reports.length === 0) return { buffer: templateBuffer, fileName, processCode: code, processName: processName || processCode, reportCount: 0, templateFile: TEMPLATE_NAME, templatePath, templateSheet: null, headerRow: null, dataStartRow: null };
 
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(templateBuffer);
-  const sheet = selectProcessTemplateSheet(workbook, code);
+  const sheet = workbook.worksheets.find((item) => item.state !== 'hidden') || workbook.worksheets[0];
+  if (!sheet) throw new Error('Template công nhân không có worksheet.');
   const headerRow = findHeader(sheet);
   if (code === 'GC') normalizeGcDefectHeaders(sheet, headerRow);
   const columnMap = findColumnMap(sheet, headerRow);
   const contract = buildColumnContract(columnMap, processData);
+  // Reuse the existing audit column to preserve template layout.
+  if (Number(contract.cols.stt) === 1 && Number(contract.cols.entryDate) === 2) {
+    sheet.getRow(headerRow).getCell(2).value = 'Thời gian nộp báo cáo';
+    sheet.getColumn(2).hidden = true;
+  }
   reports.sort((a, b) => String(a?.work_date || '').localeCompare(String(b?.work_date || '')) || number(a?.id) - number(b?.id));
   appendColumnsForUnmatchedTypes(sheet, headerRow, contract, reports, processData, code);
 
@@ -1005,9 +997,73 @@ contract.cols.workTime = workTimeColumn;
     const clearCount = Math.max(0, sheet.rowCount - (dataStartRow + reports.length) + 1);
     clearDataRows(sheet, dataStartRow + reports.length, clearCount, sheet.columnCount);
   }
+  // The layout is complete: ExcelJS columnCount scans rows, so cache once.
+  const finalColumnCount = sheet.columnCount;
+  const finalRowCount = sheet.rowCount;
+  // Hide only a true duplicate actual-time column; never hide K by letter.
+  if (contract.cols.time && contract.cols.actualTime && contract.cols.time !== contract.cols.actualTime)
+    sheet.getColumn(contract.cols.actualTime).hidden = true;
+  // Giữ vị trí cột template để tránh dịch công thức Excel; ẩn hoàn toàn Ghi chú.
+  for (let c = 1; c <= finalColumnCount; c += 1) {
+    const heading = String(sheet.getRow(headerRow).getCell(c).value ?? '').trim().toLowerCase();
+    if (heading === 'ghi chú' || heading === 'ghi chu') {
+      sheet.getColumn(c).hidden = true;
+      for (let r = dataStartRow; r <= finalRowCount; r += 1) sheet.getRow(r).getCell(c).value = null;
+    }
+  }
+  // Format after restoring sample row styles, which may contain 100.00%
+  // and fraction formats. Keep decimals only on time and deduction columns.
+  const timeCols = new Set([
+    contract.cols.time,contract.cols.actualTime,contract.cols.workTime,contract.cols.deductionTotal
+  ].filter(Boolean));
+  for(const deduction of contract.deductions) timeCols.add(deduction.column);
+  const percentCols = new Set([
+    contract.cols.training,contract.cols.achievement,contract.cols.ngRate
+  ].filter(Boolean));
+  for(let r=dataStartRow;r<=finalRowCount;r++) {
+    const row=sheet.getRow(r);
+    // Dates/separators have no numeric production values.
+    for(let col=1;col<=finalColumnCount;col++) {
+      const cell=row.getCell(col);
+      const v=cell.value;
+      if(typeof v!=='number' && !(v&&typeof v==='object'&&typeof v.formula==='string'))continue;
+      if(percentCols.has(col))cell.numFmt='0%';
+      else if(timeCols.has(col))cell.numFmt='#,##0.00';
+      else if(!(v instanceof Date))cell.numFmt='#,##0';
+    }
+  }
+  // Automatically size visible columns for the actual report values.
+  const integerWidthFormatter = new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+  const cellText=(cell)=>{
+    const raw=cell.value;
+    const v=raw&&typeof raw==='object'&&'result' in raw?raw.result:raw;
+    if(v==null||v==='')return '';
+    if(v instanceof Date)return '00/00/0000';
+    if(typeof v==='number'){
+      if(String(cell.numFmt||'').includes('%'))return Math.round(v*100)+'%';
+      if(String(cell.numFmt||'').includes('.00'))return v.toFixed(2);
+      return integerWidthFormatter.format(v);
+    }
+    return typeof v==='object'?'':String(v);
+  };
+  for(let col=1;col<=finalColumnCount;col++){
+    const column=sheet.getColumn(col);
+    if(column.hidden)continue;
+    let required=Number(column.width)||12;
+    for(let r=headerRow;r<=finalRowCount;r++){
+      const cell=sheet.getRow(r).getCell(col);
+      if(cell.type===ExcelJS.ValueType.Merge)continue;
+      for(const line of cellText(cell).split(/\n/))
+        required=Math.max(required,line.length+3);
+    }
+    column.width=Math.min(80,Math.ceil(required));
+  }
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
-  const outputBuffer = Buffer.from(await workbook.xlsx.writeBuffer());
-  return { buffer: outputBuffer, fileName, processCode: code, processName: processName || processCode, reportCount: reports.length, templateFile: templateName, templatePath, templateSheet: sheet.name, headerRow, dataStartRow, layout,
+  const preSerialized = typeof beforeSerialize === 'function'
+    ? await beforeSerialize(workbook, {cols:contract.cols}) : undefined;
+  const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());
+  const outputBuffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
+  return { buffer: outputBuffer, preSerialized, fileName, processCode: code, processName: processName || processCode, reportCount: reports.length, templateFile: TEMPLATE_NAME, templatePath, templateSheet: sheet.name, headerRow, dataStartRow, layout,
     columnContract: {
       cols: contract.cols,
       detailColumns: contract.detailColumns,
@@ -1018,4 +1074,4 @@ contract.cols.workTime = workTimeColumn;
     } };
 }
 
-module.exports = { TEMPLATE_NAME, MULTI_PROCESS_TEMPLATE_NAME, PROCESS_TEMPLATE_SHEETS, PROCESS_FILE_PREFIXES, buildWorkerProcessWorkbook };
+module.exports = { TEMPLATE_NAME, PROCESS_FILE_PREFIXES, buildWorkerProcessWorkbook };

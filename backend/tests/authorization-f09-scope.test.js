@@ -259,10 +259,10 @@ test('process Excel list and explicit process export are scoped server-side', ()
 
 test('company-wide data builder enforces complete process scope before cache/data return', () => {
   const src = read('controllers/companyExcelDataController.js');
-  assert.match(src, /async function assertCompanyDataScope\(actor\)/);
-  assert.match(src, /await assertCompanyDataScope\(actor\);[\s\S]*const cached/);
-  assert.match(src, /buildCompanyData\(yearMonth, actor\)[\s\S]*await assertCompanyDataScope\(actor\)/);
-  assert.match(src, /assertProcessesScope\(actor, companyProcessIds/);
+  assert.match(src, /async function assertCompanyDataScope\(actor, codes = PROCESS_CODES\)/);
+  assert.match(src, /const companyProcessIds = await getCompanyProcessIds\(codes\);[\s\S]*assertProcessesScope\(actor, companyProcessIds/);
+  assert.match(src, /await assertCompanyDataScope\(actor, codes\);[\s\S]*const cached/);
+  assert.match(src, /buildCompanyData\(yearMonth, actor, codes = PROCESS_CODES\)[\s\S]*await assertCompanyDataScope\(actor, codes\)[\s\S]*loadBulkCompanyReports\(yearMonth, actor, codes\)/);
 });
 
 test('company group and company-all exports use subset/global scope rules', () => {
@@ -321,8 +321,8 @@ test('formula lead capability is not exposed after formula feature removal', () 
 test('company-data service performs defense-in-depth scope assertion inside builder', () => {
   const src=read('controllers/companyExcelDataController.js');
   const build=src.indexOf('async function buildCompanyData');
-  const assertAt=src.indexOf('await assertCompanyDataScope(actor)',build);
-  const load=src.indexOf('loadBulkCompanyReports(yearMonth, actor)',build);
+  const assertAt=src.indexOf('await assertCompanyDataScope(actor, codes)',build);
+  const load=src.indexOf('loadBulkCompanyReports(yearMonth, actor, codes)',build);
   assert.ok(build>=0 && assertAt>build && load>assertAt);
 });
 

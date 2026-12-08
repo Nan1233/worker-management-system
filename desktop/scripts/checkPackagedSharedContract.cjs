@@ -23,13 +23,23 @@ if (!hasSharedContract) {
   throw new Error('[KTC] electron-builder phải đóng gói ../shared/excelSyncContract.cjs vào resources/shared.');
 }
 
+const reportDetailsSource = path.resolve(__dirname, '../../shared/reportDetailNormalizer.cjs');
+if (!fs.existsSync(reportDetailsSource) || !entries.some(entry => entry?.from === '../shared' && entry?.to === 'shared' && (entry.filter?.includes('reportDetailNormalizer.cjs') || entry.filter?.includes('**/*')))) {
+  throw new Error('[KTC] Missing packaged shared report detail normalizer.');
+}
+
+const excelDateSource = path.resolve(__dirname, '../../shared/excelDateKey.cjs');
+if (!fs.existsSync(excelDateSource) || !entries.some(entry => entry?.from === '../shared' && entry?.to === 'shared' && (entry.filter?.includes('excelDateKey.cjs') || entry.filter?.includes('**/*')))) {
+  throw new Error('[KTC] Missing packaged shared Excel date key.');
+}
+
 const runtimeConsumers = [
   path.resolve(__dirname, '../electron/monthlyWorkbookLocal.cjs'),
   path.resolve(__dirname, '../electron/excelDbSync.cjs')
 ];
 for (const file of runtimeConsumers) {
   const source = fs.readFileSync(file, 'utf8');
-  if (!source.includes("require('../../shared/excelSyncContract.cjs')")) {
+  if (!/require\s*\(\s*(?:['"]\.\.\/\.\.\/shared\/excelSyncContract\.cjs['"]|[\s\S]*?['"]\.\.\/\.\.\/shared\/excelSyncContract\.cjs['"])\s*\)/.test(source)) {
     throw new Error(`[KTC] Runtime consumer không còn dùng shared contract chuẩn: ${file}`);
   }
 }

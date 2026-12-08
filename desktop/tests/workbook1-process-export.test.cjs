@@ -1,0 +1,379 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const ExcelJS = require('exceljs');
+const { buildProcessWorkbookLocal } = require('../electron/monthlyWorkbookLocal.cjs');
+const { WORKBOOK1_FORMS } = require('../electron/originalProcessExcelTemplate.cjs');
+
+const source = path.resolve(__dirname,'../../backend/templates/Workbook1.xlsx');
+const cases = Object.entries(WORKBOOK1_FORMS);
+// ExcelJS serializes an explicitly empty fill as no fill. Both render
+// identically in Excel/WPS; keep strict comparisons for actual solid colors.
+const visibleFill = (fill) => !fill || fill.pattern === 'none'
+  ? { type:'pattern', pattern:'none' }
+  : fill;
+const cellText = (cell) => {
+  const value=cell.value;
+  return String(value && typeof value === 'object' ? value.result ?? value.text ?? '' : value ?? '').trim();
+};
+test('Workbook1.xlsx is the one approved source for all six process sheets', async () => {
+  assert.ok(fs.existsSync(source),'The six-sheet workbook must be checked into backend/templates');
+  const original = new ExcelJS.Workbook();
+  await original.xlsx.readFile(source);
+  for (const [code,form] of cases) {
+    assert.equal(form.file,'Workbook1.xlsx',code);
+    const sheet = original.getWorksheet(form.sheet);
+    assert.ok(sheet,'Missing source sheet for '+code);
+    assert.ok(cellText(sheet.getCell(form.header,1)).toUpperCase()==='STT',code+' header');
+  }
+});
+for (const [code,form] of cases) {
+  test(code+' export preserves only its matching Workbook1 sheet and no sample data',async () => {
+    const built = await buildProcessWorkbookLocal({
+      date:'2026-11-01',processCode:code,
+      payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',processes:{}}
+    });
+    assert.equal(built.templateKind,'workbook1-sheet');
+    const exported = new ExcelJS.Workbook();
+    await exported.xlsx.load(built.buffer);
+    const visible = exported.worksheets.filter(s=>!s.name.startsWith('_KTC_'));
+    assert.deepEqual(visible.map(s=>s.name),code === 'GC' ? [form.sheet,'TAY MÁY CẮT LỒNG'] : [form.sheet]);
+    const sheet = exported.getWorksheet(form.sheet);
+    assert.equal(String(sheet.getCell(form.header,1).value).trim().toUpperCase(),'STT');
+    assert.equal(sheet.getCell(form.first,3).value,null,'Sample employee data must be removed');
+    assert.equal(built.processCode,code);
+    const sync = exported.getWorksheet('_KTC_SYNC');
+    assert.ok(sync, code+' sync metadata exists');
+    assert.equal(sync.state, 'veryHidden');
+    const meta = JSON.parse(String(sync.getCell('A1').value));
+    assert.equal(meta.sheetName, sheet.name, code+' metadata points to actual exported sheet');
+    assert.equal(meta.processCode, code);
+    assert.equal(meta.yearMonth, '2026-11');
+    assert.equal(sync.rowCount, 2, code+' empty export has no report IDs');
+  });
+}
+
+const defectCodes = { GC:'CAT01', MAI:'MAI_NG_01', DO:'DO_NG_01', XLBV:'XLBV01', EP:'EP01', CAN:'CAN01' };
+const firstNgColumns = { GC:'AI', MAI:'AP', DO:'AL', XLBV:'W', EP:'Q', CAN:'Q' };
+test('Workbook1 maps approved report rows and each process-specific coded NG column', async () => {
+  for (const [code,form] of cases) {
+    const defectCode = defectCodes[code];
+    const report = {
+      id:101, work_date:'2026-11-10', created_at:'2026-11-10T10:30:00',
+      worker_code:'49-001', full_name:'Nhân viên kiểm thử', shift:'A',
+      machine_no:'TEST-01', product_code:'P01', status:'approved',
+      dataSource:'production_reports', isApprovedDatabaseRecord:true,
+      calculationSnapshot: {
+        trainingFactor:1, standard:500, workingTime:12, actualTime:10,
+        deductionTime:2, ok:99, allNg:1, countedNg:1, enteredOutput:100,
+        adjustedOutput:100, outputPerHour:10, achievement:0.2, ngRate:0.01
+      },
+      defects:[{defect_type_code:defectCode, defect_type_name:defectCode, defect_quantity:1}],
+      deductions:[]
+    };
+    const built = await buildProcessWorkbookLocal({
+      date:'2026-11-01', processCode:code,
+      payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',
+        processes:{[code]:{reports:[report]}}}
+    });
+    const exported = new ExcelJS.Workbook();
+    await exported.xlsx.load(built.buffer);
+    const sheet = exported.getWorksheet(form.sheet);
+    const sync = exported.getWorksheet('_KTC_SYNC');
+    assert.ok(sync, code+' sync metadata exists');
+    assert.equal(sync.state, 'veryHidden');
+    assert.equal(JSON.parse(String(sync.getCell('A1').value)).sheetName, sheet.name);
+    assert.equal(sync.rowCount, 3, code+' exactly one report metadata row');
+    assert.equal(sync.getCell('A3').value, 101, code+' report identity preserved');
+    const dataRow = form.first;
+    if (code === 'MAI') {
+      assert.equal(sheet.getCell('J'+dataRow).value, 12, 'Mài J uses approved workingTime');
+      assert.equal(sheet.getCell('K'+dataRow).value, 12, 'Mài K must equal J, not approved actualTime');
+      assert.equal(sheet.getCell('L'+dataRow).value, 2, 'Mài deduction hours remain separate');
+    }
+    const original = new ExcelJS.Workbook();
+    await original.xlsx.readFile(source);
+    const originalSheet = original.getWorksheet(form.sheet);
+    const originalPink = originalSheet.getCell('B'+(form.first-1)).fill;
+    // H onward should not widen merely due to long headers/sample formatting.
+    // An empty data column (e.g. H on MÀI) retains its source width.
+    for (let col=8;col<=Math.min(sheet.columnCount,20);col++) {
+      const hasReportValue = sheet.getRow(dataRow).getCell(col).value !== null &&
+        sheet.getRow(dataRow).getCell(col).value !== undefined;
+      if (hasReportValue)continue;
+      const before=Number(originalSheet.getColumn(col).width)||0;
+      const after=Number(sheet.getColumn(col).width)||0;
+      assert.ok(after >= Math.min(before,80),
+        code+' unused column '+col+' remains legible or is safely width-capped');
+      assert.ok(after <= 80,code+' column '+col+' must not be excessively wide');
+    }
+    assert.deepEqual(sheet.getCell('B'+(form.first-1)).fill,originalPink,code+' pink date row keeps source fill');
+    assert.equal(sheet.getCell('C'+dataRow).value,'49-001',code+' employee');
+    assert.equal(sheet.getCell(firstNgColumns[code]+dataRow).value,1,code+' coded NG');
+    assert.equal(sheet.getCell('A'+(form.first-1)).value,'10/11/2026',code+' date separator');
+    assert.equal(sheet.getColumn(2).hidden,true,code+' submission-time column hidden');
+    const workingField = Object.entries(form.fields).find(([,key]) => key === 'workingTime')?.[0];
+    const actualField = Object.entries(form.fields).find(([,key]) => key === 'actualTime')?.[0];
+    const outputField = Object.entries(form.fields).find(([,key]) => key === 'output')?.[0];
+    const hourlyField = Object.entries(form.fields).find(([,key]) => key === 'outputPerHour')?.[0];
+    if (workingField && actualField) {
+      assert.equal(sheet.getCell(actualField+dataRow).value, 12,
+        code+' duplicate actual time must equal visible working time, not the old approved actual_time');
+      assert.equal(sheet.getCell(workingField+dataRow).value, 12,
+        code+' source working time remains unchanged');
+      assert.equal(sheet.getColumn(actualField).hidden, true,
+        code+' secondary time column is hidden');
+      if (hourlyField && outputField) {
+        const rate = sheet.getCell(hourlyField+dataRow).value;
+        assert.equal(typeof rate.formula, 'string', code+' hourly productivity must be an Excel formula');
+        assert.ok(rate.formula.includes(outputField+dataRow+'/'+workingField+dataRow),
+          code+' productivity uses visible working-time column '+workingField);
+        assert.ok(Math.abs(rate.result - 100/12) < 1e-9,
+          code+' cached productivity uses 100 output divided by 12 visible hours');
+      }
+    }
+    const columnNumber = (letters) => letters.split('').reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
+    // The last NG column is not always the rightmost valid column:
+    // ÉP keeps working time/note at AG:AH; CÁN keeps working time at AA.
+    const expectedLastCol = Math.max(
+      ...Object.keys(form.fields).map(columnNumber),
+      ...(form.defects ? [columnNumber(form.defects[1])] : []),
+      ...(form.deductions ? [columnNumber(form.deductions[1])] : []),
+      ...(code === 'MAI' ? [columnNumber('AW')] : [])
+    );
+    const idColumn = JSON.parse(String(sync.getCell('A1').value)).columns.find(field => field.key === 'id');
+    assert.equal(idColumn.index, expectedLastCol+1, code+' only sync ID follows the visible template');
+    assert.equal(sheet.columnCount,expectedLastCol+1,code+' no unused columns beyond sync ID');
+    assert.equal(sheet.getColumn(idColumn.index).hidden,true);
+    assert.equal(sheet.getCell(dataRow,idColumn.index).value,101);
+    assert.equal(sheet.getCell(form.header,idColumn.index).value,'_KTC_REPORT_ID');
+    // Inspect row models without creating a cell beyond the table edge.
+    // ExcelJS may return undefined for a missing cell's hasStyle.
+    for (const rowIndex of [form.first-1,dataRow]) {
+      const outside=sheet.getRow(rowIndex)._cells?.[expectedLastCol+1];
+      assert.ok(!outside?.hasStyle,code+' no styled cell beyond right edge at row '+rowIndex);
+      assert.ok(!outside?.value,code+' no value beyond right edge at row '+rowIndex);
+    }
+    const dateCol = Object.entries(form.fields).find(([,key])=>key==='date')?.[0];
+    assert.ok(dateCol,code+' must have the work-date column');
+    assert.equal(sheet.getCell(dateCol+dataRow).value?.toISOString().slice(0,10),'2026-11-10',code+' work date has no timezone shift');
+    assert.ok(sheet.getColumn(1).width >= 16,code+' date separator column is wide enough');
+    assert.ok(sheet.getColumn(dateCol).width >= 16,code+' work-date column is wide enough');
+    assert.equal(sheet.getCell(dateCol+dataRow).numFmt,'dd/mm/yyyy',code+' work-date display format');
+    const trainingColumn=Object.entries(form.fields).find(([,field])=>field==='training')?.[0];
+    if(trainingColumn){
+      const trainingCell=sheet.getCell(trainingColumn+dataRow);
+      assert.equal(trainingCell.value,1,code+' training ratio stays 1 for 100%');
+      assert.equal(trainingCell.numFmt,'0%',code+' training displays as 100%, not 100.00%');
+    }
+
+    const visibleTime = Object.entries(form.fields).find(([,key]) => key === 'workingTime')?.[0]
+      || Object.entries(form.fields).find(([,key]) => key === 'actualTime')?.[0];
+    const stdCol = Object.entries(form.fields).find(([,key]) => key === 'standard')?.[0]
+      || Object.entries(form.fields).find(([,key]) => key === 'expectedOutput')?.[0];
+    if (visibleTime && stdCol) {
+      const standardCell = sheet.getCell(stdCol+dataRow);
+      assert.equal(typeof standardCell.value.formula, 'string',code+' target standard is a formula');
+      assert.ok(standardCell.value.formula.includes('*'+visibleTime+dataRow),
+        code+' total target standard multiplies hourly DB standard by visible hours');
+      assert.equal(standardCell.value.result, 500*(workingField ? 12 : 10),
+        code+' standard target is 500 SP/h x the visible time');
+    }
+    // The company's data presentation rule keeps fractions only for hours.
+    const outputCol=Object.entries(form.fields).find(([,key])=>key==='output')?.[0];
+    const hourlyCol=Object.entries(form.fields).find(([,key])=>key==='outputPerHour')?.[0];
+    if(stdCol) assert.equal(sheet.getCell(stdCol+dataRow).numFmt,'#,##0',
+      code+' total standard is whole pieces, never decimal SP/h');
+    if(outputCol) assert.equal(sheet.getCell(outputCol+dataRow).numFmt,'#,##0',
+      code+' output quantity is a whole number');
+    if(hourlyCol) assert.equal(sheet.getCell(hourlyCol+dataRow).numFmt,'#,##0',
+      code+' output/hour displays without decimal digits');
+    const timeFields=Object.entries(form.fields).filter(([,key])=>/(?:time|hours|minutes|duration)/i.test(key));
+    assert.ok(timeFields.length,code+' has time columns');
+    for(const [letter] of timeFields){
+      const originalWidth=originalSheet.getColumn(letter).width;
+      if (!sheet.getColumn(letter).hidden) {
+        assert.ok(sheet.getColumn(letter).width >= 10,
+          code+' visible time column shows 12.00 and padding: '+letter);
+        assert.ok(sheet.getColumn(letter).width <= 80,
+          code+' column width is bounded for readable export: '+letter);
+      }
+      const cell=sheet.getCell(letter+dataRow);
+      if(typeof cell.value==='number')
+        assert.equal(cell.numFmt,'#,##0.00',code+' time displays with 2 decimals: '+letter);
+    }
+
+    for (const [column,key] of Object.entries(form.fields)) {
+      if (key !== 'achievement' && key !== 'ngRate') continue;
+      const cell=sheet.getCell(column+dataRow);
+      assert.equal(cell.numFmt,'0%',code+' '+key+' is displayed as whole percent');
+      if (key === 'achievement') {
+        assert.equal(cell.value.result, 100/(500*(workingField ? 12 : 10)),
+          code+' achievement uses output / total standard');
+        assert.match(cell.value.formula,/\//,code+' achievement stays a native Excel formula');
+      } else assert.equal(cell.value,0.01,code+' NG percentage remains a numeric ratio');
+      assert.equal(cell.fill?.fgColor?.argb,key==='achievement' ? 'FFFF5252' : 'FFC6E0B4',
+        code+' '+key+' matches Gia công color thresholds');
+    }
+    for (const col of [1,3,Math.min(sheet.columnCount,16)]) {
+      const header=sheet.getRow(form.header).getCell(col);
+      assert.equal(header.alignment?.horizontal,'center',code+' header centered horizontally');
+      assert.equal(header.alignment?.vertical,'middle',code+' header centered vertically');
+      assert.equal(header.alignment?.wrapText,true,code+' header wraps');
+    }
+    assert.ok(sheet.getColumn(4).width >= 'Nhân viên kiểm thử'.length+4,
+      code+' worker name fits without clipping');
+    for (const position of [[form.header,1],[form.first-1,1],[dataRow,3],[dataRow,Math.max(...Object.keys(form.fields).map(c=>c.split('').reduce((n,v)=>n*26+v.charCodeAt(0)-64,0)))]]) {
+      const cell=sheet.getRow(position[0]).getCell(position[1]);
+      assert.equal(cell.font?.name,'Times New Roman',code+' font name '+position);
+      assert.equal(cell.font?.size,12,code+' font size '+position);
+    }
+  }
+});
+
+test('MÀI: repeated days share the same pink separator and table ends after data', async () => {
+  const makeReport = (id, workDate) => ({
+    id, work_date:workDate, created_at:workDate+'T10:00:00',
+    worker_code:'49-001',full_name:'Kiểm thử',shift:'A',
+    dataSource:'production_reports',isApprovedDatabaseRecord:true,
+    calculationSnapshot: {
+      trainingFactor:1,standard:100,workingTime:8,actualTime:8,deductionTime:0,
+      ok:10,allNg:0,countedNg:0,enteredOutput:10,adjustedOutput:10,
+      outputPerHour:1.25,achievement:0.1,ngRate:0
+    },defects:[],deductions:[]
+  });
+  const original = new ExcelJS.Workbook();
+  await original.xlsx.readFile(source);
+  const sourcePink = original.getWorksheet('Mài').getCell('A2').fill;
+  const sourceDataSheet = original.getWorksheet('Mài');
+  const built = await buildProcessWorkbookLocal({
+    date:'2026-11-01',processCode:'MAI',
+    payload:{
+      yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',
+      processes:{MAI:{reports:[makeReport(1,'2026-11-06'),makeReport(2,'2026-11-08')]}}
+    }
+  });
+  const result = new ExcelJS.Workbook();
+  await result.xlsx.load(built.buffer);
+  const sheet = result.getWorksheet('Mài');
+  assert.equal(sheet.getCell('A2').value,'06/11/2026');
+  assert.equal(sheet.getCell('A4').value,'08/11/2026');
+  assert.deepEqual(sheet.getCell('A2').fill,sourcePink);
+  for (const row of [2,4]) {
+    for (const col of [1,3,10,25,48]) {
+      assert.deepEqual(sheet.getRow(row).getCell(col).fill,sourcePink,
+        'Pink fill at row '+row+' column '+col);
+    }
+  }
+  assert.equal(sheet.getCell('C3').value,'49-001');
+  assert.equal(sheet.getCell('C5').value,'49-001');
+  for (const row of [3,5]) {
+    for (const col of [1,3,9,10,11,25,48]) {
+      const expected = sourceDataSheet.getRow(3).getCell(col).fill;
+      const actual = sheet.getRow(row).getCell(col).fill;
+      assert.deepEqual(visibleFill(actual),visibleFill(expected),'Normal source column fill at data row '+row+' col '+col);
+      assert.notDeepEqual(actual,sourcePink,'Data row '+row+' col '+col+' must never become pink');
+    }
+  }
+  assert.equal(sheet.rowCount,5,'No styled empty source rows remain');
+  assert.match(sheet.pageSetup.printArea,/5$/,'Print range ends with last actual report');
+  for (const row of [2,3,4,5]) {
+    for (const col of [1,3,10,36,48]) {
+      const border=sheet.getRow(row).getCell(col).border;
+      for (const edge of ['top','bottom','left','right'])
+        assert.ok(border?.[edge]?.style, 'Complete grid at MAI '+row+':'+col+' '+edge);
+    }
+  }
+  // KTC's Gia công threshold colors are written to the data cell itself;
+  // template CF must not override these fixed company-wide colors.
+  assert.equal(sheet.getCell('AJ3').fill?.fgColor?.argb,'FFFF5252');
+  assert.equal(sheet.getCell('AJ5').fill?.fgColor?.argb,'FFFF5252');
+  assert.ok(!(sheet.conditionalFormattings||[]).some(entry=>/^AJ\\d/.test(String(entry.ref))),
+    'No original MÀI %TT rule may override KTC shared palette');
+});
+
+test('ĐO: only day separators are pink, all report rows use original per-column palette',async () => {
+  const createReport=(id,date)=>({
+    id,work_date:date,created_at:date+'T09:00:00',worker_code:'4093',full_name:'Kiểm thử',
+    dataSource:'production_reports',isApprovedDatabaseRecord:true,shift:'A',
+    calculationSnapshot:{trainingFactor:1,standard:12.5,workingTime:8,actualTime:6,
+      deductionTime:2,ok:100,allNg:0,countedNg:0,enteredOutput:100,
+      adjustedOutput:100,outputPerHour:16.67,achievement:1,ngRate:0},
+    defects:[],deductions:[]
+  });
+  const original=new ExcelJS.Workbook();
+  await original.xlsx.readFile(source);
+  const sample=original.getWorksheet('Đo');
+  const built=await buildProcessWorkbookLocal({
+    date:'2026-11-01',processCode:'DO',
+    payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',
+      processes:{DO:{reports:[createReport(1,'2026-11-07'),createReport(2,'2026-11-08')]}}}
+  });
+  const output=new ExcelJS.Workbook();
+  await output.xlsx.load(built.buffer);
+  const sheet=output.getWorksheet('Đo');
+  assert.equal(sheet.rowCount,5);
+  assert.equal(sheet.getCell('A2').value,'07/11/2026');
+  assert.equal(sheet.getCell('A4').value,'08/11/2026');
+  for(const row of [2,4])for(const col of [1,3,9,10,11,25]){
+    assert.deepEqual(sheet.getRow(row).getCell(col).fill,sample.getCell('A2').fill,
+      'Day separator pink at '+row+':'+col);
+  }
+  for(const row of [2,3,4,5])for(const col of [1,3,9,10,11,25]){
+    const border=sheet.getRow(row).getCell(col).border;
+    for(const edge of ['top','bottom','left','right'])
+      assert.ok(border?.[edge]?.style,'Complete grid at DO '+row+':'+col+' '+edge);
+  }
+  assert.equal(sheet.getCell('AF3').fill?.fgColor?.argb,'FFC6E0B4');
+  assert.equal(sheet.getCell('AF5').fill?.fgColor?.argb,'FFC6E0B4');
+  assert.ok(!(sheet.conditionalFormattings||[]).some(entry=>/^AF\\d/.test(String(entry.ref))),
+    'No original ĐO %TT rule may override KTC shared palette');
+  for(const row of [3,5])for(const col of [1,3,9,10,11,25]){
+    const fill=sheet.getRow(row).getCell(col).fill;
+    assert.deepEqual(visibleFill(fill),visibleFill(sample.getRow(3).getCell(col).fill),
+      'Data retains original color at '+row+':'+col);
+    assert.notDeepEqual(fill,sample.getCell('A2').fill,
+      'Data must not become pink at '+row+':'+col);
+  }
+});
+
+test('All six Workbook1 forms use Gia công percentage bands at thresholds',async () => {
+  const scenarios=[
+    {achievement:1.00,ngRate:0.01,achievementColor:'FFC6E0B4',ngColor:'FFC6E0B4'},
+    {achievement:0.90,ngRate:0.03,achievementColor:'FFFFE699',ngColor:'FFFFE699'},
+    {achievement:0.8999,ngRate:0.0301,achievementColor:'FFFF5252',ngColor:'FFFF5252'}
+  ];
+  for (const [code,form] of cases) {
+    const reports=scenarios.map((scenario,index)=>({
+      id:301+index,work_date:'2026-11-10',
+      worker_code:'49-001',full_name:'Kiểm thử',shift:'A',
+      isApprovedDatabaseRecord:true,dataSource:'production_reports',
+      calculationSnapshot:{
+        trainingFactor:1,standard:100/(8*scenario.achievement),workingTime:8,actualTime:8,
+        deductionTime:0,ok:100,allNg:1,countedNg:1,enteredOutput:100,
+        adjustedOutput:100,outputPerHour:12.5,
+        achievement:scenario.achievement,ngRate:scenario.ngRate
+      },defects:[],deductions:[]
+    }));
+    const built=await buildProcessWorkbookLocal({
+      date:'2026-11-01',processCode:code,
+      payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',
+        processes:{[code]:{reports}}}
+    });
+    const workbook=new ExcelJS.Workbook();
+    await workbook.xlsx.load(built.buffer);
+    const sheet=workbook.getWorksheet(form.sheet);
+    for(const [letter,field] of Object.entries(form.fields)) {
+      if (field!=='achievement' && field!=='ngRate')continue;
+      for (const [index,scenario] of scenarios.entries()) {
+        const row=form.first+index;
+        const cell=sheet.getCell(letter+row);
+        assert.equal(cell.numFmt,'0%',code+' '+field+' whole percent format');
+        assert.equal(cell.fill?.fgColor?.argb,field==='achievement'
+          ?scenario.achievementColor:scenario.ngColor,code+' '+field+' color band '+index);
+      }
+    }
+  }
+});

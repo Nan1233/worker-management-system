@@ -10,8 +10,23 @@ function cleanPatch(input = {}) {
 
 exports.syncExcelEdits = async (req, res) => {
   if (!(await hasPermission(req.user, 'EXCEL_DB_SYNC'))) return res.status(403).json({ success:false, code:'PERMISSION_DENIED', message:'Bạn không có quyền đồng bộ Excel về DB' });
-  const changes = Array.isArray(req.body?.changes) ? req.body.changes.slice(0, 200) : [];
+  const changes = Array.isArray(req.body?.changes) ? req.body.changes : [];
+  if (changes.length > 200) return res.status(422).json({ success: false, code: 'EXCEL_SYNC_BATCH_TOO_LARGE', message: 'Mỗi lần đồng bộ tối đa 200 thay đổi Excel. Vui lòng chia nhỏ danh sách.' });
   if (!changes.length) return res.status(422).json({ success: false, message: 'Không có thay đổi Excel để đồng bộ' });
+
+  const seenReportIds = new Set();
+  for (const change of changes) {
+    if (change?.create === true) continue;
+    const id = Number(change?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    if (seenReportIds.has(id)) {
+      return res.status(422).json({
+        success: false, code: 'EXCEL_SYNC_DUPLICATE_REPORT_ID',
+        message: 'Một báo cáo xuất hiện nhiều lần trong danh sách đồng bộ. Hãy kiểm tra lại Excel.'
+      });
+    }
+    seenReportIds.add(id);
+  }
 
   const results = [];
   const affectedDates = new Set();
@@ -24,6 +39,12 @@ exports.syncExcelEdits = async (req, res) => {
         affectedDates.add(String(created.report.work_date).slice(0, 10));
         results.push({ id: created.report.id, create: true, success: true, version: created.version, updated_at: created.report.updated_at || created.report.created_at || null });
         continue;
+      }
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        throw Object.assign(new Error('Mã báo cáo Excel không hợp lệ'), { status: 422, code: 'EXCEL_REPORT_ID_INVALID', isPublic: true });
+      }
+      if (typeof change?.expected_updated_at !== 'string' || !change.expected_updated_at.trim() || !Number.isFinite(Date.parse(change.expected_updated_at))) {
+        throw Object.assign(new Error('Thiếu phiên bản báo cáo hợp lệ. Hãy xuất lại Excel từ hệ thống.'), { status: 422, code: 'EXCEL_REPORT_VERSION_REQUIRED', isPublic: true });
       }
       const patch = cleanPatch(change?.patch);
       if (!Object.keys(patch).length) {

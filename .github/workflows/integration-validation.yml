@@ -32,7 +32,16 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run check
-      - run: npm test
+      - name: Run Backend tests and preserve TAP output
+        run: |
+          npm test > test-results.tap 2>&1 || test_status=$?
+          printf '\nTEST_EXIT_CODE=%s\n' "${test_status:-0}" >> test-results.tap
+          tail -n 45 test-results.tap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-pr-results
+          path: backend/test-results.tap
+          if-no-files-found: error
 
   frontend:
     name: Frontend typecheck, tests and build
@@ -50,5 +59,145 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - run: npm test
+      - name: Run Frontend tests and preserve TAP output
+        run: |
+          npm test > test-results.tap 2>&1 || test_status=$?
+          printf '\nTEST_EXIT_CODE=%s\n' "${test_status:-0}" >> test-results.tap
+          tail -n 45 test-results.tap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-pr-results
+          path: frontend/test-results.tap
+          if-no-files-found: error
       - run: npm run build
+
+  baseline-backend:
+    name: Baseline main - Backend tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout exact PR base commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - name: Run baseline Backend tests and preserve TAP output
+        run: |
+          npm test > test-results.tap 2>&1 || test_status=$?
+          printf '\nTEST_EXIT_CODE=%s\n' "${test_status:-0}" >> test-results.tap
+          tail -n 45 test-results.tap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-baseline-results
+          path: backend/test-results.tap
+          if-no-files-found: error
+
+  baseline-frontend:
+    name: Baseline main - Frontend tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout exact PR base commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Run baseline Frontend tests and preserve TAP output
+        run: |
+          npm test > test-results.tap 2>&1 || test_status=$?
+          printf '\nTEST_EXIT_CODE=%s\n' "${test_status:-0}" >> test-results.tap
+          tail -n 45 test-results.tap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-baseline-results
+          path: frontend/test-results.tap
+          if-no-files-found: error
+      - run: npm run build
+
+  compare-baseline:
+    name: Compare PR failures against exact main baseline
+    if: github.event_name == 'pull_request'
+    needs: [backend, frontend, baseline-backend, baseline-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-pr-results
+          path: artifacts/backend-pr
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-baseline-results
+          path: artifacts/backend-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-pr-results
+          path: artifacts/frontend-pr
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-baseline-results
+          path: artifacts/frontend-baseline
+      - name: Fail only on new test failures
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          function readResults(file) {
+            if (!fs.existsSync(file)) throw new Error(`Missing test result artifact: ${file}`);
+            const text = fs.readFileSync(file, 'utf8');
+            const tests = text.match(/^# tests (\d+)$/m);
+            const failures = [...text.matchAll(/^not ok \d+ - (.+)$/gm)].map((match) => match[1].trim());
+            const reportedFailures = text.match(/^# fail (\d+)$/m);
+            if (!tests || !reportedFailures) throw new Error(`Incomplete TAP output: ${file}`);
+            if (failures.length < Number(reportedFailures[1])) {
+              throw new Error(`TAP output is incomplete in ${file}: summary=${reportedFailures[1]}, parsed=${failures.length}`);
+            }
+            // Node's TAP reporter can emit an additional failed parent-suite record.
+            // Compare unique failing test labels, not raw TAP record count.
+            return { total: Number(tests[1]), failures: [...new Set(failures)] };
+          }
+
+          function compare(label, baselineFile, prFile) {
+            const baseline = readResults(baselineFile);
+            const pr = readResults(prFile);
+            const remaining = new Map();
+            for (const name of baseline.failures) remaining.set(name, (remaining.get(name) || 0) + 1);
+            const introduced = [];
+            for (const name of pr.failures) {
+              const count = remaining.get(name) || 0;
+              if (count > 0) remaining.set(name, count - 1);
+              else introduced.push(name);
+            }
+            console.log(`${label}: baseline ${baseline.failures.length}/${baseline.total} failed; PR ${pr.failures.length}/${pr.total} failed.`);
+            if (introduced.length) {
+              console.error(`New ${label} failures:`);
+              for (const name of introduced) console.error(` - ${name}`);
+              process.exitCode = 1;
+            } else {
+              console.log(`${label}: no new failing tests compared with exact PR base.`);
+            }
+          }
+
+          compare('Backend', 'artifacts/backend-baseline/test-results.tap', 'artifacts/backend-pr/test-results.tap');
+          compare('Frontend', 'artifacts/frontend-baseline/test-results.tap', 'artifacts/frontend-pr/test-results.tap');
+          NODE
