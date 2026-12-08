@@ -83,6 +83,14 @@ async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
     const identityStartedAt = Date.now();
     const dbName = await currentDatabase(executor, fastStartup);
     const databaseLatencyMs = Date.now() - identityStartedAt;
+    if (isWorker) {
+      const expectedDatabase = String(process.env.DB_NAME || process.env.TIDB_DATABASE || '').trim();
+      if (expectedDatabase && dbName !== expectedDatabase) {
+        const error = new Error('Connected database does not match configured DB_NAME');
+        error.code = 'DATABASE_IDENTITY_MISMATCH';
+        throw error;
+      }
+    }
 
     const [tableRows] = await executor.query(
       `SELECT TABLE_NAME
@@ -236,13 +244,15 @@ async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
   } catch (error) {
     const code = String(error?.code || 'DATABASE_UNAVAILABLE');
     const reason =
-      code === 'ER_ACCESS_DENIED_ERROR' || code === 'ER_DBACCESS_DENIED_ERROR'
-        ? 'ACCESS_DENIED'
-        : /ssl|tls|certificate/i.test(String(error?.message || ''))
-          ? 'TLS_ERROR'
-          : /timeout|timed out|etimedout/i.test(String(error?.message || ''))
-            ? 'TIMEOUT'
-            : 'CONNECTION_ERROR';
+      code === 'DATABASE_IDENTITY_MISMATCH'
+        ? 'DATABASE_IDENTITY_MISMATCH'
+        : code === 'ER_ACCESS_DENIED_ERROR' || code === 'ER_DBACCESS_DENIED_ERROR'
+          ? 'ACCESS_DENIED'
+          : /ssl|tls|certificate/i.test(String(error?.message || ''))
+            ? 'TLS_ERROR'
+            : /timeout|timed out|etimedout/i.test(String(error?.message || ''))
+              ? 'TIMEOUT'
+              : 'CONNECTION_ERROR';
 
     return {
       ready: false,
