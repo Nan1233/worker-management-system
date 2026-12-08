@@ -1,9 +1,8 @@
 name: Publish KTC TEST Setup auto-update (beta)
 
-# Keep the established TEST auto-update workflow name and beta.yml feed.
-# This controlled migration builds MAIN against Production FE/BE so existing
-# TEST installations can detect the higher version through their beta feed.
-# It does not deploy Workers, change databases, or publish stable latest.yml.
+# Controlled migration: build MAIN against Production FE/BE while preserving
+# the installed TEST clients' existing beta.yml update feed.
+# No Worker deployment, database mutation, or stable latest.yml publication.
 on:
   workflow_dispatch:
     inputs:
@@ -84,8 +83,42 @@ jobs:
           npm run check
           npm run smoke:excel
 
+      - name: Generate a clean electron-builder config from package build settings
+        shell: pwsh
+        run: |
+          @'
+          const fs = require('node:fs');
+          const pkg = require('./package.json');
+          if (!pkg.build || typeof pkg.build !== 'object') {
+            throw new Error('package.json build configuration is missing');
+          }
+          const config = structuredClone(pkg.build);
+          config.extraMetadata = {
+            ...(config.extraMetadata || {}),
+            ktcDeploymentEnvironment: 'production',
+            ktcDisplayVersion: '1.9.18',
+            ktcUpdateChannel: 'beta'
+          };
+          config.buildVersion = pkg.version.split('-')[0];
+          config.win = {
+            ...(config.win || {}),
+            signAndEditExecutable: false
+          };
+          config.forceCodeSigning = false;
+          fs.writeFileSync(
+            '.electron-builder.production-beta.generated.json',
+            JSON.stringify(config, null, 2) + '\n'
+          );
+          console.log('Generated electron-builder config without package-only root keys.');
+          '@ | node
+
+      - name: Validate generated electron-builder config
+        shell: pwsh
+        run: |
+          node -e "const c=require('./.electron-builder.production-beta.generated.json'); if(c.extraMetadata.ktcDeploymentEnvironment!=='production'||c.extraMetadata.ktcUpdateChannel!=='beta'||c.appId!=='vn.ktc.productioncontrol'||!c.files) process.exit(1); console.log('Generated config contract OK')"
+
       - name: Build unsigned MAIN Setup with Production endpoints and existing Beta channel
-        run: npx electron-builder --config electron-builder.production-beta.json --win nsis --x64 --publish never
+        run: npx electron-builder --config .electron-builder.production-beta.generated.json --win nsis --x64 --publish never
 
       - name: Verify migration update assets and checksum
         shell: pwsh
@@ -116,4 +149,4 @@ jobs:
             --repo "${{ github.repository }}" `
             --prerelease --latest=false `
             --title "KTC MAIN $env:RELEASE_VERSION (Production migration)" `
-            --notes "Unsigned migration package built from main. Uses Production FE/BE endpoints and preserves the existing beta.yml update feed so installed TEST Desktop clients can detect this update. SHA256 checksum included."
+            --notes "Unsigned migration package built from main. Uses Production FE/BE endpoints and preserves the existing beta.yml update feed. SHA256 checksum included."
