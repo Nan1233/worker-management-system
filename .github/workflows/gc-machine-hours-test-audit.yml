@@ -33,7 +33,6 @@ jobs:
       KTC_AUDIT_API_URL: https://ktc-be-test.nan978971.workers.dev/api/reports/export-excel/company-data
       KTC_E2E_MANAGER_USERNAME: ${{ secrets.KTC_E2E_MANAGER_USERNAME }}
       KTC_E2E_MANAGER_PASSWORD: ${{ secrets.KTC_E2E_MANAGER_PASSWORD }}
-      KTC_AUDIT_TOKEN: ${{ secrets.KTC_AUDIT_TOKEN }}
       KTC_E2E_DATE: ${{ inputs.smoke_date }}
       KTC_AUDIT_FROM_MONTH: ${{ inputs.audit_from_month }}
     steps:
@@ -53,7 +52,6 @@ jobs:
           [[ "$KTC_AUDIT_FROM_MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]
           test -n "$KTC_E2E_MANAGER_USERNAME"
           test -n "$KTC_E2E_MANAGER_PASSWORD"
-          test -n "$KTC_AUDIT_TOKEN"
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run remote GC machine accounting smoke (read-only)
