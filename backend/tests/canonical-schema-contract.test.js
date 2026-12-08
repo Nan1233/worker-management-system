@@ -34,6 +34,14 @@ test('canonical contract includes precision, nullability and critical indexes', 
     'decimal(18,6)',
   );
   assert.equal(
+    schema.tables.product_standards.columns.encoding_code.type,
+    'varchar(180)',
+  );
+  assert.equal(
+    schema.tables.production_reports.columns.updated_by.type,
+    'bigint',
+  );
+  assert.equal(
     schema.tables.production_reports_temp.columns.extra_data.type,
     'json',
   );
