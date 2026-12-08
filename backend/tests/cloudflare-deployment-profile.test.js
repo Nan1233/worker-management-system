@@ -22,7 +22,7 @@ test('Cloudflare TEST profile is explicitly isolated to TEST frontend origin', (
   assert.equal(config.vars.KTC_ENVIRONMENT, 'test');
   assert.equal(config.vars.NODE_ENV, 'test');
   assert.equal(config.vars.DB_NAME, 'worker_management_test');
-  assert.deepEqual(config.secrets.required, ['JWT_SECRET', 'DB_PASSWORD', 'TIDB_DATABASE_URL']);
+  assert.equal(config.secrets, undefined, 'TEST permits account-side plaintext bindings; runtime still validates required values');
   assert.equal(config.vars.KTC_FRONTEND_ORIGIN, TEST_FRONTEND_ORIGIN);
   const profile = resolveCloudflareDeploymentProfile(config.vars);
   assert.equal(profile.environment, 'test');
