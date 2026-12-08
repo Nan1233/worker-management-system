@@ -109,7 +109,7 @@ async function syncType(db, table, names, processId) {
     } else if (action.kind === 'insert') {
       await db.execute(
         `INSERT INTO deduction_types (process_id, deduction_code, deduction_name, sort_order, status) VALUES (?, ?, ?, ?, 'active')`,
-        [Number(config.id), action.code, action.label, action.sortOrder]
+        [processId, action.code, action.label, action.sortOrder]
       );
     }
   }
@@ -119,7 +119,6 @@ async function main() {
   if (!dbConfig.user || !dbConfig.password || !dbConfig.database) {
     throw new Error('DB_USER, DB_PASSWORD, and DB_NAME must be provided via environment variables.');
   }
-  console.log(JSON.stringify({ mode: apply ? 'APPLY' : 'DRY_RUN', dbHost: dbConfig.host, dbPort: dbConfig.port, dbName: dbConfig.database, processId, processCode: PROCESS_CODE }));
   const db = await mysql.createConnection(dbConfig);
   try {
     const [processRows] = await db.execute(
