@@ -3,12 +3,14 @@
 /**
  * Read-only historical GC machine-hours audit through the KTC TEST API.
  * This intentionally does not connect directly to a local database and never
- * writes to the database. Requires an admin/manager token permitted to read
- * company export data from the configured test API.
+ * writes to the database. Requires manager credentials or a valid token
+ * permitted to read company export data from the configured TEST API.
  *
  * Environment:
  *   KTC_AUDIT_API_URL (optional; defaults to KTC BE test company-data endpoint)
- *   KTC_AUDIT_TOKEN or TOKEN (Bearer token; never printed)
+ *   KTC_E2E_MANAGER_USERNAME / KTC_E2E_MANAGER_PASSWORD (login credentials; token is acquired at runtime)
+ *   KTC_AUDIT_TOKEN or TOKEN (optional pre-issued Bearer token)
+ *   KTC_AUDIT_CUTOFF (optional exclusive YYYY-MM-DD; defaults to current UTC date)
  *   KTC_AUDIT_FROM_MONTH (optional YYYY-MM; defaults to 2020-01)
  *
  * Run from backend:
@@ -20,8 +22,16 @@ const API_URL = String(
   process.env.KTC_AUDIT_API_URL ||
   'https://ktc-be-test.nan978971.workers.dev/api/reports/export-excel/company-data'
 ).trim();
-const TOKEN = String(process.env.KTC_AUDIT_TOKEN || process.env.TOKEN || '').trim();
-const CUTOFF = '2026-10-08';
+const STATIC_TOKEN = String(process.env.KTC_AUDIT_TOKEN || process.env.TOKEN || '').trim();
+const MANAGER_USERNAME = String(process.env.KTC_E2E_MANAGER_USERNAME || '').trim();
+const MANAGER_PASSWORD = String(process.env.KTC_E2E_MANAGER_PASSWORD || '');
+const CUTOFF = String(process.env.KTC_AUDIT_CUTOFF || new Date().toISOString().slice(0, 10)).trim();
+const cutoffDate = new Date(`${CUTOFF}T00:00:00.000Z`);
+if (!/^\d{4}-\d{2}-\d{2}$/.test(CUTOFF)
+    || Number.isNaN(cutoffDate.getTime())
+    || cutoffDate.toISOString().slice(0, 10) !== CUTOFF) {
+  throw new Error('KTC_AUDIT_CUTOFF must be a valid YYYY-MM-DD date');
+}
 const MAX_MACHINE_HOURS = 12;
 const FROM_MONTH = String(process.env.KTC_AUDIT_FROM_MONTH || '2020-01').trim();
 
@@ -215,14 +225,14 @@ function monthList(fromMonth, cutoff) {
   return months;
 }
 
-async function fetchMonth(yearMonth) {
+async function fetchMonth(yearMonth, token) {
   const url = new URL(API_URL);
   url.searchParams.set('date', `${yearMonth}-01`);
   let lastError;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
       const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/json' }
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
       });
       const text = await response.text();
       let payload;
@@ -241,14 +251,35 @@ async function fetchMonth(yearMonth) {
   throw lastError || new Error(`TEST_API_REQUEST_FAILED month=${yearMonth}`);
 }
 
+async function acquireToken() {
+  if (STATIC_TOKEN) return STATIC_TOKEN;
+  if (!MANAGER_USERNAME || !MANAGER_PASSWORD) {
+    throw new Error('Set KTC_E2E_MANAGER_USERNAME and KTC_E2E_MANAGER_PASSWORD, or provide KTC_AUDIT_TOKEN');
+  }
+  const baseUrl = String(process.env.KTC_CLOUDFLARE_API_URL || new URL(API_URL).origin).replace(/\/$/, '');
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ username: MANAGER_USERNAME, password: MANAGER_PASSWORD, access_type: 'management' })
+  });
+  const text = await response.text();
+  let payload;
+  try { payload = JSON.parse(text); } catch { payload = null; }
+  const token = String(payload?.accessToken || payload?.token || '').trim();
+  if (!response.ok || payload?.success !== true || !token) {
+    throw new Error(`TEST_MANAGER_LOGIN_FAILED status=${response.status} code=${payload?.code || 'INVALID_RESPONSE'}`);
+  }
+  return token;
+}
+
 async function main() {
-  if (!TOKEN) throw new Error('Missing auth token: set KTC_AUDIT_TOKEN or TOKEN in the terminal; token is never printed');
+  const token = await acquireToken();
   const months = monthList(FROM_MONTH, CUTOFF);
   const findings = [];
   const failures = [];
   for (const yearMonth of months) {
     try {
-      const data = await fetchMonth(yearMonth);
+      const data = await fetchMonth(yearMonth, token);
       const reports = data?.processes?.GC?.reports;
       if (!Array.isArray(reports)) throw new Error(`TEST_API_GC_REPORTS_MISSING month=${yearMonth}`);
       for (const report of reports) {
@@ -260,6 +291,10 @@ async function main() {
       failures.push({ month: yearMonth, message: error?.message || String(error) });
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  if (findings.length === 0 && failures.length === 0) {
+    failures.push({ month: 'ALL', message: 'NO_GC_REPORTS_FOUND_IN_AUDIT_RANGE' });
   }
 
   const deductionCounts = findings.reduce((acc, item) => {
