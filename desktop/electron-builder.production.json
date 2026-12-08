@@ -4,5 +4,9 @@
     "ktcDeploymentEnvironment": "production",
     "ktcDisplayVersion": "1.9.18"
   },
-  "buildVersion": "1.9.27"
+  "buildVersion": "1.9.27",
+  "win": {
+    "signAndEditExecutable": false,
+    "signExecutable": false
+  }
 }

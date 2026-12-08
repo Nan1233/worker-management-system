@@ -19,8 +19,7 @@ jobs:
       run:
         working-directory: desktop
     env:
-      CSC_LINK: ${{ secrets.CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -41,22 +40,40 @@ jobs:
         run: |
           npm run check
           npm run smoke:excel
-          npm run test:release-signing
-          npm run release:signing-check
 
-      - name: Build Production NSIS Setup
+      # Build migration package with production endpoints but beta updater feed.
+      - name: Build unsigned Production Beta migration Setup
+        run: npx electron-builder --config electron-builder.production-beta.json --win nsis --x64 --publish never
+
+      - name: Verify migration manifest and preserve migration assets
+        shell: pwsh
+        run: |
+          npm run release:verify:manifest
+          New-Item -ItemType Directory -Force "release/migration" | Out-Null
+          Copy-Item "release/KTC-Production-Control-Setup.exe" "release/migration/KTC-Production-Control-Setup.exe" -Force
+          Copy-Item "release/KTC-Production-Control-Setup.exe.blockmap" "release/migration/KTC-Production-Control-Setup.exe.blockmap" -Force
+          Copy-Item "release/latest.yml" "release/migration/beta.yml" -Force
+
+      # Rebuild with stable updater channel for all future Production updates.
+      - name: Build unsigned stable Production Setup
         run: npx electron-builder --config electron-builder.production.json --win nsis --x64 --publish never
 
-      - name: Verify trusted Authenticode signatures
-        run: npm run release:verify:production
-
-      - name: Verify stable auto-update manifest against Setup bytes
+      - name: Verify stable manifest against Setup bytes
         run: npm run release:verify:manifest
 
-      - name: Publish stable GitHub Release for electron-updater
+      - name: Publish TEST-to-Production migration prerelease
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = node -p "require('./package.json').version"
-          gh release create "v$version" "release/KTC-Production-Control-Setup.exe" "release/KTC-Production-Control-Setup.exe.blockmap" "release/latest.yml" "release/KTC-release-verification.json" "release/SHA256SUMS.txt" --repo "${{ github.repository }}" --title "KTC Production $version" --notes "KTC Desktop Production release. Uses the official Production Web frontend and Production API. Published only after regression, signature, and update-manifest verification." --latest
+          $migrationTag = "v$version-beta.1"
+          gh release create $migrationTag "release/migration/KTC-Production-Control-Setup.exe" "release/migration/KTC-Production-Control-Setup.exe.blockmap" "release/migration/beta.yml" --repo "${{ github.repository }}" --prerelease --latest=false --title "KTC Production migration $version" --notes "Migration package for existing TEST Desktop installations. Connects to Production and switches future updates to the stable latest.yml feed."
+
+      - name: Publish stable Production release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = node -p "require('./package.json').version"
+          gh release create "v$version" "release/KTC-Production-Control-Setup.exe" "release/KTC-Production-Control-Setup.exe.blockmap" "release/latest.yml" --repo "${{ github.repository }}" --title "KTC Production $version" --notes "KTC Desktop Production release. Uses the Production frontend and API. Unsigned Setup; update manifest verified against exact Setup bytes." --latest
