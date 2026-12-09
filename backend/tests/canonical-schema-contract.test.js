@@ -53,6 +53,31 @@ test('canonical contract includes precision, nullability and critical indexes', 
     schema.tables.production_reports_temp.columns.client_request_id.type,
     'varchar(120)',
   );
+
+  // Runtime notification writers and readers use these columns. Keep the canonical
+  // schema aligned so clean CI databases exercise the same contract as the backend.
+  for (const column of ['link_url', 'entity_type', 'entity_id']) {
+    assert.ok(
+      schema.tables.notifications.columns[column],
+      `notifications.${column} is required by runtime notification queries`,
+    );
+  }
+  assert.equal(
+    schema.tables.notifications.columns.link_url.type,
+    'varchar(1000)',
+  );
+  assert.equal(
+    schema.tables.notifications.columns.entity_type.type,
+    'varchar(80)',
+  );
+  assert.equal(
+    schema.tables.notifications.columns.entity_id.type,
+    'bigint',
+  );
+  assert.deepEqual(
+    schema.tables.notifications.indexes.idx_notification_entity.columns,
+    ['entity_type', 'entity_id'],
+  );
   assert.equal(
     schema.tables.production_reports.indexes.uq_production_source_temp.unique,
     true,
