@@ -158,6 +158,16 @@ test('a machine line already linked to a different event cannot be reassigned', 
   assert.equal(state.auditCalls, 0);
 });
 
+test('GC physical event rejects linking a second worker to the same machine', async () => {
+  const { service, state } = serviceFixture();
+  await assert.rejects(
+    service.linkParticipants({ id: 701, actor: { id: 3, role: 'manager' }, tempMachineLineIds: [20] }),
+    error => error.code === 'MACHINE_WORKER_LIMIT_EXCEEDED' && error.status === 422
+  );
+  assert.equal(state.commits, 0);
+  assert.equal(state.rollbacks, 1);
+});
+
 test('two concurrent approvals of the same event yield exactly one transition', async () => {
   const { service, state } = serviceFixture();
   const actor = { id: 3, role: 'manager' };
