@@ -45,6 +45,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify disposable target guard
         run: node --test tests/tidb-integration-safety.test.cjs
+      - name: Require DBA-provisioned disposable target
+        run: node -e "require('./tests/integration/tidb-disposable-safety').validateConfig(process.env)"
       - name: Run real TiDB integration suite
         run: npm run test:integration
 
