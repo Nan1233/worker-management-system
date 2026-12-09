@@ -8,6 +8,7 @@ on:
       - '.github/workflows/rc-2026-12-09-safe-verify.yml'
       - 'scripts/zero-cost/**'
       - 'tests/rc-load-fixture-contract.test.cjs'
+      - 'tests/rc-disposable-notification-schema.test.cjs'
       - 'frontend/src/pages/worker/WorkerHome.tsx'
       - 'frontend/tests/worker-home-stats.test.cjs'
   workflow_dispatch:
@@ -31,9 +32,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check scripts/zero-cost/extract-synthetic-schema.cjs
       - run: node --check scripts/zero-cost/seed-load-fixture.cjs
       - run: node --check scripts/zero-cost/worker-write-burst.cjs
-      - run: node --test tests/rc-load-fixture-contract.test.cjs
+      - run: node --test tests/rc-load-fixture-contract.test.cjs tests/rc-disposable-notification-schema.test.cjs
 
   frontend-worker:
     name: Worker frontend regression and build (no deploy)
