@@ -160,3 +160,20 @@ test('permits only read access to the TiDB cluster identity row outside the disp
     ...grantRows(), { Grants: "GRANT SELECT ON mysql.user TO 'ktc_it_runner'@'%'" }
   ], target), /unsupported, global/);
 });
+
+test('rejects missing individual minimum privileges rather than silently widening grants', () => {
+  const target = safety.validateConfig(validEnv());
+  const rows = grantRows().filter((row) => !row.Grants.includes('INDEX'));
+  assert.throws(() => safety.verifyLimitedGrants(rows, target), /minimum schema privilege: INDEX/);
+});
+
+test('rejects grant-option suffixes on USAGE and mysql.tidb exception grants', () => {
+  const target = safety.validateConfig(validEnv());
+  assert.throws(() => safety.verifyLimitedGrants([
+    { Grants: "GRANT USAGE ON *.* TO 'ktc_it_runner'@'%' WITH GRANT OPTION" },
+    ...grantRows().slice(1)
+  ], target), /unsupported, global/);
+  assert.throws(() => safety.verifyLimitedGrants([
+    ...grantRows(), { Grants: "GRANT SELECT ON mysql.tidb TO 'ktc_it_runner'@'%' WITH GRANT OPTION" }
+  ], target), /unsupported, global/);
+});
