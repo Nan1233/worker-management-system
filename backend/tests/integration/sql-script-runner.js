@@ -3,7 +3,7 @@
 const FORBIDDEN_EXECUTABLE_COMMENT = /\/\*(?:!|M!|T!|\+)/i;
 const FORBIDDEN_CLIENT_DIRECTIVE = /^\s*DELIMITER\b/im;
 const FORBIDDEN_ROUTINE = /^\s*CREATE\s+(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\b/im;
-const ALLOWED_STATEMENT = /^(?:CREATE\s+TABLE|DROP\s+TABLE|INSERT\b|UPDATE\b|DELETE\b|SELECT\b)/i;
+const ALLOWED_STATEMENT = /^(?:CREATE\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+TABLE|INSERT\b|UPDATE\b|DELETE\b|SELECT\b)/i;
 
 function splitSqlStatements(sql) {
   const source = String(sql || '');
