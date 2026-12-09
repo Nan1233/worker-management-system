@@ -9,7 +9,7 @@ test('TiDB integration workflow is dispatch-only, candidate-scoped, Environment-
   const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tidb-concurrency-integration.yml'), 'utf8');
   assert.ok(workflow.includes('on:' + String.fromCharCode(10) + '  workflow_dispatch:'));
   assert.doesNotMatch(workflow, /^\s+(push|pull_request|schedule):/m);
-  assert.match(workflow, /if: github\.ref == 'refs\/heads\/codex\/tidb-disposable-guard-20261209'/);
+  assert.match(workflow, /if: github\.ref == 'refs\/heads\/codex\/tidb-disposable-review-fix-20261209'/);
   assert.ok(workflow.includes('environment:' + String.fromCharCode(10) + '      name: tidb-disposable'));
   assert.match(workflow, /KTC_IT_DB_TLS: 'true'/);
   assert.match(workflow, /KTC_IT_EXPECTED_CLUSTER_ID/);
