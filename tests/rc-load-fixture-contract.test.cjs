@@ -11,7 +11,7 @@ test('synthetic worker identity matches employee-code login contract', () => {
   const fixture = read('scripts/zero-cost/seed-load-fixture.cjs');
   const login = read('scripts/zero-cost/login-load-fixture.cjs');
   assert.match(fixture, /const code=String\(800000\+i\)/);
-  assert.match(fixture, /workers\.push\(\{username:code,workerId:w\.insertId,processId:proc\.id, userId:u\.insertId\}\)/);
+  assert.match(fixture, /workers\.push\(\{username:code,workerId:w\.insertId,processId:proc\.id,userId:u\.insertId\}\)/);
   assert.match(login, /fixture\.workers/);
   assert.match(login, /access_type/);
   assert.match(login, /KTC_LOAD_ORIGIN/);
