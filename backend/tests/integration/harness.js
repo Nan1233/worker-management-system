@@ -20,6 +20,7 @@ const http = require('node:http');
 const env = process.env;
 const BACKEND_DIR = path.resolve(__dirname, '..', '..');
 const safety = require('./tidb-disposable-safety');
+const { executeGuardedSqlScript } = require('./sql-script-runner');
 const TEST_DB = String(env.KTC_IT_DB_NAME || '').trim();
 const enabled = safety.isConfigured(env);
 const skipReason = enabled ? false : safety.SKIP_REASON;
@@ -55,7 +56,6 @@ async function buildDatabase() {
     password: target.password,
     database: target.database,
     ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
-    multipleStatements: true
   });
   try {
     const identity = await safety.verifyConnectionIdentity(connection, target);
@@ -78,14 +78,14 @@ async function buildDatabase() {
       .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
       .replace(/^USE worker_management;\s*$/m, '');
     safety.assertDestructiveTarget(target, identity);
-    await connection.query(canonical);
+    await executeGuardedSqlScript(connection, canonical, target, identity, safety);
 
     const migrations = fs.readdirSync(path.join(BACKEND_DIR, 'migrations'))
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && migrationNumber(file) >= 26)
       .sort();
     for (const file of migrations) {
       safety.assertDestructiveTarget(target, identity);
-      await connection.query(fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'));
+      await executeGuardedSqlScript(connection, fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'), target, identity, safety);
     }
 
     // Keep master data (processes, machines, products, deduction/defect types);
