@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const safety = require('./tidb-disposable-safety');
+const safety = require('./integration/tidb-disposable-safety');
 
 function validEnv(overrides = {}) {
   return {
