@@ -4,6 +4,7 @@ const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = 
 const ProductionTemp = require("../models/productionTempModel");
 const ReviewService = require("../services/productionTempReviewService");
 const { publicMessage } = require("../utils/httpError");
+const { classifyDatabaseLockFailure } = require("../utils/databaseLockFailure");
 const { hasPermission } = require("../services/permissionService");
 const { assertProcessesScope } = require("../services/processAuthorizationService");
 const { validateMachineLines } = require("../services/machineLineValidationService");
@@ -426,6 +427,8 @@ exports.updateTempReport = async (req, res) => {
             // (the optimistic version check then prevents a duplicate write) and is not presented as a validation error.
             return res.status(503).json({ success: false, code: "DB_SUBREQUEST_LIMIT_EXCEEDED", message: "Hệ thống đang quá tải truy vấn nên chưa xác nhận được việc lưu thay đổi. Vui lòng tải lại báo cáo để kiểm tra rồi thử lại." });
         }
+        const lockFailure = classifyDatabaseLockFailure(error);
+        if (lockFailure) return res.status(503).json({ success: false, ...lockFailure });
         return res.status(error.status || 400).json({ success: false, code: error.code || undefined, message: publicMessage(error, "Không thể cập nhật báo cáo") });
     }
 };
