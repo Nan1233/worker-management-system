@@ -63,14 +63,14 @@ async function buildDatabase() {
     safety.assertDestructiveTarget(target, identity);
 
     const canonical = fs.readFileSync(path.join(BACKEND_DIR, 'database', 'KTC_FULL_DATABASE_CANONICAL_20260817.sql'), 'utf8')
-      .replace(/^DROP DATABASE IF EXISTS worker_management;\\s*$/m, '')
-      .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\\s*$/m, '')
-      .replace(/^USE worker_management;\\s*$/m, '');
+      .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
+      .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
+      .replace(/^USE worker_management;\s*$/m, '');
     safety.assertDestructiveTarget(target, identity);
     await connection.query(canonical);
 
     const migrations = fs.readdirSync(path.join(BACKEND_DIR, 'migrations'))
-      .filter((file) => /^\\d{3}_.*\\.sql$/.test(file) && migrationNumber(file) >= 26)
+      .filter((file) => /^\d{3}_.*\.sql$/.test(file) && migrationNumber(file) >= 26)
       .sort();
     for (const file of migrations) {
       safety.assertDestructiveTarget(target, identity);
