@@ -43,22 +43,22 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 | --- | --- | --- | --- |
 | 01 | Source verification | Accepted by Technical Lead | Earlier acceptance; current RC head re-verification pending after commit. |
 | 02 | Gia công (GC) | IN PROGRESS | Current approved policy implementation and disposable MySQL regressions below; point scoring and full acceptance remain. |
-| 03 | Mài | NOT STARTED | No Task 03 work authorized in this execution checkpoint. |
-| 04 | Đo | NOT STARTED | No Task 04 work recorded. |
-| 05 | Kiểm 1 | NOT STARTED | No Task 05 work recorded. |
-| 06 | Kiểm 2 | NOT STARTED | No Task 06 work recorded. |
-| 07 | Cán | NOT STARTED | No Task 07 work recorded. |
-| 08 | Ép | NOT STARTED | No Task 08 work recorded. |
-| 09 | XLBV | NOT STARTED | No Task 09 work recorded. |
-| 10 | SX3 | NOT STARTED | No Task 10 work recorded. |
+| 03 | Mài | IN PROGRESS | Focused calc/policy/frontend/export regressions pass; disposable HTTP lifecycle and monthly aggregate pass. |
+| 04 | Đo | IN PROGRESS | Single-machine policy regression and disposable HTTP lifecycle pass; no distinct workbook score oracle found in template. |
+| 05 | Kiểm 1 | IN PROGRESS | Focused validation/access/calculation regressions and disposable HTTP approval lifecycle pass. |
+| 06 | Kiểm 2 | IN PROGRESS | Focused validation/access/calculation regressions and disposable HTTP approval lifecycle pass. |
+| 07 | Cán | IN PROGRESS | One-machine policy fixed and HTTP lifecycle passes; fractional kg contract remains unresolved. |
+| 08 | Ép | IN PROGRESS | One-machine policy and HTTP lifecycle regressions pass; full export parity remains. |
+| 09 | XLBV | IN PROGRESS | Manual entry, retry, persistence and approval disposable HTTP lifecycle pass. |
+| 10 | SX3 | IN PROGRESS | Manual entry, retry, persistence and approval disposable HTTP lifecycle pass; workbook mapping needs confirmation. |
 | 11 | Tổng hợp và điểm công nhân | IN PROGRESS | GC monthly score summary is now exposed from the approved-report API and tested; full monthly rollup remains. |
 | 12 | Báo cáo và Dashboard | IN PROGRESS | GC monthly score API output is wired; cross-process dashboard and Excel parity remain. |
-| 13 | Xuất sáu workbook Excel | NOT STARTED | No Task 13 work recorded. |
-| 14 | UI/UX | NOT STARTED | No Task 14 work recorded. |
-| 15 | Bảo mật | IN PROGRESS | Read-only RBAC review and GC process-scope integration passed; repository-wide security acceptance remains. |
+| 13 | Xuất sáu workbook Excel | IN PROGRESS | Formula sanitizer regression preserves supported internal formulas and removes broken/external references; Office 2016 runtime remains. |
+| 14 | UI/UX | IN PROGRESS | Worker monthly view now consumes process-specific achievement and score summaries; broader UX acceptance remains. |
+| 15 | Bảo mật | IN PROGRESS | RBAC/IDOR/scope focused suite 111/111 and process-scope HTTP checks pass; repository-wide security acceptance remains. |
 | 16 | SQL và hiệu năng | IN PROGRESS | Latest recorded isolated 400-write benchmark exceeds 3000 ms; no gate change. |
-| 17 | E2E | NOT STARTED | Task 02 HTTP lifecycle is scoped GC integration, not full-system E2E acceptance. |
-| 18 | Desktop và Office 2016 | NOT STARTED | No Task 18 work recorded. |
+| 17 | E2E | IN PROGRESS | Disposable HTTP lifecycles cover GC, MAI/ĐO, K1/K2, CAN/EP and XLBV/SX3; full role/device E2E remains. |
+| 18 | Desktop và Office 2016 | IN PROGRESS | Desktop static/export contracts pass; Office 2016 runtime is unavailable. |
 | 19 | Cách ly database test/main | IN PROGRESS | GC disposable MySQL test passed; repo-wide database isolation acceptance remains. |
 | 20 | Chốt RC | IN PROGRESS | Draft checkpoint; final CI on final commit and merge checklist/rollback remain. |
 
@@ -138,3 +138,19 @@ This later checkpoint supersedes earlier completion claims and test counts above
 - The first backend CI pass had 0 assertion failures but hit the 60-second test-worker timeout in two Excel tests because an idle mysql2 pool kept their worker alive. Both tests now close their unused pool in teardown; matching focused CI-timeout/concurrency execution passes 13/13. Full CI-equivalent backend verification now passes: **1,581 pass, 0 fail, 2 skipped, 0 cancelled**.
 
 Checkpoint: `BLOCK_TEST` = final source CI and remaining task-specific integration/Office 2016 evidence. `BLOCK_RELEASE` = Task 16 performance gate and incomplete tasks/Technical Lead acceptance. No live DB, migration, merge, deployment, or publishing action was performed.
+
+#### Tasks 03–20 execution checkpoint — 2026-12-09
+
+This checkpoint supersedes the “no Task 03 work authorized” and “Task 03 stays pending” statements above. Verified starting RC HEAD was `a5adb4deb7a04b7deaec8007f474440ae3962c29`. Task 02 remains **IN PROGRESS**; no merge, deployment, real-database write, or workbook-source commit was performed.
+
+- **Tasks 03–04 (Mài/Đo):** focused calculation/policy/monthly grouping/extra-data/backend-budget tests pass 57/57; frontend suite passes 438/438, typecheck and production build pass. Disposable MySQL HTTP lifecycle passes 3/3, including submission, approval and ratio-of-totals monthly output. Fixed the DO one-machine policy mismatch in backend and frontend, and removed an approved-monthly SQL reference to nonexistent `tt_dinh_muc`; plan now uses approved standard, worker net hours and saved training snapshot. No independent workbook score oracle was found for these process templates.
+- **Tasks 05–06 (K1/K2):** validation, authorization, calculation, edit and template-focused regressions pass 60/60 across backend/frontend; disposable HTTP submit→persist→approve passes 2/2. No reproduced production defect; score thresholds still need an authoritative row-level oracle.
+- **Tasks 07–08 (Cán/Ép):** fixed CAN/EP policy from ten machine lines to one, matching the approved one-machine rule; backend/frontend limits agree. Disposable HTTP lifecycle passes 4/4. Blocker: Cán workbook uses fractional kg TT but current form/API contract exposes integer OK/NG and DB BIGINT fields; the fractional TT versus quality-count rule needs owner confirmation before changing the contract.
+- **Tasks 09–10 (XLBV/SX3):** focused lifecycle/validation tests pass 51/51; disposable HTTP submission, retry, persistence and approval passes 2/2. `Workbook1.xlsx` has no SX3 sheet; SX3 workbook mapping remains unverified, so no mapping was changed.
+- **Tasks 11–14:** monthly achievement aggregation uses sum(TT)/sum(KH); manager monthly API and worker performance view consume process-specific summaries. Formula sanitizer now preserves supported internal VLOOKUP/structured-reference formulas and removes external, `#REF!` or `#NAME?` formulas; focused Excel tests pass 7/7. Office 2016 runtime validation remains outstanding.
+- **Task 15:** focused RBAC/IDOR/scope/read-only suite passes 111/111; full security acceptance remains open.
+- **Task 16:** performance remains **FAIL** at last comparable 400-worker baseline, P95 3986 ms / max 4081 ms versus unchanged 3000 ms gate. No comparable new benchmark is claimed.
+- **Tasks 17–19:** disposable HTTP lifecycles cover GC, MAI/ĐO, K1/K2, Cán/Ép and XLBV/SX3. They do not equal full role/device E2E or a complete test/main isolation audit. Fixtures log missing optional schema elements in readiness/notification checks; request and approval assertions pass, but fixture parity needs cleanup.
+- **Task 20:** IN PROGRESS, not release-ready. PR #396 remains Draft. Final source CI on the resulting pushed HEAD is pending.
+
+`BLOCK_TEST`: full backend verification, current-head CI, Office 2016 and final Excel payload parity; K1/K2 workbook score oracle; disposable fixture schema warnings. `BLOCK_RELEASE`: Task 16 max-latency gate, unresolved Cán fractional-output contract, SX3 workbook mapping, remaining acceptance across all 20 tasks and Technical Lead review. No shared-machine roster was hardcoded; `max_workers_per_machine` remains the configuration source.

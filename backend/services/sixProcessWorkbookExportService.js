@@ -41,12 +41,19 @@ function fillDetails(row, header, report, startColumn, endColumn) {
   }
 }
 function stripExternalLinks(workbook) {
+  let removed = 0;
   workbook.eachSheet((sheet) => sheet.eachRow((row) => row.eachCell((cell) => {
     const value = cell.value;
     if (value && typeof value === 'object' && value.formula) {
-      if (/\[[^\]]+\]|#REF!|VLOOKUP\s*\(/i.test(value.formula)) cell.value = null;
+      // Formula functions such as VLOOKUP are supported by Office 2016. Strip
+      // broken/external references, not valid formulas solely by function name.
+      if (/\[[^\]]+\][^!]*!|#REF!|#NAME\?/i.test(value.formula)) {
+        cell.value = null;
+        removed += 1;
+      }
     }
   })));
+  return removed;
 }
 async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
   const processCode = String(options.processCode || reports?.[0]?.process_code || '').toUpperCase();
@@ -88,7 +95,7 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
     fillDetails(row, header, report, 1, sheet.columnCount);
     row.commit();
   }
-  stripExternalLinks(workbook);
+  const removedBrokenFormulas = stripExternalLinks(workbook);
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   const [year, month] = String(yearMonth).split('-');
   const folder = path.join(options.exportRoot || path.join(process.cwd(), 'exports-process'), year, options.processName || processCode, month);
@@ -96,6 +103,6 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
   const fileName = options.fileName || `Bao-cao-${processCode}-${month}-${year}.xlsx`;
   const outputPath = path.join(folder, fileName);
   await workbook.xlsx.writeFile(outputPath);
-  return { archivePath: outputPath, fileName, processCode, templateFile: 'Workbook1.xlsx', templateSheet: sheetName, templateHeaderRow: HEADER_ROW[processCode], dataStartRow: first, reportCount: reports.length, rowCount: ordered.length, removedBrokenFormulas: 0 };
+  return { archivePath: outputPath, fileName, processCode, templateFile: 'Workbook1.xlsx', templateSheet: sheetName, templateHeaderRow: HEADER_ROW[processCode], dataStartRow: first, reportCount: reports.length, rowCount: ordered.length, removedBrokenFormulas };
 }
-module.exports = { buildSixProcessWorkbook, SHEETS, COLUMNS };
+module.exports = { buildSixProcessWorkbook, SHEETS, COLUMNS, __test: { stripExternalLinks } };

@@ -3,8 +3,9 @@
 const { calculateMaiDoMonthlyScore, asNumber } = require('../../shared/productionMetricPrimitives.cjs');
 const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
 
-// GC PRODUCT's approved-report summary uses the saved untrained target basis
-// (`tt_dinh_muc`) and applies the immutable training snapshot exactly once.
+// GC PRODUCT's approved-report summary derives its untrained worker plan from
+// the approved standard and worker net-time snapshots, then applies the
+// immutable training snapshot exactly once.
 // Keep scoring thresholds shared with the workbook's existing monthly score
 // calculation; this does not alter MAI/DO target semantics.
 function buildGcMonthlyScoreSummaries(rows) {
@@ -32,7 +33,11 @@ function buildGcMonthlyScoreSummaries(rows) {
       ?? ((asNumber(row.tt_ok) !== null || asNumber(row.tt_ng) !== null)
         ? (asNumber(row.tt_ok) ?? 0) + (asNumber(row.tt_ng) ?? 0)
         : asNumber(row.tt));
-    const untrainedPlan = asNumber(row.tt_dinh_muc);
+    const standard = asNumber(row.standard_output);
+    const hours = asNumber(row.actual_time ?? row.actual_hours);
+    const untrainedPlan = standard !== null && hours !== null && standard >= 0 && hours >= 0
+      ? standard * hours
+      : null;
     const trainingPercent = asNumber(row.training_percent_snapshot);
     const factor = trainingPercent !== null && trainingPercent >= 0 && trainingPercent <= 100
       ? trainingPercent / 100

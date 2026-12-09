@@ -99,7 +99,9 @@ test('transaction stays safely below Cloudflare Free subrequest budget for 0 and
   const none = setup({ supportsBeginIsolation: true });
   await run(none.Model);
   assert.ok(none.log.length <= 40, `got ${none.log.length}`);
-  const four = setup({ supportsBeginIsolation: true });
+  // Four lines remain a valid budget fixture on Mài; Ép now correctly enforces
+  // its one-machine business rule and must not be used to test four-line work.
+  const four = setup({ supportsBeginIsolation: true, processCode: 'MAI' });
   await run(four.Model, { machineLines: [0, 1, 2, 3].map(machineLine) });
   assert.ok(four.log.length <= 40, `got ${four.log.length}`);
 });

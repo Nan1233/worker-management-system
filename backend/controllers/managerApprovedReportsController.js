@@ -4,6 +4,8 @@ const db = require('../config/db');
 const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
 const { buildGcMonthlyScoreSummaries } = require('../services/gcMonthlyScoreSummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
+const { getSettingsMapsForDates } = require('../services/formulaSettingsService');
+const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
 
 const clampInt = (value, fallback, min, max) => {
   const n = Number.parseInt(String(value ?? ''), 10);
@@ -104,18 +106,6 @@ exports.getApprovedReports = async (req, res) => {
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.tt_dinh_muc,0),(
-                  SELECT SUM(
-                    GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                    * GREATEST(0,COALESCE(ml.standard_output,0))
-                  )
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
-                ELSE pr.tt_dinh_muc
-              END AS tt_dinh_muc,
-              CASE
-                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                  AND COALESCE(pr.standard_output,0)=0
                 THEN COALESCE((
                   SELECT SUM(
@@ -132,6 +122,9 @@ exports.getApprovedReports = async (req, res) => {
          LEFT JOIN users u ON w.user_id=u.id
          LEFT JOIN processes p ON pr.process_id=p.id
          WHERE ${whereSql}`, params);
+      const settingsByDate = await getSettingsMapsForDates(
+        [...new Set(rows.map((report) => normalizeDateKey(report.work_date)).filter(Boolean))]
+      );
       const totals = new Map();
       for (const report of rows) {
         const code = String(report.worker_code || '').trim();
@@ -139,19 +132,26 @@ exports.getApprovedReports = async (req, res) => {
         if (!code || !Number.isFinite(hours) || hours <= 0) continue;
         const standard = Number(report.standard_output ?? report.target_output ?? 0);
         const actual = Number(report.actual_output ?? ((report.tt_ok != null || report.tt_ng != null) ? Number(report.tt_ok ?? 0) + Number(report.tt_ng ?? 0) : report.tt ?? 0));
-        const stored = report.tt_dinh_muc;
-        const target = stored !== null && stored !== undefined && stored !== '' ? Number(stored) : standard > 0 ? standard * hours : 0;
-        const raw = report.nang_suat_percent ?? report.nang_suat_percent_snapshot ?? report.productivity_percent;
-        const parsed = raw !== null && raw !== undefined && raw !== '' ? Number(raw) : NaN;
-        const percent = Number.isFinite(parsed) ? parsed : target > 0 ? actual / target * 100 : 0;
-        if (!Number.isFinite(percent) || percent < 0) continue;
-        const total = totals.get(code) || { weighted: 0, hours: 0 };
-        total.weighted += percent * hours;
+        const processCode = String(report.process_code || '').trim().toUpperCase();
+        const settings = settingsByDate.get(normalizeDateKey(report.work_date))?.[processCode]
+          || settingsByDate.get(normalizeDateKey(report.work_date))?.GLOBAL;
+        const applyTraining = settings?.apply_training_percent !== false && Number(settings?.apply_training_percent) !== 0;
+        const training = report.training_percent_snapshot == null || report.training_percent_snapshot === ''
+          ? null : Number(report.training_percent_snapshot);
+        if (!Number.isFinite(actual) || actual < 0 || !Number.isFinite(standard) || standard <= 0) continue;
+        if (applyTraining && (!Number.isFinite(training) || training < 0 || training > 100)) continue;
+        const factor = applyTraining ? training / 100 : 1;
+        const target = standard * hours * factor;
+        if (!Number.isFinite(target) || target <= 0) continue;
+        const total = totals.get(code) || { actual: 0, planned: 0, hours: 0 };
+        total.actual += actual;
+        total.planned += target;
         total.hours += hours;
         totals.set(code, total);
       }
       return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
-        worker_code, percent: total.weighted / total.hours, hours: total.hours
+        worker_code, actual_output: total.actual, planned_output: total.planned,
+        percent: total.actual / total.planned * 100, hours: total.hours
       })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows) });
     }
 
@@ -195,18 +195,6 @@ exports.getApprovedReports = async (req, res) => {
                 ),0)
                 ELSE pr.deduction_time
               END AS deduction_time,
-              CASE
-                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.tt_dinh_muc,0),(
-                  SELECT SUM(
-                    GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                    * GREATEST(0,COALESCE(ml.standard_output,0))
-                  )
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
-                ELSE pr.tt_dinh_muc
-              END AS tt_dinh_muc,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)

@@ -30,10 +30,10 @@ export function aggregateMachineLines(lines: MachineLineState[], activeNgOptions
 export const getMachineNgTotal = (line: MachineLineState): number => Number(line.ngQuantity) || 0;
 
 /** Current report-line limits; machine assignment rules are enforced separately.
- * EP/CAN/DO retain ten existing UI lines pending a backend policy audit.
+ * MAI supports multiple machine/product runs; DO, CAN and EP are single-machine.
  */
 export const FIXED_MACHINE_REPORT_LINE_LIMITS: Readonly<Record<string, number>> = Object.freeze({
-  EP: 10, CAN: 10, MAI: 10, DO: 10, K1: 1, K2: 1,
+  EP: 1, CAN: 1, MAI: 10, DO: 1, K1: 1, K2: 1,
 });
 export const DEFAULT_MACHINE_REPORT_LINE_LIMIT = 4;
 

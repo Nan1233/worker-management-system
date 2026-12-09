@@ -1,0 +1,156 @@
+'use strict';
+
+// Real HTTP + isolated MySQL integration for the shared Mài/Đo production flow.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const h = require('./harness');
+
+const opts = { skip: h.skipReason };
+const s = {};
+
+// The canonical snapshot already has the interval columns introduced by
+// migration 062, so this test's disposable database applies the remaining
+// migrations but avoids running that non-idempotent DDL twice.
+async function initializeCanonicalDisposableDb() {
+  const mysql = require('mysql2/promise');
+  const env = process.env;
+  const connection = await mysql.createConnection({
+    host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
+    user: env.KTC_IT_DB_USER, password: env.KTC_IT_DB_PASSWORD || '',
+    database: env.KTC_IT_DB_NAME, multipleStatements: true
+  });
+  try {
+    const [tables] = await connection.query(
+      'SELECT table_name AS name FROM information_schema.tables WHERE table_schema=?',
+      [env.KTC_IT_DB_NAME]
+    );
+    if (tables.length) {
+      await connection.query('SET FOREIGN_KEY_CHECKS=0');
+      for (const table of tables) await connection.query(`DROP TABLE IF EXISTS \`${table.name}\``);
+      await connection.query('SET FOREIGN_KEY_CHECKS=1');
+    }
+    const canonical = fs.readFileSync(path.join(__dirname, '../../database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'), 'utf8')
+      .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
+      .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
+      .replace(/^USE worker_management;\s*$/m, '');
+    await connection.query(canonical);
+    const migrationDir = path.join(__dirname, '../../migrations');
+    const migrations = fs.readdirSync(migrationDir)
+      .filter((file) => /^\d{3}_.*\.sql$/.test(file) && Number(file.slice(0, 3)) >= 26 && !file.startsWith('062_'))
+      .sort();
+    for (const file of migrations) await connection.query(fs.readFileSync(path.join(migrationDir, file), 'utf8'));
+    // Disposable-only notification fields used by the real report side effects.
+    for (const [column, ddl] of [
+      ['link_url', 'TEXT NULL'], ['entity_type', 'VARCHAR(50) NULL'], ['entity_id', 'VARCHAR(120) NULL']
+    ]) {
+      const [[present]] = await connection.query(
+        'SELECT 1 AS present FROM information_schema.columns WHERE table_schema=? AND table_name=\'notifications\' AND column_name=? LIMIT 1',
+        [env.KTC_IT_DB_NAME, column]
+      );
+      if (!present) await connection.query(`ALTER TABLE notifications ADD COLUMN \`${column}\` ${ddl}`);
+    }
+    for (const table of [
+      'users', 'workers', 'worker_processes', 'manager_processes', 'user_sessions',
+      'user_permission_overrides', 'role_permission_overrides', 'activity_logs', 'notifications',
+      'production_reports_temp', 'production_temp_deductions', 'production_temp_defects',
+      'production_temp_machine_lines', 'production_temp_machine_defects', 'production_reports',
+      'production_report_deductions', 'production_report_defects', 'production_report_machine_lines',
+      'production_report_machine_defects', 'production_report_snapshots', 'production_report_duplicate_locks',
+      'report_action_logs', 'report_edit_logs', 'report_versions', 'report_edit_proposals',
+      'machine_production_events', 'machine_production_event_defects'
+    ]) {
+      const [[exists]] = await connection.query(
+        'SELECT 1 AS present FROM information_schema.tables WHERE table_schema=? AND table_name=? LIMIT 1',
+        [env.KTC_IT_DB_NAME, table]
+      );
+      if (exists) await connection.query(`TRUNCATE TABLE \`${table}\``);
+    }
+  } finally {
+    await connection.end();
+  }
+}
+
+test.before(async () => {
+  if (!h.enabled) return;
+  const { db } = await h.start({ initializeDatabase: initializeCanonicalDisposableDb });
+  s.db = db;
+  s.worker = await h.createUser(db, {
+    username: 'MD-WORKER', role: 'worker', workerCode: 'MD-WORKER',
+    processCodes: ['MAI', 'DO'], trainingPercent: 50
+  });
+  s.manager = await h.createUser(db, {
+    username: 'md-manager', role: 'manager', processCodes: ['MAI', 'DO']
+  });
+  s.workerToken = (await h.loginWorker(s.worker.workerCode)).token;
+  s.managerToken = (await h.loginManagement('md-manager', 'Passw0rd!x')).token;
+  assert.ok(s.workerToken && s.managerToken);
+});
+
+test.after(async () => { if (h.enabled) await h.stop(); });
+
+for (const [processCode, shift] of [['MAI', 'A'], ['DO', 'B']]) {
+  test(`${processCode}: HTTP submit -> pending DB -> approve preserves calculation inputs`, opts, async () => {
+    const body = await h.manualReportBody(s.db, {
+      processCode, workDate: h.vnDate(-1), shift,
+      actualHours: 7, deductionHours: 1, ok: 700, ng: 0
+    });
+    const submitted = await h.submitReport(s.workerToken, body);
+    assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
+    const tempId = submitted.body.id;
+    assert.ok(tempId);
+
+    const [pendingRows] = await s.db.query(
+      'SELECT process_id,total_time,actual_time,deduction_time,standard_output,training_percent_snapshot,tt_ok,tt_ng,actual_output,status FROM production_reports_temp WHERE id=?',
+      [tempId]
+    );
+    assert.equal(pendingRows.length, 1);
+    const pending = pendingRows[0];
+    assert.equal(Number(pending.process_id), Number(body.process_id));
+    assert.equal(Number(pending.total_time), 8);
+    assert.equal(Number(pending.actual_time), 7);
+    assert.equal(Number(pending.deduction_time), 1);
+    assert.equal(Number(pending.training_percent_snapshot), 50);
+    assert.equal(Number(pending.tt_ok), 700);
+    assert.equal(Number(pending.tt_ng), 0);
+    assert.equal(Number(pending.actual_output), 700);
+    assert.equal(pending.status, 'pending');
+
+    const response = await h.request('POST', '/api/production-temp/approve-selected', {
+      token: s.managerToken, body: { ids: [tempId] }
+    });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    const [approvedRows] = await s.db.query(
+      'SELECT process_id,total_time,actual_time,deduction_time,standard_output,training_percent_snapshot,tt_ok,tt_ng,actual_output,status FROM production_reports WHERE source_temp_id=?',
+      [tempId]
+    );
+    assert.equal(approvedRows.length, 1);
+    const approved = approvedRows[0];
+    for (const field of ['process_id','total_time','actual_time','deduction_time','standard_output','training_percent_snapshot','tt_ok','tt_ng','actual_output']) {
+      assert.equal(String(approved[field]), String(pending[field]), `${processCode} ${field} changed at approval`);
+    }
+    assert.equal(approved.status, 'approved');
+  });
+}
+
+test('MAI/DO monthly approved API returns ratio of totals using saved training plans', opts, async () => {
+  const date = h.vnDate(-1);
+  const response = await h.request('GET', `/api/production/?date_from=${date}&date_to=${date}&monthly_worker_summary=1`, {
+    token: s.managerToken
+  });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const summaries = response.body.mai_do_monthly_summary;
+  assert.ok(Array.isArray(summaries));
+  for (const code of ['MAI', 'DO']) {
+    const row = summaries.find((item) => item.worker_id === s.worker.workerId && item.process_code === code);
+    assert.ok(row, `${code} monthly summary missing`);
+    assert.equal(row.actual_output, 700);
+    assert.equal(row.planned_output, 3.5 * Number((await s.db.query(
+      'SELECT standard_output FROM product_standards WHERE process_id=(SELECT id FROM processes WHERE process_code=?) AND status=\'active\' ORDER BY id LIMIT 1',
+      [code]
+    ))[0][0].standard_output));
+    assert.ok(Number.isFinite(row.percent));
+    assert.equal(row.report_count, 1);
+  }
+});

@@ -10,7 +10,8 @@ const base = {
   process_code: 'GC',
   status: 'approved',
   work_date: '2026-12-09',
-  tt_dinh_muc: 400,
+  standard_output: 100,
+  actual_time: 4,
   training_percent_snapshot: 50,
   actual_output: 200,
   tt_ok: 185,
@@ -34,8 +35,8 @@ test('KQD remains part of the actual NG/TT total and is not removed from credite
 
 test('GC monthly score aggregates TT and training-adjusted KH before calculating the ratio', () => {
   const [summary] = buildGcMonthlyScoreSummaries([
-    { ...base, actual_output: 100, tt_dinh_muc: 200 },
-    { ...base, work_date: '2026-12-20', actual_output: 100, tt_dinh_muc: 200 },
+    { ...base, actual_output: 100, actual_time: 2 },
+    { ...base, work_date: '2026-12-20', actual_output: 100, actual_time: 2 },
     { ...base, work_date: '2026-11-30', actual_output: 900 },
     { ...base, status: 'pending', actual_output: 999 },
   ]);
@@ -47,7 +48,7 @@ test('GC monthly score aggregates TT and training-adjusted KH before calculating
 });
 
 test('missing training snapshot or untrained plan basis leaves the score unavailable', () => {
-  for (const changes of [{ training_percent_snapshot: null }, { tt_dinh_muc: null }]) {
+  for (const changes of [{ training_percent_snapshot: null }, { standard_output: null }, { actual_time: null }]) {
     const [summary] = buildGcMonthlyScoreSummaries([{ ...base, ...changes }]);
     assert.equal(summary.percent, null);
     assert.equal(summary.score, null);
@@ -82,7 +83,8 @@ test('GC score follows every workbook achievement threshold boundary', () => {
   for (const [achievement, expected] of cases) {
     const [summary] = buildGcMonthlyScoreSummaries([{
       ...base,
-      tt_dinh_muc: 10000,
+      standard_output: 100,
+      actual_time: 100,
       training_percent_snapshot: 100,
       actual_output: 10000 * achievement,
     }]);

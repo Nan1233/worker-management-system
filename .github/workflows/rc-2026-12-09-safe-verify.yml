@@ -115,7 +115,7 @@ jobs:
       - run: python -m unittest discover -s scripts/zero-cost -p 'test_ktcExcelSheetInventory.py' -v
 
   gc-http-integration:
-    name: GC HTTP lifecycle (disposable MySQL)
+    name: Production process HTTP lifecycle (disposable MySQL)
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
@@ -152,4 +152,10 @@ jobs:
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
           mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
-          node --test tests/integration/gc-task02.http.test.js
+          for test_file in \
+            tests/integration/gc-task02.http.test.js \
+            tests/integration/mai-do-calculation.http.test.js \
+            tests/integration/inspection-processes.http.test.js \
+            tests/integration/manual-process-lifecycle.http.test.js; do
+            node --test "$test_file"
+          done
