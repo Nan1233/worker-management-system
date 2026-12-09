@@ -207,7 +207,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         // below Cloudflare's subrequest ceiling.
         const machineRows = await queryWithOptionalGcWorkType(
             query,
-            (withType) => `SELECT m.id, m.machine_code${withType ? ', m.gc_work_type' : ''}, COALESCE(m.is_automatic,0) AS is_automatic, p.process_code
+            (withType) => `SELECT m.id, m.machine_code${withType ? ', m.gc_work_type' : ''}, COALESCE(m.is_automatic,0) AS is_automatic, COALESCE(m.max_workers_per_machine,1) AS max_workers_per_machine, p.process_code
                FROM machines m
                JOIN processes p ON p.id=m.process_id
               WHERE m.process_id=? AND m.status='active'`,
@@ -325,6 +325,22 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 errors[`machine_lines.${index}.machine_code`] = `Máy ${machineCode} không thuộc công đoạn`;
                 continue;
             }
+            let participationStartAt = null;
+            let participationEndAt = null;
+            if (String(machine.process_code || '').trim().toUpperCase() === 'GC') {
+                const start = String(line.participation_start_at || '').trim().replace('T', ' ').replace(/Z$/, '');
+                const end = String(line.participation_end_at || '').trim().replace('T', ' ').replace(/Z$/, '');
+                const startMs = Date.parse(`${start}Z`);
+                const endMs = Date.parse(`${end}Z`);
+                if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(start)
+                    || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(end)
+                    || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs || endMs - startMs > 24 * 60 * 60 * 1000) {
+                    errors[`machine_lines.${index}.participation_interval`] = 'Gia công cần giờ bắt đầu và kết thúc hợp lệ (tối đa 24 giờ) để kiểm tra bàn giao/chồng lấn';
+                    continue;
+                }
+                participationStartAt = start;
+                participationEndAt = end;
+            }
 
             // Mài form displays KQSX explicitly and requires KQSX = OK + NG.
             // Enforce the same relationship at the API boundary whenever the
@@ -393,6 +409,8 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             normalized.push({
                 machine_id: machine.id,
                 machine_code: machine.machine_code,
+                participation_start_at: participationStartAt,
+                participation_end_at: participationEndAt,
                 product_standard_id: resolvedStandard.productStandardId,
                 standard_version_id: resolvedStandard.standardVersionId,
                 machine_standard_id: resolvedStandard.machineStandardId,

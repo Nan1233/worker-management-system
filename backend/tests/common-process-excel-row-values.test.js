@@ -29,6 +29,20 @@ test('GC Excel detail blocks remain fixed width with empty type catalogs', () =>
   assert.equal(values[52], 0);
 });
 
+test('GC PRODUCT Excel achievement uses the configured training-adjusted plan', () => {
+  for (const [training, plan] of [[50, 200], [80, 320], [100, 400]]) {
+    const values = buildCommonProcessExcelRowValues({ process_code: 'GC', actual_output: 200,
+      tt_ok: 185, tt_ng: 15, actual_time: 4, total_time: 5, deduction_time: 1,
+      standard_output: 100, training_percent_snapshot: training,
+      excelExportTimes: { totalHours: 5, actualHours: 4, deductionHours: 1, deductions: [] }
+    }, [], [], 0, { achievement_formula: 'OUTPUT_DIV_PLANNED_OUTPUT' });
+    assert.equal(values[27], plan);
+    assert.equal(values[28], 200);
+    assert.equal(values[29], 200 / plan);
+    assert.equal(values[31], 100);
+  }
+});
+
 
 test('non-GC Excel rows keep product and NG totals in template columns with sparse catalogs', () => {
   const values = buildCommonProcessExcelRowValues({ process_code: 'MAI', product_name: 'SP-1',

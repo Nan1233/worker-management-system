@@ -87,7 +87,7 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11], run
     async query(sql, params = []) {
       state.sql.push(sql);
       if (/SELECT id, process_code, process_name FROM processes/.test(sql)) return [[{ id: 1, process_code: 'GC' }]];
-      if (/COALESCE\(max_workers_per_machine/.test(sql)) return [[{ id: 5, machine_code: '5' }]];
+      if (/COALESCE\(max_workers_per_machine/.test(sql)) return [[{ id: 5, machine_code: '5', max_workers_per_machine: 2 }]];
       if (/INSERT INTO machine_production_events/.test(sql)) {
         const id = 800 + state.runs.size;
         state.runs.set(id, { ...state.event, id, product_code: params[3] });
@@ -112,7 +112,7 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11], run
       }
       if (/UNION ALL/.test(sql)) return [state.participantWorkers.map((worker_id, index) => ({ worker_id, machine_line_id: 20 + index }))];
       if (/FROM machines WHERE id=/.test(sql)) {
-        return [[{ machine_code: '5', max_workers_per_machine: 4, is_automatic: 1, output_basis: 'MACHINE' }]];
+        return [[{ machine_code: '5', max_workers_per_machine: 2, is_automatic: 1, output_basis: 'MACHINE' }]];
       }
       if (/FROM machine_production_event_defects/.test(sql)) return [[]];
       if (/UPDATE production_temp_machine_lines SET machine_event_id/.test(sql)) {
@@ -174,7 +174,7 @@ test('a machine line already linked to a different event cannot be reassigned', 
 });
 
 test('GC physical event rejects linking a second worker to the same machine', async () => {
-  const { service, state } = serviceFixture({ participantWorkers: [11, 12] });
+  const { service, state } = serviceFixture({ participantWorkers: [11, 12, 13] });
   await assert.rejects(
     service.linkParticipants({ id: 701, actor: { id: 3, role: 'manager' }, tempMachineLineIds: [20] }),
     error => error.code === 'MACHINE_WORKER_LIMIT_EXCEEDED' && error.status === 422
@@ -317,10 +317,11 @@ test('an unlinked GC run does not inherit an earlier approved event for the same
     work_date: '2026-11-12', shift: 'A', status: 'approved', has_participants: 1
   };
   const line = { id: 30, machine_id: 5, machine_code: '5', product_code: 'PX' };
-  await assert.rejects(service.assertApprovedEventForTempLine({}, {
+  const executor = { query(sql) { if (/SELECT process_code FROM processes/.test(sql)) return [{process_code:'GC'}]; if (/FROM machines WHERE/.test(sql)) return [{machine_code:'5',max_workers_per_machine:2}]; return []; } };
+  await assert.rejects(service.assertApprovedEventForTempLine(executor, {
     report: { id: 99, process_id: 1, work_date: earlierRun.work_date, shift: 'A' },
     line,
-    context: { processCode: 'GC', candidateRows: [earlierRun] }
+    context: { processCode: 'GC', candidateRows: [earlierRun], machineByCode: new Map([['5',{max_workers_per_machine:2}]]) }
   }), { code: 'MACHINE_EVENT_REQUIRED' });
   assert.equal(line.machine_event_id, undefined);
 });

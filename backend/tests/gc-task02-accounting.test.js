@@ -18,8 +18,9 @@ test('GC PRODUCT: workbook net hours, training plan, actual and KQD reconcile', 
     defects: [{ defect_code: 'KQD', quantity: 5 }, { defect_code: 'BAVIA', quantity: 10 }]
   }, {
     actual_time_formula: 'WORKING_MINUS_DEDUCTION',
-    output_formula: 'OK_PLUS_NG',
-    output_per_hour_formula: 'ENTERED_OUTPUT_DIV_ACTUAL_TIME'
+    output_formula: 'ENTERED_OUTPUT',
+    output_per_hour_formula: 'ENTERED_OUTPUT_DIV_ACTUAL_TIME',
+    achievement_formula: 'OUTPUT_DIV_PLANNED_OUTPUT'
   });
 
   assert.equal(metrics.actualTime, 4);
@@ -39,8 +40,36 @@ test('GC PRODUCT: workbook net hours, training plan, actual and KQD reconcile', 
     : workbookAchievement >= 0.80 ? 10 : 0;
   assert.equal(workbookAchievement, 1);
   assert.equal(workbookPoints, 25);
-  // Record the known policy mismatch until GC achievement is approved.
-  assert.equal(metrics.achievement, 0.5);
+  assert.equal(metrics.achievement, 1);
+});
+
+test('GC PRODUCT policy keeps worker plan, physical capacity, output rate and achievement distinct', () => {
+  for (const [training, expectedPlan] of [[50, 200], [80, 320], [100, 400]]) {
+    const metrics = calculateProductionMetrics({
+      total_time: 5, deduction_time: 1, actual_time: 4, standard_output: 100,
+      training_percent_snapshot: training, actual_output: 200, tt_ok: 185,
+      defects: [{ defect_code: 'KQD', quantity: 5 }, { defect_code: 'BAVIA', quantity: 10 }],
+      machinePerformance: { machine_count: 1, counted_output: 400, maximum_output: 400 }
+    }, {
+      actual_time_formula: 'WORKING_MINUS_DEDUCTION', output_formula: 'ENTERED_OUTPUT',
+      output_per_hour_formula: 'ENTERED_OUTPUT_DIV_ACTUAL_TIME',
+      achievement_formula: 'OUTPUT_DIV_PLANNED_OUTPUT'
+    });
+    assert.equal(metrics.plannedOutput, expectedPlan);
+    assert.equal(metrics.adjustedOutput, 200);
+    assert.equal(metrics.outputPerHour, 50);
+    assert.equal(metrics.physicalCapacity, 400);
+    assert.equal(metrics.physicalOutput, 400);
+    assert.equal(metrics.achievement, 200 / expectedPlan);
+  }
+  const zeroPlan = calculateProductionMetrics({ total_time: 0, actual_time: 0, standard_output: 100,
+    training_percent_snapshot: 50, actual_output: 20 }, { achievement_formula: 'OUTPUT_DIV_PLANNED_OUTPUT' });
+  assert.equal(zeroPlan.plannedOutput, 0);
+  assert.equal(zeroPlan.achievement, null);
+  const noStandard = calculateProductionMetrics({ total_time: 4, actual_time: 4,
+    training_percent_snapshot: 50, actual_output: 20 }, { achievement_formula: 'OUTPUT_DIV_PLANNED_OUTPUT' });
+  assert.equal(noStandard.plannedOutput, null);
+  assert.equal(noStandard.achievement, null);
 });
 
 test('GC MACHINE: one event retains physical hours and output independently from worker credits', () => {

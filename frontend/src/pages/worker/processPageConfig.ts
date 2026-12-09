@@ -66,6 +66,8 @@ export type MachineLineState = {
     productCode: string;
     materialCode: string;
     grindingMachineNo: string;
+    participationStart: string;
+    participationEnd: string;
     otherNgName?: string;
     otherDeductionName?: string;
     hours: string;
@@ -91,6 +93,8 @@ export const createEmptyMachineLine = (): MachineLineState => ({
     productCode: "",
     materialCode: "",
     grindingMachineNo: "",
+    participationStart: "",
+    participationEnd: "",
     otherNgName: "",
     otherDeductionName: "",
     hours: "",

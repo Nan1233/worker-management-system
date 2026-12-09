@@ -37,10 +37,16 @@ async function initializeSyntheticDatabase() {
     assert.equal(tables.length, 0, 'GC integration requires a fresh empty database');
     await connection.query(fs.readFileSync(schema, 'utf8'));
     await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
+    await connection.query("ALTER TABLE production_temp_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
+    await connection.query("ALTER TABLE production_report_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
     // Legacy ignored flag has no default in the snapshot DDL.
     await connection.query("ALTER TABLE machine_production_events ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT 0");
     await connection.query("INSERT INTO processes (id,process_code,process_name) VALUES (1,'GC','Synthetic GC'),(2,'MAI','Synthetic MAI')");
-    await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,'MACHINE')");
+    await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,4,'MACHINE')");
+    await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/061_gc_product_calculation_policy.sql'), 'utf8'));
+    await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/062_gc_machine_participation_intervals.sql'), 'utf8'));
+    const [[sharedMachine]] = await connection.query('SELECT max_workers_per_machine FROM machines WHERE id=5');
+    assert.equal(Number(sharedMachine.max_workers_per_machine), 2, 'migration caps explicitly configured GC shared machines at two workers');
     await connection.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output) VALUES (1,'Lồng','SYNTH-X',100),(1,'Lồng','SYNTH-Y',100)");
   } finally {
     await connection.end();
@@ -54,7 +60,9 @@ test.before(async () => {
   await h.request('GET', '/api/health/ready');
   state.worker = await h.createUser(state.db, { username: 'gc-synthetic-1', role: 'worker', workerCode: '9101', processCodes: ['GC'] });
   state.historicalWorker = await h.createUser(state.db, { username: 'gc-synthetic-2', role: 'worker', workerCode: '9102', processCodes: ['GC'] });
+  state.thirdWorker = await h.createUser(state.db, { username: 'gc-synthetic-3', role: 'worker', workerCode: '9103', processCodes: ['GC'] });
   state.secondWorkerToken = (await h.loginWorker('9102')).token;
+  state.thirdWorkerToken = (await h.loginWorker('9103')).token;
   state.workerToken = (await h.loginWorker('9101')).token;
   for (const [username, role, processCodes] of [
     ['gc-manager', 'manager', ['GC']], ['gc-other', 'manager', ['MAI']], ['gc-admin', 'admin', []]
@@ -73,8 +81,10 @@ const reportBody = (requestId, lines = products) => ({
   machine_no: '5', product_name: lines[0], total_time: 2 * lines.length, actual_time: 2 * lines.length,
   deduction_time: 0, tt_ok: 150 * lines.length, tt_ng: 0, actual_output: 150 * lines.length,
   standard_output: 100, client_request_id: requestId, defects: [], deductions: [],
-  machine_lines: lines.map(product_code => ({
+  machine_lines: lines.map((product_code, index) => ({
     machine_id: 5, machine_code: '5', product_code, machine_time_hours: 2,
+    participation_start_at: `${workDate} ${String(index * 2).padStart(2,'0')}:00:00`,
+    participation_end_at: `${workDate} ${String(index * 2 + 2).padStart(2,'0')}:00:00`,
     standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
   }))
 });
@@ -104,9 +114,11 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
     WHERE r.worker_id=? ORDER BY ml.id`, [state.worker.workerId]);
   assert.deepEqual(lines.map(line => line.product_code), products);
   const ids = lines.map(line => line.temp_report_id);
-  const blockedWorker = await h.submitReport(state.secondWorkerToken, reportBody('gc02-second-worker', ['SYNTH-X']));
-  assert.equal(blockedWorker.status, 422, JSON.stringify(blockedWorker.body));
-  assert.equal(blockedWorker.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  const sharedWorker = await h.submitReport(state.secondWorkerToken, reportBody('gc02-second-worker', ['SYNTH-X']));
+  assert.equal(sharedWorker.status, 201, JSON.stringify(sharedWorker.body));
+  const thirdWorker = await h.submitReport(state.thirdWorkerToken, reportBody('gc02-third-worker', ['SYNTH-X']));
+  assert.equal(thirdWorker.status, 422, JSON.stringify(thirdWorker.body));
+  assert.equal(thirdWorker.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
   const env = process.env;
   const independent = await mysql.createConnection({
     host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),

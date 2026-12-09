@@ -2,12 +2,7 @@ const GC_AUTOMATIC_MACHINE_NUMBERS = Object.freeze([
   1, 2, 10, 11, 4, 3, 9, 8, 25, 26, 14, 17, 23, 24, 16
 ]);
 
-// These GC machines use a physical production-event snapshot. This is not permission
-// for multiple workers to share the machine in the same date/shift.
-const GC_EVENT_MANAGED_MACHINE_NUMBERS = Object.freeze([5, 6, 7, 11]);
-const GC_SHARED_MACHINE_NUMBERS = GC_EVENT_MANAGED_MACHINE_NUMBERS;
-
-// New GC rule: one worker per physical machine in a work date/shift.
+// GC sharing is configured per machine by max_workers_per_machine (1 or 2).
 const DEFAULT_GC_WORKERS_PER_MACHINE = 1;
 const { MAX_MACHINES_PER_WORKER, MAX_MAI_MACHINES_PER_WORKER, getMaxMachinesPerWorker } = require("../domain/processMachinePolicy");
 const MULTI_MACHINE_PROCESS_CODES = new Set(["GC", "MAI", "DO", "CAN", "EP"]);
@@ -40,12 +35,13 @@ const getGcMachineRule = (machineCode, dbRow = null) => {
     ? Number(dbRow.is_automatic) === 1
     : GC_AUTOMATIC_MACHINE_NUMBERS.includes(machineNumber);
 
-  // Override stale legacy DB values (historically 2 or 4).
-  const maxWorkers = DEFAULT_GC_WORKERS_PER_MACHINE;
+  const configuredWorkers = Number(dbRow?.max_workers_per_machine);
+  const maxWorkers = Number.isInteger(configuredWorkers) && configuredWorkers >= 1 && configuredWorkers <= 2
+    ? configuredWorkers : DEFAULT_GC_WORKERS_PER_MACHINE;
 
   const outputBasis = String(
     dbRow?.output_basis ||
-    ((automatic || GC_SHARED_MACHINE_NUMBERS.includes(machineNumber))
+    (automatic
       ? "MACHINE"
       : "PRODUCT")
   ).toUpperCase();
@@ -64,10 +60,8 @@ const getProcessMachineRule = (processCode, machineCode, dbRow = null) => {
   if (MULTI_MACHINE_PROCESS_CODES.has(code)) {
     return {
       maxMachinesPerWorker: getMaxMachinesPerWorker(code),
-      // Gia công: one worker per machine in the same date/shift, regardless
-      // of legacy max_workers_per_machine metadata in the database.
       maxWorkersPerMachine: code === "GC"
-        ? DEFAULT_GC_WORKERS_PER_MACHINE
+        ? getGcMachineRule(machineCode, dbRow).maxWorkers
         : (dbRow?.max_workers_per_machine != null
           ? Math.max(1, Number(dbRow.max_workers_per_machine) || 1)
           : DEFAULT_SHARED_WORKERS_PER_MACHINE),
@@ -157,39 +151,68 @@ const validateMachineWorkerCapacityLocked = async ({
       : "";
     const machineCodeClause = `UPPER(TRIM(occupied.machine_code)) IN (${uniqueCodes.map(() => "?").join(",")})`;
     const identityClause = `(${machineIdClause}${machineCodeClause})`;
+    const machineConfigIdentity = `(${machineIds.length ? `id IN (${machineIds.map(() => "?").join(",")}) OR ` : ""}UPPER(TRIM(machine_code)) IN (${uniqueCodes.map(() => "?").join(",")}))`;
     const excludeId = Number(excludeTempReportId) > 0 ? Number(excludeTempReportId) : null;
     const tempExcludeSql = excludeId ? "AND r.id<>?" : "";
+    const machineConfigRows = await queryRows(executor, `SELECT machine_code, COALESCE(max_workers_per_machine,1) max_workers_per_machine
+      FROM machines WHERE process_id=? AND status='active' AND ${machineConfigIdentity}`,
+      [Number(processId), ...machineIds, ...uniqueCodes]);
+    const configByCode = new Map(machineConfigRows.map(row => [normalizeMachineCode(row.machine_code), Number(row.max_workers_per_machine)]));
+    for (const machineCode of uniqueCodes) {
+      const configured = configByCode.get(machineCode) ?? 1;
+      if (![1, 2].includes(configured)) return { valid:false, errors:{ machine_lines:`Máy ${machineCode} có cấu hình số người không hợp lệ; GC chỉ nhận 1 hoặc 2.` } };
+      const incoming = lines.filter(line => normalizeMachineCode(line.machine_code) === machineCode);
+      for (const line of incoming) {
+        const start = Date.parse(`${String(line.participation_start_at || '').replace(' ', 'T')}Z`);
+        const end = Date.parse(`${String(line.participation_end_at || '').replace(' ', 'T')}Z`);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+          return { valid:false, errors:{ machine_lines:`Máy ${machineCode} cần khoảng thời gian tham gia hợp lệ để kiểm tra chồng lấn.` } };
+        }
+      }
+    }
     const params = [
       Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
       ...(excludeId ? [excludeId] : []),
       Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
-      Number(workerId), ...machineIds, ...uniqueCodes
+      ...machineIds, ...uniqueCodes
     ];
-    const rows = await queryRows(executor, `SELECT occupied.worker_id, occupied.machine_code
+    const rows = await queryRows(executor, `SELECT occupied.worker_id, occupied.machine_id, occupied.machine_code, occupied.participation_start_at, occupied.participation_end_at
       FROM (
-        SELECT r.worker_id, ml.machine_id, ml.machine_code
+        SELECT r.worker_id, ml.machine_id, ml.machine_code, CAST(ml.participation_start_at AS CHAR) participation_start_at, CAST(ml.participation_end_at AS CHAR) participation_end_at
           FROM production_temp_machine_lines ml
           JOIN production_reports_temp r ON r.id=ml.temp_report_id
          WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
            AND r.status NOT IN ('deleted','rejected') ${tempExcludeSql}
         UNION ALL
-        SELECT r.worker_id, ml.machine_id, ml.machine_code
+        SELECT r.worker_id, ml.machine_id, ml.machine_code, CAST(ml.participation_start_at AS CHAR) participation_start_at, CAST(ml.participation_end_at AS CHAR) participation_end_at
           FROM production_report_machine_lines ml
           JOIN production_reports r ON r.id=ml.report_id
          WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
            AND r.status<>'deleted'
       ) occupied
-      WHERE occupied.worker_id<>?
-        AND ${identityClause}
-      LIMIT 1`, params);
-    if (rows.length) {
-      const machine = rows[0].machine_code || uniqueCodes[0];
-      return {
-        valid: false,
-        errors: {
-          machine_lines: `Máy ${machine} đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.`
-        }
-      };
+      WHERE ${identityClause}`, params);
+    for (const line of lines) {
+      const machineCode = normalizeMachineCode(line.machine_code);
+      const machineId = Number(line.machine_id) || 0;
+      const start = Date.parse(`${String(line.participation_start_at).replace(' ', 'T')}Z`);
+      const end = Date.parse(`${String(line.participation_end_at).replace(' ', 'T')}Z`);
+      const configured = configByCode.get(machineCode) ?? 1;
+      const overlapping = rows.filter(row => {
+        const sameMachine = (machineId && Number(row.machine_id) === machineId)
+          || normalizeMachineCode(row.machine_code) === machineCode;
+        if (!sameMachine) return false;
+        if (!row.participation_start_at || !row.participation_end_at) return true;
+        const oldStart = Date.parse(`${String(row.participation_start_at).replace(' ', 'T')}Z`);
+        const oldEnd = Date.parse(`${String(row.participation_end_at).replace(' ', 'T')}Z`);
+        return oldStart < end && start < oldEnd;
+      });
+      if (overlapping.some(row => Number(row.worker_id) === Number(workerId))) {
+        return { valid:false, errors:{ machine_lines:`Công nhân đã có khoảng tham gia chồng lấn trên máy ${machineCode}.` } };
+      }
+      const otherWorkers = new Set(overlapping.map(row => Number(row.worker_id)).filter(Boolean));
+      if (otherWorkers.size + 1 > configured) {
+        return { valid:false, errors:{ machine_lines:`Máy ${machineCode} đã đủ ${configured} công nhân trong khoảng thời gian này.` } };
+      }
     }
   }
   return { valid: true, errors: {} };
@@ -197,8 +220,8 @@ const validateMachineWorkerCapacityLocked = async ({
 
 module.exports = {
   GC_AUTOMATIC_MACHINE_NUMBERS,
-  GC_SHARED_MACHINE_NUMBERS,
-  GC_EVENT_MANAGED_MACHINE_NUMBERS,
+  GC_SHARED_MACHINE_NUMBERS: Object.freeze([]),
+  GC_EVENT_MANAGED_MACHINE_NUMBERS: Object.freeze([]),
   MULTI_MACHINE_PROCESS_CODES,
   MAX_MACHINES_PER_WORKER,
   MAX_MAI_MACHINES_PER_WORKER,

@@ -41,8 +41,26 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 
 | Task | Scope | Status | Evidence |
 | --- | --- | --- | --- |
-| 01 | Source verification | Accepted by Technical Lead | `4b70e9a5418d0bf0a7815b6d0048ebf27a114ef9` |
-| 02 | Gia công (GC) | BLOCKED for business acceptance | RC checkpoint 63dbd7c; Task 02 continuation below. Pending business policy approval. |
+| 01 | Source verification | Accepted by Technical Lead | Earlier acceptance; current RC head re-verification pending after commit. |
+| 02 | Gia công (GC) | IN PROGRESS | Current approved policy implementation and disposable MySQL regressions below; point scoring and full acceptance remain. |
+| 03 | Mài | NOT STARTED | No Task 03 work authorized in this execution checkpoint. |
+| 04 | Đo | NOT STARTED | No Task 04 work recorded. |
+| 05 | Kiểm 1 | NOT STARTED | No Task 05 work recorded. |
+| 06 | Kiểm 2 | NOT STARTED | No Task 06 work recorded. |
+| 07 | Cán | NOT STARTED | No Task 07 work recorded. |
+| 08 | Ép | NOT STARTED | No Task 08 work recorded. |
+| 09 | XLBV | NOT STARTED | No Task 09 work recorded. |
+| 10 | SX3 | NOT STARTED | No Task 10 work recorded. |
+| 11 | Tổng hợp và điểm công nhân | NOT STARTED | No Task 11 work recorded. |
+| 12 | Báo cáo và Dashboard | NOT STARTED | No Task 12 work recorded. |
+| 13 | Xuất sáu workbook Excel | NOT STARTED | No Task 13 work recorded. |
+| 14 | UI/UX | NOT STARTED | No Task 14 work recorded. |
+| 15 | Bảo mật | NOT STARTED | No Task 15 work recorded. |
+| 16 | SQL và hiệu năng | IN PROGRESS | Latest recorded isolated 400-write benchmark exceeds 3000 ms; no gate change. |
+| 17 | E2E | NOT STARTED | Task 02 HTTP lifecycle is scoped GC integration, not full-system E2E acceptance. |
+| 18 | Desktop và Office 2016 | NOT STARTED | No Task 18 work recorded. |
+| 19 | Cách ly database test/main | IN PROGRESS | GC disposable MySQL test passed; repo-wide database isolation acceptance remains. |
+| 20 | Chốt RC | IN PROGRESS | Draft checkpoint; final CI on final commit and merge checklist/rollback remain. |
 
 ### Task 02 checkpoint
 
@@ -93,3 +111,16 @@ Prior checkpoint HEAD was `63dbd7cb51439a43de3c1021603c8c97bd5e387a`; this conti
 **Verification this continuation.** Disposable synthetic MySQL 8.4 HTTP integration against this RC checkout — 4/4 PASS after adding assertions for event-link scope, exactly-one event approval audit, approved-edit audit and failed-approval rollback. Existing simultaneous event retry and historical duplicate-snapshot assertions also passed. The local harness and DB were outside the repository; no DB dump or employee data was committed. GitHub safe source CI on the follow-up HEAD completed PASS 6/6.
 
 **Acceptance remains blocked.** The owner must decide (1) whether ordinary GC machines can have a second worker and what the configured “shared” classification is; (2) whether handoff in the same shift is allowed and how runs are identified; (3) independent machine vs worker deduction rules and productivity hours; (4) training's effect on physical capacity and worker plan; (5) PRODUCT achievement denominator and official point boundaries. Implementation plan after approval: add explicit machine capability metadata only if the existing fields do not represent the approved distinction; scope GC-only validation/transaction guards and worker UI to that metadata; preserve a surrogate physical event per run; keep physical totals deduplicated by event ID and worker credit per participant; then run isolated handoff/second-worker/third-worker/fifth-machine/concurrent-claim/approved-edit cases and GC-only golden calculation tests before enabling. Task 03 stays pending.
+
+
+#### Task 02 approved-policy execution checkpoint — 2026-12-09
+
+This section supersedes earlier Task 02 statements in this document that marked same-shift handoff, shared capacity, X→Y→X identity, training achievement and point formula as awaiting approval. The owner approved those rules. Local implementation checkpoint is based on verified pre-change HEAD `2bffedc46e9c21a22e9a022c019ac6314cb68a9a`; changes are prepared but not yet committed or pushed. PR #396 remains Draft; no branch protection, merge, deployment or database changes performed.
+
+- Requirement lock updated: `machines.max_workers_per_machine` explicitly controls GC capacity 1 or 2; `is_automatic` remains a separate automation flag. No shared machine list is assigned by code or baseline. Same-shift assignment checks actual participation interval overlap; worker capacity remains four machines. Migration 062 adds nullable intervals to temp/approved machine lines and normalizes only existing GC rows already configured above one down to two. Migration is exercised only on disposable MySQL.
+- GC PRODUCT calculation policy migration 061 selects `OUTPUT_DIV_PLANNED_OUTPUT`, with training applied to worker plan only. Expected golden arithmetic: gross 5h, deduction 1h, net 4h, standard 100, training 50%, physical capacity 400, worker plan 200, output 200, OK 185, NG 15 including KQD 5, 50 SP/h, achievement 100%. The same shared engine retains existing policy for other processes. Score threshold integration remains incomplete; the workbook’s golden score of 25 is not yet asserted through the final score-output path.
+- A new HTTP regression caught an offset bug comparing MySQL DATETIME objects to submitted intervals: worker three was accepted on a two-person configured machine. The capacity query now casts stored DATETIME values to text and compares the stored wall-clock values consistently. After the correction, disposable MySQL HTTP integration passed 4/4 tests, including retry/concurrent submit, third worker rejection, X→Y→X distinct event creation, event retry identity, approval, cross-process access denial, failed-approval rollback, approved edit/audit and historical duplicate snapshot accounting.
+- Focused GC/calc/accounting tests: 57/57 PASS. Includes existing physical-event de-duplication and worker credit separation, training plan rates, zero plan, missing standard, event identity, capacity, and approval boundary tests. A full frontend build and final source CI still need to run on the final pushed HEAD.
+- Known blockers: score thresholds through monthly summary/Excel output are not fully wired/asserted; configuration must be explicitly populated for any machine authorized to be shared, and no evidenced machine roster is supplied here; full edit-after-approval interval validation and manager authorization audit breadth require final review; full 20-task suite is incomplete. Task 02 remains IN PROGRESS, not DONE. Task 16 performance benchmark remains FAIL at 4159 ms versus the unchanged 3000 ms gate.
+
+Checkpoint is not release-ready. `BLOCK_TEST`: full task suites, final CI and remaining Task 02 score/output acceptance. `BLOCK_RELEASE`: Task 16 performance gate, all remaining task acceptance and final Technical Lead review. `NON_BLOCKING`: user interface explanatory copy and task register completeness. Merge checklist: verify final branch head and CI; review all migration/schema changes and populated machine capacity data; confirm no cross-process calculation changes; resolve all blockers; only then request merge review. Rollback: revert the RC commit and discard migration artifacts before any separately authorized rollout; no live migration was run.

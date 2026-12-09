@@ -218,7 +218,10 @@ const machineAutocompleteOptions =
                         machine.machine_code,
 
                     workType:
-                        machine.gc_work_type
+                        machine.gc_work_type,
+
+                    maxWorkersPerMachine:
+                        machine.max_workers_per_machine
 
                 })
             ),

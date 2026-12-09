@@ -360,6 +360,8 @@ CREATE TABLE IF NOT EXISTS production_temp_machine_lines (
   machine_event_id BIGINT NULL,
   machine_id BIGINT NULL,
   machine_code VARCHAR(100) NOT NULL,
+  participation_start_at DATETIME(3) NULL,
+  participation_end_at DATETIME(3) NULL,
   product_standard_id BIGINT NULL,
   standard_version_id BIGINT NULL,
   machine_standard_id BIGINT NULL,
@@ -392,6 +394,8 @@ CREATE TABLE IF NOT EXISTS production_report_machine_lines (
   machine_event_id BIGINT NULL,
   machine_id BIGINT NULL,
   machine_code VARCHAR(100) NOT NULL,
+  participation_start_at DATETIME(3) NULL,
+  participation_end_at DATETIME(3) NULL,
   product_standard_id BIGINT NULL,
   standard_version_id BIGINT NULL,
   machine_standard_id BIGINT NULL,
@@ -16724,7 +16728,7 @@ WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ','
  '26','M26','MAY26','MAY-26','MACHINE26','MACHINE-26');
 
 UPDATE machines m JOIN processes p ON p.id = m.process_id
-SET m.max_workers_per_machine = 4, m.output_basis = 'MACHINE'
+SET m.output_basis = 'MACHINE'
 WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ',''),'MÁY','MAY')) IN
 ('5','05','M5','M05','MAY5','MAY05','MAY-5','MACHINE5','MACHINE-5',
  '6','06','M6','M06','MAY6','MAY06','MAY-6','MACHINE6','MACHINE-6',

@@ -405,6 +405,8 @@ module.exports = {
                 preservedEventId,
                 Number(line.machine_id) || null,
                 String(line.machine_code || "").trim(),
+                line.participation_start_at || null,
+                line.participation_end_at || null,
                 Number(line.product_standard_id) || null,
                 Number(line.standard_version_id) || null,
                 Number(line.machine_standard_id) || null,
@@ -437,11 +439,11 @@ module.exports = {
         }
 
         await query(executor, `INSERT INTO production_temp_machine_lines
-            (temp_report_id, machine_event_id, machine_id, machine_code, product_standard_id, standard_version_id, machine_standard_id, product_code,
+            (temp_report_id, machine_event_id, machine_id, machine_code, participation_start_at, participation_end_at, product_standard_id, standard_version_id, machine_standard_id, product_code,
              machine_time_hours, standard_output, standard_time_seconds, standard_source,
              ok_quantity, ng_quantity, maximum_output, deduction_time_hours, deductions_json, counted_output, earned_standard_hours,
              defects_json, sort_order)
-            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
+            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
 
         if (!defectRows.length) return;
         await query(executor,
@@ -469,7 +471,8 @@ module.exports = {
                 const line = machineLines[index] || {};
                 lineRows.push([
                     reportId, Number(line.machine_event_id) || null, Number(line.machine_id) || null,
-                    String(line.machine_code || "").trim(), Number(line.product_standard_id) || null,
+                    String(line.machine_code || "").trim(), line.participation_start_at || null, line.participation_end_at || null,
+                    Number(line.product_standard_id) || null,
                     Number(line.standard_version_id) || null, Number(line.machine_standard_id) || null,
                     String(line.product_code || "").trim(), Number(line.machine_time_hours) || 0,
                     Number(line.standard_output) || 0, Number(line.standard_time_seconds) || null,
@@ -494,11 +497,11 @@ module.exports = {
         }
         if (!lineRows.length) return;
         await query(executor, `INSERT INTO production_temp_machine_lines
-            (temp_report_id, machine_event_id, machine_id, machine_code, product_standard_id, standard_version_id, machine_standard_id, product_code,
+            (temp_report_id, machine_event_id, machine_id, machine_code, participation_start_at, participation_end_at, product_standard_id, standard_version_id, machine_standard_id, product_code,
              machine_time_hours, standard_output, standard_time_seconds, standard_source,
              ok_quantity, ng_quantity, maximum_output, deduction_time_hours, deductions_json, counted_output, earned_standard_hours,
              defects_json, sort_order)
-            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
+            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
         if (!defectRows.length) return;
         await query(executor,
             `INSERT INTO production_temp_machine_defects

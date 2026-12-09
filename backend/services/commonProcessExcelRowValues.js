@@ -5,7 +5,7 @@ const { dateKey } = require('./commonProcessExcelReportPreparation');
 const { MAX_DEDUCTIONS, MAX_DEFECTS, LAST_COLUMN } = require('./commonProcessExcelColumns');
 const { calculateMaiDoTarget } = require('../../shared/productionMetricPrimitives.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
-function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index) {
+function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
   const exportTimes = report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = exportTimes.totalHours;
   const actualTime = exportTimes.actualHours;
@@ -21,10 +21,12 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   // Historical snapshot is authoritative; current worker training must not override it.
   const trainingPercent = Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent / 100;
-  const isMaiDo = ['MAI','DO'].includes(String(report.process_code || '').trim().toUpperCase());
-  const target = isMaiDo ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
-  const standard = isMaiDo ? target.plannedOutput : standardRate * actualTime;
-  const achievement = isMaiDo ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const processCode = String(report.process_code || '').trim().toUpperCase();
+  const useTrainingPlan = ['MAI','DO'].includes(processCode)
+    || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
+  const target = useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
+  const standard = useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const achievement = useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
   const ok = num(report.tt_ok);
   const ng = num(report.tt_ng);
   const ngRate = actual > 0 ? ng / actual : 0;

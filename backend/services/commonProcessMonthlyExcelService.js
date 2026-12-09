@@ -6,6 +6,7 @@ const { saveCommonProcessMonthlyWorkbook } = require('./commonProcessExcelPersis
 const { dateKey, prepareCommonProcessExcelReports } = require('./commonProcessExcelReportPreparation');
 const { expandGiaCongMachineLines } = require('./gcCommonProcessExcelRows');
 const { buildCommonProcessExcelRowValues } = require('./commonProcessExcelRowValues');
+const { getSettingsMapsForDates } = require('./formulaSettingsService');
 const {
   TEMPLATE_SHEETS,
   safeSheetName,
@@ -42,7 +43,7 @@ function displayDate(value) {
 function writeReportRow(sheet, rowNumber, report, deductionTypes, defectTypes, dataStyles, index) {
   copyTemplateStyles(sheet, 6, rowNumber, dataStyles);
   const row = sheet.getRow(rowNumber);
-  const values = buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index);
+  const values = buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, report.calculationSettings || {});
 
   for (let column = 1; column <= LAST_COLUMN; column += 1) {
     row.getCell(column).value = values[column - 1] ?? null;
@@ -118,6 +119,12 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   await workbook.xlsx.readFile(templatePath);
 
   const reportList = prepareCommonProcessExcelReports(reports);
+  const dates = [...new Set(reportList.map(report => dateKey(report.work_date)).filter(Boolean))];
+  const settingsByDate = await getSettingsMapsForDates(dates);
+  for (const report of reportList) {
+    const map = settingsByDate.get(dateKey(report.work_date)) || {};
+    report.calculationSettings = map[String(report.process_code || '').toUpperCase()] || map.GLOBAL || {};
+  }
   const grouped = groupReportsByProcessSheet(reportList);
   const allSheetNames = new Set([...TEMPLATE_SHEETS, ...grouped.keys()]);
 

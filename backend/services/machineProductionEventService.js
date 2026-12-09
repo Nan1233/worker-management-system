@@ -56,9 +56,9 @@ function nonNegativeInteger(value, field) {
   return number;
 }
 
-function isSharedEventManaged(processCode, machineCode) {
+function isSharedEventManaged(processCode, machineCode, machine = null) {
   return String(processCode || '').trim().toUpperCase() === 'GC'
-    && GC_SHARED_MACHINE_NUMBERS.includes(canonicalMachineNumber(machineCode));
+    && Number(machine?.max_workers_per_machine) === 2;
 }
 
 function q(executor, sql, params = []) {
@@ -95,7 +95,7 @@ async function loadEventContext(executor, { processId, machineId = null, machine
       [Number(processId), mId, mId, mCode, mCode]);
   if (machineRows.length !== 1) throw eventError(422, 'MACHINE_NOT_FOUND', 'Máy không tồn tại hoặc không thuộc công đoạn');
   const machine = machineRows[0];
-  if (!isSharedEventManaged(process.process_code, machine.machine_code)) {
+  if (!isSharedEventManaged(process.process_code, machine.machine_code, machine)) {
     throw eventError(422, 'MACHINE_EVENT_NOT_REQUIRED', 'Máy này không thuộc nhóm shared-machine event-managed');
   }
   const resolver = createStandardResolver({ query: (sql, params=[]) => q(executor, sql, params) });
@@ -455,8 +455,11 @@ async function prepareApprovedEventContext(executor,{report,lines}){
     const processRows=await q(executor,'SELECT process_code FROM processes WHERE id=? LIMIT 1',[Number(report.process_id)]);
     context.processCode=processRows[0]?.process_code;
   }
+  const machineCodes=[...new Set((lines||[]).map(line=>String(line.machine_code||'').trim().toUpperCase()).filter(Boolean))];
+  const machines=machineCodes.length ? await q(executor,`SELECT machine_code,max_workers_per_machine FROM machines WHERE process_id=? AND UPPER(TRIM(machine_code)) IN (${machineCodes.map(()=>'?').join(',')})`,[Number(report.process_id),...machineCodes]) : [];
+  context.machineByCode=new Map((machines||[]).map(row=>[String(row.machine_code).trim().toUpperCase(),row]));
   const linkedIds=[...new Set((lines||[])
-    .filter((line)=>isSharedEventManaged(context.processCode,line.machine_code))
+    .filter((line)=>isSharedEventManaged(context.processCode,line.machine_code,context.machineByCode.get(String(line.machine_code||'').trim().toUpperCase())))
     .map((line)=>Number(line.machine_event_id))
     .filter((id)=>Number.isInteger(id)&&id>0))];
   if(linkedIds.length){
@@ -486,7 +489,9 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
     const processRows=await q(executor,'SELECT process_code FROM processes WHERE id=? LIMIT 1',[Number(report.process_id)]);
     processCode=processRows[0]?.process_code;
   }
-  if(!isSharedEventManaged(processCode,line.machine_code)) return true;
+  const machine = context?.machineByCode?.get(String(line.machine_code||'').trim().toUpperCase())
+    || (await q(executor,`SELECT max_workers_per_machine FROM machines WHERE process_id=? AND (? IS NULL OR id=?) AND UPPER(TRIM(machine_code))=UPPER(TRIM(?)) LIMIT 1`,[Number(report.process_id),Number(line.machine_id)||null,Number(line.machine_id)||null,String(line.machine_code||'').trim()]))[0];
+  if(!isSharedEventManaged(processCode,line.machine_code,machine)) return true;
 
   const processId = Number(report.process_id);
   const machineId = Number(line.machine_id) || null;
