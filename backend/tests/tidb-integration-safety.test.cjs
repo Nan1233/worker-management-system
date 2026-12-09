@@ -157,7 +157,7 @@ test('permits only read access to the TiDB cluster identity row outside the disp
 
 
 
-test('rejects missing minimum privileges and refuses unnecessary ALTER or INDEX grants', () => {
+test('rejects missing minimum privileges and refuses unnecessary ALTER grants', () => {
   const target = safety.validateConfig(validEnv());
   for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'INDEX']) {
     const rows = [{ Grants: "GRANT USAGE ON *.* TO 'ktc_it_runner'@'%'" },
