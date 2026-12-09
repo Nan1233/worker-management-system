@@ -93,9 +93,11 @@ const excel = (date) => h.request('GET', `/api/reports/export-excel/company-data
 test('GC HTTP submit, retry, physical run creation, approval, editing and Excel payload', opts, async () => {
   const body = reportBody('gc02-concurrent-submit');
   const submissions = await Promise.all([h.submitReport(state.workerToken, body), h.submitReport(state.workerToken, body)]);
-  assert.ok(submissions.every(result => [200, 201].includes(result.status)), JSON.stringify(submissions));
+  assert.deepEqual(submissions.map(result => result.status).sort(), [200, 201], JSON.stringify(submissions));
   const retry = await h.submitReport(state.workerToken, body);
-  assert.ok([200, 201].includes(retry.status), JSON.stringify(retry.body));
+  assert.equal(retry.status, 200, JSON.stringify(retry.body));
+  assert.equal(retry.body.duplicate_reason, 'request_id');
+  assert.equal(retry.body.id, submissions.find(result => result.status === 201).body.id);
 
   const [lines] = await state.db.query(`SELECT ml.id, ml.product_code, ml.temp_report_id
     FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
@@ -220,4 +222,21 @@ test('historical GC snapshots preserve both worker credits and one physical tota
   assert.deepEqual(reports.map(row => [row.machineAccounting.grossHours,
     Number(row.machineLines[0].machine_time_hours), Number(row.machineLines[0].counted_output)]).sort(),
   [[8, 4, 600], [8, 5, 600]]);
+});
+
+test('a unique unclaimed legacy event can still be linked during GC approval', opts, async () => {
+  const date = h.vnDate(-3);
+  const submitted = await h.submitReport(state.workerToken, {
+    ...reportBody('gc02-legacy-match', ['SYNTH-X']), work_date: date
+  });
+  assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
+  const [event] = await state.db.query(`INSERT INTO machine_production_events
+    (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,
+    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,status,created_by)
+    VALUES (1,5,'5','SYNTH-X',?,'A',150,150,150,2,200,100,'approved',?)`, [date, state.worker.userId]);
+  const approved = await approveReports([submitted.body.id]);
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const [[line]] = await state.db.query('SELECT machine_event_id FROM production_report_machine_lines WHERE report_id=?',
+    [approved.body.data.approved_ids[0]]);
+  assert.equal(Number(line.machine_event_id), event.insertId);
 });

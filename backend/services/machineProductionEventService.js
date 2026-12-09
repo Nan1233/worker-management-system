@@ -469,14 +469,14 @@ async function prepareApprovedEventContext(executor,{report,lines}){
 }
 
 async function lockUnclaimedApprovedEvent(executor, eventId) {
-  const locked = await q(executor, "SELECT id FROM machine_production_events WHERE id=? AND status='approved' FOR UPDATE", [eventId]);
-  if (!locked.length) return false;
-  // A consistent-read snapshot can predate the first approval of a legacy
-  // unlinked event. Check its claims again using current reads under the lock.
-  const tempClaims = await q(executor, 'SELECT id FROM production_temp_machine_lines WHERE machine_event_id=? LIMIT 1 FOR UPDATE', [eventId]);
-  if (tempClaims.length) return false;
-  const approvedClaims = await q(executor, 'SELECT id FROM production_report_machine_lines WHERE machine_event_id=? LIMIT 1 FOR UPDATE', [eventId]);
-  return approvedClaims.length === 0;
+  // Lock the event and use current reads for both claims. Reusing the
+  // candidate snapshot can miss a concurrent approval of an unlinked run.
+  const [locked] = await q(executor, `SELECT e.id,
+    (EXISTS (SELECT 1 FROM production_temp_machine_lines t WHERE t.machine_event_id=e.id LIMIT 1 FOR UPDATE)
+      OR EXISTS (SELECT 1 FROM production_report_machine_lines a WHERE a.machine_event_id=e.id LIMIT 1 FOR UPDATE)) AS has_participants
+    FROM machine_production_events e
+    WHERE e.id=? AND e.status='approved' FOR UPDATE`, [eventId]);
+  return Boolean(locked && !Number(locked.has_participants));
 }
 
 async function assertApprovedEventForTempLine(executor,{report,line,context=null}){

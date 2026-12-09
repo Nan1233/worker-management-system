@@ -222,17 +222,21 @@ test('copied lines that do not match the source fail closed (rollback, no commit
   assert.equal(log.filter((s) => s === 'ROLLBACK').length, 1);
 });
 
-test('lines without a linked event are linked with one candidate SELECT and one UPDATE for the whole batch', async () => {
+test('legacy event matching and links stay inside the approval transaction and the subrequest cap', async () => {
   const { error, calls } = await approve({ lines: 4, withEvents: false });
   assert.ifError(error);
-  const preTransaction = calls.slice(0, calls.findIndex((c) => c.sql === 'BEGIN'));
-  assert.equal(preTransaction.filter((c) => /FROM machine_production_events/.test(c.sql)).length, 1);
-  const updates = preTransaction.filter((c) => /^UPDATE production_temp_machine_lines\s+SET machine_id=COALESCE\(CASE id/.test(c.sql));
-  assert.equal(updates.length, 1);
-  assert.match(updates[0].sql, /WHERE id IN \(\?,\?,\?,\?\) AND machine_event_id IS NULL/);
-  // event ids (4 x [lineId, eventId]) are the last CASE block before the IN list
-  const p = updates[0].params;
-  assert.deepEqual(p.slice(-4), [100, 101, 102, 103]);
+  const begin = calls.findIndex((entry) => entry.sql === 'BEGIN');
+  const commit = calls.findIndex((entry) => entry.sql === 'COMMIT');
+  assert.ok(begin >= 0 && commit > begin);
+  assert.ok(calls.length + CONTROLLER_ALLOWANCE <= WORKER_FREE_LIMIT, `legacy approval statements=${calls.length}`);
+  assert.equal(calls.slice(0, begin).filter((entry) => /FROM machine_production_events/.test(entry.sql)).length, 0);
+  const transaction = calls.slice(begin, commit);
+  const candidateReads = transaction.filter((entry) => /FROM machine_production_events e WHERE status='approved'/.test(entry.sql));
+  assert.equal(candidateReads.length, 1);
+  const claims = transaction.filter((entry) => /FROM machine_production_events e WHERE e.id=\? AND e.status='approved' FOR UPDATE/.test(entry.sql));
+  assert.deepEqual(claims.map(entry => entry.params), [[300], [301], [302], [303]]);
+  const links = transaction.filter((entry) => /^UPDATE production_temp_machine_lines SET machine_event_id=/.test(entry.sql));
+  assert.deepEqual(links.map(entry => entry.params), [[300, 100, 900001], [301, 101, 900001], [302, 102, 900001], [303, 103, 900001]]);
 });
 
 test('failed final approval transition rolls back inserted approved report and machine lines', async () => {
