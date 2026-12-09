@@ -45,3 +45,10 @@ export async function apiToken(request: import('@playwright/test').APIRequestCon
   const json = await res.json();
   return json.token || json.accessToken;
 }
+
+/** Read the live UI session without creating another login or persisting credentials. */
+export async function currentUiToken(page: Page): Promise<string> {
+  const token = await page.evaluate(() => sessionStorage.getItem('accessToken'));
+  if (!token) throw new Error('Missing current UI access token');
+  return token;
+}

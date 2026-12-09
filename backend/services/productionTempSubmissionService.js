@@ -140,6 +140,13 @@ const recoverAfter1205 = async (data) => {
 
 
 
+const validatedProcessCodes = new WeakMap();
+// Only the server controller calls this entry point after master validation.
+// A JSON property on the request cannot populate the private WeakMap.
+const createValidatedReport = (payload, processCode) => {
+    validatedProcessCodes.set(payload, { processId: Number(payload.data.process_id), code: String(processCode || '').trim().toUpperCase() });
+    return createCompleteReport(payload);
+};
 const createCompleteReport = async (payload = {}, legacyDefects, legacyDeductions, legacyMachineLines, legacyAudit) => {
     const wrapped = payload && typeof payload === "object" && payload.data && typeof payload.data === "object";
     const raw = wrapped ? payload.data : payload;
@@ -169,8 +176,11 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     // be disabled, and clients commonly send process_id without process_code.
     // Resolving only later in the transaction silently saved all MAI lines under
     // one parent. Reuse this lookup in the existing transaction preflight.
-    const authoritativeProcess = await query(db,
-        `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
+    const trusted = validatedProcessCodes.get(payload);
+    validatedProcessCodes.delete(payload);
+    const authoritativeProcess = trusted?.processId === Number(data.process_id) && trusted.code
+        ? [{ process_code: trusted.code }]
+        : await query(db, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
     const authoritativeCode = String(authoritativeProcess?.[0]?.process_code || "").trim().toUpperCase();
     if (!authoritativeCode) {
         const error = new Error("Không xác định được công đoạn báo cáo");
@@ -359,4 +369,4 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
 };
 
 
-module.exports = { createCompleteReport, enforceDailyWorkerHours };
+module.exports = { createCompleteReport, createValidatedReport, enforceDailyWorkerHours };

@@ -141,3 +141,13 @@ test('a brand-new report never reads or deletes old machine lines (isNewReport i
   assert.match(source, /createModel\.replaceMachineLinesBatch\(/);
   for (const call of calls) assert.match(call, /\{ isNewReport: true \}/, call);
 });
+
+test('validated controller process metadata avoids repeat SQL; raw metadata cannot bypass lookup', async () => {
+  const verified = setup({ supportsBeginIsolation: true, processCode: 'EP' });
+  const input = { data: baseData(), defects: [{ defect_type_id: 1, quantity: 1 }], deductions: [{ deduction_type_id: 1, hours: 0.5 }], machineLines: [], audit: { userId: 9 } };
+  await verified.Model.createValidatedReport(input, 'EP');
+  assert.equal(verified.log.filter(sql => /^SELECT process_code FROM processes/i.test(sql)).length, 0);
+  const raw = setup({ supportsBeginIsolation: true, processCode: 'EP' });
+  await run(raw.Model, { data: { ...baseData(), _resolved_process_code: 'MAI' } });
+  assert.equal(raw.log.filter(sql => /^SELECT process_code FROM processes/i.test(sql)).length, 1);
+});

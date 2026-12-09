@@ -41,6 +41,7 @@ jobs:
       - name: Build unsigned TEST-profile installer without publication
         run: npx --no-install electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --config.win.signAndEditExecutable=false --config.win.signExecutable=false --publish never
       - name: Verify actual installer and bundled frontend
+        id: installer_verify
         shell: pwsh
         run: |
           $file = Get-Item 'release/KTC-Production-Control-Setup.exe' -ErrorAction Stop
@@ -53,12 +54,18 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path 'node_modules/electron/dist/electron.exe').Path
-          $version = & $exe --version
-          if ($LASTEXITCODE -ne 0 -or -not $version) { throw 'Electron runtime failed' }
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $out = Join-Path $env:RUNNER_TEMP 'electron-runtime-version.txt'
+          $err = Join-Path $env:RUNNER_TEMP 'electron-runtime-error.txt'
+          $proc = Start-Process -FilePath $exe -ArgumentList '-p', 'process.versions.electron' -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
+          $version = (Get-Content $out -Raw).Trim()
+          if ($proc.ExitCode -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+') { throw 'Offline Electron Node runtime failed' }
+          Remove-Item Env:ELECTRON_RUN_AS_NODE
           Write-Host "Electron runtime: $version"
           Write-Host 'Packaged application launch BLOCKED: deployment profile targets remote TEST; no isolated backend configured for this workflow.'
           Write-Host 'Office 2016 runtime BLOCKED: no verified Office 2016 installation.'
       - uses: actions/upload-artifact@v4
+        if: always() && steps.installer_verify.outcome == 'success'
         with:
           name: rc-windows-unsigned-setup
           path: desktop/release/KTC-Production-Control-Setup.exe

@@ -379,7 +379,7 @@ exports.createTempReport = async (req, res) => {
             ? await require("../services/cloudflareTempReportNormalization").normalizeTempChildRows(defects, deductions, data.process_id)
             : { defects, deductions };
         const result =
-            await profile.measure('persistence', () => submissionService.createCompleteReport({
+            await profile.measure('persistence', () => submissionService.createValidatedReport({
                     data,
                     ...submissionDetails,
                     machineLines: machineValidation.lines,
@@ -389,7 +389,7 @@ exports.createTempReport = async (req, res) => {
                         description: "Công nhân tạo báo cáo sản xuất chờ duyệt",
                         ...requestMeta(req)
                     }
-                }));
+                }, masterValidation.processCode));
 
 
         queuePostCreateSideEffects({

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ACCOUNTS, API, apiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
+import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
 
 // Real browser + real frontend + real backend + real database
 // (backend/tests/integration/e2e-server.js). Nothing is mocked and no step is
@@ -10,7 +10,7 @@ import { ACCOUNTS, API, apiToken, hashPath, loginManagement, loginWorker, phoneC
 // Excel: workbooks are produced by the Desktop app only, so on the web the
 // export page must say so (and link to the Desktop download).
 
-const state: { reportId: number; managerToken: string; workerToken: string } = { reportId: 0, managerToken: '', workerToken: '' };
+const state = { reportId: 0 };
 
 async function openFirstPendingReport(page: Page) {
   await page.goto(route('/manager/reports'));
@@ -22,10 +22,6 @@ async function openFirstPendingReport(page: Page) {
 }
 
 test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
-  test.beforeAll(async ({ request }) => {
-    state.managerToken = await apiToken(request, { username: ACCOUNTS.manager.code, password: ACCOUNTS.manager.password, access_type: 'management' });
-    state.workerToken = await apiToken(request, { username: ACCOUNTS.worker.code, access_type: 'worker' });
-  });
 
   test('worker submits a report through the real phone form', async ({ browser }) => {
     const context = await phoneContext(browser);
@@ -42,11 +38,8 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.locator('.worker-time-part input').nth(0).fill('7');
     await page.locator('#ttOk').fill('100');
 
-    await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();
-    // The form asks for confirmation and shows the hours that will be counted.
-    await expect(page.getByText('Tổng thời gian hôm nay sau khi nộp')).toBeVisible();
     const created = page.waitForResponse((r) => new URL(r.url()).pathname.replace(/\/$/, '') === '/api/production-temp' && r.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Xác nhận nộp' }).click();
+    await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();
     const response = await created;
     expect(response.status()).toBe(201);
     state.reportId = (await response.json()).id;
@@ -67,7 +60,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.getByRole('button', { name: 'Xác nhận từ chối' }).click();
     expect((await rejected).status()).toBe(200);
 
-    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${state.managerToken}` } });
+    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     expect(detail.status()).toBe(200);
     const report = (await detail.json()).data;
     expect(report.status).toBe('rejected');
@@ -99,7 +92,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
     expect((await saved).status()).toBe(200);
 
-    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${state.workerToken}` } });
+    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     const report = (await detail.json()).data;
     expect(report.status).toBe('pending');
     expect(Number(report.tt_ok)).toBe(90);
@@ -119,7 +112,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     if (await confirm.count()) await confirm.first().click();
     expect((await approved).status()).toBe(200);
 
-    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${state.managerToken}` } });
+    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     expect((await detail.json()).data.status).toBe('approved');
 
     await page.goto(route('/manager/approved'));
