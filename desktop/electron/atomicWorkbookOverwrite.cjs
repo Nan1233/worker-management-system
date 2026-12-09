@@ -9,6 +9,19 @@ function createAtomicOverwrite(dependencies) {
     writeLog, normalizeError, wait, retryCount, retryDelayMs
   } = dependencies;
 
+  async function removePendingWorkbooks(filePath) {
+    const directory = path.dirname(filePath);
+    const prefix = `${path.basename(filePath)}.`;
+    let entries = [];
+    try { entries = await fs.readdir(directory, { withFileTypes: true }); }
+    catch { return; }
+    for (const entry of entries) {
+      if (entry.isFile() && entry.name.startsWith(prefix) && entry.name.endsWith('.pending.xlsx')) {
+        await fs.rm(path.join(directory, entry.name), { force: true }).catch(() => {});
+      }
+    }
+  }
+
   return async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}) {
     if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
       throw Object.assign(new Error('Workbook buffer is empty or not an XLSX ZIP archive'), { code: 'INVALID_XLSX_BUFFER' });
@@ -75,7 +88,7 @@ function createAtomicOverwrite(dependencies) {
         await fs.rm(importReceiptPath(filePath), { force: true }).catch(error => writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_REMOVE_FAILED', { filePath, ...normalizeError(error) }));
         // Pending chỉ là bản chờ khi file đang khóa. Khi lần đồng bộ mới đã ghi
         // thành công từ dữ liệu DB mới nhất, xóa pending cũ để tránh áp dụng dữ liệu cũ.
-        await fs.rm(`${filePath}.pending.xlsx`, { force: true }).catch(() => {});
+        await removePendingWorkbooks(filePath);
         return { saved: true, pendingPath: null, backupPath };
       } catch (error) {
         lastError = error;
@@ -88,7 +101,9 @@ function createAtomicOverwrite(dependencies) {
       }
     }
   
-    const pendingPath = `${filePath}.pending.xlsx`;
+    // A unique suffix prevents this retry's pending workbook from replacing an older one.
+    // The suffix remains .pending.xlsx so existing discovery/ignore rules still apply.
+    const pendingPath = `${filePath}.${processId}.${randomUUID()}.pending.xlsx`;
     try {
       await beforeReplace();
       await assertTargetUnchanged();
