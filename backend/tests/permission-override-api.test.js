@@ -20,6 +20,10 @@ function createFakeDb({ users = { 7: 'lead', 8: 'worker', 9: 'manager', 10: 'adm
     const s = String(sql).replace(/\s+/g, ' ').trim();
     state.log.push(s);
     if (/information_schema\.tables/i.test(s)) return [[{ total: 2 }], []];
+    if (/UNION ALL/i.test(s) && /override_scope/i.test(s)) return [[
+      ...[...state.role].map(([k, v]) => ({ role_key: k.split(':')[0], permission_code: k.split(':')[1], allowed: v, override_scope: 'role' })),
+      ...[...state.user].map(([k, v]) => ({ user_key: Number(k.split(':')[0]), permission_code: k.split(':')[1], allowed: v, override_scope: 'user' })),
+    ].filter((row) => row.override_scope === 'role' ? row.role_key === params[0] : row.user_key === Number(params[1])), []];
     if (/^SELECT id,role FROM users/i.test(s)) { const role = users[params[0]]; return [role ? [{ id: params[0], role }] : [], []]; }
     if (/^SELECT allowed FROM role_permission_overrides/i.test(s)) { const v = state.role.get(`${params[0]}:${params[1]}`); return [v === undefined ? [] : [{ allowed: v }], []]; }
     if (/^SELECT allowed FROM user_permission_overrides/i.test(s)) { const v = state.user.get(`${params[0]}:${params[1]}`); return [v === undefined ? [] : [{ allowed: v }], []]; }

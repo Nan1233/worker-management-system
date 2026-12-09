@@ -23,7 +23,9 @@ const findExistingCvkReportForRequest = (req) => findExistingCvkReport({
 });
 
 const validateManualOutputCeiling = async (req, res) => {
-    const violation = await getManualOutputCeilingViolation(req.body || {});
+    const violation = await getManualOutputCeilingViolation(req.body || {}, {
+        onResolvedStandard(snapshot) { req._manual_output_standard_snapshot = snapshot; }
+    });
     if (!violation) return true;
     res.status(422).json(violation);
     return false;

@@ -347,6 +347,7 @@ exports.createTempReport = async (req, res) => {
                 operationType: validation.normalized.operation_type ?? req.body.operation_type,
                 workDate: req.body.work_date,
                 workType: req.body.work_type || extraDataInput.work_type,
+                resolvedStandardSnapshot: req._manual_output_standard_snapshot || null,
                 nonProductWork: isNonProductWorkWithinProcess
             });
 

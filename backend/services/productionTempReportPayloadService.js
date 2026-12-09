@@ -22,6 +22,8 @@ function buildProductionTempReportPayload({ requestBody, validation, machineVali
                 workerId,
 
             process_id: processId,
+            process_code: masterValidation.processCode || null,
+            _resolved_process_code: masterValidation.processCode || null,
             operation_type: normalizeOperationType(
                 validation?.normalized?.operation_type ??
                 requestBody?.operation_type ??

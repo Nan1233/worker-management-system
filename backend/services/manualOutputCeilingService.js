@@ -10,7 +10,7 @@ const finiteNumber = (value) => {
 
 const ZERO_STANDARD_GC_LONG_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
-async function getManualOutputCeilingViolation(body = {}) {
+async function getManualOutputCeilingViolation(body = {}, { onResolvedStandard = null } = {}) {
     const mode = normalizeMode(body.operation_mode || body.execution_method);
     if (mode !== "MANUAL") return null;
     const processId = finiteNumber(body.process_id);
@@ -39,6 +39,9 @@ async function getManualOutputCeilingViolation(body = {}) {
     // of the work type. Without it (or for other processes) the resolver behaves exactly as before.
     const workType = explicitGcWorkType({ isGc: processCode === "GC", operationType: body.operation_type });
     const resolved = await resolveStandard({ processId, productCode, machineId: null, machineCode: null, workDate, operationMode: "MANUAL", workType });
+    if (typeof onResolvedStandard === "function") {
+        onResolvedStandard({ processId, productCode, workDate, operationMode: "MANUAL", workType, value: resolved });
+    }
     const standardOutput = finiteNumber(resolved?.standardOutput);
     if (standardOutput <= 0) return null;
     const maximumOk = standardOutput * actualTime * 2;

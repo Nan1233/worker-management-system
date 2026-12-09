@@ -11,7 +11,7 @@ const normalizeText = (value) => String(value ?? "").trim();
 const uniquePositiveIds = (items, key) => [...new Set((Array.isArray(items) ? items : []).map((item) => Number(item?.[key])).filter((id) => Number.isInteger(id) && id > 0))];
 const ZERO_STANDARD_GC_LONG_MANUAL_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
-const validateMasterData = async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false}) => {
+const validateMasterData = async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, resolvedStandardSnapshot = null}) => {
     const errors = {};
     const normalizedMachineNo = normalizeText(machineNo);
     const normalizedProductName = normalizeText(productName);
@@ -135,14 +135,22 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
                 ? gcWorkTypeLabel(machines[0]?.gc_work_type)
                 : null;
             const normalizedGcWorkType = explicitGcWorkType || machineGcWorkType;
-            const resolvedStandard = await resolveStandard({
+            const standardWorkType = normalizedGcWorkType;
+            const snapshotMatches = resolvedStandardSnapshot
+                && resolvedStandardSnapshot.value
+                && Number(resolvedStandardSnapshot.processId) === Number(processId)
+                && String(resolvedStandardSnapshot.productCode || '').trim() === normalizedProductName
+                && String(resolvedStandardSnapshot.workDate || '').slice(0, 10) === String(workDate || '').slice(0, 10)
+                && String(resolvedStandardSnapshot.operationMode || '').toUpperCase() === normalizedOperationMode
+                && String(resolvedStandardSnapshot.workType || '') === String(standardWorkType || '');
+            const resolvedStandard = snapshotMatches ? resolvedStandardSnapshot.value : await resolveStandard({
                 processId,
                 productCode: normalizedProductName,
                 machineId: normalizedOperationMode === "MACHINE" ? (machines[0]?.id || null) : null,
                 machineCode: normalizedOperationMode === "MACHINE" ? (machines[0]?.machine_code || null) : null,
                 workDate,
                 operationMode: normalizedOperationMode,
-                workType: normalizedGcWorkType
+                workType: standardWorkType
             });
             standardOutput = Number(resolvedStandard.standardOutput);
             standardVersionId = resolvedStandard.standardVersionId;
@@ -165,7 +173,7 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
     if (defectIds.length && validDefectRows.length !== defectIds.length) errors.defects = "Có loại lỗi không tồn tại hoặc không thuộc công đoạn đã chọn";
     if (deductionIds.length && validDeductionRows.length !== deductionIds.length) errors.deductions = "Có loại thời gian trừ không tồn tại hoặc không thuộc công đoạn đã chọn";
 
-    return { valid: Object.keys(errors).length === 0, errors, machineCode, productCode, standardOutput, standardVersionId, machineStandardId, productStandardId, authoritativeDefects, isNonProductWork };
+    return { valid: Object.keys(errors).length === 0, errors, machineCode, productCode, standardOutput, standardVersionId, machineStandardId, productStandardId, authoritativeDefects, isNonProductWork, processCode };
 };
 
 module.exports = { validateMasterData };

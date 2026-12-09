@@ -103,6 +103,7 @@ function applyPermissionOverride(target, role, code, allowed) {
 }
 
 let schemaAvailable;
+let schemaAvailabilityPromise = null;
 const cache = new Map();
 let cacheGeneration = 0;
 const CACHE_TTL_MS = 60_000;
@@ -119,13 +120,20 @@ function applyMandatoryRolePermissions(role, permissions) {
 }
 async function ensureSchemaAvailable() {
   if (schemaAvailable !== undefined) return schemaAvailable;
-
-  // Missing override tables are a supported legacy-schema state: the metadata
-  // query succeeds and returns a count below 2. A query/connection/privilege
-  // error is different: do not silently ignore configured permission overrides.
-  const [rows] = await getDb().promise().query(`SELECT COUNT(*) total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('role_permission_overrides','user_permission_overrides')`);
-  schemaAvailable = Number(rows?.[0]?.total || 0) === 2;
-  return schemaAvailable;
+  if (!schemaAvailabilityPromise) {
+    // Missing override tables are a supported legacy-schema state: the metadata
+    // query succeeds and returns a count below 2. A query/connection/privilege
+    // error is different: do not silently ignore configured permission overrides.
+    // Coalesce cold-start checks so a simultaneous worker login/report burst does
+    // not issue the same information_schema lookup once per request.
+    schemaAvailabilityPromise = getDb().promise().query(`SELECT COUNT(*) total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('role_permission_overrides','user_permission_overrides')`)
+      .then(([rows]) => {
+        schemaAvailable = Number(rows?.[0]?.total || 0) === 2;
+        return schemaAvailable;
+      })
+      .finally(() => { schemaAvailabilityPromise = null; });
+  }
+  return schemaAvailabilityPromise;
 }
 function clearPermissionCache(userId) {
   cacheGeneration += 1;
@@ -141,17 +149,22 @@ async function getEffectivePermissions(user) {
   const generation = cacheGeneration;
   const result = defaultSet(role);
   if (await ensureSchemaAvailable()) {
-    const [roleRows, userRows] = await Promise.all([
-      getDb().promise().query('SELECT permission_code,allowed FROM role_permission_overrides WHERE role=?',[role]),
-      userId ? getDb().promise().query('SELECT permission_code,allowed FROM user_permission_overrides WHERE user_id=?',[userId]) : Promise.resolve([[]])
-    ]);
+    const [overrideRows] = await getDb().promise().query(`
+      SELECT permission_code,allowed,'role' AS override_scope
+        FROM role_permission_overrides WHERE role=?
+      UNION ALL
+      SELECT permission_code,allowed,'user' AS override_scope
+        FROM user_permission_overrides WHERE user_id=?
+    `, [role, userId]);
     // Precedence: Default Role → Role Override → User Override → Mandatory.
-    for (const row of roleRows[0] || []) {
+    for (const row of overrideRows || []) {
+      if (row.override_scope !== 'role') continue;
       const code = normalizeCode(row.permission_code);
       if (!ALL_CODES.includes(code)) continue;
       applyPermissionOverride(result, role, code, Number(row.allowed) === 1);
     }
-    for (const row of userRows[0] || []) {
+    for (const row of overrideRows || []) {
+      if (row.override_scope !== 'user') continue;
       const code = normalizeCode(row.permission_code);
       if (!ALL_CODES.includes(code)) continue;
       applyPermissionOverride(result, role, code, Number(row.allowed) === 1);

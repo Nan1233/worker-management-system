@@ -76,8 +76,8 @@ test('machine lines are written with constant statements: one multi-row INSERT, 
   rows.forEach((row, i) => {
     assert.equal(row[0], 900001);
     assert.equal(row[3], `M0${5 + i}`);
-    assert.equal(row[4], '2026-12-09 08:00:00'); // participation_start_at
-    assert.equal(row[5], '2026-12-09 10:00:00'); // participation_end_at
+    assert.equal(row[4], `${today} 08:00:00`); // participation_start_at
+    assert.equal(row[5], `${today} 10:00:00`); // participation_end_at
     assert.equal(row[9], `P${i + 1}`);
     assert.equal(row[10], 2);           // machine_time_hours (derived by the validator: actual 2 + deductions 0)
     assert.equal(row[14], 100);         // ok_quantity
