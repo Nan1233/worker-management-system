@@ -202,8 +202,18 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     // Machine performance is itself a backend snapshot. Preserve it when it
     // exists, otherwise use the DB report fields above.
     outputPerHour = actualTime && adjustedOutput !== null ? adjustedOutput / actualTime : null;
-    plannedOutput = asNumber(machinePerformance.maximum_output);
-    achievement = plannedOutput ? adjustedOutput / plannedOutput : null;
+    const physicalCapacity = asNumber(machinePerformance.maximum_output);
+    // MAI/DO machine maximum_output is unadjusted capacity, not worker plan.
+    // Keep the existing machine-hour basis (MD-01 remains open) and apply
+    // the historical training factor exactly once to the worker target.
+    if (['MAI','DO'].includes(normalizeCode(report.process_code))) {
+      ({plannedOutput, achievement} = calculateMaiDoTarget({
+        hours: 1, hourlyStandard: physicalCapacity, factor, output: adjustedOutput
+      }));
+    } else {
+      plannedOutput = physicalCapacity;
+      achievement = plannedOutput ? adjustedOutput / plannedOutput : null;
+    }
   } else {
     outputPerHour = actualTime && adjustedOutput !== null ? adjustedOutput / actualTime : null;
     achievement = outputPerHour !== null && standard ? outputPerHour / standard : null;
