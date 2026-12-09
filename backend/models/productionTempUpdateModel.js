@@ -201,6 +201,37 @@ module.exports = {
                     }
                 }
                 data.machine_lines = normalizedMachineLines;
+            } else if (
+                String(current.operation_mode || "").toUpperCase() === "MACHINE"
+                && String(processRows?.[0]?.process_code || "").trim().toUpperCase() === "GC"
+                && (
+                    String(current.work_date || "").slice(0, 10) !== nextWorkDate
+                    || String(current.shift || "").trim().toUpperCase() !== String(Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift || "").trim().toUpperCase()
+                    || Number(data.worker_id || current.worker_id) !== Number(current.worker_id)
+                )
+            ) {
+                // Partial payloads still represent reassignment when date/shift/owner changes.
+                // Re-read persisted machine lines under the report lock; note-only edits skip this.
+                const storedLines = await query(connection,
+                    "SELECT machine_id, machine_code FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY sort_order,id FOR UPDATE",
+                    [id]
+                );
+                if (storedLines.length) {
+                    const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
+                    const nextWorkerId = Number(data.worker_id || current.worker_id);
+                    await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, storedLines, connection);
+                    const lockedCapacity = await validateMachineWorkerCapacityLocked({
+                        executor: connection, processCode: processRows[0]?.process_code,
+                        processId: current.process_id, machineLines: storedLines,
+                        workerId: nextWorkerId, workDate: nextWorkDate, shift: nextShift,
+                        excludeTempReportId: id
+                    });
+                    if (!lockedCapacity.valid) {
+                        const error = new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.");
+                        error.status = 422; error.code = "MACHINE_WORKER_LIMIT_EXCEEDED";
+                        error.isPublic = true; error.details = lockedCapacity.errors; throw error;
+                    }
+                }
             }
             let dailyHoursMachineLines = normalizedMachineLines;
             if (isParallelMachineProcess && !Array.isArray(dailyHoursMachineLines)) {

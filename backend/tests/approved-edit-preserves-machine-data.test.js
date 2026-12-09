@@ -7,14 +7,15 @@ const Module = require('node:module');
 const path = require('node:path');
 const BACKEND = path.join(__dirname, '..');
 
-function build({ mode = 'MACHINE', processId = 60001, actualTime = 8, machineNo = 'M1, M2', productName = 'P1, P2', storedDefects = [{ id: 1, report_id: 5001, defect_type_id: 11, quantity: 10 }] } = {}) {
+function build({ mode = 'MACHINE', processId = 60001, actualTime = 8, machineNo = 'M1, M2', productName = 'P1, P2', storedDefects = [{ id: 1, report_id: 5001, defect_type_id: 11, quantity: 10 }], capacityResult = { valid: true } } = {}) {
   const sqls = [];
   const report = { id: 5001, worker_id: 7, process_id: processId, status: 'approved', operation_mode: mode, work_date: '2026-10-23', shift: 'A', machine_no: machineNo, product_name: productName, actual_time: actualTime, total_time: actualTime, deduction_time: 0, standard_output: 500, tt_ok: 90, tt_ng: 10, actual_output: 100, note: '', updated_at: '2026-10-23 01:00:00' };
   const answer = (sql) => {
     if (/SELECT \* FROM production_reports WHERE id=\?/.test(sql)) return [[report], []];
     if (/FROM production_report_defects/.test(sql)) return [storedDefects, []];
     if (/FROM production_report_deductions/.test(sql)) return [[], []];
-    if (/FROM production_report_machine_lines WHERE report_id/.test(sql)) return [[{ id: 1 }, { id: 2 }], []];
+    if (/FROM production_report_machine_lines WHERE report_id/.test(sql)) return [processId === 1 ? [{ id: 1, machine_id: 5, machine_code: 'M1' }, { id: 2, machine_id: 6, machine_code: 'M2' }] : [{ id: 1, machine_id: 5, machine_code: 'M1' }], []];
+    if (/SELECT process_code FROM processes/.test(sql)) return [[{ process_code: processId === 1 ? 'GC' : 'OTHER' }], []];
     if (/information_schema/.test(sql)) return [[{ present: 1 }], []];
     return [[], []];
   };
@@ -29,6 +30,8 @@ function build({ mode = 'MACHINE', processId = 60001, actualTime = 8, machineNo 
     reportBusinessValidationService: { validateMasterData: async ({ machineNo }) => (String(machineNo || '').includes(',') ? { valid: false, errors: { machine_no: 'Máy không tồn tại hoặc không thuộc công đoạn đã chọn' } } : { valid: true, standardOutput: 500, standardVersionId: null, machineStandardId: null, authoritativeDefects: [] }) },
     approvedVersionSnapshotService: { createApprovedReportVersion: async () => 2, parseSnapshotJson: (v) => v, loadApprovedAggregateSnapshot: async () => ({}), validateApprovedVersionSnapshot: () => ({}), assertApprovedVersionSnapshotSafe: () => {}, approvedSnapshotsEqual: () => true, REPORT_FIELDS: [], MACHINE_LINE_FIELDS: [] },
     auditService: { logActivity: async () => {} },
+    productionTempCreateModel: { lockMachineCapacityKeys: async (...args) => { sqls.push('LOCK_MACHINE_CAPACITY_KEYS'); } },
+    factoryMachineRuleService: { validateMachineWorkerCapacityLocked: async (args) => { sqls.push('VALIDATE_GC_MACHINE_CAPACITY'); return capacityResult; } },
   };
   const original = Module._load;
   Module._load = function (request, ...rest) {
@@ -126,4 +129,28 @@ test('Excel edits with matching versions can commit a note-only edit', async () 
   await excelEdit(svc, '2026-10-23 01:00:00');
   assert.ok(sqls.some((s) => /^UPDATE production_reports SET/.test(s)));
   assert.ok(sqls.includes('COMMIT'));
+});
+
+test('approved GC machine report date/shift edit locks and validates existing machine assignments', async () => {
+  const { svc, sqls } = build({ processId: 1, actualTime: 0, machineNo: 'M1, M2', productName: 'P1, P2' });
+  await run(svc, { shift: 'B' });
+  assert.ok(sqls.includes('LOCK_MACHINE_CAPACITY_KEYS'));
+  assert.ok(sqls.includes('VALIDATE_GC_MACHINE_CAPACITY'));
+  assert.ok(sqls.includes('COMMIT'));
+});
+
+test('approved non-GC machine report date/shift edit does not invoke GC capacity validation', async () => {
+  const { svc, sqls } = build({ processId: 2, actualTime: 0, machineNo: 'M1', productName: 'P1' });
+  await run(svc, { shift: 'B' });
+  assert.equal(sqls.includes('VALIDATE_GC_MACHINE_CAPACITY'), false);
+  assert.ok(sqls.includes('COMMIT'));
+});
+
+test('approved GC machine reassignment is rejected on target-shift conflict and rolls back', async () => {
+  const { svc, sqls } = build({ processId: 1, actualTime: 0, machineNo: 'M1, M2', productName: 'P1, P2', capacityResult: { valid: false, errors: { machine_lines: 'Máy M1 đã được đăng ký' } } });
+  await assert.rejects(() => run(svc, { shift: 'B' }), (error) => error.code === 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  assert.ok(sqls.includes('LOCK_MACHINE_CAPACITY_KEYS'));
+  assert.ok(sqls.includes('VALIDATE_GC_MACHINE_CAPACITY'));
+  assert.ok(sqls.includes('ROLLBACK'));
+  assert.ok(!sqls.includes('COMMIT'));
 });
