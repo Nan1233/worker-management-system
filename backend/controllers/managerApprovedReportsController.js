@@ -2,6 +2,7 @@
 
 const db = require('../config/db');
 const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
+const { buildGcMonthlyScoreSummaries } = require('../services/gcMonthlyScoreSummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 
 const clampInt = (value, fallback, min, max) => {
@@ -151,7 +152,7 @@ exports.getApprovedReports = async (req, res) => {
       }
       return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, percent: total.weighted / total.hours, hours: total.hours
-      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows) });
+      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows) });
     }
 
     const [countRows] = await db.promise().query(

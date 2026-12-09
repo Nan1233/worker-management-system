@@ -13,14 +13,14 @@ const ctx={buildApprovedMachineLineValues:(lines,id)=>{calls.push({lines,id});re
 vm.runInNewContext(source.slice(start,end),ctx);
 const insert=vm.runInNewContext('buildApprovedMachineLinesInsert',ctx);
 const read=vm.runInNewContext('buildApprovedMachineLinesRead',ctx);
-test('bulk machine line SQL preserves 21-column order and placeholders',()=>{
+test('bulk machine line SQL preserves 23-column order and placeholders',()=>{
  const lines=[{id:1},{id:2}];
  const result=insert(lines,17);
  assert.match(result.sql,/INSERT INTO production_report_machine_lines/);
- assert.match(result.sql,/report_id,machine_event_id,machine_id,machine_code,product_standard_id,standard_version_id,machine_standard_id,product_code/);
+ assert.match(result.sql,/report_id,machine_event_id,machine_id,machine_code,participation_start_at,participation_end_at,product_standard_id,standard_version_id,machine_standard_id,product_code/);
  assert.match(result.sql,/maximum_output,deduction_time_hours,deductions_json,counted_output,earned_standard_hours,defects_json,sort_order/);
- assert.equal((result.sql.match(/\?/g)||[]).length,42);
- assert.equal((result.sql.match(/\(\?(?:,\?){20}\)/g)||[]).length,2);
+ assert.equal((result.sql.match(/\?/g)||[]).length,46);
+ assert.equal((result.sql.match(/\(\?(?:,\?){22}\)/g)||[]).length,2);
  assert.deepEqual(Array.from(result.params),['serialized-values']);
  assert.strictEqual(calls[0].lines,lines);
  assert.equal(calls[0].id,17);

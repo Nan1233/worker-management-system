@@ -42,7 +42,7 @@ async function initializeSyntheticDatabase() {
     // Legacy ignored flag has no default in the snapshot DDL.
     await connection.query("ALTER TABLE machine_production_events ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT 0");
     await connection.query("INSERT INTO processes (id,process_code,process_name) VALUES (1,'GC','Synthetic GC'),(2,'MAI','Synthetic MAI')");
-    await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,4,'MACHINE')");
+    await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,4,'MACHINE'),(6,1,'6','Synthetic normal 6','LONG',0,1,'PRODUCT')");
     await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/061_gc_product_calculation_policy.sql'), 'utf8'));
     await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/062_gc_machine_participation_intervals.sql'), 'utf8'));
     const [[sharedMachine]] = await connection.query('SELECT max_workers_per_machine FROM machines WHERE id=5');
@@ -116,6 +116,21 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
   const ids = lines.map(line => line.temp_report_id);
   const sharedWorker = await h.submitReport(state.secondWorkerToken, reportBody('gc02-second-worker', ['SYNTH-X']));
   assert.equal(sharedWorker.status, 201, JSON.stringify(sharedWorker.body));
+  const normalHandoffBody = (requestId, startHour, endHour) => {
+    const body = reportBody(requestId, ['SYNTH-X']);
+    body.machine_no = '6';
+    body.machine_lines[0].machine_code = '6';
+    body.machine_lines[0].participation_start_at = `${workDate} ${String(startHour).padStart(2,'0')}:00:00`;
+    body.machine_lines[0].participation_end_at = `${workDate} ${String(endHour).padStart(2,'0')}:00:00`;
+    return body;
+  };
+  const normalHandoffA = await h.submitReport(state.workerToken, normalHandoffBody('gc02-normal-handoff-a', 8, 10));
+  assert.equal(normalHandoffA.status, 201, JSON.stringify(normalHandoffA.body));
+  const normalHandoffB = await h.submitReport(state.secondWorkerToken, normalHandoffBody('gc02-normal-handoff-b', 10, 12));
+  assert.equal(normalHandoffB.status, 201, JSON.stringify(normalHandoffB.body));
+  const normalOverlap = await h.submitReport(state.thirdWorkerToken, normalHandoffBody('gc02-normal-overlap', 9, 11));
+  assert.equal(normalOverlap.status, 422, JSON.stringify(normalOverlap.body));
+  assert.equal(normalOverlap.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
   const thirdWorker = await h.submitReport(state.thirdWorkerToken, reportBody('gc02-third-worker', ['SYNTH-X']));
   assert.equal(thirdWorker.status, 422, JSON.stringify(thirdWorker.body));
   assert.equal(thirdWorker.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');

@@ -456,7 +456,12 @@ async function prepareApprovedEventContext(executor,{report,lines}){
     context.processCode=processRows[0]?.process_code;
   }
   const machineCodes=[...new Set((lines||[]).map(line=>String(line.machine_code||'').trim().toUpperCase()).filter(Boolean))];
-  const machines=machineCodes.length ? await q(executor,`SELECT machine_code,max_workers_per_machine FROM machines WHERE process_id=? AND UPPER(TRIM(machine_code)) IN (${machineCodes.map(()=>'?').join(',')})`,[Number(report.process_id),...machineCodes]) : [];
+  // Approval's machine-line read joins the master capacity in the same DB round trip.
+  // Keep the fallback for callers with preloaded/legacy line objects that lack it.
+  const linesCarryCapacity=(lines||[]).every(line=>Object.prototype.hasOwnProperty.call(line,'max_workers_per_machine'));
+  const machines=linesCarryCapacity
+    ? (lines||[]).map(line=>({machine_code:line.machine_code,max_workers_per_machine:line.max_workers_per_machine}))
+    : (machineCodes.length ? await q(executor,`SELECT machine_code,max_workers_per_machine FROM machines WHERE process_id=? AND UPPER(TRIM(machine_code)) IN (${machineCodes.map(()=>'?').join(',')})`,[Number(report.process_id),...machineCodes]) : []);
   context.machineByCode=new Map((machines||[]).map(row=>[String(row.machine_code).trim().toUpperCase(),row]));
   const linkedIds=[...new Set((lines||[])
     .filter((line)=>isSharedEventManaged(context.processCode,line.machine_code,context.machineByCode.get(String(line.machine_code||'').trim().toUpperCase())))

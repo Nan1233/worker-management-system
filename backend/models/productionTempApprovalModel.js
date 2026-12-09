@@ -79,10 +79,11 @@ function attachMachineLineDefects(lines, defects) {
 
 function buildTempMachineLinesRead(tempReportId) {
   return {
-    sql: `SELECT *
-       FROM production_temp_machine_lines
-      WHERE temp_report_id=?
-      ORDER BY sort_order ASC, id ASC`,
+    sql: `SELECT ml.*, m.max_workers_per_machine
+       FROM production_temp_machine_lines ml
+       LEFT JOIN machines m ON m.id=ml.machine_id
+      WHERE ml.temp_report_id=?
+      ORDER BY ml.sort_order ASC, ml.id ASC`,
     params: [Number(tempReportId)],
   };
 }

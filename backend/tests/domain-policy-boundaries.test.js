@@ -13,9 +13,18 @@ test('legacy factory rule entry point retains the exact domain exports', () => {
 });
 
 test('locked capacity validation enforces one GC worker while retaining per-worker machine limits', async () => {
-  const executor = { query(sql, params, callback) { callback(null, []); } };
+  const executor = { query(sql, params, callback) {
+    const rows = /FROM machines WHERE/.test(sql)
+      ? [...new Set(params.filter((value) => typeof value === 'string'))].map((machine_code) => ({ machine_code, max_workers_per_machine: 1 }))
+      : [];
+    callback(null, rows);
+  } };
   const base = { executor, processCode: 'GC', workerId: 17, workDate: '2026-12-03', shift: 'A' };
-  const lines = Array.from({ length: 5 }, (_, i) => ({ machine_code: String(i + 1) }));
+  const lines = Array.from({ length: 5 }, (_, i) => ({
+    machine_code: String(i + 1),
+    participation_start_at: '2026-12-03 08:00:00',
+    participation_end_at: '2026-12-03 10:00:00'
+  }));
   assert.equal((await domain.validateMachineWorkerCapacityLocked({ ...base, machineLines: lines.slice(0, 4) })).valid, true);
   assert.equal((await domain.validateMachineWorkerCapacityLocked({ ...base, machineLines: lines })).valid, false);
   assert.equal((await domain.validateMachineWorkerCapacityLocked({ ...base, processCode: 'MAI', machineLines: lines })).valid, true);

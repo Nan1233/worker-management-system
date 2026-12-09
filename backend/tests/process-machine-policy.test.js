@@ -18,15 +18,24 @@ test('machine policies match real KTC factory rules 2026-08-10', () => {
   assert.equal(getProcessMachinePolicy(60005).mode, 'MANUAL_ONLY');
 });
 
-test('GC automatic machine and single-worker rules match factory declaration', () => {
+test('GC automation, worker capacity and output basis come from separate master-data fields', () => {
   for (const n of [1,2,10,11,4,3,9,8,25,26,14,17,23,24,16]) {
     assert.equal(getGcMachineRule(String(n)).automatic, true, `machine ${n}`);
   }
-  for (const n of [5,6,7,11]) {
-    const rule = getGcMachineRule(String(n));
-    assert.equal(rule.maxWorkers, 1, `machine ${n}`);
-    assert.equal(rule.outputBasis, 'MACHINE', `machine ${n}`);
+  const configuredMachines = [
+    { code: '5', row: { is_automatic: 0, max_workers_per_machine: 2, output_basis: 'MACHINE' } },
+    { code: '6', row: { is_automatic: 0, max_workers_per_machine: 1, output_basis: 'MACHINE' } },
+    { code: '7', row: { is_automatic: 0, max_workers_per_machine: 1, output_basis: 'MACHINE' } },
+    { code: '11', row: { is_automatic: 1, max_workers_per_machine: 1, output_basis: 'MACHINE' } },
+  ];
+  for (const { code, row } of configuredMachines) {
+    const rule = getGcMachineRule(code, row);
+    assert.equal(rule.maxWorkers, row.max_workers_per_machine, `machine ${code} capacity`);
+    assert.equal(rule.outputBasis, row.output_basis, `machine ${code} output basis`);
+    assert.equal(rule.automatic, row.is_automatic === 1, `machine ${code} automation`);
   }
+  assert.equal(getGcMachineRule('5', { is_automatic: 1, max_workers_per_machine: 1 }).maxWorkers, 1,
+    'automatic flag alone does not make a machine shared');
   assert.equal(getGcMachineRule('12').maxWorkers, 1);
   assert.equal(getGcMachineRule('12').outputBasis, 'PRODUCT');
 });

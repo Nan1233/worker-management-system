@@ -51,11 +51,11 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 | 08 | Ép | NOT STARTED | No Task 08 work recorded. |
 | 09 | XLBV | NOT STARTED | No Task 09 work recorded. |
 | 10 | SX3 | NOT STARTED | No Task 10 work recorded. |
-| 11 | Tổng hợp và điểm công nhân | NOT STARTED | No Task 11 work recorded. |
-| 12 | Báo cáo và Dashboard | NOT STARTED | No Task 12 work recorded. |
+| 11 | Tổng hợp và điểm công nhân | IN PROGRESS | GC monthly score summary is now exposed from the approved-report API and tested; full monthly rollup remains. |
+| 12 | Báo cáo và Dashboard | IN PROGRESS | GC monthly score API output is wired; cross-process dashboard and Excel parity remain. |
 | 13 | Xuất sáu workbook Excel | NOT STARTED | No Task 13 work recorded. |
 | 14 | UI/UX | NOT STARTED | No Task 14 work recorded. |
-| 15 | Bảo mật | NOT STARTED | No Task 15 work recorded. |
+| 15 | Bảo mật | IN PROGRESS | Read-only RBAC review and GC process-scope integration passed; repository-wide security acceptance remains. |
 | 16 | SQL và hiệu năng | IN PROGRESS | Latest recorded isolated 400-write benchmark exceeds 3000 ms; no gate change. |
 | 17 | E2E | NOT STARTED | Task 02 HTTP lifecycle is scoped GC integration, not full-system E2E acceptance. |
 | 18 | Desktop và Office 2016 | NOT STARTED | No Task 18 work recorded. |
@@ -124,3 +124,16 @@ This section supersedes earlier Task 02 statements in this document that marked 
 - Known blockers: score thresholds through monthly summary/Excel output are not fully wired/asserted; configuration must be explicitly populated for any machine authorized to be shared, and no evidenced machine roster is supplied here; full edit-after-approval interval validation and manager authorization audit breadth require final review; full 20-task suite is incomplete. Task 02 remains IN PROGRESS, not DONE. Task 16 performance benchmark remains FAIL at 4159 ms versus the unchanged 3000 ms gate.
 
 Checkpoint is not release-ready. `BLOCK_TEST`: full task suites, final CI and remaining Task 02 score/output acceptance. `BLOCK_RELEASE`: Task 16 performance gate, all remaining task acceptance and final Technical Lead review. `NON_BLOCKING`: user interface explanatory copy and task register completeness. Merge checklist: verify final branch head and CI; review all migration/schema changes and populated machine capacity data; confirm no cross-process calculation changes; resolve all blockers; only then request merge review. Rollback: revert the RC commit and discard migration artifacts before any separately authorized rollout; no live migration was run.
+
+#### Maximum-execution checkpoint — 2026-12-09
+
+This later checkpoint supersedes earlier completion claims and test counts above where they conflict. Source baseline verified before this batch was `7eb03e0d622683fd7bf09a0795013bd41a48fbce`. Final commit/CI are pending publication. Changes in this batch update stale backend SQL/mock/GC-contract expectations to the approved interval/capacity model without deleting or weakening assertions; optimize approval's machine-line read by fetching configured capacity in the same query; add ordinary-machine non-overlap handoff coverage; and expose a GC monthly score summary through the approved-report manager API.
+
+- Backend full suite on the candidate tree: **1,635 pass, 0 fail, 2 skipped** (1,637 total), including the previously failing interval insert contracts, mocks, and GC machine policy tests.
+- Disposable MySQL GC HTTP lifecycle integration: **4/4 pass**, including ordinary-machine A→B handoff with non-overlapping intervals and rejection of overlapping third participation. Existing retry, concurrency, X→Y→X, approval/edit/audit, RBAC, and physical-event dedup coverage remains enabled.
+- GC monthly score summary focused tests: **7/7 pass**, including KH 200, TT 200, achievement 100%, score 25; KQD remains in NG and does not reduce TT. Training plan snapshots and workbook point boundaries are table-tested. Productive calculation policy remains GC-scoped.
+- Approval subrequest budget and GC score batch: **53/53 pass**; approval line-read contract: **3/3 pass**. Original query gate was retained.
+- No new machine roster is guessed. `max_workers_per_machine` remains the explicit shared-capacity configuration; `is_automatic` is separate. Missing per-machine configuration is a data-configuration blocker for enabling two-person participation on named equipment.
+- Task 02 remains **IN PROGRESS** pending final CI, full UI/API/approval/edit interval acceptance, payload parity, and owner-populated capacity data. Tasks 03–10 and 13–14, 17–18 are not completed by this checkpoint. Task 16 remains **FAIL** against the unchanged 3000 ms gate; the last recorded 400-worker disposable run had p95 3986 ms/max 4081 ms, and must not be represented as TiDB production performance.
+
+Checkpoint: `BLOCK_TEST` = final source CI and remaining task-specific integration/Office 2016 evidence. `BLOCK_RELEASE` = Task 16 performance gate and incomplete tasks/Technical Lead acceptance. No live DB, migration, merge, deployment, or publishing action was performed.
