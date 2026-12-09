@@ -1,6 +1,9 @@
 name: KTC TEST Frontend Verify (no deploy)
 
 on:
+  pull_request:
+    branches:
+      - test
   push:
     branches:
       - test
@@ -13,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ktc-test-frontend-verify
+  group: ktc-test-frontend-verify-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,8 +30,6 @@ jobs:
     steps:
       - name: Checkout TEST branch
         uses: actions/checkout@v4
-        with:
-          ref: test
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -52,7 +53,5 @@ jobs:
       - name: Build TEST bundle
         run: npm run build:cloudflare:test
 
-      # Keep lint last so build/test evidence is still collected when legacy lint
-      # findings exist; the job remains failed until those findings are fixed.
       - name: Lint
         run: npm run lint
