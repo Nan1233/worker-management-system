@@ -1,0 +1,88 @@
+'use strict';
+
+function splitSqlStatements(sql) {
+  const source = String(sql || '');
+  const statements = [];
+  let buffer = '';
+  let quote = '';
+  let lineComment = false;
+  let blockComment = false;
+
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1] || '';
+
+    if (lineComment) {
+      buffer += ch;
+      if (ch === '\n') lineComment = false;
+      continue;
+    }
+    if (blockComment) {
+      buffer += ch;
+      if (ch === '*' && next === '/') {
+        buffer += next;
+        i += 1;
+        blockComment = false;
+      }
+      continue;
+    }
+    if (quote) {
+      buffer += ch;
+      if (ch === '\\' && quote !== '\x60' && next) {
+        buffer += next;
+        i += 1;
+      } else if (ch === quote) {
+        if (next === quote) {
+          buffer += next;
+          i += 1;
+        } else {
+          quote = '';
+        }
+      }
+      continue;
+    }
+
+    if (ch === "'" || ch === '"' || ch === '\x60') {
+      quote = ch;
+      buffer += ch;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      blockComment = true;
+      buffer += ch + next;
+      i += 1;
+      continue;
+    }
+    if (ch === '#' || (ch === '-' && next === '-' && (!source[i + 2] || /\s/.test(source[i + 2])))) {
+      lineComment = true;
+      buffer += ch;
+      if (ch === '-') {
+        buffer += next;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === ';') {
+      if (buffer.trim()) statements.push(buffer.trim());
+      buffer = '';
+      continue;
+    }
+    buffer += ch;
+  }
+
+  if (quote || blockComment) throw new Error('SQL script contains an unterminated quoted value or block comment');
+  if (buffer.trim()) statements.push(buffer.trim());
+  return statements;
+}
+
+async function executeGuardedSqlScript(connection, sql, target, identity, safety) {
+  const statements = splitSqlStatements(sql);
+  for (const statement of statements) {
+    // Guard every individual statement, not just the multi-statement source file.
+    safety.assertDestructiveTarget(target, identity);
+    await connection.query(statement);
+  }
+  return statements.length;
+}
+
+module.exports = { splitSqlStatements, executeGuardedSqlScript };
