@@ -30,17 +30,17 @@ jobs:
       run:
         working-directory: backend
     env:
-      KTC_IT_DB_HOST: \${{ secrets.KTC_IT_DB_HOST }}
-      KTC_IT_DB_PORT: \${{ secrets.KTC_IT_DB_PORT }}
-      KTC_IT_DB_USER: \${{ secrets.KTC_IT_DB_USER }}
-      KTC_IT_DB_PASSWORD: \${{ secrets.KTC_IT_DB_PASSWORD }}
-      KTC_IT_DB_NAME: \${{ secrets.KTC_IT_DB_NAME }}
+      KTC_IT_DB_HOST: ${{ secrets.KTC_IT_DB_HOST }}
+      KTC_IT_DB_PORT: ${{ secrets.KTC_IT_DB_PORT }}
+      KTC_IT_DB_USER: ${{ secrets.KTC_IT_DB_USER }}
+      KTC_IT_DB_PASSWORD: ${{ secrets.KTC_IT_DB_PASSWORD }}
+      KTC_IT_DB_NAME: ${{ secrets.KTC_IT_DB_NAME }}
       KTC_IT_DB_TLS: 'true'
-      KTC_IT_ALLOWED_HOSTS: \${{ vars.KTC_IT_ALLOWED_HOSTS }}
-      KTC_IT_EXPECTED_HOST: \${{ vars.KTC_IT_EXPECTED_HOST }}
-      KTC_IT_EXPECTED_SERVER_HOSTNAME: \${{ vars.KTC_IT_EXPECTED_SERVER_HOSTNAME }}
-      KTC_IT_EXPECTED_DB: \${{ vars.KTC_IT_EXPECTED_DB }}
-      KTC_IT_EXPECTED_CLUSTER_ID: \${{ vars.KTC_IT_EXPECTED_CLUSTER_ID }}
+      KTC_IT_ALLOWED_HOSTS: ${{ vars.KTC_IT_ALLOWED_HOSTS }}
+      KTC_IT_EXPECTED_HOST: ${{ vars.KTC_IT_EXPECTED_HOST }}
+      KTC_IT_EXPECTED_SERVER_HOSTNAME: ${{ vars.KTC_IT_EXPECTED_SERVER_HOSTNAME }}
+      KTC_IT_EXPECTED_DB: ${{ vars.KTC_IT_EXPECTED_DB }}
+      KTC_IT_EXPECTED_CLUSTER_ID: ${{ vars.KTC_IT_EXPECTED_CLUSTER_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
