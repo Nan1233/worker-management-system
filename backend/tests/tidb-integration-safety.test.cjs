@@ -48,7 +48,7 @@ test('verifies SELECT DATABASE(), TiDB server hostname, and TiDB version', async
   const target = safety.validateConfig(validEnv());
   const connection = {
     async query(sql) {
-      assert.match(sql, /SELECT DATABASE\\(\\)/);
+      assert.match(sql, /SELECT DATABASE\(\)/);
       return [[{
         database_name: target.database,
         server_hostname: target.expectedServerHostname,
