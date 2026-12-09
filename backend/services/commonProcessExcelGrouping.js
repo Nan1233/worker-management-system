@@ -8,6 +8,7 @@ const PROCESS_ALIASES = [
   ['mai', 'TT Mài'], ['do', 'TT Đo'], ['kiem 1', 'TT Kiểm 1'], ['kiem 2', 'TT Kiểm 2']
 ];
 
+const PROCESS_CODE_SHEETS = Object.freeze({GC:'Cắt lồng',MAI:'TT Mài',DO:'TT Đo',K1:'TT Kiểm 1',K2:'TT Kiểm 2',CAN:'CÁN',EP:'EP',XLBV:'XLBV'});
 function sheetForProcess(name) {
   const normalizedName = normalizeLabel(name);
   const match = PROCESS_ALIASES.find(([alias]) => normalizedName.includes(normalizeLabel(alias)));
@@ -23,7 +24,9 @@ function groupReportsByProcessSheet(reports) {
   const grouped = new Map();
 
   for (const report of reports) {
-    const sheetName = sheetForProcess(report.process_name)
+    const code = String(report.process_code || '').trim().toUpperCase();
+    const sheetName = (Object.prototype.hasOwnProperty.call(PROCESS_CODE_SHEETS, code) ? PROCESS_CODE_SHEETS[code] : null)
+      || sheetForProcess(report.process_name)
       || safeSheetName(report.process_name || 'BC công đoạn');
 
     if (!grouped.has(sheetName)) grouped.set(sheetName, []);
