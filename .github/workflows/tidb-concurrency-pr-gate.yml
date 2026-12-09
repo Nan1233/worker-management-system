@@ -1,0 +1,61 @@
+name: TiDB disposable concurrency integration (PR-gated)
+
+on:
+  pull_request:
+    branches: [test]
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tidb-disposable-pr394
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    if: >-
+      github.event.pull_request.number == 394 &&
+      github.event.pull_request.base.ref == 'test' &&
+      github.event.pull_request.head.ref == 'codex/tidb-disposable-review-fix-20261209' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.sha == 'ead3d6a7af12a3e737b3fa0fe618979e8ee896d5' &&
+      github.event.label.name == 'run-tidb-disposable-integration' &&
+      github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: tidb-disposable
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      KTC_IT_DB_HOST: \${{ secrets.KTC_IT_DB_HOST }}
+      KTC_IT_DB_PORT: \${{ secrets.KTC_IT_DB_PORT }}
+      KTC_IT_DB_USER: \${{ secrets.KTC_IT_DB_USER }}
+      KTC_IT_DB_PASSWORD: \${{ secrets.KTC_IT_DB_PASSWORD }}
+      KTC_IT_DB_NAME: \${{ secrets.KTC_IT_DB_NAME }}
+      KTC_IT_DB_TLS: 'true'
+      KTC_IT_ALLOWED_HOSTS: \${{ vars.KTC_IT_ALLOWED_HOSTS }}
+      KTC_IT_EXPECTED_HOST: \${{ vars.KTC_IT_EXPECTED_HOST }}
+      KTC_IT_EXPECTED_SERVER_HOSTNAME: \${{ vars.KTC_IT_EXPECTED_SERVER_HOSTNAME }}
+      KTC_IT_EXPECTED_DB: \${{ vars.KTC_IT_EXPECTED_DB }}
+      KTC_IT_EXPECTED_CLUSTER_ID: \${{ vars.KTC_IT_EXPECTED_CLUSTER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ead3d6a7af12a3e737b3fa0fe618979e8ee896d5
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify disposable target guard
+        run: node --test tests/tidb-integration-safety.test.cjs tests/tidb-integration-sql-runner.test.js
+      - name: Require DBA-provisioned disposable target
+        run: node -e "require('./tests/integration/tidb-disposable-safety').validateConfig(process.env)"
+      - name: Run real TiDB integration suite
+        run: npm run test:integration
