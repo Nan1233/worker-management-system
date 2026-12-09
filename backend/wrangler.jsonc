@@ -11,7 +11,7 @@
   "previews": {},
   "keep_vars": true,
   "secrets": {
-    "required": ["JWT_SECRET", "DB_USER", "DB_PASSWORD", "TIDB_DATABASE_URL", "GOOGLE_SERVICE_ACCOUNT"]
+    "required": ["JWT_SECRET", "GOOGLE_SERVICE_ACCOUNT"]
   },
   "observability": {
     "enabled": true,
