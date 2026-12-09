@@ -63,3 +63,20 @@ for(const code of ['MAI','DO']){
   }
  });
 }
+
+const {calculateReportPerformance}=require('../../backend/services/machinePerformanceService');
+for(const code of ['MAI','DO']){
+ for(const [percent,target,ratio] of [[0,0,null],[50,400,1.5],[80,640,.9375],[85,680,600/680],[100,800,.75]]){
+  test(code+' machine capacity remains physical; worker plan '+percent+'%',()=>{
+   const report={process_code:code,operation_mode:'MACHINE',actual_time:8,total_time:8,deduction_time:0,standard_output:100,actual_output:600,tt_ok:590,tt_ng:10,training_percent_snapshot:percent};
+   const machineLines=[{machine_time_hours:8,standard_output:100,maximum_output:800,ok_quantity:590,ng_quantity:10}];
+   const performance=calculateReportPerformance({report,machineLines});
+   const m=calculateProductionMetrics({...report,...performance});
+   assert.equal(performance.machinePerformance.maximum_output,800);
+   assert.equal(m.plannedOutput,target);
+   assert.equal(m.achievement,ratio);
+   assert.equal(m.adjustedOutput,600);
+   assert.equal(m.actualTime,8);
+  });
+ }
+}
