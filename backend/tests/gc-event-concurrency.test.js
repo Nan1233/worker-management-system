@@ -48,7 +48,7 @@ test('one GC worker operating several physical machines counts each event once',
 
 // VM isolates the real service's lazy DB imports without touching any other
 // test process or opening a production/TiDB connection.
-function serviceFixture({ tempLineEventId = null } = {}) {
+function serviceFixture({ tempLineEventId = null, participantWorkers = [11] } = {}) {
   const servicePath = path.resolve(__dirname, '../services/machineProductionEventService.js');
   const source = fs.readFileSync(servicePath, 'utf8');
   const state = {
@@ -64,7 +64,8 @@ function serviceFixture({ tempLineEventId = null } = {}) {
     rollbacks: 0,
     auditCalls: 0,
     locked: false,
-    waiters: []
+    waiters: [],
+    participantWorkers
   };
   async function acquire() {
     if (state.locked) await new Promise(resolve => state.waiters.push(resolve));
@@ -99,10 +100,7 @@ function serviceFixture({ tempLineEventId = null } = {}) {
           work_date: '2026-11-12', shift: 'A', status: 'pending'
         }]];
       }
-      if (/UNION ALL/.test(sql)) return [[
-        { worker_id: 11, machine_line_id: 20 },
-        { worker_id: 12, machine_line_id: 21 }
-      ]];
+      if (/UNION ALL/.test(sql)) return [state.participantWorkers.map((worker_id, index) => ({ worker_id, machine_line_id: 20 + index }))];
       if (/FROM machines WHERE id=/.test(sql)) {
         return [[{ machine_code: '5', max_workers_per_machine: 4, is_automatic: 1, output_basis: 'MACHINE' }]];
       }
@@ -159,7 +157,7 @@ test('a machine line already linked to a different event cannot be reassigned', 
 });
 
 test('GC physical event rejects linking a second worker to the same machine', async () => {
-  const { service, state } = serviceFixture();
+  const { service, state } = serviceFixture({ participantWorkers: [11, 12] });
   await assert.rejects(
     service.linkParticipants({ id: 701, actor: { id: 3, role: 'manager' }, tempMachineLineIds: [20] }),
     error => error.code === 'MACHINE_WORKER_LIMIT_EXCEEDED' && error.status === 422
