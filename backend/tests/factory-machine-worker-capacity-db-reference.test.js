@@ -69,7 +69,7 @@ test('validateMachineWorkerCapacity ignores legacy DO headcount cap', async () =
 });
 
 
-test('GC manual machine C13 allows shared reporting while remaining non-automatic and product-based', () => {
+test('GC manual machine C13 enforces one worker while remaining non-automatic and product-based', () => {
   const { service } = loadWithFakeDb([]);
   const rule = service.getProcessMachineRule('GC', 'C13', {
     is_automatic: 0,
@@ -78,12 +78,12 @@ test('GC manual machine C13 allows shared reporting while remaining non-automati
   });
 
   assert.equal(rule.automatic, false);
-  assert.equal(rule.maxWorkersPerMachine, 4);
+  assert.equal(rule.maxWorkersPerMachine, 1);
   assert.equal(rule.outputBasis, 'PRODUCT');
 });
 
 
-test('GC lồng machine ML12 allows shared reporting despite a legacy DB capacity of one', () => {
+test('GC lồng machine ML12 enforces one worker despite legacy DB capacity metadata', () => {
   const { service } = loadWithFakeDb([]);
   const rule = service.getProcessMachineRule('GC', 'ML12', {
     is_automatic: 0,
@@ -91,7 +91,7 @@ test('GC lồng machine ML12 allows shared reporting despite a legacy DB capacit
     output_basis: 'PRODUCT',
   });
 
-  assert.equal(rule.maxWorkersPerMachine, 4);
+  assert.equal(rule.maxWorkersPerMachine, 1);
   assert.equal(rule.automatic, false);
   assert.equal(rule.outputBasis, 'PRODUCT');
 });

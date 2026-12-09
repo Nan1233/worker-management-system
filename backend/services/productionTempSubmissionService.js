@@ -265,7 +265,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     shift: data.shift
                 });
                 if (!capacity.valid) {
-                    const error = new Error("Số công nhân trên máy vượt giới hạn trong cùng ngày/ca");
+                    const error = new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.");
                     error.status = 422;
                     error.code = "MACHINE_WORKER_LIMIT_EXCEEDED";
                     error.isPublic = true;

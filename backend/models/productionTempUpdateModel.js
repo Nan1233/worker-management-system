@@ -173,9 +173,33 @@ module.exports = {
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
-                await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, normalizedMachineLines, connection);
-                const lockedCapacity = await validateMachineWorkerCapacityLocked({ executor: connection, processCode: processRows[0]?.process_code, processId: current.process_id, machineLines: normalizedMachineLines, workerId: current.worker_id, workDate: nextWorkDate, shift: nextShift, excludeTempReportId: id });
-                if (!lockedCapacity.valid) { const error = new Error("Máy đã đủ số người cho phép"); error.status = 422; error.code = "MACHINE_WORKER_LIMIT_EXCEEDED"; error.isPublic = true; error.details = lockedCapacity.errors; throw error; }
+                const nextWorkerId = Number(data.worker_id || current.worker_id);
+                const previousCodes = Array.isArray(oldSnapshot?.machine_lines)
+                    ? oldSnapshot.machine_lines.map(line => String(line?.machine_code || "").trim().toUpperCase()).filter(Boolean).sort()
+                    : null;
+                const nextCodes = normalizedMachineLines.map(line => String(line?.machine_code || "").trim().toUpperCase()).filter(Boolean).sort();
+                const assignmentChanged = !previousCodes
+                    || previousCodes.length !== nextCodes.length
+                    || previousCodes.some((code, index) => code !== nextCodes[index])
+                    || String(current.work_date || "").slice(0, 10) !== nextWorkDate
+                    || String(current.shift || "").trim().toUpperCase() !== String(nextShift || "").trim().toUpperCase()
+                    || nextWorkerId !== Number(current.worker_id);
+                // A note/output-only edit does not create a new machine assignment.
+                // Keep historical reports editable without re-checking their legacy sharing state.
+                if (assignmentChanged) {
+                    await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, normalizedMachineLines, connection);
+                    const lockedCapacity = await validateMachineWorkerCapacityLocked({
+                        executor: connection, processCode: processRows[0]?.process_code,
+                        processId: current.process_id, machineLines: normalizedMachineLines,
+                        workerId: nextWorkerId, workDate: nextWorkDate, shift: nextShift,
+                        excludeTempReportId: id
+                    });
+                    if (!lockedCapacity.valid) {
+                        const error = new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.");
+                        error.status = 422; error.code = "MACHINE_WORKER_LIMIT_EXCEEDED";
+                        error.isPublic = true; error.details = lockedCapacity.errors; throw error;
+                    }
+                }
                 data.machine_lines = normalizedMachineLines;
             }
             let dailyHoursMachineLines = normalizedMachineLines;

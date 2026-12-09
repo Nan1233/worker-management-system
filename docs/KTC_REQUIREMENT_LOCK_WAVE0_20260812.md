@@ -13,8 +13,8 @@ Canonical business rules for release-gate validation.
 - MAI (Mài) may use multiple machines in one worker report.
 - DO (Đo) and EP (Ép) are exactly one worker / one machine for the report-level machine policy.
 - GC machines 5, 6, 7 and 11 follow the normal automatic-machine behavior.
-- Shared-machine physical truth and worker credited output are separate accounting domains.
-- Shared-machine capacity uses `maxWorkers = 4` where the process policy allows shared operation.
+- GC machine assignment: one worker per physical machine in the same work date/shift; a different worker may use it in another shift.
+- Physical machine-event accounting and worker credited output remain separate accounting domains for legacy/history compatibility; this does not permit new multi-worker assignments.
 
 ## R5 — Temporary report lifecycle
 

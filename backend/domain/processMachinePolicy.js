@@ -39,7 +39,7 @@ const CODE_BY_ID = new Map(Object.entries(PROCESS_IDS).map(([code, id]) => [Numb
  * - Mài: có thể ghi tối đa 10 dòng máy-sản phẩm; Cán tối đa 4 máy.
  * - Đo: tối đa 1 máy, có thể tra định mức theo sản phẩm khi không chọn máy.
  * - Ép: đúng 1 công nhân / 1 máy cho mỗi báo cáo.
- * - GC: manual hoặc smart-machine, tối đa 4 máy.
+ * - GC: manual hoặc smart-machine, tối đa 4 máy/công nhân; mỗi máy chỉ một công nhân trong cùng ngày/ca.
  * - K1/K2: manual hoặc 1 máy.
  * - XLBV/SX3/CVK: không dùng máy sản xuất.
  */

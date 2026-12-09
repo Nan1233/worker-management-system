@@ -22,7 +22,7 @@ async function main(){
  for(const id of Object.values(ids)) await db.execute(`INSERT IGNORE INTO worker_processes(worker_id,process_id) VALUES(?,?)`,[w.id,id]);
  for(const id of [ids.GC,ids.MAI,ids.K1,ids.K2,ids.DO,ids.CAN,ids.EP]) await db.execute(`INSERT IGNORE INTO manager_processes(manager_id,process_id) VALUES(?,?)`,[mu.id,id]);
  for(const [code,list] of Object.entries(machines)) for(const m of list){
-   const auto=code==='GC'&&['5','6','7','11','1'].includes(m)?1:0; const max=code==='GC'&&['5','6','7','11'].includes(m)?4:1; const basis=code==='GC'&&auto?'MACHINE':'PRODUCT';
+   const auto=code==='GC'&&['5','6','7','11','1'].includes(m)?1:0; const max=1; const basis=code==='GC'&&auto?'MACHINE':'PRODUCT';
    await db.execute(`INSERT INTO machines(process_id,machine_code,machine_name,status,is_automatic,max_workers_per_machine,output_basis) VALUES(?,?,?, 'active',?,?,?) ON DUPLICATE KEY UPDATE status='active',is_automatic=VALUES(is_automatic),max_workers_per_machine=VALUES(max_workers_per_machine),output_basis=VALUES(output_basis)`,[ids[code],m,`E2E ${m}`,auto,max,basis]);
  }
  const fixture={worker:{username:workerUser,code:workerCode},manager:{username:managerUser,password:managerPassword},processes:{},date:today};

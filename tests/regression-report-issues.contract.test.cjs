@@ -98,9 +98,12 @@ test('negative cases: approval is process-scoped and protected by row lock/concu
   has(approvalModel, 'TEMP_REPORT_VERSION_CONFLICT');
 });
 
-test('negative cases: shared GC machines enforce four-worker capacity and preserve physical event identity', () => {
+test('negative cases: GC machine capacity enforces one worker and preserves physical event identity', () => {
   has(machineRules, 'GC_SHARED_MACHINE_NUMBERS');
-  has(machineRules, 'DEFAULT_SHARED_WORKERS_PER_MACHINE = 4');
+  has(machineRules, 'DEFAULT_GC_WORKERS_PER_MACHINE = 1');
+  has(machineRules, 'occupied.worker_id<>');
+  has(machineRules, 'production_temp_machine_lines');
+  has(machineRules, 'production_report_machine_lines');
   has(productionCreate, 'const requestedEventId = line.machine_event_id || null;');
   has(productionCreate, 'const normalizedRequestedEventId = Number(requestedEventId) || null;');
 });

@@ -8,12 +8,12 @@ const policy = require('../utils/workerEditWindowPolicy');
 
 test('legacy factory rule entry point retains the exact domain exports', () => {
   assert.strictEqual(legacy, domain);
-  assert.equal(domain.getGcMachineRule('5').maxWorkers, 4);
+  assert.equal(domain.getGcMachineRule('5', { max_workers_per_machine: 4 }).maxWorkers, 1);
   assert.equal(domain.getGcMachineRule('12').outputBasis, 'PRODUCT');
 });
 
-test('locked capacity validation keeps the same limits and does not query the executor', async () => {
-  const executor = { query() { throw new Error('unexpected SQL'); } };
+test('locked capacity validation enforces one GC worker while retaining per-worker machine limits', async () => {
+  const executor = { query(sql, params, callback) { callback(null, []); } };
   const base = { executor, processCode: 'GC', workerId: 17, workDate: '2026-12-03', shift: 'A' };
   const lines = Array.from({ length: 5 }, (_, i) => ({ machine_code: String(i + 1) }));
   assert.equal((await domain.validateMachineWorkerCapacityLocked({ ...base, machineLines: lines.slice(0, 4) })).valid, true);

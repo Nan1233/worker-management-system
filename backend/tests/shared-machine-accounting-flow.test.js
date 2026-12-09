@@ -66,32 +66,66 @@ test('approval hard-block accepts only matching approved event', async () => {
   }), (error) => error.code === 'MACHINE_EVENT_REQUIRED');
 });
 
-test('transactional capacity permits any number of workers on one machine in the same date and shift', async () => {
-  const statements = [];
-  const executor = callbackExecutor(sql => { statements.push(sql); return []; });
-  for (const workerId of [1,4,5,20,100]) {
-    const result = await validateMachineWorkerCapacityLocked({executor,processCode:'GC',processId:1,machineLines:[{machine_code:'5'}],workerId,workDate:'2026-08-12',shift:'A'});
-    assert.equal(result.valid,true);
-  }
-  assert.equal(statements.length,0,'no per-machine worker count query');
-  const tooMany = await validateMachineWorkerCapacityLocked({executor,processCode:'GC',processId:1,machineLines:['1','2','3','4','5'].map(machine_code=>({machine_code})),workerId:1,workDate:'2026-08-12',shift:'A'});
-  assert.equal(tooMany.valid,false,'per-worker machine limit remains enforced');
-});
-
-test('nontransactional capacity also permits shared workers without database queries', async () => {
-  const { validateMachineWorkerCapacity } = require('../services/factoryMachineRuleService');
-  for (const workerId of [1,5,100]) {
-    const result = await validateMachineWorkerCapacity({
-      processCode:'GC',processId:1,machineLines:[{machine_code:'5'}],
-      workerId,workDate:'2026-08-12',shift:'A'
-    });
-    assert.equal(result.valid,true);
-  }
-  const result = await validateMachineWorkerCapacity({
-    processCode:'GC',processId:1,machineLines:['1','2','3','4','5'].map(machine_code=>({machine_code})),
-    workerId:1,workDate:'2026-08-12',shift:'A'
+test('GC transactional capacity rejects a second worker on the same machine/date/shift', async () => {
+  const executor = callbackExecutor(sql => {
+    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5' }];
+    return [];
+  });
+  const result = await validateMachineWorkerCapacityLocked({
+    executor, processCode:'GC', processId:1,
+    machineLines:[{ machine_id:5, machine_code:'5' }],
+    workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,false);
+  assert.match(result.errors.machine_lines,/Máy 5 đã được công nhân khác đăng ký/);
+});
+
+test('GC transactional capacity allows same worker and scopes conflicts to date/shift', async () => {
+  const calls = [];
+  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return []; });
+  const sameWorker = await validateMachineWorkerCapacityLocked({
+    executor, processCode:'GC', processId:1,
+    machineLines:[{ machine_id:5, machine_code:'5' }],
+    workerId:7, workDate:'2026-08-12', shift:'A'
+  });
+  const nextShift = await validateMachineWorkerCapacityLocked({
+    executor, processCode:'GC', processId:1,
+    machineLines:[{ machine_id:5, machine_code:'5' }],
+    workerId:42, workDate:'2026-08-12', shift:'B'
+  });
+  assert.equal(sameWorker.valid,true);
+  assert.equal(nextShift.valid,true);
+  assert.equal(calls.length,2);
+  assert.match(calls[0].sql,/production_reports_temp/);
+  assert.match(calls[0].sql,/production_reports/);
+  assert.deepEqual(calls[0].params.slice(0,3),[1,'2026-08-12','A']);
+  assert.deepEqual(calls[1].params.slice(0,3),[1,'2026-08-12','B']);
+});
+
+test('GC capacity is not applied to other processes', async () => {
+  const executor = callbackExecutor(() => [{ worker_id: 7, machine_code: '5' }]);
+  const result = await validateMachineWorkerCapacityLocked({
+    executor, processCode:'MAI', processId:2,
+    machineLines:[{ machine_id:5, machine_code:'5' }],
+    workerId:42, workDate:'2026-08-12', shift:'A'
+  });
+  assert.equal(result.valid,true);
+});
+
+test('GC still allows one worker to operate up to four distinct machines', async () => {
+  const executor = callbackExecutor(() => []);
+  const four = await validateMachineWorkerCapacityLocked({
+    executor, processCode:'GC', processId:1,
+    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    workerId:42, workDate:'2026-08-12', shift:'A'
+  });
+  const five = await validateMachineWorkerCapacityLocked({
+    executor, processCode:'GC', processId:1,
+    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    workerId:42, workDate:'2026-08-12', shift:'A'
+  });
+  assert.equal(four.valid,true);
+  assert.equal(five.valid,false);
 });
 
 test('worker report approval copies machine_event_id and cannot fabricate physical event', () => {
