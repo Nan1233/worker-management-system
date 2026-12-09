@@ -6,9 +6,10 @@
 // (canonical snapshot + migrations 026+), boots the real Express app on an
 // ephemeral port and drives it with fetch(). Nothing is mocked.
 //
-// Enable with:
-//   KTC_IT_DB_HOST=127.0.0.1 KTC_IT_DB_PORT=3306 KTC_IT_DB_USER=... \
-//   KTC_IT_DB_PASSWORD=... KTC_IT_DB_NAME=ktc_it_main npm run test:integration
+// Enable only with DBA-provisioned values:
+//   KTC_IT_DB_HOST=<approved-host> KTC_IT_DB_PORT=4000 KTC_IT_DB_USER=... \
+//   KTC_IT_DB_PASSWORD=... KTC_IT_DB_NAME=ktc_it_<name> KTC_IT_EXPECTED_CLUSTER_ID=<DBA-verified-id> \
+//   KTC_IT_DB_TLS=true KTC_IT_ALLOWED_HOSTS=<approved-host> npm run test:integration
 //
 // Safety: KTC_IT_DB_NAME must start with "ktc_it_". Every table in it is DROPPED and
 // rebuilt on each run, so never point it at a real database.
