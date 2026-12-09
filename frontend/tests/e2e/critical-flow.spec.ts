@@ -92,7 +92,9 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await callout.getByRole('button', { name: 'Sửa và gửi lại' }).click();
     await expect.poll(() => hashPath(page)).toBe(`/worker/history/${state.reportId}/edit`);
 
-    await page.locator('#ttOk').fill('90');
+    const okInput = page.locator('#ttOk');
+    await okInput.fill('90');
+    await expect(okInput).toHaveValue('90');
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/production-temp/${state.reportId}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
     const resubmitted = await saved;

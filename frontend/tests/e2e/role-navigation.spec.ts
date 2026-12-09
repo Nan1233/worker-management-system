@@ -102,11 +102,15 @@ test.describe('Role navigation (real browser)', () => {
     await edit.click();
     await expect.poll(() => hashPath(page)).toBe(`/lead/report/${approvedId}/edit`);
 
-    await page.locator('#ttOk').fill('35');
+    const okInput = page.locator('#ttOk');
+    await okInput.fill('35');
+    await expect(okInput).toHaveValue('35');
     await page.getByLabel('Lý do chỉnh sửa').fill('Sửa theo đối chiếu E2E tổng hợp');
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/production/${approvedId}` && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
-    expect((await saved).status()).toBe(200);
+    const response = await saved;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON().tt_ok).toBe(35);
     await expect.poll(() => hashPath(page)).toBe(`/lead/report/${approvedId}`);
 
     const leadToken = await currentUiToken(page);
