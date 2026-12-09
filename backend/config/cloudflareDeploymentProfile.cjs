@@ -104,11 +104,25 @@ function validateCloudflareRuntimeSecrets(env = {}) {
     try {
       const parsed = new URL(databaseUrl);
       const configuredDatabase = String(env.DB_NAME || env.TIDB_DATABASE || '').trim();
-      const urlDatabase = decodeURIComponent(String(parsed.pathname || '').replace(/^\/+/, '')).trim();
-      if (parsed.protocol !== 'mysql:' || !parsed.hostname || !parsed.username || !parsed.password || (!urlDatabase && !configuredDatabase)) {
+      const urlDatabase = decodeURIComponent(String(parsed.pathname || '').replace(/^\\/+/, '')).trim();
+      // URL accepts malformed percent escapes in userinfo. Decode both credentials
+      // explicitly so the Worker fails closed before the TiDB driver receives an
+      // ambiguous URL. When split bindings are also configured, require exact
+      // agreement to prevent a stale URL silently overriding DB_USER/DB_PASSWORD.
+      const urlUsername = decodeURIComponent(parsed.username);
+      const urlPassword = decodeURIComponent(parsed.password);
+      const configuredUser = String(env.DB_USER || env.TIDB_USER || '').trim();
+      const configuredPassword = String(env.DB_PASSWORD || env.TIDB_PASSWORD || '').trim();
+      if (parsed.protocol !== 'mysql:' || !parsed.hostname || !urlUsername || !urlPassword || (!urlDatabase && !configuredDatabase)) {
         missing.push('valid mysql:// TIDB_DATABASE_URL');
       } else if (configuredDatabase && urlDatabase && urlDatabase !== configuredDatabase) {
         missing.push('TIDB_DATABASE_URL database must match DB_NAME');
+      }
+      if (configuredUser && urlUsername !== configuredUser) {
+        missing.push('TIDB_DATABASE_URL username must match DB_USER');
+      }
+      if (configuredPassword && urlPassword !== configuredPassword) {
+        missing.push('TIDB_DATABASE_URL password must match DB_PASSWORD');
       }
     } catch {
       missing.push('valid TIDB_DATABASE_URL');
