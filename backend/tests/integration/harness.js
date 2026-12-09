@@ -71,6 +71,22 @@ async function buildDatabase() {
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && migrationNumber(file) >= 26)
       .sort();
     for (const file of migrations) {
+      // The canonical snapshot already includes the interval columns. Recreate
+      // the pre-062 schema only in this disposable harness, then exercise the
+      // actual migration (including the shared-capacity data update).
+      if (file === '062_gc_machine_participation_intervals.sql') {
+        for (const table of ['production_temp_machine_lines', 'production_report_machine_lines']) {
+          const [columns] = await connection.query(
+            "SELECT COLUMN_NAME AS name FROM information_schema.columns WHERE table_schema=? AND table_name=? AND COLUMN_NAME IN ('participation_start_at','participation_end_at')",
+            [TEST_DB, table]
+          );
+          if (columns.length === 2) {
+            await connection.query(`ALTER TABLE \`${table}\` DROP COLUMN participation_end_at, DROP COLUMN participation_start_at`);
+          } else if (columns.length !== 0) {
+            throw new Error(`Unexpected partial interval schema in ${table}`);
+          }
+        }
+      }
       await connection.query(fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'));
     }
 
