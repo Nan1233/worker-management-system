@@ -150,3 +150,13 @@ test('permits only read access to the TiDB cluster identity row outside the disp
     ...grantRows(), { Grants: "GRANT SELECT ON mysql.user TO 'ktc_it_runner'@'%'" }
   ], target), /unsupported, global/);
 });
+
+
+test('permits only read access to the TiDB cluster identity row outside the disposable schema', () => {
+  const target = safety.validateConfig(validEnv());
+  const rows = [...grantRows(), { Grants: "GRANT SELECT ON mysql.tidb TO 'ktc_it_runner'@'%'" }];
+  assert.equal(safety.verifyLimitedGrants(rows, target), true);
+  assert.throws(() => safety.verifyLimitedGrants([
+    ...grantRows(), { Grants: "GRANT SELECT ON mysql.user TO 'ktc_it_runner'@'%'" }
+  ], target), /unsupported, global/);
+});
