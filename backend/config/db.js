@@ -393,6 +393,7 @@ if (isCloudflareWorker) {
     // is false) and render as "Wed Oct 07" in messages. TIMESTAMP/DATETIME are unaffected.
     dateStrings: ["DATE"],
   });
+  require('../utils/submitProfiler').instrumentPool(pool);
   let connectionCheckPromise = null;
   async function testConnection() {
     if (connectionCheckPromise) return connectionCheckPromise;
