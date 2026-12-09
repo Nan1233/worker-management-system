@@ -1,9 +1,9 @@
 'use strict';
 
-const FORBIDDEN_EXECUTABLE_COMMENT = /\\/\\*(?:!|M!|T!|\\+)/i;
-const FORBIDDEN_CLIENT_DIRECTIVE = /^\\s*DELIMITER\\b/im;
-const FORBIDDEN_ROUTINE = /^\\s*CREATE\\s+(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\\b/im;
-const ALLOWED_STATEMENT = /^(?:CREATE\\s+TABLE|CREATE\\s+(?:UNIQUE\\s+)?INDEX|ALTER\\s+TABLE|DROP\\s+TABLE|DROP\\s+INDEX|INSERT\\b|REPLACE\\b|UPDATE\\b|DELETE\\b|SELECT\\b)/i;
+const FORBIDDEN_EXECUTABLE_COMMENT = /\/\*(?:!|M!|T!|\+)/i;
+const FORBIDDEN_CLIENT_DIRECTIVE = /^\s*DELIMITER\b/im;
+const FORBIDDEN_ROUTINE = /^\s*CREATE\s+(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\b/im;
+const ALLOWED_STATEMENT = /^(?:CREATE\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE|DROP\s+TABLE|DROP\s+INDEX|INSERT\b|REPLACE\b|UPDATE\b|DELETE\b|SELECT\b)/i;
 
 function splitSqlStatements(sql) {
   const source = String(sql || '');
@@ -20,10 +20,9 @@ function splitSqlStatements(sql) {
   for (let i = 0; i < source.length; i += 1) {
     const ch = source[i];
     const next = source[i + 1] || '';
-
     if (lineComment) {
       buffer += ch;
-      if (ch === '\\n') lineComment = false;
+      if (ch === '\n') lineComment = false;
       continue;
     }
     if (blockComment) {
@@ -39,7 +38,7 @@ function splitSqlStatements(sql) {
     }
     if (quote) {
       buffer += ch;
-      if (ch === '\\\\' && quote !== '\x60') {
+      if (ch === '\\' && quote !== '\x60') {
         if (!next) throw new Error('SQL script contains a dangling escape');
         buffer += next;
         i += 1;
@@ -47,13 +46,10 @@ function splitSqlStatements(sql) {
         if (next === quote) {
           buffer += next;
           i += 1;
-        } else {
-          quote = '';
-        }
+        } else quote = '';
       }
       continue;
     }
-
     if (ch === "'" || ch === '"' || ch === '\x60') {
       quote = ch;
       buffer += ch;
@@ -65,7 +61,7 @@ function splitSqlStatements(sql) {
       i += 1;
       continue;
     }
-    if (ch === '#' || (ch === '-' && next === '-' && (!source[i + 2] || /\\s/.test(source[i + 2])))) {
+    if (ch === '#' || (ch === '-' && next === '-' && (!source[i + 2] || /\s/.test(source[i + 2])))) {
       lineComment = true;
       buffer += ch;
       if (ch === '-') {
@@ -81,14 +77,13 @@ function splitSqlStatements(sql) {
     }
     buffer += ch;
   }
-
   if (quote || blockComment) throw new Error('SQL script contains an unterminated quoted value or block comment');
   if (buffer.trim()) statements.push(buffer.trim());
   return statements;
 }
 
 function stripLeadingComments(statement) {
-  return statement.replace(/^(?:\\s|--[^\\n]*(?:\\n|$)|#[^\\n]*(?:\\n|$)|\\/\\*[\\s\\S]*?\\*\\/)*/g, '').trim();
+  return statement.replace(/^(?:\s|--[^\n]*(?:\n|$)|#[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/g, '').trim();
 }
 
 async function executeGuardedSqlScript(connection, sql, target, identity, safety) {
@@ -98,8 +93,6 @@ async function executeGuardedSqlScript(connection, sql, target, identity, safety
     if (!ALLOWED_STATEMENT.test(executable)) {
       throw new Error('SQL script contains an unsupported statement type; refusing to execute without a reviewed parser');
     }
-    // Refresh independent cluster/database/server identity and live grants immediately
-    // before each statement. This intentionally fails closed if identity changes mid-run.
     const currentIdentity = await safety.verifyBeforeDestructive(connection, target, identity);
     safety.assertDestructiveTarget(target, currentIdentity);
     await connection.query(statement);
