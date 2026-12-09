@@ -323,7 +323,8 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
   });
   const persistedInterval = async (id) => {
-    const [[row]] = await state.db.query(`SELECT ml.participation_start_at,ml.participation_end_at,r.status,r.updated_at
+    const [[row]] = await state.db.query(`SELECT CAST(ml.participation_start_at AS CHAR) participation_start_at,
+        CAST(ml.participation_end_at AS CHAR) participation_end_at,r.status,r.updated_at
       FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
       WHERE r.id=?`, [id]);
     return row;
