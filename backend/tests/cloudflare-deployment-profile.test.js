@@ -22,7 +22,8 @@ test('Cloudflare TEST profile is explicitly isolated to TEST frontend origin', (
   assert.equal(config.vars.KTC_ENVIRONMENT, 'test');
   assert.equal(config.vars.NODE_ENV, 'test');
   assert.equal(config.vars.DB_NAME, 'worker_management_test');
-  assert.equal(config.secrets, undefined, 'TEST permits account-side plaintext bindings; runtime still validates required values');
+  assert.deepEqual(config.secrets.required, ['JWT_SECRET', 'DB_USER', 'DB_PASSWORD', 'TIDB_DATABASE_URL', 'GOOGLE_SERVICE_ACCOUNT']);
+  assert.equal(config.vars.DB_SSL_CA, undefined, 'Cloudflare Worker uses TiDB TLS verification and does not consume the Node-only CA variable');
   assert.equal(config.vars.KTC_FRONTEND_ORIGIN, TEST_FRONTEND_ORIGIN);
   const profile = resolveCloudflareDeploymentProfile(config.vars);
   assert.equal(profile.environment, 'test');
@@ -136,6 +137,30 @@ test('Cloudflare TEST rejects MAIN database names and mismatched TiDB URL paths'
   assert.throws(() => validateCloudflareRuntimeSecrets({
     ...base,
     TIDB_DATABASE_URL: 'mysql://user:password@tidb.example:4000/worker_management',
+  }), { code: 'CLOUDFLARE_RUNTIME_SECRET_MISSING' });
+});
+
+test('Cloudflare runtime rejects malformed URL credentials and URL/split-binding drift', () => {
+  const base = {
+    KTC_ENVIRONMENT: 'test',
+    DB_NAME: 'worker_management_test',
+    DB_USER: 'worker',
+    DB_PASSWORD: 'p@ss%word',
+    TIDB_DATABASE_URL: 'mysql://worker:p%40ss%25word@tidb.example:4000/worker_management_test',
+    JWT_SECRET: 'x'.repeat(40),
+  };
+  assert.deepEqual(validateCloudflareRuntimeSecrets(base), { valid: true });
+  assert.throws(() => validateCloudflareRuntimeSecrets({
+    ...base,
+    TIDB_DATABASE_URL: 'mysql://worker:p%word@tidb.example:4000/worker_management_test',
+  }), { code: 'CLOUDFLARE_RUNTIME_SECRET_MISSING' });
+  assert.throws(() => validateCloudflareRuntimeSecrets({
+    ...base,
+    TIDB_DATABASE_URL: 'mysql://other:p%40ss%25word@tidb.example:4000/worker_management_test',
+  }), { code: 'CLOUDFLARE_RUNTIME_SECRET_MISSING' });
+  assert.throws(() => validateCloudflareRuntimeSecrets({
+    ...base,
+    TIDB_DATABASE_URL: 'mysql://worker:other@tidb.example:4000/worker_management_test',
   }), { code: 'CLOUDFLARE_RUNTIME_SECRET_MISSING' });
 });
 
