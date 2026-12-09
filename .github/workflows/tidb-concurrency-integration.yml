@@ -13,7 +13,7 @@ concurrency:
 jobs:
   integration:
     # The workflow may be dispatched only from this isolated candidate branch.
-    if: github.ref == 'refs/heads/codex/tidb-disposable-guard-20261209'
+    if: github.ref == 'refs/heads/codex/tidb-disposable-review-fix-20261209'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment:
