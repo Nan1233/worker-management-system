@@ -1,3 +1,4 @@
+const profile = require('../utils/submitProfiler');
 const { findExistingCvkReport } = require("../models/productionCvkLookupModel");
 const workerController = require("./productionTempWorkerController");
 const managementController = require("./productionTempManagementController");
@@ -93,7 +94,7 @@ const createTempReport = async (req, res, next) => {
                 });
             }
         }
-        if (!(await validateManualOutputCeiling(req, res))) return false;
+        if (!(await profile.measure('business_validation', () => validateManualOutputCeiling(req, res)))) return false;
         return await workerController.createTempReport(req, res, next);
     } catch (error) {
         if (String(error?.code || "") === "DUPLICATE_CONFIRMATION_REQUIRED") {
