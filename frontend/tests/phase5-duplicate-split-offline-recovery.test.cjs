@@ -43,7 +43,7 @@ test('offline queue only accepts payloads with stable client request ids', () =>
 
 test('form reset cannot discard confirmed but unsent split reports', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../src/pages/worker/processResetWorkflow.ts'), 'utf8');
-  assert.match(source, /const handleReset = createProcessResetWorkflow\(/);
+  assert.match(source, /const handleReset = \(\) => createProcessResetWorkflow\(/);
   const handler = workflow.slice(workflow.indexOf('const handleReset = () => {'), workflow.indexOf('return handleReset;'));
   assert.match(handler, /if \(duplicatePrimaryCompletedRef\.current && pendingSplitPayloadsRef\.current\.length\)/);
   assert.ok(handler.indexOf('return;') < handler.indexOf('clearProcessDraftAsync(process)'));
