@@ -1,7 +1,7 @@
 import { statusText, processIds } from "../../utils/personnelDisplay";
 import { PersonnelSearch, PersonnelLoadState, PersonnelDialog } from "../../components/common/PersonnelLayout";
 import { PersonnelInput, PersonnelStatus } from "../../components/common/PersonnelFields";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Download, FileSpreadsheet, History, Pencil, Plus, ShieldCheck, Trash2, Upload, UserRound, Users } from "lucide-react";
 import api from "../../services/api";
 import { getActivities, type ActivityItem } from "../../services/systemService";
@@ -42,6 +42,7 @@ export default function AdminWorkers() {
   const isAdmin = String(currentUser?.role || "").toLowerCase() === "admin";
   const [people, setPeople] = useState<Person[]>([]);
   const [processes, setProcesses] = useState<Process[]>([]);
+  const processesRef = useRef(processes);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activityLoading, setActivityLoading] = useState(false);
@@ -63,12 +64,12 @@ export default function AdminWorkers() {
   const [editLoading, setEditLoading] = useState(false);
   const actionBusy = saving || transferBusy || promotingId !== null || deactivatingId !== null || editLoading;
 
-  const load = async (refreshProcesses = true, background = false) => {
+  const load = useCallback(async (refreshProcesses = true, background = false) => {
     const seq = ++loadSeqRef.current;
     if (!background) setLoading(true);
     setLoadError("");
     try {
-      const [usersResponse, processResponse] = await Promise.all([api.get("/users"), refreshProcesses || processes.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processes } })]);
+      const [usersResponse, processResponse] = await Promise.all([api.get("/users"), refreshProcesses || processesRef.current.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processesRef.current } })]);
       if (seq !== loadSeqRef.current) return;
       if (!Array.isArray(usersResponse.data?.data) || !Array.isArray(processResponse.data?.data)) throw new Error("Dữ liệu tài khoản hoặc công đoạn không hợp lệ.");
       setPeople(usersResponse.data.data);
@@ -76,12 +77,13 @@ export default function AdminWorkers() {
         .map((process:Process) => ({ ...process, id: Number(process.id) }))
         .filter((process:Process) => Number.isSafeInteger(process.id) && process.id > 0);
       setProcesses(processOptions);
+      processesRef.current = processOptions;
     } catch(error:any) {
       if(seq === loadSeqRef.current) setLoadError(error?.response?.data?.message || error?.message || "Không thể tải dữ liệu tài khoản");
     } finally {
       if(seq === loadSeqRef.current) setLoading(false);
     }
-  };
+  }, []);
 
   const loadActivities = async () => {
     setActivityLoading(true); setActivityError("");
@@ -90,7 +92,7 @@ export default function AdminWorkers() {
     finally { setActivityLoading(false); }
   };
 
-  useEffect(() => { void load(); return () => { loadSeqRef.current += 1; editSeqRef.current += 1; }; }, []);
+  useEffect(() => { void load(); return () => { loadSeqRef.current += 1; editSeqRef.current += 1; }; }, [load]);
   useEffect(() => { if (tab === "activity") void loadActivities(); }, [tab]);
 
   const managers = useMemo(() => people.filter(p => p.role === "manager"), [people]);
