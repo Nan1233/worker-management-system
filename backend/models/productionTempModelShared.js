@@ -22,13 +22,22 @@ const isRetryableLockTimeout = (error) =>
     || String(error?.message || "").includes("Lock wait timeout exceeded")
     || String(error?.message || "").includes("Deadlock found when trying to get lock");
 
-const executeRaw = (executor, sql, params = []) =>
-    new Promise((resolve, reject) => {
+const executeRaw = (executor, sql, params = []) => {
+    // mysql2 callback connections expose `.promise()`; promise connections
+    // returned by `pool.promise().getConnection()` do not. Approved-report
+    // transactions use the latter, so never pass a callback to their query().
+    if (typeof executor?.promise !== "function" && Number(executor?.query?.length || 0) < 3) {
+        return Promise.resolve(executor.query(sql, params)).then((result) =>
+            Array.isArray(result) && result.length === 2 ? result[0] : result
+        );
+    }
+    return new Promise((resolve, reject) => {
         executor.query(sql, params, (error, result) => {
             if (error) return reject(error);
             resolve(result);
         });
     });
+};
 
 const isTempReportApprovalSelect = (sql) => {
     const text = String(sql || "");

@@ -95,7 +95,9 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.locator('#ttOk').fill('90');
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/production-temp/${state.reportId}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
-    expect((await saved).status()).toBe(200);
+    const resubmitted = await saved;
+    expect(resubmitted.status()).toBe(200);
+    expect(resubmitted.request().postDataJSON().tt_ok).toBe(90);
 
     const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     const report = (await detail.json()).data;

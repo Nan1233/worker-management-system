@@ -51,5 +51,8 @@ test('edit form: no silent returns, no extra status card, shared sections only',
   assert.match(edit, /TEMP_REPORT_VERSION_CONFLICT/);
   assert.match(edit, /\{!usesMultiMachineLines && <ProcessTimeDeductionSection/);
   assert.match(edit, /if \(approvedMachineNoteOnly\)/);
-  assert.match(edit, /<fieldset disabled=\{approvedMachineNoteOnly\}/);
+  assert.match(edit, /approvedGcIntervalOnly && <section[^>]*data-testid="approved-gc-interval-editor"/);
+  assert.match(edit, /<fieldset disabled=\{approvedMachineNoteOnly \|\| approvedGcIntervalOnly\}/);
+  assert.match(edit, /machine_lines: intervalLines/);
+  assert.match(edit, /Array\.isArray\(payload\.machine_lines\) && payload\.machine_lines\.length === 0\) delete payload\.machine_lines/);
 });
