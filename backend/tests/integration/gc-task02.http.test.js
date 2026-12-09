@@ -368,7 +368,7 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     token: state['gc-manager'], body: {
       expected_updated_at: approvedVersion.updated_at,
       reason: 'Synthetic valid edit of approved GC participation interval',
-      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${date} 12:00:00`, participation_end_at: `${date} 14:00:00` }]
+      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${editDate} 12:00:00`, participation_end_at: `${editDate} 14:00:00` }]
     }
   });
   assert.equal(approvedIntervalEdit.status, 200, JSON.stringify(approvedIntervalEdit.body));
@@ -387,7 +387,7 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     token: state['gc-manager'], body: {
       expected_updated_at: afterApprovedVersion.updated_at,
       reason: 'Synthetic overlapping approved GC interval',
-      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${date} 09:00:00`, participation_end_at: `${date} 11:00:00` }]
+      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${editDate} 09:00:00`, participation_end_at: `${editDate} 11:00:00` }]
     }
   });
   assert.equal(overlapApprovedEdit.status, 422, JSON.stringify(overlapApprovedEdit.body));
@@ -403,7 +403,7 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     token: state['gc-manager'], body: {
       expected_updated_at: raceVersion.updated_at,
       reason: 'Synthetic concurrent approved GC interval edit',
-      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${date} ${String(startHour).padStart(2, '0')}:00:00`, participation_end_at: `${date} ${String(startHour + 2).padStart(2, '0')}:00:00` }]
+      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${editDate} ${String(startHour).padStart(2, '0')}:00:00`, participation_end_at: `${editDate} ${String(startHour + 2).padStart(2, '0')}:00:00` }]
     }
   })));
   assert.deepEqual(concurrentApprovedEdits.map((result) => result.status).sort(), [200, 409], JSON.stringify(concurrentApprovedEdits));
