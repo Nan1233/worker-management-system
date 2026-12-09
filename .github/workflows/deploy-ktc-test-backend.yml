@@ -1,12 +1,8 @@
-name: KTC TEST Backend Verify (Cloudflare Builds deploy)
+name: KTC TEST Backend Runtime Verify (no deploy)
 
+# Read-only readiness verification. Trigger manually after a TEST deployment.
+# This workflow does not deploy code or change Cloudflare configuration.
 on:
-  push:
-    branches:
-      - test
-    paths:
-      - "backend/**"
-      - ".github/workflows/deploy-ktc-test-backend.yml"
   workflow_dispatch:
 
 permissions:
