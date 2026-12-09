@@ -15,10 +15,13 @@ const state = { reportId: 0 };
 async function openFirstPendingReport(page: Page) {
   await page.goto(route('/manager/reports'));
   await page.getByRole('button', { name: 'Tháng này' }).click();
-  const row = page.locator('main table tbody tr').filter({ hasText: ACCOUNTS.worker.code }).first();
+  const row = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `Chọn báo cáo ${state.reportId}`, exact: true }) });
+  await expect(row).toContainText(ACCOUNTS.worker.code);
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.click();
-  await expect(page.getByRole('button', { name: 'Từ chối' })).toBeEnabled({ timeout: 20_000 });
+  const detail = page.getByRole('complementary', { name: `Chi tiết báo cáo #${state.reportId}` });
+  await expect(detail.getByRole('button', { name: 'Từ chối báo cáo', exact: true })).toBeEnabled({ timeout: 20_000 });
+  return detail;
 }
 
 test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
@@ -52,12 +55,14 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
-    await openFirstPendingReport(page);
-
-    await page.getByRole('button', { name: 'Từ chối' }).click();
-    await page.locator('textarea').fill('Nhập sai số lượng OK');
+    const panel = await openFirstPendingReport(page);
+    await panel.getByRole('button', { name: 'Từ chối báo cáo', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Từ chối báo cáo' });
+    await dialog.getByLabel('Lý do từ chối', { exact: false }).first().selectOption('Khác');
+    await dialog.getByRole('textbox', { name: 'Lý do từ chối cụ thể' }).fill('Nhập sai số lượng OK');
     const rejected = page.waitForResponse((r) => r.url().endsWith('/api/production-temp/reject-selected'));
-    await page.getByRole('button', { name: 'Xác nhận từ chối' }).click();
+    page.once('dialog', async prompt => { expect(prompt.message()).toContain('Nhập sai số lượng OK'); await prompt.accept(); });
+    await dialog.getByRole('button', { name: 'Xác nhận từ chối 1 báo cáo', exact: true }).click();
     expect((await rejected).status()).toBe(200);
 
     const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
@@ -104,12 +109,10 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
-    await openFirstPendingReport(page);
+    const panel = await openFirstPendingReport(page);
 
     const approved = page.waitForResponse((r) => r.url().endsWith('/api/production-temp/approve-selected'));
-    await page.getByRole('button', { name: /Duyệt/ }).first().click();
-    const confirm = page.getByRole('button', { name: /Xác nhận|Đồng ý/ });
-    if (await confirm.count()) await confirm.first().click();
+    await panel.getByRole('button', { name: 'Duyệt báo cáo', exact: true }).click();
     expect((await approved).status()).toBe(200);
 
     const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });

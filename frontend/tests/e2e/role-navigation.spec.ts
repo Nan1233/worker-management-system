@@ -72,11 +72,14 @@ test.describe('Role navigation (real browser)', () => {
     await expect(page.locator('table')).toContainText(code);
   });
 
-  test('lead: edits an approved report through the UI (route, save, new version)', async ({ page, request }) => {
+  test('lead: edits an approved report through the UI (route, save, new version)', async ({ page, playwright }) => {
+    const request = await playwright.request.newContext();
+    const managerRequest = await playwright.request.newContext();
+    try {
     // Setup through the real API: a worker report approved by the manager.
     const oldWorkerToken = await apiToken(request, { username: ACCOUNTS.worker.code, access_type: 'worker' });
     const workerToken = await apiToken(request, { username: ACCOUNTS.worker.code, access_type: 'worker' });
-    const managerToken = await apiToken(request, { username: ACCOUNTS.manager.code, password: ACCOUNTS.manager.password, access_type: 'management' });
+    const managerToken = await apiToken(managerRequest, { username: ACCOUNTS.manager.code, password: ACCOUNTS.manager.password, access_type: 'management' });
     // A fresh (date, shift) per run keeps duplicate detection (409) out of the way on a reused database.
     const n = Math.floor(Date.now() / 1000);
     const shift = ['A', 'B', 'C', 'D'][n % 4];
@@ -88,7 +91,7 @@ test.describe('Role navigation (real browser)', () => {
     const created = await request.post(`${API}/api/production-temp`, { headers: { Authorization: `Bearer ${workerToken}` }, data: body });
     expect(created.status(), await created.text()).toBe(201);
     const tempId = (await created.json()).id;
-    const approved = await request.post(`${API}/api/production-temp/approve-selected`, { headers: { Authorization: `Bearer ${managerToken}` }, data: { ids: [tempId] } });
+    const approved = await managerRequest.post(`${API}/api/production-temp/approve-selected`, { headers: { Authorization: `Bearer ${managerToken}` }, data: { ids: [tempId] } });
     expect(approved.status(), await approved.text()).toBe(200);
     const approvedId = (await approved.json()).data.approved_ids[0];
 
@@ -108,5 +111,6 @@ test.describe('Role navigation (real browser)', () => {
     const leadToken = await currentUiToken(page);
     const detail = await request.get(`${API}/api/production/${approvedId}`, { headers: { Authorization: `Bearer ${leadToken}` } });
     expect(Number((await detail.json()).data.tt_ok)).toBe(35);
+    } finally { await request.dispose(); await managerRequest.dispose(); }
   });
 });

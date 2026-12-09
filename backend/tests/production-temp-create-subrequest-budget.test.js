@@ -148,6 +148,9 @@ test('validated controller process metadata avoids repeat SQL; raw metadata cann
   await verified.Model.createValidatedReport(input, 'EP');
   assert.equal(verified.log.filter(sql => /^SELECT process_code FROM processes/i.test(sql)).length, 0);
   const raw = setup({ supportsBeginIsolation: true, processCode: 'EP' });
-  await run(raw.Model, { data: { ...baseData(), _resolved_process_code: 'MAI' } });
+  await run(raw.Model, { data: { ...baseData(), process_code: 'MAI', _resolved_process_code: 'MAI' }, validatedProcessCode: 'MAI' });
   assert.equal(raw.log.filter(sql => /^SELECT process_code FROM processes/i.test(sql)).length, 1);
+  const enabled = setup({ supportsBeginIsolation: true, processCode: 'EP', dailyHours: 9, enableDailyHours: true });
+  await assert.rejects(() => enabled.Model.createValidatedReport({ ...input, data: baseData() }, 'EP'), error => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED');
+  assert.equal(enabled.log.at(-1), 'ROLLBACK');
 });

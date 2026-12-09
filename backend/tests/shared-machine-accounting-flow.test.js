@@ -191,7 +191,7 @@ test('GC process code is resolved from the database when the client sends only p
   assert.match(dailyPolicy, /const resolvedProcessCode = String\(processRows\?\.\[0\]\?\.process_code/);
   assert.match(dailyPolicy, /if \(resolvedProcessCode\) \{\s*data\.process_code = resolvedProcessCode;/);
   assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
-  assert.match(source, /const authoritativeProcess = await query\(db/);
+  assert.match(source, /const authoritativeProcess = trusted\?\.processId === Number\(data\.process_id\) && trusted\.code[\s\S]*?: await query\(db/);
   assert.match(source, /data\.process_code = authoritativeCode;/);
   assert.match(source, /data\._resolved_process_code = authoritativeCode;/);
   assert.match(source, /const splitMachines = shouldSplitMachineReports\(data, reportMachineLines\)/);

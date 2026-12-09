@@ -22,7 +22,7 @@ test('all three daily-hours checks use the shared whole-minute boundary helper',
     assert.doesNotMatch(source, /DAILY_HOURS_LIMIT \+ 0\.000001/, file);
   }
   assert.doesNotMatch(read('models/productionTempModel.js'), /require\([^\n]*services\/productionTempSubmissionService|\.\.\.submissionService/, 'model facade must not import or re-export the submission service');
-  assert.match(read('controllers/productionTempWorkerController.js'), /submissionService\.createCompleteReport\(/, 'worker controller must call the submission service directly');
+  assert.match(read('controllers/productionTempWorkerController.js'), /submissionService\.createValidatedReport\(/, 'worker controller must call the submission service directly');
   assert.match(read('services/productionTempSubmissionService.js'), /await enforceDailyWorkerHours\(data, db, machineLines\)/);
   assert.match(read('models/productionTempCreateModel.js'), /await enforceDailyHoursLocked\(executor, data\)/);
   assert.match(read('models/productionTempUpdateModel.js'), /checkDailyHours\(/);
