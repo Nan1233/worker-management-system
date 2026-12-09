@@ -94,7 +94,7 @@ test('P0 zero-cost E2E covers the locked business flow', () => {
     'Backdate -14',
     'Backdate -15',
     'MAI multi-machine',
-    'GC 5/6/7/11 max4',
+    'GC auto machines 5/6/7/11: four distinct accepted, fifth rejected',
     'Shared-machine accounting',
     'manager_processes authorization',
     'Approve/reject',
