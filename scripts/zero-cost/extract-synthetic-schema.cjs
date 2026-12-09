@@ -9,5 +9,24 @@ const names=tables.map(s=>s.match(/^CREATE TABLE IF NOT EXISTS (\w+)/)[1]);
 if(new Set(names).size!==names.length)throw Error('Duplicate table definitions');
 for(const name of ['users','workers','user_sessions','manager_processes','production_reports','production_reports_temp','production_formula_settings'])if(!names.includes(name))throw Error('Missing '+name);
 for(const ddl of tables)if(/\b(?:DROP DATABASE|CREATE DATABASE|USE worker_management|INSERT INTO|CREATE USER|GRANT)\b/i.test(ddl))throw Error('Unexpected non-schema statement');
+// The canonical snapshot predates notification deep links. Only enrich the
+// disposable fixture: never run migrations or repair a real database here.
+const notificationIndex=names.indexOf('notifications');
+if(notificationIndex<0)throw Error('Missing notifications table');
+for(const [column,definition] of [
+ ['link_url','VARCHAR(1000) NULL'],
+ ['entity_type','VARCHAR(80) NULL'],
+ ['entity_id','BIGINT NULL'],
+]){
+ if(new RegExp('\\b'+column+'\\b','i').test(tables[notificationIndex]))continue;
+ const anchor=/\n\s*is_read\s+TINYINT/i;
+ if(!anchor.test(tables[notificationIndex]))throw Error('Unexpected notifications DDL');
+ tables[notificationIndex]=tables[notificationIndex].replace(anchor,'\n  '+column+' '+definition+',\n  is_read TINYINT');
+}
+if(!/\bidx_notification_entity\b/i.test(tables[notificationIndex])){
+ const anchor=/\n\s*KEY idx_notification_user/i;
+ if(!anchor.test(tables[notificationIndex]))throw Error('Missing notifications index anchor');
+ tables[notificationIndex]=tables[notificationIndex].replace(anchor,'\n  KEY idx_notification_entity (entity_type, entity_id),\n  KEY idx_notification_user');
+}
 const sql='-- Disposable schema only; no master seed or accounts.\nSET FOREIGN_KEY_CHECKS=0;\n'+tables.join('\n\n')+'\nSET FOREIGN_KEY_CHECKS=1;\n';
 const out=process.argv[2];if(!out)throw Error('Output path required');fs.writeFileSync(out,sql,{flag:'wx'});console.log('Extracted tables: '+tables.length);
