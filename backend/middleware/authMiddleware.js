@@ -1,3 +1,4 @@
+const profile = require('../utils/submitProfiler');
 const jwt = require("jsonwebtoken");
 const { assertActiveAccessSession } = require("../services/refreshSessionService");
 const db = require("../config/db");
@@ -30,18 +31,18 @@ module.exports = async (req,res,next) => {
     if (scheme !== "Bearer" || !token) return res.status(401).json({code:"TOKEN_MISSING",message:"Không có token"});
     let decoded;
     try {
-        decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        decoded = profile.measure('jwt', () => jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] }));
     } catch (error) {
         return respondJwtFailure(res, error);
     }
     try {
         const decodedUserId = Number(decoded?.id), decodedWorkerId = Number(decoded?.worker_id), decodedUsername = String(decoded?.username || "").trim();
         if ((!Number.isInteger(decodedUserId)||decodedUserId<=0) && (!Number.isInteger(decodedWorkerId)||decodedWorkerId<=0) && !decodedUsername) return res.status(401).json({code:"TOKEN_USER_INVALID",message:"Thông tin tài khoản trong token không hợp lệ"});
-        if (!(await assertActiveAccessSession(decodedUserId, decoded.sid))) {
+        if (!(await profile.measure('session', () => assertActiveAccessSession(decodedUserId, decoded.sid)))) {
             return res.status(401).json({code:"SESSION_REPLACED",message:"Tài khoản đã đăng nhập ở nơi khác. Phiên này đã kết thúc."});
         }
         const cacheKey = Number.isInteger(decodedUserId)&&decodedUserId>0 ? decodedUserId : Number.isInteger(decodedWorkerId)&&decodedWorkerId>0 ? decodedWorkerId : decodedUsername;
-        const currentUser = await getOrLoadAuthUser(cacheKey, () => loadCurrentUser(decoded));
+        const currentUser = await profile.measure('user', () => getOrLoadAuthUser(cacheKey, () => loadCurrentUser(decoded)));
         if (!currentUser) return res.status(401).json({code:"TOKEN_USER_NOT_FOUND",message:"Phiên đăng nhập cần được làm mới"});
         const role = effectiveRole(currentUser.role), userStatus = normalize(currentUser.status), workerStatus = normalize(currentUser.worker_status);
         if (userStatus !== "active" || (role === "worker" && (!currentUser.worker_id || workerStatus !== "active"))) return res.status(403).json({code:userStatus!=="active"?"USER_INACTIVE":"WORKER_INACTIVE",message:"Tài khoản đã bị khóa. Vui lòng liên hệ quản lý"});
