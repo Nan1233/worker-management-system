@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const BACKEND = path.join(__dirname, '..');
 
-function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_name: 'Vỡ', status: 'active' }], storedMachineLines = [{ machine_id: 5, machine_code: 'M05' }] } = {}) {
+function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_name: 'Vỡ', status: 'active' }], storedMachineLines = [{ machine_id: 5, machine_code: 'M05' }], capacityResult = { valid: true } } = {}) {
   const calls = [];
   const report = {
     id: 900001, worker_id: 7, process_id: 1, work_date: '2026-10-23', shift: 'DAY', status: 'pending',
@@ -49,7 +49,7 @@ function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_n
   const fakes = {
     'services/auditService': { loadTempReportSnapshot: async () => ({ id: 900001 }), createReportVersion: async () => {}, logActivity: async () => {}, createNotification: async () => {} },
     'services/machineLineValidationService': { validateMachineLines: async ({ machineLines }) => ({ valid: true, lines: machineLines, errors: {} }) },
-    'domain/factoryMachineRuleService': { validateMachineWorkerCapacityLocked: async (args) => { capacityCalls.push(args); return { valid: true }; } },
+    'domain/factoryMachineRuleService': { validateMachineWorkerCapacityLocked: async (args) => { capacityCalls.push(args); return capacityResult; } },
     // Mirror the real create-model surface used by updateReport: machine capacity keys are locked
     // inside the edit transaction before the capacity check (productionTempCreateModel.lockMachineCapacityKeys).
     'models/productionTempCreateModel': {
@@ -219,4 +219,20 @@ test('GC pending report date/shift-only edit validates stored machine lines when
   assert.equal(capacityCalls.length, 1, 'stored machine lines must be checked');
   assert.deepEqual(capacityCalls[0].machineLines, [{ machine_id: 5, machine_code: 'M05' }]);
   assert.equal(capacityCalls[0].shift, 'B');
+});
+
+test('GC pending report reassignment is rejected when another worker owns the target machine/date/shift', async () => {
+  const { Model, calls } = build({ capacityResult: { valid: false, errors: { machine_lines: 'Máy M05 đã được đăng ký' } } });
+  await assert.rejects(() => quiet(() => Model.updateReport(900001, { shift: 'B' }, 70, null, ADMIN)),
+    (error) => error.code === 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  assert.ok(calls.some((c) => c.sql === 'LOCK_MACHINE_CAPACITY_KEYS'));
+  assert.ok(calls.some((c) => c.sql === 'ROLLBACK'));
+  assert.ok(!calls.some((c) => c.sql === 'COMMIT'));
+});
+
+test('GC pending report date-only edit also revalidates stored machine lines', async () => {
+  const { Model, capacityCalls } = build();
+  await quiet(() => Model.updateReport(900001, { work_date: '2026-10-24' }, 70, null, ADMIN));
+  assert.equal(capacityCalls.length, 1);
+  assert.equal(String(capacityCalls[0].workDate).slice(0, 10), '2026-10-24');
 });
