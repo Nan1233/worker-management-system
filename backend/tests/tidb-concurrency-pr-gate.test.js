@@ -15,7 +15,7 @@ const EXPECTED = Object.freeze({
   pr: 394,
   base: 'test',
   head: 'codex/tidb-disposable-review-fix-20261209',
-  sha: 'ead3d6a7af12a3e737b3fa0fe618979e8ee896d5',
+  sha: '195e7a14127eeebe1e8165383ba71a7e0e40b4db',
   label: 'run-tidb-disposable-integration'
 });
 
@@ -61,8 +61,8 @@ test('workflow subscribes to both label and ready-for-review transitions', () =>
   assert.match(WORKFLOW, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'run-tidb-disposable-integration'\)/);
   assert.match(WORKFLOW, /github\.event\.pull_request\.draft == false/);
   assert.doesNotMatch(WORKFLOW, /github\.event\.label\.name/);
-  assert.match(WORKFLOW, /github\.event\.pull_request\.head\.sha == 'ead3d6a7af12a3e737b3fa0fe618979e8ee896d5'/);
-  assert.match(WORKFLOW, /ref: ead3d6a7af12a3e737b3fa0fe618979e8ee896d5/);
+  assert.match(WORKFLOW, /github\.event\.pull_request\.head\.sha == '195e7a14127eeebe1e8165383ba71a7e0e40b4db'/);
+  assert.match(WORKFLOW, /ref: 195e7a14127eeebe1e8165383ba71a7e0e40b4db/);
   assert.match(WORKFLOW, /environment:\s*\n\s+name: tidb-disposable/);
   assert.match(WORKFLOW, /permissions:\s*\n\s+contents: read/);
 });
