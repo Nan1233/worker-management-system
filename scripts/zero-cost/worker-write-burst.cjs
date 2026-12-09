@@ -42,6 +42,7 @@ async function main(){
   const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const tag='KTC_WRITE_'+crypto.randomUUID();
   function payload(shift){return {process_id:doProcessId,work_date:date,shift,operation_type:'NORMAL',operation_mode:'MANUAL',machine_no:'',product_name:product,training_percent:100,total_time:1,deduction_time:0,actual_time:1,standard_output:100,actual_output:10,tt_ok:10,tt_ng:0,defects:[],deductions:[],client_request_id:crypto.randomUUID(),note:tag};}
+  // Preflight validates the whole authenticated submission path before any parallel load.
   const pre=await submit(tokens[0],payload('D'));evidence.preflight={status:pre.status,code:pre.code,ms:pre.ms};save();
   if(!pre.id)throw Error('Valid submission preflight failed; burst not executed');
   const payloads=workers.map(()=>payload('C'));
