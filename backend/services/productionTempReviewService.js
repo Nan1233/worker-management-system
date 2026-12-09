@@ -196,8 +196,7 @@ async function linkMatchingApprovedMachineEvents(targets) {
 }
 
 const approvalQueues = new Map();
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const isLockWaitTimeout = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
+const { runApprovalWithRetry } = require("./approvalTransactionRetry");
 
 function approvalQueueKey(targets) {
   return [...new Set((Array.isArray(targets) ? targets : [])
@@ -244,21 +243,11 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
     const alreadyApproved = await loadAlreadyApproved(reportIds);
     if (alreadyApproved) return alreadyApproved;
 
-    for (const delay of [0, 250, 750]) {
-      if (delay) await sleep(delay);
-      try {
-        return await approvalModel.approveSelected(targets, reviewerId, isAdmin);
-      } catch (error) {
-        if (!isLockWaitTimeout(error)) throw error;
-        const recovered = await loadAlreadyApproved(reportIds);
-        if (recovered) return recovered;
-      }
-    }
-    const error = new Error("Yêu cầu duyệt báo cáo đang bị yêu cầu khác xử lý. Vui lòng thử lại.");
-    error.status = 409;
-    error.code = "APPROVAL_CONCURRENT_CONFLICT";
-    error.isPublic = true;
-    throw error;
+    return runApprovalWithRetry({
+      operation: () => approvalModel.approveSelected(targets, reviewerId, isAdmin),
+      recoverAlreadyApproved: () => loadAlreadyApproved(reportIds),
+      delays: [0, 250, 750],
+    });
   } finally {
     release();
     if (approvalQueues.get(key) === current) approvalQueues.delete(key);
