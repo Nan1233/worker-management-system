@@ -272,7 +272,12 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   };
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
   const updateNg = (key: NgKey, value: string) => setForm((current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
-  const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => setForm((current) => recalcQuality({ ...current, ttOk: event.target.value.replace(/\D/g, "") }));
+  const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
+    // Capture the value before scheduling the functional state update. React may
+    // restore the controlled input's previous DOM value before the updater runs.
+    const ttOk = event.target.value.replace(/\D/g, "");
+    setForm((current) => recalcQuality({ ...current, ttOk }));
+  };
   const onNumberBlur = () => setForm((current) => recalcQuality(current));
 
   const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
