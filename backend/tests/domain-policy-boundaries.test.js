@@ -40,5 +40,5 @@ test('worker edit policy preserves pending and rejected timestamp selection', ()
   assert.ok(Number.isNaN(policy.getWorkerEditWindowStart({ status: 'pending', created_at: 'invalid' }).startMs));
   assert.equal(policy.WORKER_EDIT_TIME_LIMIT_ENABLED, false);
   assert.equal(policy.WORKER_EDIT_WINDOW_MS, 600000);
-  assert.deepEqual(policy.WORKER_EDITABLE_STATUSES, ['pending']);
+  assert.deepEqual(policy.WORKER_EDITABLE_STATUSES, ['pending', 'rejected']);
 });
