@@ -144,8 +144,15 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
     }
   }
   assert.equal(new Set(created.map(run => run.id)).size, 3);
+  const outsideLink = await h.request('POST', `${eventsUrl}/${created[0].id}/link-participants`, {
+    token: state['gc-other'], body: { temp_machine_line_ids: [lines[0].id] }
+  });
+  assert.equal(outsideLink.status, 403, JSON.stringify(outsideLink.body));
   const [[eventCount]] = await state.db.query('SELECT COUNT(*) count FROM machine_production_events');
   assert.equal(Number(eventCount.count), 3);
+  const [[eventApprovalsAudited]] = await state.db.query(`SELECT COUNT(*) count FROM activity_logs
+    WHERE action='MACHINE_EVENT_APPROVED' AND entity_type='machine_production_event' AND entity_id=?`, [String(created[0].id)]);
+  assert.equal(Number(eventApprovalsAudited.count), 1);
 
   const approvals = await Promise.all([approveReports(ids), approveReports(ids)]);
   assert.ok(approvals.some(result => result.status === 200), JSON.stringify(approvals));
@@ -162,6 +169,9 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
   const noteEdits = await Promise.all([0, 1].map(() =>
     h.request('PUT', reportUrl, { token: state['gc-manager'], body: patch })));
   assert.deepEqual(noteEdits.map(result => result.status).sort(), [200, 409], JSON.stringify(noteEdits));
+  const [[reportEditsAudited]] = await state.db.query(`SELECT COUNT(*) count FROM activity_logs
+    WHERE action='REPORT_UPDATED' AND entity_type='approved_report' AND entity_id=?`, [String(approved[0].id)]);
+  assert.equal(Number(reportEditsAudited.count), 1);
 
   const event = await h.request('GET', `${eventsUrl}/${created[0].id}`, { token: state['gc-manager'] });
   const eventEdits = await Promise.all([0, 1].map(() =>
@@ -222,6 +232,33 @@ test('historical GC snapshots preserve both worker credits and one physical tota
   assert.deepEqual(reports.map(row => [row.machineAccounting.grossHours,
     Number(row.machineLines[0].machine_time_hours), Number(row.machineLines[0].counted_output)]).sort(),
   [[8, 4, 600], [8, 5, 600]]);
+});
+
+test('failed GC event approval rolls back status and leaves no approval audit', opts, async () => {
+  const date = h.vnDate(-4);
+  const submitted = await h.submitReport(state.workerToken, {
+    ...reportBody('gc02-approval-audit-rollback', ['SYNTH-X']), work_date: date
+  });
+  assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
+  const [[line]] = await state.db.query(`SELECT id,product_code FROM production_temp_machine_lines WHERE temp_report_id=?`, [submitted.body.id]);
+  const created = await postEvent({
+    ...eventBody(line), work_date: date
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = Number(created.body.data.id);
+  await state.db.query('RENAME TABLE activity_logs TO activity_logs_gc_backup');
+  let approval;
+  try {
+    approval = await h.request('POST', `${eventsUrl}/${id}/approve`, { token: state['gc-manager'] });
+  } finally {
+    await state.db.query('RENAME TABLE activity_logs_gc_backup TO activity_logs');
+  }
+  assert.equal(approval.status, 500, JSON.stringify(approval.body));
+  const [[event]] = await state.db.query('SELECT status FROM machine_production_events WHERE id=?', [id]);
+  assert.equal(event.status, 'pending');
+  const [[audit]] = await state.db.query(`SELECT COUNT(*) count FROM activity_logs
+    WHERE action='MACHINE_EVENT_APPROVED' AND entity_type='machine_production_event' AND entity_id=?`, [String(id)]);
+  assert.equal(Number(audit.count), 0);
 });
 
 test('a unique unclaimed legacy event can still be linked during GC approval', opts, async () => {
