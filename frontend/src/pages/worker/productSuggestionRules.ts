@@ -75,6 +75,7 @@ export const normalizeProductCode = (value: unknown): string => normalize(value)
 export const getProductCode = (product: ProductStandardOption): string => normalizeProductCode(product.product_code);
 
 export const getFullProductCode = (productCode: string, products: ProductStandardOption[], _processCode?: string): string => {
+    void _processCode; // Retained for backward-compatible call sites.
     const normalizedCode = normalizeProductCode(productCode);
     if (!normalizedCode) return "";
     const exact = products.find((product) => normalize(product.product_code) === normalizedCode);
