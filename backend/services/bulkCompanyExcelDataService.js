@@ -4,6 +4,7 @@ const { assertReportVolume, chunkArray } = require('./excelExportGuards');
 const { hasColumn } = require('./schemaCompatibilityService');
 const { assertTrainingSnapshotAvailable } = require('./trainingSnapshotService');
 const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
+const { groupEventIdsByReport } = require('../domain/gcMachineEventGrouping.cjs');
 const { resolveReportDefects } = require('../domain/gcWorkerDefectResolver.cjs');
 
 const PROCESS_CODES = ['CAN','EP','XLBV','GC','MAI','DO','K1','K2','SX3','CVK'];
@@ -303,15 +304,11 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     machineLinesByReport.get(reportId).push(line);
   }
 
-  const eventByReport = new Map();
-  for (const line of machineLineRows) {
-    const reportId = Number(line.report_id);
-    const eventId = Number(line.machine_event_id);
-    if (!eventId) continue;
-    if (!eventByReport.has(reportId)) eventByReport.set(reportId, []);
-    eventByReport.get(reportId).push(eventId);
-  }
-  const eventIds = [...new Set([...eventByReport.values()].flat())].filter(Boolean);
+  // A report may contain multiple participation lines linked to the same
+  // physical event. Keep the event once per report in the export envelope;
+  // the worker lines remain intact for participation accounting.
+  const eventByReport = groupEventIdsByReport(machineLineRows);
+  const eventIds = [...new Set([...eventByReport.values()].flatMap((ids) => [...ids]))];
   let eventRows = [];
   for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
     const p = ids.map(() => '?').join(',');
@@ -404,7 +401,9 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
         const tempDefects = tempDefectByReport.get(reportId) || [];
         const persistedDeductions = deductionByReport.get(reportId) || [];
         const persistedDefects = defectByReport.get(reportId) || [];
-        const eventLines = (eventByReport.get(reportId) || []).map((id) => eventMap.get(id)).filter(Boolean);
+        const eventLines = [...(eventByReport.get(reportId) || [])]
+          .map((id) => eventMap.get(id))
+          .filter(Boolean);
         // Keep report-level deductions as Worker credit. Physical machine
         // deductions stay under machineAccounting and must not overwrite them.
         const deductions = tempDeductions.length ? tempDeductions : persistedDeductions;
