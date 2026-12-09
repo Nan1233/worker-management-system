@@ -40,3 +40,70 @@ jobs:
         run: node --test tests/proposalReviewRollback.behavior.test.js
       - name: Verify backend source and run tests
         run: npm run verify
+
+      - name: Verify deployed TEST readiness, CORS and request ID
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const base = 'https://ktc-be-test.nan978971.workers.dev';
+          const allowedOrigin = 'https://ktc-fe-test.nan978971.workers.dev';
+
+          async function checkReady() {
+            const response = await fetch(base + '/api/health/ready', { headers: { 'Cache-Control': 'no-store' } });
+            const body = await response.json().catch(() => null);
+            if (response.status !== 200 || body?.status !== 'ready' || body?.database !== 'ok' || body?.schemaReady !== true) {
+              throw new Error('TEST readiness failed: HTTP ' + response.status + ', status=' + String(body?.status));
+            }
+            console.log('PASS TEST readiness: database and schema are ready');
+          }
+
+          async function checkAllowedPreflight() {
+            const response = await fetch(base + '/api/health/live', {
+              method: 'OPTIONS',
+              headers: {
+                Origin: allowedOrigin,
+                'Access-Control-Request-Method': 'GET',
+                'Access-Control-Request-Headers': 'authorization,content-type,x-request-id'
+              }
+            });
+            const allowOrigin = response.headers.get('access-control-allow-origin');
+            const allowHeaders = String(response.headers.get('access-control-allow-headers') || '').toLowerCase();
+            if (response.status !== 204 || allowOrigin !== allowedOrigin ||
+                response.headers.get('access-control-allow-credentials') !== 'true' ||
+                !allowHeaders.includes('x-request-id')) {
+              throw new Error('TEST allowed CORS preflight failed: HTTP ' + response.status);
+            }
+            console.log('PASS TEST CORS preflight for FE origin');
+          }
+
+          async function checkDeniedPreflight() {
+            const response = await fetch(base + '/api/health/live', {
+              method: 'OPTIONS',
+              headers: {
+                Origin: 'https://not-allowed.invalid',
+                'Access-Control-Request-Method': 'GET'
+              }
+            });
+            if (response.status !== 403 || response.headers.has('access-control-allow-origin')) {
+              throw new Error('TEST rejected-origin CORS check failed: HTTP ' + response.status);
+            }
+            console.log('PASS TEST rejects unapproved CORS origin');
+          }
+
+          async function checkRequestIdEcho() {
+            const requestId = 'ktc-ci-' + crypto.randomUUID();
+            const response = await fetch(base + '/api/health/live', {
+              headers: { 'X-Request-Id': requestId }
+            });
+            if (!response.ok || response.headers.get('x-request-id') !== requestId) {
+              throw new Error('TEST request ID echo failed: HTTP ' + response.status);
+            }
+            console.log('PASS TEST X-Request-Id round-trip');
+          }
+
+          await checkReady();
+          await checkAllowedPreflight();
+          await checkDeniedPreflight();
+          await checkRequestIdEcho();
+          NODE

@@ -392,6 +392,14 @@ api.interceptors.request.use(
             config.headers.set("Authorization", `Bearer ${accessToken}`);
         }
 
+        // Keep one correlation ID across the original request and any Axios retry.
+        // The backend validates this header and echoes it as X-Request-Id.
+        if (!config.headers.get("X-Request-Id")) {
+            const requestId = globalThis.crypto?.randomUUID?.()
+                || `ktc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+            config.headers.set("X-Request-Id", requestId);
+        }
+
         config.headers.set(
             "X-Frontend-Version",
             String(import.meta.env.VITE_BUILD_VERSION || "1.9.31")
