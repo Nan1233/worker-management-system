@@ -1,3 +1,4 @@
+const profile = require('../utils/submitProfiler');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
@@ -242,11 +243,14 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         let tempId;
         const createdIds = [];
         const parentConnection = await getConnection();
+        const endHold = profile.start('connection_hold');
+        let endTransaction = () => {};
         try {
             // Keep the report parent and every child row in ONE transaction.
             // Committing the parent first allowed a detail-write failure to leave
             // a partial report marked need_fix; a retry with the same request ID
             // then incorrectly returned that incomplete row as a successful duplicate.
+            endTransaction = profile.start('transaction');
             await beginReadCommittedTransaction(parentConnection);
             await createModel.lockClientRequestId(workerId, requestId, parentConnection);
             const race = await findExistingClientRequest(data, parentConnection);
@@ -326,7 +330,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 e.code = error?.code || "REPORT_PERSIST_FAILED";
                 e.isPublic = true; e.details = error?.details || { temp_report_id: tempId || null }; throw e;
             }
-        } finally { parentConnection.release(); }
+        } finally { endTransaction(); parentConnection.release(); endHold(); }
 
         // Audit/version work stays separate so an audit failure cannot undo an
         // already committed, complete report and its NG/trừ giờ/machine details.
@@ -335,7 +339,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             const auditRequestIds = createdIds.map((_, index) => splitMachines
                 ? childRequestId(requestId, reportMachineLines[index]?._source_machine_lines || [reportMachineLines[index]], index)
                 : requestId);
-            await createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key });
+            await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key }));
         } catch (error) {
             auditWarning = String(error?.message || error).slice(0,450);
             try {
