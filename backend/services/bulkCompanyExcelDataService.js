@@ -4,6 +4,7 @@ const { assertReportVolume, chunkArray } = require('./excelExportGuards');
 const { hasColumn } = require('./schemaCompatibilityService');
 const { assertTrainingSnapshotAvailable } = require('./trainingSnapshotService');
 const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
+const { groupEventIdsByReport } = require('../domain/gcMachineEventGrouping.cjs');
 const { resolveReportDefects } = require('../domain/gcWorkerDefectResolver.cjs');
 
 const PROCESS_CODES = ['CAN','EP','XLBV','GC','MAI','DO','K1','K2','SX3','CVK'];
@@ -77,19 +78,6 @@ function hydrateMachineLineDefects(machineLines, machineDefectsByLine, eventDefe
     if (eventDetails.length) return { ...line, defects: eventDetails, defects_json: JSON.stringify(eventDetails) };
     return { ...line, defects: [] };
   });
-}
-
-function groupEventIdsByReport(machineLineRows) {
-  const result = new Map();
-  for (const line of Array.isArray(machineLineRows) ? machineLineRows : []) {
-    const reportId = Number(line?.report_id);
-    const eventId = Number(line?.machine_event_id);
-    if (!Number.isSafeInteger(reportId) || reportId <= 0
-        || !Number.isSafeInteger(eventId) || eventId <= 0) continue;
-    if (!result.has(reportId)) result.set(reportId, new Set());
-    result.get(reportId).add(eventId);
-  }
-  return result;
 }
 
 async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_CODES, options = {}) {
@@ -463,4 +451,4 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   return { processData, processIds, scope };
 }
 
-module.exports = { loadBulkCompanyReports, PROCESS_CODES, resolveReportDefects, _test: { groupMachineDefects, hydrateMachineLineDefects, groupEventIdsByReport } };
+module.exports = { loadBulkCompanyReports, PROCESS_CODES, resolveReportDefects, _test: { groupMachineDefects, hydrateMachineLineDefects } };
