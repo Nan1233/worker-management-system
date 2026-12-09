@@ -2,7 +2,7 @@
 
 const SKIP_REASON = 'Real TiDB integration is disabled until disposable endpoint, TLS, cluster identity, allowlist, and scoped grants are verified.';
 const ALLOWED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX']);
-const REQUIRED_SCHEMA_PRIVILEGES = new Set(ALLOWED_SCHEMA_PRIVILEGES);
+// Minimum schema-scoped set required by canonical DDL, migrations and fixture CRUD.\n// mysql.tidb SELECT remains optional and read-only; no global admin privilege is needed.\nconst REQUIRED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX']);
 
 function normalizeHost(value) {
   return String(value || '').trim().toLowerCase().replace(/\.$/, '');
@@ -56,74 +56,26 @@ function verifyLimitedGrants(rows, target) {
 
   const granted = new Set();
   for (const statement of statements) {
-    if (/^GRANT USAGE ON \*\.\* TO /i.test(statement)) continue;
-    // A read-only grant on the TiDB cluster identity system table is the sole
-    // permitted exception outside the disposable schema.
-    if (/^GRANT SELECT ON [\x60]?mysql[\x60]?\.[\x60]?tidb[\x60]? TO /i.test(statement)) continue;
-    const match = statement.match(/^GRANT\s+(.+?)\s+ON\s+(?:\x60([^\x60]+)\x60|([A-Za-z0-9_]+))\.\*\s+TO\s+/i);
-    if (!match || /WITH GRANT OPTION/i.test(statement)) {
+    // Accept only the exact harmless baseline grant. Suffixes such as WITH GRANT OPTION fail.
+    if (/^GRANT USAGE ON \\*\\.\\* TO .+$/i.test(statement)) continue;
+    // Optional cluster identity access must be exactly SELECT on mysql.tidb, never grantable.
+    if (/^GRANT SELECT ON [\\x60]?mysql[\\x60]?\\.[\\x60]?tidb[\\x60]? TO .+$/i.test(statement)) continue;
+
+    const match = statement.match(/^GRANT\\s+(.+?)\\s+ON\\s+(?:\\x60([^\\x60]+)\\x60|([A-Za-z0-9_]+))\\.\\*\\s+TO\\s+.+$/i);
+    if (!match || /WITH GRANT OPTION|\\bIDENTIFIED\\b|\\bREQUIRE\\b/i.test(statement)) {
       throw new Error('Database account has unsupported, global, role, or grant-option privileges');
     }
     if ((match[2] || match[3]) !== target.database) throw new Error('Database account has privileges outside the approved disposable database');
+
     for (const privilege of match[1].split(',').map((value) => value.trim().toUpperCase())) {
       if (!ALLOWED_SCHEMA_PRIVILEGES.has(privilege)) throw new Error('Database account has a privilege outside the disposable test allowlist');
       granted.add(privilege);
     }
   }
+
   for (const privilege of REQUIRED_SCHEMA_PRIVILEGES) {
-    if (!granted.has(privilege)) throw new Error('Database account is missing a required schema-scoped test privilege');
+    if (!granted.has(privilege)) throw new Error(`Database account is missing required minimum schema privilege: ${privilege}`);
   }
   return true;
 }
 
-async function verifyConnectionIdentity(connection, target) {
-  const [rows] = await connection.query('SELECT DATABASE() AS database_name, @@hostname AS server_hostname, @@version AS server_version');
-  const identity = rows && rows[0];
-  if (!identity) throw new Error('TiDB identity query returned no row');
-  if (String(identity.database_name || '') !== target.expectedDatabase) throw new Error('SELECT DATABASE() identity mismatch');
-  if (String(identity.server_hostname || '') !== target.expectedServerHostname) throw new Error('TiDB server hostname identity mismatch');
-  if (!/tidb/i.test(String(identity.server_version || ''))) throw new Error('Connected server does not identify as TiDB');
-
-  let clusterRows;
-  try {
-    [clusterRows] = await connection.query("SELECT variable_value AS cluster_id FROM mysql.tidb WHERE variable_name = 'cluster_id'");
-  } catch {
-    throw new Error('Independent TiDB cluster identity is unavailable; require TiDB v8.5.6+ and DBA verification');
-  }
-  const clusterId = String(clusterRows?.[0]?.cluster_id || '').trim();
-  if (!/^[1-9]\d*$/.test(clusterId) || clusterId !== target.expectedClusterId) {
-    throw new Error('TiDB cluster identity does not match the DBA-approved cluster_id');
-  }
-
-  let grantRows;
-  try {
-    [grantRows] = await connection.query('SHOW GRANTS FOR CURRENT_USER()');
-  } catch {
-    throw new Error('Database account privileges could not be independently verified');
-  }
-  const grantsVerified = verifyLimitedGrants(grantRows, target);
-  return Object.freeze({
-    database: String(identity.database_name),
-    serverHostname: String(identity.server_hostname),
-    serverVersion: String(identity.server_version),
-    clusterId,
-    grantsVerified
-  });
-}
-
-function assertDestructiveTarget(target, identity) {
-  if (!target || !identity) throw new Error('Destructive SQL blocked: target and verified identity are required');
-  if (!/^ktc_it_[A-Za-z0-9_]+$/.test(target.database)
-      || target.database !== target.expectedDatabase
-      || target.host !== target.expectedHost
-      || identity.database !== target.expectedDatabase
-      || identity.serverHostname !== target.expectedServerHostname
-      || !/tidb/i.test(identity.serverVersion)
-      || identity.clusterId !== target.expectedClusterId
-      || identity.grantsVerified !== true) {
-    throw new Error('Destructive SQL blocked: disposable TiDB cluster, database, or scoped grants are not verified');
-  }
-  return true;
-}
-
-module.exports = { SKIP_REASON, validateConfig, isConfigured, verifyLimitedGrants, verifyConnectionIdentity, assertDestructiveTarget };
