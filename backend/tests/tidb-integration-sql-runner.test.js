@@ -60,10 +60,10 @@ test('fails closed for executable comments, TiDB/MySQL comment variants and clie
     '/*M!100100 DROP TABLE users */;',
     '/*T![clustered_index] DROP TABLE users */;',
     '/*+ SET_VAR(optimizer_switch=\'x\') */ SELECT 1;',
-    'DELIMITER $\\nDROP TABLE users$\\nDELIMITER ;',\n    'DELIMITER //\\nDROP TABLE users//\\nDELIMITER ;'
+    'DELIMITER $$\nDROP TABLE users$$\nDELIMITER ;',
+    'DELIMITER //\nDROP TABLE users//\nDELIMITER ;'
   ]) assert.throws(() => splitSqlStatements(sql), /forbidden|unsupported/);
 });
-
 test('rejects nested comments and unsupported dynamic SQL statements', async () => {
   assert.throws(() => splitSqlStatements('SELECT 1 /* outer /* inner */ */;'), /Nested block/);
   const queries = [];
