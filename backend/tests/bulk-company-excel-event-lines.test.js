@@ -2,10 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { _test } = require('../services/bulkCompanyExcelDataService');
+const { groupEventIdsByReport } = require('../domain/gcMachineEventGrouping.cjs');
 
 test('physical event lines are unique within each worker report', () => {
-  const grouped = _test.groupEventIdsByReport([
+  const grouped = groupEventIdsByReport([
     { report_id: 101, machine_event_id: 9001 },
     { report_id: 101, machine_event_id: 9001 },
     { report_id: 101, machine_event_id: 9002 },
@@ -22,7 +22,7 @@ test('physical event lines are unique within each worker report', () => {
 });
 
 test('shared physical event remains present once in each participating worker report', () => {
-  const grouped = _test.groupEventIdsByReport([
+  const grouped = groupEventIdsByReport([
     { report_id: 101, machine_event_id: 9001 },
     { report_id: 102, machine_event_id: 9001 },
   ]);
