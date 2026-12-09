@@ -65,7 +65,8 @@ test('verifies independent TiDB cluster ID and schema-scoped grants', async () =
       if (sql.startsWith('SELECT DATABASE()')) return [[{
         database_name: target.database,
         server_hostname: target.expectedServerHostname,
-        server_version: '8.5.6-TiDB-v8.5.6'
+        server_version: '8.5.6-TiDB-v8.5.6',
+        sql_mode: 'STRICT_TRANS_TABLES'
       }]];
       if (sql.includes('mysql.tidb')) return [[{ cluster_id: target.expectedClusterId }]];
       if (sql.startsWith('SHOW GRANTS')) return [grantRows()];
@@ -87,7 +88,8 @@ test('blocks cluster mismatch and missing cluster ID before destructive work', a
       if (sql.startsWith('SELECT DATABASE()')) return [[{
         database_name: target.database,
         server_hostname: target.expectedServerHostname,
-        server_version: '8.5.6-TiDB-v8.5.6'
+        server_version: '8.5.6-TiDB-v8.5.6',
+        sql_mode: 'STRICT_TRANS_TABLES'
       }]];
       if (sql.includes('mysql.tidb')) return [clusterRows];
       if (sql.startsWith('SHOW GRANTS')) return [grantRows()];
@@ -101,7 +103,8 @@ test('blocks cluster mismatch and missing cluster ID before destructive work', a
       if (sql.startsWith('SELECT DATABASE()')) return [[{
         database_name: target.database,
         server_hostname: target.expectedServerHostname,
-        server_version: '8.5.3-TiDB-v8.5.3'
+        server_version: '8.5.3-TiDB-v8.5.3',
+        sql_mode: 'STRICT_TRANS_TABLES'
       }]];
       if (sql.includes('mysql.tidb')) throw new Error('unsupported');
       throw new Error('Unexpected test query');
@@ -133,6 +136,7 @@ test('destructive gate requires independent cluster ID and verified scoped grant
     database: target.database,
     serverHostname: target.expectedServerHostname,
     serverVersion: '8.5.6-TiDB-v8.5.6',
+    sqlMode: 'STRICT_TRANS_TABLES',
     clusterId: target.expectedClusterId,
     grantsVerified: true
   };
@@ -168,4 +172,20 @@ test('rejects grant-option suffixes on USAGE and mysql.tidb exception grants', (
   assert.throws(() => safety.verifyLimitedGrants([
     ...grantRows(), { Grants: "GRANT SELECT ON mysql.tidb TO 'ktc_it_runner'@'%' WITH GRANT OPTION" }
   ], target), /unsupported, global/);
+});
+
+test('rejects SQL modes that make quote and escape parsing ambiguous', async () => {
+  const target = safety.validateConfig(validEnv());
+  const connection = {
+    async query(sql) {
+      if (sql.startsWith('SELECT DATABASE()')) return [[{
+        database_name: target.database,
+        server_hostname: target.expectedServerHostname,
+        server_version: '8.5.6-TiDB-v8.5.6',
+        sql_mode: 'STRICT_TRANS_TABLES,NO_BACKSLASH_ESCAPES'
+      }]];
+      throw new Error('identity mode must fail before cluster/grant queries');
+    }
+  };
+  await assert.rejects(() => safety.verifyConnectionIdentity(connection, target), /Unsupported TiDB SQL mode/);
 });
