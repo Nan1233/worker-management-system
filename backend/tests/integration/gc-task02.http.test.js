@@ -389,6 +389,14 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     token: state['gc-manager'], body: { ids: [rejected.body.id], reason: 'Synthetic capacity lifecycle' }
   });
   assert.equal(rejectResult.status, 200, JSON.stringify(rejectResult.body));
+  const [[freeCapacityVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [rejected.body.id]);
+  const freeCapacityResubmit = await updatePending(rejected.body.id, state.workerToken, lineFor(14, 16, rejectedDate), freeCapacityVersion.updated_at);
+  assert.equal(freeCapacityResubmit.status, 200, JSON.stringify(freeCapacityResubmit.body));
+  assert.equal((await persistedInterval(rejected.body.id)).status, 'pending');
+  const rejectAgain = await h.request('POST', '/api/production-temp/reject-selected', {
+    token: state['gc-manager'], body: { ids: [rejected.body.id], reason: 'Synthetic capacity consumed after resubmit' }
+  });
+  assert.equal(rejectAgain.status, 200, JSON.stringify(rejectAgain.body));
   const competing = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-claim-after-rejection', 14, 16, rejectedDate));
   assert.equal(competing.status, 201, JSON.stringify(competing.body));
   const [[rejectedVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [rejected.body.id]);
@@ -399,5 +407,5 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   assert.equal(stillRejected.status, 'rejected');
   const [[resubmitAudit]] = await state.db.query(`SELECT COUNT(*) count FROM activity_logs
     WHERE action='TEMP_REPORT_RESUBMITTED' AND entity_type='temp_report' AND entity_id=?`, [String(rejected.body.id)]);
-  assert.equal(Number(resubmitAudit.count), 0);
+  assert.equal(Number(resubmitAudit.count), 1);
 });
