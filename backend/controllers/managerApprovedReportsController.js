@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../config/db');
+const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 
 const clampInt = (value, fallback, min, max) => {
@@ -88,7 +89,8 @@ exports.getApprovedReports = async (req, res) => {
         return res.status(400).json({ success: false, code: 'INVALID_DATE_RANGE', message: 'Chỉ tổng hợp tối đa 31 ngày' });
       }
       const [rows] = await db.promise().query(
-        `SELECT pr.*, w.worker_code,
+        `SELECT pr.*, w.worker_code, p.process_code,
+              (SELECT SUM(CASE WHEN COALESCE(ml.machine_time_hours,0)>0 THEN COALESCE(NULLIF(GREATEST(0,COALESCE(ml.maximum_output,0)),0),GREATEST(0,COALESCE(ml.standard_output,0))*ml.machine_time_hours) ELSE 0 END) FROM production_report_machine_lines ml WHERE ml.report_id=pr.id) AS physical_capacity,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
@@ -149,7 +151,7 @@ exports.getApprovedReports = async (req, res) => {
       }
       return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, percent: total.weighted / total.hours, hours: total.hours
-      })) });
+      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows) });
     }
 
     const [countRows] = await db.promise().query(
