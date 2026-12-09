@@ -59,8 +59,19 @@ async function buildDatabase() {
   });
   try {
     const identity = await safety.verifyConnectionIdentity(connection, target);
-    // This gate is deliberately adjacent to the first destructive statement.
-    safety.assertDestructiveTarget(target, identity);
+    // Inspect the already-provisioned schema, then reset tables only after identity verification.
+    const [existingTables] = await connection.query(
+      'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = ?',
+      [target.database]
+    );
+    await connection.query('SET FOREIGN_KEY_CHECKS=0');
+    for (const row of existingTables) {
+      safety.assertDestructiveTarget(target, identity);
+      const tableName = String(row.name || '').replace(/`/g, '``');
+      if (!tableName) throw new Error('Refusing to drop a table with an empty identifier');
+      await connection.query(`DROP TABLE IF EXISTS \`${tableName}\``);
+    }
+    await connection.query('SET FOREIGN_KEY_CHECKS=1');
 
     const canonical = fs.readFileSync(path.join(BACKEND_DIR, 'database', 'KTC_FULL_DATABASE_CANONICAL_20260817.sql'), 'utf8')
       .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
