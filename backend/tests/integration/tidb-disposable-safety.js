@@ -79,3 +79,65 @@ function verifyLimitedGrants(rows, target) {
   return true;
 }
 
+async function verifyConnectionIdentity(connection, target) {
+  const [rows] = await connection.query('SELECT DATABASE() AS database_name, @@hostname AS server_hostname, @@version AS server_version');
+  const identity = rows && rows[0];
+  if (!identity) throw new Error('TiDB identity query returned no row');
+  if (String(identity.database_name || '') !== target.expectedDatabase) throw new Error('SELECT DATABASE() identity mismatch');
+  if (String(identity.server_hostname || '') !== target.expectedServerHostname) throw new Error('TiDB server hostname identity mismatch');
+  if (!/tidb/i.test(String(identity.server_version || ''))) throw new Error('Connected server does not identify as TiDB');
+
+  let clusterRows;
+  try {
+    [clusterRows] = await connection.query("SELECT variable_value AS cluster_id FROM mysql.tidb WHERE variable_name = 'cluster_id'");
+  } catch {
+    throw new Error('Independent TiDB cluster identity is unavailable; require TiDB v8.5.6+ and DBA verification');
+  }
+  const clusterId = String(clusterRows?.[0]?.cluster_id || '').trim();
+  if (!/^[1-9]\d*$/.test(clusterId) || clusterId !== target.expectedClusterId) {
+    throw new Error('TiDB cluster identity does not match the DBA-approved cluster_id');
+  }
+
+  let grantRows;
+  try {
+    [grantRows] = await connection.query('SHOW GRANTS FOR CURRENT_USER()');
+  } catch {
+    throw new Error('Database account privileges could not be independently verified');
+  }
+  const grantsVerified = verifyLimitedGrants(grantRows, target);
+  return Object.freeze({
+    database: String(identity.database_name),
+    serverHostname: String(identity.server_hostname),
+    serverVersion: String(identity.server_version),
+    clusterId,
+    grantsVerified
+  });
+}
+
+function assertDestructiveTarget(target, identity) {
+  if (!target || !identity) throw new Error('Destructive SQL blocked: target and verified identity are required');
+  if (!/^ktc_it_[A-Za-z0-9_]+$/.test(target.database)
+      || target.database !== target.expectedDatabase
+      || target.host !== target.expectedHost
+      || identity.database !== target.expectedDatabase
+      || identity.serverHostname !== target.expectedServerHostname
+      || !/tidb/i.test(identity.serverVersion)
+      || identity.clusterId !== target.expectedClusterId
+      || identity.grantsVerified !== true) {
+    throw new Error('Destructive SQL blocked: disposable TiDB cluster, database, or scoped grants are not verified');
+  }
+  return true;
+}
+
+async function verifyBeforeDestructive(connection, target, previousIdentity) {
+  const currentIdentity = await verifyConnectionIdentity(connection, target);
+  assertDestructiveTarget(target, currentIdentity);
+  if (previousIdentity && (currentIdentity.clusterId !== previousIdentity.clusterId
+      || currentIdentity.database !== previousIdentity.database
+      || currentIdentity.serverHostname !== previousIdentity.serverHostname)) {
+    throw new Error('Destructive SQL blocked: TiDB identity changed during the integration run');
+  }
+  return currentIdentity;
+}
+
+module.exports = { SKIP_REASON, validateConfig, isConfigured, verifyLimitedGrants, verifyConnectionIdentity, verifyBeforeDestructive, assertDestructiveTarget };
