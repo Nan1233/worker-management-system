@@ -140,3 +140,13 @@ test('destructive gate requires independent cluster ID and verified scoped grant
   assert.throws(() => safety.assertDestructiveTarget(target, { ...baseIdentity, clusterId: '987654321' }), /blocked/);
   assert.throws(() => safety.assertDestructiveTarget(target, { ...baseIdentity, grantsVerified: false }), /blocked/);
 });
+
+
+test('permits only read access to the TiDB cluster identity row outside the disposable schema', () => {
+  const target = safety.validateConfig(validEnv());
+  const rows = [...grantRows(), { Grants: "GRANT SELECT ON mysql.tidb TO 'ktc_it_runner'@'%'" }];
+  assert.equal(safety.verifyLimitedGrants(rows, target), true);
+  assert.throws(() => safety.verifyLimitedGrants([
+    ...grantRows(), { Grants: "GRANT SELECT ON mysql.user TO 'ktc_it_runner'@'%'" }
+  ], target), /unsupported, global/);
+});
