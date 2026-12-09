@@ -3,6 +3,8 @@ const { createApprovedReportRestoreService } = require('./approvedReportRestoreS
 const { withApprovedReportTransaction } = require('./approvedReportTransaction');
 const approvedReportData = require('../models/approvedReportSnapshotDataModel');
 const AuditService = require('./auditService');
+const productionTempCreateModel = require('../models/productionTempCreateModel');
+const { validateMachineWorkerCapacityLocked } = require('../domain/factoryMachineRuleService');
 const { normalizeApprovedReportPatch, getApprovedReportChangedFields } = require('../utils/approvedReportEditData');
 const { validateProductionReport } = require('../utils/reportValidation');
 const { validateMasterData } = require('./reportBusinessValidationService');
@@ -92,8 +94,25 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       // Machine reports keep their time/standards on production_report_machine_lines (GC stores parent
       // actual_time = 0). The validator only waives the parent-time rule when machine lines are present,
       // so hand it the stored lines (validation input only; they are never written here).
-      const [storedLines] = await connection.query('SELECT id FROM production_report_machine_lines WHERE report_id=?', [Number(reportId)]);
+      const [storedLines] = await connection.query('SELECT id, machine_id, machine_code FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE', [Number(reportId)]);
       payload.machine_lines = Array.isArray(storedLines) ? storedLines : [];
+      const dateKey = (value) => value instanceof Date ? value.toISOString().slice(0, 10) : String(value ?? '').trim().slice(0, 10);
+      const nextDate = dateKey(normalizedPatch.work_date ?? before.work_date);
+      const nextShift = String(normalizedPatch.shift ?? before.shift ?? '').trim().toUpperCase();
+      const assignmentDimensionsChanged = nextDate !== dateKey(before.work_date) || nextShift !== String(before.shift ?? '').trim().toUpperCase();
+      if (assignmentDimensionsChanged && payload.machine_lines.length) {
+        const [processRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [Number(before.process_id)]);
+        if (String(processRows[0]?.process_code || '').trim().toUpperCase() === 'GC') {
+          // Approved GC date/shift edits are reassignment operations; lock target keys before checking.
+          await productionTempCreateModel.lockMachineCapacityKeys(before.process_id, nextDate, nextShift, payload.machine_lines, connection);
+          const capacity = await validateMachineWorkerCapacityLocked({
+            executor: connection, processCode: processRows[0]?.process_code, processId: before.process_id,
+            machineLines: payload.machine_lines, workerId: before.worker_id, workDate: nextDate, shift: nextShift
+          });
+          if (!capacity.valid) throw httpError(422, 'MACHINE_WORKER_LIMIT_EXCEEDED',
+            'Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.', capacity.errors);
+        }
+      }
     }
     const validation = validateProductionReport(payload, { enforceBackDate: false, skipActualOutputFormula: true });
     if (!validation.valid) throw httpError(422, 'REPORT_VALIDATION_FAILED', 'Dữ liệu báo cáo không hợp lệ', validation.errors);

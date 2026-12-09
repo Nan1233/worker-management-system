@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const BACKEND = path.join(__dirname, '..');
 
-function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_name: 'Vỡ', status: 'active' }] } = {}) {
+function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_name: 'Vỡ', status: 'active' }], storedMachineLines = [{ machine_id: 5, machine_code: 'M05' }] } = {}) {
   const calls = [];
   const report = {
     id: 900001, worker_id: 7, process_id: 1, work_date: '2026-10-23', shift: 'DAY', status: 'pending',
@@ -22,7 +22,7 @@ function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_n
     if (/SELECT pr\.\* FROM production_reports_temp pr/.test(sql)) return [report];
     if (/FROM defect_types/.test(sql)) return defectMaster;
     if (/SELECT process_code FROM processes/.test(sql)) return [{ process_code: 'GC' }];
-    if (/FROM production_temp_machine_lines WHERE temp_report_id/.test(sql)) return [];
+    if (/FROM production_temp_machine_lines WHERE temp_report_id/.test(sql)) return storedMachineLines;
     if (/SELECT COALESCE\(SUM\(counted_hours\)/.test(sql)) return [{ counted_hours: 0 }];
     if (/^INSERT/i.test(sql)) return { insertId: 1, affectedRows: 1 };
     return [];
@@ -45,10 +45,11 @@ function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_n
   };
   const fakeDb = { getConnection(cb) { setImmediate(() => cb(null, conn)); }, query() {}, promise() { return { query: async () => [[], []] }; } };
   const machineLinesWritten = [];
+  const capacityCalls = [];
   const fakes = {
     'services/auditService': { loadTempReportSnapshot: async () => ({ id: 900001 }), createReportVersion: async () => {}, logActivity: async () => {}, createNotification: async () => {} },
     'services/machineLineValidationService': { validateMachineLines: async ({ machineLines }) => ({ valid: true, lines: machineLines, errors: {} }) },
-    'services/factoryMachineRuleService': { validateMachineWorkerCapacityLocked: async () => ({ valid: true }) },
+    'domain/factoryMachineRuleService': { validateMachineWorkerCapacityLocked: async (args) => { capacityCalls.push(args); return { valid: true }; } },
     // Mirror the real create-model surface used by updateReport: machine capacity keys are locked
     // inside the edit transaction before the capacity check (productionTempCreateModel.lockMachineCapacityKeys).
     'models/productionTempCreateModel': {
@@ -68,7 +69,7 @@ function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_n
     Model = require(path.join(BACKEND, 'models/productionTempUpdateModel.js'));
   } finally { Module._load = original; }
   Model.logAction = async () => {};
-  return { Model, calls, report, machineLinesWritten };
+  return { Model, calls, report, machineLinesWritten, capacityCalls };
 }
 
 const quiet = async (fn) => { const o = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {}; try { return await fn(); } finally { [console.log, console.warn, console.error] = o; } };
@@ -209,4 +210,13 @@ test('defects-only payload on a machine report does not overwrite the stored mac
   const upd = updateSql(calls);
   const ng = upd ? assignedValue(upd, 'tt_ng') : undefined;
   assert.ok(ng === undefined, `tt_ng must not be rewritten from parent defects (got ${ng})`);
+});
+
+test('GC pending report date/shift-only edit validates stored machine lines when machine_lines is omitted', async () => {
+  const { Model, calls, capacityCalls } = build();
+  await quiet(() => Model.updateReport(900001, { shift: 'B' }, 70, null, ADMIN));
+  assert.ok(calls.some((c) => c.sql === 'LOCK_MACHINE_CAPACITY_KEYS'), 'target machine/date/shift keys must be locked');
+  assert.equal(capacityCalls.length, 1, 'stored machine lines must be checked');
+  assert.deepEqual(capacityCalls[0].machineLines, [{ machine_id: 5, machine_code: 'M05' }]);
+  assert.equal(capacityCalls[0].shift, 'B');
 });
