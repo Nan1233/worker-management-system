@@ -16,7 +16,7 @@ test('extracted disposable notifications table matches required runtime columns'
   const match=sql.match(/CREATE TABLE IF NOT EXISTS notifications \([\s\S]*?\n\);/);
   assert.ok(match,'Missing notifications DDL');
   for(const column of ['link_url','entity_type','entity_id']){
-   assert.match(match[0],new RegExp('\\\\b'+column+'\\\\b'));
+   assert.match(match[0],new RegExp(String.raw`\b`+column+String.raw`\b`));
   }
   assert.match(match[0],/idx_notification_entity/);
   assert.doesNotMatch(sql,/\b(?:DROP DATABASE|CREATE DATABASE|CREATE USER|GRANT)\b/i);
