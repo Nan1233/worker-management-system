@@ -60,7 +60,7 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 | 17 | E2E | IN PROGRESS | Disposable HTTP lifecycles cover GC, MAI/ĐO, K1/K2, CAN/EP and XLBV/SX3; full role/device E2E remains. |
 | 18 | Desktop và Office 2016 | IN PROGRESS | Desktop static/export contracts pass; Office 2016 runtime is unavailable. |
 | 19 | Cách ly database test/main | IN PROGRESS | GC disposable MySQL test passed; repo-wide database isolation acceptance remains. |
-| 20 | Chốt RC | IN PROGRESS | Draft checkpoint; final CI on final commit and merge checklist/rollback remain. |
+| 20 | Chốt RC | IN PROGRESS | Source CI passed 6/6 on checkpoint HEAD `8be87d95a03b01075bbdeb5b78791543500e0759` (run 48355553403); performance and release acceptance remain blocked. |
 
 ### Task 02 checkpoint
 
@@ -151,6 +151,6 @@ This checkpoint supersedes the “no Task 03 work authorized” and “Task 03 s
 - **Task 15:** focused RBAC/IDOR/scope/read-only suite passes 111/111; full security acceptance remains open.
 - **Task 16:** comparable disposable 400-worker run 48355119840 remains **FAIL** at P95 4032 ms / max 4185 ms against the unchanged 3000 ms gate. All 400 writes persisted, with 0 failures, timeouts, missing rows, duplicates or mismatches. This is local MySQL evidence, not TiDB production performance.
 - **Tasks 17–19:** disposable HTTP lifecycles cover GC, MAI/ĐO, K1/K2, Cán/Ép and XLBV/SX3. They do not equal full role/device E2E or a complete test/main isolation audit. Fixtures log missing optional schema elements in readiness/notification checks; request and approval assertions pass, but fixture parity needs cleanup.
-- **Task 20:** IN PROGRESS, not release-ready. PR #396 remains Draft. Implementation commit `dccacc54bb13990cb39119f3118afa29823bc3cc` has source verification PASS 6/6 in run [48355119791](https://github.com/Nan1233/worker-management-system/actions/runs/48355119791); its disposable write benchmark is run [48355119840](https://github.com/Nan1233/worker-management-system/actions/runs/48355119840) and fails only the latency gate. This checkpoint update will be verified on its own final HEAD.
+- **Task 20:** IN PROGRESS, not release-ready. PR #396 remains Draft. Implementation commit `dccacc54bb13990cb39119f3118afa29823bc3cc` source verification PASS 6/6 in run [48355119791](https://github.com/Nan1233/worker-management-system/actions/runs/48355119791). Checkpoint HEAD `8be87d95a03b01075bbdeb5b78791543500e0759` source verification PASS 6/6 in run [48355553403](https://github.com/Nan1233/worker-management-system/actions/runs/48355553403); its disposable write benchmark is run [48355119840](https://github.com/Nan1233/worker-management-system/actions/runs/48355119840) and fails only the latency gate.
 
 `BLOCK_TEST`: current final-head CI, Office 2016 and final Excel payload parity; K1/K2 workbook score oracle; disposable fixture schema warnings. `BLOCK_RELEASE`: Task 16 max-latency gate, unresolved Cán fractional-output contract, SX3 workbook mapping, remaining acceptance across all 20 tasks and Technical Lead review. No shared-machine roster was hardcoded; `max_workers_per_machine` remains the configuration source.
