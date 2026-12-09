@@ -28,13 +28,13 @@ test('rejects unterminated quoted values and block comments', () => {
 test('runs one statement at a time and calls the safety guard immediately before each query', async () => {
   const order = [];
   const connection = { async query(sql) { order.push('query:' + sql); } };
-  const safety = { assertDestructiveTarget() { order.push('guard'); } };
-  const count = await executeGuardedSqlScript(connection, 'CREATE TABLE t(id INT); INSERT INTO t VALUES (1); TRUNCATE TABLE t;', {}, {}, safety);
+  const safety = { async verifyBeforeDestructive() { order.push('identity+grants'); return {}; }, assertDestructiveTarget() { order.push('guard'); } };
+  const count = await executeGuardedSqlScript(connection, 'CREATE TABLE t(id INT); INSERT INTO t VALUES (1); UPDATE t SET id=2;', {}, {}, safety);
   assert.equal(count, 3);
   assert.deepEqual(order, [
-    'guard', 'query:CREATE TABLE t(id INT)',
-    'guard', 'query:INSERT INTO t VALUES (1)',
-    'guard', 'query:TRUNCATE TABLE t'
+    'identity+grants', 'guard', 'query:CREATE TABLE t(id INT)',
+    'identity+grants', 'guard', 'query:INSERT INTO t VALUES (1)',
+    'identity+grants', 'guard', 'query:UPDATE t SET id=2'
   ]);
 });
 
