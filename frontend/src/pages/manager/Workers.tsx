@@ -1,7 +1,7 @@
 import { statusText, processIds } from "../../utils/personnelDisplay";
 import { PersonnelSearch, PersonnelLoadState, PersonnelDialog } from "../../components/common/PersonnelLayout";
 import { PersonnelInput, PersonnelStatus } from "../../components/common/PersonnelFields";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
   FileSpreadsheet,
@@ -88,6 +88,7 @@ export default function Workers() {
   const [people, setPeople] = useState<Person[]>([]);
   const [monthlyTTByWorkerCode, setMonthlyTTByWorkerCode] = useState<Record<string, MonthlyTT>>({});
   const [processes, setProcesses] = useState<Process[]>([]);
+  const processesRef = useRef(processes);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activityLoading, setActivityLoading] = useState(false);
@@ -110,24 +111,25 @@ export default function Workers() {
   const [transferError, setTransferError] = useState(false);
   const actionBusy = saving || transferBusy || promotingId !== null || deactivatingId !== null;
 
-  const load = async (refreshProcesses = true, background = false) => {
+  const load = useCallback(async (refreshProcesses = true, background = false) => {
     const seq = ++personnelRequestSeqRef.current;
     if (!background) setLoading(true);
     setLoadError("");
     try {
       const [usersResponse, processesResponse] = await Promise.all([
-        api.get("/users"), refreshProcesses || processes.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processes } }),
+        api.get("/users"), refreshProcesses || processesRef.current.length === 0 ? api.get("/users/options/processes") : Promise.resolve({ data: { data: processesRef.current } }),
       ]);
       if (seq !== personnelRequestSeqRef.current) return;
       if (!Array.isArray(usersResponse.data?.data) || !Array.isArray(processesResponse.data?.data)) throw new Error("Dữ liệu nhân sự hoặc công đoạn không hợp lệ.");
       setPeople(usersResponse.data.data);
       setProcesses(processesResponse.data.data);
+      processesRef.current = processesResponse.data.data;
     } catch (e: any) {
       if (seq === personnelRequestSeqRef.current) setLoadError(e?.response?.data?.message || e?.message || "Không thể tải dữ liệu nhân sự");
     } finally {
       if (seq === personnelRequestSeqRef.current) setLoading(false);
     }
-  };
+  }, []);
 
   const loadActivities = async () => {
     const seq = ++activityRequestSeqRef.current;
@@ -142,7 +144,7 @@ export default function Workers() {
     }
   };
 
-  useEffect(() => { void load(); return () => { personnelRequestSeqRef.current += 1; activityRequestSeqRef.current += 1; }; }, []);
+  useEffect(() => { void load(); return () => { personnelRequestSeqRef.current += 1; activityRequestSeqRef.current += 1; }; }, [load]);
 
   // % TT tháng chỉ áp dụng cho công nhân: trung bình gia quyền theo giờ
   // của các báo cáo đã duyệt từ ngày đầu tháng đến hôm nay.
