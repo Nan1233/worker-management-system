@@ -5,7 +5,7 @@ const { getOrLoadAuthUser } = require("../utils/authUserCache");
 const { effectiveRole, isSuperAdminRole } = require("../utils/roles");
 
 function normalize(value) { return String(value ?? "").trim().toLowerCase(); }
-function isDatabaseUnavailable(error) { return ["ER_ACCESS_DENIED_ERROR","ECONNREFUSED","ETIMEDOUT","PROTOCOL_CONNECTION_LOST","ECONNRESET"].includes(error?.code); }
+const { respondAuthenticationFailure, respondJwtFailure } = require("../utils/databaseErrorLogFields");
 
 async function loadCurrentUser(decoded) {
     const decodedUserId = Number(decoded?.id);
@@ -28,8 +28,13 @@ async function loadCurrentUser(decoded) {
 module.exports = async (req,res,next) => {
     const [scheme,token] = String(req.headers.authorization || "").split(" ");
     if (scheme !== "Bearer" || !token) return res.status(401).json({code:"TOKEN_MISSING",message:"Không có token"});
+    let decoded;
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    } catch (error) {
+        return respondJwtFailure(res, error);
+    }
+    try {
         const decodedUserId = Number(decoded?.id), decodedWorkerId = Number(decoded?.worker_id), decodedUsername = String(decoded?.username || "").trim();
         if ((!Number.isInteger(decodedUserId)||decodedUserId<=0) && (!Number.isInteger(decodedWorkerId)||decodedWorkerId<=0) && !decodedUsername) return res.status(401).json({code:"TOKEN_USER_INVALID",message:"Thông tin tài khoản trong token không hợp lệ"});
         if (!(await assertActiveAccessSession(decodedUserId, decoded.sid))) {
@@ -42,10 +47,9 @@ module.exports = async (req,res,next) => {
         if (userStatus !== "active" || (role === "worker" && (!currentUser.worker_id || workerStatus !== "active"))) return res.status(403).json({code:userStatus!=="active"?"USER_INACTIVE":"WORKER_INACTIVE",message:"Tài khoản đã bị khóa. Vui lòng liên hệ quản lý"});
         // role/is_super_admin come from the DB row; a forged JWT or request body cannot raise them.
         req.user = {...decoded,id:Number(currentUser.id),username:currentUser.username,role,is_super_admin:isSuperAdminRole(currentUser.role),worker_id:currentUser.worker_id?Number(currentUser.worker_id):null};
-        return next();
-    } catch(error) {
-        if (isDatabaseUnavailable(error)) return res.status(503).json({code:"AUTH_DATABASE_UNAVAILABLE",message:"Không thể xác thực tài khoản lúc này"});
-        console.error("AUTH_TOKEN_ERROR",{name:error?.name,message:error?.message});
-        return res.status(401).json({code:error?.name==="TokenExpiredError"?"TOKEN_EXPIRED":"TOKEN_INVALID",message:error?.name==="TokenExpiredError"?"Phiên đăng nhập đã hết hạn":"Token không hợp lệ"});
+        // Do not classify downstream handler failures as authentication errors.
+    } catch (error) {
+        return respondAuthenticationFailure(res, error);
     }
+    return next();
 };
