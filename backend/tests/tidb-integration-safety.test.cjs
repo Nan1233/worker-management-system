@@ -196,4 +196,16 @@ test('rejects SQL modes that make quote and escape parsing ambiguous', async () 
     }
   };
   await assert.rejects(() => safety.verifyConnectionIdentity(connection, target), /Unsupported TiDB SQL mode/);
+  const ansiQuotesConnection = {
+    async query(sql) {
+      if (sql.startsWith('SELECT DATABASE()')) return [[{
+        database_name: target.database,
+        server_hostname: target.expectedServerHostname,
+        server_version: '8.5.6-TiDB-v8.5.6',
+        sql_mode: 'STRICT_TRANS_TABLES,ANSI_QUOTES'
+      }]];
+      throw new Error('identity mode must fail before cluster/grant queries');
+    }
+  };
+  await assert.rejects(() => safety.verifyConnectionIdentity(ansiQuotesConnection, target), /Unsupported TiDB SQL mode/);
 });
