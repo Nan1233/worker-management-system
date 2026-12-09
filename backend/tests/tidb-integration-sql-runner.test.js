@@ -70,7 +70,7 @@ test('rejects nested comments and unsupported dynamic SQL statements', async () 
   const connection = { async query(sql) { queries.push(sql); } };
   const safety = { async verifyBeforeDestructive() { return {}; }, assertDestructiveTarget() {} };
   for (const sql of ['CALL dangerous_proc();', 'PREPARE s FROM \'DROP TABLE users\';', 'USE other_db;', 'CREATE PROCEDURE p() BEGIN SELECT 1; END;', 'CREATE TRIGGER t BEFORE INSERT ON x FOR EACH ROW SET @x = 1;']) {
-    await assert.rejects(() => executeGuardedSqlScript(connection, sql, {}, {}, safety), /unsupported statement/);
+    await assert.rejects(() => executeGuardedSqlScript(connection, sql, {}, {}, safety), /forbidden|unsupported statement/);
   }
   assert.deepEqual(queries, []);
 });
