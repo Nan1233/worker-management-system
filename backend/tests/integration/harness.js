@@ -29,7 +29,7 @@ const skipReason = enabled ? false : safety.SKIP_REASON;
 if (enabled) {
   // The app reads its configuration at require() time, so set it first.
   env.DB_HOST = env.KTC_IT_DB_HOST;
-  env.DB_PORT = env.KTC_IT_DB_PORT || '3306';
+  setApplicationDbPortFromTarget(safety.validateConfig(env), env);
   env.DB_USER = env.KTC_IT_DB_USER;
   env.DB_PASSWORD = env.KTC_IT_DB_PASSWORD || '';
   env.DB_NAME = TEST_DB;
@@ -52,14 +52,7 @@ async function buildDatabase() {
   const mysql = require('mysql2/promise');
   let connection;
   try {
-    connection = await mysql.createConnection({
-      host: target.host,
-      port: target.port,
-      user: target.user,
-      password: target.password,
-      database: target.database,
-      ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
-    });
+    connection = await mysql.createConnection(createConnectionOptions(target));
   } catch (error) {
     const code = /^[A-Z0-9_]{1,64}$/i.test(String(error?.code || '')) ? String(error.code) : 'DB_CONNECTION_FAILED';
     throw new Error(`Disposable TiDB connection failed (${code})`);
@@ -182,6 +175,28 @@ async function createUser(db, { username, fullName, role, password = 'Passw0rd!x
   return { userId, workerId, username, password, workerCode: workerCode || username, role };
 }
 
+function setApplicationDbPortFromTarget(target, targetEnv = env) {
+  if (!target || !Number.isInteger(target.port) || target.port < 1 || target.port > 65535) {
+    throw new Error('A validated disposable target port is required');
+  }
+  targetEnv.DB_PORT = String(target.port);
+  return targetEnv.DB_PORT;
+}
+
+function createConnectionOptions(target) {
+  if (!target || !Number.isInteger(target.port) || target.port < 1 || target.port > 65535) {
+    throw new Error('A validated disposable target port is required');
+  }
+  return {
+    host: target.host,
+    port: target.port,
+    user: target.user,
+    password: target.password,
+    database: target.database,
+    ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+  };
+}
+
 function crypto_random() {
   return require('node:crypto').randomBytes(24).toString('hex');
 }
@@ -241,4 +256,4 @@ async function submitReport(token, body) {
   return request('POST', '/api/production-temp', { token, body });
 }
 
-module.exports = { enabled, skipReason, start, stop, request, createUser, loginWorker, loginManagement, vnDate, manualReportBody, submitReport };
+module.exports = { enabled, skipReason, start, stop, request, createUser, loginWorker, loginManagement, vnDate, manualReportBody, submitReport, setApplicationDbPortFromTarget, createConnectionOptions };
