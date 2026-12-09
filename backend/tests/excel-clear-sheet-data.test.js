@@ -9,6 +9,12 @@ const assert = require('node:assert/strict');
 const ExcelJS = require('exceljs');
 const { __test: { clearSheetData } } = require('../services/commonProcessMonthlyExcelService');
 
+// The service module imports DB-backed formula settings. This regression is
+// purely in-memory, so release the otherwise-idle mysql2 pool on worker exit.
+test.after(async () => {
+  await require('../config/db').closePool();
+});
+
 function bigTemplateSheet(rows, cols) {
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet('Cắt lồng');

@@ -8,6 +8,13 @@ const ExcelJS = require('exceljs');
 const { __test, buildCommonProcessMonthlyWorkbook } = require('../services/commonProcessMonthlyExcelService');
 const { resolveReportDefects } = require('../domain/gcWorkerDefectResolver.cjs');
 
+// These serializer tests do not need a live DB, but importing the shared
+// formula-settings service creates the mysql2 pool. Close the idle pool so
+// node:test workers can exit cleanly in the CI timeout budget.
+test.after(async () => {
+  await require('../config/db').closePool();
+});
+
 const line = (id, machine, product, hours, ok, ng, deductions = [], defects = []) => ({
   id, sort_order: id, machine_code: machine, product_code: product, machine_time_hours: hours,
   standard_output: 100, ok_quantity: ok, ng_quantity: ng,
