@@ -13,11 +13,17 @@ permissions:
 
 concurrency:
   group: ktc-rc-disposable-write-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   isolated-mysql-write:
     name: 400 worker submissions on disposable MySQL only
+    if: github.ref == 'refs/heads/fix/release-candidate-2026-12-09'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        repetition: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -103,7 +109,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rc-disposable-400-write-results
+          name: rc-disposable-400-write-results-${{ matrix.repetition }}
           path: |
             validation-artifacts/worker-write-burst.json
             validation-artifacts/submit-profile.json
