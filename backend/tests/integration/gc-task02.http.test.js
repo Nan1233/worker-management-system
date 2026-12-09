@@ -304,3 +304,71 @@ test('a unique unclaimed legacy event can still be linked during GC approval', o
     [approved.body.data.approved_ids[0]]);
   assert.equal(Number(line.machine_event_id), event.insertId);
 });
+
+test('GC pending interval edits and rejected resubmits revalidate locked machine capacity atomically', opts, async () => {
+  const editDate = h.vnDate(-5);
+  const bodyFor = (requestId, startHour, endHour) => {
+    const body = reportBody(requestId, ['SYNTH-X']);
+    body.work_date = editDate;
+    body.machine_no = '6';
+    body.machine_lines[0].machine_code = '6';
+    body.machine_lines[0].participation_start_at = `${editDate} ${String(startHour).padStart(2, '0')}:00:00`;
+    body.machine_lines[0].participation_end_at = `${editDate} ${String(endHour).padStart(2, '0')}:00:00`;
+    return body;
+  };
+  const lineFor = (startHour, endHour) => ({
+    machine_id: 6, machine_code: '6', product_code: 'SYNTH-X', machine_time_hours: endHour - startHour,
+    participation_start_at: `${editDate} ${String(startHour).padStart(2, '0')}:00:00`,
+    participation_end_at: `${editDate} ${String(endHour).padStart(2, '0')}:00:00`,
+    standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
+  });
+  const persistedInterval = async (id) => {
+    const [[row]] = await state.db.query(`SELECT ml.participation_start_at,ml.participation_end_at,r.status,r.updated_at
+      FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
+      WHERE r.id=?`, [id]);
+    return row;
+  };
+  const updatePending = async (id, token, line, version) => h.request('PUT', `/api/production-temp/${id}`, {
+    token, body: { expected_updated_at: version, reason: 'Synthetic GC interval lifecycle', machine_lines: [line] }
+  });
+
+  // A same-machine time handoff can be edited up to the exact boundary.
+  const existing = await h.submitReport(state.workerToken, bodyFor('gc02-interval-edit-existing', 8, 10));
+  assert.equal(existing.status, 201, JSON.stringify(existing.body));
+  const edited = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-interval-edit-target', 12, 14));
+  assert.equal(edited.status, 201, JSON.stringify(edited.body));
+  const [[initialVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [edited.body.id]);
+  const validHandoff = await updatePending(edited.body.id, state.secondWorkerToken, lineFor(10, 12), initialVersion.updated_at);
+  assert.equal(validHandoff.status, 200, JSON.stringify(validHandoff.body));
+  const afterHandoff = await persistedInterval(edited.body.id);
+  assert.equal(String(afterHandoff.participation_start_at).slice(11, 19), '10:00:00');
+  assert.equal(String(afterHandoff.participation_end_at).slice(11, 19), '12:00:00');
+
+  // Changing only interval fields must run the same locked overlap validation as assignment changes.
+  const overlapEdit = await updatePending(edited.body.id, state.secondWorkerToken, lineFor(9, 11), afterHandoff.updated_at);
+  assert.equal(overlapEdit.status, 422, JSON.stringify(overlapEdit.body));
+  assert.equal(overlapEdit.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  const afterRejectedEdit = await persistedInterval(edited.body.id);
+  assert.equal(String(afterRejectedEdit.participation_start_at).slice(11, 19), '10:00:00');
+  assert.equal(String(afterRejectedEdit.participation_end_at).slice(11, 19), '12:00:00');
+
+  // Rejection releases the old assignment. If another worker consumes that slot, a same-interval
+  // worker edit/resubmit must re-check current capacity rather than trusting its historical check.
+  const rejected = await h.submitReport(state.workerToken, bodyFor('gc02-rejected-resubmit-capacity', 14, 16));
+  assert.equal(rejected.status, 201, JSON.stringify(rejected.body));
+  const rejectResult = await h.request('POST', '/api/production-temp/reject-selected', {
+    token: state['gc-manager'], body: { ids: [rejected.body.id], reason: 'Synthetic capacity lifecycle' }
+  });
+  assert.equal(rejectResult.status, 200, JSON.stringify(rejectResult.body));
+  const competing = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-claim-after-rejection', 14, 16));
+  assert.equal(competing.status, 201, JSON.stringify(competing.body));
+  const [[rejectedVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [rejected.body.id]);
+  const attemptedResubmit = await updatePending(rejected.body.id, state.workerToken, lineFor(14, 16), rejectedVersion.updated_at);
+  assert.equal(attemptedResubmit.status, 422, JSON.stringify(attemptedResubmit.body));
+  assert.equal(attemptedResubmit.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  const stillRejected = await persistedInterval(rejected.body.id);
+  assert.equal(stillRejected.status, 'rejected');
+  const [[resubmitAudit]] = await state.db.query(`SELECT COUNT(*) count FROM activity_logs
+    WHERE action='TEMP_REPORT_RESUBMITTED' AND entity_type='temp_report' AND entity_id=?`, [String(rejected.body.id)]);
+  assert.equal(Number(resubmitAudit.count), 0);
+});
