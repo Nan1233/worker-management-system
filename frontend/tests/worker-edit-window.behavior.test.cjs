@@ -21,13 +21,16 @@ test('pending report is editable after 10 minutes while the feature flag is off'
   assert.equal(result.remainingMs, Number.POSITIVE_INFINITY);
 });
 
-test('rejected and obsolete need_fix reports are never editable', async () => {
+test('rejected reports can be edited while obsolete need_fix reports remain read-only', async () => {
   const { getWorkerEditWindow } = await load();
-  for (const status of ['rejected', 'need_fix']) {
-    const result = getWorkerEditWindow({ status }, Date.now());
-    assert.equal(result.editable, false);
-    assert.equal(result.reason, 'STATUS_NOT_EDITABLE');
-  }
+  const rejected = getWorkerEditWindow({ status: 'rejected' }, Date.now());
+  assert.equal(rejected.editable, true);
+  assert.equal(rejected.fromRejection, true);
+  assert.equal(rejected.remainingMs, Number.POSITIVE_INFINITY);
+
+  const legacy = getWorkerEditWindow({ status: 'need_fix' }, Date.now());
+  assert.equal(legacy.editable, false);
+  assert.equal(legacy.reason, 'STATUS_NOT_EDITABLE');
 });
 
 test('approved and unknown statuses are never editable by the worker', async () => {
@@ -40,11 +43,12 @@ test('approved and unknown statuses are never editable by the worker', async () 
   }
 });
 
-test('disabled time limit allows pending without timestamp but never other statuses', async () => {
+test('disabled time limit allows pending and rejected without timestamp but never legacy or approved statuses', async () => {
   const { getWorkerEditWindow } = await load();
   assert.equal(getWorkerEditWindow({ status: 'pending' }).editable, true);
+  assert.equal(getWorkerEditWindow({ status: 'rejected' }).editable, true);
   assert.equal(getWorkerEditWindow({ status: 'need_fix', created_at: 'not a date' }).editable, false);
-  assert.equal(getWorkerEditWindow({ status: 'rejected' }).editable, false);
+  assert.equal(getWorkerEditWindow({ status: 'approved' }).editable, false);
   assert.equal(getWorkerEditWindow(null).editable, false);
 });
 

@@ -10,6 +10,8 @@ const { validateMasterData } = require('./reportBusinessValidationService');
 const { recalculateReportOutput } = require('./productionOutputCalculationService');
 const { assertProcessScope } = require('./processAuthorizationService');
 const { hasPermission } = require('./permissionService');
+const { validateMachineWorkerCapacityLocked } = require('../domain/factoryMachineRuleService');
+const productionTempCreateModel = require('../models/productionTempCreateModel');
 const {
   createApprovedReportVersion,
   parseSnapshotJson,
@@ -39,6 +41,25 @@ function httpError(status, code, message, details) {
   error.isPublic = true;
   if (details) error.details = details;
   return error;
+}
+
+function normalizeGcParticipationInterval(value, field) {
+  const normalized = String(value || '').trim().replace('T', ' ').replace(/Z$/, '');
+  const parsed = Date.parse(`${normalized}Z`);
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(normalized)
+      || !Number.isFinite(parsed)) {
+    throw httpError(422, 'MACHINE_INTERVAL_INVALID', `Khoảng tham gia GC không hợp lệ (${field})`);
+  }
+  return { value: normalized, ms: parsed };
+}
+
+function validateGcIntervalPair(startValue, endValue) {
+  const start = normalizeGcParticipationInterval(startValue, 'bắt đầu');
+  const end = normalizeGcParticipationInterval(endValue, 'kết thúc');
+  if (end.ms <= start.ms || end.ms - start.ms > 24 * 60 * 60 * 1000) {
+    throw httpError(422, 'MACHINE_INTERVAL_INVALID', 'Khoảng tham gia GC phải dài hơn 0 và không quá 24 giờ');
+  }
+  return { participation_start_at: start.value, participation_end_at: end.value };
 }
 
 async function updateApprovedReport({ reportId, patch, reason, userId, actor, req = null, expectedUpdatedAt = null, source = 'web', sourceMeta = null }) {
@@ -76,20 +97,61 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       throw httpError(422, 'PROCESS_CHANGE_NOT_SUPPORTED', 'Không hỗ trợ chuyển báo cáo đã duyệt sang công đoạn khác');
     }
     const isMachineReport = String(before.operation_mode || '').toUpperCase() === 'MACHINE';
+    let gcApprovedIntervalUpdates = null;
+    if (Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
+      if (!isMachineReport || Number(before.process_id) !== PROCESS_IDS.GC || !Array.isArray(inputPatch.machine_lines)) {
+        throw httpError(422, 'MACHINE_LINES_EDIT_NOT_SUPPORTED', 'Chỉ hỗ trợ sửa khoảng tham gia của dòng máy Gia công đã duyệt.');
+      }
+      const [storedLines] = await connection.query(
+        'SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE',
+        [Number(reportId)]
+      );
+      if (!Array.isArray(storedLines) || storedLines.length !== inputPatch.machine_lines.length || !storedLines.length) {
+        throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Danh sách dòng máy đã thay đổi. Hãy tải lại báo cáo trước khi sửa.');
+      }
+      const storedById = new Map(storedLines.map((line) => [Number(line.id), line]));
+      const updates = [];
+      for (const linePatch of inputPatch.machine_lines) {
+        const keys = Object.keys(linePatch || {}).sort();
+        if (keys.some((key) => !['id','participation_start_at','participation_end_at'].includes(key))) {
+          throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Báo cáo Gia công đã duyệt chỉ cho phép sửa giờ bắt đầu/kết thúc; dữ liệu máy và sản lượng được giữ nguyên.');
+        }
+        const lineId = Number(linePatch?.id);
+        const stored = storedById.get(lineId);
+        if (!stored || updates.some((item) => item.id === lineId)) {
+          throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Dòng máy không khớp báo cáo hoặc bị lặp.');
+        }
+        const interval = validateGcIntervalPair(linePatch.participation_start_at, linePatch.participation_end_at);
+        updates.push({
+          id: lineId,
+          ...interval,
+          previous_participation_start_at: stored.participation_start_at,
+          previous_participation_end_at: stored.participation_end_at,
+          machine_id: stored.machine_id,
+          machine_code: stored.machine_code
+        });
+      }
+      const machineLines = updates.map((line) => ({ ...line }));
+      await productionTempCreateModel.lockMachineCapacityKeys(before.process_id, before.work_date, before.shift, machineLines, connection);
+      const capacity = await validateMachineWorkerCapacityLocked({
+        executor: connection,
+        processCode: 'GC',
+        processId: before.process_id,
+        machineLines,
+        workerId: before.worker_id,
+        workDate: before.work_date,
+        shift: before.shift,
+        excludeApprovedReportId: Number(reportId)
+      });
+      if (!capacity.valid) {
+        throw httpError(422, 'MACHINE_WORKER_LIMIT_EXCEEDED', 'Khoảng tham gia chồng lấn hoặc vượt số công nhân được cấu hình cho máy.', capacity.errors);
+      }
+      gcApprovedIntervalUpdates = updates;
+    }
     const aggregateKeys = ['standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'machine_no', 'product_name', 'defects', 'deductions', 'total_time', 'actual_time', 'deduction_time'];
     if (isMachineReport && aggregateKeys.some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
       throw httpError(422, 'MACHINE_AGGREGATE_READ_ONLY', 'Báo cáo Máy chỉ cho phép sửa % học việc và ghi chú trong Excel; dữ liệu máy phải sửa từ màn hình báo cáo chi tiết.');
     }
-    // Approved GC intervals and physical/worker line values are immutable on
-    // this scalar edit route. Reject attempts explicitly: silently ignoring a
-    // supplied machine_lines patch looks like a successful interval edit while
-    // leaving the approved snapshot unchanged. A future line-edit workflow must
-    // validate capacity and replace the child rows atomically under these locks.
-    if (isMachineReport && Number(before.process_id) === PROCESS_IDS.GC &&
-        Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
-      throw httpError(422, 'MACHINE_LINES_EDIT_NOT_SUPPORTED', 'Không hỗ trợ sửa khoảng tham gia máy trên đường chỉnh sửa báo cáo đã duyệt.');
-    }
-
     const normalizedPatch = normalizeApprovedReportPatch(inputPatch, before, isMachineReport);
 
     const payload = {
@@ -239,6 +301,20 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       [...updateValues, Number(reportId)]
     );
 
+    if (gcApprovedIntervalUpdates) {
+      for (const interval of gcApprovedIntervalUpdates) {
+        const [updated] = await connection.query(
+          `UPDATE production_report_machine_lines
+              SET participation_start_at=?,participation_end_at=?
+            WHERE id=? AND report_id=?`,
+          [interval.participation_start_at, interval.participation_end_at, interval.id, Number(reportId)]
+        );
+        if (Number(updated?.affectedRows) !== 1) {
+          throw httpError(409, 'MACHINE_LINE_VERSION_CONFLICT', 'Dòng máy đã thay đổi. Hãy tải lại báo cáo trước khi lưu.');
+        }
+      }
+    }
+
     await connection.query('DELETE FROM production_report_defects WHERE report_id=?', [Number(reportId)]);
     for (const item of validation.normalized.defects) {
       await connection.query('INSERT INTO production_report_defects(report_id,defect_type_id,quantity) VALUES(?,?,?)', [Number(reportId), item.defect_type_id, item.quantity]);
@@ -251,6 +327,12 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     const after = await loadApprovedSnapshot(Number(reportId), connection);
     const versionNo = await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
     const changedFields = getApprovedReportChangedFields(before, after);
+    if (gcApprovedIntervalUpdates?.length) {
+      changedFields.machine_lines_participation_interval = {
+        before: gcApprovedIntervalUpdates.map(({ id, previous_participation_start_at, previous_participation_end_at }) => ({ id, participation_start_at: previous_participation_start_at, participation_end_at: previous_participation_end_at })),
+        after: gcApprovedIntervalUpdates.map(({ id, participation_start_at, participation_end_at }) => ({ id, participation_start_at, participation_end_at }))
+      };
+    }
     await AuditService.logActivity({
       userId,
       action: source === 'excel' ? 'REPORT_UPDATED_FROM_EXCEL' : 'REPORT_UPDATED',

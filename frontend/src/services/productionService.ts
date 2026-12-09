@@ -3,6 +3,11 @@ import api from "./api";
 import { clearSessionCache, getSessionCached } from "./sessionCache";
 import type { ProductionDeduction, ProductionDefect, ProductionReport } from "../types/production";
 
+type ProductionMachineLine = NonNullable<ProductionReport["machine_lines"]>[number];
+export type ApprovedGcIntervalPatch = Partial<Omit<ProductionReport, "machine_lines">> & {
+  machine_lines?: Array<ProductionMachineLine | { id: number; participation_start_at: string; participation_end_at: string }>;
+};
+
 export interface CompanyNetworkAccess { allowed:boolean; restricted:boolean; enforced:boolean; configured:boolean; client_ip:string; message:string; }
 export const getCompanyNetworkAccess=async(forceRefresh=false):Promise<CompanyNetworkAccess>=>{const loader=async()=>{const res=await api.get("/network/access");return res.data?.data||res.data;};if(forceRefresh)return loader();return getSessionCached("network-access",5*60*1000,loader);};
 export const createTempReport=async(data:ProductionReport)=>{const res=await api.post("/production-temp",data,{timeout:20000,_skipProactiveRefresh:true} as any);return res.data;};
@@ -38,7 +43,7 @@ export const invalidateApprovedReportCache=()=>{clearSessionCache("manager-appro
 export const invalidateManagerReportCaches=()=>{clearSessionCache("manager-pending");clearSessionCache("manager-approved");clearSessionCache("manager-approved-v2");clearSessionCache("manager-approved-v3");};
 export const getReports=async():Promise<ProductionReport[]> =>(await getApprovedReports()).data;
 export const getReportById=async(id:number,source?:string|null)=>{const normalizedSource=String(source||"").toLowerCase();const url=normalizedSource==="pending"||normalizedSource==="temp"?`/production-temp/${id}`:`/production/${id}`;const res=await api.get(url,{params:{_t:Date.now()},headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});return res.data.data||res.data;};
-export const updateReport=async(id:number,data:ProductionReport,source:"pending"|"approved"="approved",expectedUpdatedAt:string|null=null)=>{const endpoint=source==="pending"?`/production-temp/${id}`:`/production/${id}`;const payload=source==="approved"?{...data,expected_updated_at:expectedUpdatedAt||undefined}:{...data,expected_updated_at:expectedUpdatedAt||data.updated_at||undefined};const res=await api.put(endpoint,payload);return res.data;};
+export const updateReport=async(id:number,data:ProductionReport|ApprovedGcIntervalPatch,source:"pending"|"approved"="approved",expectedUpdatedAt:string|null=null)=>{const endpoint=source==="pending"?`/production-temp/${id}`:`/production/${id}`;const payload=source==="approved"?{...data,expected_updated_at:expectedUpdatedAt||undefined}:{...data,expected_updated_at:expectedUpdatedAt||data.updated_at||undefined};const res=await api.put(endpoint,payload);return res.data;};
 export const updateTempReport=async(id:number,data:ProductionReport)=>updateReport(id,data,"pending");
 export const deleteReport = async (id: number, reason: string) => {
   const res = await api.delete(`/production/${id}`, {

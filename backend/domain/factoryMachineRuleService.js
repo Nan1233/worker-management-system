@@ -124,7 +124,7 @@ const normalizeMachineCode = (value) => String(value || "").trim().toUpperCase()
 
 const validateMachineWorkerCapacityLocked = async ({
   executor, processCode, processId, machineLines, workerId, workDate, shift,
-  excludeTempReportId = null
+  excludeTempReportId = null, excludeApprovedReportId = null
 }) => {
   const code = String(processCode || "").trim().toUpperCase();
   const lines = Array.isArray(machineLines)
@@ -153,7 +153,9 @@ const validateMachineWorkerCapacityLocked = async ({
     const identityClause = `(${machineIdClause}${machineCodeClause})`;
     const machineConfigIdentity = `(${machineIds.length ? `id IN (${machineIds.map(() => "?").join(",")}) OR ` : ""}UPPER(TRIM(machine_code)) IN (${uniqueCodes.map(() => "?").join(",")}))`;
     const excludeId = Number(excludeTempReportId) > 0 ? Number(excludeTempReportId) : null;
+    const excludeApprovedId = Number(excludeApprovedReportId) > 0 ? Number(excludeApprovedReportId) : null;
     const tempExcludeSql = excludeId ? "AND r.id<>?" : "";
+    const approvedExcludeSql = excludeApprovedId ? "AND r.id<>?" : "";
     const machineConfigRows = await queryRows(executor, `SELECT machine_code, COALESCE(max_workers_per_machine,1) max_workers_per_machine
       FROM machines WHERE process_id=? AND status='active' AND ${machineConfigIdentity}`,
       [Number(processId), ...machineIds, ...uniqueCodes]);
@@ -174,6 +176,7 @@ const validateMachineWorkerCapacityLocked = async ({
       Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
       ...(excludeId ? [excludeId] : []),
       Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
+      ...(excludeApprovedId ? [excludeApprovedId] : []),
       ...machineIds, ...uniqueCodes
     ];
     const rows = await queryRows(executor, `SELECT occupied.worker_id, occupied.machine_id, occupied.machine_code, occupied.participation_start_at, occupied.participation_end_at
@@ -188,7 +191,7 @@ const validateMachineWorkerCapacityLocked = async ({
           FROM production_report_machine_lines ml
           JOIN production_reports r ON r.id=ml.report_id
          WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
-           AND r.status<>'deleted'
+           AND r.status<>'deleted' ${approvedExcludeSql}
       ) occupied
       WHERE ${identityClause}`, params);
     for (const line of lines) {

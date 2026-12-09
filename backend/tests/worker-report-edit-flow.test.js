@@ -144,15 +144,22 @@ test('worker can edit an old pending report while the time limit is temporarily 
   assert.ok(updateSql(calls), 'expired pending report must remain editable under temporary policy');
 });
 
-test('worker cannot edit rejected or legacy need_fix reports', async () => {
-  for (const status of ['rejected', 'need_fix']) {
-    const { Model, calls } = build({ current: { status } });
-    await assert.rejects(
-      () => quiet(() => Model.updateReport(900001, { note: 'attempt' }, 70, null, ADMIN)),
-      (e) => e.code === 'TEMP_REPORT_STATUS_NOT_EDITABLE'
-    );
-    assert.equal(updateSql(calls), undefined, `must not write ${status} report`);
-  }
+test('worker may edit a rejected report and resubmit; legacy need_fix remains read-only', async () => {
+  const rejected = build({ current: { status: 'rejected', review_note: 'Sửa lại số liệu', reviewed_by: 81, approved_at: null } });
+  const result = await quiet(() => rejected.Model.updateReport(900001, { note: 'đã sửa' }, 70, null, ADMIN));
+  assert.equal(result.changed, true);
+  const resubmission = updateSql(rejected.calls);
+  assert.match(resubmission.sql, /status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL/);
+  assert.equal(rejected.calls.filter((c) => c.sql === 'COMMIT').length, 1);
+  assert.equal(rejected.calls.some((c) => c.sql === 'ROLLBACK'), false);
+
+  const legacy = build({ current: { status: 'need_fix' } });
+  await assert.rejects(
+    () => quiet(() => legacy.Model.updateReport(900001, { note: 'attempt' }, 70, null, ADMIN)),
+    (e) => e.code === 'TEMP_REPORT_STATUS_NOT_EDITABLE'
+  );
+  assert.equal(updateSql(legacy.calls), undefined, 'legacy need_fix report must remain non-editable');
+  assert.equal(legacy.calls.some((c) => c.sql === 'COMMIT'), false);
 });
 
 test('worker cannot edit a non-editable temp report status', async () => {

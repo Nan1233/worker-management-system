@@ -1,13 +1,14 @@
 // Worker self-edit policy for temporary reports. Mirrors backend/utils/workerEditWindowPolicy.js.
 // (backend/models/productionTempUpdateModel.js + middleware/notifyWorkerOnTempEdit.js):
 //   - pending: editable (time restriction currently disabled)
-//   - rejected, need_fix, approved and other statuses: view only
+//   - rejected: editable and resubmitted through the same versioned update flow
+//   - need_fix, approved and other statuses: view only
 // The backend remains the authority; this only decides what the UI offers.
 
 export const WORKER_EDIT_TIME_LIMIT_ENABLED = false;
 export const WORKER_EDIT_WINDOW_MS = 10 * 60 * 1000;
 
-const EDITABLE_STATUSES = new Set(["pending"]);
+const EDITABLE_STATUSES = new Set(["pending", "rejected"]);
 
 export type WorkerEditWindow = {
     editable: boolean;

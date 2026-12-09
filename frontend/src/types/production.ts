@@ -55,6 +55,8 @@ export interface ProductionReport {
         machine_id?: number;
         machine_code: string;
         product_code: string;
+        participation_start_at?: string | null;
+        participation_end_at?: string | null;
         machine_time_hours: number;
         actual_time_hours?: number;
         adjustment_minutes?: number;
