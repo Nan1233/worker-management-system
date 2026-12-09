@@ -317,7 +317,7 @@ test('MAI child identity uses run position to distinguish identical machine and 
 test('dashboard worker-hour metrics use GC MACHINE worker participation lines, not parent report actual_time', () => {
   const source = fs.readFileSync(path.join(root, 'controllers/dashboardController.js'), 'utf8');
   assert.ok(source.includes("UPPER(p.process_code)='GC' AND UPPER(COALESCE(r.operation_mode,''))='MACHINE' THEN COALESCE(x.worker_hours,0)"));
-  assert.ok(source.includes('AS actual_worker_hours FROM production_reports r JOIN processes p ON p.id=r.process_id LEFT JOIN')) ;
+  assert.ok(source.includes('AS actual_worker_hours,COALESCE(SUM(x.earned_standard_hours),0) AS earned_standard_hours FROM production_reports r JOIN processes p ON p.id=r.process_id LEFT JOIN'));
   assert.ok(source.includes('AS worker_hours FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers'));
   assert.ok(source.includes('SUM(CASE WHEN COALESCE(machine_time_hours,0)>0 THEN machine_time_hours ELSE 0 END) AS worker_hours'));
   assert.ok(source.includes("COALESCE(ml.worker_hours,0) ELSE COALESCE(r.actual_time,0) END"));
