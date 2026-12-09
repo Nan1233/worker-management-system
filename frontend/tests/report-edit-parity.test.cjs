@@ -34,6 +34,7 @@ test('WorkerReportEditV2 passes processCode and isCvkMode like ProcessPage', () 
   assert.match(edit, /ttOkInputRef=\{ttOkInputRef\}/);
   assert.match(edit, /latestTtOkDraftRef\.current = ttOk/);
   const quality = read('pages/worker/components/ProcessQualitySection.tsx');
+  assert.match(quality, /defaultValue=\{formatIntegerDisplay\(form\.ttOk\)\}/);
   assert.match(quality, /onChange=\{qualityLocked \? undefined : onTtOkChange\} onInput=\{qualityLocked \? undefined : \(event\) => onTtOkChange/);
   assert.match(edit, /const onNumberBlur = \(event: FocusEvent<HTMLInputElement>\)[\s\S]*?event\.currentTarget\.value\.replace\(\/\\D\/g, ""\)[\s\S]*?latestTtOkDraftRef\.current = ttOk/);
   assert.match(edit, /const liveTtOk = ttOkInputRef\.current && !ttOkInputRef\.current\.readOnly[\s\S]*?ttOkInputRef\.current\.value\.replace\(\/\\D\/g, ""\)[\s\S]*?: latestTtOkDraftRef\.current/);
