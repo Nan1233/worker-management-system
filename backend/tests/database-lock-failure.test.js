@@ -33,3 +33,14 @@ test('ordinary conflict, validation and duplicate errors are not reclassified', 
   assert.equal(classifyDatabaseLockFailure({ errno: 1062, code: 'ER_DUP_ENTRY' }), null);
   assert.equal(classifyDatabaseLockFailure({ status: 422, code: 'REPORT_VALIDATION_FAILED' }), null);
 });
+
+test('temp edit and rejection controllers expose database lock contention as HTTP 503', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.resolve(__dirname, '..');
+  const editController = fs.readFileSync(path.join(root, 'controllers/productionTempManagementController.js'), 'utf8');
+  const rejectController = fs.readFileSync(path.join(root, 'controllers/productionTempController.js'), 'utf8');
+
+  assert.match(editController, /classifyDatabaseLockFailure\(error\)[\s\S]*?res\.status\(503\)/);
+  assert.match(rejectController, /classifyDatabaseLockFailure\(error\)[\s\S]*?res\.status\(503\)/);
+});
