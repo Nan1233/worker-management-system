@@ -382,16 +382,17 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
 
   // Rejection releases the old assignment. If another worker consumes that slot, a same-interval
   // worker edit/resubmit must re-check current capacity rather than trusting its historical check.
-  const rejected = await h.submitReport(state.workerToken, bodyFor('gc02-rejected-resubmit-capacity', 14, 16));
+  const rejectedDate = h.vnDate(-7);
+  const rejected = await h.submitReport(state.workerToken, bodyFor('gc02-rejected-resubmit-capacity', 14, 16, rejectedDate));
   assert.equal(rejected.status, 201, JSON.stringify(rejected.body));
   const rejectResult = await h.request('POST', '/api/production-temp/reject-selected', {
     token: state['gc-manager'], body: { ids: [rejected.body.id], reason: 'Synthetic capacity lifecycle' }
   });
   assert.equal(rejectResult.status, 200, JSON.stringify(rejectResult.body));
-  const competing = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-claim-after-rejection', 14, 16));
+  const competing = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-claim-after-rejection', 14, 16, rejectedDate));
   assert.equal(competing.status, 201, JSON.stringify(competing.body));
   const [[rejectedVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [rejected.body.id]);
-  const attemptedResubmit = await updatePending(rejected.body.id, state.workerToken, lineFor(14, 16), rejectedVersion.updated_at);
+  const attemptedResubmit = await updatePending(rejected.body.id, state.workerToken, lineFor(14, 16, rejectedDate), rejectedVersion.updated_at);
   assert.equal(attemptedResubmit.status, 422, JSON.stringify(attemptedResubmit.body));
   assert.equal(attemptedResubmit.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
   const stillRejected = await persistedInterval(rejected.body.id);
