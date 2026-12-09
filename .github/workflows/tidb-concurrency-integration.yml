@@ -1,0 +1,55 @@
+name: TiDB disposable concurrency integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tidb-disposable-concurrency-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    # The workflow may be dispatched only from this isolated candidate branch.
+    if: github.ref == 'refs/heads/codex/tidb-disposable-guard-20261209'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: tidb-disposable
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      KTC_IT_DB_HOST: ${{ secrets.KTC_IT_DB_HOST }}
+      KTC_IT_DB_PORT: ${{ secrets.KTC_IT_DB_PORT }}
+      KTC_IT_DB_USER: ${{ secrets.KTC_IT_DB_USER }}
+      KTC_IT_DB_PASSWORD: ${{ secrets.KTC_IT_DB_PASSWORD }}
+      KTC_IT_DB_NAME: ${{ secrets.KTC_IT_DB_NAME }}
+      KTC_IT_DB_TLS: 'true'
+      KTC_IT_ALLOWED_HOSTS: ${{ vars.KTC_IT_ALLOWED_HOSTS }}
+      KTC_IT_EXPECTED_HOST: ${{ vars.KTC_IT_EXPECTED_HOST }}
+      KTC_IT_EXPECTED_SERVER_HOSTNAME: ${{ vars.KTC_IT_EXPECTED_SERVER_HOSTNAME }}
+      KTC_IT_EXPECTED_DB: ${{ vars.KTC_IT_EXPECTED_DB }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify disposable target guard
+        run: node --test tests/tidb-integration-safety.test.cjs
+      - name: Require DBA-provisioned disposable target
+        run: node -e "require('./tests/integration/tidb-disposable-safety').validateConfig(process.env)"
+      - name: Run real TiDB integration suite
+        run: npm run test:integration
+
+# Configure required reviewers on the GitHub Environment "tidb-disposable".
+# Environment protection rules (approval) are repository settings, not workflow YAML.
+# No deployment, database creation, privilege grant, or secret-management step exists.
