@@ -55,8 +55,11 @@ function buildTidbDatabaseUrl() {
   const url = new URL("mysql://localhost");
   url.hostname = host;
   url.port = Number.isFinite(port) && port > 0 ? String(port) : "4000";
-  url.username = user;
-  url.password = password;
+  // URL setters preserve literal percent signs in userinfo. Encode credentials
+  // explicitly so reserved characters (especially %) survive URL parsing and
+  // the TiDB Serverless driver receives valid percent-encoding.
+  url.username = encodeURIComponent(user);
+  url.password = encodeURIComponent(password);
   url.pathname = `/${encodeURIComponent(database)}`;
   return url.toString();
 }
