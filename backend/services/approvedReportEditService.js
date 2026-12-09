@@ -5,6 +5,7 @@ const approvedReportData = require('../models/approvedReportSnapshotDataModel');
 const AuditService = require('./auditService');
 const { normalizeApprovedReportPatch, getApprovedReportChangedFields } = require('../utils/approvedReportEditData');
 const { validateProductionReport } = require('../utils/reportValidation');
+const { PROCESS_IDS } = require('../domain/processMachinePolicy');
 const { validateMasterData } = require('./reportBusinessValidationService');
 const { recalculateReportOutput } = require('./productionOutputCalculationService');
 const { assertProcessScope } = require('./processAuthorizationService');
@@ -95,7 +96,13 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       const [storedLines] = await connection.query('SELECT id FROM production_report_machine_lines WHERE report_id=?', [Number(reportId)]);
       payload.machine_lines = Array.isArray(storedLines) ? storedLines : [];
     }
-    const validation = validateProductionReport(payload, { enforceBackDate: false, skipActualOutputFormula: true });
+    const validation = validateProductionReport(payload, {
+      enforceBackDate: false,
+      skipActualOutputFormula: true,
+      // Split GC machine snapshots store gross line time on the parent and use
+      // zero parent actual_time. Existing machine totals are read-only here.
+      allowStoredGcParentTime: isMachineReport
+    });
     if (!validation.valid) throw httpError(422, 'REPORT_VALIDATION_FAILED', 'Dữ liệu báo cáo không hợp lệ', validation.errors);
     await require("./customReportCategoryService").ensureCustomReportCategories({
       processId: Number(before.process_id),
@@ -215,7 +222,9 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       updateColumns.push('updated_by=?');
       updateValues.push(userId);
     }
-    updateColumns.push('updated_at=NOW()');
+    updateColumns.push(isMachineReport && Number(before.process_id) === PROCESS_IDS.GC
+      ? 'updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND)'
+      : 'updated_at=NOW()');
     await connection.query(
       `UPDATE production_reports SET ${updateColumns.join(',')} WHERE id=?`,
       [...updateValues, Number(reportId)]

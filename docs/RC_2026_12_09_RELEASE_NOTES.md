@@ -42,7 +42,7 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 | Task | Scope | Status | Evidence |
 | --- | --- | --- | --- |
 | 01 | Source verification | Accepted by Technical Lead | `4b70e9a5418d0bf0a7815b6d0048ebf27a114ef9` |
-| 02 | Gia công (GC) | BLOCKED for business acceptance | Isolated GC regression and Task 02 checkpoint below |
+| 02 | Gia công (GC) | BLOCKED for business acceptance | Run identity, approval, concurrency and disposable DB verified. Pending handoff and training/score decisions. |
 
 ### Task 02 checkpoint
 
@@ -63,3 +63,17 @@ Baseline verified against the RC ref and PR #396. Workbook evidence is from `A+B
 - Existing mock transactions cover duplicate event identity, a single concurrent approval, balanced scope checks, preservation during note edits, and stale edits without writes. Generic client retry passes on a synthetic Ép fixture, so GC retry through HTTP, database approval/edit/recalculation and API-to-Excel parity remain unverified.
 
 Handoff to Technical Lead and process owner: confirm the same-shift worker limit and how handoff is represented, return-to-product identity, and rules for distinct physical/worker deductions and training-based achievement and score. Keep Task 02 blocked pending these decisions and isolated end-to-end GC evidence.
+
+#### Task 02 continuation
+
+Baseline `65399f4bb0b986443a861b88ebcce021988cadaf`. The X → Y → X rejection came from the event service's application-level tuple guard. Canonical event DDL declares a surrogate primary key and ordinary machine/shift and product/date indexes. No event identity migration is required. Create with `temp_machine_line_ids` locks and uses the pending split line as the request identity. A retry of that linked line returns the same event. Distinct lines can create separate IDs for the same product. Legacy create without a line retains its tuple guard. Report approval resolves event identity inside its transaction, including the legacy fallback for a unique unclaimed event, and rejects implicit reuse of a claimed event.
+
+The HTTP regression exposed a GC capacity rejection leaving a transaction open. A second MySQL session hit ER_LOCK_NOWAIT on the existing machine capacity row. Submission now rolls back before returning the connection to the pool. The HTTP regression also reproduced two approved-edit defects, namely rejecting note edits for split GC machine reports with zero parent actual hours and accepting two same-second edits with the same timestamp token. GC machine edits now validate the persisted parent-time convention and advance the version at second precision. The physical-event route parses ISO version timestamps correctly, advances its version on writes, and the frontend submits the displayed version.
+
+Reviewed GC physical-event consumers in the dashboard, report detail and same-worker shift comparison, bulk/company/process/monthly Excel services, server worker-line exports and Desktop metadata. The physical dashboard and Excel event payload already read one record per event ID. GC worker rows explicitly use participation and credit. The 8h/600 SP historical fixture proves both snapshots may each expose 8h, while the dashboard and Excel physical dataset report 8h/600 once and preserve separate worker entries (5h/600 and 4h/600). No physical aggregation code change was indicated.
+
+Re-read the exact December workbook cells. Its PRODUCT oracle at 5h gross, 1h deduction, 100 SP/h and 50% training gives 4h net, KH 200, TT 200, achievement 100%, and 25 points. Its full point thresholds are ≥101% → 30, >95% → 25, >90% → 20, >85% → 15, ≥80% → 10, otherwise 0. The running engine comparison explicitly selects actual output/net time for SP/h, then `productionRates.calculateProductionRates` follows the configured `OUTPUT_PER_HOUR_DIV_STANDARD` policy, yielding 50 SP/h ÷ 100 = 50%. The difference is the achievement denominator in the policy, not a rounding or KQD issue. The legacy workbook writer's `getReportMetrics` already uses TT/KH. No production training, achievement or point logic changed.
+
+Disposable MySQL integration runs real HTTP routes and uses schema-only extraction, synthetic master data/accounts and two historical-shaped synthetic snapshots. The test fixture adds machine work type and a default for the obsolete event flag omitted by the current writer. Real data, release schema and migration files are outside this integration. Tests cover concurrent create/retry, GC capacity and process scope, three event IDs, refusal to inherit a linked event, concurrent event and report approvals, stale and concurrent edits, recalculated event totals and the Excel payload. Reproduction command with an empty local `ktc_it_gc02` DB is `node --test tests/integration/gc-task02.http.test.js` from `backend` with the harness `KTC_IT_DB_*` settings. The RC source workflow runs this against its own disposable MySQL service.
+
+Business acceptance remains blocked on authorized same-shift handoff and worker capacity, and on the treatment of machine versus worker deductions, training-based achievement and scoring. The performance gate remains in force. Task 03 stays pending.

@@ -100,8 +100,8 @@ let server = null;
 let baseUrl = '';
 let dbModule = null;
 
-async function start({ port = 0, host = '127.0.0.1' } = {}) {
-  await buildDatabase();
+async function start({ port = 0, host = '127.0.0.1', initializeDatabase = buildDatabase } = {}) {
+  await initializeDatabase();
   const app = require(path.join(BACKEND_DIR, 'server.js')).app;
   dbModule = require(path.join(BACKEND_DIR, 'config', 'db'));
   server = http.createServer(app);

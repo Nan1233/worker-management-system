@@ -330,6 +330,11 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 e.code = error?.code || "REPORT_PERSIST_FAILED";
                 e.isPublic = true; e.details = error?.details || { temp_report_id: tempId || null }; throw e;
             }
+        } catch (error) {
+            // Admission checks also hold row locks. Resolve the transaction before
+            // returning a rejected submission's connection to the pool.
+            if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);
+            throw error;
         } finally { endTransaction(); parentConnection.release(); endHold(); }
 
         // Audit/version work stays separate so an audit failure cannot undo an

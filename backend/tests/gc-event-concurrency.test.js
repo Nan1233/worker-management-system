@@ -48,7 +48,7 @@ test('one GC worker operating several physical machines counts each event once',
 
 // VM isolates the real service's lazy DB imports without touching any other
 // test process or opening a production/TiDB connection.
-function serviceFixture({ tempLineEventId = null, participantWorkers = [11] } = {}) {
+function serviceFixture({ tempLineEventId = null, participantWorkers = [11], runProducts = [] } = {}) {
   const servicePath = path.resolve(__dirname, '../services/machineProductionEventService.js');
   const source = fs.readFileSync(servicePath, 'utf8');
   const state = {
@@ -65,7 +65,9 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11] } = 
     auditCalls: 0,
     locked: false,
     waiters: [],
-    participantWorkers
+    participantWorkers,
+    runs: new Map(),
+    lines: new Map(runProducts.map((product, index) => [index + 30, { product, eventId: null }]))
   };
   async function acquire() {
     if (state.locked) await new Promise(resolve => state.waiters.push(resolve));
@@ -82,20 +84,28 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11] } = 
     async commit() { state.commits++; unlock(); }
     async rollback() { state.rollbacks++; unlock(); }
     release() {}
-    async query(sql) {
+    async query(sql, params = []) {
       state.sql.push(sql);
+      if (/SELECT id, process_code, process_name FROM processes/.test(sql)) return [[{ id: 1, process_code: 'GC' }]];
+      if (/COALESCE\(max_workers_per_machine/.test(sql)) return [[{ id: 5, machine_code: '5' }]];
+      if (/INSERT INTO machine_production_events/.test(sql)) {
+        const id = 800 + state.runs.size;
+        state.runs.set(id, { ...state.event, id, product_code: params[3] });
+        return [{ insertId: id }];
+      }
       if (/SELECT id FROM machines WHERE id=\? FOR UPDATE/.test(sql)) return [[{ id: 5 }]];
       if (/SELECT id FROM machine_production_events\s+WHERE process_id=/.test(sql)) {
-        return [state.existingEventIds.map(id => ({ id }))];
+        return [[...state.existingEventIds.map(id => ({ id })), ...[...state.runs.values()].filter(run => run.product_code === params[4])]];
       }
       if (/FROM machine_production_events e JOIN processes p/.test(sql)) {
         if (/FOR UPDATE/.test(sql)) await acquire();
-        return [[{ ...state.event, process_code: 'GC' }]];
+        return [[{ ...(state.runs.get(params[0]) || state.event), process_code: 'GC' }]];
       }
       if (/SELECT ml.id, ml.machine_event_id, ml.machine_id/.test(sql)) {
+        const run = state.lines.get(params[0]);
         return [[{
-          id: 20, machine_event_id: state.tempLineEventId,
-          machine_id: 5, machine_code: '5', product_code: 'PX',
+          id: run ? params[0] : 20, machine_event_id: run ? run.eventId : state.tempLineEventId,
+          machine_id: 5, machine_code: '5', product_code: run?.product || 'PX',
           report_id: 99, worker_id: 11, process_id: 1,
           work_date: '2026-11-12', shift: 'A', status: 'pending'
         }]];
@@ -106,7 +116,9 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11] } = 
       }
       if (/FROM machine_production_event_defects/.test(sql)) return [[]];
       if (/UPDATE production_temp_machine_lines SET machine_event_id/.test(sql)) {
-        state.tempLineEventId = 701;
+        const run = state.lines.get(params[1]);
+        if (run) run.eventId = params[0];
+        else state.tempLineEventId = 701;
         return [{ affectedRows: 1 }];
       }
       if (/UPDATE machine_production_events SET status='approved'/.test(sql)) {
@@ -128,6 +140,11 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11] } = 
   };
   const fakeRequire = request => {
     if (request === '../config/db') return db;
+    if (request === './standardResolutionService') return {
+      createStandardResolver: () => ({ resolveStandard: async ({ productCode }) => ({
+        productCode, standardOutput: 100, source: 'DEFAULT'
+      }) })
+    };
     if (request === './auditService') return {
       logActivity: async () => { state.auditCalls++; }
     };
@@ -180,6 +197,25 @@ test('two concurrent approvals of the same event yield exactly one transition', 
   assert.equal(state.auditCalls, 1);
   assert.equal(state.commits, 1);
   assert.equal(state.rollbacks, 1);
+});
+
+test('GC X → Y → X creates three events while retrying the same pending line reuses its event', async () => {
+  const products = ['PX', 'PY', 'PX'];
+  const { service, state } = serviceFixture({ runProducts: products });
+  const actor = { id: 3, role: 'manager' };
+  const create = (index) => service.createEvent({ actor, data: {
+    process_id: 1, machine_id: 5, machine_code: '5', product_code: products[index],
+    work_date: '2026-11-12', shift: 'A', physical_ok_quantity: 100,
+    machine_time_hours: 2, temp_machine_line_ids: [index + 30]
+  } });
+  const first = await create(0);
+  const second = await create(1);
+  const third = await create(2);
+  const retry = await create(2);
+  assert.equal(new Set([first.id, second.id, third.id]).size, 3);
+  assert.equal(retry.id, third.id);
+  assert.equal(state.runs.size, 3);
+  assert.equal(state.auditCalls, 3);
 });
 
 test('duplicate machine/product/date/shift event is rejected under machine lock', async () => {
@@ -272,4 +308,19 @@ test('GC Excel keeps saved worker defect details as authoritative', () => {
   )[0];
   assert.equal(line.defects[0].quantity, 3);
   assert.equal(line.ng_quantity, 3);
+});
+
+test('an unlinked GC run does not inherit an earlier approved event for the same product', async () => {
+  const { service } = serviceFixture();
+  const earlierRun = {
+    id: 701, process_id: 1, machine_id: 5, machine_code: '5', product_code: 'PX',
+    work_date: '2026-11-12', shift: 'A', status: 'approved', has_participants: 1
+  };
+  const line = { id: 30, machine_id: 5, machine_code: '5', product_code: 'PX' };
+  await assert.rejects(service.assertApprovedEventForTempLine({}, {
+    report: { id: 99, process_id: 1, work_date: earlierRun.work_date, shift: 'A' },
+    line,
+    context: { processCode: 'GC', candidateRows: [earlierRun] }
+  }), { code: 'MACHINE_EVENT_REQUIRED' });
+  assert.equal(line.machine_event_id, undefined);
 });

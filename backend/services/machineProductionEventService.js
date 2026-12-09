@@ -174,32 +174,50 @@ async function loadEvent(executor, id, { lock = false } = {}) {
   return rows[0];
 }
 
-async function linkTempLines(executor, event, tempLineIds = []) {
-  const ids = [...new Set((Array.isArray(tempLineIds) ? tempLineIds : []).map(Number).filter((id)=>Number.isInteger(id)&&id>0))];
+async function lockTempLines(executor, tempLineIds = []) {
+  const ids = [...new Set((Array.isArray(tempLineIds) ? tempLineIds : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
   if (!ids.length) return [];
-  const placeholders = ids.map(()=>'?').join(',');
+  const placeholders = ids.map(() => '?').join(',');
   const rows = await q(executor, `SELECT ml.id, ml.machine_event_id, ml.machine_id, ml.machine_code, ml.product_code,
        r.id report_id, r.worker_id, r.process_id, r.work_date, r.shift, r.status
      FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-     WHERE ml.id IN (${placeholders}) FOR UPDATE`, ids);
+     WHERE ml.id IN (${placeholders}) ORDER BY ml.id FOR UPDATE`, ids);
   if (rows.length !== ids.length) throw eventError(422, 'MACHINE_LINE_NOT_FOUND', 'Có dòng máy chờ duyệt không tồn tại');
+  return rows;
+}
+
+function assertTempLinesMatchEvent(rows, event) {
   for (const row of rows) {
-    const same = Number(row.process_id)===Number(event.process_id)
-      && String(row.machine_code||'').trim().toUpperCase()===String(event.machine_code||'').trim().toUpperCase()
-      && String(row.product_code||'').trim().toUpperCase()===String(event.product_code||'').trim().toUpperCase()
-      && isoDate(row.work_date)===isoDate(event.work_date)
-      && String(row.shift||'').trim().toUpperCase()===String(event.shift||'').trim().toUpperCase();
+    const same = Number(row.process_id) === Number(event.process_id)
+      && String(row.machine_code || '').trim().toUpperCase() === String(event.machine_code || '').trim().toUpperCase()
+      && String(row.product_code || '').trim().toUpperCase() === String(event.product_code || '').trim().toUpperCase()
+      && isoDate(row.work_date) === isoDate(event.work_date)
+      && String(row.shift || '').trim().toUpperCase() === String(event.shift || '').trim().toUpperCase();
     if (!same) throw eventError(422, 'MACHINE_EVENT_DIMENSION_MISMATCH', `Dòng máy #${row.id} không khớp công đoạn/máy/sản phẩm/ngày/ca của event`);
-    // A worker line is participation in ONE physical run. Never silently move it
-    // to another event (including during concurrent create/link retries).
+  }
+}
+
+async function attachLockedTempLines(executor, event, rows) {
+  if (!rows.length) return;
+  for (const row of rows) {
     const linkedId = Number(row.machine_event_id) || 0;
     if (linkedId && linkedId !== Number(event.id)) {
       throw eventError(409, 'MACHINE_LINE_ALREADY_LINKED', `Dòng máy #${row.id} đã liên kết production event #${linkedId}`);
     }
+    if (!linkedId && ['approved', 'deleted', 'rejected'].includes(String(row.status).toLowerCase())) {
+      throw eventError(409, 'MACHINE_LINE_NOT_PENDING', `Dòng máy #${row.id} không còn chờ duyệt`);
+    }
   }
+  const ids = rows.map(row => Number(row.id));
+  const placeholders = ids.map(() => '?').join(',');
   await q(executor, `UPDATE production_temp_machine_lines SET machine_event_id=? WHERE id IN (${placeholders})`, [Number(event.id), ...ids]);
   await assertParticipantLimit(executor, event);
-  return rows;
+}
+
+async function linkTempLines(executor, event, tempLineIds) {
+  const rows = await lockTempLines(executor, tempLineIds);
+  assertTempLinesMatchEvent(rows, event);
+  await attachLockedTempLines(executor, event, rows);
 }
 
 function calculateEventPhysical({ physicalOkQuantity, defects, machineTimeHours, standardOutput }) {
@@ -216,10 +234,8 @@ function calculateEventPhysical({ physicalOkQuantity, defects, machineTimeHours,
   };
 }
 
-// One physical snapshot per GC machine/product/date/shift. Lock the machine row
-// before looking for an existing event so concurrent requests on different
-// workers cannot each insert the same physical output. This is a locking read:
-// an earlier consistent-read snapshot must not hide a just-committed event.
+// Legacy standalone requests have no pending line to identify a physical run.
+// Retain their dimension guard and serialize the check under the machine lock.
 async function assertUniquePhysicalEvent(executor, { processId, machineId, productCode, workDate, shift, excludeEventId = 0 }) {
   await q(executor, 'SELECT id FROM machines WHERE id=? FOR UPDATE', [Number(machineId)]);
   const rows = await q(executor, `SELECT id FROM machine_production_events
@@ -245,7 +261,31 @@ async function createEvent({ actor, data, req = null }) {
     const shift = normalizeShift(data.shift);
     const ctx = await loadEventContext(connection, { processId:data.process_id, machineId:data.machine_id, machineCode:data.machine_code, productCode:data.product_code, workDate });
     await assertActorProcessScope(connection, actor, ctx.process.id);
-    await assertUniquePhysicalEvent(connection, { processId: ctx.process.id, machineId: ctx.machine.id, productCode: ctx.resolved.productCode, workDate, shift });
+    const requestedLines = data.temp_machine_line_ids;
+    if (requestedLines != null && (!Array.isArray(requestedLines)
+      || requestedLines.some(id => !Number.isSafeInteger(Number(id)) || Number(id) <= 0))) {
+      throw eventError(422, 'MACHINE_LINE_IDS_INVALID', 'ID dòng máy phải là số nguyên dương');
+    }
+    let lines = [];
+    if (requestedLines?.length) {
+      lines = await lockTempLines(connection, requestedLines);
+      assertTempLinesMatchEvent(lines, {
+        process_id: ctx.process.id, machine_code: ctx.machine.machine_code,
+        product_code: ctx.resolved.productCode, work_date: workDate, shift
+      });
+      // The locked pending line carries the run identity even when a product repeats.
+      const linkedIds = new Set(lines.map(line => Number(line.machine_event_id) || 0));
+      if (!(linkedIds.size === 1 && linkedIds.has(0))) {
+        if (linkedIds.size !== 1) {
+          throw eventError(409, 'MACHINE_LINE_ALREADY_LINKED', 'Các dòng máy đã liên kết event khác nhau hoặc chỉ liên kết một phần');
+        }
+        const [eventId] = linkedIds;
+        await connection.commit();
+        return getEvent(eventId, actor);
+      }
+    } else {
+      await assertUniquePhysicalEvent(connection, { processId: ctx.process.id, machineId: ctx.machine.id, productCode: ctx.resolved.productCode, workDate, shift });
+    }
     const defects = await authoritativeDefects(connection, ctx.process.id, data.defects);
     const calc = calculateEventPhysical({ physicalOkQuantity:data.physical_ok_quantity, defects, machineTimeHours:data.machine_time_hours, standardOutput:ctx.resolved.standardOutput });
     const [insert] = await connection.query(`INSERT INTO machine_production_events
@@ -259,7 +299,7 @@ async function createEvent({ actor, data, req = null }) {
       Number(actor.id),Number(actor.id)
     ]);
     const event = await loadEvent(connection, insert.insertId, { lock:true });
-    await linkTempLines(connection, event, data.temp_machine_line_ids || []);
+    await attachLockedTempLines(connection, event, lines);
     const participants = await participantRows(connection, event.id);
     const participantIds = new Set(participants.map((row)=>Number(row.worker_id)));
     for (const defect of defects) {
@@ -284,7 +324,7 @@ function assertExpectedEventVersion(event, expectedUpdatedAt) {
   const parse = (value) => {
     if (value instanceof Date) return value.getTime();
     const raw = String(value || '').trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:?\\d{2})?$/.test(raw)) return NaN;
+    if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?$/.test(raw)) return NaN;
     const iso = raw.replace(' ', 'T');
     return Date.parse(/(?:Z|[+-]\\d{2}:?\\d{2})$/.test(iso) ? iso : iso + 'Z');
   };
@@ -317,9 +357,11 @@ async function updateEvent({ id, actor, patch, req = null }) {
       : await q(connection,`SELECT defect_type_id,defect_code,defect_name,quantity,responsible_worker_id FROM machine_production_event_defects WHERE machine_event_id=? ORDER BY id`,[before.id]);
     const calc=calculateEventPhysical({physicalOkQuantity:resulting.physical_ok_quantity,defects,machineTimeHours:resulting.machine_time_hours,standardOutput:ctx.resolved.standardOutput});
     if(linked.length){const participantIds=new Set(linked.map((r)=>Number(r.worker_id)));for(const d of defects)if(!participantIds.has(Number(d.responsible_worker_id)))throw eventError(422,'DEFECT_WORKER_NOT_PARTICIPANT','Công nhân chịu trách nhiệm NG phải tham gia event');}
+    // Some schemas store timestamps at second precision. Advance the version
+    // even when two saves arrive within the same second.
     await connection.query(`UPDATE machine_production_events SET process_id=?,machine_id=?,machine_code=?,product_code=?,work_date=?,shift=?,
       physical_ok_quantity=?,physical_ng_quantity=?,physical_counted_output=?,physical_total_output=?,machine_time_hours=?,maximum_output=?,
-      standard_output=?,standard_version_id=?,machine_standard_id=?,standard_source=?,updated_by=?,updated_at=NOW() WHERE id=?`,[
+      standard_output=?,standard_version_id=?,machine_standard_id=?,standard_source=?,updated_by=?,updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND) WHERE id=?`,[
       ctx.process.id,ctx.machine.id,ctx.machine.machine_code,ctx.resolved.productCode,isoDate(resulting.work_date),normalizeShift(resulting.shift),calc.physicalOkQuantity,calc.physicalNgQuantity,
       calc.physicalCountedOutput,calc.physicalTotalOutput,calc.machineTimeHours,calc.maximumOutput,ctx.resolved.standardOutput,ctx.resolved.standardVersionId,
       ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),Number(actor.id),before.id]);
@@ -355,7 +397,7 @@ async function approveEvent({ id, actor, req = null }) {
     const defectRows=await q(connection,'SELECT quantity FROM machine_production_event_defects WHERE machine_event_id=?',[event.id]);
     const defectTotal=defectRows.reduce((s,r)=>s+Number(r.quantity||0),0);
     if(defectTotal!==Number(event.physical_ng_quantity||0)) throw eventError(422,'MACHINE_EVENT_DEFECT_TOTAL_MISMATCH','Tổng NG event không khớp chi tiết NG');
-    const [transition] = await connection.query(`UPDATE machine_production_events SET status='approved',updated_by=?,updated_at=NOW() WHERE id=? AND status='pending'`,[Number(actor.id),event.id]);
+    const [transition] = await connection.query(`UPDATE machine_production_events SET status='approved',updated_by=?,updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND) WHERE id=? AND status='pending'`,[Number(actor.id),event.id]);
     if (Number(transition.affectedRows) !== 1) {
       throw eventError(409, 'MACHINE_EVENT_ALREADY_REVIEWED', 'Production event đã được duyệt đồng thời');
     }
@@ -426,6 +468,17 @@ async function prepareApprovedEventContext(executor,{report,lines}){
   return context;
 }
 
+async function lockUnclaimedApprovedEvent(executor, eventId) {
+  const locked = await q(executor, "SELECT id FROM machine_production_events WHERE id=? AND status='approved' FOR UPDATE", [eventId]);
+  if (!locked.length) return false;
+  // A consistent-read snapshot can predate the first approval of a legacy
+  // unlinked event. Check its claims again using current reads under the lock.
+  const tempClaims = await q(executor, 'SELECT id FROM production_temp_machine_lines WHERE machine_event_id=? LIMIT 1 FOR UPDATE', [eventId]);
+  if (tempClaims.length) return false;
+  const approvedClaims = await q(executor, 'SELECT id FROM production_report_machine_lines WHERE machine_event_id=? LIMIT 1 FOR UPDATE', [eventId]);
+  return approvedClaims.length === 0;
+}
+
 async function assertApprovedEventForTempLine(executor,{report,line,context=null}){
   let processCode;
   if(context&&context.processCode!==undefined) processCode=context.processCode;
@@ -463,6 +516,7 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
       && isoDate(candidate.work_date)===workDate
       && String(candidate.shift||'').trim().toUpperCase()===shift.toUpperCase();
     if (linkedMatches) event = candidate;
+    else throw eventError(422, 'MACHINE_EVENT_REQUIRED', 'Event đã liên kết phải được duyệt và khớp dòng máy worker');
   }
 
   if (!event) {
@@ -471,8 +525,10 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
     let rows;
     if (context && context.candidateRows) rows = context.candidateRows;
     else {
-      rows = await q(executor,`SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status
-      FROM machine_production_events
+      rows = await q(executor,`SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,
+        (EXISTS (SELECT 1 FROM production_temp_machine_lines t WHERE t.machine_event_id=e.id)
+          OR EXISTS (SELECT 1 FROM production_report_machine_lines a WHERE a.machine_event_id=e.id)) AS has_participants
+      FROM machine_production_events e
       WHERE status='approved'
         AND process_id=?
         AND work_date=?
@@ -503,9 +559,12 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
       });
     }
 
-    if (matchingRows.length === 1) {
-      event = matchingRows[0];
-      eventId = Number(event.id);
+    if (matchingRows.length === 1 && !Number(matchingRows[0].has_participants)) {
+      const candidate = matchingRows[0];
+      if (await lockUnclaimedApprovedEvent(executor, Number(candidate.id))) {
+        event = candidate;
+        eventId = Number(event.id);
+      }
     }
   }
 

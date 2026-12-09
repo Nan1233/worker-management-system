@@ -176,7 +176,9 @@ const validateProductionReport = (payload = {}, options = {}) => {
         errors.tt_ok = 'Phải nhập sản lượng OK hoặc NG lớn hơn 0';
     }
     if (totalTime > MAX_TOTAL_TIME_HOURS) errors.total_time = 'Tổng thời gian không được vượt quá 12 giờ';
-    if (Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
+    const hasStoredGcParentTime = options.allowStoredGcParentTime === true
+        && isGiaCongMachineReport && actualTime === 0;
+    if (!hasStoredGcParentTime && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
         errors.total_time = 'Tổng thời gian phải bằng thời gian làm thực tế cộng thời gian trừ';
     }
     const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors);

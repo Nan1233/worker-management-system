@@ -29,6 +29,18 @@ test('GC PRODUCT: workbook net hours, training plan, actual and KQD reconcile', 
   assert.equal(metrics.allNg, 15);
   assert.equal(metrics.ok, 185);
   assert.equal(metrics.outputPerHour, 50);
+
+  // Cắt lồng AD327 and TỔNG ĐIỂM G5/H5 are the workbook oracle.
+  const workbookAchievement = metrics.enteredOutput / metrics.plannedOutput;
+  const workbookPoints = workbookAchievement >= 1.01 ? 30
+    : workbookAchievement > 0.95 ? 25
+    : workbookAchievement > 0.90 ? 20
+    : workbookAchievement > 0.85 ? 15
+    : workbookAchievement >= 0.80 ? 10 : 0;
+  assert.equal(workbookAchievement, 1);
+  assert.equal(workbookPoints, 25);
+  // Record the known policy mismatch until GC achievement is approved.
+  assert.equal(metrics.achievement, 0.5);
 });
 
 test('GC MACHINE: one event retains physical hours and output independently from worker credits', () => {

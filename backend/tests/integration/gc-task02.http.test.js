@@ -1,0 +1,223 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createHash } = require('node:crypto');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const mysql = require('mysql2/promise');
+const h = require('./harness');
+
+const opts = { skip: h.skipReason };
+const eventsUrl = '/api/machine-production-events';
+const state = {};
+const products = ['SYNTH-X', 'SYNTH-Y', 'SYNTH-X'];
+const workDate = h.vnDate(-1);
+const historicalDate = h.vnDate(-2);
+
+async function initializeSyntheticDatabase() {
+  const env = process.env;
+  assert.equal(env.KTC_IT_DB_HOST, '127.0.0.1');
+  assert.match(env.KTC_IT_DB_NAME, /^ktc_it_gc02(?:_[A-Za-z0-9]+)?$/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-gc02-'));
+  const schema = path.join(dir, 'schema.sql');
+  const connection = await mysql.createConnection({
+    host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
+    user: env.KTC_IT_DB_USER, password: env.KTC_IT_DB_PASSWORD || '', multipleStatements: true
+  });
+  try {
+    execFileSync(process.execPath, [
+      path.resolve(__dirname, '../../../scripts/zero-cost/extract-synthetic-schema.cjs'), schema
+    ]);
+    await connection.query('CREATE DATABASE IF NOT EXISTS ?? CHARACTER SET utf8mb4', [env.KTC_IT_DB_NAME]);
+    await connection.query('USE ??', [env.KTC_IT_DB_NAME]);
+    const [tables] = await connection.query('SHOW TABLES');
+    assert.equal(tables.length, 0, 'GC integration requires a fresh empty database');
+    await connection.query(fs.readFileSync(schema, 'utf8'));
+    await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
+    // Legacy ignored flag has no default in the snapshot DDL.
+    await connection.query("ALTER TABLE machine_production_events ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT 0");
+    await connection.query("INSERT INTO processes (id,process_code,process_name) VALUES (1,'GC','Synthetic GC'),(2,'MAI','Synthetic MAI')");
+    await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,'MACHINE')");
+    await connection.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output) VALUES (1,'Lồng','SYNTH-X',100),(1,'Lồng','SYNTH-Y',100)");
+  } finally {
+    await connection.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test.before(async () => {
+  if (!h.enabled) return;
+  ({ db: state.db } = await h.start({ initializeDatabase: initializeSyntheticDatabase }));
+  await h.request('GET', '/api/health/ready');
+  state.worker = await h.createUser(state.db, { username: 'gc-synthetic-1', role: 'worker', workerCode: '9101', processCodes: ['GC'] });
+  state.historicalWorker = await h.createUser(state.db, { username: 'gc-synthetic-2', role: 'worker', workerCode: '9102', processCodes: ['GC'] });
+  state.secondWorkerToken = (await h.loginWorker('9102')).token;
+  state.workerToken = (await h.loginWorker('9101')).token;
+  for (const [username, role, processCodes] of [
+    ['gc-manager', 'manager', ['GC']], ['gc-other', 'manager', ['MAI']], ['gc-admin', 'admin', []]
+  ]) {
+    const account = await h.createUser(state.db, { username, role, processCodes });
+    const login = await h.loginManagement(username, account.password);
+    assert.equal(login.status, 200, JSON.stringify(login.body));
+    state[username] = login.token;
+  }
+  assert.ok(state.workerToken && state.secondWorkerToken);
+});
+test.after(async () => { if (h.enabled) await h.stop(); });
+
+const reportBody = (requestId, lines = products) => ({
+  process_id: 1, work_date: workDate, shift: 'A', operation_mode: 'MACHINE',
+  machine_no: '5', product_name: lines[0], total_time: 2 * lines.length, actual_time: 2 * lines.length,
+  deduction_time: 0, tt_ok: 150 * lines.length, tt_ng: 0, actual_output: 150 * lines.length,
+  standard_output: 100, client_request_id: requestId, defects: [], deductions: [],
+  machine_lines: lines.map(product_code => ({
+    machine_id: 5, machine_code: '5', product_code, machine_time_hours: 2,
+    standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
+  }))
+});
+const approveReports = (ids, token = state['gc-manager']) =>
+  h.request('POST', '/api/production-temp/approve-selected', { token, body: { ids } });
+const postEvent = (body, token = state['gc-manager']) =>
+  h.request('POST', eventsUrl, { token, body });
+const eventBody = (line) => ({
+  process_id: 1, machine_id: 5, machine_code: '5', product_code: line.product_code,
+  work_date: workDate, shift: 'A', physical_ok_quantity: 150, machine_time_hours: 2,
+  defects: [], temp_machine_line_ids: [line.id]
+});
+const excel = (date) => h.request('GET', `/api/reports/export-excel/company-data?date=${date}&process_codes=GC&fresh=1`,
+  { token: state['gc-admin'] });
+
+test('GC HTTP submit, retry, physical run creation, approval, editing and Excel payload', opts, async () => {
+  const body = reportBody('gc02-concurrent-submit');
+  const submissions = await Promise.all([h.submitReport(state.workerToken, body), h.submitReport(state.workerToken, body)]);
+  assert.ok(submissions.every(result => [200, 201].includes(result.status)), JSON.stringify(submissions));
+  const retry = await h.submitReport(state.workerToken, body);
+  assert.ok([200, 201].includes(retry.status), JSON.stringify(retry.body));
+
+  const [lines] = await state.db.query(`SELECT ml.id, ml.product_code, ml.temp_report_id
+    FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
+    WHERE r.worker_id=? ORDER BY ml.id`, [state.worker.workerId]);
+  assert.deepEqual(lines.map(line => line.product_code), products);
+  const ids = lines.map(line => line.temp_report_id);
+  const blockedWorker = await h.submitReport(state.secondWorkerToken, reportBody('gc02-second-worker', ['SYNTH-X']));
+  assert.equal(blockedWorker.status, 422, JSON.stringify(blockedWorker.body));
+  assert.equal(blockedWorker.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  const env = process.env;
+  const independent = await mysql.createConnection({
+    host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
+    user: env.KTC_IT_DB_USER, password: env.KTC_IT_DB_PASSWORD || '', database: env.KTC_IT_DB_NAME
+  });
+  try {
+    const lockKey = createHash('sha256').update(`machine-capacity:1:${workDate}:A:5`).digest('hex');
+    const [releasedLock] = await independent.query(
+      'SELECT logical_key FROM production_report_duplicate_locks WHERE logical_key=? FOR UPDATE NOWAIT', [lockKey]
+    );
+    assert.equal(releasedLock.length, 1);
+  } finally {
+    await independent.end();
+  }
+
+  const outsideEvent = await postEvent(eventBody(lines[0]), state['gc-other']);
+  assert.equal(outsideEvent.status, 403, JSON.stringify(outsideEvent.body));
+  const outsideApproval = await approveReports([ids[0]], state['gc-other']);
+  assert.ok([403, 409].includes(outsideApproval.status), JSON.stringify(outsideApproval.body));
+
+  const created = [];
+  for (const line of lines) {
+    const sameRun = await Promise.all([postEvent(eventBody(line)), postEvent(eventBody(line))]);
+    assert.ok(sameRun.every(result => result.status === 201), JSON.stringify(sameRun));
+    const [first, again] = sameRun.map(result => result.body.data);
+    assert.equal(first.id, again.id);
+    created.push(first);
+    const approvals = await Promise.all([0, 1].map(() =>
+      h.request('POST', `${eventsUrl}/${first.id}/approve`, { token: state['gc-manager'] })));
+    assert.deepEqual(approvals.map(result => result.status).sort(), [200, 409]);
+    if (created.length === 1) {
+      const unlinkedRun = await approveReports([ids[2]]);
+      assert.equal(unlinkedRun.status, 422, JSON.stringify(unlinkedRun.body));
+      assert.equal(unlinkedRun.body.code, 'MACHINE_EVENT_REQUIRED');
+    }
+  }
+  assert.equal(new Set(created.map(run => run.id)).size, 3);
+  const [[eventCount]] = await state.db.query('SELECT COUNT(*) count FROM machine_production_events');
+  assert.equal(Number(eventCount.count), 3);
+
+  const approvals = await Promise.all([approveReports(ids), approveReports(ids)]);
+  assert.ok(approvals.some(result => result.status === 200), JSON.stringify(approvals));
+  assert.ok(approvals.every(result => [200, 409].includes(result.status)), JSON.stringify(approvals));
+  const [approved] = await state.db.query('SELECT id,source_temp_id FROM production_reports ORDER BY id');
+  assert.deepEqual(approved.map(report => report.source_temp_id).sort(), ids.slice().sort());
+
+  const reportUrl = `/api/production/${approved[0].id}`;
+  const original = await h.request('GET', reportUrl, { token: state['gc-manager'] });
+  assert.equal(original.status, 200, JSON.stringify(original.body));
+  const patch = { note: 'Synthetic edit', reason: 'GC integration note edit', expected_updated_at: original.body.data.updated_at };
+  const stale = await h.request('PUT', reportUrl, { token: state['gc-manager'], body: { ...patch, expected_updated_at: '2020-01-01T00:00:00.000Z' } });
+  assert.equal(stale.status, 409, JSON.stringify(stale.body));
+  const noteEdits = await Promise.all([0, 1].map(() =>
+    h.request('PUT', reportUrl, { token: state['gc-manager'], body: patch })));
+  assert.deepEqual(noteEdits.map(result => result.status).sort(), [200, 409], JSON.stringify(noteEdits));
+
+  const event = await h.request('GET', `${eventsUrl}/${created[0].id}`, { token: state['gc-manager'] });
+  const eventEdits = await Promise.all([0, 1].map(() =>
+    h.request('PUT', `${eventsUrl}/${created[0].id}`, {
+      token: state['gc-manager'], body: { physical_ok_quantity: 175, machine_time_hours: 2.5, expected_updated_at: event.body.data.updated_at }
+    })));
+  assert.deepEqual(eventEdits.map(result => result.status).sort(), [200, 409], JSON.stringify(eventEdits));
+  const changed = eventEdits.find(result => result.status === 200);
+  assert.equal(Number(changed.body.data.maximum_output), 250);
+  assert.equal(Number(changed.body.data.physical_counted_output), 175);
+  assert.equal(eventEdits.find(result => result.status === 409).body.code, 'MACHINE_EVENT_VERSION_CONFLICT');
+
+  const payload = await excel(workDate);
+  assert.equal(payload.status, 200, JSON.stringify(payload.body));
+  const gc = payload.body.data.processes.GC;
+  assert.equal(gc.reports.length, 3);
+  const report = gc.reports.find(item => Number(item.id) === approved[0].id);
+  assert.equal(report.note, 'Synthetic edit');
+  assert.equal(Number(report.machineLines[0].counted_output), 150);
+  assert.equal(Number(report.machineLines[0].machine_time_hours), 2);
+  const physical = gc.physicalMachineEvents.find(item => Number(item.id) === Number(created[0].id));
+  assert.equal(Number(physical.machine_time_hours), 2.5);
+  assert.equal(Number(physical.physical_counted_output), 175);
+});
+
+test('historical GC snapshots preserve both worker credits and one physical total in API and Excel data', opts, async () => {
+  const [event] = await state.db.query(`INSERT INTO machine_production_events
+    (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,
+    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,status,created_by)
+    VALUES (1,5,'5','SYNTH-X',?,'A',600,600,600,8,800,100,'approved',?)`,
+  [historicalDate, state.worker.userId]);
+  for (const [worker, hours] of [[state.worker, 5], [state.historicalWorker, 4]]) {
+    const [report] = await state.db.query(`INSERT INTO production_reports
+      (worker_id,process_id,work_date,shift,operation_mode,machine_no,product_name,total_time,actual_time,
+      deduction_time,standard_output,training_percent_snapshot,actual_output,tt_ok,tt_ng,status)
+      VALUES (?,1,?,'A','MACHINE','5','SYNTH-X',?,?,0,100,100,600,600,0,'approved')`,
+    [worker.workerId, historicalDate, hours, hours]);
+    await state.db.query(`INSERT INTO production_report_machine_lines
+      (report_id,machine_event_id,machine_id,machine_code,product_code,machine_time_hours,
+      standard_output,ok_quantity,ng_quantity,maximum_output,counted_output,earned_standard_hours,sort_order)
+      VALUES (?,?,5,'5','SYNTH-X',?,100,600,0,800,600,6,1)`, [report.insertId, event.insertId, hours]);
+  }
+
+  const dashboard = await h.request('GET', `/api/dashboard/summary?from=${historicalDate}&to=${historicalDate}&process_id=1`,
+    { token: state['gc-admin'] });
+  assert.equal(dashboard.status, 200, JSON.stringify(dashboard.body));
+  const { machine_performance: physical, machine_summary: machines, worker_summary: workers } = dashboard.body.data;
+  assert.deepEqual([physical.total_machine_hours, physical.counted_output], [8, 600], JSON.stringify({ physical, machines, workers, historicalDate }));
+  assert.deepEqual(machines.map(row => [row.machine_hours, row.counted_output]), [[8, 600]]);
+  assert.deepEqual(workers.map(row => [row.worker_hours, row.actual_output]).sort(), [[4, 600], [5, 600]]);
+
+  const payload = await excel(historicalDate);
+  assert.equal(payload.status, 200, JSON.stringify(payload.body));
+  const gc = payload.body.data.processes.GC;
+  const events = gc.physicalMachineEvents.filter(row => Number(row.id) === event.insertId);
+  assert.deepEqual(events.map(row => [Number(row.machine_time_hours), Number(row.physical_counted_output)]), [[8, 600]]);
+  const reports = gc.reports.filter(row => row.machineLines.some(line => Number(line.machine_event_id) === event.insertId));
+  assert.deepEqual(reports.map(row => [row.machineAccounting.grossHours,
+    Number(row.machineLines[0].machine_time_hours), Number(row.machineLines[0].counted_output)]).sort(),
+  [[8, 4, 600], [8, 5, 600]]);
+});

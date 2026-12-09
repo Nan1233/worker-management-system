@@ -113,3 +113,43 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s scripts/zero-cost -p 'test_ktcExcelSheetInventory.py' -v
+
+  gc-http-integration:
+    name: GC HTTP lifecycle (disposable MySQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: ktc_it_gc02
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run GC integration against the local service only
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_IT_DB_HOST=127.0.0.1 KTC_IT_DB_PORT=3306 KTC_IT_DB_NAME=ktc_it_gc02 KTC_IT_DB_USER=gc_fixture
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 48)" JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
+          node --test tests/integration/gc-task02.http.test.js
