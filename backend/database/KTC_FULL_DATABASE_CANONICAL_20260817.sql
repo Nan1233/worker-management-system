@@ -524,12 +524,16 @@ CREATE TABLE IF NOT EXISTS notifications (
   type VARCHAR(80) NULL,
   title VARCHAR(255) NOT NULL,
   message TEXT NULL,
+  link_url VARCHAR(1000) NULL,
+  entity_type VARCHAR(80) NULL,
+  entity_id BIGINT NULL,
   data_json JSON NULL,
   is_read TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   read_at DATETIME NULL,
   PRIMARY KEY (id),
-  KEY idx_notification_user (user_id, is_read, created_at)
+  KEY idx_notification_user (user_id, is_read, created_at),
+  KEY idx_notification_entity (entity_type, entity_id)
 );
 
 -- ==================== 004_sync_and_export_schema.sql ====================
