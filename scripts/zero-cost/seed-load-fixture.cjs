@@ -24,7 +24,7 @@ async function main(){
  const proc=processes[(i-1)%processes.length];
  await db.execute('INSERT INTO worker_processes(worker_id,process_id) VALUES(?,?)',[w.insertId,proc.id]);
  // Worker login resolves worker_code; username is the users table identity.
- workers.push({username:code,workerId:w.insertId,processId:proc.id, userId:u.insertId});
+ workers.push({username:code,workerId:w.insertId,processId:proc.id,userId:u.insertId});
  }
  const profile=process.env.KTC_FIXTURE_PROFILE||'baseline';
  if(!['baseline','heavy-year'].includes(profile))throw Error('Unknown fixture profile');
