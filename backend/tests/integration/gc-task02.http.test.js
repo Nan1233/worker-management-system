@@ -307,19 +307,19 @@ test('a unique unclaimed legacy event can still be linked during GC approval', o
 
 test('GC pending interval edits and rejected resubmits revalidate locked machine capacity atomically', opts, async () => {
   const editDate = h.vnDate(-5);
-  const bodyFor = (requestId, startHour, endHour) => {
+  const bodyFor = (requestId, startHour, endHour, date = editDate) => {
     const body = reportBody(requestId, ['SYNTH-X']);
-    body.work_date = editDate;
+    body.work_date = date;
     body.machine_no = '6';
     body.machine_lines[0].machine_code = '6';
-    body.machine_lines[0].participation_start_at = `${editDate} ${String(startHour).padStart(2, '0')}:00:00`;
-    body.machine_lines[0].participation_end_at = `${editDate} ${String(endHour).padStart(2, '0')}:00:00`;
+    body.machine_lines[0].participation_start_at = `${date} ${String(startHour).padStart(2, '0')}:00:00`;
+    body.machine_lines[0].participation_end_at = `${date} ${String(endHour).padStart(2, '0')}:00:00`;
     return body;
   };
-  const lineFor = (startHour, endHour) => ({
+  const lineFor = (startHour, endHour, date = editDate) => ({
     machine_id: 6, machine_code: '6', product_code: 'SYNTH-X', machine_time_hours: endHour - startHour,
-    participation_start_at: `${editDate} ${String(startHour).padStart(2, '0')}:00:00`,
-    participation_end_at: `${editDate} ${String(endHour).padStart(2, '0')}:00:00`,
+    participation_start_at: `${date} ${String(startHour).padStart(2, '0')}:00:00`,
+    participation_end_at: `${date} ${String(endHour).padStart(2, '0')}:00:00`,
     standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
   });
   const persistedInterval = async (id) => {
@@ -352,6 +352,41 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   const afterRejectedEdit = await persistedInterval(edited.body.id);
   assert.equal(String(afterRejectedEdit.participation_start_at).slice(11, 19), '10:00:00');
   assert.equal(String(afterRejectedEdit.participation_end_at).slice(11, 19), '12:00:00');
+  const [[editedLine]] = await state.db.query('SELECT id FROM production_temp_machine_lines WHERE temp_report_id=?', [edited.body.id]);
+  const handoffEvent = await postEvent({
+    process_id: 1, machine_id: 6, machine_code: '6', product_code: 'SYNTH-X', work_date: editDate, shift: 'A',
+    physical_ok_quantity: 150, machine_time_hours: 2, defects: [], temp_machine_line_ids: [editedLine.id]
+  });
+  assert.equal(handoffEvent.status, 201, JSON.stringify(handoffEvent.body));
+  const eventApproval = await h.request('POST', `${eventsUrl}/${handoffEvent.body.data.id}/approve`, { token: state['gc-manager'] });
+  assert.equal(eventApproval.status, 200, JSON.stringify(eventApproval.body));
+  const reportApproval = await approveReports([edited.body.id]);
+  assert.equal(reportApproval.status, 200, JSON.stringify(reportApproval.body));
+  const [[approvedInterval]] = await state.db.query(`SELECT CAST(participation_start_at AS CHAR) participation_start_at,
+      CAST(participation_end_at AS CHAR) participation_end_at,machine_event_id
+    FROM production_report_machine_lines WHERE report_id=?`, [reportApproval.body.data.approved_ids[0]]);
+  assert.equal(String(approvedInterval.participation_start_at).slice(11, 19), '10:00:00');
+  assert.equal(String(approvedInterval.participation_end_at).slice(11, 19), '12:00:00');
+  assert.ok(Number(approvedInterval.machine_event_id) > 0);
+
+  // Two concurrent interval edits contend for the same free handoff window. The
+  // machine-capacity lock must serialize the checks so only one claim commits.
+  const concurrentDate = h.vnDate(-6);
+  const anchor = await h.submitReport(state.workerToken, bodyFor('gc02-interval-race-anchor', 8, 10, concurrentDate));
+  const contenderA = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-interval-race-a', 12, 14, concurrentDate));
+  const contenderB = await h.submitReport(state.thirdWorkerToken, bodyFor('gc02-interval-race-b', 16, 18, concurrentDate));
+  assert.deepEqual([anchor.status, contenderA.status, contenderB.status], [201, 201, 201]);
+  const [[versionA]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [contenderA.body.id]);
+  const [[versionB]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [contenderB.body.id]);
+  const concurrentEdits = await Promise.all([
+    updatePending(contenderA.body.id, state.secondWorkerToken, lineFor(10, 12, concurrentDate), versionA.updated_at),
+    updatePending(contenderB.body.id, state.thirdWorkerToken, lineFor(10, 12, concurrentDate), versionB.updated_at)
+  ]);
+  assert.deepEqual(concurrentEdits.map(result => result.status).sort(), [200, 422], JSON.stringify(concurrentEdits));
+  const [claimedRows] = await state.db.query(`SELECT r.id,CAST(ml.participation_start_at AS CHAR) participation_start_at
+    FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
+    WHERE r.id IN (?,?) ORDER BY r.id`, [contenderA.body.id, contenderB.body.id]);
+  assert.equal(claimedRows.filter(row => String(row.participation_start_at).slice(11, 19) === '10:00:00').length, 1);
 
   // Rejection releases the old assignment. If another worker consumes that slot, a same-interval
   // worker edit/resubmit must re-check current capacity rather than trusting its historical check.

@@ -8,6 +8,30 @@ const { validateMachineWorkerCapacityLocked } = require("../domain/factoryMachin
 
 const { WORKER_EDIT_TIME_LIMIT_ENABLED, WORKER_EDIT_WINDOW_MS, WORKER_EDITABLE_STATUSES, getWorkerEditWindowStart } = require("../utils/workerEditWindowPolicy");
 
+function machineIntervalTimestamp(value) {
+    if (value == null || value === "") return null;
+    if (value instanceof Date) return value.getTime();
+    const raw = String(value).trim();
+    if (!raw) return null;
+    // GC participation intervals use the shift's local wall time in DATETIME(3).
+    // Normalize SQL, ISO-T, optional Z, and fractional-second representations to
+    // one epoch value before comparison; the API validator rejects unsupported
+    // offsets and invalid calendar values before this helper is reached.
+    const iso = raw.replace("T", " ").replace(/Z$/i, "").replace(" ", "T");
+    const timestamp = Date.parse(`${iso}Z`);
+    return Number.isFinite(timestamp) ? timestamp : `invalid:${raw}`;
+}
+
+function machineIntervalSignature(lines) {
+    return (Array.isArray(lines) ? lines : []).map((line) => [
+        Number(line?.machine_id) || 0,
+        String(line?.machine_code || "").trim().toUpperCase(),
+        String(line?.product_code || "").trim(),
+        machineIntervalTimestamp(line?.participation_start_at),
+        machineIntervalTimestamp(line?.participation_end_at)
+    ]).map((parts) => JSON.stringify(parts)).sort();
+}
+
 module.exports = {
     async updateReport(id, data, changedBy, reason = null, options = {}) {
         const connection = options.connection || await getConnection();
@@ -184,9 +208,16 @@ module.exports = {
                     || String(current.work_date || "").slice(0, 10) !== nextWorkDate
                     || String(current.shift || "").trim().toUpperCase() !== String(nextShift || "").trim().toUpperCase()
                     || nextWorkerId !== Number(current.worker_id);
+                const previousIntervals = machineIntervalSignature(oldSnapshot?.machine_lines);
+                const nextIntervals = machineIntervalSignature(normalizedMachineLines);
+                const intervalChanged = previousIntervals.length !== nextIntervals.length
+                    || previousIntervals.some((signature, index) => signature !== nextIntervals[index]);
                 // A note/output-only edit does not create a new machine assignment.
                 // Keep historical reports editable without re-checking their legacy sharing state.
-                if (assignmentChanged) {
+                // Interval-only changes alter the occupied time window, and rejected
+                // reports release capacity until resubmitted, so both must be checked
+                // against current rows while holding the machine-capacity locks.
+                if (assignmentChanged || intervalChanged || resubmittingRejected) {
                     await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, normalizedMachineLines, connection);
                     const lockedCapacity = await validateMachineWorkerCapacityLocked({
                         executor: connection, processCode: processRows[0]?.process_code,
