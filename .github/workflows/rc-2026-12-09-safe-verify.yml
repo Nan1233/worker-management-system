@@ -76,7 +76,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check
-      - run: node --test tests/test-worker-load.test.js tests/auth-login-controller.behavior.test.js tests/worker-schema-batch.test.js
+      - run: node --test tests/test-worker-load.test.js tests/auth-login-controller.behavior.test.js tests/worker-schema-batch.test.js tests/auth-error-handling.test.js
 
   desktop-source:
     name: Electron static and export contracts (no publish)
