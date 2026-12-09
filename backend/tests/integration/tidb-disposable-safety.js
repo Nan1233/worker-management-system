@@ -80,12 +80,15 @@ function verifyLimitedGrants(rows, target) {
 }
 
 async function verifyConnectionIdentity(connection, target) {
-  const [rows] = await connection.query('SELECT DATABASE() AS database_name, @@hostname AS server_hostname, @@version AS server_version');
+  const [rows] = await connection.query('SELECT DATABASE() AS database_name, @@hostname AS server_hostname, @@version AS server_version, @@sql_mode AS sql_mode');
   const identity = rows && rows[0];
   if (!identity) throw new Error('TiDB identity query returned no row');
   if (String(identity.database_name || '') !== target.expectedDatabase) throw new Error('SELECT DATABASE() identity mismatch');
   if (String(identity.server_hostname || '') !== target.expectedServerHostname) throw new Error('TiDB server hostname identity mismatch');
   if (!/tidb/i.test(String(identity.server_version || ''))) throw new Error('Connected server does not identify as TiDB');
+  if (typeof identity.sql_mode !== 'string' || /(?:^|,)\\s*(?:NO_BACKSLASH_ESCAPES|ANSI_QUOTES)(?:,|$)/i.test(identity.sql_mode)) {
+    throw new Error('Unsupported TiDB SQL mode for guarded SQL parser');
+  }
 
   let clusterRows;
   try {
@@ -109,6 +112,7 @@ async function verifyConnectionIdentity(connection, target) {
     database: String(identity.database_name),
     serverHostname: String(identity.server_hostname),
     serverVersion: String(identity.server_version),
+    sqlMode: identity.sql_mode,
     clusterId,
     grantsVerified
   });
@@ -122,6 +126,8 @@ function assertDestructiveTarget(target, identity) {
       || identity.database !== target.expectedDatabase
       || identity.serverHostname !== target.expectedServerHostname
       || !/tidb/i.test(identity.serverVersion)
+      || typeof identity.sqlMode !== 'string'
+      || /(?:^|,)\\s*(?:NO_BACKSLASH_ESCAPES|ANSI_QUOTES)(?:,|$)/i.test(identity.sqlMode)
       || identity.clusterId !== target.expectedClusterId
       || identity.grantsVerified !== true) {
     throw new Error('Destructive SQL blocked: disposable TiDB cluster, database, or scoped grants are not verified');
@@ -134,7 +140,8 @@ async function verifyBeforeDestructive(connection, target, previousIdentity) {
   assertDestructiveTarget(target, currentIdentity);
   if (previousIdentity && (currentIdentity.clusterId !== previousIdentity.clusterId
       || currentIdentity.database !== previousIdentity.database
-      || currentIdentity.serverHostname !== previousIdentity.serverHostname)) {
+      || currentIdentity.serverHostname !== previousIdentity.serverHostname
+      || currentIdentity.sqlMode !== previousIdentity.sqlMode)) {
     throw new Error('Destructive SQL blocked: TiDB identity changed during the integration run');
   }
   return currentIdentity;
