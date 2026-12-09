@@ -42,3 +42,56 @@ test('approved machine-event rewrite does not mutate unrelated SQL or parameters
   assert.deepEqual(normalizeApprovedMachineEventQuery(sql, params), { sql, params });
   assert.deepEqual(params, ['M-1']);
 });
+
+test('Cloudflare split TiDB credentials are percent-encoded before driver connection', async () => {
+  const previousEnv = {
+    KTC_CLOUDFLARE_WORKER: process.env.KTC_CLOUDFLARE_WORKER,
+    DB_HOST: process.env.DB_HOST,
+    DB_PORT: process.env.DB_PORT,
+    DB_USER: process.env.DB_USER,
+    DB_PASSWORD: process.env.DB_PASSWORD,
+    DB_NAME: process.env.DB_NAME,
+  };
+  const previousGlobals = {
+    worker: globalThis.__KTC_CLOUDFLARE_WORKER,
+    connect: globalThis.__KTC_TIDB_CONNECT,
+    env: globalThis.__KTC_CLOUDFLARE_ENV,
+  };
+  let capturedUrl = '';
+  try {
+    process.env.KTC_CLOUDFLARE_WORKER = 'true';
+    process.env.DB_HOST = 'tidb.example';
+    process.env.DB_PORT = '4000';
+    process.env.DB_USER = 'worker@branch';
+    process.env.DB_PASSWORD = 'p@ss%word';
+    process.env.DB_NAME = 'worker_management_test';
+    globalThis.__KTC_CLOUDFLARE_WORKER = true;
+    globalThis.__KTC_CLOUDFLARE_ENV = {};
+    globalThis.__KTC_TIDB_CONNECT = ({ url }) => {
+      capturedUrl = url;
+      return { execute: async () => ({ rows: [{ ok: 1 }] }) };
+    };
+    delete require.cache[require.resolve('../config/db')];
+    const db = require('../config/db');
+    await db.promise().query('SELECT 1 AS ok');
+    const parsed = new URL(capturedUrl);
+    assert.equal(decodeURIComponent(parsed.username), process.env.DB_USER);
+    assert.equal(decodeURIComponent(parsed.password), process.env.DB_PASSWORD);
+    assert.equal(/%(?![0-9A-Fa-f]{2})/.test(parsed.username), false);
+    assert.equal(/%(?![0-9A-Fa-f]{2})/.test(parsed.password), false);
+    assert.equal(decodeURIComponent(parsed.pathname.slice(1)), process.env.DB_NAME);
+    await db.closePool();
+  } finally {
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    if (previousGlobals.worker === undefined) delete globalThis.__KTC_CLOUDFLARE_WORKER;
+    else globalThis.__KTC_CLOUDFLARE_WORKER = previousGlobals.worker;
+    if (previousGlobals.connect === undefined) delete globalThis.__KTC_TIDB_CONNECT;
+    else globalThis.__KTC_TIDB_CONNECT = previousGlobals.connect;
+    if (previousGlobals.env === undefined) delete globalThis.__KTC_CLOUDFLARE_ENV;
+    else globalThis.__KTC_CLOUDFLARE_ENV = previousGlobals.env;
+    delete require.cache[require.resolve('../config/db')];
+  }
+});
