@@ -128,7 +128,7 @@ function assertDestructiveTarget(target, identity) {
       || identity.serverHostname !== target.expectedServerHostname
       || !/tidb/i.test(identity.serverVersion)
       || typeof identity.sqlMode !== 'string'
-      || /(?:^|,)\\s*(?:NO_BACKSLASH_ESCAPES|ANSI_QUOTES)(?:,|$)/i.test(identity.sqlMode)
+      || /(?:^|,)\s*(?:NO_BACKSLASH_ESCAPES|ANSI_QUOTES)(?:,|$)/i.test(identity.sqlMode)
       || identity.clusterId !== target.expectedClusterId
       || identity.grantsVerified !== true) {
     throw new Error('Destructive SQL blocked: disposable TiDB cluster, database, or scoped grants are not verified');
