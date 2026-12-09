@@ -166,3 +166,35 @@ test('an audit failure rolls the permission change back (no unaudited change)', 
   assert.ok(fake.state.log.includes('ROLLBACK'));
   assert.ok(!fake.state.log.includes('COMMIT'));
 });
+
+
+test('conflicting role and user overrides preserve per-user precedence and invalidate cached grants', async () => {
+  const fake = createFakeDb({ users: { 7: 'lead', 11: 'lead' } });
+  const { service } = load(fake);
+  const target = { id: 7, role: 'lead' };
+  const peer = { id: 11, role: 'lead' };
+  const code = 'REPORT_EXPORT';
+  assert.equal(await service.hasPermission(target, code), true);
+  assert.equal(await service.hasPermission(peer, code), true);
+  await service.setRolePermission('lead', code, true);
+  await service.setUserPermission(7, code, false);
+  assert.equal(await service.hasPermission(target, code), false);
+  assert.equal(await service.hasPermission(peer, code), true);
+  await service.setRolePermission('lead', code, false);
+  await service.setUserPermission(7, code, true);
+  assert.equal(await service.hasPermission(target, code), true);
+  assert.equal(await service.hasPermission(peer, code), false);
+  await service.setUserPermission(7, code, null);
+  assert.equal(await service.hasPermission(target, code), false);
+  await service.setRolePermission('lead', code, null);
+  assert.equal(await service.hasPermission(target, code), true);
+  assert.equal(await service.hasPermission(peer, code), true);
+});
+
+test('legacy deny rows cannot revoke mandatory lead permissions', async () => {
+  const fake = createFakeDb();
+  fake.state.role.set('lead:REPORT_APPROVED_EDIT', 0);
+  fake.state.user.set('7:REPORT_APPROVED_EDIT', 0);
+  const { service } = load(fake);
+  assert.equal(await service.hasPermission({ id: 7, role: 'lead' }, 'REPORT_APPROVED_EDIT'), true);
+});
