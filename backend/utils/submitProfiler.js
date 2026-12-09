@@ -36,8 +36,9 @@ function instrumentPool(pool) {
  const get=pool.getConnection;
  const patched=new WeakSet();
  pool.getConnection=function(cb){
+  const context=store.getStore();
   const wait=start('connection_wait');
-  return get.call(this,(err,conn)=>{
+  return get.call(this,(err,conn)=>store.run(context,()=>{
    wait();
    if(!err&&conn){
     if(!patched.has(conn)){
@@ -50,6 +51,10 @@ function instrumentPool(pool) {
        const last=args.length-1;
        if(typeof args[last]==='function'){
         const cb=args[last];args[last]=function(...values){end();return cb.apply(this,values);};
+       }else if(args[0] && typeof args[0].onResult==='function'){
+        // Pool.query passes an existing mysql2 Query command instead of a callback.
+        const command=args[0], cb=command.onResult;
+        command.onResult=function(...values){end();return cb.apply(this,values);};
        }else return original.apply(this,args);
        try{return original.apply(this,args);}catch(e){end();throw e;}
       };
@@ -59,7 +64,7 @@ function instrumentPool(pool) {
     // acquisition/release semantics or count a hold across pool borrowers.
    }
    return cb(err,conn);
-  });
+  }));
  };
 }
 module.exports={enabled,middleware,measure,start,count,wrap,active,instrumentPool};
