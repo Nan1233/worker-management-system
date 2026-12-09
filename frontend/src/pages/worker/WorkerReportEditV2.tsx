@@ -53,6 +53,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const [changeReason, setChangeReason] = useState("");
   const [form, setForm] = useState<FormState>(initialForm);
   const ttOkInputRef = useRef<HTMLInputElement>(null);
+  const latestTtOkDraftRef = useRef<string | null>(null);
   const [deductions, setDeductions] = useState<DeductionState>(initialDeduction);
   const [selectedNg, setSelectedNg] = useState<NgKey[]>([]);
   const [selectedDeduction, setSelectedDeduction] = useState<string[]>([]);
@@ -274,9 +275,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
   const updateNg = (key: NgKey, value: string) => setForm((current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
   const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
-    // Capture the value before scheduling the functional state update. React may
-    // restore the controlled input's previous DOM value before the updater runs.
     const ttOk = event.target.value.replace(/\D/g, "");
+    latestTtOkDraftRef.current = ttOk;
     setForm((current) => recalcQuality({ ...current, ttOk }));
   };
   const onNumberBlur = () => setForm((current) => recalcQuality(current));
@@ -312,7 +312,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
-    const liveTtOk = ttOkInputRef.current && !ttOkInputRef.current.readOnly ? ttOkInputRef.current.value.replace(/\D/g, "") : null;
+    const liveTtOk = latestTtOkDraftRef.current ?? (ttOkInputRef.current && !ttOkInputRef.current.readOnly ? ttOkInputRef.current.value.replace(/\D/g, "") : null);
     const currentForm = liveTtOk === null ? form : recalcQuality({ ...form, ttOk: liveTtOk });
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
