@@ -60,7 +60,7 @@ test('fails closed for executable comments, TiDB/MySQL comment variants and clie
     '/*M!100100 DROP TABLE users */;',
     '/*T![clustered_index] DROP TABLE users */;',
     '/*+ SET_VAR(optimizer_switch=\'x\') */ SELECT 1;',
-    'DELIMITER $$\\nDROP TABLE users$$\\nDELIMITER ;'
+    'DELIMITER $\\nDROP TABLE users$\\nDELIMITER ;',\n    'DELIMITER //\\nDROP TABLE users//\\nDELIMITER ;'
   ]) assert.throws(() => splitSqlStatements(sql), /forbidden|unsupported/);
 });
 
@@ -69,7 +69,7 @@ test('rejects nested comments and unsupported dynamic SQL statements', async () 
   const queries = [];
   const connection = { async query(sql) { queries.push(sql); } };
   const safety = { async verifyBeforeDestructive() { return {}; }, assertDestructiveTarget() {} };
-  for (const sql of ['CALL dangerous_proc();', 'PREPARE s FROM \'DROP TABLE users\';', 'USE other_db;']) {
+  for (const sql of ['CALL dangerous_proc();', 'PREPARE s FROM \'DROP TABLE users\';', 'USE other_db;', 'CREATE PROCEDURE p() BEGIN SELECT 1; END;', 'CREATE TRIGGER t BEFORE INSERT ON x FOR EACH ROW SET @x = 1;']) {
     await assert.rejects(() => executeGuardedSqlScript(connection, sql, {}, {}, safety), /unsupported statement/);
   }
   assert.deepEqual(queries, []);
