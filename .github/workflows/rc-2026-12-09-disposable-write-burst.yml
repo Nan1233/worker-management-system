@@ -46,6 +46,7 @@ jobs:
       LOGIN_NETWORK_RATE_LIMIT: 1000
       DB_CONNECTION_LIMIT: 20
       DB_QUEUE_LIMIT: 10000
+      KTC_SUBMIT_PROFILE: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,6 +90,9 @@ jobs:
       - name: 400 concurrent authenticated DO submissions
         shell: bash
         run: node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Aggregate request profiling (preflight plus burst)
+        if: always()
+        run: node scripts/zero-cost/summarize-submit-profile.cjs validation-artifacts/backend.log validation-artifacts/submit-profile.json
       - name: Summarize non-sensitive backend failures
         if: failure()
         shell: bash
@@ -100,7 +104,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rc-disposable-400-write-results
-          path: validation-artifacts/worker-write-burst.json
+          path: |
+            validation-artifacts/worker-write-burst.json
+            validation-artifacts/submit-profile.json
           if-no-files-found: warn
       - name: Remove private fixture and terminate local API
         if: always()
