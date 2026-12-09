@@ -34,3 +34,32 @@ test('MAI single-row arithmetic: synthetic approved snapshot at 100% training',(
  assert.equal(m.ok,475);
  assert.equal(m.allNg,5);
 });
+
+const {buildCommonProcessExcelRowValues}=require('../../backend/services/commonProcessExcelRowValues');
+const { _private: {getMetrics,writeRow,LAYOUTS} }=require('../electron/companyExcelLocal.cjs');
+const ExcelJS=require('exceljs');
+// Workbook TT Mài AG846/AG1479 and TT Đo AC406/AC1430 confirm factor
+// in denominator, not numerator. Synthetic inputs, no company records.
+for(const code of ['MAI','DO']){
+ for(const [percent,target,ratio] of [[50,400,1.5],[80,640,.9375],[100,800,.75],[0,0,null],[1,8,75]]){
+  test(code+' training '+percent+'% across report/export paths',()=>{
+   const r={process_code:code,operation_mode:'MANUAL',actual_time:8,total_time:8,deduction_time:0,actual_output:600,tt_ok:590,tt_ng:10,standard_output:100,training_percent_snapshot:percent,training_percent:99,defects:[{quantity:10}],excelExportTimes:{actualHours:8,totalHours:8,deductionHours:0,deductions:[]}};
+   const m=calculateProductionMetrics(r);
+   assert.equal(m.plannedOutput,target);assert.equal(m.achievement,ratio);assert.equal(m.adjustedOutput,600);
+   const row=buildCommonProcessExcelRowValues(r,[],[],0);
+   assert.equal(row[27],target);assert.equal(row[29],ratio);
+   const e=getMetrics(r);assert.equal(e.plannedOutput,target);assert.equal(e.achievement,ratio);
+  });
+ }
+ test(code+' plan cell: empty/static/formula',()=>{
+  const r={process_code:code,actual_time:8,total_time:8,deduction_time:0,actual_output:600,tt_ok:600,tt_ng:0,standard_output:100,training_percent_snapshot:80,work_date:'2026-12-01'};
+  const sheet=new ExcelJS.Workbook().addWorksheet('synthetic');
+  const layout=LAYOUTS[code];
+  for(const [i,value] of [[1,null],[2,100],[3,{formula:'8*100*0.8',result:640}]]){
+   sheet.getRow(i).getCell(layout.fixed.standardOutput).value=value;
+   writeRow(sheet,i,r,layout,[],[],1);
+   const cell=sheet.getRow(i).getCell(layout.fixed.standardOutput);
+   if(i===3)assert.equal(cell.value.formula,'8*100*0.8');else assert.equal(cell.value,640);
+  }
+ });
+}
