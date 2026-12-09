@@ -98,3 +98,16 @@ jobs:
       - run: npm run test:deployment-profile
       - run: npm run test:machine-time
       - run: npm run test:cvk-export
+
+  excel-inventory:
+    name: Excel inventory synthetic fixture (no real workbook)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s scripts/zero-cost -p 'test_ktcExcelSheetInventory.py' -v
