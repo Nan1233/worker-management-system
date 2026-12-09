@@ -10,6 +10,9 @@
   "workers_dev": true,
   "previews": {},
   "keep_vars": true,
+  "secrets": {
+    "required": ["JWT_SECRET", "DB_USER", "DB_PASSWORD", "TIDB_DATABASE_URL", "GOOGLE_SERVICE_ACCOUNT"]
+  },
   "observability": {
     "enabled": true,
     "redact_query_string": true
@@ -21,7 +24,6 @@
     "DB_NAME": "worker_management_test",
     "DB_HOST": "gateway01.ap-southeast-1.prod.aws.tidbcloud.com",
     "DB_PORT": "4000",
-    "DB_SSL_CA": "...",
     "DB_CONNECTION_LIMIT": "6",
     "DB_WORKER_CONNECTION_LIMIT": "2",
     "DB_WORKER_MAX_IDLE": "1",
