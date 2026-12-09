@@ -117,7 +117,18 @@ function appendDeductionEntry(target, id, code, name, hours) {
   });
 }
 
+// MAI/DO December 2026 TT Mài AG/AI and TT Đo AC/AE.
+// Callers supply the already-resolved productivity hours; do not infer deductions here.
+// Training is a DB percentage converted once at the boundary.
+function calculateMaiDoTarget({ hours, hourlyStandard, factor, output }) {
+  const valid = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const plannedOutput = valid(hours) && valid(hourlyStandard) && valid(factor) && factor <= 1
+    ? hours * hourlyStandard * factor : null;
+  return { plannedOutput, achievement: plannedOutput > 0 && valid(output) ? output / plannedOutput : null };
+}
+
 module.exports = {
+  calculateMaiDoTarget,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
