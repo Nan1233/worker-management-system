@@ -1,3 +1,4 @@
+const profile = require('../utils/submitProfiler');
 const ProductionTemp = require("../models/productionTempModel");
 const submissionService = require("../services/productionTempSubmissionService");
 const { publicMessage } = require("../utils/httpError");
@@ -228,10 +229,10 @@ exports.createTempReport = async (req, res) => {
         // =================================================
 
         const validation =
-            validateProductionReport(
+            profile.measure('business_validation', () => validateProductionReport(
                 req.body,
                 { skipActualOutputFormula: true }
-            );
+            ));
 
 
         if (!validation.valid) {
@@ -377,7 +378,7 @@ exports.createTempReport = async (req, res) => {
             ? await require("../services/cloudflareTempReportNormalization").normalizeTempChildRows(defects, deductions, data.process_id)
             : { defects, deductions };
         const result =
-            await submissionService.createCompleteReport({
+            await profile.measure('persistence', () => submissionService.createCompleteReport({
                     data,
                     ...submissionDetails,
                     machineLines: machineValidation.lines,
@@ -387,7 +388,7 @@ exports.createTempReport = async (req, res) => {
                         description: "Công nhân tạo báo cáo sản xuất chờ duyệt",
                         ...requestMeta(req)
                     }
-                });
+                }));
 
 
         queuePostCreateSideEffects({
