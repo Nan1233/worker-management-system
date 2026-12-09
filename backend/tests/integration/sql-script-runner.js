@@ -78,6 +78,10 @@ function splitSqlStatements(sql) {
 async function executeGuardedSqlScript(connection, sql, target, identity, safety) {
   const statements = splitSqlStatements(sql);
   for (const statement of statements) {
+    // Refuse statements that can escape the pre-provisioned schema or alter account security.
+    if (/^(USE|CREATE\\s+(DATABASE|SCHEMA|USER)|DROP\\s+(DATABASE|SCHEMA|USER)|ALTER\\s+(DATABASE|SCHEMA|USER)|GRANT|REVOKE)\\b/i.test(statement)) {
+      throw new Error('SQL script contains a forbidden database-scope or privilege statement');
+    }
     // Guard every individual statement, not just the multi-statement source file.
     safety.assertDestructiveTarget(target, identity);
     await connection.query(statement);
