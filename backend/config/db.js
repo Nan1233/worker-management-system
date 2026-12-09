@@ -127,6 +127,30 @@ function isRetryableRead(sql, error) {
     || /network|fetch failed|connection reset|temporarily unavailable|timeout/.test(message);
 }
 
+function sanitizeProviderDiagnostic(value) {
+  return String(value ?? "")
+    .slice(0, 1000)
+    .replace(/mysql:\/\/[^\s"'<>]+/gi, "[REDACTED_DATABASE_URL]")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[REDACTED_URL]")
+    .replace(/(authorization\s*[:=]\s*)(?:basic|bearer)\s+[^\s,;]+/gi, "$1[REDACTED]")
+    .replace(/((?:password|passwd|token|secret)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+    .replace(/(basic\s+)[A-Za-z0-9+/=]{12,}/gi, "$1[REDACTED]")
+    .slice(0, 500);
+}
+
+function getProviderDiagnostic(error) {
+  const providerDetails = error?.details && typeof error.details === "object" ? error.details : null;
+  const providerCode = providerDetails?.code;
+  const providerMessage = providerDetails?.message || error?.message || "";
+  return {
+    providerCode: typeof providerCode === "string" && /^[A-Z0-9_.-]{1,80}$/i.test(providerCode)
+      ? providerCode
+      : null,
+    providerMessage: providerMessage ? sanitizeProviderDiagnostic(providerMessage) : null,
+    providerDetailsPresent: Boolean(providerDetails),
+  };
+}
+
 function wrapCloudflareError(error, sql) {
   const wrapped = new Error(`TiDB query failed: ${getErrorDetail(error)}`);
   if (error && typeof error === "object") {
@@ -135,11 +159,10 @@ function wrapCloudflareError(error, sql) {
     }
   }
   wrapped.cause = error;
-  // Keep provider errors available for internal classification without attaching
-  // raw SQL or bindings to the structured details used by callers.
   if (/too many subrequests/i.test(getErrorDetail(error))) wrapped.isSubrequestLimit = true;
   wrapped.details = {
     ...databaseErrorLogFields(error),
+    ...getProviderDiagnostic(error),
     operation: String(sql || "").trim().match(/^(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)\b/i)?.[1]?.toUpperCase() ?? null,
     subrequestLimit: Boolean(wrapped.isSubrequestLimit),
   };
