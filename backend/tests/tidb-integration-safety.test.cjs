@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const safety = require('./integration/tidb-disposable-safety');
 
-const SCHEMA_PRIVILEGES = 'SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX';
+const SCHEMA_PRIVILEGES = 'SELECT, INSERT, UPDATE, DELETE, CREATE, DROP';
 
 function validEnv(overrides = {}) {
   return {
@@ -157,10 +157,18 @@ test('permits only read access to the TiDB cluster identity row outside the disp
 
 
 
-test('rejects missing individual minimum privileges rather than silently widening grants', () => {
+test('rejects missing minimum privileges and refuses unnecessary ALTER or INDEX grants', () => {
   const target = safety.validateConfig(validEnv());
-  const rows = grantRows().filter((row) => !row.Grants.includes('INDEX'));
-  assert.throws(() => safety.verifyLimitedGrants(rows, target), /minimum schema privilege: INDEX/);
+  for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP']) {
+    const rows = [{ Grants: "GRANT USAGE ON *.* TO 'ktc_it_runner'@'%'" },
+      { Grants: `GRANT ${SCHEMA_PRIVILEGES.split(', ').filter((item) => item !== privilege).join(', ')} ON \`${target.database}\`.* TO 'ktc_it_runner'@'%'` }];
+    assert.throws(() => safety.verifyLimitedGrants(rows, target), new RegExp('minimum schema privilege: ' + privilege));
+  }
+  for (const privilege of ['ALTER', 'INDEX']) {
+    assert.throws(() => safety.verifyLimitedGrants([
+      ...grantRows(), { Grants: `GRANT ${privilege} ON \`${target.database}\`.* TO 'ktc_it_runner'@'%'` }
+    ], target), /outside the disposable test allowlist/);
+  }
 });
 
 test('rejects grant-option suffixes on USAGE and mysql.tidb exception grants', () => {
