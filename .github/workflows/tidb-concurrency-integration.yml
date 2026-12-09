@@ -32,6 +32,7 @@ jobs:
       KTC_IT_EXPECTED_HOST: ${{ vars.KTC_IT_EXPECTED_HOST }}
       KTC_IT_EXPECTED_SERVER_HOSTNAME: ${{ vars.KTC_IT_EXPECTED_SERVER_HOSTNAME }}
       KTC_IT_EXPECTED_DB: ${{ vars.KTC_IT_EXPECTED_DB }}
+      KTC_IT_EXPECTED_CLUSTER_ID: ${{ vars.KTC_IT_EXPECTED_CLUSTER_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +45,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify disposable target guard
-        run: node --test tests/tidb-integration-safety.test.cjs
+        run: node --test tests/tidb-integration-safety.test.cjs tests/tidb-integration-sql-runner.test.js
       - name: Require DBA-provisioned disposable target
         run: node -e "require('./tests/integration/tidb-disposable-safety').validateConfig(process.env)"
       - name: Run real TiDB integration suite
