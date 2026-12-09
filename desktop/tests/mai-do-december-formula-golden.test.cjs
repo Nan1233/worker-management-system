@@ -80,3 +80,20 @@ for(const code of ['MAI','DO']){
   });
  }
 }
+
+const {calculateMaiDoMonthlyScore}=require('../../shared/productionMetricPrimitives.cjs');
+// TỔNG ĐIỂM!I6/R6: strict > at 85/90/95, inclusive at 80/101.
+for(const [output,score] of [[7999,0],[8000,10],[8500,10],[8501,15],[9000,15],[9001,20],[9500,20],[9501,25],[10000,25],[10100,30],[10200,30]]){
+ test('MAI DO monthly score '+output+'/10000',()=>{
+  assert.equal(calculateMaiDoMonthlyScore([{output,plannedOutput:10000}]).score,score);
+ });
+}
+test('monthly score uses ratio of sums, not average of row ratios',()=>{
+ const m=calculateMaiDoMonthlyScore([{output:100,plannedOutput:100},{output:720,plannedOutput:900}]);
+ assert.equal(m.achievement,.82);assert.equal(m.score,10);
+});
+test('monthly score does not fabricate missing/zero-plan results',()=>{
+ for(const rows of [[],[{output:10,plannedOutput:0}],[{output:10,plannedOutput:null}],[{output:null,plannedOutput:10}]]){
+  assert.equal(calculateMaiDoMonthlyScore(rows).score,null);
+ }
+});
