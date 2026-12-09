@@ -14,7 +14,7 @@ test('critical E2E covers the required worker flows', () => {
     "'Worker login'", "'Normal report'", "'Duplicate detection'",
     "'Backdate -14'", "'Backdate -15'", "'Future date'",
     "'MAI multi-machine'",
-    "'GC 5/6/7/11 max4'", "'Shared-machine accounting'",
+    "'GC auto machines 5/6/7/11: four distinct accepted, fifth rejected'", "'Shared-machine accounting'",
     "'KQD allowlist'", "'manager_processes authorization'",
     "'Approve/reject'", "'Approved edit conflict'",
     "'Excel export data'", "'Excel import real-diff'",
