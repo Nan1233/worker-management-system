@@ -14,6 +14,7 @@ async function main(){
  await db.beginTransaction();
  for(const code of codes)await db.execute("INSERT INTO processes(process_code,process_name) VALUES(?,?)",[code,'Synthetic '+code]);
  const [processes]=await db.query('SELECT id,process_code FROM processes ORDER BY id');
+ if(processes.length!==codes.length||codes.some(code=>!processes.some(p=>p.process_code===code)))throw Error('Incomplete synthetic process master');
  const workers=[],admins=[];
  for(let i=1;i<=420;i++){
  const role=i<=400?'worker':'admin',username='synthetic_load_'+i;
