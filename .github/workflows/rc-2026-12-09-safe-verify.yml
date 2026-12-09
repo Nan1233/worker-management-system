@@ -1,0 +1,98 @@
+name: RC 2026-12-09 Safe Source Verification (no deploy)
+on:
+  push:
+    branches: [fix/release-candidate-2026-12-09]
+  pull_request:
+    branches: [test]
+    paths:
+      - '.github/workflows/rc-2026-12-09-safe-verify.yml'
+      - 'scripts/zero-cost/**'
+      - 'tests/rc-load-fixture-contract.test.cjs'
+      - 'frontend/src/pages/worker/WorkerHome.tsx'
+      - 'frontend/tests/worker-home-stats.test.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktc-rc-safe-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-fixture-contract:
+    name: Synthetic load contract (no DB, no network)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/zero-cost/seed-load-fixture.cjs
+      - run: node --check scripts/zero-cost/worker-write-burst.cjs
+      - run: node --test tests/rc-load-fixture-contract.test.cjs
+
+  frontend-worker:
+    name: Worker frontend regression and build (no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/worker-home-stats.test.cjs
+      - run: npm run typecheck
+      - run: npm run build
+
+  backend-regression:
+    name: Backend unit and authorization regression (no DB writes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - run: node --test tests/test-worker-load.test.js tests/auth-login-controller.behavior.test.js tests/worker-schema-batch.test.js
+
+  desktop-source:
+    name: Electron static and export contracts (no publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run test:deployment-profile
+      - run: npm run test:machine-time
+      - run: npm run test:cvk-export
