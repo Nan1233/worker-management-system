@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const safety = require('./integration/tidb-disposable-safety');
 
-const SCHEMA_PRIVILEGES = 'SELECT, INSERT, UPDATE, DELETE, CREATE, DROP';
+const SCHEMA_PRIVILEGES = 'SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, INDEX';
 
 function validEnv(overrides = {}) {
   return {
@@ -159,12 +159,12 @@ test('permits only read access to the TiDB cluster identity row outside the disp
 
 test('rejects missing minimum privileges and refuses unnecessary ALTER or INDEX grants', () => {
   const target = safety.validateConfig(validEnv());
-  for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP']) {
+  for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'INDEX']) {
     const rows = [{ Grants: "GRANT USAGE ON *.* TO 'ktc_it_runner'@'%'" },
       { Grants: `GRANT ${SCHEMA_PRIVILEGES.split(', ').filter((item) => item !== privilege).join(', ')} ON \`${target.database}\`.* TO 'ktc_it_runner'@'%'` }];
     assert.throws(() => safety.verifyLimitedGrants(rows, target), new RegExp('minimum schema privilege: ' + privilege));
   }
-  for (const privilege of ['ALTER', 'INDEX']) {
+  for (const privilege of ['ALTER']) {
     assert.throws(() => safety.verifyLimitedGrants([
       ...grantRows(), { Grants: `GRANT ${privilege} ON \`${target.database}\`.* TO 'ktc_it_runner'@'%'` }
     ], target), /outside the disposable test allowlist/);
