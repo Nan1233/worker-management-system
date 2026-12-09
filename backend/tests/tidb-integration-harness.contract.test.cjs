@@ -10,8 +10,8 @@ test('real TiDB harness verifies identity and TLS before destructive SQL', () =>
   const source = fs.readFileSync(path.resolve(__dirname, 'integration/harness.js'), 'utf8');
   assert.match(source, /ssl:\s*\{\s*minVersion:\s*'TLSv1\.2',\s*rejectUnauthorized:\s*true\s*\}/);
   assert.match(source, /await safety\.verifyConnectionIdentity\(connection, target\)/);
-  assert.match(source, /safety\.assertDestructiveTarget\(target, identity\)[\s\S]*?DROP TABLE IF EXISTS/);
-  assert.match(source, /safety\.assertDestructiveTarget\(target, identity\)[\s\S]*?TRUNCATE TABLE/);
+  assert.match(source, /await safety\.verifyBeforeDestructive\(connection, target, identity\)[\s\S]*?DROP TABLE IF EXISTS/);
+  assert.match(source, /await safety\.verifyBeforeDestructive\(connection, target, identity\)[\s\S]*?TRUNCATE TABLE/);
   assert.match(source, /await executeGuardedSqlScript\(connection, canonical, target, identity, safety\)/);
   assert.match(source, /await executeGuardedSqlScript\(connection, fs\.readFileSync/);
   assert.doesNotMatch(source, /multipleStatements:\s*true/);
