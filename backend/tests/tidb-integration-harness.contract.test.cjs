@@ -28,8 +28,8 @@ test('canonical snapshot and migrations are parseable as individually guarded SQ
     .replace(/^USE worker_management;\s*$/m, '');
   const statements = splitSqlStatements(canonical);
   assert.ok(statements.length > 100, 'canonical snapshot should split into individual SQL statements');
-  const allowed = /^(?:CREATE\\s+TABLE|CREATE\\s+(?:UNIQUE\\s+)?INDEX|ALTER\\s+TABLE|DROP\\s+TABLE|DROP\\s+INDEX|INSERT\\b|REPLACE\\b|UPDATE\\b|DELETE\\b|SELECT\\b)/i;
-  const stripComments = (value) => value.replace(/^(?:\\s|--[^\\n]*(?:\\n|$)|#[^\\n]*(?:\\n|$)|\\/\\*[\\s\\S]*?\\*\\/)*/g, '').trim();
+  const allowed = /^(?:CREATE\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE|DROP\s+TABLE|DROP\s+INDEX|INSERT\b|REPLACE\b|UPDATE\b|DELETE\b|SELECT\b)/i;
+  const stripComments = (value) => value.replace(/^(?:\s|--[^\n]*(?:\n|$)|#[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/g, '').trim();
   for (const statement of statements) {
     const executable = stripComments(statement);
     if (executable) assert.match(executable, allowed, 'unsupported canonical SQL statement: ' + executable.slice(0, 100));
@@ -46,7 +46,7 @@ test('canonical snapshot and migrations are parseable as individually guarded SQ
     for (const statement of migrationStatements) {
       const executable = stripComments(statement);
       if (executable) assert.match(executable, allowed, 'unsupported migration SQL in ' + file + ': ' + executable.slice(0, 100));
-      assert.doesNotMatch(executable, /^(?:USE|CREATE\\s+(?:DATABASE|SCHEMA|USER)|DROP\\s+(?:DATABASE|SCHEMA|USER)|ALTER\\s+(?:DATABASE|SCHEMA|USER)|GRANT|REVOKE)\\b/i, file);
+      assert.doesNotMatch(executable, /^(?:USE|CREATE\s+(?:DATABASE|SCHEMA|USER)|DROP\s+(?:DATABASE|SCHEMA|USER)|ALTER\s+(?:DATABASE|SCHEMA|USER)|GRANT|REVOKE)\b/i, file);
     }
   }
 });
