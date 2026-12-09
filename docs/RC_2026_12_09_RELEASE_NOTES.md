@@ -1,6 +1,6 @@
 # KTC WMS — Release Candidate 2026-12-09
 
-**Status:** Draft, NOT RELEASE READY. **Source:** `test` at `21b6608f9a1da9ff873c1420388ca7c14b5e7352`. **RC branch:** `fix/release-candidate-2026-12-09`. **Draft PR:** #396. No release, merge, deployment or database modification is authorized by this document.
+**Status:** Draft, NOT RELEASE READY. **RC branch:** `fix/release-candidate-2026-12-09`. **Draft PR:** #396. Current execution checkpoint is recorded below. No release, merge, deployment or database modification is authorized by this document.
 
 ## What changed
 
@@ -41,26 +41,26 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 
 | Task | Scope | Status | Evidence |
 | --- | --- | --- | --- |
-| 01 | Source verification | Accepted by Technical Lead | Earlier acceptance; current RC head re-verification pending after commit. |
-| 02 | Gia công (GC) | IN PROGRESS | Current approved policy implementation and disposable MySQL regressions below; point scoring and full acceptance remain. |
-| 03 | Mài | IN PROGRESS | Focused calc/policy/frontend/export regressions pass; disposable HTTP lifecycle and monthly aggregate pass. |
-| 04 | Đo | IN PROGRESS | Single-machine policy regression and disposable HTTP lifecycle pass; no distinct workbook score oracle found in template. |
-| 05 | Kiểm 1 | IN PROGRESS | Focused validation/access/calculation regressions and disposable HTTP approval lifecycle pass. |
-| 06 | Kiểm 2 | IN PROGRESS | Focused validation/access/calculation regressions and disposable HTTP approval lifecycle pass. |
-| 07 | Cán | IN PROGRESS | One-machine policy fixed and HTTP lifecycle passes; fractional kg contract remains unresolved. |
-| 08 | Ép | IN PROGRESS | One-machine policy and HTTP lifecycle regressions pass; full export parity remains. |
-| 09 | XLBV | IN PROGRESS | Manual entry, retry, persistence and approval disposable HTTP lifecycle pass. |
-| 10 | SX3 | IN PROGRESS | Manual entry, retry, persistence and approval disposable HTTP lifecycle pass; workbook mapping needs confirmation. |
-| 11 | Tổng hợp và điểm công nhân | IN PROGRESS | GC monthly score summary is now exposed from the approved-report API and tested; full monthly rollup remains. |
-| 12 | Báo cáo và Dashboard | IN PROGRESS | GC monthly score API output is wired; cross-process dashboard and Excel parity remain. |
-| 13 | Xuất sáu workbook Excel | IN PROGRESS | Formula sanitizer regression preserves supported internal formulas and removes broken/external references; Office 2016 runtime remains. |
-| 14 | UI/UX | IN PROGRESS | Worker monthly view now consumes process-specific achievement and score summaries; broader UX acceptance remains. |
-| 15 | Bảo mật | IN PROGRESS | RBAC/IDOR/scope focused suite 111/111 and process-scope HTTP checks pass; repository-wide security acceptance remains. |
-| 16 | SQL và hiệu năng | IN PROGRESS | Latest recorded isolated 400-write benchmark exceeds 3000 ms; no gate change. |
+| 01 | Source verification | DONE | RC source verification run 48358920617: 6/6 jobs PASS on the 0c943d6 checkpoint. |
+| 02 | Gia công (GC) | IN PROGRESS | Disposable HTTP and accounting regressions pass; exact shared-machine roster, full edit/approval interval parity, and Excel payload parity remain open. |
+| 03 | Mài | IN PROGRESS | Focused calc/policy/frontend/export regressions and disposable HTTP/monthly aggregate pass; edit/reject/resubmit plus workbook parity remain. |
+| 04 | Đo | IN PROGRESS | Single-machine policy and disposable HTTP lifecycle pass; edit/reject/resubmit and an authoritative workbook score oracle remain. |
+| 05 | Kiểm 1 | IN PROGRESS | Focused validation/access/calculation and disposable HTTP approval pass; workbook point thresholds and full resubmission acceptance remain. |
+| 06 | Kiểm 2 | IN PROGRESS | Focused validation/access/calculation and disposable HTTP approval pass; workbook point thresholds and full resubmission acceptance remain. |
+| 07 | Cán | IN PROGRESS | One-machine policy and HTTP lifecycle pass; fractional kg TT and OK/NG units need an authoritative contract. |
+| 08 | Ép | IN PROGRESS | One-machine policy and HTTP lifecycle regressions pass; six-workbook Excel parity remains. |
+| 09 | XLBV | IN PROGRESS | Manual entry, retry, persistence and approval disposable HTTP lifecycle pass; full report parity remains. |
+| 10 | SX3 | IN PROGRESS | Manual entry, retry, persistence and approval disposable HTTP lifecycle pass; T12-2026 source workbook mapping remains unverified. |
+| 11 | Tổng hợp và điểm công nhân | IN PROGRESS | GC monthly score summary is exposed and tested; complete cross-process monthly rollup and threshold oracles remain. |
+| 12 | Báo cáo và Dashboard | IN PROGRESS | GC summary is wired; cross-process dashboard, pagination and full Excel parity remain. |
+| 13 | Xuất sáu workbook Excel | IN PROGRESS | Formula sanitizer regression preserves supported internal formulas; removed business-cell replacements and Office 2016 runtime remain unverified. |
+| 14 | UI/UX | IN PROGRESS | Worker monthly view consumes process-specific achievement and score summaries; full role/mobile/error-state E2E remains. |
+| 15 | Bảo mật | IN PROGRESS | RBAC/IDOR/scope suite 111/111 and process-scope HTTP checks pass; full browser role matrix and deployment session/config evidence remain. |
+| 16 | SQL và hiệu năng | DONE | Same disposable MySQL workload, 400/400 writes; run 48358921104: P95 2504 ms, P99 2547 ms, max 2557 ms, 0 failures/timeouts/missing/duplicates/unexpected/mismatches. 3000 ms gate unchanged. |
 | 17 | E2E | IN PROGRESS | Disposable HTTP lifecycles cover GC, MAI/ĐO, K1/K2, CAN/EP and XLBV/SX3; full role/device E2E remains. |
 | 18 | Desktop và Office 2016 | IN PROGRESS | Desktop static/export contracts pass; Office 2016 runtime is unavailable. |
 | 19 | Cách ly database test/main | IN PROGRESS | GC disposable MySQL test passed; repo-wide database isolation acceptance remains. |
-| 20 | Chốt RC | IN PROGRESS | Source CI passed 6/6 on checkpoint HEAD `8be87d95a03b01075bbdeb5b78791543500e0759` (run 48355553403); performance and release acceptance remain blocked. |
+| 20 | Chốt RC | IN PROGRESS | Final checkpoint evidence and Technical Lead acceptance remain; PR #396 stays Draft. |
 
 ### Task 02 checkpoint
 
@@ -154,3 +154,16 @@ This checkpoint supersedes the “no Task 03 work authorized” and “Task 03 s
 - **Task 20:** IN PROGRESS, not release-ready. PR #396 remains Draft. Implementation commit `dccacc54bb13990cb39119f3118afa29823bc3cc` source verification PASS 6/6 in run [48355119791](https://github.com/Nan1233/worker-management-system/actions/runs/48355119791). Checkpoint HEAD `8be87d95a03b01075bbdeb5b78791543500e0759` source verification PASS 6/6 in run [48355553403](https://github.com/Nan1233/worker-management-system/actions/runs/48355553403); its disposable write benchmark is run [48355119840](https://github.com/Nan1233/worker-management-system/actions/runs/48355119840) and fails only the latency gate.
 
 `BLOCK_TEST`: current final-head CI, Office 2016 and final Excel payload parity; K1/K2 workbook score oracle; disposable fixture schema warnings. `BLOCK_RELEASE`: Task 16 max-latency gate, unresolved Cán fractional-output contract, SX3 workbook mapping, remaining acceptance across all 20 tasks and Technical Lead review. No shared-machine roster was hardcoded; `max_workers_per_machine` remains the configuration source.
+
+#### Final acceptance execution checkpoint — 2026-12-10
+
+This checkpoint supersedes earlier Task 16 FAIL measurements and stale “final CI pending” statements above. The verified starting HEAD was `6f80ab9364900bbb45eff980153f823081f0bbf8`; the performance change is on RC as commit `0c943d692d5ca58f296751d3b00dd8dbcc8da6aa` (`perf: reduce report submission database acquisitions`). PR #396 remains Draft. No merge, deploy, production database write, real migration, or workbook-source commit occurred.
+
+- **Task 16 DONE (isolated benchmark scope):** run [48355119840](https://github.com/Nan1233/worker-management-system/actions/runs/48355119840) baseline: 400/400; P95 4032 ms, P99 4158 ms, max 4185 ms. After change, run [48358921104](https://github.com/Nan1233/worker-management-system/actions/runs/48358921104), same 400 simultaneous authenticated DO submissions on disposable MySQL, pool size 20 and unchanged 3000 ms gate: 400/400; P95 2504 ms, P99 2547 ms, max 2557 ms; 0 failures, timeouts, missing rows, duplicates, unexpected rows or mismatches. P95 improved 1528 ms (37.9%) and max improved 1628 ms (38.9%). This does not establish TiDB/Cloudflare production latency.
+- The profiler’s `connection_wait` count is per request acquisition count; its duration is the sum of individual getConnection wait spans and may overlap. Baseline P95 was 18 acquisitions and 3687.31 ms accumulated wait; do not interpret stage sums as sequential elapsed time. Changes reduce redundant per-request standard resolution, combine role/user override reads, and coalesce permission-schema cold-start checks. Auth, audit, validation, permission checks, workload, pool size and gate were retained.
+- Backend full verification on the candidate tree: 1,587 pass, 0 fail, 2 skipped. Source verification run [48358920617](https://github.com/Nan1233/worker-management-system/actions/runs/48358920617) completed all 6/6 jobs successfully on head `0c943d692d5ca58f296751d3b00dd8dbcc8da6aa`; its disposable GC HTTP lifecycle and frontend/backend source checks passed.
+- **Tasks 02–10:** keep open where remaining acceptance is evidence-based: GC shared-machine roster data, edit/approval interval validation coverage, Excel parity; MAI/DO resubmit plus workbook score oracle; K1/K2 authoritative workbook thresholds; Cán TT fractional kg versus OK/NG units; SX3 workbook mapping from `T12-2026.xlsx`. Prior focused HTTP lifecycle results remain valid and were not rerun absent relevant changes.
+- **Tasks 11–15, 17–19:** remain open for specific evidence: full cross-process summary/dashboard and pagination parity; formula-sanitizer removed-cell audit and six actual workbook replacements; Office 2016 and Windows runtime; complete browser role/mobile E2E; deployment DB test/main read-only isolation evidence. Disposable MySQL tests are not production DB isolation evidence.
+- **Task 20:** IN PROGRESS. Current CI is on `0c943d6`, but this checkpoint edit itself must be committed and source-verified before it can be called final-head CI. PR #396 remains Draft and RC is not release-ready.
+
+`BLOCK_TEST`: Excel formula-cell replacement audit and Office 2016/Windows runtime; SX3 source workbook mapping; complete role/device E2E; final-head source CI after this checkpoint commit. `BLOCK_RELEASE`: those test gaps plus remaining task criteria and Technical Lead review. `NON_BLOCKING`: none designated until the owner confirms the outstanding workbook and deployment evidence. Merge checklist: verify the final RC SHA and source CI, then review the blocking evidence and PR while keeping it Draft. Rollback: revert the RC commit(s) if needed; no runtime rollback or data restoration is needed because nothing was deployed or written to a live database.
