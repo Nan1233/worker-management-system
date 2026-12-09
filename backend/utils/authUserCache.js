@@ -1,3 +1,4 @@
+const profile = require('./submitProfiler');
 const { TtlCache } = require("./cache");
 
 const authUserCache = new TtlCache({ maxEntries: 1000 });
@@ -51,9 +52,10 @@ function deleteCachedAuthUser(userId) {
 async function getOrLoadAuthUser(userId, loader) {
   const cacheKey = keyFor(userId);
   const cached = authUserCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) { profile.count('cache_hit'); return cached; }
 
-  if (pendingLoads.has(cacheKey)) return pendingLoads.get(cacheKey);
+  if (pendingLoads.has(cacheKey)) { profile.count('cache_join'); return pendingLoads.get(cacheKey); }
+  profile.count('cache_miss');
 
   const pending = Promise.resolve()
     .then(loader)
