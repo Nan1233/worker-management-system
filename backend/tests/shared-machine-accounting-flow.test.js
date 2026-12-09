@@ -313,3 +313,12 @@ test('MAI child identity uses run position to distinguish identical machine and 
   assert.match(submission, /\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
   assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, machineLines: \[reportMachineLines\[index\]\] \}\)/);
 });
+
+test('dashboard worker-hour metrics use GC MACHINE worker participation lines, not parent report actual_time', () => {
+  const source = fs.readFileSync(path.join(root, 'controllers/dashboardController.js'), 'utf8');
+  assert.match(source, /UPPER\\(p\\.process_code\\)='GC'[\\s\\S]*?UPPER\\(COALESCE\\(r\\.operation_mode,[\\s\\S]*?\\)='MACHINE'[\\s\\S]*?COALESCE\\(x\\.worker_hours,0\\)/);
+  assert.match(source, /AS actual_worker_hours FROM production_reports r JOIN processes p ON p\\.id=r\\.process_id LEFT JOIN/);
+  assert.match(source, /AS worker_hours FROM production_reports r JOIN processes p ON p\\.id=r\\.process_id JOIN workers/);
+  assert.match(source, /SUM\\(CASE WHEN COALESCE\\(machine_time_hours,0\\)>0 THEN machine_time_hours ELSE 0 END\\) AS worker_hours/);
+  assert.match(source, /COALESCE\\(ml\\.worker_hours,0\\) ELSE COALESCE\\(r\\.actual_time,0\\) END/);
+});
