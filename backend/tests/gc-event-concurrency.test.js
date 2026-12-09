@@ -217,6 +217,7 @@ function loadExcelHydrationHelpers() {
     if (request === './schemaCompatibilityService') return { hasColumn: async () => true };
     if (request === './trainingSnapshotService') return { assertTrainingSnapshotAvailable: async () => {} };
     if (request === './giaCongMachineAccounting') return { buildGiaCongMachineAccounting };
+    if (request === '../domain/gcMachineEventGrouping.cjs') return require('../domain/gcMachineEventGrouping.cjs');
     if (request === '../domain/gcWorkerDefectResolver.cjs') return { resolveReportDefects: () => [] };
     throw new Error('Unexpected export service import: ' + request);
   };
