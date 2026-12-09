@@ -28,7 +28,7 @@ test('canonical snapshot and migrations are parseable as individually guarded SQ
     .replace(/^USE worker_management;\s*$/m, '');
   const statements = splitSqlStatements(canonical);
   assert.ok(statements.length > 100, 'canonical snapshot should split into individual SQL statements');
-  const allowed = /^(?:CREATE\s+TABLE|DROP\s+TABLE|INSERT\b|UPDATE\b|DELETE\b|SELECT\b)/i;
+  const allowed = /^(?:CREATE\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+TABLE|INSERT\b|UPDATE\b|DELETE\b|SELECT\b)/i;
   const stripComments = (value) => value.replace(/^(?:\s|--[^\n]*(?:\n|$)|#[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/g, '').trim();
   for (const statement of statements) {
     const executable = stripComments(statement);
