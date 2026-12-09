@@ -1,9 +1,8 @@
 'use strict';
 
-// Fail-closed target validation for the destructive real-TiDB integration harness.
-// No database creation, privilege grants, secret discovery, or fallback target is allowed.
-
-const SKIP_REASON = 'Real TiDB integration is disabled until all disposable endpoint, TLS, allowlist, and identity settings are supplied.';
+const SKIP_REASON = 'Real TiDB integration is disabled until disposable endpoint, TLS, cluster identity, allowlist, and scoped grants are verified.';
+const ALLOWED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX']);
+const REQUIRED_SCHEMA_PRIVILEGES = new Set(ALLOWED_SCHEMA_PRIVILEGES);
 
 function normalizeHost(value) {
   return String(value || '').trim().toLowerCase().replace(/\.$/, '');
@@ -16,11 +15,11 @@ function validateConfig(env = process.env) {
   const password = String(env.KTC_IT_DB_PASSWORD || '');
   const database = String(env.KTC_IT_DB_NAME || '').trim();
   const tls = String(env.KTC_IT_DB_TLS || '').trim().toLowerCase();
-  const allowedHosts = String(env.KTC_IT_ALLOWED_HOSTS || '')
-    .split(',').map(normalizeHost).filter(Boolean);
+  const allowedHosts = String(env.KTC_IT_ALLOWED_HOSTS || '').split(',').map(normalizeHost).filter(Boolean);
   const expectedHost = normalizeHost(env.KTC_IT_EXPECTED_HOST);
   const expectedServerHostname = String(env.KTC_IT_EXPECTED_SERVER_HOSTNAME || '').trim();
   const expectedDatabase = String(env.KTC_IT_EXPECTED_DB || '').trim();
+  const expectedClusterId = String(env.KTC_IT_EXPECTED_CLUSTER_ID || '').trim();
 
   if (!/^ktc_it_[A-Za-z0-9_]+$/.test(database)) throw new Error('KTC_IT_DB_NAME must match ktc_it_*');
   if (/^(worker-management|worker-management-test)$/i.test(database)) throw new Error('Known operational database names are forbidden');
@@ -35,28 +34,77 @@ function validateConfig(env = process.env) {
   if (!expectedHost || host !== expectedHost) throw new Error('Database endpoint does not match KTC_IT_EXPECTED_HOST');
   if (!expectedServerHostname) throw new Error('KTC_IT_EXPECTED_SERVER_HOSTNAME is required');
   if (!expectedDatabase || database !== expectedDatabase) throw new Error('Database does not match KTC_IT_EXPECTED_DB');
+  if (!/^[1-9]\d*$/.test(expectedClusterId)) throw new Error('KTC_IT_EXPECTED_CLUSTER_ID must be the DBA-verified numeric TiDB cluster_id');
 
-  return Object.freeze({ host, port, user, password, database, expectedHost, expectedServerHostname, expectedDatabase });
+  return Object.freeze({ host, port, user, password, database, expectedHost, expectedServerHostname, expectedDatabase, expectedClusterId });
 }
 
 function isConfigured(env = process.env) {
   try { validateConfig(env); return true; } catch { return false; }
 }
 
+function extractGrantText(row) {
+  if (!row || typeof row !== 'object') return '';
+  const value = Object.values(row)[0];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function verifyLimitedGrants(rows, target) {
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('Database account grants could not be verified');
+  const statements = rows.map(extractGrantText);
+  if (statements.some((statement) => !statement)) throw new Error('Database account grants returned an unreadable result');
+
+  const granted = new Set();
+  for (const statement of statements) {
+    if (/^GRANT USAGE ON \*\.\* TO /i.test(statement)) continue;
+    const match = statement.match(/^GRANT\s+(.+?)\s+ON\s+([\x60]?)([A-Za-z0-9_]+)\2\.\*\s+TO\s+/i);
+    if (!match || /WITH GRANT OPTION/i.test(statement)) {
+      throw new Error('Database account has unsupported, global, role, or grant-option privileges');
+    }
+    if (match[3] !== target.database) throw new Error('Database account has privileges outside the approved disposable database');
+    for (const privilege of match[1].split(',').map((value) => value.trim().toUpperCase())) {
+      if (!ALLOWED_SCHEMA_PRIVILEGES.has(privilege)) throw new Error('Database account has a privilege outside the disposable test allowlist');
+      granted.add(privilege);
+    }
+  }
+  for (const privilege of REQUIRED_SCHEMA_PRIVILEGES) {
+    if (!granted.has(privilege)) throw new Error('Database account is missing a required schema-scoped test privilege');
+  }
+  return true;
+}
+
 async function verifyConnectionIdentity(connection, target) {
-  // Database is selected in the connection options; verify server-side identity before any write.
-  const [rows] = await connection.query(
-    'SELECT DATABASE() AS database_name, @@hostname AS server_hostname, @@version AS server_version'
-  );
+  const [rows] = await connection.query('SELECT DATABASE() AS database_name, @@hostname AS server_hostname, @@version AS server_version');
   const identity = rows && rows[0];
   if (!identity) throw new Error('TiDB identity query returned no row');
   if (String(identity.database_name || '') !== target.expectedDatabase) throw new Error('SELECT DATABASE() identity mismatch');
   if (String(identity.server_hostname || '') !== target.expectedServerHostname) throw new Error('TiDB server hostname identity mismatch');
   if (!/tidb/i.test(String(identity.server_version || ''))) throw new Error('Connected server does not identify as TiDB');
+
+  let clusterRows;
+  try {
+    [clusterRows] = await connection.query("SELECT variable_value AS cluster_id FROM mysql.tidb WHERE variable_name = 'cluster_id'");
+  } catch {
+    throw new Error('Independent TiDB cluster identity is unavailable; require TiDB v8.5.6+ and DBA verification');
+  }
+  const clusterId = String(clusterRows?.[0]?.cluster_id || '').trim();
+  if (!/^[1-9]\d*$/.test(clusterId) || clusterId !== target.expectedClusterId) {
+    throw new Error('TiDB cluster identity does not match the DBA-approved cluster_id');
+  }
+
+  let grantRows;
+  try {
+    [grantRows] = await connection.query('SHOW GRANTS FOR CURRENT_USER()');
+  } catch {
+    throw new Error('Database account privileges could not be independently verified');
+  }
+  const grantsVerified = verifyLimitedGrants(grantRows, target);
   return Object.freeze({
     database: String(identity.database_name),
     serverHostname: String(identity.server_hostname),
-    serverVersion: String(identity.server_version)
+    serverVersion: String(identity.server_version),
+    clusterId,
+    grantsVerified
   });
 }
 
@@ -67,10 +115,12 @@ function assertDestructiveTarget(target, identity) {
       || target.host !== target.expectedHost
       || identity.database !== target.expectedDatabase
       || identity.serverHostname !== target.expectedServerHostname
-      || !/tidb/i.test(identity.serverVersion)) {
-    throw new Error('Destructive SQL blocked: disposable TiDB target identity is not verified');
+      || !/tidb/i.test(identity.serverVersion)
+      || identity.clusterId !== target.expectedClusterId
+      || identity.grantsVerified !== true) {
+    throw new Error('Destructive SQL blocked: disposable TiDB cluster, database, or scoped grants are not verified');
   }
   return true;
 }
 
-module.exports = { SKIP_REASON, validateConfig, isConfigured, verifyConnectionIdentity, assertDestructiveTarget };
+module.exports = { SKIP_REASON, validateConfig, isConfigured, verifyLimitedGrants, verifyConnectionIdentity, assertDestructiveTarget };
