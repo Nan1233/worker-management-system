@@ -49,14 +49,20 @@ async function buildDatabase() {
   // Validate all caller-supplied target constraints before opening a connection.
   const target = safety.validateConfig(env);
   const mysql = require('mysql2/promise');
-  const connection = await mysql.createConnection({
-    host: target.host,
-    port: target.port,
-    user: target.user,
-    password: target.password,
-    database: target.database,
-    ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
-  });
+  let connection;
+  try {
+    connection = await mysql.createConnection({
+      host: target.host,
+      port: target.port,
+      user: target.user,
+      password: target.password,
+      database: target.database,
+      ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+    });
+  } catch (error) {
+    const code = /^[A-Z0-9_]{1,64}$/i.test(String(error?.code || '')) ? String(error.code) : 'DB_CONNECTION_FAILED';
+    throw new Error(`Disposable TiDB connection failed (${code})`);
+  }
   try {
     const identity = await safety.verifyConnectionIdentity(connection, target);
     // Inspect the already-provisioned schema, then reset tables only after identity verification.
