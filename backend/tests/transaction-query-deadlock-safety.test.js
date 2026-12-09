@@ -16,7 +16,7 @@ const fakeRequire = (request) => {
   throw new Error('Unexpected module in transaction-query test: ' + request);
 };
 const sharedFactory = vm.runInNewContext(
-  '(function(require, module, exports) {\\n' + sharedSource + '\\n})',
+  '(function(require, module, exports) {' + sharedSource + '})',
   { Promise, WeakMap, setTimeout, console },
 );
 sharedFactory(fakeRequire, sharedModule, sharedModule.exports);
