@@ -7,6 +7,7 @@ const { normalizeReviewTargets } = require("./productionTempControllerUtils");
 const { invalidateManagerReportLists } = require("../services/managerReportListCache");
 const { issueDuplicateConfirmation } = require("../services/duplicateConfirmationService");
 const { buildLogicalDuplicateKey } = require("../services/logicalDuplicateReportService");
+const { classifyDatabaseLockFailure } = require("../utils/databaseLockFailure");
 
 const finiteNumber = (value) => {
     const number = Number(value);
@@ -139,6 +140,8 @@ const rejectSelectedReports = async (req, res) => {
         return res.status(200).json({ success: true, message: result.count > 0 ? "Đã từ chối báo cáo" : "Không có báo cáo nào còn đủ điều kiện để từ chối", data: result });
     } catch (error) {
         console.error("REJECT SELECTED REPORTS ERROR:", error);
+        const lockFailure = classifyDatabaseLockFailure(error);
+        if (lockFailure) return res.status(503).json({ success: false, ...lockFailure });
         return res.status(Number(error?.status) || 400).json({ success: false, code: error?.code || "REJECT_SELECTED_FAILED", message: error?.message || "Không thể từ chối báo cáo", details: error?.details || undefined });
     }
 };

@@ -57,6 +57,15 @@ const queryWithLockRetry = async (executor, sql, params = []) => {
             return await executeRaw(executor, effectiveSql, params);
         } catch (error) {
             lastError = error;
+            const isDeadlock = Number(error?.errno) === 1213
+                || String(error?.code || "").toUpperCase() === "ER_LOCK_DEADLOCK"
+                || /deadlock found when trying to get lock|error 1213/i.test(String(error?.message || ""));
+            // InnoDB/TiDB rolls back the entire transaction when a deadlock
+            // victim is chosen. Never replay only the failed statement on that
+            // same connection: the retry could run in autocommit mode after the
+            // transaction has already been aborted. Propagate to the transaction
+            // owner so it can ROLLBACK and, if safe, retry the whole unit.
+            if (isDeadlock && executor?.__ktcTransactionActive) throw error;
             if (!isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
             // 250, 500, 1000, 1500, 2000, 2500 ms. Keep the final retry bounded.
             await sleep(Math.min(250 * (attempt + 1), 2500));
@@ -223,6 +232,8 @@ const editableFields = [
 
 module.exports = {
     query,
+    // Exposed for deterministic fault-injection tests; application code should use query().
+    _queryWithLockRetry: queryWithLockRetry,
     getConnection,
     beginTransaction,
     beginReadCommittedTransaction,
