@@ -104,7 +104,7 @@ function validateCloudflareRuntimeSecrets(env = {}) {
     try {
       const parsed = new URL(databaseUrl);
       const configuredDatabase = String(env.DB_NAME || env.TIDB_DATABASE || '').trim();
-      const urlDatabase = decodeURIComponent(String(parsed.pathname || '').replace(/^\\/+/, '')).trim();
+      const urlDatabase = decodeURIComponent(String(parsed.pathname || '').replace(/^\/+/, '')).trim();
       // URL accepts malformed percent escapes in userinfo. Decode both credentials
       // explicitly so the Worker fails closed before the TiDB driver receives an
       // ambiguous URL. When split bindings are also configured, require exact
