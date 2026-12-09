@@ -38,7 +38,7 @@ test('BE-02 create keeps event and defect inserts inside one transaction with ro
   const create = between(service, 'async function createEvent(', 'function assertExpectedEventVersion(');
   assert.match(create, /await connection\.beginTransaction\(\)/);
   assert.match(create, /INSERT INTO machine_production_events/);
-  assert.match(create, /for \(const d of defects\)[\s\S]*INSERT INTO machine_production_event_defects/);
+  assert.match(create, /for \(const defect of defects\)[\s\S]*INSERT INTO machine_production_event_defects/);
   assert.match(create, /await connection\.commit\(\)/);
   assert.match(create, /catch\(error\)\{await rollbackEventTransaction\(connection, error\);throw error;\}/);
 });
