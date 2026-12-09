@@ -127,7 +127,26 @@ function calculateMaiDoTarget({ hours, hourlyStandard, factor, output }) {
   return { plannedOutput, achievement: plannedOutput > 0 && valid(output) ? output / plannedOutput : null };
 }
 
+// TỔNG ĐIỂM!I6/R6. Caller supplies one employee/process/month's
+// approved rows only. Missing inputs are not silently counted as zero.
+function calculateMaiDoMonthlyScore(rows) {
+  const invalid = {output:null,plannedOutput:null,achievement:null,score:null};
+  if (!Array.isArray(rows) || !rows.length) return invalid;
+  let output=0, plannedOutput=0;
+  for (const row of rows) {
+    if (![row?.output,row?.plannedOutput].every(v=>typeof v==='number' && Number.isFinite(v) && v>=0)) return invalid;
+    output += row.output;
+    plannedOutput += row.plannedOutput;
+  }
+  if (!Number.isFinite(output) || !Number.isFinite(plannedOutput)) return invalid;
+  if (plannedOutput===0) return {output,plannedOutput,achievement:null,score:null};
+  const achievement=output/plannedOutput;
+  const score=achievement>=1.01?30:achievement>.95?25:achievement>.9?20:achievement>.85?15:achievement>=.8?10:0;
+  return {output,plannedOutput,achievement,score};
+}
+
 module.exports = {
+  calculateMaiDoMonthlyScore,
   calculateMaiDoTarget,
   DEFAULT_SETTINGS,
   asNumber,
