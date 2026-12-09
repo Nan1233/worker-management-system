@@ -360,6 +360,21 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   assert.equal(String(approvedInterval.participation_start_at).slice(11, 19), '10:00:00');
   assert.equal(String(approvedInterval.participation_end_at).slice(11, 19), '12:00:00');
   assert.equal(approvedInterval.machine_event_id, null);
+  const [[approvedVersion]] = await state.db.query('SELECT updated_at FROM production_reports WHERE id=?', [reportApproval.body.data.approved_ids[0]]);
+  const approvedIntervalEdit = await h.request('PUT', `/api/production/${reportApproval.body.data.approved_ids[0]}`, {
+    token: state['gc-manager'], body: {
+      expected_updated_at: approvedVersion.updated_at,
+      reason: 'Synthetic attempt to change approved GC participation interval',
+      machine_lines: [lineFor(9, 11)]
+    }
+  });
+  assert.equal(approvedIntervalEdit.status, 422, JSON.stringify(approvedIntervalEdit.body));
+  assert.equal(approvedIntervalEdit.body.code, 'MACHINE_LINES_EDIT_NOT_SUPPORTED');
+  const [[intervalAfterBlockedEdit]] = await state.db.query(`SELECT CAST(participation_start_at AS CHAR) participation_start_at,
+      CAST(participation_end_at AS CHAR) participation_end_at FROM production_report_machine_lines WHERE report_id=?`,
+  [reportApproval.body.data.approved_ids[0]]);
+  assert.equal(String(intervalAfterBlockedEdit.participation_start_at).slice(11, 19), '10:00:00');
+  assert.equal(String(intervalAfterBlockedEdit.participation_end_at).slice(11, 19), '12:00:00');
 
   // Two concurrent interval edits contend for the same free handoff window. The
   // machine-capacity lock must serialize the checks so only one claim commits.
