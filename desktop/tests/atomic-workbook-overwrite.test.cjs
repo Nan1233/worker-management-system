@@ -97,6 +97,7 @@ test('02 overwrite preserves exact pre-write backup and clears stale pending on 
   const h = await makeHarness(); t.after(h.cleanup);
   await h.seedOld();
   await fsNative.writeFile(`${h.target}.pending.xlsx`, Buffer.from('old-pending'));
+  await fsNative.writeFile(`${h.target}.4242.previous.pending.xlsx`, Buffer.from('older-versioned-pending'));
   const result = await h.atomicOverwrite(h.target, NEXT, SYNC_DATE, h.root);
   assert.equal(result.saved, true);
   assert.deepEqual(await fsNative.readFile(h.target), NEXT);
@@ -216,7 +217,8 @@ test('08 retry exhaustion moves staged workbook to pending and preserves origina
   await h.seedOld();
   const result = await h.atomicOverwrite(h.target, NEXT, SYNC_DATE, h.root);
   assert.equal(result.saved, false);
-  assert.equal(result.pendingPath, `${h.target}.pending.xlsx`);
+  assert.ok(result.pendingPath.startsWith(`${h.target}.`));
+  assert.ok(result.pendingPath.endsWith('.pending.xlsx'));
   assert.deepEqual(await fsNative.readFile(h.target), OLD);
   assert.deepEqual(await fsNative.readFile(result.pendingPath), NEXT);
   assert.deepEqual(await h.readBackup(), OLD);
@@ -224,7 +226,8 @@ test('08 retry exhaustion moves staged workbook to pending and preserves origina
   assert.equal(h.calls.rename.filter(call => call.to === result.pendingPath).length, 1);
   assert.deepEqual(h.calls.waits, [1, 2, 3]);
   assert.deepEqual(tmpName(await h.files()), []);
-  assert.deepEqual(pendingName(await h.files()), ['report.xlsx.pending.xlsx']);
+  assert.equal(pendingName(await h.files()).length, 1);
+  assert.ok(pendingName(await h.files())[0].endsWith('.pending.xlsx'));
 });
 
 test('09 non-retryable replace and pending rename failure cleans temp and retains original', async t => {
@@ -254,6 +257,37 @@ test('10 NAS lock guard failure never replaces or deletes the original workbook'
   assert.deepEqual(tmpName(await h.files()), []);
   assert.deepEqual(pendingName(await h.files()), []);
   assert.equal(h.calls.rename.length, 0);
+});
+
+
+test('12 locked overwrite preserves an existing pending workbook and creates a separate pending copy', async t => {
+  let targetPath;
+  const h = await makeHarness({ fsOverrides: {
+    async rename(from, to, realRename) {
+      if (to === targetPath) throw Object.assign(new Error('still locked'), { code: 'EBUSY' });
+      return realRename(from, to);
+    }
+  }}); t.after(h.cleanup);
+  targetPath = h.target;
+  await h.seedOld();
+  const oldPendingPath = `${h.target}.pending.xlsx`;
+  const oldPending = Buffer.from('previous-pending-workbook');
+  await fsNative.writeFile(oldPendingPath, oldPending);
+
+  const result = await h.atomicOverwrite(h.target, NEXT, SYNC_DATE, h.root);
+  assert.equal(result.saved, false);
+  assert.notEqual(result.pendingPath, oldPendingPath);
+  assert.ok(result.pendingPath.startsWith(`${h.target}.`));
+  assert.ok(result.pendingPath.endsWith('.pending.xlsx'));
+  assert.deepEqual(await fsNative.readFile(h.target), OLD);
+  assert.deepEqual(await fsNative.readFile(oldPendingPath), oldPending);
+  assert.deepEqual(await fsNative.readFile(result.pendingPath), NEXT);
+  assert.deepEqual(await h.readBackup(), OLD);
+  assert.deepEqual(tmpName(await h.files()), []);
+  assert.equal(pendingName(await h.files()).length, 2);
+  assert.equal(h.calls.rename.filter(call => call.to === h.target).length, RETRY_COUNT);
+  assert.equal(h.calls.rename.filter(call => call.to === result.pendingPath).length, 1);
+  assert.deepEqual(h.calls.waits, [1, 2, 3]);
 });
 
 test('11 successful overwrite leaves only target and backup; pending/temp states match contract', async t => {
