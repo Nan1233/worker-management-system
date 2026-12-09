@@ -9,10 +9,10 @@ const GC_SHARED_MACHINE_NUMBERS = GC_EVENT_MANAGED_MACHINE_NUMBERS;
 
 // New GC rule: one worker per physical machine in a work date/shift.
 const DEFAULT_GC_WORKERS_PER_MACHINE = 1;
-const DEFAULT_SHARED_WORKERS_PER_MACHINE = DEFAULT_GC_WORKERS_PER_MACHINE;
 const { MAX_MACHINES_PER_WORKER, MAX_MAI_MACHINES_PER_WORKER, getMaxMachinesPerWorker } = require("../domain/processMachinePolicy");
 const MULTI_MACHINE_PROCESS_CODES = new Set(["GC", "MAI", "DO", "CAN", "EP"]);
-// Legacy constant retained for non-GC machine policy compatibility.
+// Preserve the historical fallback for non-GC machine policies.
+const DEFAULT_SHARED_WORKERS_PER_MACHINE = 4;
 
 const canonicalMachineNumber = (value) => {
   const raw = String(value || "").trim().toUpperCase().replace(/\s+/g, "");
