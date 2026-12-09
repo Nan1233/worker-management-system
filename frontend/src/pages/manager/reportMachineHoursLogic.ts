@@ -10,7 +10,7 @@ function reportMachineLines(report: ProductionReport): MachineLine[] {
     if (report.machine_lines?.length) return report.machine_lines;
     const machine = machineKey(report.machine_no);
     const raw = report.total_time ?? report.actual_time;
-    if (!machine || /[,;\/|+]/.test(machine) || raw == null || String(raw).trim() === "") return [];
+    if (!machine || /[,;/|+]/.test(machine) || raw == null || String(raw).trim() === "") return [];
     const hours = Number(raw);
     return Number.isFinite(hours) && hours >= 0
         ? [{ machine_code: machine, machine_time_hours: hours } as MachineLine] : [];
