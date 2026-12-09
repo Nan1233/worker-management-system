@@ -1,0 +1,67 @@
+name: RC Browser E2E (disposable, no deploy)
+on:
+  push:
+    branches: [fix/release-candidate-2026-12-09]
+    paths:
+      - '.github/workflows/rc-2026-12-09-browser-e2e.yml'
+      - 'frontend/**'
+      - 'backend/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/fix/release-candidate-2026-12-09'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: ktc_it_browser
+          MYSQL_USER: browser_fixture
+          MYSQL_PASSWORD: disposable-browser-fixture
+          MYSQL_ROOT_PASSWORD: disposable-browser-root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: 3306
+      KTC_IT_DB_NAME: ktc_it_browser
+      KTC_IT_DB_USER: browser_fixture
+      KTC_IT_DB_PASSWORD: disposable-browser-fixture
+      KTC_PLAYWRIGHT_START_SERVER: '1'
+      KTC_FRONTEND_URL: http://127.0.0.1:5173
+      KTC_E2E_API_URL: http://127.0.0.1:19080
+      KTC_E2E_API_PORT: 19080
+      KTC_CHROMIUM_PATH: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+      - working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Existing functional browser suite (including phone contexts)
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          npx playwright test critical-flow.spec.ts role-navigation.spec.ts account.spec.ts --project=chromium-desktop --retries=0 --trace=off
+      - name: Upload synthetic screenshots only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc-browser-synthetic-screenshots
+          path: frontend/test-results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 3
