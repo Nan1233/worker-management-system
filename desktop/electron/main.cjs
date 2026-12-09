@@ -4,6 +4,7 @@ const fsSync = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { randomUUID, createHash } = require('node:crypto');
+const { sha256Buffer, verifyStagedWorkbook } = require('./workbookBufferIntegrity.cjs');
 // Load the legacy company workbook builder only when its export path is used.
 const buildProcessExcelLocal = (...args) => require('./companyExcelLocal.cjs').buildProcessExcelLocal(...args);
 const { createDesktopLogger, normalizeError } = require('./desktopLog.cjs');
@@ -276,6 +277,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
     throw Object.assign(new Error('Workbook buffer is empty or not an XLSX ZIP archive'), { code: 'INVALID_XLSX_BUFFER' });
   }
+  const expectedHash = sha256Buffer(buffer);
   const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   // Inspect the existing managed workbook without mutating its helper sheets.
@@ -316,8 +318,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       await handle.close();
     }
     const staged = await fs.readFile(temporaryPath);
-    if (staged.length !== buffer.length ||
-        createHash('sha256').update(staged).digest('hex') !== expectedHash) {
+    if (!verifyStagedWorkbook(staged, buffer.length, expectedHash)) {
       throw Object.assign(new Error('Workbook tạm không khớp dữ liệu xuất. Giữ nguyên file Excel hiện tại.'), { code: 'EXCEL_STAGE_VERIFY_FAILED' });
     }
   } catch (error) {
