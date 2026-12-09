@@ -5,9 +5,7 @@ const db = require("../config/db");
 const { getOrLoadAuthUser } = require("../utils/authUserCache");
 
 function normalize(value) { return String(value ?? "").trim().toLowerCase(); }
-function isDatabaseUnavailable(error) {
-  return ["ER_ACCESS_DENIED_ERROR","ECONNREFUSED","ETIMEDOUT","PROTOCOL_CONNECTION_LOST","ECONNRESET"].includes(error?.code);
-}
+const { respondAuthenticationFailure, respondJwtFailure } = require("../utils/databaseErrorLogFields");
 
 async function loadCurrentUser(userId) {
   const id = Number(userId);
@@ -35,8 +33,13 @@ module.exports = async (req, res, next) => {
     return res.status(401).json({ code: "TOKEN_MISSING", message: "Không có token" });
   }
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+  } catch (error) {
+      return respondJwtFailure(res, error);
+  }
+  try {
     const userId = Number(decoded?.id);
 
     if (!Number.isInteger(userId) || userId <= 0) {
@@ -71,14 +74,9 @@ module.exports = async (req, res, next) => {
       worker_id: currentUser.worker_id ? Number(currentUser.worker_id) : null,
     };
 
-    return next();
+    // Do not classify downstream handler failures as authentication errors.
   } catch (error) {
-    if (isDatabaseUnavailable(error)) {
-      return res.status(503).json({ code: "AUTH_DATABASE_UNAVAILABLE", message: "Không thể xác thực tài khoản lúc này" });
-    }
-    return res.status(401).json({
-      code: error?.name === "TokenExpiredError" ? "TOKEN_EXPIRED" : "TOKEN_INVALID",
-      message: error?.name === "TokenExpiredError" ? "Phiên đăng nhập đã hết hạn" : "Token không hợp lệ",
-    });
+      return respondAuthenticationFailure(res, error);
   }
+  return next();
 };
