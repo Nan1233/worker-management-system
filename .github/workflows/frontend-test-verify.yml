@@ -1,0 +1,56 @@
+name: KTC TEST Frontend Verify (no deploy)
+
+on:
+  push:
+    branches:
+      - test
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-test-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktc-test-frontend-verify
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, tests and Cloudflare TEST build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout TEST branch
+        uses: actions/checkout@v4
+        with:
+          ref: test
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Theme contract
+        run: npm run check:theme
+
+      - name: Build TEST bundle
+        run: npm run build:cloudflare:test
