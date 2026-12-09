@@ -57,14 +57,14 @@ function shouldRun(event) {
 }
 
 test('workflow subscribes to both label and ready-for-review transitions', () => {
-  assert.match(WORKFLOW, /pull_request:\\s*\\n\\s+branches: \\[test\\]\\s*\\n\\s+types: \\[labeled, ready_for_review\\]/);
-  assert.match(WORKFLOW, /contains\\(github\\.event\\.pull_request\\.labels\\.\\*\\.name, 'run-tidb-disposable-integration'\\)/);
-  assert.match(WORKFLOW, /github\\.event\\.pull_request\\.draft == false/);
-  assert.doesNotMatch(WORKFLOW, /github\\.event\\.label\\.name/);
-  assert.match(WORKFLOW, /github\\.event\\.pull_request\\.head\\.sha == 'ead3d6a7af12a3e737b3fa0fe618979e8ee896d5'/);
+  assert.match(WORKFLOW, /pull_request:\s*\n\s+branches: \[test\]\s*\n\s+types: \[labeled, ready_for_review\]/);
+  assert.match(WORKFLOW, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'run-tidb-disposable-integration'\)/);
+  assert.match(WORKFLOW, /github\.event\.pull_request\.draft == false/);
+  assert.doesNotMatch(WORKFLOW, /github\.event\.label\.name/);
+  assert.match(WORKFLOW, /github\.event\.pull_request\.head\.sha == 'ead3d6a7af12a3e737b3fa0fe618979e8ee896d5'/);
   assert.match(WORKFLOW, /ref: ead3d6a7af12a3e737b3fa0fe618979e8ee896d5/);
-  assert.match(WORKFLOW, /environment:\\s*\\n\\s+name: tidb-disposable/);
-  assert.match(WORKFLOW, /permissions:\\s*\\n\\s+contents: read/);
+  assert.match(WORKFLOW, /environment:\s*\n\s+name: tidb-disposable/);
+  assert.match(WORKFLOW, /permissions:\s*\n\s+contents: read/);
 });
 
 test('label first while Draft, then Ready: ready_for_review sees the existing label', () => {
