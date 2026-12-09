@@ -320,8 +320,9 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
-    const liveTtOk = ttOkInputRef.current && !ttOkInputRef.current.readOnly
-      ? ttOkInputRef.current.value.replace(/\D/g, "")
+    const liveTtOkInput = typeof document === "undefined" ? null : document.querySelector<HTMLInputElement>("#ttOk:not([readonly])");
+    const liveTtOk = liveTtOkInput
+      ? liveTtOkInput.value.replace(/\D/g, "")
       : latestTtOkDraftRef.current;
     const currentForm = liveTtOk === null ? form : recalcQuality({ ...form, ttOk: liveTtOk });
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
@@ -348,7 +349,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     });
     // The editable TT OK field is the source of truth at submit time. Keep the
     // serialized totals aligned even if a controlled-form update is still queued.
-    if (liveTtOk !== null && ttOkInputRef.current && !ttOkInputRef.current.readOnly) {
+    if (liveTtOk !== null && liveTtOkInput) {
       payload.tt_ok = Number(liveTtOk) || 0;
       payload.actual_output = Number(currentForm.actualOutput) || 0;
     }
