@@ -4,7 +4,7 @@ const SKIP_REASON = 'Real TiDB integration is disabled until disposable endpoint
 const ALLOWED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'INDEX']);
 // Minimum schema-scoped set required by canonical DDL, migrations and fixture CRUD.
 // mysql.tidb SELECT remains optional and read-only; no global admin privilege is needed.
-const REQUIRED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP']);
+const REQUIRED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'INDEX']);
 
 function normalizeHost(value) {
   return String(value || '').trim().toLowerCase().replace(/\.$/, '');
