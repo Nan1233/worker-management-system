@@ -44,6 +44,8 @@ jobs:
       KTC_LOAD_CONFIRM: ISOLATED_TEST_ONLY
       KTC_LOAD_ORIGIN: http://127.0.0.1:19080
       LOGIN_NETWORK_RATE_LIMIT: 1000
+      DB_CONNECTION_LIMIT: 20
+      DB_QUEUE_LIMIT: 1000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,6 +89,12 @@ jobs:
       - name: 400 concurrent authenticated DO submissions
         shell: bash
         run: node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Summarize non-sensitive backend failures
+        if: failure()
+        shell: bash
+        run: |
+          node -e "const fs=require('fs');const s=fs.readFileSync('validation-artifacts/backend.log','utf8');const lines=s.split('\\n').filter(x=>/AUTH_TOKEN_ERROR|api_error|OUTPUT CEILING VALIDATION ERROR|CREATE TEMP REPORT ERROR|REPORT_PERSIST_FAILED|ER_/i.test(x));console.log(lines.slice(-12).map(x=>x.replace(/mysql:\\/\\/[^\\s]+/g,'[REDACTED_URL]').slice(0,300)).join('\\n'))"
+
       - name: Upload redacted result statistics
         if: always()
         uses: actions/upload-artifact@v4
