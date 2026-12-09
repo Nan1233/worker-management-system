@@ -40,7 +40,7 @@ test('BE-02 create keeps event and defect inserts inside one transaction with ro
   assert.match(create, /INSERT INTO machine_production_events/);
   assert.match(create, /for \(const defect of defects\)[\s\S]*INSERT INTO machine_production_event_defects/);
   assert.match(create, /await connection\.commit\(\)/);
-  assert.match(create, /catch\(error\)\{await rollbackEventTransaction\(connection, error\);throw error;\}/);
+  assert.match(create, /catch\s*\(error\)\s*\{\s*await rollbackEventTransaction\(connection, error\);\s*throw error;\s*\}/);
 });
 
 test('BE-02 update locks the event and checks its version before replacing defects', () => {
@@ -51,7 +51,7 @@ test('BE-02 update locks the event and checks its version before replacing defec
   assert.match(update, /DELETE FROM machine_production_event_defects/);
   assert.match(update, /for\(const d of defects\)[\s\S]*INSERT INTO machine_production_event_defects/);
   assert.match(update, /await connection\.commit\(\)/);
-  assert.match(update, /catch\(error\)\{await rollbackEventTransaction\(connection, error\);throw error;\}/);
+  assert.match(update, /catch\s*\(error\)\s*\{\s*await rollbackEventTransaction\(connection, error\);\s*throw error;\s*\}/);
 });
 
 test('BE-02 concurrent updates serialize on the event row and stale retries fail before writes', () => {
