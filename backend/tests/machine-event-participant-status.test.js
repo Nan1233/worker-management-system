@@ -10,7 +10,7 @@ function fixtureExecutor({ temp = [], approved = [] } = {}) {
     query(sql, params) {
       calls.push({ sql, params });
       assert.match(sql, /production_temp_machine_lines[\s\S]*r\.status IN \('pending','need_fix','approved'\)/);
-      assert.match(sql, /production_report_machine_lines[\\s\\S]*r\\.status='approved'/);
+      assert.match(sql, /production_report_machine_lines[\s\S]*r\.status='approved'/);
       assert.deepEqual(params, [701, 701]);
 
       // Model the row visibility guaranteed by the SQL predicates. The fixture
