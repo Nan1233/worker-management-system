@@ -2,7 +2,25 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { _queryWithLockRetry } = require('../models/productionTempModelShared');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+// Evaluate the production retry function with inert imports. Requiring the
+// full DB module would create a connection pool and keep this unit-test worker alive.
+const sharedSource = fs.readFileSync(path.join(__dirname, '../models/productionTempModelShared.js'), 'utf8');
+const sharedModule = { exports: {} };
+const fakeRequire = (request) => {
+  if (request === '../config/db') return {};
+  if (request === '../domain/productionTempIdNormalization') return { normalizeIds: (values) => values };
+  throw new Error('Unexpected module in transaction-query test: ' + request);
+};
+const sharedFactory = vm.runInNewContext(
+  '(function(require, module, exports) {\\n' + sharedSource + '\\n})',
+  { Promise, WeakMap, setTimeout, console },
+);
+sharedFactory(fakeRequire, sharedModule, sharedModule.exports);
+const _queryWithLockRetry = sharedModule.exports._queryWithLockRetry;
 
 function fakeExecutor(errors) {
   const calls = [];
