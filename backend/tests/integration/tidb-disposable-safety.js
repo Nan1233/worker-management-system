@@ -1,7 +1,7 @@
 'use strict';
 
 const SKIP_REASON = 'Real TiDB integration is disabled until disposable endpoint, TLS, cluster identity, allowlist, and scoped grants are verified.';
-const ALLOWED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP']);
+const ALLOWED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'INDEX']);
 // Minimum schema-scoped set required by canonical DDL, migrations and fixture CRUD.
 // mysql.tidb SELECT remains optional and read-only; no global admin privilege is needed.
 const REQUIRED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP']);
@@ -58,6 +58,7 @@ function verifyLimitedGrants(rows, target) {
 
   const granted = new Set();
   for (const statement of statements) {
+    if (/WITH GRANT OPTION/i.test(statement)) throw new Error('Database account has unsupported, global, role, or grant-option privileges');
     if (/^GRANT USAGE ON \*\.\* TO .+$/i.test(statement)) continue;
     if (/^GRANT SELECT ON \x60?mysql\x60?\.\x60?tidb\x60? TO .+$/i.test(statement)) continue;
 
@@ -86,7 +87,7 @@ async function verifyConnectionIdentity(connection, target) {
   if (String(identity.database_name || '') !== target.expectedDatabase) throw new Error('SELECT DATABASE() identity mismatch');
   if (String(identity.server_hostname || '') !== target.expectedServerHostname) throw new Error('TiDB server hostname identity mismatch');
   if (!/tidb/i.test(String(identity.server_version || ''))) throw new Error('Connected server does not identify as TiDB');
-  if (typeof identity.sql_mode !== 'string' || /(?:^|,)\\s*(?:NO_BACKSLASH_ESCAPES|ANSI_QUOTES)(?:,|$)/i.test(identity.sql_mode)) {
+  if (typeof identity.sql_mode !== 'string' || /(?:^|,)\s*(?:NO_BACKSLASH_ESCAPES|ANSI_QUOTES)(?:,|$)/i.test(identity.sql_mode)) {
     throw new Error('Unsupported TiDB SQL mode for guarded SQL parser');
   }
 
