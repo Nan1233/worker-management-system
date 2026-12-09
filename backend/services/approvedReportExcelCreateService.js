@@ -67,7 +67,7 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     });
     await conn.query(`INSERT INTO production_report_duplicate_locks(logical_key,last_used_at) VALUES(?,NOW()) ON DUPLICATE KEY UPDATE last_used_at=last_used_at`,[logicalDuplicateKey]);
     await conn.query(`SELECT logical_key FROM production_report_duplicate_locks WHERE logical_key=? FOR UPDATE`,[logicalDuplicateKey]);
-    if (machineLine && processCode === 'GC') {
+    if (machineLine && String(processCode || '').trim().toUpperCase() === 'GC') {
       await productionTempCreateModel.lockMachineCapacityKeys(
         processId, validation.normalized.work_date, validation.normalized.shift, [machineLine], conn
       );
