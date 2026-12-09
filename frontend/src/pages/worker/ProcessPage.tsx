@@ -889,7 +889,7 @@ const machineAutocompleteOptions =
     const focusValidationTarget = (message: string) =>
         focusProcessValidationTarget(message, usesMultiMachineLines, setShowNg, setShowDeduction);
 
-    const handleSubmit = createProcessSubmitWorkflow({
+    const handleSubmit = () => createProcessSubmitWorkflow({
         validateForm, setSubmitValidationError, showToast, focusValidationTarget,
         submitLockRef, clientRequestIdRef, setSubmitting,
         buildPayloads: (clientRequestId) => buildProductionReportPayloads({
@@ -915,15 +915,15 @@ const machineAutocompleteOptions =
         isRestoringDraftRef, resetVersionRef, draftSaveTimerRef, process, navigate,
         duplicatePrimaryCompletedRef, duplicateForceRequestIdRef, pendingSplitPayloadsRef,
         setDuplicatePrompt, getDuplicateFormSignature
-    });
+    })();
 
     // =====================================================
     // LÀM MỚI FORM
     // =====================================================
 
-    const handleReset = createProcessResetWorkflow({
+    const handleReset = () => createProcessResetWorkflow({
         duplicatePrimaryCompletedRef, pendingSplitPayloadsRef, showToast, submitLockRef, submitting, form, selectedNg, selectedDeduction, machineLines, resetVersionRef, isRestoringDraftRef, draftSaveTimerRef, process, setForm, setSubmitValidationError, clientRequestIdRef, duplicateForceRequestIdRef, setDeductions, setSelectedDeduction, setSelectedNg, setOperationType, setOperationMode, setMachineCount, invalidateMachineLineStandardRequests, setMachineLines, setShowDeduction, setShowNg
-    });
+    })();
         return (
 
         <main className="worker-form-page">
