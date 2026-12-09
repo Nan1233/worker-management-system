@@ -24,7 +24,7 @@ function validateConfig(env = process.env) {
 
   if (!/^ktc_it_[A-Za-z0-9_]+$/.test(database)) throw new Error('KTC_IT_DB_NAME must match ktc_it_*');
   if (/^(worker-management|worker-management-test)$/i.test(database)) throw new Error('Known operational database names are forbidden');
-  if (!host || host === 'localhost' || host.endsWith('.local') || /^127\./.test(host) || /^10\./.test(host) || /^192\\.168\./.test(host)) {
+  if (!host || host === 'localhost' || host.endsWith('.local') || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) {
     throw new Error('A public, explicitly approved disposable TiDB endpoint is required');
   }
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('KTC_IT_DB_PORT is invalid');
