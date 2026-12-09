@@ -14,7 +14,7 @@ function build({ mode = 'MACHINE', processId = 60001, actualTime = 8, machineNo 
     if (/SELECT \* FROM production_reports WHERE id=\?/.test(sql)) return [[report], []];
     if (/FROM production_report_defects/.test(sql)) return [storedDefects, []];
     if (/FROM production_report_deductions/.test(sql)) return [[], []];
-    if (/FROM production_report_machine_lines WHERE report_id/.test(sql)) return [[{ id: 1, machine_id: 5, machine_code: 'M1' }, { id: 2, machine_id: 6, machine_code: 'M2' }], []];
+    if (/FROM production_report_machine_lines WHERE report_id/.test(sql)) return [processId === 1 ? [{ id: 1, machine_id: 5, machine_code: 'M1' }, { id: 2, machine_id: 6, machine_code: 'M2' }] : [{ id: 1, machine_id: 5, machine_code: 'M1' }], []];
     if (/SELECT process_code FROM processes/.test(sql)) return [[{ process_code: processId === 1 ? 'GC' : 'OTHER' }], []];
     if (/information_schema/.test(sql)) return [[{ present: 1 }], []];
     return [[], []];
