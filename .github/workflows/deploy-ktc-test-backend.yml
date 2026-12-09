@@ -1,4 +1,4 @@
-name: KTC TEST Backend Deploy
+name: KTC TEST Backend Verify (Cloudflare Builds deploy)
 
 on:
   push:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   verify-and-deploy:
-    name: Verify and deploy ktc-be-test
+    name: Verify source and Cloudflare TEST deployment
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -58,15 +58,6 @@ jobs:
         run: npm test
         working-directory: backend
 
-      - name: Deploy TEST Worker only
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4"
-          workingDirectory: backend
-          command: deploy
-
       - name: Verify deployed TEST backend
         shell: bash
         run: |
@@ -83,7 +74,22 @@ jobs:
             }
             console.log('PASS ' + path + ' → HTTP ' + response.status);
           }
-          await probe('/api/health/live', 200);
-          await probe('/api/health/ready', 200, (j) => j && j.status === 'ready');
-          await probe('/api/admin/control/session', 401);
+          async function waitUntilReady() {
+            const deadline = Date.now() + 10 * 60 * 1000;
+            let lastError;
+            while (Date.now() < deadline) {
+              try {
+                await probe('/api/health/live', 200);
+                await probe('/api/health/ready', 200, (j) => j && j.status === 'ready');
+                await probe('/api/admin/control/session', 401);
+                return;
+              } catch (error) {
+                lastError = error;
+                console.log('TEST Worker is not ready yet; retrying in 10 seconds.');
+                await new Promise((resolve) => setTimeout(resolve, 10_000));
+              }
+            }
+            throw lastError || new Error('TEST Worker did not become ready within 10 minutes.');
+          }
+          await waitUntilReady();
           NODE
