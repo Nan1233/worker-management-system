@@ -45,7 +45,7 @@ jobs:
       KTC_LOAD_ORIGIN: http://127.0.0.1:19080
       LOGIN_NETWORK_RATE_LIMIT: 1000
       DB_CONNECTION_LIMIT: 20
-      DB_QUEUE_LIMIT: 1000
+      DB_QUEUE_LIMIT: 10000
     steps:
       - uses: actions/checkout@v4
         with:
