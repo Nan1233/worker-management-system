@@ -57,6 +57,9 @@ function verifyLimitedGrants(rows, target) {
   const granted = new Set();
   for (const statement of statements) {
     if (/^GRANT USAGE ON \*\.\* TO /i.test(statement)) continue;
+    // A read-only grant on the TiDB cluster identity system table is the sole
+    // permitted exception outside the disposable schema.
+    if (/^GRANT SELECT ON mysql\.tidb TO /i.test(statement)) continue;
     const match = statement.match(/^GRANT\s+(.+?)\s+ON\s+([\x60]?)([A-Za-z0-9_]+)\2\.\*\s+TO\s+/i);
     if (!match || /WITH GRANT OPTION/i.test(statement)) {
       throw new Error('Database account has unsupported, global, role, or grant-option privileges');
