@@ -98,6 +98,7 @@ jobs:
       - run: npm run test:deployment-profile
       - run: npm run test:machine-time
       - run: npm run test:cvk-export
+      - run: node --test tests/mai-do-december-formula-golden.test.cjs
 
   excel-inventory:
     name: Excel inventory synthetic fixture (no real workbook)
