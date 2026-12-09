@@ -1,7 +1,16 @@
 'use strict';
 
+const FORBIDDEN_EXECUTABLE_COMMENT = /\\/\\*(?:!|M!|T!|\\+)/i;
+const FORBIDDEN_CLIENT_DIRECTIVE = /^\\s*DELIMITER\\b/im;
+const FORBIDDEN_ROUTINE = /^\\s*CREATE\\s+(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\\b/im;
+const ALLOWED_STATEMENT = /^(?:CREATE\\s+TABLE|CREATE\\s+(?:UNIQUE\\s+)?INDEX|ALTER\\s+TABLE|DROP\\s+TABLE|DROP\\s+INDEX|INSERT\\b|REPLACE\\b|UPDATE\\b|DELETE\\b|SELECT\\b)/i;
+
 function splitSqlStatements(sql) {
   const source = String(sql || '');
+  if (FORBIDDEN_EXECUTABLE_COMMENT.test(source)) throw new Error('Executable or optimizer SQL comments are forbidden');
+  if (FORBIDDEN_CLIENT_DIRECTIVE.test(source)) throw new Error('DELIMITER directives are unsupported in guarded SQL scripts');
+  if (FORBIDDEN_ROUTINE.test(source)) throw new Error('Stored routines and triggers require a dedicated parser and are forbidden');
+
   const statements = [];
   let buffer = '';
   let quote = '';
@@ -14,21 +23,24 @@ function splitSqlStatements(sql) {
 
     if (lineComment) {
       buffer += ch;
-      if (ch === '\n') lineComment = false;
+      if (ch === '\\n') lineComment = false;
       continue;
     }
     if (blockComment) {
-      buffer += ch;
       if (ch === '*' && next === '/') {
-        buffer += next;
+        buffer += '*/';
         i += 1;
         blockComment = false;
+      } else {
+        if (ch === '/' && next === '*') throw new Error('Nested block comments are unsupported');
+        buffer += ch;
       }
       continue;
     }
     if (quote) {
       buffer += ch;
-      if (ch === '\\' && quote !== '\x60' && next) {
+      if (ch === '\\\\' && quote !== '\x60') {
+        if (!next) throw new Error('SQL script contains a dangling escape');
         buffer += next;
         i += 1;
       } else if (ch === quote) {
@@ -49,11 +61,11 @@ function splitSqlStatements(sql) {
     }
     if (ch === '/' && next === '*') {
       blockComment = true;
-      buffer += ch + next;
+      buffer += '/*';
       i += 1;
       continue;
     }
-    if (ch === '#' || (ch === '-' && next === '-' && (!source[i + 2] || /\s/.test(source[i + 2])))) {
+    if (ch === '#' || (ch === '-' && next === '-' && (!source[i + 2] || /\\s/.test(source[i + 2])))) {
       lineComment = true;
       buffer += ch;
       if (ch === '-') {
@@ -75,18 +87,21 @@ function splitSqlStatements(sql) {
   return statements;
 }
 
+function stripLeadingComments(statement) {
+  return statement.replace(/^(?:\\s|--[^\\n]*(?:\\n|$)|#[^\\n]*(?:\\n|$)|\\/\\*[\\s\\S]*?\\*\\/)*/g, '').trim();
+}
+
 async function executeGuardedSqlScript(connection, sql, target, identity, safety) {
   const statements = splitSqlStatements(sql);
   for (const statement of statements) {
-    // Executable MySQL comments can hide statements from a text-level scope check.
-    if (/\/\*!/.test(statement)) throw new Error('Executable SQL comments are forbidden in integration scripts');
-    const executable = statement.replace(/^(?:\s|--[^\n]*(?:\n|$)|#[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/g, '').trim();
-    // Refuse statements that can escape the pre-provisioned schema or alter account security.
-    if (/^(USE|CREATE\s+(DATABASE|SCHEMA|USER)|DROP\s+(DATABASE|SCHEMA|USER)|ALTER\s+(DATABASE|SCHEMA|USER)|GRANT|REVOKE)\b/i.test(executable)) {
-      throw new Error('SQL script contains a forbidden database-scope or privilege statement');
+    const executable = stripLeadingComments(statement);
+    if (!ALLOWED_STATEMENT.test(executable)) {
+      throw new Error('SQL script contains an unsupported statement type; refusing to execute without a reviewed parser');
     }
-    // Guard every individual statement, not just the multi-statement source file.
-    safety.assertDestructiveTarget(target, identity);
+    // Refresh independent cluster/database/server identity and live grants immediately
+    // before each statement. This intentionally fails closed if identity changes mid-run.
+    const currentIdentity = await safety.verifyBeforeDestructive(connection, target, identity);
+    safety.assertDestructiveTarget(target, currentIdentity);
     await connection.query(statement);
   }
   return statements.length;
