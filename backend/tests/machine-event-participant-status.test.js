@@ -9,7 +9,7 @@ function fixtureExecutor({ temp = [], approved = [] } = {}) {
   class PromiseExecutor {
     query(sql, params) {
       calls.push({ sql, params });
-      assert.match(sql, /production_temp_machine_lines[\\s\\S]*r\\.status IN \\('pending','need_fix','approved'\\)/);
+      assert.match(sql, /production_temp_machine_lines[\s\S]*r\.status IN \('pending','need_fix','approved'\)/);
       assert.match(sql, /production_report_machine_lines[\\s\\S]*r\\.status='approved'/);
       assert.deepEqual(params, [701, 701]);
 
@@ -19,7 +19,11 @@ function fixtureExecutor({ temp = [], approved = [] } = {}) {
         .map(row => ({ ...row, source: 'temp' }));
       const visibleApproved = approved.filter(row => row.report_status === 'approved')
         .map(row => ({ ...row, source: 'approved' }));
-      return Promise.resolve([[...visibleTemp, ...visibleApproved]]);
+      const rows = [...visibleTemp, ...visibleApproved].sort((a, b) =>
+        (Number(a.worker_id) - Number(b.worker_id))
+        || String(a.source).localeCompare(String(b.source))
+        || (Number(a.machine_line_id) - Number(b.machine_line_id)));
+      return Promise.resolve([rows]);
     }
   }
   return { executor: new PromiseExecutor(), calls };
@@ -57,7 +61,7 @@ test('participantRows counts active and approved temp reports, but excludes reje
   assert.equal(calls.length, 1);
 });
 
-test('approval source handoff does not count the approved temp row and approved row twice', async () => {
+test('approval source handoff keeps both sources but counts one distinct worker', async () => {
   const { executor } = fixtureExecutor({
     temp: [
       row('temp', 20, 120, 21, 'approved'),
@@ -156,7 +160,7 @@ function linkServiceFixture(reportStatus) {
     return require(require.resolve(request, { paths: [path.dirname(servicePath)] }));
   };
   const moduleObj = { exports: {} };
-  const wrapper = vm.runInNewContext('(function(require,module,exports) {\\n' + source + '\\n})',
+  const wrapper = vm.runInNewContext('(function(require,module,exports) {\n' + source + '\n})',
     { console, setImmediate, setTimeout, clearTimeout }, { filename: servicePath });
   wrapper(fakeRequire, moduleObj, moduleObj.exports);
   return { service: moduleObj.exports, state };
