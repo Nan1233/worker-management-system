@@ -42,7 +42,7 @@ test('refuses database-scope and privilege statements before any query', async (
   const connection = { async query() { throw new Error('must not execute'); } };
   const safety = { assertDestructiveTarget() { throw new Error('must not reach guard'); } };
   for (const sql of [
-    'DROP DATABASE worker_management;',
+    'DROP DATABASE worker_management;',\n    '-- comment before dangerous statement\\nDROP DATABASE worker_management;',
     'CREATE DATABASE other;',
     'USE worker_management;',
     'GRANT ALL PRIVILEGES ON *.* TO runner;',
