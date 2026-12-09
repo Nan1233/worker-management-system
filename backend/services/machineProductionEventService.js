@@ -186,6 +186,11 @@ async function linkTempLines(executor, event, tempLineIds = []) {
      WHERE ml.id IN (${placeholders}) FOR UPDATE`, ids);
   if (rows.length !== ids.length) throw eventError(422, 'MACHINE_LINE_NOT_FOUND', 'Có dòng máy chờ duyệt không tồn tại');
   for (const row of rows) {
+    const reportStatus = String(row.status || '').trim().toLowerCase();
+    if (!['pending', 'need_fix'].includes(reportStatus)) {
+      throw eventError(409, 'MACHINE_LINE_REPORT_STATUS_INVALID',
+        `Báo cáo chứa dòng máy #${row.id} không còn ở trạng thái chờ xử lý`);
+    }
     const same = Number(row.process_id)===Number(event.process_id)
       && String(row.machine_code||'').trim().toUpperCase()===String(event.machine_code||'').trim().toUpperCase()
       && String(row.product_code||'').trim().toUpperCase()===String(event.product_code||'').trim().toUpperCase()
