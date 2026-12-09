@@ -60,11 +60,11 @@ function verifyLimitedGrants(rows, target) {
     // A read-only grant on the TiDB cluster identity system table is the sole
     // permitted exception outside the disposable schema.
     if (/^GRANT SELECT ON [\x60]?mysql[\x60]?\.[\x60]?tidb[\x60]? TO /i.test(statement)) continue;
-    const match = statement.match(/^GRANT\s+(.+?)\s+ON\s+([\x60]?)([A-Za-z0-9_]+)\2\.\*\s+TO\s+/i);
+    const match = statement.match(/^GRANT\s+(.+?)\s+ON\s+(?:\x60([^\x60]+)\x60|([A-Za-z0-9_]+))\.\*\s+TO\s+/i);
     if (!match || /WITH GRANT OPTION/i.test(statement)) {
       throw new Error('Database account has unsupported, global, role, or grant-option privileges');
     }
-    if (match[3] !== target.database) throw new Error('Database account has privileges outside the approved disposable database');
+    if ((match[2] || match[3]) !== target.database) throw new Error('Database account has privileges outside the approved disposable database');
     for (const privilege of match[1].split(',').map((value) => value.trim().toUpperCase())) {
       if (!ALLOWED_SCHEMA_PRIVILEGES.has(privilege)) throw new Error('Database account has a privilege outside the disposable test allowlist');
       granted.add(privilege);
