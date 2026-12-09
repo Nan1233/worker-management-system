@@ -4,7 +4,8 @@ const { validateProductionReport } = require('../utils/reportValidation');
 const { validateMasterData } = require('./reportBusinessValidationService');
 const { calculateProductionOutput } = require('../../shared/productionOutput.cjs');
 const { validateMachineLines } = require('./machineLineValidationService');
-const { validateFactoryMachineRules, validateMachineWorkerCapacity } = require('./factoryMachineRuleService');
+const { validateFactoryMachineRules, validateMachineWorkerCapacityLocked } = require('./factoryMachineRuleService');
+const productionTempCreateModel = require('../models/productionTempCreateModel');
 const ReportGovernanceService = require('./reportGovernanceService');
 const { assertProcessScope } = require('./processAuthorizationService');
 const { createApprovedReportVersion, loadApprovedAggregateSnapshot } = require('./approvedVersionSnapshotService');
@@ -51,8 +52,6 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     machineLine=mv.lines[0]; standardOutput=Number(machineLine.standard_output||standardOutput); actualOutput=Number(machineLine.counted_output||actualOutput)
     const fr=await validateFactoryMachineRules({processCode,processId,machineLines:[machineLine]});
     if(!fr.valid) throw httpError(422,'FACTORY_MACHINE_RULE_INVALID','Cách sử dụng máy không đúng quy tắc xưởng',fr.errors);
-    const cap=await validateMachineWorkerCapacity({processCode,processId,machineLines:[machineLine],workerId,workDate:data.work_date,shift:data.shift});
-    if(!cap.valid) throw httpError(422,'MACHINE_CAPACITY_EXCEEDED','Máy đã đủ số người cho phép trong ngày/ca',cap.errors);
   }
   const candidate={...data,worker_id:workerId,process_id:processId,operation_type:operationType,operation_mode:operationMode,machine_no:operationMode==='MANUAL'?null:machineNo,product_name:master.productCode||productName,deduction_time:deductionTime,total_time:actualTime+deductionTime,standard_output:standardOutput,standard_version_id:operationMode==='MACHINE'?null:master.standardVersionId,machine_standard_id:operationMode==='MACHINE'?null:master.machineStandardId,actual_output:actualOutput,tt_ng:ttNg,defects,deductions};
   const validation=validateProductionReport(candidate,{enforceBackDate:false});
@@ -68,6 +67,20 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     });
     await conn.query(`INSERT INTO production_report_duplicate_locks(logical_key,last_used_at) VALUES(?,NOW()) ON DUPLICATE KEY UPDATE last_used_at=last_used_at`,[logicalDuplicateKey]);
     await conn.query(`SELECT logical_key FROM production_report_duplicate_locks WHERE logical_key=? FOR UPDATE`,[logicalDuplicateKey]);
+    if (machineLine && processCode === 'GC') {
+      await productionTempCreateModel.lockMachineCapacityKeys(
+        processId, validation.normalized.work_date, validation.normalized.shift, [machineLine], conn
+      );
+      const capacity = await validateMachineWorkerCapacityLocked({
+        executor: conn, processCode, processId, machineLines: [machineLine],
+        workerId, workDate: validation.normalized.work_date, shift: validation.normalized.shift
+      });
+      if (!capacity.valid) {
+        throw httpError(422, 'MACHINE_WORKER_LIMIT_EXCEEDED',
+          'Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.',
+          capacity.errors);
+      }
+    }
     const [dups]=await conn.query(`SELECT id FROM production_reports WHERE worker_id=? AND process_id=? AND work_date=? AND shift=? AND machine_no <=> ? AND product_name <=> ? AND status <> 'deleted' LIMIT 1`,[workerId,processId,validation.normalized.work_date,validation.normalized.shift,validation.normalized.machine_no,validation.normalized.product_name]);
     if(dups.length) throw httpError(409,'DUPLICATE_PRODUCTION_REPORT',`Đã có báo cáo #${dups[0].id} cùng công nhân/ngày/ca/máy/sản phẩm`);
     const [ins]=await conn.query(`INSERT INTO production_reports (source_temp_id,worker_id,process_id,work_date,entry_date,shift,operation_type,operation_mode,machine_no,product_name,total_time,actual_time,deduction_time,standard_output,standard_version_id,machine_standard_id,actual_output,tt_ok,tt_ng,note,extra_data,status,reviewed_by,approved_at,updated_by) VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',?,NOW(),?)`,[
