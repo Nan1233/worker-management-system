@@ -88,3 +88,102 @@ test('multiple machine lines for one worker remain visible while participant ide
   assert.deepEqual(result.map(item => item.machine_line_id), [40, 41, 42]);
   assert.deepEqual([...new Set(result.map(item => Number(item.worker_id)))], [31, 32]);
 });
+
+
+// Exercise linkParticipants through the production service with a transaction-only
+// fake driver. No database connection is opened by this test.
+function linkServiceFixture(reportStatus) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const servicePath = path.resolve(__dirname, '../services/machineProductionEventService.js');
+  const source = fs.readFileSync(servicePath, 'utf8');
+  const state = { reportStatus, linkWrites: 0, commits: 0, rollbacks: 0, auditCalls: 0 };
+  const event = {
+    id: 701, process_id: 1, machine_id: 5, machine_code: '5', product_code: 'PX',
+    work_date: '2026-12-09', shift: 'A', status: 'pending', physical_ng_quantity: 0,
+    process_code: 'GC', process_name: 'Gia công'
+  };
+  class PromiseConnection {
+    async beginTransaction() {}
+    async commit() { state.commits += 1; }
+    async rollback() { state.rollbacks += 1; }
+    release() {}
+    async query(sql) {
+      if (/FROM machine_production_events e JOIN processes p/.test(sql)) return [[{ ...event }], []];
+      if (/SELECT ml.id, ml.machine_event_id, ml.machine_id/.test(sql)) return [[{
+        id: 20, machine_event_id: null, machine_id: 5, machine_code: '5', product_code: 'PX',
+        report_id: 99, worker_id: 11, process_id: 1, work_date: '2026-12-09',
+        shift: 'A', status: state.reportStatus
+      }], []];
+      if (/UPDATE production_temp_machine_lines SET machine_event_id/.test(sql)) {
+        state.linkWrites += 1;
+        return [{ affectedRows: 1 }, []];
+      }
+      if (/UNION ALL/.test(sql)) return [[{
+        source: 'temp', machine_line_id: 20, report_id: 99, worker_id: 11,
+        report_status: state.reportStatus, process_id: 1, work_date: '2026-12-09',
+        shift: 'A', machine_id: 5, machine_code: '5', product_code: 'PX'
+      }], []];
+      if (/FROM machines WHERE id=/.test(sql)) return [[{
+        machine_code: '5', max_workers_per_machine: 4, is_automatic: 1, output_basis: 'MACHINE'
+      }], []];
+      if (/FROM machine_production_event_defects/.test(sql)) return [[], []];
+      throw new Error('Unexpected SQL in link fixture: ' + sql);
+    }
+  }
+  const db = {
+    promise() {
+      return {
+        getConnection: async () => new PromiseConnection(),
+        query: async (sql, params) => new PromiseConnection().query(sql, params)
+      };
+    }
+  };
+  const fakeRequire = request => {
+    if (request === '../config/db') return db;
+    if (request === './auditService') return {
+      logActivity: async () => { state.auditCalls += 1; }
+    };
+    if (request === './processAuthorizationService') return {
+      assertProcessScope: async () => true
+    };
+    return require(require.resolve(request, { paths: [path.dirname(servicePath)] }));
+  };
+  const moduleObj = { exports: {} };
+  const wrapper = vm.runInNewContext('(function(require,module,exports) {\\n' + source + '\\n})',
+    { console, setImmediate, setTimeout, clearTimeout }, { filename: servicePath });
+  wrapper(fakeRequire, moduleObj, moduleObj.exports);
+  return { service: moduleObj.exports, state };
+}
+
+for (const status of ['pending', 'need_fix']) {
+  test(`linkParticipants accepts active ${status} report lines`, async () => {
+    const { service, state } = linkServiceFixture(status);
+    const result = await service.linkParticipants({
+      id: 701, actor: { id: 3, role: 'manager' }, tempMachineLineIds: [20]
+    });
+    assert.equal(state.linkWrites, 1);
+    assert.equal(state.commits, 1);
+    assert.equal(state.rollbacks, 0);
+    assert.equal(state.auditCalls, 1);
+    assert.equal(result.participants.length, 1);
+    assert.equal(Number(result.participants[0].worker_id), 11);
+  });
+}
+
+for (const status of ['approved', 'rejected', 'deleted']) {
+  test(`linkParticipants rejects inactive ${status} report lines and rolls back without writes`, async () => {
+    const { service, state } = linkServiceFixture(status);
+    await assert.rejects(
+      service.linkParticipants({
+        id: 701, actor: { id: 3, role: 'manager' }, tempMachineLineIds: [20]
+      }),
+      error => error.code === 'MACHINE_LINE_REPORT_STATUS_INVALID' && error.status === 409
+    );
+    assert.equal(state.linkWrites, 0);
+    assert.equal(state.commits, 0);
+    assert.equal(state.rollbacks, 1);
+    assert.equal(state.auditCalls, 0);
+  });
+}
