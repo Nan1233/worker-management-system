@@ -22,7 +22,7 @@ test('Cloudflare TEST profile is explicitly isolated to TEST frontend origin', (
   assert.equal(config.vars.KTC_ENVIRONMENT, 'test');
   assert.equal(config.vars.NODE_ENV, 'test');
   assert.equal(config.vars.DB_NAME, 'worker_management_test');
-  assert.deepEqual(config.secrets.required, ['JWT_SECRET', 'DB_USER', 'DB_PASSWORD', 'TIDB_DATABASE_URL', 'GOOGLE_SERVICE_ACCOUNT']);
+  assert.deepEqual(config.secrets.required, ['JWT_SECRET', 'GOOGLE_SERVICE_ACCOUNT']);
   assert.equal(config.vars.DB_SSL_CA, undefined, 'Cloudflare Worker uses TiDB TLS verification and does not consume the Node-only CA variable');
   assert.equal(config.vars.KTC_FRONTEND_ORIGIN, TEST_FRONTEND_ORIGIN);
   const profile = resolveCloudflareDeploymentProfile(config.vars);
