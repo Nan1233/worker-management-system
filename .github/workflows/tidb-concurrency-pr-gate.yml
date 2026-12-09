@@ -3,7 +3,7 @@ name: TiDB disposable concurrency integration (PR-gated)
 on:
   pull_request:
     branches: [test]
-    types: [labeled]
+    types: [labeled, ready_for_review]
 
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       github.event.pull_request.head.ref == 'codex/tidb-disposable-review-fix-20261209' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.sha == 'ead3d6a7af12a3e737b3fa0fe618979e8ee896d5' &&
-      github.event.label.name == 'run-tidb-disposable-integration' &&
+      contains(github.event.pull_request.labels.*.name, 'run-tidb-disposable-integration') &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 35
