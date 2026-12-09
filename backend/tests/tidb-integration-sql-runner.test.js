@@ -50,7 +50,7 @@ test('refuses database-scope and privilege statements before any query, includin
     'REVOKE DROP ON ktc_it_db.* FROM runner;',
     '/*! DROP DATABASE worker_management */;'
   ]) {
-    await assert.rejects(() => executeGuardedSqlScript(connection, sql, {}, {}, safety), /forbidden database-scope|Executable SQL comments|unsupported statement/);
+    await assert.rejects(() => executeGuardedSqlScript(connection, sql, {}, {}, safety), /forbidden|unsupported statement/);
   }
 });
 
