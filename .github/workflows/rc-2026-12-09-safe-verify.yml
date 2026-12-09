@@ -76,6 +76,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check
+      - run: node scripts/runFlowTests.cjs --flow gc-machine
       - run: node --test tests/test-worker-load.test.js tests/auth-login-controller.behavior.test.js tests/worker-schema-batch.test.js tests/auth-error-handling.test.js tests/submit-profiler.test.js tests/mai-do-monthly-summary.test.js tests/common-process-code-grouping.test.js tests/rc-production-accounting-contract.test.js
 
   desktop-source:
