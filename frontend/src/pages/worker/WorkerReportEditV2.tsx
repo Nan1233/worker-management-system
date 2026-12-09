@@ -346,6 +346,12 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
+    // The editable TT OK field is the source of truth at submit time. Keep the
+    // serialized totals aligned even if a controlled-form update is still queued.
+    if (liveTtOk !== null && ttOkInputRef.current && !ttOkInputRef.current.readOnly) {
+      payload.tt_ok = Number(liveTtOk) || 0;
+      payload.actual_output = Number(currentForm.actualOutput) || 0;
+    }
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
     if (!approvedMachineNoteOnly && !approvedGcIntervalOnly) {
