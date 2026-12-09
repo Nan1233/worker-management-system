@@ -1,0 +1,23 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {buildMaiDoMonthlySummaries}=require('../services/maiDoMonthlySummary');
+const base={worker_id:1,worker_code:'SYNTHETIC',process_code:'MAI',status:'approved',operation_mode:'MACHINE',training_percent_snapshot:80,actual_time:1,standard_output:100,physical_capacity:100,actual_output:80,work_date:'2026-12-01'};
+test('approved monthly score uses ratio of totals and separates processes and months',()=>{
+ const rows=[base,{...base,physical_capacity:900,actual_time:9,actual_output:576},{...base,process_code:'DO',training_percent_snapshot:50,actual_output:50},{...base,work_date:'2026-11-30'},{...base,status:'pending',actual_output:99999}];
+ const result=buildMaiDoMonthlySummaries(rows);
+ const mai=result.find(r=>r.process_code==='MAI'&&r.year_month==='2026-12');
+ assert.equal(mai.actual_output,656);assert.equal(mai.planned_output,800);assert.equal(mai.percent,82);assert.equal(mai.score,10);assert.equal(mai.report_count,2);
+ assert.equal(result.length,3);assert.equal(result.find(r=>r.process_code==='DO').score,25);
+});
+test('missing historical training or machine capacity yields unavailable score, not invented target',()=>{
+ for(const overrides of [{training_percent_snapshot:null},{physical_capacity:null}]){
+  const [row]=buildMaiDoMonthlySummaries([{...base,...overrides}]);
+  assert.equal(row.score,null);assert.equal(row.percent,null);
+ }
+});
+test('manual rows use approved hours and 85% snapshot, zero training stays zero',()=>{
+ const [row]=buildMaiDoMonthlySummaries([{...base,operation_mode:'MANUAL',actual_time:8,training_percent_snapshot:85,actual_output:600}]);
+ assert.equal(row.planned_output,680);assert.equal(row.actual_output,600);
+ const [zero]=buildMaiDoMonthlySummaries([{...base,training_percent_snapshot:0}]);assert.equal(zero.planned_output,0);assert.equal(zero.score,null);
+});
