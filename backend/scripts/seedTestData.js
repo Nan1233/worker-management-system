@@ -85,10 +85,8 @@ async function main() {
     for (const m of machines) if (!machineByProcess.has(Number(m.process_id))) machineByProcess.set(Number(m.process_id), m);
     const standardByProcess = new Map();
     for (const s of standards) if (!standardByProcess.has(Number(s.process_id))) standardByProcess.set(Number(s.process_id), s);
-    for (const p of processes) {
-      if (!machineByProcess.has(Number(p.id))) throw new Error('Công đoạn ' + p.process_code + ' chưa có máy active.');
-      if (!standardByProcess.has(Number(p.id))) throw new Error('Công đoạn ' + p.process_code + ' chưa có định mức active.');
-    }
+    // Some processes (for example inspection or assembly) may not use machine/product standards.
+    // Their TEST reports use a synthetic product label and a null machine number.
 
     const plan = {
       database: cfg.database,
@@ -147,9 +145,10 @@ async function main() {
     let approvedCount = 0;
     for (const p of processes) {
       const workerId = workerIds[p.process_code];
-      const machine = machineByProcess.get(Number(p.id));
-      const standard = standardByProcess.get(Number(p.id));
-      const output = Math.max(1, Number(standard.standard_output) || 100);
+      const machine = machineByProcess.get(Number(p.id)) || null;
+      const standard = standardByProcess.get(Number(p.id)) || null;
+      const output = Math.max(1, Number(standard?.standard_output) || 100);
+      const productName = standard?.product_code || ('TEST-' + p.process_code);
       const actual = Math.max(1, Math.round(output * 7.5));
       const workerCode = workerDefs.find((x) => x[1] === p.process_code)[0];
       const workerUserId = userIds['worker.' + workerCode];
