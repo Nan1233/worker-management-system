@@ -20,7 +20,7 @@ test('temp report lifecycle creates immutable versions at create/update/reject/a
   assert.match(auditWriter, /production_temp_machine_defects/);
   assert.match(auditWriter, /INSERT INTO report_versions \(report_type,report_id,version_no,snapshot_json,change_reason,created_by\)/);
   assert.match(auditWriter, /versionValues\.push\(\["temp", id,/);
-  assert.match(create, /await createAuditAfterChildrenBatch\(/);
+  assert.match(create, /await profile\.measure\('audit',\s*\(\)\s*=>\s*createAuditAfterChildrenBatch\(/);
   assert.match(auditWriter, /Tạo báo cáo chờ duyệt/);
 
   assert.match(update, /oldSnapshot\s*=\s*await AuditService\.loadTempReportSnapshot/);
