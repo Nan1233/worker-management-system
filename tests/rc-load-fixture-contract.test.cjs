@@ -22,4 +22,8 @@ test('write burst must use the real users.id identity and a disposable database'
   assert.match(burst, /worker_management_staging_local/);
   assert.match(burst, /DISPOSABLE_SYNTHETIC_TEST_ONLY/);
   assert.match(burst, /KTC_LOAD_CONFIRM/);
+  assert.match(burst, /const doProcessId=Number\(proc\.id\)/);
+  assert.match(burst, /process_id:doProcessId/);
+  assert.match(burst, /Number\(r\.process_id\)!==doProcessId/);
+  assert.doesNotMatch(burst, /Number\(proc\?\.id\)!==3/);
 });
