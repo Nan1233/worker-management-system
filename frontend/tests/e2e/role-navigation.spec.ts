@@ -105,6 +105,8 @@ test.describe('Role navigation (real browser)', () => {
     const okInput = page.locator('#ttOk');
     await okInput.fill('35');
     await expect(okInput).toHaveValue('35');
+    await okInput.blur();
+    await expect(okInput).toHaveValue('35');
     await page.getByLabel('Lý do chỉnh sửa').fill('Sửa theo đối chiếu E2E tổng hợp');
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/production/${approvedId}` && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();

@@ -95,6 +95,8 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const okInput = page.locator('#ttOk');
     await okInput.fill('90');
     await expect(okInput).toHaveValue('90');
+    await okInput.blur();
+    await expect(okInput).toHaveValue('90');
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/production-temp/${state.reportId}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
     const resubmitted = await saved;
