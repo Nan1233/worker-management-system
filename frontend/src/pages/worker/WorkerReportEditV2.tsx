@@ -102,6 +102,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const editProductOptions = useMemo(() => mergeEditProductOptions(productOptions, sourceLines, report), [productOptions, sourceLines, report]);
 
   useEffect(() => {
+    latestTtOkDraftRef.current = null;
     let alive = true;
     const load = async () => {
       try {
