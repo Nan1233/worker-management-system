@@ -2,7 +2,9 @@
 
 const SKIP_REASON = 'Real TiDB integration is disabled until disposable endpoint, TLS, cluster identity, allowlist, and scoped grants are verified.';
 const ALLOWED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX']);
-// Minimum schema-scoped set required by canonical DDL, migrations and fixture CRUD.\n// mysql.tidb SELECT remains optional and read-only; no global admin privilege is needed.\nconst REQUIRED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX']);
+// Minimum schema-scoped set required by canonical DDL, migrations and fixture CRUD.
+// mysql.tidb SELECT remains optional and read-only; no global admin privilege is needed.
+const REQUIRED_SCHEMA_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX']);
 
 function normalizeHost(value) {
   return String(value || '').trim().toLowerCase().replace(/\.$/, '');
@@ -56,13 +58,11 @@ function verifyLimitedGrants(rows, target) {
 
   const granted = new Set();
   for (const statement of statements) {
-    // Accept only the exact harmless baseline grant. Suffixes such as WITH GRANT OPTION fail.
-    if (/^GRANT USAGE ON \\*\\.\\* TO .+$/i.test(statement)) continue;
-    // Optional cluster identity access must be exactly SELECT on mysql.tidb, never grantable.
-    if (/^GRANT SELECT ON [\\x60]?mysql[\\x60]?\\.[\\x60]?tidb[\\x60]? TO .+$/i.test(statement)) continue;
+    if (/^GRANT USAGE ON \*\.\* TO .+$/i.test(statement)) continue;
+    if (/^GRANT SELECT ON \x60?mysql\x60?\.\x60?tidb\x60? TO .+$/i.test(statement)) continue;
 
-    const match = statement.match(/^GRANT\\s+(.+?)\\s+ON\\s+(?:\\x60([^\\x60]+)\\x60|([A-Za-z0-9_]+))\\.\\*\\s+TO\\s+.+$/i);
-    if (!match || /WITH GRANT OPTION|\\bIDENTIFIED\\b|\\bREQUIRE\\b/i.test(statement)) {
+    const match = statement.match(/^GRANT\s+(.+?)\s+ON\s+(?:\x60([^\x60]+)\x60|([A-Za-z0-9_]+))\.\*\s+TO\s+.+$/i);
+    if (!match || /WITH GRANT OPTION|\bIDENTIFIED\b|\bREQUIRE\b/i.test(statement)) {
       throw new Error('Database account has unsupported, global, role, or grant-option privileges');
     }
     if ((match[2] || match[3]) !== target.database) throw new Error('Database account has privileges outside the approved disposable database');
@@ -74,7 +74,7 @@ function verifyLimitedGrants(rows, target) {
   }
 
   for (const privilege of REQUIRED_SCHEMA_PRIVILEGES) {
-    if (!granted.has(privilege)) throw new Error(`Database account is missing required minimum schema privilege: ${privilege}`);
+    if (!granted.has(privilege)) throw new Error('Database account is missing required minimum schema privilege: ' + privilege);
   }
   return true;
 }
