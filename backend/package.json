@@ -14,7 +14,7 @@
     "db:sync-mai-master": "node scripts/syncMaiMasterData.js",
     "db:ensure-gc-defects": "node scripts/ensureGcDefectMasterData.js",
     "db:ensure-gc-long-2801-lt": "node scripts/ensureGcLong2801Lt.js",
-    "test": "node --test --test-concurrency=4 --test-timeout=60000 tests/*.test.js",
+    "test": "node --test --test-concurrency=4 --test-timeout=60000 tests/*.test.js tests/tidb-integration-safety.test.cjs tests/tidb-integration-harness.contract.test.cjs tests/tidb-integration-workflow.test.cjs",
     "test:integration": "node tests/integration/run-all.js",
     "verify": "npm run check && npm test",
     "backup:db": "node scripts/createDatabaseBackup.js",
