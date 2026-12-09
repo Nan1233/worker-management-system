@@ -80,6 +80,15 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     if (isMachineReport && aggregateKeys.some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
       throw httpError(422, 'MACHINE_AGGREGATE_READ_ONLY', 'Báo cáo Máy chỉ cho phép sửa % học việc và ghi chú trong Excel; dữ liệu máy phải sửa từ màn hình báo cáo chi tiết.');
     }
+    // Approved GC intervals and physical/worker line values are immutable on
+    // this scalar edit route. Reject attempts explicitly: silently ignoring a
+    // supplied machine_lines patch looks like a successful interval edit while
+    // leaving the approved snapshot unchanged. A future line-edit workflow must
+    // validate capacity and replace the child rows atomically under these locks.
+    if (isMachineReport && Number(before.process_id) === PROCESS_IDS.GC &&
+        Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
+      throw httpError(422, 'MACHINE_LINES_EDIT_NOT_SUPPORTED', 'Không hỗ trợ sửa khoảng tham gia máy trên đường chỉnh sửa báo cáo đã duyệt.');
+    }
 
     const normalizedPatch = normalizeApprovedReportPatch(inputPatch, before, isMachineReport);
 
