@@ -73,6 +73,7 @@ async function buildDatabase() {
     );
     await connection.query('SET FOREIGN_KEY_CHECKS=0');
     for (const row of existingTables) {
+      await safety.verifyBeforeDestructive(connection, target, identity);
       safety.assertDestructiveTarget(target, identity);
       const tableName = String(row.name || '').replace(/`/g, '``');
       if (!tableName) throw new Error('Refusing to drop a table with an empty identifier');
@@ -108,6 +109,7 @@ async function buildDatabase() {
       'report_edit_proposals', 'machine_production_events', 'machine_production_event_defects'
     ];
     for (const table of resetTables) {
+      await safety.verifyBeforeDestructive(connection, target, identity);
       safety.assertDestructiveTarget(target, identity);
       await connection.query(`TRUNCATE TABLE \`${table}\``);
     }
