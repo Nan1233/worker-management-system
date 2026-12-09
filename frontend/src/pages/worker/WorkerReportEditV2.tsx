@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
 import { useMachineLineStandardLookup } from "./useMachineLineStandardLookup";
@@ -280,7 +280,14 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     latestTtOkDraftRef.current = ttOk;
     setForm((current) => recalcQuality({ ...current, ttOk }));
   };
-  const onNumberBlur = () => setForm((current) => recalcQuality(current));
+  const onNumberBlur = (event: FocusEvent<HTMLInputElement>) => {
+    // Capture the live field value on blur as well as on input. In browser edits,
+    // the save button can trigger blur and submit in the same turn; relying only
+    // on the queued controlled-state update can otherwise serialize the prior OK.
+    const ttOk = event.currentTarget.value.replace(/\D/g, "");
+    latestTtOkDraftRef.current = ttOk;
+    setForm((current) => recalcQuality({ ...current, ttOk }));
+  };
 
   const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
   const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly;

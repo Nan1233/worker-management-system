@@ -33,6 +33,7 @@ test('WorkerReportEditV2 passes processCode and isCvkMode like ProcessPage', () 
   assert.match(edit, /processCode: capabilities\.processCode, isCvkMode,/);
   assert.match(edit, /ttOkInputRef=\{ttOkInputRef\}/);
   assert.match(edit, /latestTtOkDraftRef\.current = ttOk/);
+  assert.match(edit, /const onNumberBlur = \(event: FocusEvent<HTMLInputElement>\)[\s\S]*?event\.currentTarget\.value\.replace\(\/\\D\/g, ""\)[\s\S]*?latestTtOkDraftRef\.current = ttOk/);
   assert.match(edit, /const liveTtOk = latestTtOkDraftRef\.current/);
   assert.match(edit, /currentForm = liveTtOk === null \? form : recalcQuality/);
 });
