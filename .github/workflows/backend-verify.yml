@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: ktc-backend-verify-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel the candidate's full backend verification during PR event bursts.
+  cancel-in-progress: false
 
 jobs:
   verify:
