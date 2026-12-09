@@ -277,6 +277,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const updateNg = (key: NgKey, value: string) => setForm((current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
   const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
     const ttOk = event.target.value.replace(/\D/g, "");
+    if (import.meta.env.DEV) console.info("[tt-ok-e2e] change", { ttOk });
     latestTtOkDraftRef.current = ttOk;
     setForm((current) => recalcQuality({ ...current, ttOk }));
   };
@@ -285,6 +286,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     // the save button can trigger blur and submit in the same turn; relying only
     // on the queued controlled-state update can otherwise serialize the prior OK.
     const ttOk = event.currentTarget.value.replace(/\D/g, "");
+    if (import.meta.env.DEV) console.info("[tt-ok-e2e] blur", { ttOk });
     latestTtOkDraftRef.current = ttOk;
     setForm((current) => recalcQuality({ ...current, ttOk }));
   };
@@ -346,6 +348,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
+    if (import.meta.env.DEV) console.info("[tt-ok-e2e] submit", { liveTtOk, formTtOk: form.ttOk, currentFormTtOk: currentForm.ttOk, payloadTtOk: payload.tt_ok });
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
     if (!approvedMachineNoteOnly && !approvedGcIntervalOnly) {
