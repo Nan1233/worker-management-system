@@ -28,4 +28,38 @@ function middleware(req,res,next){
 // Express next can synchronously invoke the next middleware; stop timing before forwarding.
 function wrap(name,handler){return function(req,res,next){if(!store.getStore())return handler(req,res,next);const end=start(name);try{const v=handler(req,res,(...args)=>{end();return next(...args);});if(v&&typeof v.then==='function')return v.finally(end);end();return v;}catch(e){end();throw e;}};}
 function active(){const s=store.getStore();return Boolean(s&&!s.closed);}
-module.exports={enabled,middleware,measure,start,count,wrap,active};
+// mysql2 callback pool instrumentation. Pool.query/execute internally acquire a
+// connection and call its query/execute. Instrument only that acquired connection,
+// never the outer pool call, so statements are not counted twice.
+function instrumentPool(pool) {
+ if(!enabled())return;
+ const get=pool.getConnection;
+ const patched=new WeakSet();
+ pool.getConnection=function(cb){
+  const wait=start('connection_wait');
+  return get.call(this,(err,conn)=>{
+   wait();
+   if(!err&&conn){
+    if(!patched.has(conn)){
+     patched.add(conn);
+     for(const method of ['query','execute']){
+      const original=conn[method];
+      conn[method]=function(...args){
+       if(!active())return original.apply(this,args);
+       const end=start('sql');
+       const last=args.length-1;
+       if(typeof args[last]==='function'){
+        const cb=args[last];args[last]=function(...values){end();return cb.apply(this,values);};
+       }else return original.apply(this,args);
+       try{return original.apply(this,args);}catch(e){end();throw e;}
+      };
+     }
+    }
+    // mysql2 also calls release internally on completion. Do not override
+    // acquisition/release semantics or count a hold across pool borrowers.
+   }
+   return cb(err,conn);
+  });
+ };
+}
+module.exports={enabled,middleware,measure,start,count,wrap,active,instrumentPool};
