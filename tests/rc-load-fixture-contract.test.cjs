@@ -13,6 +13,7 @@ test('synthetic worker identity matches employee-code login contract', () => {
   assert.match(fixture, /const code=String\(800000\+i\)/);
   assert.match(fixture, /workers\.push\(\{username:code,workerId:w\.insertId,processId:proc\.id,userId:u\.insertId\}\)/);
   assert.match(login, /fixture\.workers/);
+  assert.match(fixture, /Incomplete synthetic process master/);
   assert.match(login, /access_type/);
   assert.match(login, /KTC_LOAD_ORIGIN/);
 });
