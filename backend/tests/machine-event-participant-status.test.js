@@ -15,7 +15,7 @@ function fixtureExecutor({ temp = [], approved = [] } = {}) {
 
       // Model the row visibility guaranteed by the SQL predicates. The fixture
       // intentionally includes every lifecycle state to catch a missing filter.
-      const visibleTemp = temp.filter(row => ['pending', 'need_fix'].includes(row.report_status))
+      const visibleTemp = temp.filter(row => ['pending', 'need_fix', 'approved'].includes(row.report_status))
         .map(row => ({ ...row, source: 'temp' }));
       const visibleApproved = approved.filter(row => row.report_status === 'approved')
         .map(row => ({ ...row, source: 'approved' }));
@@ -32,7 +32,7 @@ const row = (source, machine_line_id, report_id, worker_id, report_status) => ({
   credited_output: 10, participation_time_hours: 2
 });
 
-test('participantRows counts pending and need-fix temp reports, but excludes approved/rejected/deleted temp rows', async () => {
+test('participantRows counts active and approved temp reports, but excludes rejected/deleted temp rows', async () => {
   const { executor, calls } = fixtureExecutor({
     temp: [
       row('temp', 1, 101, 11, 'pending'),
@@ -51,6 +51,7 @@ test('participantRows counts pending and need-fix temp reports, but excludes app
   assert.deepEqual(result.map(item => [item.source, item.report_id, item.worker_id]), [
     ['temp', 101, 11],
     ['temp', 102, 12],
+    ['temp', 103, 13],
     ['approved', 106, 16]
   ]);
   assert.equal(calls.length, 1);
@@ -69,10 +70,14 @@ test('approval source handoff does not count the approved temp row and approved 
 
   const result = await participantRows(executor, 701);
   assert.deepEqual(result.map(item => [item.source, item.worker_id]), [
-    ['temp', 22],
-    ['approved', 21]
+    ['approved', 21],
+    ['temp', 21],
+    ['temp', 22]
   ]);
-  assert.equal(new Set(result.map(item => Number(item.worker_id))).size, 2);
+  assert.equal(result.filter(item => Number(item.worker_id) === 21).length, 2,
+    'the same approved worker can be present in both source tables');
+  assert.equal(new Set(result.map(item => Number(item.worker_id))).size, 2,
+    'participant capacity counts distinct worker IDs, not source rows');
 });
 
 test('multiple machine lines for one worker remain visible while participant identity is distinct', async () => {
