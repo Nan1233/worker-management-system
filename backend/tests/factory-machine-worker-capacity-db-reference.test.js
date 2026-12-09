@@ -91,7 +91,7 @@ test('GC lồng machine ML12 enforces one worker despite legacy DB capacity meta
     output_basis: 'PRODUCT',
   });
 
-  assert.equal(rule.maxWorkersPerMachine, 4);
+  assert.equal(rule.maxWorkersPerMachine, 1);
   assert.equal(rule.automatic, false);
   assert.equal(rule.outputBasis, 'PRODUCT');
 });
