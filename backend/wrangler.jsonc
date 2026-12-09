@@ -24,6 +24,7 @@
     "DB_NAME": "worker_management_test",
     "DB_HOST": "gateway01.ap-southeast-1.prod.aws.tidbcloud.com",
     "DB_PORT": "4000",
+    "DB_USER": "2cBABMjSVL8NUgZ.ktc_app_test",
     "DB_CONNECTION_LIMIT": "6",
     "DB_WORKER_CONNECTION_LIMIT": "2",
     "DB_WORKER_MAX_IDLE": "1",
@@ -50,3 +51,7 @@
     "WEB_CONCURRENCY": "1"
   }
 }
+
+// DB_PASSWORD and TIDB_DATABASE_URL are intentionally managed in the
+// Cloudflare dashboard, not committed here. Keep both set on ktc-be-test
+// Production and ensure the URL password exactly matches DB_PASSWORD.
