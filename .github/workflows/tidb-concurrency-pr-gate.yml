@@ -19,7 +19,7 @@ jobs:
       github.event.pull_request.base.ref == 'test' &&
       github.event.pull_request.head.ref == 'codex/tidb-disposable-review-fix-20261209' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.sha == 'ead3d6a7af12a3e737b3fa0fe618979e8ee896d5' &&
+      github.event.pull_request.head.sha == '195e7a14127eeebe1e8165383ba71a7e0e40b4db' &&
       contains(github.event.pull_request.labels.*.name, 'run-tidb-disposable-integration') &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ead3d6a7af12a3e737b3fa0fe618979e8ee896d5
+          ref: 195e7a14127eeebe1e8165383ba71a7e0e40b4db
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
