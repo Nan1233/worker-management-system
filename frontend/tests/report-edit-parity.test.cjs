@@ -31,6 +31,9 @@ test('GC multi-machine: parent time is 0 only when processCode GC is passed (cre
 test('WorkerReportEditV2 passes processCode and isCvkMode like ProcessPage', () => {
   const edit = read('pages/worker/WorkerReportEditV2.tsx');
   assert.match(edit, /processCode: capabilities\.processCode, isCvkMode,/);
+  assert.match(edit, /ttOkInputRef=\{ttOkInputRef\}/);
+  assert.match(edit, /const liveTtOk = ttOkInputRef\.current/);
+  assert.match(edit, /currentForm = liveTtOk === null \? form : recalcQuality/);
 });
 
 test('approved multi-machine patch only carries permitted fields', () => {
