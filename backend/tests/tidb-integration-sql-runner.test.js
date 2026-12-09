@@ -9,7 +9,7 @@ test('splits statements without breaking quoted semicolons or comments', () => {
     '-- comment ; must not split',
     "INSERT INTO t(value) VALUES ('a;b');",
     'UPDATE t SET value="c;d" WHERE id=1;',
-    'CREATE TABLE `semi;colon` (id INT);',
+    'CREATE TABLE \x60semi;colon\x60 (id INT);',
     '/* block ; comment */ DELETE FROM t WHERE id=2;'
   ].join('\n');
   const statements = splitSqlStatements(sql);
@@ -38,16 +38,18 @@ test('runs one statement at a time and calls the safety guard immediately before
   ]);
 });
 
-test('refuses database-scope and privilege statements before any query', async () => {
+test('refuses database-scope and privilege statements before any query, including after comments', async () => {
   const connection = { async query() { throw new Error('must not execute'); } };
   const safety = { assertDestructiveTarget() { throw new Error('must not reach guard'); } };
   for (const sql of [
-    'DROP DATABASE worker_management;',\n    '-- comment before dangerous statement\\nDROP DATABASE worker_management;',
+    'DROP DATABASE worker_management;',
+    '-- comment before dangerous statement\nDROP DATABASE worker_management;',
+    '/* leading comment */ USE worker_management;',
     'CREATE DATABASE other;',
-    'USE worker_management;',
     'GRANT ALL PRIVILEGES ON *.* TO runner;',
-    'REVOKE DROP ON ktc_it_db.* FROM runner;'
+    'REVOKE DROP ON ktc_it_db.* FROM runner;',
+    '/*! DROP DATABASE worker_management */;'
   ]) {
-    await assert.rejects(() => executeGuardedSqlScript(connection, sql, {}, {}, safety), /forbidden database-scope/);
+    await assert.rejects(() => executeGuardedSqlScript(connection, sql, {}, {}, safety), /forbidden database-scope|Executable SQL comments/);
   }
 });
