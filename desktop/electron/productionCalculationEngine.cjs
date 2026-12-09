@@ -1,6 +1,7 @@
 'use strict';
 
 const {
+  calculateMaiDoTarget,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
@@ -209,6 +210,9 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     plannedOutput = standard !== null && actualTime !== null && factor !== null
       ? standard * actualTime * factor
       : null;
+    if (['MAI','DO'].includes(normalizeCode(report.process_code))) {
+      ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
+    }
   }
 
   let ngRate = null;
