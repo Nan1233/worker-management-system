@@ -40,3 +40,9 @@ test('dashboard approved report aggregates exclude soft-deleted reports',()=>{
  assert.ok(approved.length>=10);
  assert.match(source,/production_reports_temp r WHERE r.work_date BETWEEN \? AND \? AND r.status IN \('pending','need_fix'\)/);
 });
+
+test('dashboard uses the same split-parent exclusion as approved report list',()=>{
+ const queries=source.split('\n').filter(line=>line.includes("WHERE r.status='approved' AND r.work_date BETWEEN ? AND ?"));
+ assert.ok(queries.length>=10);
+ for(const query of queries)assert.ok(query.includes("NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(r.id AS CHAR))"));
+});

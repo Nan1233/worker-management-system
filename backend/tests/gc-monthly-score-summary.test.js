@@ -91,3 +91,9 @@ test('GC score follows every workbook achievement threshold boundary', () => {
     assert.equal(summary.score, expected, `${achievement * 100}%`);
   }
 });
+
+test('GC monthly counts unique approved report IDs while retaining separate runs',()=>{
+ const r={...base,id:101};
+ const [summary]=buildGcMonthlyScoreSummaries([r,{...r},{...r,id:102,status:'deleted'},{...r,id:103}]);
+ assert.deepEqual([summary.report_count,summary.actual_output,summary.planned_output,summary.percent,summary.score],[2,400,400,100,25]);
+});

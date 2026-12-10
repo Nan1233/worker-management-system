@@ -10,6 +10,7 @@ const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
 // calculation; this does not alter MAI/DO target semantics.
 function buildGcMonthlyScoreSummaries(rows) {
   const groups = new Map();
+  const seenReportIds = new Set();
   for (const row of rows || []) {
     if (String(row.process_code || '').trim().toUpperCase() !== 'GC'
       || String(row.status || '').trim().toLowerCase() !== 'approved') continue;
@@ -18,6 +19,11 @@ function buildGcMonthlyScoreSummaries(rows) {
     const month = normalizeDateKey(row.work_date).slice(0, 7);
     if (!Number.isSafeInteger(workerId) || workerId <= 0 || !/^\d{4}-\d{2}$/.test(month)) continue;
 
+    const reportId = Number(row.id);
+    if (Number.isSafeInteger(reportId) && reportId > 0) {
+      if (seenReportIds.has(reportId)) continue;
+      seenReportIds.add(reportId);
+    }
     const key = JSON.stringify([workerId, month]);
     if (!groups.has(key)) {
       groups.set(key, {
