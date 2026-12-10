@@ -156,11 +156,12 @@ test('monthly workbook uses database snapshots and report_id details', () => {
     /const total = asInteger\(report\.tt_ng\)/,
     'Tổng NG phải được chuẩn hóa thành số nguyên'
   );
-  assert.match(
-    read('../shared/productionMetricPrimitives.cjs'),
-    /return Math\.round\(baseOutput \* trainingMultiplier\)/,
-    'SP quy đổi phải được làm tròn thành số nguyên'
-  );
+  const { calculateAdjustedOutput } = require('../../shared/productionMetricPrimitives.cjs');
+  for (const processCode of ['GC','MAI','DO','K1','K2','EP','XLBV','SX3']) {
+    assert.equal(calculateAdjustedOutput({enteredOutput:5,ok:5,countedNg:0,factor:0.5,processCode}),3,
+      processCode+' SP quy đổi phải được làm tròn thành số nguyên');
+  }
+  assert.equal(calculateAdjustedOutput({enteredOutput:5,ok:5,countedNg:0,factor:0.5,processCode:'CAN'}),2.5);
   assert.match(source, /INTEGER:\s*'#,##0;-#,##0;0'/);
   assert.match(source, /DECIMAL:\s*'#,##0\.##;-#,##0\.##;0'/);
   assert.match(source, /RATE:\s*'#,##0\.##;-#,##0\.##;0'/);
