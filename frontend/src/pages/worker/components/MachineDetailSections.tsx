@@ -34,8 +34,8 @@ export function MachineDeductionSection({ line, index, isMaiStyleProcess, active
 </div>;
 }
 
-export function MachineDefectSection({ line, index, visibleNgOptions, getDefectDisplayLabel, updateMachineLine, updateMachineDefectValue }: BaseProps & {
-    visibleNgOptions: NgOption[]; getDefectDisplayLabel: (item: NgOption) => string;
+export function MachineDefectSection({ decimal = false, line, index, visibleNgOptions, getDefectDisplayLabel, updateMachineLine, updateMachineDefectValue }: BaseProps & {
+    decimal?: boolean; visibleNgOptions: NgOption[]; getDefectDisplayLabel: (item: NgOption) => string;
     updateMachineDefectValue: (index: number, key: string, value: string) => void;
 }) {
     return <div className="machine-detail-values-column machine-detail-values-ng">
@@ -44,7 +44,7 @@ export function MachineDefectSection({ line, index, visibleNgOptions, getDefectD
 {visibleNgOptions.filter((item) => line.selectedDefects.includes(item.key)).map((item) => (
 <div key={item.key} className="worker-field-block">
 <label className="worker-field-label" htmlFor={`machine-ng-${index}-${item.key}`}>{getDefectDisplayLabel(item)}</label>{item.key === "__otherNg" && <><label className="worker-field-label" htmlFor={`other-ng-name-${index}`}>Tên lỗi NG khác *</label><input id={`other-ng-name-${index}`} className="worker-text-input" type="text" maxLength={100} value={line.otherNgName || ""} onChange={(event) => updateMachineLine(index, { otherNgName: event.target.value })} placeholder="Nhập tên lỗi trước khi nhập số lượng" required /></>}
-<input id={`machine-ng-${index}-${item.key}`} className="worker-text-input" name={item.key} value={line.defects[item.key] || ""} disabled={item.key === "__otherNg" && !String(line.otherNgName || "").trim()} onChange={(event) => updateMachineDefectValue(index, item.key, event.target.value.replace(/\D/g, ""))} inputMode="numeric" autoComplete="off" placeholder="Số lượng" />
+<input id={`machine-ng-${index}-${item.key}`} className="worker-text-input" name={item.key} value={line.defects[item.key] || ""} disabled={item.key === "__otherNg" && !String(line.otherNgName || "").trim()} onChange={(event) => updateMachineDefectValue(index, item.key, decimal ? event.target.value : event.target.value.replace(/\D/g, ""))} inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" placeholder="Số lượng" />
 </div>
 ))}
 </div>}

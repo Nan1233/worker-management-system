@@ -72,6 +72,7 @@ export function validateProcessForm(input: ValidationInput): string {
         return "Ca làm việc phải thuộc A, B, C hoặc D";
     }
     const sharedError = validateSharedReportNumbers({
+        processCode,
         form,
         deductions,
         activeNgOptions,

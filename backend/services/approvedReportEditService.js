@@ -1,4 +1,5 @@
 const {shortageHours,countedNg}=require('../../shared/inspectionK2Workbook.cjs');
+const {validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const db = require('../config/db');
 const { createApprovedReportRestoreService } = require('./approvedReportRestoreService');
 const { withApprovedReportTransaction } = require('./approvedReportTransaction');
@@ -124,7 +125,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     let quantityUpdates = null;
     const isMaiDo = [PROCESS_IDS.MAI, PROCESS_IDS.DO].includes(Number(before.process_id));
     const isExplicitK2Machine = isMachineReport && Number(before.process_id)===5 && shortageHours(before.extra_data).present;
-    if (isMachineReport && (isMaiDo || isExplicitK2Machine) && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
+    const isCan = Number(before.process_id)===8;
+    if (isMachineReport && (isMaiDo || isExplicitK2Machine || isCan) && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
       if (source === 'excel' || !expectedUpdatedAt || !Number.isFinite(new Date(expectedUpdatedAt).getTime())) {
         throw httpError(422, 'MACHINE_EDIT_VERSION_REQUIRED', 'Cần phiên bản báo cáo hợp lệ và màn hình chỉnh sửa chi tiết.');
       }
@@ -139,7 +141,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       const masterById = new Map(masterDefects.map(d => [Number(d.id), d]));
       const seen = new Set();
       quantityUpdates = [];
-      const integer = value => (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))) && Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 2147483647;
+      const integer = value => isCan ? validProcessQuantity(value,'CAN') && Number(value)<=2147483647 : (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))) && Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 2147483647;
       for (const item of inputPatch.machine_lines) {
         const stored = storedLines.find(line => Number(line.id) === Number(item?.id));
         if (!stored || seen.has(Number(stored.id)) || stored.machine_event_id != null || Object.keys(item || {}).some(key => !['id','ok_quantity','ng_quantity','actual_quantity','defects'].includes(key))) {
@@ -151,7 +153,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         }
         const ok = Number(item.ok_quantity), ng = Number(item.ng_quantity), actual = Number(item.actual_quantity);
         const rate = Number(stored.standard_output), gross = Number(stored.machine_time_hours);
-        if (!(rate > 0 && gross > 0) || !stored.standard_version_id || actual !== ok + ng || actual <= 0 || ok > 2 * rate * gross + 0.0001) {
+        if (!(rate > 0 && gross > 0) || !stored.standard_version_id || (isCan ? quantityUnits(actual,'CAN') !== quantityUnits(ok,'CAN')+quantityUnits(ng,'CAN') : actual !== ok + ng) || actual <= 0 || ok > 2 * rate * gross + 0.0001) {
           throw httpError(422, 'MACHINE_QUANTITY_INVALID', 'Sản lượng hoặc định mức lịch sử không hợp lệ.');
         }
         const defects = [], defectIds = new Set();
@@ -163,7 +165,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
           defectIds.add(Number(master.id));
           defects.push({defect_type_id:Number(master.id),defect_code:master.defect_code,defect_name:master.defect_name,quantity:Number(detail.quantity)});
         }
-        if ((isExplicitK2Machine ? countedNg(defects) : defects.reduce((n,d)=>n+d.quantity,0)) !== ng) throw httpError(422, 'MACHINE_DEFECT_INVALID', 'Tổng chi tiết lỗi phải bằng NG.');
+        if (isCan ? defects.reduce((n,d)=>n+quantityUnits(d.quantity,'CAN'),0)!==quantityUnits(ng,'CAN') : (isExplicitK2Machine ? countedNg(defects) : defects.reduce((n,d)=>n+d.quantity,0)) !== ng) throw httpError(422, 'MACHINE_DEFECT_INVALID', 'Tổng chi tiết lỗi phải bằng NG.');
         quantityUpdates.push({id:Number(stored.id),ok,ng,actual,earned:actual/rate,defects,before:{ok:stored.ok_quantity,ng:stored.ng_quantity,actual:stored.counted_output,defects:stored.defects_json}});
       }
     }
@@ -249,7 +251,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       payload.tt_ok = quantityUpdates.reduce((n,l)=>n+l.ok,0);
       payload.tt_ng = quantityUpdates.reduce((n,l)=>n+l.ng,0);
       payload.actual_output = quantityUpdates.reduce((n,l)=>n+l.actual,0);
-      if (![payload.tt_ok,payload.tt_ng,payload.actual_output].every(n=>Number.isSafeInteger(n)&&n<=2147483647)) throw httpError(422,'MACHINE_QUANTITY_INVALID','Tổng sản lượng vượt giới hạn.');
+      if (![payload.tt_ok,payload.tt_ng,payload.actual_output].every(n=>(isCan?validProcessQuantity(n,'CAN'):Number.isSafeInteger(n))&&n<=2147483647)) throw httpError(422,'MACHINE_QUANTITY_INVALID','Tổng sản lượng vượt giới hạn.');
       payload.defects = [...totals].map(([defect_type_id,quantity])=>({defect_type_id,quantity}));
     }
     if (isMachineReport) {

@@ -6,6 +6,7 @@ const normalizeProduct = (value: unknown): string => String(value ?? "").trim().
  * Machine-row totals are validated separately so shared machines are not double counted.
  */
 export function validateSharedReportNumbers(args: {
+  processCode?: string;
   form: { [key:string]:string; ttOk:string; ttNg:string; actualOutput:string; standardOutput:string };
   deductions: Record<string,string>;
   activeNgOptions: Array<{ key:string }>;
@@ -19,7 +20,8 @@ export function validateSharedReportNumbers(args: {
     const raw=String(value??"").trim();
     if(!raw)return true;
     const n=Number(raw);
-    return /^\d+$/.test(raw) && Number.isSafeInteger(n) && n>=0;
+    const can = args.processCode === 'CAN';
+    return (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(n*(can?100:1))) && n>=0;
   };
   if(!nonNegativeInteger(form.ttOk)||!nonNegativeInteger(form.ttNg))
     return "Sản lượng OK và NG phải là số nguyên không âm.";

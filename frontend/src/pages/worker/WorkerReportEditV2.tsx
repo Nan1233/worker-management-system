@@ -270,8 +270,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     writeForm("field:" + key, (current) => ({ ...current, [key]: value }));
   };
   const onFormChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => updateForm(event.target.name || event.target.id, event.target.value);
-  const toggleMachineDefect = (index: number, key: string) => setMachineLines((current) => current.map((line, i) => i === index ? toggleMachineDefectLine(line, key) : line));
-  const updateMachineDefectValue = (index: number, key: string, value: string) => setMachineLines((current) => current.map((line, i) => i === index ? updateMachineDefectLine(line, key, value) : line));
+  const toggleMachineDefect = (index: number, key: string) => setMachineLines((current) => current.map((line, i) => i === index ? toggleMachineDefectLine(line, key, undefined, capabilities.processCode) : line));
+  const updateMachineDefectValue = (index: number, key: string, value: string) => setMachineLines((current) => current.map((line, i) => i === index ? updateMachineDefectLine(line, key, value, capabilities.processCode) : line));
   const machineCount = Math.max(1, machineLines.length);
   const maxMachineCount = getMaxMachineCount(capabilities.processCode, machineLines, editMachineOptions);
   const resizeMachineLines = (count: number) => {
@@ -295,14 +295,14 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
 
   // KQD is ordinary NG: actual output = TT OK + every NG (no KQD exclusion flag).
   const recalcQuality = (next: FormState) => {
-    const totalNg = editNgOptions.reduce((sum: number, item: any) => sum + (next.k2WorkbookMode === "K2" && next.k2ShortageHours !== "" && ["TÁI ĐI CVN", "KQD"].includes(s(item.label).normalize("NFC").trim().toUpperCase()) ? 0 : Math.max(0, Math.trunc(n(next[item.key])))), 0);
-    return { ...next, ttNg: String(totalNg), actualOutput: String(Math.max(0, Math.trunc(n(next.ttOk))) + totalNg) };
+    const totalNg = editNgOptions.reduce((sum: number, item: any) => sum + (next.k2WorkbookMode === "K2" && next.k2ShortageHours !== "" && ["TÁI ĐI CVN", "KQD"].includes(s(item.label).normalize("NFC").trim().toUpperCase()) ? 0 : Math.max(0, (capabilities.processCode === 'CAN' ? n(next[item.key]) : Math.trunc(n(next[item.key]))))), 0);
+    return { ...next, ttNg: String(totalNg), actualOutput: String(Math.max(0, (capabilities.processCode === 'CAN' ? n(next.ttOk) : Math.trunc(n(next.ttOk)))) + totalNg) };
   };
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
-  const updateNg = (key: NgKey, value: string) => writeForm("ng:" + key, (current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
+  const updateNg = (key: NgKey, value: string) => writeForm("ng:" + key, (current) => recalcQuality({ ...current, [key]: capabilities.processCode === "CAN" ? value : value.replace(/\D/g, "") }));
 
   const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const ttOk = event.target.value.replace(/\D/g, "");
+    const ttOk = capabilities.processCode === "CAN" ? event.target.value : event.target.value.replace(/\D/g, "");
     traceEditQuantity("input", { ttOk });
     writeForm("tt-ok-input", (current) => recalcQuality({ ...current, ttOk }));
   };
@@ -312,7 +312,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
 
   const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
   const approvedK2Quantity = managerRoute && source === "approved" && operationMode === "MACHINE" && capabilities.processCode === "K2" && form.k2WorkbookMode === "K2";
-  const approvedMaiDoQuantity = managerRoute && source === "approved" && operationMode === "MACHINE" && (["MAI","DO"].includes(capabilities.processCode) || approvedK2Quantity);
+  const approvedMaiDoQuantity = managerRoute && source === "approved" && operationMode === "MACHINE" && (["MAI","DO","CAN"].includes(capabilities.processCode) || approvedK2Quantity);
   const approvedLineNg = (line: MachineLineState) => approvedK2Quantity ? approvedInspectionNg(line, editNgOptions, true) : getMachineNgTotal(line);
   const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly && !approvedMaiDoQuantity;
   const isK1Report = Number(report?.process_id) === 4;
@@ -342,6 +342,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = { process_id: Number(report.process_id), reason: changeReason.trim(), machine_lines: intervalLines };
     } else if (approvedMaiDoQuantity) {
       const edits = [];
+      const can = capabilities.processCode === 'CAN';
+      const validQuantity = (raw:string) => (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1)));
       for (const line of machineLines) {
         const raw = sourceLines.find((item: any) => Number(item.id) === Number(line.id));
         const ok = Number(line.okQuantity);
@@ -351,16 +353,16 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           continue;
         }
         const defects = [];
-        if (!raw || !/^\d+$/.test(line.okQuantity) || !Number.isSafeInteger(ok) || ok < 0) { setError("OK phải là số nguyên không âm và dòng máy phải có định danh."); return; }
+        if (!raw || !validQuantity(line.okQuantity) || ok < 0) { setError("OK phải là số nguyên không âm và dòng máy phải có định danh."); return; }
         for (const key of line.selectedDefects) {
           const value = String(line.defects[key] ?? "");
           const option = editNgOptions.find((item: any) => item.key === key);
-          if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || !option?.id) { setError("Chi tiết NG phải có mã lỗi và số nguyên không âm."); return; }
+          if (!validQuantity(value) || !option?.id) { setError("Chi tiết NG phải có mã lỗi và số nguyên không âm."); return; }
           if (Number(value) > 0) defects.push({defect_type_id:Number(option.id),quantity:Number(value)});
         }
-        const ng = defects.reduce((sum,item)=>sum+item.quantity,0);
+        const ng = can ? defects.reduce((sum,item)=>sum+Math.round(item.quantity*100),0)/100 : defects.reduce((sum,item)=>sum+item.quantity,0);
         if (ok+ng<=0 || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) { setError("Sản lượng phải lớn hơn 0 và OK không vượt 200% định mức máy."); return; }
-        edits.push({id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:ok+ng,defects});
+        edits.push({id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:can ? (Math.round(ok*100)+Math.round(ng*100))/100 : ok+ng,defects});
       }
       if (!edits.length || edits.length !== sourceLines.length) {setError("Thiếu dòng máy, vui lòng tải lại báo cáo.");return;}
       payload = {process_id:Number(report.process_id),note:form.note,reason:changeReason.trim(),machine_lines:edits};
@@ -501,10 +503,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         {machineLines.map((line,index)=><fieldset key={line.id || index} disabled={saving} style={{marginBottom:12}}>
           <legend>{line.machineCode} / {line.productCode}</legend>
           <label className="worker-field-label" htmlFor={`approved-ok-${index}`}>OK</label>
-          <input id={`approved-ok-${index}`} className="worker-text-input" inputMode="numeric" value={line.okQuantity} onChange={e=>updateLine(index,{okQuantity:e.target.value})}/>
+          <input id={`approved-ok-${index}`} className="worker-text-input" inputMode={capabilities.processCode === "CAN" ? "decimal" : "numeric"} value={line.okQuantity} onChange={e=>updateLine(index,{okQuantity:e.target.value})}/>
           {editNgOptions.filter((option:any)=>Number(option.id)>0).map((option:any)=><div key={option.key}>
             <label htmlFor={`approved-ng-${index}-${option.key}`}>{option.label}</label>
-            <input id={`approved-ng-${index}-${option.key}`} className="worker-text-input" inputMode="numeric" value={line.defects[option.key] ?? "0"} onChange={e=>updateLine(index,{defects:{...line.defects,[option.key]:e.target.value},selectedDefects:[...new Set([...line.selectedDefects,option.key])]})}/>
+            <input id={`approved-ng-${index}-${option.key}`} className="worker-text-input" inputMode={capabilities.processCode === "CAN" ? "decimal" : "numeric"} value={line.defects[option.key] ?? "0"} onChange={e=>updateLine(index,{defects:{...line.defects,[option.key]:e.target.value},selectedDefects:[...new Set([...line.selectedDefects,option.key])]})}/>
           </div>)}
           <p>NG: {approvedLineNg(line)} · KQSX: {Number(line.okQuantity || 0) + approvedLineNg(line)}</p>
         </fieldset>)}

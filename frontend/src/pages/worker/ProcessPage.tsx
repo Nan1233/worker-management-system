@@ -336,11 +336,11 @@ const machineAutocompleteOptions =
 
 
     const toggleMachineDefect = (lineIndex: number, key: string) => {
-        setMachineLines((current) => toggleMachineLineDefect(current, lineIndex, key));
+        setMachineLines((current) => toggleMachineLineDefect(current, lineIndex, key, processCode));
     };
 
     const updateMachineDefectValue = (lineIndex: number, key: string, value: string) => {
-        setMachineLines((current) => updateMachineLineDefectValue(current, lineIndex, key, value));
+        setMachineLines((current) => updateMachineLineDefectValue(current, lineIndex, key, value, processCode));
     };
 
     useEffect(() => {
