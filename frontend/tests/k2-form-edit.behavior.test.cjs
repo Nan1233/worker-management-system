@@ -40,3 +40,5 @@ test('K2 form projection retains ID, metadata, 27 details and 15 counted NG',()=
  assert.notEqual(validateMachineLines({processCode:'K2',k2ShortageHours:'1',activeNgOptions:options,machineLines:[{...line,ngQuantity:'27'}]}),null);
  for(const processCode of ['K1','K2']) assert.equal(validateMachineLines({processCode,activeNgOptions:options,machineLines:[{...line,ngQuantity:'27'}]}),null);
 });
+
+test('approved K2 quantity-only payload keeps all details but counts 15',()=>{const {approvedInspectionQuantity}=load('k2FormContract');const opts=options.map((o,i)=>({...o,id:i+1}));const line=projectK2SingleMachine(form,{id:42},{},[],opts);const p=approvedInspectionQuantity(line,opts,true);assert.deepEqual([p.id,p.ok_quantity,p.ng_quantity,p.actual_quantity],[42,185,15,200]);assert.equal(p.defects.reduce((sum,d)=>sum+d.quantity,0),27);assert.equal(approvedInspectionQuantity(line,opts,false).ng_quantity,27);assert.deepEqual(Object.keys(p).sort(),['actual_quantity','defects','id','ng_quantity','ok_quantity']);});

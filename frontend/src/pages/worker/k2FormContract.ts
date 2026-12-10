@@ -16,3 +16,16 @@ export function projectK2SingleMachine(form: FormState, original: MachineLineSta
 export function k2EditActualHours(f: number | null, storedActual: number, legacyActual: number): number {
   return f === null ? legacyActual : storedActual;
 }
+
+export function approvedInspectionQuantity(line: MachineLineState, options: readonly (K2NgOption & {id?:number})[], explicitK2: boolean) {
+  const defects = line.selectedDefects.map(key=>{
+    const option=options.find(item=>item.key===key);
+    const raw=String(line.defects[key]??"");
+    if(!option?.id || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new Error("Chi tiết NG không hợp lệ");
+    return {defect_type_id:Number(option.id),quantity:Number(raw),label:option.label};
+  }).filter(d=>d.quantity>0);
+  const ng=defects.reduce((sum,d)=>sum+(explicitK2&&["TÁI ĐI CVN","KQD"].includes(String(d.label??"").normalize("NFC").trim().toUpperCase())?0:d.quantity),0);
+  const ok=Number(line.okQuantity);
+  if(!/^\d+$/.test(line.okQuantity)||!Number.isSafeInteger(ok)||ok<0||ok+ng<=0||!Number.isSafeInteger(Number(line.id))||Number(line.id)<=0)throw new Error("Sản lượng dòng máy không hợp lệ");
+  return {id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:ok+ng,defects:defects.map(({defect_type_id,quantity})=>({defect_type_id,quantity}))};
+}
