@@ -139,7 +139,7 @@ test('a brand-new report never reads or deletes old machine lines (isNewReport i
   const calls = source.match(/createModel\.replaceMachineLines\([^)]*\)/g) || [];
   assert.ok(calls.length >= 1);
   assert.match(source, /createModel\.replaceMachineLinesBatch\(/);
-  for (const call of calls) assert.match(call, /\{ isNewReport: true \}/, call);
+  for (const call of calls) assert.match(call, /\{ isNewReport: true, processId: data\.process_id \}/, call);
 });
 
 test('validated controller process metadata avoids repeat SQL; raw metadata cannot bypass lookup', async () => {
