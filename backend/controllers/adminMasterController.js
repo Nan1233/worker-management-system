@@ -223,29 +223,29 @@ exports.update = async (req,res,next) => {
         }
         if (currentCapacity === 2 && payload.max_workers_per_machine === 1) {
           // Historical approved participation is immutable. Reject a reduction
-          // while pending reports or overlapping approved intervals exist in
-          // the editable 14-day window; no existing credit is rewritten.
+          // while pending or approved participation overlaps, regardless of date:
+          // approved edits are not restricted to the submission backdate window.
           const [conflicts] = await connection.query(
             `SELECT 1 FROM (
               SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at AS starts,ml.participation_end_at AS ends
                 FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected') AND r.work_date>=DATE_SUB(DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR),INTERVAL 14 DAY)
+                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected')
               UNION ALL
               SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at,ml.participation_end_at
                 FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id
-                WHERE ml.machine_id=? AND r.status<>'deleted' AND r.work_date>=DATE_SUB(DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR),INTERVAL 14 DAY)
+                WHERE ml.machine_id=? AND r.status<>'deleted'
             ) a JOIN (
               SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at AS starts,ml.participation_end_at AS ends
                 FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected') AND r.work_date>=DATE_SUB(DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR),INTERVAL 14 DAY)
+                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected')
               UNION ALL
               SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at,ml.participation_end_at
                 FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id
-                WHERE ml.machine_id=? AND r.status<>'deleted' AND r.work_date>=DATE_SUB(DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR),INTERVAL 14 DAY)
+                WHERE ml.machine_id=? AND r.status<>'deleted'
             ) b ON a.worker_id<>b.worker_id AND a.work_date=b.work_date AND UPPER(TRIM(a.shift))=UPPER(TRIM(b.shift))
-            WHERE a.starts IS NULL OR a.ends IS NULL OR b.starts IS NULL OR b.ends IS NULL OR (a.starts<b.ends AND b.starts<a.ends) LIMIT 1`,
+            WHERE a.starts IS NULL OR a.ends IS NULL OR b.starts IS NULL OR b.ends IS NULL OR a.ends<=a.starts OR b.ends<=b.starts OR (a.starts<b.ends AND b.starts<a.ends) LIMIT 1`,
             [id,id,id,id]);
-          if (conflicts.length) throw Object.assign(new Error('Máy còn báo cáo có hai công nhân tham gia đồng thời trong kỳ chỉnh sửa'), {status:409,code:'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT'});
+          if (conflicts.length) throw Object.assign(new Error('Máy còn báo cáo có hai công nhân tham gia đồng thời'), {status:409,code:'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT'});
         }
       }
       const {fields,values} = masterWriteFields(cfg,payload);
