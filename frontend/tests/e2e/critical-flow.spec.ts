@@ -97,6 +97,8 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const callout = page.getByTestId('worker-edit-callout');
     await expect(callout).toContainText('Báo cáo đã bị từ chối');
     await expect(callout).toContainText('Nhập sai số lượng OK');
+    await expect(page.locator('#ttOk')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toHaveCount(0);
     await callout.getByRole('button', { name: 'Sửa và gửi lại' }).click();
     await expect.poll(() => hashPath(page)).toBe(`/worker/history/${state.reportId}/edit`);
 
@@ -107,6 +109,8 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
       }
     });
     const okInput = page.locator('#ttOk');
+    await expect(okInput).toBeEnabled();
+    await expect(okInput).toHaveValue('100');
     await okInput.fill('90');
     await expect(okInput).toHaveValue('90');
     await okInput.blur();
