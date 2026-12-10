@@ -426,8 +426,8 @@ module.exports = {
                 Number(line.standard_output) || 0,
                 Number(line.standard_time_seconds) || null,
                 storedStandardSource(line.standard_source),
-                Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
-                Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
+                Math.max(0, (Number(options.processId) === 8 ? Number(line.ok_quantity) || 0 : Math.trunc(Number(line.ok_quantity) || 0))),
+                Math.max(0, (Number(options.processId) === 8 ? Number(line.ng_quantity) || 0 : Math.trunc(Number(line.ng_quantity) || 0))),
                 Number(line.maximum_output) || 0,
                 Number(line.deduction_time_hours) || 0,
                 JSON.stringify(Array.isArray(line.deductions) ? line.deductions : []),
@@ -437,7 +437,7 @@ module.exports = {
                 index + 1
             ]);
             for (const item of (Array.isArray(line.defects) ? line.defects : [])) {
-                const quantity = Math.trunc(Number(item?.quantity) || 0);
+                const quantity = Number(options.processId) === 8 ? Number(item?.quantity) || 0 : Math.trunc(Number(item?.quantity) || 0);
                 if (quantity <= 0) continue;
                 defectRows.push([
                     index + 1,
