@@ -11,6 +11,11 @@ const shouldSplitMachineReports = (data, machineLines) =>
     Array.isArray(machineLines) && machineLines.length > 1 && (isGiaCongProcess(data) || isMaiProcess(data));
 
 const sumLineNumber = (lines, field) => lines.reduce((sum, line) => sum + (Number(line?.[field]) || 0), 0);
+const netHours = line => Math.max(0, (Number(line.machine_time_hours)||0)-(Number(line.deduction_time_hours)||0));
+const weightedHourlyRate = lines => {
+    const hours=lines.reduce((n,line)=>n+netHours(line),0);
+    return hours>0 ? lines.reduce((n,line)=>n+netHours(line)*(Number(line.standard_output)||0),0)/hours : Number(lines[0]?.standard_output)||0;
+};
 
 // Mài: duplicate entries for the exact same physical machine + product are
 // one production report. Keep the source lines so splitMachineLinePayload can
@@ -19,7 +24,7 @@ const groupMaiMachineProductLines = (machineLines) => {
     const groups = new Map();
     const additiveFields = [
         "machine_time_hours", "actual_time_hours", "deduction_time_hours",
-        "standard_output", "counted_output", "maximum_output", "earned_standard_hours",
+        "counted_output", "maximum_output", "earned_standard_hours",
         "ok_quantity", "ng_quantity"
     ];
     for (const line of Array.isArray(machineLines) ? machineLines : []) {
@@ -31,7 +36,7 @@ const groupMaiMachineProductLines = (machineLines) => {
             groups.set(uniqueKey, { ...line, _source_machine_lines: [line] });
             continue;
         }
-        const key = `${machine}::${product}`;
+        const key = `${machine}::${product}::${line.standard_version_id ?? ""}::${line.machine_standard_id ?? ""}::${line.standard_output ?? ""}`;
         const existing = groups.get(key);
         if (!existing) {
             const grouped = { ...line, _source_machine_lines: [line] };
@@ -52,7 +57,7 @@ const groupMaiMachineProductLines = (machineLines) => {
             ...(Array.isArray(line?.deductions) ? line.deductions : [])
         ];
     }
-    return [...groups.values()];
+    return [...groups.values()].map(group => ({...group, standard_output: weightedHourlyRate(group._source_machine_lines)}));
 };
 // Stable child request IDs are keyed by physical machine, not product line.
 const childRequestId = (groupRequestId, lines, index) => {
@@ -87,7 +92,7 @@ const splitMachineLinePayload = (data, lineOrLines, requestId, index, totalCount
         // MAI/DO/CAN/EP child reports carry their own net working time.
         actual_time: isGiaCongProcess(data) ? 0 : sumLineNumber(lines, "machine_time_hours") - sumLineNumber(lines, "deduction_time_hours"),
         deduction_time: sumLineNumber(lines, "deduction_time_hours"),
-        standard_output: sumLineNumber(lines, "standard_output"),
+        standard_output: isGiaCongProcess(data) ? sumLineNumber(lines, "standard_output") : weightedHourlyRate(lines),
         standard_version_id: lines.every((item) => String(item?.standard_version_id || "") === String(line?.standard_version_id || "")) ? (line.standard_version_id || null) : null,
         machine_standard_id: lines.every((item) => String(item?.machine_standard_id || "") === String(line?.machine_standard_id || "")) ? (line.machine_standard_id || null) : null,
         actual_output: sumLineNumber(lines, "counted_output"),
