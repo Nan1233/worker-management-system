@@ -51,12 +51,12 @@ jobs:
       - name: Focused backend
         if: matrix.area == 'backend' && needs.scope.outputs.backend == 'true'
         working-directory: backend
-        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js
+        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js
       - name: Focused frontend
         if: matrix.area == 'frontend' && needs.scope.outputs.frontend == 'true'
         working-directory: frontend
         run: |
-          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs
+          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs
           npm run typecheck
       - name: Focused Desktop
         if: matrix.area == 'desktop' && needs.scope.outputs.desktop == 'true'
@@ -73,4 +73,7 @@ jobs:
         run: |
           test "$SCOPE" = success
           test "$FOCUSED" = success -o "$FOCUSED" = skipped
+          if [ "$FOCUSED" = skipped ]; then
+            echo "No affected module tests executed; this is not a test PASS." >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "FAST development feedback only; FULL acceptance remains mandatory." >> "$GITHUB_STEP_SUMMARY"

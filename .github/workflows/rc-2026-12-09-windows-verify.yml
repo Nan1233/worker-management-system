@@ -4,6 +4,7 @@ on:
     branches: [fix/release-candidate-2026-12-09]
     paths:
       - '.github/workflows/rc-2026-12-09-windows-verify.yml'
+      - '.github/workflows/rc-2026-12-09-windows-verify.yml'
       - 'desktop/**'
       - 'frontend/**'
       - 'shared/**'
@@ -32,8 +33,14 @@ jobs:
           cache-dependency-path: |
             desktop/package-lock.json
             frontend/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm ci --prefix ../frontend --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/package-lock.json') }}
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - run: npm ci --prefix ../frontend --no-audit --no-fund --prefer-offline
       - run: npm run check
       - run: npm run test:deployment-profile
       - run: npm run smoke:excel

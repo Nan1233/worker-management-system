@@ -105,7 +105,8 @@ const kpi = (report: ProductionReport) => {
     const fields = report as ReportFields;
     const ok = num(fields.tt_ok);
     const ng = num(fields.tt_ng);
-    const actual = num(fields.actual_output) || ok + ng;
+    const commonHourly = ['CAN','EP'].includes(String(fields.process_code ?? '').trim().toUpperCase()) || [7,8].includes(Number(fields.process_id));
+    const actual = commonHourly ? num(fields.actual_output ?? (ok + ng)) : num(fields.actual_output) || ok + ng;
     const extra = getStoredExtraData(fields.extra_data);
     const standard = resolveReportStandard(fields, extra);
     const machineLines = Array.isArray(fields.machine_lines)
@@ -121,7 +122,7 @@ const kpi = (report: ProductionReport) => {
         ?? fields.standard_time_total
         ?? fields.standardTimeTotal;
     const standardSnapshot = positiveSnapshot(storedStandard);
-    const ttDinhMuc = standardSnapshot > 0
+    const ttDinhMuc = commonHourly ? standard * num(fields.actual_time ?? machineNetHours) : standardSnapshot > 0
         ? standardSnapshot
         : (machineStandardTime > 0
             ? machineStandardTime
@@ -131,7 +132,7 @@ const kpi = (report: ProductionReport) => {
         ?? fields.nang_suat_percent_snapshot
         ?? fields.productivity_percent;
     const productivitySnapshot = positiveSnapshot(storedProductivity);
-    const nangSuat = productivitySnapshot > 0
+    const nangSuat = !commonHourly && productivitySnapshot > 0
         ? productivitySnapshot
         : (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0);
 

@@ -6,6 +6,7 @@ on:
       - '.github/workflows/rc-2026-12-09-browser-e2e.yml'
       - 'frontend/**'
       - 'backend/**'
+      - 'shared/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,8 +44,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
-      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
       - working-directory: frontend
         run: npx playwright install --with-deps chromium
       - name: Existing functional browser suite (including phone contexts)

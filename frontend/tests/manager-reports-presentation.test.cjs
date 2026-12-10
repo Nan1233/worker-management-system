@@ -124,3 +124,7 @@ test('Owner inspection KPI uses persisted net time, historical training and raw 
   assert.equal(approved.exports.kpi({...report,training_percent_snapshot:null}).ttDinhMuc,0);
  }
 });
+
+test('CAN EP pending presentation uses productive hours, raw TT and historical hourly rate',()=>{
+ for(const process_code of ['CAN','EP']){const actual=process_code==='CAN'?12.5:15;const m=kpi({process_code,actual_output:actual,tt_ok:process_code==='CAN'?12.35:14,tt_ng:process_code==='CAN'?.15:1,actual_time:2,standard_output:10,training_percent_snapshot:50,tt_dinh_muc_snapshot:30,nang_suat_percent_snapshot:99});assert.deepEqual([m.actual,m.ttDinhMuc,m.nangSuat],[actual,20,actual/20*100]);}
+});

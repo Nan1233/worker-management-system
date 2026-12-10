@@ -53,7 +53,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - run: node --test tests/worker-home-stats.test.cjs
       - run: npm run typecheck
       - run: npm run build
@@ -74,7 +74,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - run: npm run check
       - run: node scripts/runFlowTests.cjs --flow gc-machine
       - run: node --test tests/test-worker-load.test.js tests/auth-login-controller.behavior.test.js tests/worker-schema-batch.test.js tests/auth-error-handling.test.js tests/submit-profiler.test.js tests/mai-do-monthly-summary.test.js tests/common-process-code-grouping.test.js tests/rc-production-accounting-contract.test.js
@@ -95,7 +95,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - run: npm run test:deployment-profile
       - run: npm run test:machine-time
       - run: npm run test:cvk-export
@@ -146,7 +146,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Run GC integration against the local service only
         shell: bash
         run: |

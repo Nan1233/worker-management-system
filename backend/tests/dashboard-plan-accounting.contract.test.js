@@ -27,3 +27,8 @@ test('manual planned quantity applies saved training percentage snapshot', () =>
 test('machine-mode or zero-worker-time reports with valid machine lines use machine plan', () => {
   assert.ok(source.includes("UPPER(COALESCE(r.operation_mode,''))='MACHINE' OR (COALESCE(r.actual_time,0)<=0 AND COALESCE(ml.plan_line_count,0)>0)"));
 });
+
+test('CAN EP worker and process plans use stored productive hours and historical rate before machine capacity',()=>{
+ const rule="WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('CAN','EP')) THEN CASE WHEN r.standard_output IS NOT NULL AND r.actual_time IS NOT NULL THEN r.standard_output*r.actual_time ELSE 0 END";
+ assert.equal(source.split(rule).length-1,2);
+});
