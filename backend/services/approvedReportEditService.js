@@ -78,7 +78,29 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
   }
 
   return withApprovedReportTransaction(db, reportId, async (connection) => {
+    // Discover the GC machine scope without locking the report. Submit takes
+    // machine master/shift locks first; taking the parent first can deadlock
+    // with its locking occupancy read. Recheck the parent after acquiring them.
+    const [observedRows] = await connection.query('SELECT * FROM production_reports WHERE id=?', [Number(reportId)]);
+    const observed = observedRows[0];
+    if (!observed) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
+    if (Number(observed.process_id) === PROCESS_IDS.GC && String(observed.operation_mode || '').toUpperCase() === 'MACHINE') {
+      await assertProcessScope(actor, observed.process_id, {executor:connection, action:'REPORT_APPROVED_EDIT'});
+      const [scopeLines] = await connection.query('SELECT machine_id,machine_code FROM production_report_machine_lines WHERE report_id=? ORDER BY machine_id,id', [Number(reportId)]);
+      const workDate = observed.work_date instanceof Date ? observed.work_date.toISOString().slice(0,10) : String(observed.work_date).slice(0,10);
+      await productionTempCreateModel.lockMachineCapacityKeys(observed.process_id, workDate, observed.shift, scopeLines, connection);
+    }
     const [lockedRows] = await connection.query('SELECT * FROM production_reports WHERE id=? FOR UPDATE', [Number(reportId)]);
+    if (Number(observed.process_id) === PROCESS_IDS.GC && lockedRows[0] &&
+        (Number(lockedRows[0].process_id) !== Number(observed.process_id) ||
+         Number(lockedRows[0].worker_id) !== Number(observed.worker_id) ||
+         String(lockedRows[0].work_date) !== String(observed.work_date) ||
+         String(lockedRows[0].shift) !== String(observed.shift) ||
+         String(lockedRows[0].status) !== String(observed.status) ||
+         String(lockedRows[0].operation_mode) !== String(observed.operation_mode) ||
+         !timestampsEqual(observed.updated_at || observed.created_at, lockedRows[0].updated_at || lockedRows[0].created_at))) {
+      throw httpError(409, 'REPORT_VERSION_CONFLICT', 'Báo cáo đã thay đổi trong khi lấy khóa. Hãy tải lại báo cáo.');
+    }
     if (!lockedRows[0]) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
     await assertProcessScope(actor, lockedRows[0].process_id, { executor: connection, action: source === 'excel' ? 'REPORT_APPROVED_EDIT_EXCEL' : 'REPORT_APPROVED_EDIT' });
 
@@ -177,7 +199,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         });
       }
       const machineLines = updates.map((line) => ({ ...line }));
-      await productionTempCreateModel.lockMachineCapacityKeys(before.process_id, before.work_date, before.shift, machineLines, connection);
+      // Machine and shift locks were acquired before locking the report.
       const capacity = await validateMachineWorkerCapacityLocked({
         executor: connection,
         processCode: 'GC',
