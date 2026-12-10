@@ -600,7 +600,7 @@ module.exports = {
           deductions: approvedDeductions,
         });
         await createApprovedReportVersion(
-          buildApprovedVersionRequest(item, approvedReportId, reviewerId, approvedMachineLines, approvedDefects, approvedDeductions),
+          { ...buildApprovedVersionRequest(item, approvedReportId, reviewerId, approvedMachineLines, approvedDefects, approvedDeductions), returnVersionNo: false },
           connection,
         );
 

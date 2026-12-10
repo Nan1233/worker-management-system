@@ -353,7 +353,7 @@ function assertApprovedVersionSnapshotSafe(snapshot) {
   return snapshot;
 }
 
-async function createApprovedReportVersion({ reportId, reason, userId, preloaded = null }, executor = null) {
+async function createApprovedReportVersion({ reportId, reason, userId, preloaded = null, returnVersionNo = true }, executor = null) {
   const activeExecutor = executor || require('../config/db');
   const snapshot = await loadApprovedAggregateSnapshot({ reportId, executor: activeExecutor, preloaded });
   if (!snapshot) throw rollbackSnapshotError('ROLLBACK_SNAPSHOT_INVALID', 'Không tìm thấy báo cáo đã duyệt để tạo phiên bản');
@@ -368,7 +368,7 @@ async function createApprovedReportVersion({ reportId, reason, userId, preloaded
   // never hydrate them from current masters here.
   const AuditService = require('./auditService');
   return AuditService.createReportVersion({
-    reportType: 'approved', reportId: Number(reportId), snapshot, reason, userId
+    reportType: 'approved', reportId: Number(reportId), snapshot, reason, userId, returnVersionNo
   }, activeExecutor);
 }
 

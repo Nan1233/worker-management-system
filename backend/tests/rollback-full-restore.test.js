@@ -152,15 +152,12 @@ function createFakeDb(initial, options = {}) {
         return [event ? [deep(event)] : [], []];
       }
       if (/^INSERT INTO report_versions/i.test(q)) {
-        // Real production SQL is a single INSERT...SELECT statement whose SELECT
-        // clause contains "COALESCE(MAX(version_no), 0) + 1" — this check must run
-        // before the generic COALESCE(MAX(version_no)) branch below, or that branch
-        // intercepts the INSERT and returns a bare SELECT-shaped row instead of a
-        // ResultSetHeader, silently hiding whether callers read back insertId.
-        const max = state.versions.filter((x) => Number(x.report_id) === Number(params[6])).reduce((m, x) => Math.max(m, Number(x.version_no)), 0);
-        const versionNo = max + 1;
-        state.versions.push({ report_id: Number(params[1]), version_no: versionNo, snapshot_json: String(params[2]), change_reason: params[3] });
-        return [{ insertId: versionNo }, []];
+        const explicit = /VALUES\s*\(/i.test(q);
+        const max = state.versions.filter(x=>Number(x.report_id)===Number(params[1])).reduce((m,x)=>Math.max(m,Number(x.version_no)),0);
+        const versionNo = explicit ? Number(params[2]) : max+1;
+        assert.equal(versionNo,max+1);
+        state.versions.push({report_id:Number(params[1]),version_no:versionNo,snapshot_json:String(params[explicit?3:2]),change_reason:params[explicit?4:3]});
+        return [{insertId:1000+state.versions.length,affectedRows:1},[]];
       }
       if (/COALESCE\(MAX\(version_no\)/i.test(q)) {
         const max = state.versions.filter((x) => Number(x.report_id) === Number(params[1])).reduce((m, x) => Math.max(m, Number(x.version_no)), 0);
