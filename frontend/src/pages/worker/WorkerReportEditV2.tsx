@@ -52,8 +52,6 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const originalUpdatedAtRef = useRef<string | null>(null);
   const [changeReason, setChangeReason] = useState("");
   const [form, setForm] = useState<FormState>(initialForm);
-  const ttOkInputRef = useRef<HTMLInputElement>(null);
-  const latestTtOkDraftRef = useRef<string | null>(null);
   const [deductions, setDeductions] = useState<DeductionState>(initialDeduction);
   const [selectedNg, setSelectedNg] = useState<NgKey[]>([]);
   const [selectedDeduction, setSelectedDeduction] = useState<string[]>([]);
@@ -102,7 +100,6 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const editProductOptions = useMemo(() => mergeEditProductOptions(productOptions, sourceLines, report), [productOptions, sourceLines, report]);
 
   useEffect(() => {
-    latestTtOkDraftRef.current = null;
     let alive = true;
     const load = async () => {
       try {
@@ -277,16 +274,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const updateNg = (key: NgKey, value: string) => setForm((current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
   const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
     const ttOk = event.target.value.replace(/\D/g, "");
-    latestTtOkDraftRef.current = ttOk;
     setForm((current) => recalcQuality({ ...current, ttOk }));
   };
-  const onNumberBlur = (event: FocusEvent<HTMLInputElement>) => {
-    // Capture the live field value on blur as well as on input. In browser edits,
-    // the save button can trigger blur and submit in the same turn; relying only
-    // on the queued controlled-state update can otherwise serialize the prior OK.
-    const ttOk = event.currentTarget.value.replace(/\D/g, "");
-    latestTtOkDraftRef.current = ttOk;
-    setForm((current) => recalcQuality({ ...current, ttOk }));
+  const onNumberBlur = (_event: FocusEvent<HTMLInputElement>) => {
+    // The controlled field already committed its value through onChange.
   };
 
   const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
@@ -320,11 +311,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
-    const liveTtOkInput = typeof document === "undefined" ? null : document.querySelector<HTMLInputElement>("#ttOk:not([readonly])");
-    const liveTtOk = liveTtOkInput
-      ? liveTtOkInput.value.replace(/\D/g, "")
-      : latestTtOkDraftRef.current;
-    const currentForm = liveTtOk === null ? form : recalcQuality({ ...form, ttOk: liveTtOk });
+    const currentForm = operationMode === "MANUAL" && !usesMultiMachineLines ? recalcQuality(form) : form;
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
     const totalHours = actualHours + (Number.isFinite(deductionHours) ? deductionHours : 0);
@@ -347,12 +334,6 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
-    // The editable TT OK field is the source of truth at submit time. Keep the
-    // serialized totals aligned even if a controlled-form update is still queued.
-    if (liveTtOk !== null && liveTtOkInput) {
-      payload.tt_ok = Number(liveTtOk) || 0;
-      payload.actual_output = Number(currentForm.actualOutput) || 0;
-    }
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
     if (!approvedMachineNoteOnly && !approvedGcIntervalOnly) {
@@ -453,7 +434,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       <ProcessBasicInfoSection processCode={String(report?.process_code || capabilities.processCode)} form={form} setForm={setForm} onFormChange={onFormChange} isCutLongProcess={capabilities.isCutLongProcess} isInspectionProcess={capabilities.isInspectionProcess} isCvkMode={isCvkMode} setIsCvkMode={setIsCvkMode} operationType={operationType} setOperationType={setOperationType} cutExecutionMode={cutExecutionMode} setCutExecutionMode={setCutExecutionMode} operationMode={operationMode} setOperationMode={setOperationMode} usesMultiMachineLines={usesMultiMachineLines} usesSingleMachine={usesSingleMachine} productAutocompleteOptions={toProductAutocompleteOptions(editProductOptions)} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} productOptions={editProductOptions as any} machineAutocompleteOptions={machineAutocompleteOptions} machineOptions={editMachineOptions} loadingMasterData={loadingMasterData} machineCount={machineCount} maxMachineCount={maxMachineCount} machineLines={machineLines} resizeMachineLines={resizeMachineLines} updateMachineLine={updateLine} refreshMachineLineStandard={refreshMachineLineStandard} getMachineNgTotal={getMachineNgTotal} activeNgOptions={editNgOptions as any} activeDeductionOptions={editDeductionOptions as any} toggleMachineDefect={toggleMachineDefect} updateMachineDefectValue={updateMachineDefectValue} />
       {report.process_code === "CVK" && <section className="worker-form-card"><h2 className="worker-card-title">Thông tin công việc</h2><div className="worker-basic-grid"><div className="worker-field-block"><label className="worker-field-label">Loại công việc</label><select className="worker-text-input" value={workType} onChange={(e) => { setWorkType(e.target.value); setForm((current) => ({ ...current, workType: e.target.value })); }}><option>Xuất nhập</option><option>Hỗ trợ</option><option>Kho</option><option>Vệ sinh</option><option>Công việc khác</option></select></div></div></section>}
       {usesMultiMachineLines && <MachineOutputSummary machineLines={machineLines} />}
-      {!report.process_code || report.process_code !== "CVK" ? <ProcessQualitySection form={form} activeNgOptions={editNgOptions as any} selectedNg={selectedNg} showNg={showNg} setShowNg={setShowNg} ttOkInputRef={ttOkInputRef} usesMultiMachineLines={usesMultiMachineLines} operationMode={operationMode} formatIntegerDisplay={formatIntegerDisplay} onTtOkChange={onTtOkChange} onNumberBlur={onNumberBlur} onToggleNg={toggleNg} onNgValue={updateNg} onOtherNgName={(value) => setForm((prev) => ({ ...prev, otherNgName: value }))} /> : null}
+      {!report.process_code || report.process_code !== "CVK" ? <ProcessQualitySection form={form} activeNgOptions={editNgOptions as any} selectedNg={selectedNg} showNg={showNg} setShowNg={setShowNg} controlledTtOk usesMultiMachineLines={usesMultiMachineLines} operationMode={operationMode} formatIntegerDisplay={formatIntegerDisplay} onTtOkChange={onTtOkChange} onNumberBlur={onNumberBlur} onToggleNg={toggleNg} onNgValue={updateNg} onOtherNgName={(value) => setForm((prev) => ({ ...prev, otherNgName: value }))} /> : null}
       {!usesMultiMachineLines && <ProcessTimeDeductionSection processCode={String(report?.process_code || (Number(report?.process_id) === 4 ? "K1" : ""))} form={form} setForm={setForm} deductions={deductions} activeDeductionOptions={editDeductionOptions as any} selectedDeduction={selectedDeduction} showDeduction={showDeduction} setShowDeduction={setShowDeduction} onToggleDeduction={toggleDeduction} onUpdateDeduction={updateDeduction} onNormalizeDeduction={normalizeDeduction} onWarning={warning} onOtherDeductionName={(value) => setForm((prev) => ({ ...prev, otherDeductionName: value }))} />}
       </fieldset>
       {!readOnly && <div className="worker-action-group"><div className="worker-action-copy"><strong>{saving ? "Đang lưu thay đổi" : "Sẵn sàng lưu báo cáo"}</strong><span>{saving ? "Vui lòng chờ..." : managerRoute ? "Quản lý/Tổ trưởng có thể sửa báo cáo bất cứ lúc nào." : WORKER_EDIT_TIME_LIMIT_ENABLED ? `Còn ${timeText} để sửa báo cáo.` : "Có thể sửa báo cáo không giới hạn thời gian khi còn chờ xử lý."}</span></div><div className="worker-action-buttons"><button type="button" className="worker-reset-button" onClick={() => navigate(-1)} disabled={saving}>Hủy</button><button type="button" className="worker-floating-save" onClick={() => void save()} disabled={saving || (!managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0)}>{saving ? "Đang lưu..." : !managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0 ? "Hết thời gian sửa" : "Lưu thay đổi"}</button></div></div>}

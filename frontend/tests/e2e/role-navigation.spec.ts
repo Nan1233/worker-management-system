@@ -113,11 +113,20 @@ test.describe('Role navigation (real browser)', () => {
     const response = await saved;
     expect(response.status()).toBe(200);
     expect(response.request().postDataJSON().tt_ok).toBe(35);
+    expect(response.request().postDataJSON().expected_updated_at).toBeTruthy();
     await expect.poll(() => hashPath(page)).toBe(`/lead/report/${approvedId}`);
 
     const leadToken = await currentUiToken(page);
     const detail = await request.get(`${API}/api/production/${approvedId}`, { headers: { Authorization: `Bearer ${leadToken}` } });
-    expect(Number((await detail.json()).data.tt_ok)).toBe(35);
+    expect(detail.status()).toBe(200);
+    const persisted = (await detail.json()).data;
+    expect(Number(persisted.id)).toBe(Number(approvedId));
+    expect(persisted.updated_at).toBeTruthy();
+    expect(Number(persisted.tt_ok)).toBe(35);
+    await page.goto(route(`/lead/report/${approvedId}/edit?source=approved`));
+    await expect(page.locator('#ttOk')).toHaveValue('35');
+    await page.reload();
+    await expect(page.locator('#ttOk')).toHaveValue('35');
     } finally { await request.dispose(); await managerRequest.dispose(); }
   });
 });

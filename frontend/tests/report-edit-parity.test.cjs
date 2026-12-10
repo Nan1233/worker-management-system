@@ -28,17 +28,29 @@ test('GC multi-machine: parent time is 0 only when processCode GC is passed (cre
   assert.notEqual(Number(withoutCode.actual_time), 0, 'documents the bug: edit without processCode wrote parent time');
 });
 
-test('WorkerReportEditV2 passes processCode and isCvkMode like ProcessPage', () => {
+test('WorkerReportEditV2 passes processCode and isCvkMode and uses the controlled form as payload input', () => {
   const edit = read('pages/worker/WorkerReportEditV2.tsx');
-  assert.match(edit, /processCode: capabilities\.processCode, isCvkMode,/);
-  assert.match(edit, /ttOkInputRef=\{ttOkInputRef\}/);
-  assert.match(edit, /latestTtOkDraftRef\.current = ttOk/);
   const quality = read('pages/worker/components/ProcessQualitySection.tsx');
-  assert.match(quality, /defaultValue=\{formatIntegerDisplay\(form\.ttOk\)\}/);
-  assert.match(quality, /onChange=\{qualityLocked \? undefined : onTtOkChange\} onInput=\{qualityLocked \? undefined : \(event\) => onTtOkChange/);
-  assert.match(edit, /const onNumberBlur = \(event: FocusEvent<HTMLInputElement>\)[\s\S]*?event\.currentTarget\.value\.replace\(\/\\D\/g, ""\)[\s\S]*?latestTtOkDraftRef\.current = ttOk/);
-  assert.match(edit, /const liveTtOk = ttOkInputRef\.current && !ttOkInputRef\.current\.readOnly[\s\S]*?ttOkInputRef\.current\.value\.replace\(\/\\D\/g, ""\)[\s\S]*?: latestTtOkDraftRef\.current/);
-  assert.match(edit, /currentForm = liveTtOk === null \? form : recalcQuality/);
+  assert.match(edit, /processCode: capabilities\.processCode, isCvkMode,/);
+  assert.match(edit, /<ProcessQualitySection[^>]*controlledTtOk/);
+  assert.match(quality, /controlledTtOk \? \{ value: form\.ttOk \}/);
+  assert.match(edit, /form: \{ \.\.\.currentForm,/);
+  assert.doesNotMatch(edit, /payload\.tt_ok\s*=|document\.querySelector<HTMLInputElement>\("#ttOk/);
+});
+
+test('manual edit payload uses current OK (90, 35, zero) and preserves NG and process contract', () => {
+  for (const [original, changed] of [[100,90],[40,35],[100,0]]) {
+    const args = base();
+    const originalForm = { ...args.form, ttOk: String(original), ttNg: '2', actualOutput: String(original+2), productName: '0603', standardOutput: '80', x:'2' };
+    const currentForm = { ...originalForm, ttOk: String(changed), actualOutput: String(changed+2) };
+    const result = build({ ...args, processId:6, processCode:'XLBV', isCvkMode:false, isCutLongProcess:false, usesAnyMachine:false, usesMultiMachineLines:false, usesSingleMachine:false, machineLines:[], form:currentForm });
+    assert.equal(result.tt_ok, changed);
+    assert.equal(result.tt_ng, 2);
+    assert.equal(result.actual_output, changed+2);
+    assert.equal(result.process_code, 'XLBV');
+    assert.equal(result.operation_mode, 'MANUAL');
+    assert.equal(Number(originalForm.ttOk), original);
+  }
 });
 
 test('approved multi-machine patch only carries permitted fields', () => {

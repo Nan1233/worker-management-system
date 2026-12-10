@@ -102,12 +102,19 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const resubmitted = await saved;
     expect(resubmitted.status()).toBe(200);
     expect(resubmitted.request().postDataJSON().tt_ok).toBe(90);
+    expect(resubmitted.request().postDataJSON().expected_updated_at).toBeTruthy();
 
     const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     const report = (await detail.json()).data;
+    expect(Number(report.id)).toBe(state.reportId);
+    expect(report.updated_at).toBeTruthy();
     expect(report.status).toBe('pending');
     expect(Number(report.tt_ok)).toBe(90);
     expect(report.review_note ?? null).toBeNull();
+    await page.goto(route(`/worker/history/${state.reportId}/edit`));
+    await expect(page.locator('#ttOk')).toHaveValue('90');
+    await page.reload();
+    await expect(page.locator('#ttOk')).toHaveValue('90');
     await context.close();
   });
 
