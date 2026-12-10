@@ -82,7 +82,11 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.equal(await approvedAudit(),auditBefore+1);
   for(const key of ['tt_ok','tt_ng','actual_output','total_time','actual_time','deduction_time','training_percent_snapshot','standard_output'])assert.equal(String(winnerRow[key]),String(after[key]),code+' race preserves '+key);
   // Restore the known post-edit snapshot, not an assumed initial version number.
-  const targetVersion=Number(changed.body.version);
+  const [[target]]=await db.query("SELECT id,version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND id=?",[approvedId,Number(changed.body.version)]);
+  assert.ok(target,'edit response identifies persisted version row');
+  const targetVersion=Number(target.version_no);
+  const targetSnapshot=typeof target.snapshot_json==='string'?JSON.parse(target.snapshot_json):target.snapshot_json;
+  assert.equal(targetSnapshot.report.note,after.note);
   assert.ok(Number.isSafeInteger(targetVersion)&&targetVersion>0);
   const restore=(version,expected_updated_at)=>h.request('POST','/api/production/'+approvedId+'/versions/'+version+'/restore',{token:managerToken,body:{expected_updated_at,reason:'Synthetic restore race'}});
   const readApproved=async()=>(await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]))[0][0];
@@ -96,14 +100,17 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.ok(new Date(restored.updated_at).getTime()>new Date(winnerRow.updated_at).getTime());
   assert.equal(await restoreAudit(),preRestoreAudit+1);
   assert.equal(await versionCount(),preRestoreVersions+2);
+  const [[otherTarget]]=await db.query("SELECT version_no FROM report_versions WHERE report_type='approved' AND report_id=? AND JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.report.note'))=? ORDER BY version_no DESC LIMIT 1",[approvedId,winnerRow.note]);
+  assert.ok(otherTarget);
+  assert.notEqual(Number(otherTarget.version_no),targetVersion);
   const editAuditBefore=await approvedAudit(),restoreAuditBefore=await restoreAudit();
   const mixed=await Promise.all([
     h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note:'Mixed race edit winner',reason:'Synthetic edit versus restore',expected_updated_at:restored.updated_at}}),
-    restore(targetVersion,restored.updated_at)
+    restore(Number(otherTarget.version_no),restored.updated_at)
   ]);
   assert.deepEqual(mixed.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' edit versus restore');
   const final=await readApproved();
-  assert.equal(final.note,mixed[0].status===200?'Mixed race edit winner':after.note);
+  assert.equal(final.note,mixed[0].status===200?'Mixed race edit winner':winnerRow.note);
   assert.ok(new Date(final.updated_at).getTime()>new Date(restored.updated_at).getTime());
   assert.equal(await approvedAudit(),editAuditBefore+(mixed[0].status===200?1:0));
   assert.equal(await restoreAudit(),restoreAuditBefore+(mixed[1].status===200?1:0));
