@@ -486,3 +486,18 @@ test('CAN Excel sync normalization preserves kg edits, hidden details and metada
  assert.equal(normalizeEditable({ok:12,'defect:11':1},columns,'MACHINE',{},'EP').tt_ok,12);
  assert.deepEqual(mergeEditableDetails({'defect:11':1},columns,'defect:',[],'defect_type_id','quantity',true),[{defect_type_id:11,quantity:1}]);
 });
+
+
+test('XLBV Excel sync keeps whole quantities and rejects fractional input without rounding',()=>{
+ const {normalizeEditable,fieldValue}=require('../electron/excelDbSync.cjs')._private;
+ const columns=[{key:'ok'},{key:'defect:12',typeId:12}];
+ const original={tt_ok:14,defects:[{defect_type_id:12,quantity:1}]};
+ const valid=normalizeEditable({ok:14,'defect:12':1},columns,'MANUAL',original,'XLBV');
+ assert.equal(valid.tt_ok,14);assert.deepEqual(valid.defects,original.defects);
+ assert.equal(normalizeEditable({ok:'14.00','defect:12':0},columns,'MANUAL',original,'XLBV').tt_ok,14);
+ for(const value of [12.5,-1,'invalid',true,Number.MAX_SAFE_INTEGER+1]){
+  assert.throws(()=>normalizeEditable({ok:value,'defect:12':1},columns,'MANUAL',original,'XLBV'),/số nguyên/);
+  assert.throws(()=>normalizeEditable({ok:14,'defect:12':value},columns,'MANUAL',original,'XLBV'),/số nguyên/);
+ }
+ assert.deepEqual(fieldValue('defects',original.defects,'XLBV'),original.defects);
+});

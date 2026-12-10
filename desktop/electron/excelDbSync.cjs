@@ -25,7 +25,19 @@ function asCanQuantity(value) {
   }
   return Math.round(Number(raw)*100)/100;
 }
-const quantityReader = processCode => asText(processCode).toUpperCase() === 'CAN' ? asCanQuantity : asInteger;
+function asXlbvQuantity(value) {
+  if (value && typeof value === 'object' && value.result !== undefined) return asXlbvQuantity(value.result);
+  if (value === null || value === undefined || value === '') return 0;
+  const raw = typeof value === 'number' || typeof value === 'string' ? String(value).trim() : '';
+  if (!/^\d+(?:\.0+)?$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    throw new Error('Xử lý bavia: sản lượng phải là số nguyên không âm.');
+  }
+  return Number(raw);
+}
+const quantityReader = processCode => {
+  const code = asText(processCode).toUpperCase();
+  return code === 'CAN' ? asCanQuantity : code === 'XLBV' ? asXlbvQuantity : asInteger;
+};
 const readDetailNumber = (value, integer) => typeof integer === 'function' ? integer(value) : integer ? asInteger(value) : asNumber(value);
 
 // Only an actually empty cell is a new-row marker. Never coerce booleans,

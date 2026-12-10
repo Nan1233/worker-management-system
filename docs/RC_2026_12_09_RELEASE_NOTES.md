@@ -347,3 +347,9 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### Task 07 — Excel sync precision correction
 - Desktop Excel-to-DB reader now uses CAN-specific quantity parsing for original metadata, editable OK/NG, diff and create rows; preserves non-editable details and rejects excess kg precision. Other processes retain existing parser behavior.
 - Backend Excel create computes CAN output using exact shared hundredths arithmetic; existing scope and transaction checks retained. Focused normalization regression added. Runtime not asserted; Q6/H6/H4 evidence blockers unchanged.
+
+
+### Task 09 independent source fix — XLBV Excel quantity validation
+- Desktop Excel sync now rejects non-integer/negative/unsafe XLBV quantities instead of rounding OK or NG before backend validation. The process-aware quantity reader is reused for original metadata, edits and new rows. Other process readers unchanged.
+- Added focused Excel normalization regression and XLBV HTTP negative/positive integer submission case, included by the existing XLBV shard pattern. Tests prepared, not executed.
+- No selection of a new XLBV plan formula: original I/L field meaning and tt/BÊN NGOÀI aggregation still require evidence. Q6/H6/H4 remain external. Task 09 remains in progress; source count 8/20.
