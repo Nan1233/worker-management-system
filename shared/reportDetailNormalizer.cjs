@@ -202,7 +202,7 @@ function mergeByKey(values, kind, preserveDecimal = false) {
     const key = id ? `ID:${id}` : code ? `CODE:${code}` : `NAME:${name}`;
     const existing = map.get(key);
     if (existing) {
-      if (kind === "defect") existing.quantity += value; else existing.hours += value;
+      if (kind === "defect") existing.quantity = preserveDecimal ? (Math.round(existing.quantity * 100) + Math.round(value * 100)) / 100 : existing.quantity + value; else existing.hours += value;
     } else {
       map.set(key, { ...item, ...(kind === "defect" ? { quantity: value } : { hours: value }) });
     }

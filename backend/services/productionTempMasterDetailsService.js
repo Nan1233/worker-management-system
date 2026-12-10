@@ -65,7 +65,7 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
     for (const item of resolvedDefects) {
         const id = item.defect_type_id;
         const existing = defectTotals.get(id);
-        if (existing) existing.quantity += item.quantity;
+        if (existing) existing.quantity = Number(processId) === 8 ? (Math.round(existing.quantity * 100) + Math.round(item.quantity * 100)) / 100 : existing.quantity + item.quantity;
         else defectTotals.set(id, { ...item });
     }
     const deductionTotals = new Map();

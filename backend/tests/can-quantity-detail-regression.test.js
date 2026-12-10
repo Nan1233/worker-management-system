@@ -42,3 +42,16 @@ test('CAN and EP consumer engines use historical productive hours instead of tra
   for(const engine of [backend,desktop]){const m=engine.calculateProductionMetrics(r);assert.deepEqual([m.plannedOutput,m.adjustedOutput,m.achievement],[20,actual,actual/20]);if(code==='CAN')assert.equal(engine.calculateNg(r).detailNg,.3);}
  }
 });
+
+test('CAN repeated identical defect identity remains exactly 0.30 through validation and read normalization',()=>{
+ const {validateProductionReport}=require('../utils/reportValidation');
+ const {validateChildTotals}=require('../domain/productionTempChildTotals');
+ const defects=[{defect_type_id:11,quantity:.1},{defect_type_id:11,quantity:.2}];
+ assert.equal(mergeDefects({process_code:'CAN',tt_ng:.3},defects)[0].quantity,.3);
+ assert.equal(mergeDefects({process_code:'CAN',tt_ng:.3},[],[{defects_json:JSON.stringify(defects)}])[0].quantity,.3);
+ const r=validateProductionReport({process_id:8,work_date:'2026-12-01',shift:'A',product_name:'SYNTH',machine_no:'SYNTH',total_time:2,actual_time:2,deduction_time:0,standard_output:10,tt_ok:12.35,tt_ng:.3,actual_output:12.65,defects},{enforceBackDate:false});
+ assert.equal(r.errors['defects.0.quantity'],undefined);
+ assert.equal(r.errors['defects.1.quantity'],undefined);
+ assert.equal(r.errors.defects,undefined);
+ assert.doesNotThrow(()=>validateChildTotals({process_id:8,tt_ng:.3,deduction_time:0},mergeDefects({process_code:'CAN'},defects),[]));
+});

@@ -54,7 +54,7 @@ const finiteNumber = (value, field, errors, { min = 0, max = Number.MAX_SAFE_INT
     return numberValue;
 };
 
-const normalizeDetails = (items, idField, valueField, label, errors) => {
+const normalizeDetails = (items, idField, valueField, label, errors, decimalQuantity = false) => {
     if (!Array.isArray(items)) {
         errors[label] = `${label} phải là danh sách`;
         return [];
@@ -96,7 +96,7 @@ const normalizeDetails = (items, idField, valueField, label, errors) => {
         const key = typeId > 0 ? `id:${typeId}` : `name:${typeName.toUpperCase()}`;
         const existing = merged.get(key);
         if (existing) {
-            existing[valueField] += value;
+            existing[valueField] = decimalQuantity ? (Math.round(existing[valueField] * 100) + Math.round(value * 100)) / 100 : existing[valueField] + value;
         } else {
             merged.set(key, { ...item, [idField]: typeId, [valueField]: value });
         }
@@ -212,7 +212,7 @@ const validateProductionReport = (payload = {}, options = {}) => {
     if (!explicitK2 && !hasStoredGcParentTime && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
         errors.total_time = 'Tổng thời gian phải bằng thời gian làm thực tế cộng thời gian trừ';
     }
-    const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors);
+    const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors, quantityProcess === 'CAN');
     // GC machine-line reports validate output per machine/product in
     // machineLineValidationService; never apply the parent single-product formula.
     if (!isMachineReport && !isGiaCongMachineReport && options.skipActualOutputFormula !== true) {
@@ -226,7 +226,7 @@ const validateProductionReport = (payload = {}, options = {}) => {
 
     const deductionTotal = deductions.reduce((sum, item) => sum + item.hours, 0);
 
-    const defectTotal = defects.reduce((sum, item) => sum + item.quantity, 0);
+    const defectTotal = quantityProcess === 'CAN' ? defects.reduce((sum,item)=>sum+Math.round(item.quantity*100),0)/100 : defects.reduce((sum, item) => sum + item.quantity, 0);
     const normalizedDeductionTotal = deductions.reduce((sum, item) => sum + item.hours, 0);
 
     if (!explicitK2 && !isMachineReport && Math.abs(defectTotal - ttNg) > EPSILON) {
