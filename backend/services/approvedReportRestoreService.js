@@ -114,6 +114,31 @@ function createApprovedReportRestoreService({
       const current = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
       if (!current) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy aggregate báo cáo hiện tại');
 
+      // A restored GC interval is a new capacity decision, not an exemption
+      // from today's master policy. Validate before version or audit writes.
+      if (Number(target.report.process_id) === 1 && target.machineLines.length) {
+        const machineLines = target.machineLines.map(entry => entry.line);
+        const workDate = normalizeDateValue(target.report.work_date);
+        const shift = target.report.shift;
+        const productionTempCreateModel = require('../models/productionTempCreateModel');
+        const { validateMachineWorkerCapacityLocked } = require('../domain/factoryMachineRuleService');
+        await productionTempCreateModel.lockMachineCapacityKeys(target.report.process_id, workDate, shift, machineLines, connection);
+        const capacity = await validateMachineWorkerCapacityLocked({
+          executor: connection,
+          processCode: 'GC',
+          processId: target.report.process_id,
+          machineLines,
+          workerId: target.report.worker_id,
+          workDate,
+          shift,
+          excludeApprovedReportId: id,
+          excludeTempReportId: currentRow.source_temp_id
+        });
+        if (!capacity.valid) {
+          throw httpError(422, 'MACHINE_WORKER_LIMIT_EXCEEDED', 'Phiên bản khôi phục không đáp ứng giới hạn tham gia máy Gia công', capacity.errors);
+        }
+      }
+
       // Validate every F05 reference before any destructive child replacement.
       await validateRestoreEventLinks({ snapshot: target, executor: connection });
 
