@@ -298,3 +298,9 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Backend common Excel export: CAN uses persisted worker net/gross/deduction times, not machine accounting capacity. Scoped static pass; complete workbook parity pending.
 - Historical restore: canonical process ID 8 confirmed by processMachinePolicy (legacy 60002 normalized at API boundary). Missing redundant defect array no longer alone rejects historical snapshots; existing nonempty detail totals still checked. Historical graph compatibility needs focused fixtures, particularly legacy JSON-only machine details.
 - Q6 remains external (N6/O6 source cells and zero target). Monthly/Reports/Dashboard and Desktop full parity remain open. No readiness or acceptance count raised.
+
+
+### Task 07 — historical authority and restore checkpoint
+- Pending CAN machine validation now retains server-loaded historical line rate and reference IDs when work date, machine identity and product are unchanged. Changed authority resolves normally. Controller and direct model validation both supply server-loaded snapshots, not client rates.
+- CAN restore now requires NG detail totals even when relational arrays are empty, with a narrowly scoped fallback to historical JSON arrays (including wrapped defects arrays). Parent may use complete line details when redundant parent detail rows are absent. Missing positive NG detail or invalid precision is rejected.
+- Remaining static review: direct historical authority/date edge cases, monthly/report/dashboard/desktop parity, parser and focused regression. Q6 external blocker unchanged. Acceptance unchanged.

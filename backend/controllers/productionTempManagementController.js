@@ -316,7 +316,8 @@ exports.updateTempReport = async (req, res) => {
             operationMode: operationMode || (rawMachineLines.length ? "MACHINE" : "MANUAL"),
             maxMachines: machinePolicy.maxMachines || 4,
             workDate: payload.work_date,
-            report: payload
+            report: payload,
+            storedCanReport: machinePolicy.code === 'CAN' ? current : null
         });
         if (!machineValidation.valid) {
             return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);

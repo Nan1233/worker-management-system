@@ -24,7 +24,7 @@ const { validProcessQuantity, quantityUnits } = require('../../shared/production
 const { getProcessMachinePolicy } = require("../domain/processMachinePolicy");
 
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
-    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null }) => {
+    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null, storedCanReport = null }) => {
         // Never share resolved standards or warm maps between worker requests.
         const standardResolver = injectedStandardResolver || createStandardResolver({ query });
         // An empty machine-line list is valid when there is no machine data to
@@ -377,7 +377,22 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
 
             let resolvedStandard;
             try {
-                resolvedStandard = await standardResolver.resolveStandard({
+                // Only server-loaded, unchanged CAN authority may retain its saved rate.
+                // Never trust standard identifiers or rates from the request body.
+                const dateKey = value => value instanceof Date ? value.toISOString().slice(0,10) : String(value || '').slice(0,10);
+                const stored = quantityProcess === 'CAN' && storedCanReport
+                    && dateKey(storedCanReport.work_date) === dateKey(workDate)
+                    && Array.isArray(storedCanReport.machine_lines)
+                    ? storedCanReport.machine_lines.find(item =>
+                        Number(item.machine_id) === Number(machine.id)
+                        && normalizeCode(item.product_code).toUpperCase() === productCode.toUpperCase())
+                    : null;
+                resolvedStandard = stored && Number(stored.standard_output)>0 ? {
+                    productCode: stored.product_code, productStandardId: stored.product_standard_id,
+                    standardVersionId: stored.standard_version_id, machineStandardId: stored.machine_standard_id,
+                    standardOutput: stored.standard_output, standardTimeSeconds: stored.standard_time_seconds,
+                    source: stored.standard_source
+                } : await standardResolver.resolveStandard({
                     processId,
                     productCode,
                     machineId: machine.id,
