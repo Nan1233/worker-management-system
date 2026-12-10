@@ -35,10 +35,11 @@ function approvedGcProductSupplement(report: ProductionReport) {
  */
 function approvedWorkerSupplement(report: ProductionReport) {
   if (String(report.status || "").toLowerCase() === "approved" &&
-      ["MAI", "DO"].includes(String(report.process_code || "").toUpperCase()) &&
-      String(report.operation_mode || "").toUpperCase() === "MACHINE") {
+      ((["MAI", "DO"].includes(String(report.process_code || "").toUpperCase()) &&
+      String(report.operation_mode || "").toUpperCase() === "MACHINE") ||
+      ["K1", "K2"].includes(String(report.process_code || "").toUpperCase()))) {
     const metrics = kpi(report);
-    return <section className="worker-form-card" data-testid={String(report.process_code).toUpperCase() === "DO" ? "worker-approved-do-kpi" : "worker-approved-mai-kpi"}>
+    return <section className="worker-form-card" data-testid={`worker-approved-${String(report.process_code).toLowerCase()}-kpi`}>
       <h2 className="worker-card-title">Kết quả sản xuất</h2>
       <div className="worker-basic-grid">
         {[
@@ -62,7 +63,7 @@ export default function ProductionDetail() {
         .worker-report-detail-readonly .worker-form-container {
           pointer-events: none;
         }
-        .worker-report-detail-readonly .worker-form-container > .worker-form-card:first-child:not([data-testid="worker-approved-gc-kpi"]):not([data-testid="worker-approved-mai-kpi"]):not([data-testid="worker-approved-do-kpi"]) {
+        .worker-report-detail-readonly .worker-form-container > .worker-form-card:first-child:not([data-testid^="worker-approved-"]) {
           display: none;
         }
         .worker-report-detail-readonly .worker-action-group {

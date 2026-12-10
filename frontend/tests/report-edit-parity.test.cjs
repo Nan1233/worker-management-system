@@ -135,6 +135,13 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
     report={...doReport,...patch};
     assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-do-kpi"/);
   }
+  // Owner TT Kiểm: W=4 already resolved, E differs from V-W.
+  for(const code of ['K1','K2']){
+    report={...original,process_code:code,operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:185,tt_ng:15,actual_output:200};
+    const html=render();
+    assert.ok(html.includes('data-testid="worker-approved-'+code.toLowerCase()+'-kpi"'));
+    for(const [label,value] of [['TT định mức','200'],['Tổng sản lượng','200'],['Sản lượng OK','185'],['Sản lượng NG','15'],['% năng suất','100%'],['Học việc','50%']])assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),code+' '+label);
+  }
   assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
   assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
 });

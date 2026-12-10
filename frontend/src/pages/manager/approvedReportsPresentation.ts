@@ -22,12 +22,13 @@ const kpi = (r: ProductionReport) => {
     const totalTime = num(x.total_time) || machineGrossTime;
     const isMaiDo = ['MAI','DO'].includes(String(x.process_code ?? '').trim().toUpperCase());
     const isGcProduct = String(x.process_code ?? '').trim().toUpperCase() === 'GC' && String(x.operation_mode ?? '').trim().toUpperCase() !== 'MACHINE' && machineLines.length === 0;
-    const useTrainingPlan = isMaiDo || isGcProduct;
+    const isInspection = ['K1','K2'].includes(String(x.process_code ?? '').trim().toUpperCase());
+    const useTrainingPlan = isMaiDo || isGcProduct || isInspection;
     const hv = x.training_percent_snapshot ?? x.training_percent ?? x.hv_percent ?? x.learning_percent ?? x.hoc_viec_percent ?? 0;
     const savedTraining = x.training_percent_snapshot;
     const parsedTraining = savedTraining == null || String(savedTraining).trim() === '' ? NaN : Number(savedTraining);
     const factor = Number.isFinite(parsedTraining) && parsedTraining >= 0 && parsedTraining <= 100 ? parsedTraining / 100 : null;
-    const netCapacity = machineLines.length ? machineStandardTime : standard * actualTime;
+    const netCapacity = machineLines.length && !isInspection ? machineStandardTime : standard * actualTime;
     const ttDinhMuc = useTrainingPlan ? (factor === null ? 0 : netCapacity * factor) : (num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && actualTime > 0 ? standard * actualTime : 0));
     const nangSuat = useTrainingPlan ? (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0) : (num(x.nang_suat_percent) || (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0));
     const dat = actual > 0 ? ok / actual * 100 : 0;

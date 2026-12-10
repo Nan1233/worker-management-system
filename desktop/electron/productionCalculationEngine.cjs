@@ -185,7 +185,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const adjustedOutput = calculateAdjustedOutput({
+  const isInspection = ['K1','K2'].includes(normalizeCode(report.process_code));
+  const adjustedOutput = isInspection ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -228,7 +229,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
 
   // GC PRODUCT worker achievement is independent of physical machine capacity.
   // The historical training factor applies to the worker plan exactly once.
-  if (normalizeCode(report.process_code) === 'GC' && !isGcMachineReport) {
+  if (isInspection || (normalizeCode(report.process_code) === 'GC' && !isGcMachineReport)) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
   }
 

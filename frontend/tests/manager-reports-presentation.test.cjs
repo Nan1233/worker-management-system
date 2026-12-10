@@ -109,3 +109,18 @@ test('Manager approved MAI MACHINE KPI matches the four HTTP and XLSX runs', () 
     assert.deepEqual([m.totalTime,m.actualTime,m.hv,m.ttDinhMuc,m.actual,m.ok,m.ng,m.nangSuat],[2.25,2,50,100,100,ok,ng,100]);
   }
 });
+
+
+test('Owner inspection KPI uses persisted net time, historical training and raw TT independently of total deductions',()=>{
+ const approvedFile=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');
+ const approved=new Module(approvedFile,module);approved.filename=approvedFile;approved.paths=Module._nodeModulePaths(path.dirname(approvedFile));
+ const originalRequire=approved.require.bind(approved);
+ approved.require=id=>id==='./managerReportsPresentation'?loaded.exports:originalRequire(id);
+ approved._compile(ts.transpileModule(fs.readFileSync(approvedFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,approvedFile);
+ for(const code of ['K1','K2']){
+  const report={process_code:code,operation_mode:'MANUAL',status:'approved',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,actual_output:200,tt_ok:185,tt_ng:15};
+  const m=approved.exports.kpi(report);
+  assert.deepEqual([m.totalTime,m.actualTime,m.hv,m.ttDinhMuc,m.actual,m.ok,m.ng,m.nangSuat],[5,4,50,200,200,185,15,100]);
+  assert.equal(approved.exports.kpi({...report,training_percent_snapshot:null}).ttDinhMuc,0);
+ }
+});

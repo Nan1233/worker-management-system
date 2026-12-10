@@ -218,7 +218,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const expectedOutputColumn = Object.entries(config.fields).find(([, key]) => key === "expectedOutput")?.[0] || null;
   const achievementColumn = Object.entries(config.fields).find(([, key]) => key === "achievement")?.[0] || null;
   const outputPerHourColumn = Object.entries(config.fields).find(([, key]) => key === "outputPerHour")?.[0] || null;
-  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn);
+  const inspection = ['K1','K2'].includes(code);
+  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn) && !inspection;
   const mapping = [];
   const putMap = (letter,key) => mapping.push({index:toNumber(letter),key,header:templateCellText(sheet.getCell(config.header,toNumber(letter)))});
   Object.entries(config.fields).forEach(([c,k])=>putMap(c,k));
@@ -520,18 +521,21 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // The approved DB standard is a per-hour rate. Excel's "Định mức"
     // column is the target for this report's hours, not the hourly rate.
     // Keep it editable as a native formula so recalculation follows edits.
-    const visibleHoursColumn = workingTimeColumn || actualTimeColumn;
+    const visibleHoursColumn = inspection ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
     const visibleHours = asNumeric(unifiedTimeColumns ? values.workingTime : values.actualTime);
     const standardRate = asNumeric(snapshot.standard);
-    const expectedQuantity = visibleHours !== null && visibleHours >= 0 && standardRate !== null
-      ? visibleHours * standardRate : null;
+    const factor = inspection ? asNumeric(snapshot.training) : 1;
+    const expectedQuantity = visibleHours !== null && visibleHours >= 0 && standardRate !== null && factor !== null
+      ? visibleHours * standardRate * factor : null;
     const targetColumn = standardColumn || expectedOutputColumn;
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;
-      if (standardRate !== null) {
+      if (standardRate !== null && factor !== null) {
+        const trainingColumn = inspection ? Object.entries(config.fields).find(([,key])=>key==='training')?.[0] : null;
+        const multiplier = inspection ? '*' + (trainingColumn ? trainingColumn+r : String(factor)) : '';
         cell.value = {
-          formula: 'IFERROR(' + String(standardRate) + '*' + visibleHoursColumn + r + ',"")',
+          formula: 'IFERROR(' + String(standardRate) + '*' + visibleHoursColumn + r + multiplier + ',"")',
           result: expectedQuantity ?? ''
         };
       } else {
