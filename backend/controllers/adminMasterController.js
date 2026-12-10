@@ -3,12 +3,13 @@ const { clearWorkerProfile } = require('../utils/workerProfileCache');
 const { getActorProcessScope, assertProcessScope, assertProcessesScope, scopeSql } = require('../services/processAuthorizationService');
 const { revokeAllUserFamilies } = require('../services/refreshSessionService');
 const { validateMasterNumeric } = require('../services/masterNumericValidationService');
+const { masterDataCache } = require('../utils/masterDataCache');
 
 const TABLES = {
   processes: { table:'processes', fields:['process_code','process_name','description','status'], required:['process_code','process_name'], order:'process_name' },
   defects: { table:'defect_types', fields:['process_id','defect_code','defect_name','sort_order','status'], required:['process_id','defect_code','defect_name'], order:'process_id, sort_order, defect_name' },
   deductions: { table:'deduction_types', fields:['process_id','deduction_code','deduction_name','sort_order','status'], required:['process_id','deduction_code','deduction_name'], order:'process_id, sort_order, deduction_name' },
-  machines: { table:'machines', fields:['process_id','machine_code','machine_name','status'], required:['process_id','machine_code','machine_name'], order:'process_id, machine_code' },
+  machines: { table:'machines', fields:['process_id','machine_code','machine_name','status','max_workers_per_machine'], required:['process_id','machine_code','machine_name'], order:'process_id, machine_code' },
   standards: { table:'product_standards', fields:['process_id','work_type','product_code','standard_output','status'], required:['process_id','product_code','standard_output'], order:'process_id, product_code' }
 };
 
@@ -69,13 +70,15 @@ function requireAdminForManagers(req, res) {
   return true;
 }
 
-async function assertGcMachineCode(processId, machineCode, executor = db.promise()) {
+async function assertGcMachineCode(processId, machineCode, executor = db.promise(), capacity = undefined) {
   const code = String(machineCode ?? '').trim();
   const [processRows] = await executor.query(
     "SELECT process_code FROM processes WHERE id=? LIMIT 1",
     [Number(processId)]
   );
-  if (String(processRows[0]?.process_code || '').trim().toUpperCase() === 'GC' && /^\d+$/.test(code)) {
+  const isGc = String(processRows[0]?.process_code || '').trim().toUpperCase() === 'GC';
+  if (capacity !== undefined && !isGc) throw Object.assign(new Error('Chỉ cấu hình số người trên máy Gia công'), {status:422,code:'GC_MACHINE_CAPACITY_PROCESS_INVALID'});
+  if (isGc && /^\d+$/.test(code)) {
     throw Object.assign(
       new Error('Mã máy công đoạn GC phải có tiền tố C hoặc ML; không chấp nhận mã số thuần như 2 hoặc 15'),
       { status: 400, code: 'GC_MACHINE_CODE_INVALID' }
@@ -108,6 +111,11 @@ function cleanPayload(body, cfg, partial=false) {
     const error = new Error('Trạng thái không hợp lệ'); error.status = 400; throw error;
   }
   if ('process_id' in payload) payload.process_id = validateMasterNumeric('process_id', payload.process_id).value;
+  if ('max_workers_per_machine' in payload) {
+    const raw=payload.max_workers_per_machine;
+    if (![1,2,'1','2'].includes(raw)) throw Object.assign(new Error('Số công nhân tối đa trên máy Gia công phải là 1 hoặc 2'), {status:422,code:'GC_MACHINE_CAPACITY_INVALID'});
+    payload.max_workers_per_machine=Number(raw);
+  }
   if ('sort_order' in payload) payload.sort_order = validateMasterNumeric('sort_order', payload.sort_order).value;
   if ('standard_output' in payload) {
     try {
@@ -159,7 +167,7 @@ exports.create = async (req,res,next) => {
       await assertProcessScope(req.user, payload.process_id, { action:'MASTER_CREATE' });
     }
     if (req.params.resource === 'machines') {
-      await assertGcMachineCode(payload.process_id, payload.machine_code);
+      await assertGcMachineCode(payload.process_id, payload.machine_code, db.promise(), payload.max_workers_per_machine);
     }
     if (req.params.resource === 'standards') {
       // work_type is NOT NULL in TiDB; older clients may omit it.
@@ -172,6 +180,7 @@ exports.create = async (req,res,next) => {
     const {fields, values} = masterWriteFields(cfg,payload);
     try {
       const [result] = await db.promise().query(`INSERT INTO ${cfg.table} (${fields.join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`, values);
+      if (cfg.table === 'machines') masterDataCache.deleteByPrefix('machines:');
       return res.status(201).json({success:true,message:'Tạo mới thành công',data:{id:result.insertId}});
     } catch(error) {
       const code = error?.code || error?.cause?.code || error?.details?.code;
@@ -205,11 +214,12 @@ exports.update = async (req,res,next) => {
         const targetProcessId = 'process_id' in payload ? payload.process_id : existingProcessId;
         const [machineRows] = await connection.query('SELECT machine_code FROM machines WHERE id=? LIMIT 1', [id]);
         const targetMachineCode = 'machine_code' in payload ? payload.machine_code : machineRows[0]?.machine_code;
-        await assertGcMachineCode(targetProcessId, targetMachineCode, connection);
+        await assertGcMachineCode(targetProcessId, targetMachineCode, connection, payload.max_workers_per_machine);
       }
       const {fields,values} = masterWriteFields(cfg,payload);
       const [result] = await connection.query(`UPDATE ${cfg.table} SET ${fields.map(field => field + '=?').join(', ')} WHERE id=?`,[...values,id]);
       await connection.commit();
+      if (cfg.table === 'machines') masterDataCache.deleteByPrefix('machines:');
       return res.json({success:true,message:'Cập nhật thành công'});
     } catch (error) {
       try { await connection.rollback(); } catch (_) {}
