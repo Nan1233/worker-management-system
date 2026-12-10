@@ -230,3 +230,23 @@ for(const item of cases){
   }
  });
 }
+
+
+test('MAI MACHINE four distinct runs across two machines retain net-hour historical targets in Desktop and real XLSX',async()=>{
+ const {calculateProductionMetrics}=require('../electron/productionCalculationEngine.cjs');
+ const runs=[['RC-MD-MAI-A','RC-MD-MAI-X',2,.25,100,90,10],['RC-MD-MAI-A','RC-MD-MAI-Y',1,.25,120,50,5],['RC-MD-MAI-A','RC-MD-MAI-X',1,.25,100,40,5],['RC-MD-MAI-B','RC-MD-MAI-Y',2,.5,120,100,10]];
+ const reports=runs.map(([machine,product,net,cut,rate,ok,ng],i)=>({id:2001+i,process_code:'MAI',operation_mode:'MACHINE',status:'approved',work_date:'2026-12-01',worker_code:'992',full_name:'Synthetic multi-run',machine_no:machine,product_name:product,shift:'A',training_percent_snapshot:50,training_percent:100,standard_output:rate,total_time:net+cut,actual_time:net,deduction_time:cut,tt_ok:ok,tt_ng:ng,actual_output:ok+ng,deductions:[{deduction_type_id:101,hours:cut}],defects:[{defect_type_id:201,quantity:ng}],machineLines:[{machine_code:machine,product_code:product,machine_time_hours:net+cut,deduction_time_hours:cut,standard_output:rate,maximum_output:(net+cut)*rate,ok_quantity:ok,ng_quantity:ng,counted_output:ok+ng}]}));
+ const metrics=reports.map(r=>calculateProductionMetrics(r));
+ assert.deepEqual(metrics.map(m=>m.plannedOutput),[100,60,50,120]);
+ assert.deepEqual(metrics.map(m=>m.adjustedOutput),[100,55,45,110]);
+ const built=await buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:'2026-12-01',processCode:'MAI',payload:{groups:{MAI_DO:{processes:[{process:{process_code:'MAI'},reports,deductionTypes:[{id:101,code:'SYNTH-A'}],defectTypes:[{id:201,code:'SYNTH-X'}]}]}}}});
+ assert.equal(built.reportCount,4);
+ const book=await readExcelJsWorkbook(built.buffer),sheet=book.getWorksheet('TT Mài'),fixed=_private.LAYOUTS.MAI.fixed;
+ const rows=[];sheet.eachRow(r=>{if(String(r.getCell(fixed.workerCode).value)==='992')rows.push(r);});
+ assert.equal(rows.length,4);
+ const val=(r,col)=>Number(r.getCell(col).type===ExcelJS.ValueType.Formula?r.getCell(col).result:r.getCell(col).value);
+ const actual=rows.map(r=>[val(r,fixed.totalTime),val(r,fixed.actualTime),val(r,fixed.deductionTotal),val(r,fixed.standardOutput),val(r,fixed.actualOutput),val(r,fixed.ok),val(r,fixed.totalNg),val(r,fixed.training)]);
+ const expected=runs.map(([, ,net,cut,rate,ok,ng])=>[net+cut,net,cut,net*rate*.5,ok+ng,ok,ng,.5]);
+ assert.deepEqual(actual.sort(),expected.sort());
+ for(const r of rows)assert.ok(Math.abs(val(r,fixed.achievement)-val(r,fixed.actualOutput)/val(r,fixed.standardOutput))<1e-8);
+});

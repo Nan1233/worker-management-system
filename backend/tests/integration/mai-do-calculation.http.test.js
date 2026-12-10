@@ -321,6 +321,27 @@ for(const code of ['MAI','DO']){
    assert.equal(edit.status,200,JSON.stringify(edit.body));
    await inspect('production_report_machine_lines','report_id',row.id,lines[i]);
   }
+  // Verify the real Worker and Manager consumers for each MAI run, before
+  // editing any quantities. Same-machine X/Y/X runs must remain distinct.
+  if(code==='MAI'){
+   const manager=await h.request('GET','/api/production?date_from='+date+'&date_to='+date+'&process_id='+pid+'&search='+s.worker.workerCode,{token:s.managerToken});
+   assert.equal(manager.status,200,JSON.stringify(manager.body));
+   assert.equal(manager.body.data.filter(r=>approvedIds.includes(Number(r.id))).length,4);
+   for(const [i,id] of approvedIds.entries()){
+    const line=lines[i], rate=versions.get(line.product_code).rate;
+    const worker=await h.request('GET','/api/production/'+id,{token:s.workerToken});
+    assert.equal(worker.status,200,JSON.stringify(worker.body));
+    for(const row of [worker.body.data,manager.body.data.find(r=>Number(r.id)===id)]){
+     assert.ok(row);
+     assert.deepEqual(['total_time','actual_time','deduction_time','standard_output','training_percent_snapshot','tt_ok','tt_ng','actual_output'].map(k=>Number(row[k])),
+      [line.machine_time_hours,line.actual_time_hours,line.deductions[0].hours,rate,50,line.ok_quantity,line.ng_quantity,line.actual_quantity]);
+    }
+    assert.equal(worker.body.data.machine_lines.length,1);
+    assert.equal(worker.body.data.machine_lines[0].machine_code,line.machine_code);
+    assert.equal(worker.body.data.machine_lines[0].product_code,line.product_code);
+   }
+   assert.equal(new Set(approvedIds).size,4);
+  }
   // Quantity edit acceptance uses a real approved row and its persisted line ID.
   const reportId=approvedIds[0];
   const readState=async()=>{
@@ -429,5 +450,23 @@ for(const code of ['MAI','DO']){
   assert.equal(reports.length,lines.length);
   assert.equal(reports.reduce((n,r)=>n+Number(r.actual_output),0),sum('actual_quantity'));
   assert.equal(reports.reduce((n,r)=>n+Number(r.deduction_time),0),cut);
+  if(code==='MAI'){
+   assert.equal(plan,330);
+   assert.equal(row.actual_output,310);
+   assert.ok(Math.abs(row.percent-310/330*100)<1e-6);
+   assert.equal(row.score,20);
+   const worker=dashboard.body.data.worker_summary.find(r=>Number(r.worker_id)===s.worker.workerId);
+   assert.ok(worker);
+   assert.equal(worker.actual_output,310);
+   assert.equal(worker.planned_output,330);
+   assert.equal(worker.worker_hours,6);
+   assert.ok(Math.abs(worker.completion_percent-310/330*100)<1e-6);
+   for(const [i,id] of approvedIds.entries()){
+    const report=reports.find(r=>Number(r.id)===id),line=lines[i];
+    assert.ok(report);
+    assert.deepEqual(['total_time','actual_time','deduction_time','standard_output','training_percent_snapshot','tt_ok','tt_ng','actual_output'].map(k=>Number(report[k])),
+     [line.machine_time_hours,line.actual_time_hours,line.deductions[0].hours,versions.get(line.product_code).rate,50,line.ok_quantity,line.ng_quantity,line.actual_quantity]);
+   }
+  }
  });
 }
