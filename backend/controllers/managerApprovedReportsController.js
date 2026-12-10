@@ -135,7 +135,7 @@ exports.getApprovedReports = async (req, res) => {
         const processCode = String(report.process_code || '').trim().toUpperCase();
         const settings = settingsByDate.get(normalizeDateKey(report.work_date))?.[processCode]
           || settingsByDate.get(normalizeDateKey(report.work_date))?.GLOBAL;
-        const applyTraining = ['K1','K2'].includes(processCode) || settings?.apply_training_percent !== false && Number(settings?.apply_training_percent) !== 0;
+        const applyTraining = !['CAN','EP'].includes(processCode) && (['K1','K2'].includes(processCode) || settings?.apply_training_percent !== false && Number(settings?.apply_training_percent) !== 0);
         const training = report.training_percent_snapshot == null || report.training_percent_snapshot === ''
           ? null : Number(report.training_percent_snapshot);
         if (!Number.isFinite(actual) || actual < 0 || !Number.isFinite(standard) || standard <= 0) continue;
@@ -166,7 +166,7 @@ exports.getApprovedReports = async (req, res) => {
     );
 
     const [dataRows] = await db.promise().query(
-      `SELECT pr.*, p.process_name, w.worker_code, u.full_name,
+      `SELECT pr.*, p.process_name, p.process_code, w.worker_code, u.full_name,
               COALESCE(pr.training_percent_snapshot, w.training_percent, 100) AS training_percent,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'

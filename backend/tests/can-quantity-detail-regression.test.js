@@ -32,3 +32,13 @@ test('CAN same approved snapshot preserves kg in backend and desktop metrics',()
  assert.equal(backend.calculateNg({...split,tt_ng:null}).allNg,.30);
  assert.equal(backend.calculateProductionMetrics({...base,process_code:'EP',process_id:7,tt_ok:12,tt_ng:1,actual_output:13,defects:[{quantity:1}]}).enteredOutput,13);
 });
+
+test('CAN and EP consumer engines use historical productive hours instead of training or physical capacity',()=>{
+ const backend=require('../domain/productionCalculationEngine.cjs');
+ const desktop=require('../../desktop/electron/productionCalculationEngine.cjs');
+ for(const code of ['CAN','EP']){
+  const actual=code==='CAN'?12.5:15;
+  const r={process_code:code,actual_time:2,total_time:3,deduction_time:1,standard_output:10,training_percent_snapshot:50,actual_output:actual,tt_ok:code==='CAN'?12.2:14,tt_ng:code==='CAN'?.3:1,defects:code==='CAN'?[{quantity:.1},{quantity:.2}]:[{quantity:1}],machinePerformance:{machine_count:1,maximum_output:30,counted_output:actual}};
+  for(const engine of [backend,desktop]){const m=engine.calculateProductionMetrics(r);assert.deepEqual([m.plannedOutput,m.adjustedOutput,m.achievement],[20,actual,actual/20]);if(code==='CAN')assert.equal(engine.calculateNg(r).detailNg,.3);}
+ }
+});

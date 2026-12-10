@@ -85,3 +85,7 @@ test('approved historical training snapshot wins over mutable worker percentage'
   assert.equal(values[5], 0.5);
   assert.equal(values[29], 0.5);
 });
+
+test('CAN and EP common workbook achievement uses historical rate and productive hours without training multiplier',()=>{
+ for(const process_code of ['CAN','EP']){const actual=process_code==='CAN'?12.5:15;const row=buildCommonProcessExcelRowValues({process_code,actual_output:actual,standard_output:10,training_percent_snapshot:50,excelExportTimes:{totalHours:3,actualHours:2,deductionHours:1,deductions:[]}},[],[],0);assert.deepEqual(row.slice(27,30),[20,actual,actual/20]);}
+});

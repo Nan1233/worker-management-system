@@ -26,7 +26,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
     || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
   const target = useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
   const standard = useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const achievement = useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * (['CAN','EP'].includes(processCode) ? 1 : trainingFactor) : 0);
   const ok = num(report.tt_ok);
   const ng = num(report.tt_ng);
   const ngRate = actual > 0 ? ng / actual : 0;

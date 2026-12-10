@@ -35,7 +35,9 @@ function calculateNg(report = {}) {
   const details = Array.isArray(report.defects) ? report.defects : [];
   const databaseNg = asProcessQuantity(report.tt_ng,report.process_code);
   if (!details.length) return { allNg: databaseNg, countedNg: databaseNg, ...(explicitK2Shortage(report)!==null ? {detailNg:0} : {}) };
-  const detailNg = details.reduce((sum, item) => sum + defectQuantity(item,report.process_code), 0);
+  const detailNg = normalizeCode(report.process_code)==='CAN'
+    ? details.reduce((sum,item)=>sum+Math.round(defectQuantity(item,'CAN')*100),0)/100
+    : details.reduce((sum,item)=>sum+defectQuantity(item,report.process_code),0);
   if (explicitK2Shortage(report) !== null) {
     const counted = details.reduce((sum,item)=>sum+(['TÁI ĐI CVN','KQD'].includes(String(item.defect_name ?? item.defect_type_name ?? '').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase()) ? 0 : defectQuantity(item)),0);
     return {allNg: databaseNg === null ? counted : databaseNg, countedNg: databaseNg === null ? counted : databaseNg, detailNg};
@@ -252,6 +254,10 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   // The historical training factor applies to the worker plan exactly once.
   if (isInspection || (normalizeCode(report.process_code) === 'GC' && !isGcMachineReport)) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
+  }
+
+  if (['CAN','EP'].includes(normalizeCode(report.process_code))) {
+    ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor:1,output:enteredOutput}));
   }
 
   let ngRate = null;

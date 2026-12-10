@@ -53,7 +53,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const inspection = ['K1','K2'].includes(String(report.process_code || '').trim().toUpperCase());
   // Owner TT Kiểm: use the persisted productive hours, not total deductions.
   // F/CE category mapping is intentionally not inferred from legacy data.
-  const resolved = resolveSettings(inspection ? {...settings,actual_time_formula:'DATABASE_SNAPSHOT',apply_training_percent:1,output_formula:'ENTERED',output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME',achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
+  const commonHourly = ['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || Number(report.process_id) === 8 || Number(report.process_id) === 7;
+  const resolved = resolveSettings(commonHourly ? {...settings,actual_time_formula:'DATABASE_SNAPSHOT',apply_training_percent:0,output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME',achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : inspection ? {...settings,actual_time_formula:'DATABASE_SNAPSHOT',apply_training_percent:1,output_formula:'ENTERED',output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME',achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
@@ -72,7 +73,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const initialAdjustedOutput = inspection || can ? enteredOutput : calculateAdjustedOutput({
+  const initialAdjustedOutput = inspection || commonHourly ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
