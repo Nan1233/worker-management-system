@@ -336,7 +336,12 @@ test('MAI: repeated machine/product runs retain child identity through browser l
     const target = ids[2];
     const temp = '/api/production-temp/' + target;
     await worker.goto(route('/worker/history/' + target + '/edit'));
-    const quantity = worker.locator('.machine-quantity-ok input');
+    const lineId = Number(originalLines[2].id);
+    expect(Number.isSafeInteger(lineId) && lineId > 0).toBe(true);
+    const targetLine = worker.locator(`.machine-line[data-machine-line-id="${lineId}"]`);
+    await expect(targetLine).toHaveCount(1);
+    const quantity = targetLine.locator('.machine-quantity-ok input');
+    await expect(quantity).toHaveCount(1);
     await expect(quantity).toHaveValue('30');
     await quantity.fill('35');
     await quantity.blur();

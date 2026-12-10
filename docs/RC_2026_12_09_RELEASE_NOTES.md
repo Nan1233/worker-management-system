@@ -319,3 +319,9 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Four failed static contracts 55, 122, 1219, 1223 expected direct return of batch builder after notification. Actual production code deliberately constructs result before release and returns it after postcommit delivery. Updated these four assertions to require commit → result construction → release → notification → return, preserving and strengthening ordering requirements. No production behavior changed. New-SHA execution not yet verified.
 - Q6: original workbook was not located in available Project/Library search. Existing sanitized formula evidence does not establish N6/O6 cell sources or zero denominator handling. Keep BLOCK EXTERNAL.
 - Task 07 acceptance remains IN PROGRESS; HTTP lifecycle, browser CAN, JSON restore and desktop workbook/sync runtime evidence still required. No increase in source or acceptance count without final verification.
+
+
+### Batch 01 — test infrastructure source checkpoint
+- Task 17: MAI Browser pending edit targets persisted machine-line ID from the selected child API snapshot; asserts unique card and input, retains existing sibling/quantity assertions. MachineReportCard exposes the persisted ID without changing business behavior.
+- HTTP integration uses seven independent matrix jobs with fail-fast disabled and separate disposable MySQL service per job. GC, MAI/DO, K1/K2, CAN, EP, XLBV and SX3 results no longer suppress each other. Shared MAI/DO and K1/K2 suites remain intact for cross-process assertions. CAN includes migration and decimal lifecycle; EP includes existing cross-process precision boundary. Existing required HTTP job name retained as aggregate gate; non-success matrix result fails the gate. No test removed.
+- Runtime verification at this commit pending. Source/acceptance counts unchanged pending broader Task 17 review.
