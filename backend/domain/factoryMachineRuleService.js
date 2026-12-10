@@ -154,10 +154,8 @@ const validateMachineWorkerCapacityLocked = async ({
     const machineConfigIdentity = `(${machineIds.length ? `id IN (${machineIds.map(() => "?").join(",")}) OR ` : ""}UPPER(TRIM(machine_code)) IN (${uniqueCodes.map(() => "?").join(",")}))`;
     const excludeId = Number(excludeTempReportId) > 0 ? Number(excludeTempReportId) : null;
     const excludeApprovedId = Number(excludeApprovedReportId) > 0 ? Number(excludeApprovedReportId) : null;
-    const tempExcludeSql = excludeId ? "AND r.id<>?" : "";
-    const approvedExcludeSql = excludeApprovedId ? "AND r.id<>?" : "";
     const machineConfigRows = await queryRows(executor, `SELECT machine_code, COALESCE(max_workers_per_machine,1) max_workers_per_machine
-      FROM machines WHERE process_id=? AND status='active' AND ${machineConfigIdentity}`,
+      FROM machines WHERE process_id=? AND status='active' AND ${machineConfigIdentity} ORDER BY id FOR UPDATE`,
       [Number(processId), ...machineIds, ...uniqueCodes]);
     const configByCode = new Map(machineConfigRows.map(row => [normalizeMachineCode(row.machine_code), Number(row.max_workers_per_machine)]));
     for (const machineCode of uniqueCodes) {
@@ -172,28 +170,26 @@ const validateMachineWorkerCapacityLocked = async ({
         }
       }
     }
-    const params = [
-      Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
-      ...(excludeId ? [excludeId] : []),
-      Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
-      ...(excludeApprovedId ? [excludeApprovedId] : []),
-      ...machineIds, ...uniqueCodes
-    ];
-    const rows = await queryRows(executor, `SELECT occupied.worker_id, occupied.machine_id, occupied.machine_code, occupied.participation_start_at, occupied.participation_end_at
-      FROM (
-        SELECT r.worker_id, ml.machine_id, ml.machine_code, CAST(ml.participation_start_at AS CHAR) participation_start_at, CAST(ml.participation_end_at AS CHAR) participation_end_at
-          FROM production_temp_machine_lines ml
-          JOIN production_reports_temp r ON r.id=ml.temp_report_id
-         WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
-           AND r.status NOT IN ('deleted','rejected') ${tempExcludeSql}
-        UNION ALL
-        SELECT r.worker_id, ml.machine_id, ml.machine_code, CAST(ml.participation_start_at AS CHAR) participation_start_at, CAST(ml.participation_end_at AS CHAR) participation_end_at
-          FROM production_report_machine_lines ml
-          JOIN production_reports r ON r.id=ml.report_id
-         WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
-           AND r.status<>'deleted' ${approvedExcludeSql}
-      ) occupied
-      WHERE ${identityClause}`, params);
+    // Use current reads of occupancy after acquiring machine master and
+    // shift locks. A transaction may already have established a snapshot
+    // while loading the report being edited or restored.
+    const readOccupancy = async (temp) => {
+      const reportTable = temp ? 'production_reports_temp' : 'production_reports';
+      const lineTable = temp ? 'production_temp_machine_lines' : 'production_report_machine_lines';
+      const foreignKey = temp ? 'temp_report_id' : 'report_id';
+      const excluded = temp ? excludeId : excludeApprovedId;
+      const status = temp ? "r.status NOT IN ('deleted','rejected')" : "r.status<>'deleted'";
+      return queryRows(executor, `SELECT r.worker_id, occupied.machine_id, occupied.machine_code,
+        CAST(occupied.participation_start_at AS CHAR) participation_start_at,
+        CAST(occupied.participation_end_at AS CHAR) participation_end_at
+        FROM ${lineTable} occupied JOIN ${reportTable} r ON r.id=occupied.${foreignKey}
+        WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
+          AND ${status} ${excluded ? 'AND r.id<>?' : ''} AND ${identityClause}
+        FOR UPDATE`,
+        [Number(processId), String(workDate).slice(0,10), String(shift).trim().toUpperCase(),
+          ...(excluded ? [excluded] : []), ...machineIds, ...uniqueCodes]);
+    };
+    const rows = [...await readOccupancy(true), ...await readOccupancy(false)];
     for (const line of lines) {
       const machineCode = normalizeMachineCode(line.machine_code);
       const machineId = Number(line.machine_id) || 0;
