@@ -10,8 +10,8 @@ test('approved monthly score uses ratio of totals and separates processes and mo
  assert.equal(mai.actual_output,656);assert.equal(mai.planned_output,800);assert.equal(mai.percent,82);assert.equal(mai.score,10);assert.equal(mai.report_count,2);
  assert.equal(result.length,3);assert.equal(result.find(r=>r.process_code==='DO').score,25);
 });
-test('missing historical training or machine capacity yields unavailable score, not invented target',()=>{
- for(const overrides of [{training_percent_snapshot:null},{physical_capacity:null}]){
+test('missing historical training, net hours or hourly standard yields unavailable score, not invented target',()=>{
+ for(const overrides of [{training_percent_snapshot:null},{actual_time:null},{standard_output:null},{training_percent_snapshot:101}]){
   const [row]=buildMaiDoMonthlySummaries([{...base,...overrides}]);
   assert.equal(row.score,null);assert.equal(row.percent,null);
  }
@@ -20,4 +20,11 @@ test('manual rows use approved hours and 85% snapshot, zero training stays zero'
  const [row]=buildMaiDoMonthlySummaries([{...base,operation_mode:'MANUAL',actual_time:8,training_percent_snapshot:85,actual_output:600}]);
  assert.equal(row.planned_output,680);assert.equal(row.actual_output,600);
  const [zero]=buildMaiDoMonthlySummaries([{...base,training_percent_snapshot:0}]);assert.equal(zero.planned_output,0);assert.equal(zero.score,null);
+});
+
+test('gross physical capacity is independent of saved net worker target',()=>{
+ const [row]=buildMaiDoMonthlySummaries([{...base,physical_capacity:null,total_time:2,deduction_time:1}]);
+ assert.equal(row.planned_output,80);assert.equal(row.score,25);
+ const [legacy]=buildMaiDoMonthlySummaries([{...base,physical_capacity:200,actual_time:0,total_time:2,deduction_time:1}]);
+ assert.equal(legacy.planned_output,80);
 });
