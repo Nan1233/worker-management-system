@@ -34,7 +34,15 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   const deductions=Array.isArray(data.deductions)?data.deductions:[];
   const defects=Array.isArray(data.defects)?data.defects:[];
   const deductionTime=deductions.reduce((s,x)=>s+Number(x?.hours||0),0);
-  const ttNg=defects.reduce((s,x)=>s+Number(x?.quantity||0),0);
+  let ttNg=defects.reduce((s,x)=>s+Number(x?.quantity||0),0);
+  if(processCode==='CAN') {
+    try {
+      ttNg=calculateProductionOutput({ok:data.tt_ok ?? 0,defects,processCode}).totalNg;
+    } catch(error) {
+      if(!(error instanceof RangeError)) throw error;
+      throw httpError(422,'REPORT_VALIDATION_FAILED','Cán: sản lượng kg phải là số không âm, tối đa hai chữ số thập phân');
+    }
+  }
   const actualTime=Number(data.actual_time||0), ttOk=Number(data.tt_ok||0);
   const machineNo=text(data.machine_no)||null, productName=text(data.product_name)||null;
   if(machineNo && machineNo.includes(',')) throw httpError(422,'EXCEL_MULTI_MACHINE_NOT_SUPPORTED','Dòng Excel mới chỉ hỗ trợ một máy. Báo cáo nhiều máy hãy tạo trên màn hình chi tiết.');
@@ -43,7 +51,7 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   if(!master.valid) throw httpError(422,'MASTER_DATA_INVALID','Dữ liệu danh mục không hợp lệ',master.errors);
   let standardOutput=Number(master.standardOutput||0);
   
-  let actualOutput=calculateProductionOutput({ok:ttOk,defects:master.authoritativeDefects}).actualOutput;
+  let actualOutput=calculateProductionOutput({ok:ttOk,defects:master.authoritativeDefects,processCode}).actualOutput;
   let machineLine=null;
   if(operationMode==='MACHINE') {
     if(!machineNo) throw httpError(422,'MACHINE_REQUIRED','Chế độ Máy phải nhập máy');

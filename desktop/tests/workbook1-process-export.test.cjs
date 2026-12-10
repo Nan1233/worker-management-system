@@ -466,3 +466,23 @@ test('EP workbook sync metadata keeps historical training, integer quantities an
  const sync=wb.getWorksheet('_KTC_SYNC');assert.equal(sync.getCell('A3').value,report.id);const original=JSON.parse(String(sync.getCell('D3').value));
  assert.equal(original.training_percent,50);assert.equal(original.actual_time,2);assert.equal(original.tt_ok,14);assert.deepEqual(original.defects,[{defect_type_id:12,quantity:1}]);
 });
+
+
+test('CAN Excel sync normalization preserves kg edits, hidden details and metadata comparison',()=>{
+ const {normalizeEditable,fieldValue,mergeEditableDetails}=require('../electron/excelDbSync.cjs')._private;
+ const columns=[{key:'ok',index:1},{key:'defect:11',index:2,typeId:11}];
+ const original={tt_ok:12.35,defects:[{defect_type_id:11,quantity:.15},{defect_type_id:12,quantity:.2}]};
+ const current={ok:12.35,'defect:11':.15};
+ const unchanged=normalizeEditable(current,columns,'MACHINE',original,'CAN');
+ assert.equal(unchanged.tt_ok,12.35);
+ assert.deepEqual(unchanged.defects,original.defects);
+ assert.deepEqual(fieldValue('defects',unchanged.defects,'CAN'),fieldValue('defects',original.defects,'CAN'));
+ const edited=normalizeEditable({ok:'12,45','defect:11':{formula:'0.10',result:.1}},columns,'MACHINE',original,'CAN');
+ assert.equal(edited.tt_ok,12.45);
+ assert.deepEqual(edited.defects,[{defect_type_id:11,quantity:.1},{defect_type_id:12,quantity:.2}]);
+ assert.equal(fieldValue('tt_ok','12.35','CAN'),12.35);
+ assert.throws(()=>normalizeEditable({ok:12.351},columns,'MACHINE',original,'CAN'),/hai chữ số/);
+ assert.throws(()=>normalizeEditable({ok:12.35,'defect:11':.151},columns,'MACHINE',original,'CAN'),/hai chữ số/);
+ assert.equal(normalizeEditable({ok:12,'defect:11':1},columns,'MACHINE',{},'EP').tt_ok,12);
+ assert.deepEqual(mergeEditableDetails({'defect:11':1},columns,'defect:',[],'defect_type_id','quantity',true),[{defect_type_id:11,quantity:1}]);
+});

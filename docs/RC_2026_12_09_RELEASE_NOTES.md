@@ -343,3 +343,7 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - EP: also reject multiple machine lines even if a malformed snapshot labels the operation manual.
 - XLBV: enforce manual-only restore and whole-piece parent/defect quantities; add positive and negative snapshot cases.
 - Q6/H6/XLBV H4 aggregate provenance remains external; no inferred score formula activated. Task 09 aggregate/export/lifecycle review remains outstanding. Acceptance counts unchanged.
+
+### Task 07 — Excel sync precision correction
+- Desktop Excel-to-DB reader now uses CAN-specific quantity parsing for original metadata, editable OK/NG, diff and create rows; preserves non-editable details and rejects excess kg precision. Other processes retain existing parser behavior.
+- Backend Excel create computes CAN output using exact shared hundredths arithmetic; existing scope and transaction checks retained. Focused normalization regression added. Runtime not asserted; Q6/H6/H4 evidence blockers unchanged.

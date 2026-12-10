@@ -14,6 +14,19 @@ const asNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 const asInteger = (value) => Math.round(asNumber(value));
+// CAN uses kg. Numeric cells are locale-independent; decimal-comma text is
+// accepted only when it unambiguously represents a quantity.
+function asCanQuantity(value) {
+  if (value && typeof value === 'object' && value.result !== undefined) return asCanQuantity(value.result);
+  if (value === null || value === undefined || value === '') return 0;
+  const raw = typeof value === 'number' || typeof value === 'string' ? String(value).trim().replace(',', '.') : '';
+  if (!/^\d+(?:\.\d{1,2})?$/.test(raw) || !Number.isSafeInteger(Math.round(Number(raw)*100))) {
+    throw new Error('Cán: sản lượng kg phải là số không âm, tối đa hai chữ số thập phân.');
+  }
+  return Math.round(Number(raw)*100)/100;
+}
+const quantityReader = processCode => asText(processCode).toUpperCase() === 'CAN' ? asCanQuantity : asInteger;
+const readDetailNumber = (value, integer) => typeof integer === 'function' ? integer(value) : integer ? asInteger(value) : asNumber(value);
 
 // Only an actually empty cell is a new-row marker. Never coerce booleans,
 // formulas, whitespace or fractional IDs into an existing report identity.
@@ -193,7 +206,7 @@ function normalizeDetailList(items, idField, valueField, integer = false) {
   return (Array.isArray(items) ? items : [])
     .map((item) => ({
       [idField]: Number(item?.[idField]),
-      [valueField]: integer ? asInteger(item?.[valueField]) : asNumber(item?.[valueField])
+      [valueField]: readDetailNumber(item?.[valueField], integer)
     }))
     .filter((item) => Number.isInteger(item[idField]) && item[idField] > 0 && item[valueField] > 0)
     .sort((a, b) => a[idField] - b[idField]);
@@ -212,14 +225,15 @@ function mergeEditableDetails(current, columns, prefix, originalItems, idField, 
   const edited = editableColumns
     .map((col) => ({
       [idField]: Number(col.typeId),
-      [valueField]: integer ? asInteger(current[col.key]) : asNumber(current[col.key])
+      [valueField]: readDetailNumber(current[col.key], integer)
     }))
     .filter((item) => item[valueField] > 0);
 
   return [...preserved, ...edited].sort((a, b) => a[idField] - b[idField]);
 }
 
-function normalizeEditable(current, columns, operationMode, original = {}) {
+function normalizeEditable(current, columns, operationMode, original = {}, processCode) {
+  const readQuantity = quantityReader(processCode);
   const trainingRaw = asNumber(current.training);
   const has = key => Object.prototype.hasOwnProperty.call(current, key);
   const preserve = (key, value, fallback) => has(key) ? value : fallback;
@@ -235,27 +249,28 @@ function normalizeEditable(current, columns, operationMode, original = {}) {
     product_name: preserve('product', asText(current.product) || null, original.product_name),
     training_percent: preserve('training', trainingRaw >= 0 && trainingRaw <= 1 ? trainingRaw * 100 : trainingRaw, original.training_percent),
     actual_time: preserve('actualTime', asNumber(current.actualTime), original.actual_time),
-    tt_ok: preserve('ok', asInteger(current.ok), original.tt_ok),
+    tt_ok: preserve('ok', readQuantity(current.ok), original.tt_ok),
     note: preserve('note', asText(current.note), original.note),
     deductions: mergeEditableDetails(current, columns, 'deduction:', original.deductions, 'deduction_type_id', 'hours', false),
-    defects: mergeEditableDetails(current, columns, 'defect:', original.defects, 'defect_type_id', 'quantity', true)
+    defects: mergeEditableDetails(current, columns, 'defect:', original.defects, 'defect_type_id', 'quantity', readQuantity)
   };
 }
 
-function comparable(patch) {
+function comparable(patch, processCode) {
   const output = { ...patch };
   if (Object.prototype.hasOwnProperty.call(output, 'deductions')) {
     output.deductions = normalizeDetailList(output.deductions, 'deduction_type_id', 'hours', false);
   }
   if (Object.prototype.hasOwnProperty.call(output, 'defects')) {
-    output.defects = normalizeDetailList(output.defects, 'defect_type_id', 'quantity', true);
+    output.defects = normalizeDetailList(output.defects, 'defect_type_id', 'quantity', quantityReader(processCode));
   }
   return stableValue(output);
 }
 
-function fieldValue(key, value) {
+function fieldValue(key, value, processCode) {
+  if (key === 'tt_ok' && asText(processCode).toUpperCase() === 'CAN') return asCanQuantity(value);
   if (key === 'deductions') return normalizeDetailList(value, 'deduction_type_id', 'hours', false);
-  if (key === 'defects') return normalizeDetailList(value, 'defect_type_id', 'quantity', true);
+  if (key === 'defects') return normalizeDetailList(value, 'defect_type_id', 'quantity', quantityReader(processCode));
   return value;
 }
 
@@ -264,6 +279,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
   await workbook.xlsx.readFile(filePath);
   const meta = parseMeta(workbook);
   if (!meta) return { managed: false, changes: [] };
+  const readQuantity = quantityReader(meta.config.processCode);
   const sheet = workbook.getWorksheet(meta.config.sheetName);
   if (!sheet) throw new Error(`Không tìm thấy sheet dữ liệu ${meta.config.sheetName}`);
   const gcHelper = meta.config.processCode === 'GC' ? parseGcHelperSheet(workbook) : null;
@@ -343,15 +359,15 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       product_name: asText(reportMeta.original.product_name) || null,
       training_percent: Number(reportMeta.original.training_percent ?? 100),
       actual_time: asNumber(reportMeta.original.actual_time),
-      tt_ok: asInteger(reportMeta.original.tt_ok),
+      tt_ok: readQuantity(reportMeta.original.tt_ok),
       note: asText(reportMeta.original.note),
       deductions: normalizeDetailList(reportMeta.original.deductions, 'deduction_type_id', 'hours', false),
-      defects: normalizeDetailList(reportMeta.original.defects, 'defect_type_id', 'quantity', true)
+      defects: normalizeDetailList(reportMeta.original.defects, 'defect_type_id', 'quantity', readQuantity)
     };
     if (gcHelper) {
       helperDirty = upsertGcHelperRow(gcHelper, { sourceRow: row, reportId: id, workerCode: asText(current.workerCode), shift: asText(current.shift || original.shift), product: asText(current.product || original.product_name), operationType: normalizeOperationType(current.operationType) || normalizeOperationType(original.operation_type), operationMode: normalizeOperationMode(current.operationMode) || normalizeOperationMode(original.operation_mode), machine: asText(current.machine || original.machine_no) || null }) || helperDirty;
     }
-    const candidate = normalizeEditable(current, meta.config.columns, normalizeOperationMode(current.operationMode) || reportMeta.operationMode, original);
+    const candidate = normalizeEditable(current, meta.config.columns, normalizeOperationMode(current.operationMode) || reportMeta.operationMode, original, meta.config.processCode);
 
     const preview = [];
     const changedPatch = {};
@@ -364,8 +380,8 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     for (const [key, afterRaw] of Object.entries(candidate)) {
       if (!isExcelMutableField(key)) continue;
       const beforeRaw = baseline[key];
-      const before = fieldValue(key, beforeRaw);
-      const after = fieldValue(key, afterRaw);
+      const before = fieldValue(key, beforeRaw, meta.config.processCode);
+      const after = fieldValue(key, afterRaw, meta.config.processCode);
       if (!same(before, after)) {
         changedPatch[key] = afterRaw;
         preview.push({ field: key, label: labels[key] || key, before, after });
@@ -435,7 +451,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       }
     }
     const deductions = mergeEditableDetails(current, meta.config.columns, 'deduction:', [], 'deduction_type_id', 'hours', false);
-    const defects = mergeEditableDetails(current, meta.config.columns, 'defect:', [], 'defect_type_id', 'quantity', true);
+    const defects = mergeEditableDetails(current, meta.config.columns, 'defect:', [], 'defect_type_id', 'quantity', readQuantity);
     const trainingRaw = asNumber(current.training);
     const extraData = {};
     for (const col of extraColumns) {
@@ -454,7 +470,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       product_name: productName,
       training_percent: trainingRaw >= 0 && trainingRaw <= 1 ? trainingRaw * 100 : trainingRaw,
       actual_time: asNumber(current.actualTime),
-      tt_ok: asInteger(current.ok),
+      tt_ok: readQuantity(current.ok),
       note: asText(current.note),
       deductions,
       defects,
