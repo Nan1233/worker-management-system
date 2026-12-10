@@ -529,6 +529,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // The approved DB standard is a per-hour rate. Excel's "Định mức"
     // column is the target for this report's hours, not the hourly rate.
     // Keep it editable as a native formula so recalculation follows edits.
+    if(code==='K2' && Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours'))row.getCell('W').value={formula:'V'+row.number+'-F'+row.number,result:snapshot.actualTime};
     const visibleHoursColumn = inspection ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
     const visibleHours = asNumeric(unifiedTimeColumns ? values.workingTime : values.actualTime);
     const standardRate = asNumeric(snapshot.standard);

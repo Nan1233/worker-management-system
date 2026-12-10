@@ -21,8 +21,10 @@ function calculateNg(report = {}) {
     const total = asInteger(report.tt_ng);
     return { allNg: total, countedNg: total };
   }
-  const allNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
-  return { allNg, countedNg: allNg };
+  const detailNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
+  const explicitK2 = String(report.process_code||'').toUpperCase()==='K2' && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
+  const allNg=explicitK2?asInteger(report.tt_ng):detailNg;
+  return { allNg, countedNg: allNg, detailNg };
 }
 
 function calculateActualTime(report = {}, settings = {}, workingTime = null, deductionTime = null) {

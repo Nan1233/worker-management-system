@@ -1,3 +1,5 @@
+const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
+const {parseExtraData}=require('../../shared/productionMetricPrimitives.cjs');
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
@@ -96,6 +98,12 @@ module.exports = {
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
             const oldSnapshot = await AuditService.loadTempReportSnapshot(id, connection, { report: current });
+            const k2=Number(current.process_id)===5;
+            const previousF=k2?shortageHours(current.extra_data):{present:false,valid:true};
+            const requestedF=k2&&Object.prototype.hasOwnProperty.call(data,'extra_data')?shortageHours(data.extra_data):{present:false,valid:true};
+            if(!previousF.valid||!requestedF.valid)throw Object.assign(new Error('Metadata Kiểm 2 không hợp lệ'),{status:422,code:'INVALID_K2_EXTRA_DATA',isPublic:true});
+            const explicitK2=k2&&(requestedF.present||previousF.present);
+            if(explicitK2)data.extra_data={...parseExtraData(current.extra_data,true),[FIELD]:requestedF.present?requestedF.value:previousF.value};
             const hasDeductions = Object.prototype.hasOwnProperty.call(data, "deductions");
             const hasDefects = Object.prototype.hasOwnProperty.call(data, "defects");
             const hasMachineLines = Object.prototype.hasOwnProperty.call(data, "machine_lines");
@@ -162,7 +170,7 @@ module.exports = {
             if (hasDeductions) {
                 data.deduction_time = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
                 data.actual_time = Math.max(0, Number(Object.prototype.hasOwnProperty.call(data, "actual_time") ? data.actual_time : current.actual_time) || 0);
-                data.total_time = data.actual_time + data.deduction_time;
+                if(!explicitK2)data.total_time = data.actual_time + data.deduction_time;
             }
             // Machine reports: NG lives on the machine lines and the controller already set tt_ng to their
             // total. The parent defect list is only the worker-declared list and must not overwrite it
@@ -170,13 +178,18 @@ module.exports = {
             const machineLinesOwnNg = (hasMachineLines && Array.isArray(data.machine_lines) && data.machine_lines.length > 0)
                 || (!hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE");
             if (hasDefects) {
-                if (!machineLinesOwnNg) data.tt_ng = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+                if (!explicitK2 && !machineLinesOwnNg) data.tt_ng = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
                 if (!hasMachineLines) {
                     // The normalized defect ids all came from defectMaster above.
                     const calculationDefects = normalizedDefects.map((item) => ({ ...item, defect_code: defectById.get(Number(item.defect_type_id))?.defect_code || null, defect_name: defectById.get(Number(item.defect_type_id))?.defect_name || null }));
                     const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects });
                     data.tt_ok = output.ttOk; data.actual_output = output.actualOutput;
+                    if(explicitK2){data.tt_ng=countedNg(calculationDefects);data.actual_output=data.tt_ok+data.tt_ng;}
                 }
+            }
+            if(explicitK2){
+                if(!validateK2Hours({...current,...data}).valid)throw Object.assign(new Error('Kiểm 2: V-F không khớp W'),{status:422,code:'INVALID_K2_HOURS',isPublic:true});
+                if(!hasDefects&&Object.prototype.hasOwnProperty.call(data,'tt_ok'))data.actual_output=Number(data.tt_ok)+Number(current.tt_ng);
             }
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);

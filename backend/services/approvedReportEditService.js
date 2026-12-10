@@ -1,3 +1,4 @@
+const {shortageHours,countedNg}=require('../../shared/inspectionK2Workbook.cjs');
 const db = require('../config/db');
 const { createApprovedReportRestoreService } = require('./approvedReportRestoreService');
 const { withApprovedReportTransaction } = require('./approvedReportTransaction');
@@ -227,6 +228,16 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       defects: normalizedPatch.defects ?? before.defects,
       deductions: normalizedPatch.deductions ?? before.deductions
     };
+    const explicitK2=Number(before.process_id)===5&&shortageHours(payload.extra_data).present;
+    if(explicitK2&&!isMachineReport&&Array.isArray(normalizedPatch.defects)){
+      const [catalogue]=await connection.query("SELECT id,defect_name FROM defect_types WHERE process_id=? AND status='active'",[before.process_id]);
+      const names=new Map(catalogue.map(x=>[Number(x.id),x.defect_name]));
+      if(payload.defects.some(x=>!names.has(Number(x.defect_type_id))))throw httpError(422,'MASTER_DATA_INVALID','Loại lỗi Kiểm 2 không hợp lệ');
+      payload.tt_ng=countedNg(payload.defects.map(x=>({...x,defect_name:names.get(Number(x.defect_type_id))})));
+      payload.actual_output=Number(payload.tt_ok)+payload.tt_ng;
+    }else if(explicitK2&&!isMachineReport&&Object.prototype.hasOwnProperty.call(normalizedPatch,'tt_ok')){
+      payload.actual_output=Number(payload.tt_ok)+Number(payload.tt_ng);
+    }
     if (quantityUpdates) {
       const totals = new Map();
       for (const line of quantityUpdates) for (const d of line.defects) totals.set(d.defect_type_id,(totals.get(d.defect_type_id)||0)+d.quantity);
@@ -310,7 +321,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       || authorityChanged
     );
     if (needsOutputRecalculation) {
-      const output = recalculateReportOutput({
+      const output = explicitK2 ? {ttOk:validation.normalized.tt_ok,totalNg:validation.normalized.tt_ng,actualOutput:Number(validation.normalized.tt_ok)+Number(validation.normalized.tt_ng)} : recalculateReportOutput({
         ttOk: validation.normalized.tt_ok,
         defects: masterRelevant ? master.authoritativeDefects : validation.normalized.defects,
       });
@@ -364,6 +375,9 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       }
       updateColumns.push('extra_data=?');
       updateValues.push(JSON.stringify(extra));
+    }
+    if (explicitK2 && Object.prototype.hasOwnProperty.call(normalizedPatch,'extra_data')) {
+      updateColumns.push('extra_data=?');updateValues.push(JSON.stringify(normalizedPatch.extra_data));
     }
     if (hasUpdatedBy) {
       updateColumns.push('updated_by=?');
