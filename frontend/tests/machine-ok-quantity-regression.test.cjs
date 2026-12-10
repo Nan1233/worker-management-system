@@ -11,7 +11,8 @@ test('machine report payload preserves each machine line OK quantity', () => {
   const basicInfo = read('src/pages/worker/components/ProcessBasicInfoSection.tsx');
 
   assert.match(basicInfo, /ok=\{line\.okQuantity\}/);
-  assert.match(basicInfo, /updateMachineLine\(index, \{ okQuantity: event\.target\.value\.replace\(\/\\D\/g, ""\) \}\)/);
+  assert.match(basicInfo, /<MachineQuantitySection decimal=\{isCanProcess\} ok=\{line\.okQuantity\}/);
+  assert.match(basicInfo, /updateMachineLine\(index, \{ okQuantity: isCanProcess \? event\.target\.value : event\.target\.value\.replace\(\/\\D\/g, ""\) \}\)/);
   assert.match(submission, /ok_quantity:num\(l\.okQuantity\)/);
   assert.match(submission, /tt_ok:\(isCvk \|\| isNonProductWorkWithinProcess \|\| noStandardLongWork \|\| \(isMachineLineAccounting && !isMaiWithoutMachine\)\) \? 0/);
 });
