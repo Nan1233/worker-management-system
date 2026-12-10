@@ -4,7 +4,7 @@ import type { ProductionReport } from "../../types/production";
 import WorkerReportEditV2 from "./WorkerReportEditV2";
 import WorkerReportEditCallout from "./WorkerReportEditCallout";
 
-export function approvedGcProductSupplement(report: ProductionReport) {
+function approvedGcProductSupplement(report: ProductionReport) {
   if (String(report.status || "").toLowerCase() !== "approved" ||
       String(report.process_code || "").toUpperCase() !== "GC" ||
       String(report.operation_mode || "").toUpperCase() !== "MANUAL" ||
@@ -33,6 +33,28 @@ export function approvedGcProductSupplement(report: ProductionReport) {
  * The form itself is made read-only here; the dedicated /edit route remains
  * the only place where the worker can modify and save the report.
  */
+function approvedWorkerSupplement(report: ProductionReport) {
+  if (String(report.status || "").toLowerCase() === "approved" &&
+      String(report.process_code || "").toUpperCase() === "MAI" &&
+      String(report.operation_mode || "").toUpperCase() === "MACHINE") {
+    const metrics = kpi(report);
+    return <section className="worker-form-card" data-testid="worker-approved-mai-kpi">
+      <h2 className="worker-card-title">Kết quả sản xuất</h2>
+      <div className="worker-basic-grid">
+        {[
+          ["TT định mức", fmt(metrics.ttDinhMuc)],
+          ["Tổng sản lượng", fmt(metrics.actual)],
+          ["Sản lượng OK", fmt(metrics.ok)],
+          ["Sản lượng NG", fmt(metrics.ng)],
+          ["% năng suất", metrics.ttDinhMuc > 0 ? pct(metrics.nangSuat) : "—"],
+          ["Học việc", pct(metrics.hv)]
+        ].map(([label,value]) => <div className="worker-field-block" key={label}><span className="worker-field-label">{label}</span><strong>{value}</strong></div>)}
+      </div>
+    </section>;
+  }
+  return approvedGcProductSupplement(report);
+}
+
 export default function ProductionDetail() {
   return (
     <div className="worker-report-detail-readonly">
@@ -40,7 +62,7 @@ export default function ProductionDetail() {
         .worker-report-detail-readonly .worker-form-container {
           pointer-events: none;
         }
-        .worker-report-detail-readonly .worker-form-container > .worker-form-card:first-child:not([data-testid="worker-approved-gc-kpi"]) {
+        .worker-report-detail-readonly .worker-form-container > .worker-form-card:first-child:not([data-testid="worker-approved-gc-kpi"]):not([data-testid="worker-approved-mai-kpi"]) {
           display: none;
         }
         .worker-report-detail-readonly .worker-action-group {
@@ -63,7 +85,7 @@ export default function ProductionDetail() {
         }
       `}</style>
       <WorkerReportEditCallout />
-      <WorkerReportEditV2 reportSupplement={approvedGcProductSupplement} />
+      <WorkerReportEditV2 reportSupplement={approvedWorkerSupplement} />
     </div>
   );
 }

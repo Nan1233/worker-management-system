@@ -93,7 +93,7 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
   const loaded = new Module(file,module);
   loaded.filename=file;
   loaded.paths=Module._nodeModulePaths(path.dirname(file));
-  const report={status:'approved',process_code:'GC',operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:1,
+  let report={status:'approved',process_code:'GC',operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:1,
     standard_output:100,training_percent_snapshot:50,training_percent:100,actual_output:200,tt_ok:185,tt_ng:15,kqd_tuot:5};
   const originalRequire=loaded.require.bind(loaded);
   // Exercise the actual route wrapper with the same read-only supplement
@@ -106,9 +106,22 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
   for(const [label,value] of [['TT định mức','200'],['Tổng sản lượng','200'],['Sản lượng OK','185'],['Sản lượng NG','15'],['% năng suất','100%'],['Học việc','50%']]){
     assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' must display '+value);
   }
-  assert.equal(loaded.exports.approvedGcProductSupplement({...report,process_code:'MAI'}),null);
-  assert.equal(loaded.exports.approvedGcProductSupplement({...report,operation_mode:'MACHINE'}),null);
-  assert.equal(loaded.exports.approvedGcProductSupplement({...report,status:'pending'}),null);
+  const render = () => renderToStaticMarkup(React.createElement(loaded.exports.default));
+  const original=report;
+  for(const patch of [{process_code:'MAI'},{operation_mode:'MACHINE'},{status:'pending'}]){
+    report={...original,...patch};
+    assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-gc-kpi"/);
+  }
+  // Same four runs as the disposable HTTP and real workbook fixture.
+  for(const [net,cut,rate,ok,ng] of [[2,.25,100,90,10],[1,.25,120,50,5],[1,.25,100,40,5],[2,.5,120,100,10]]){
+    report={...original,process_code:'MAI',operation_mode:'MACHINE',total_time:net+cut,actual_time:net,deduction_time:cut,standard_output:rate,tt_ok:ok,tt_ng:ng,actual_output:ok+ng,machine_lines:[{machine_time_hours:net+cut,deduction_time_hours:cut,standard_output:rate}]};
+    const mai=render(),plan=net*rate*.5;
+    assert.match(mai,/<section[^>]*data-testid="worker-approved-mai-kpi"/);
+    const format=v=>Number(v).toLocaleString('vi-VN',{maximumFractionDigits:2});
+    for(const [label,value] of [['TT định mức',format(plan)],['Tổng sản lượng',format(ok+ng)],['Sản lượng OK',format(ok)],['Sản lượng NG',format(ng)],['% năng suất',format((ok+ng)/plan*100)+'%'],['Học việc','50%']])assert.ok(mai.includes(label+'</span><strong>'+value+'</strong>'),label+' '+value);
+  }
+  report={...report,status:'pending'};
+  assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-mai-kpi"/);
   assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
   assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
 });
