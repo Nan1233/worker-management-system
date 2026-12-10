@@ -4,7 +4,6 @@ on:
     branches: [fix/release-candidate-2026-12-09]
     paths:
       - '.github/workflows/rc-2026-12-09-windows-verify.yml'
-      - '.github/workflows/rc-2026-12-09-windows-verify.yml'
       - 'desktop/**'
       - 'frontend/**'
       - 'shared/**'
