@@ -23,3 +23,10 @@ test('common monthly summaries render server percentages without inventing unava
  const result=monthlyProcessBreakdowns({common_process_monthly_summary:[{worker_code:'SYNTH',process_code:'CAN',percent:42.666666,score:null},{worker_code:'SYNTH',process_code:'EP',percent:75,score:null}]});
  assert.deepEqual(result.get('SYNTH'),['Cán 42,67%','Ép 75%']);
 });
+
+
+test('CAN and EP confirmed scores are rendered as supplied by backend, including zero points',()=>{
+ const result=monthlyProcessBreakdowns({common_process_monthly_summary:[{worker_code:'SYNTH',process_code:'CAN',percent:100,score:25},{worker_code:'SYNTH',process_code:'EP',percent:75,score:0},{worker_code:'SYNTH',process_code:'XLBV',percent:95,score:null},{worker_code:'NO-PLAN',process_code:'CAN',percent:null,score:null}]});
+ assert.deepEqual(result.get('SYNTH'),['Cán 100% (25 điểm)','Ép 75% (0 điểm)','Xử lý bavia 95%']);
+ assert.equal(result.has('NO-PLAN'),false);
+});

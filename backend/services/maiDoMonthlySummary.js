@@ -1,5 +1,5 @@
 'use strict';
-const {calculateMaiDoTarget,calculateMaiDoMonthlyScore,asNumber}=require('../../shared/productionMetricPrimitives.cjs');
+const {calculateMaiDoTarget,calculateMaiDoMonthlyScore,asNumber,validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const {normalizeDateKey}=require('../../shared/excelDateKey.cjs');
 
 // Worker plan uses historical rate × net working hours × saved training.
@@ -29,16 +29,24 @@ function buildMonthlySummaries(rows,processes){
   groups.get(key).rows.push({output,plannedOutput:target.plannedOutput});
  }
  return [...groups.values()].map(({rows,...identity})=>{
-  const score=calculateMaiDoMonthlyScore(rows);
+  let score=calculateMaiDoMonthlyScore(rows);
   if(identity.process_code==='CAN' && score.output!==null){
-   score.output=rows.reduce((sum,row)=>sum+Math.round(row.output*100),0)/100;
-   score.achievement=score.plannedOutput>0?score.output/score.plannedOutput:null;
+   // CAN I/J aggregate: add exact hundredths of kg before deriving the
+   // ratio AND score. Never round an invalid historical quantity into validity.
+   const units=rows.every(row=>validProcessQuantity(row.output,'CAN'))
+    ? rows.reduce((sum,row)=>sum+quantityUnits(row.output,'CAN'),0) : NaN;
+   score=Number.isSafeInteger(units)
+    ? calculateMaiDoMonthlyScore([{output:units/100,plannedOutput:score.plannedOutput}])
+    : calculateMaiDoMonthlyScore([]);
   }
   return {...identity,report_count:rows.length,actual_output:score.output,planned_output:score.plannedOutput,percent:score.achievement===null?null:score.achievement*100,score:score.score};
  });
 }
 const buildMaiDoMonthlySummaries=rows=>buildMonthlySummaries(rows,['MAI','DO']);
 const buildInspectionMonthlySummaries=rows=>buildMonthlySummaries(rows,['K1','K2']);
-// Common-process summary exposes measured historical target and quantities. Score remains unverified for these processes.
-const buildCommonProcessMonthlySummaries=rows=>buildMonthlySummaries(rows,['CAN','EP','XLBV','SX3']).map(({score,...row})=>({...row,score:null}));
+// Owner workbook dependency supplement: CAN N/O and EP E/F sum
+// approved worker/month plan and output, and Q6/H6 use the same score tiers.
+// Zero denominator remains unavailable (Excel would return #DIV/0!).
+// XLBV/SX3 field/scope mappings are not yet confirmed: do not activate scores.
+const buildCommonProcessMonthlySummaries=rows=>buildMonthlySummaries(rows,['CAN','EP','XLBV','SX3']).map(row=>['CAN','EP'].includes(row.process_code)?row:{...row,score:null});
 module.exports={buildMaiDoMonthlySummaries,buildInspectionMonthlySummaries,buildCommonProcessMonthlySummaries};
