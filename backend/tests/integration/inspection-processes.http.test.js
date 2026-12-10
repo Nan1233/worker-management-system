@@ -135,3 +135,11 @@ for (const code of ['K1', 'K2']) {
     assert.equal(Number(rows[0].actual_output), 120);
   });
 }
+
+const {verifyReviewLifecycle}=require('./reviewLifecycleAssertions');
+for(const code of ['K1','K2']){
+ test(code+': review transitions, stale edits and approved snapshot integrity',options,async()=>{
+  const body=await h.manualReportBody(state.db,{processCode:code,workDate:h.vnDate(-6),shift:'B',ok:90,actualHours:2,deductionHours:0.5});
+  await verifyReviewLifecycle({db:state.db,workerToken:state['workerToken'+code],managerToken:state['managerToken'+code],body,code});
+ });
+}

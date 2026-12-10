@@ -206,3 +206,16 @@ for (const processCode of ['CAN', 'EP']) {
     assert.deepEqual([Number(stored.total_time), Number(stored.actual_time), Number(stored.deduction_time), Number(stored.actual_output), stored.status], [3, 2.5, 0.5, 100, 'approved']);
   });
 }
+
+const {verifyReviewLifecycle}=require('./reviewLifecycleAssertions');
+for(const code of ['XLBV','SX3','CAN','EP']){
+ test(code+': review transitions, stale edits and approved snapshot integrity',opts,async()=>{
+  const body=await h.manualReportBody(state.db,{processCode:code,workDate:h.vnDate(-7),shift:'B',ok:90,actualHours:2,deductionHours:0.5,productCode:'SYNTH-'+code,standardOutput:100});
+  const machine=['CAN','EP'].includes(code);
+  if(machine){
+   const [[row]]=await state.db.query('SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code=?',[body.process_id,'SYNTH-'+code+'-MA']);
+   Object.assign(body,{operation_mode:'MACHINE',machine_no:row.machine_code,machine_lines:[{machine_id:row.id,machine_code:row.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:100,ok_quantity:90,ng_quantity:0,actual_quantity:90,defects:[],deductions:[]}]});
+  }
+  await verifyReviewLifecycle({db:state.db,workerToken:state.workerToken,managerToken:state.managerToken,body,code,machine});
+ });
+}

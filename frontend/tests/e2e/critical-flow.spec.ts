@@ -10,7 +10,7 @@ import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, 
 // Excel: workbooks are produced by the Desktop app only, so on the web the
 // export page must say so (and link to the Desktop download).
 
-const state = { reportId: 0 };
+const state = { reportId: 0, workDate: '' };
 
 async function openFirstPendingReport(page: Page) {
   await page.goto(route('/manager/reports'));
@@ -46,6 +46,8 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const response = await created;
     expect(response.status()).toBe(201);
     state.reportId = (await response.json()).id;
+    state.workDate = response.request().postDataJSON().work_date;
+    expect(state.workDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(state.reportId).toBeGreaterThan(0);
     await expect(page.getByText('Báo cáo đã được gửi chờ duyệt')).toBeVisible();
     await context.close();
@@ -131,6 +133,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     expect(report.status).toBe('pending');
     expect(Number(report.tt_ok)).toBe(90);
     expect(report.review_note ?? null).toBeNull();
+    expect(String(report.work_date).slice(0,10)).toBe(state.workDate);
     await page.goto(route(`/worker/history/${state.reportId}/edit`));
     await expect(page.locator('#ttOk')).toHaveValue('90');
     await page.reload();
