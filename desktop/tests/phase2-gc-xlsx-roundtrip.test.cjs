@@ -187,3 +187,38 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   for (let r = 3; r <= sync.rowCount; r += 1) syncIds.push(Number(sync.getCell(r, 1).value));
   assert.deepEqual(syncIds.sort((a, b) => a - b), [1101, 1102]);
 });
+
+
+test('GC PRODUCT oracle matches Desktop metrics and serialized company XLSX formula cache', async () => {
+  const { _private: company } = require('../electron/companyExcelLocal.cjs');
+  const { calculateProductionMetrics } = require('../electron/productionCalculationEngine.cjs');
+  const { calculateMaiDoMonthlyScore } = require('../../shared/productionMetricPrimitives.cjs');
+  const report = {
+    id: 1201, process_code: 'GC', operation_mode: 'PRODUCT', status: 'approved',
+    worker_code: 'SYNTH-ORACLE', full_name: 'Synthetic oracle', shift: 'A',
+    work_date: '2026-10-30', product_name: 'SYNTH-X',
+    total_time: 5, actual_time: 4, deduction_time: 1, standard_output: 100,
+    training_percent_snapshot: 50, training_percent: 100,
+    actual_output: 200, tt_ok: 185, tt_ng: 15,
+    deductions: [{ deduction_code: 'NGHI_GIAI_LAO', hours: 1 }],
+    defects: [{ defect_code: 'KQD', quantity: 5 }, { defect_code: 'BAVIA', quantity: 10 }]
+  };
+  const m = company.getMetrics(report);
+  assert.deepEqual([m.totalTime,m.deductionTotal,m.actualTime,m.standardOutput,m.trainingPercent,m.plannedOutput,m.actualOutput,m.ok,m.totalNg,m.achievement],
+    [5,1,4,100,50,200,200,185,15,1]);
+  const desktop = calculateProductionMetrics(report);
+  assert.deepEqual([desktop.workingTime,desktop.deductionTime,desktop.actualTime,desktop.standard,desktop.trainingPercent,desktop.plannedOutput,desktop.adjustedOutput,desktop.ok,desktop.allNg,desktop.achievement],
+    [5,1,4,100,50,200,200,185,15,1]);
+  const monthly = calculateMaiDoMonthlyScore([{ output:desktop.adjustedOutput,plannedOutput:desktop.plannedOutput }]);
+  assert.equal(monthly.score,25);
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Cắt lồng');
+  company.writeRow(sheet,327,report,company.LAYOUTS.GIA_CONG,[],[],1);
+  const opened = new ExcelJS.Workbook();
+  await opened.xlsx.load(await workbook.xlsx.writeBuffer());
+  const row = opened.getWorksheet('Cắt lồng');
+  const value = address => { const v=row.getCell(address).value; return v && typeof v==='object' && 'formula' in v ? v.result : v; };
+  assert.deepEqual(['G327','J327','H327','F327','AB327','AC327','AG327','AH327','AD327'].map(value),
+    [5,1,4,0.5,200,200,185,15,1]);
+  assert.equal(row.getCell('AD327').value.formula,'IFERROR(AC327/AB327,0)');
+});

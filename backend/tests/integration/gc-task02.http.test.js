@@ -65,6 +65,9 @@ test.before(async () => {
   state.thirdWorker = await h.createUser(state.db, { username: 'gc-synthetic-3', role: 'worker', workerCode: '9103', processCodes: ['GC'] });
   state.secondWorkerToken = (await h.loginWorker('9102')).token;
   state.thirdWorkerToken = (await h.loginWorker('9103')).token;
+  state.fourthWorker = await h.createUser(state.db, { username: 'gc-synthetic-4', role: 'worker', workerCode: '9104', processCodes: ['GC'] });
+  state.fourthWorkerToken = (await h.loginWorker('9104')).token;
+  assert.ok(state.fourthWorkerToken);
   state.workerToken = (await h.loginWorker('9101')).token;
   for (const [username, role, processCodes] of [
     ['gc-manager', 'manager', ['GC']], ['gc-other', 'manager', ['MAI']], ['gc-admin', 'admin', []]
@@ -503,14 +506,21 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   assert.equal(blockedRestore.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
   assert.deepEqual(await readRestoreState(),blockedState);
   // Concurrent approved interval edit and submit compete for a different free slot.
+  assert.notEqual(Number(blockedState.report.worker_id),Number(state.fourthWorker.workerId));
+  for (const table of ['production_reports_temp','production_reports']) {
+    const [[prior]]=await state.db.query(`SELECT COUNT(*) n FROM ${table} WHERE worker_id=? AND work_date=? AND shift=?`,[state.fourthWorker.workerId,editDate,'A']);
+    assert.equal(Number(prior.n),0,'fresh contender must have no existing report in this date/shift');
+  }
   const [editRace,editSubmitRace]=await Promise.all([
     h.request('PUT','/api/production/'+approvedId,{token:state['gc-manager'],body:{
       expected_updated_at:blockedState.report.updated_at,reason:'Synthetic approved edit submit race',
       machine_lines:[{id:blockedState.lines[0].id,participation_start_at:editDate+' 16:00:00',participation_end_at:editDate+' 18:00:00'}]}}),
-    h.submitReport(state.workerToken,bodyFor('gc02-approved-edit-submit-race',16,18))
+    h.submitReport(state.fourthWorkerToken,bodyFor('gc02-approved-edit-submit-race',16,18))
   ]);
   assert.ok((editRace.status===200&&editSubmitRace.status===422)||(editRace.status===422&&editSubmitRace.status===201),JSON.stringify({editRace,editSubmitRace}));
   const afterEditRace=await readRestoreState();
+  const [[editClaim]]=await state.db.query("SELECT COUNT(*) n FROM production_reports_temp WHERE worker_id=? AND work_date=? AND shift='A' AND status='pending'",[state.fourthWorker.workerId,editDate]);
+  assert.equal(Number(editClaim.n),editSubmitRace.status===201?1:0);
   if(editRace.status===422){
     assert.equal(editRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
     assert.deepEqual(afterEditRace,blockedState);

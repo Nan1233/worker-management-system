@@ -664,8 +664,10 @@ function getMetrics(report, processCode = report.process_code) {
   const actualOutput = hasActualOutput ? num(report.actual_output) : ok + countedNg;
   const outputPerHour = actualTime > 0 ? actualOutput / actualTime : 0;
   const isMaiDo = ['MAI','DO'].includes(normalizeCode(processCode));
-  const target = isMaiDo ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardOutput,factor:trainingFactor,output:actualOutput}) : null;
-  const achievement = isMaiDo ? target.achievement : (standardOutput > 0 ? outputPerHour / standardOutput : 0);
+  // GC's Cắt lồng formula divides TT by the training-adjusted worker plan.
+  const isGc = normalizeCode(processCode) === 'GC';
+  const target = (isMaiDo || isGc) ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardOutput,factor:trainingFactor,output:actualOutput}) : null;
+  const achievement = isMaiDo ? target.achievement : isGc ? (target.achievement ?? 0) : (standardOutput > 0 ? outputPerHour / standardOutput : 0);
   const ngRate = (ok + totalNg) > 0 ? totalNg / (ok + totalNg) : 0;
   const deductionTotal = isGiaCongMachine ? workerDeductionTime : sumDetails(report.deductions, 'hours');
   const changeCount = (report.deductions || []).filter((item) =>

@@ -226,6 +226,12 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     }
   }
 
+  // GC PRODUCT worker achievement is independent of physical machine capacity.
+  // The historical training factor applies to the worker plan exactly once.
+  if (normalizeCode(report.process_code) === 'GC' && !isGcMachineReport) {
+    ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
+  }
+
   let ngRate = null;
   if (resolved.ng_rate_formula === 'NG_DIV_ENTERED_OUTPUT') {
     ngRate = enteredOutput ? ng.allNg / enteredOutput : null;
