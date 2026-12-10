@@ -120,6 +120,8 @@ export function buildProductionReportPayload(args: {
     };
     const endNextDay = isGc && l.participationEnd <= l.participationStart;
     return {
+      ...(explicitK2 && l.id != null ? { id: l.id } : {}),
+      ...(explicitK2 && l.machineEventId != null ? { machine_event_id: l.machineEventId } : {}),
       machine_code:l.machineCode.trim(), product_code:fullProductCode,
       participation_start_at: toStamp(l.participationStart), participation_end_at: toStamp(l.participationEnd, endNextDay),
       actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+lineDeductionHours, adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
+import { readK2Shortage, projectK2SingleMachine, k2EditActualHours, type K2NgOption } from "./k2FormContract";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type SetStateAction } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
@@ -155,7 +156,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           return totals;
         }, { gross: 0, deduction: 0 });
         const rawExtra = typeof data.extra_data === "string" ? (() => { try { return JSON.parse(data.extra_data); } catch { return {}; } })() : (data.extra_data || {});
-        const k2F = (Number(data.process_id) === 5 || s(data.process_code).toUpperCase() === "K2") && typeof rawExtra.k2_shortage_hours === "number" ? rawExtra.k2_shortage_hours : null;
+        const k2F = readK2Shortage(s(data.process_code || (Number(data.process_id) === 5 ? "K2" : "")), rawExtra);
         const actual = hm(k2F !== null ? data.actual_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross - lineTimeTotals.deduction : data.actual_time);
         const total = hm(k2F !== null ? data.total_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
         const deduction = hm(k2F !== null ? data.deduction_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.deduction : data.deduction_time);
@@ -231,7 +232,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       rawLineDeductions.forEach((d: any) => { const key = findDeductionKey(d); const minutes = d.minutes ?? d.deduction_minutes ?? n(d.hours) * 60; if (key) { (lineDeductions as any)[key] = String(Math.round(n(minutes))); selectedLineDeductions.push(key); } });
       const deductionTimeHours = n(line.deduction_time_hours);
       let actualTimeHours = Math.max(0, n(line.machine_time_hours) - deductionTimeHours);
-      if (report.__k2_shortage_hours !== null && report.__k2_shortage_hours !== undefined) actualTimeHours = n(report.actual_time);
+      actualTimeHours = k2EditActualHours(report.__k2_shortage_hours ?? null, n(report.actual_time), actualTimeHours);
       const time = hm(actualTimeHours);
       return { ...createEmptyMachineLine(), id: line.id, otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), participationStart: s(line.participation_start_at).slice(11,16), participationEnd: s(line.participation_end_at).slice(11,16), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
     }));
@@ -360,7 +361,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
-    const currentForm = operationMode === "MANUAL" && !usesMultiMachineLines ? recalcQuality(form) : form;
+    const explicitK2 = capabilities.processCode === "K2" && form.k2WorkbookMode === "K2";
+    const currentForm: FormState = (operationMode === "MANUAL" || explicitK2 && usesSingleMachine) && !usesMultiMachineLines ? recalcQuality(form) : form;
     traceEditQuantity("form", { ttOk: form.ttOk, derivedOk: currentForm.ttOk, operationMode, processCode: capabilities.processCode, isCvkMode, lineOk: machineLines.map(line => line.okQuantity) });
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
@@ -369,12 +371,14 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     const normalizedLines = operationMode === "MACHINE" ? machineLines.filter((line) => line.machineCode.trim() || line.productCode.trim()) : [];
     if (operationMode === "MACHINE" && (!normalizedLines.length || normalizedLines.some((line) => !line.machineCode.trim() || !line.productCode.trim()))) { setError("Vui lòng nhập đủ mã máy và mã sản phẩm cho từng máy."); return; }
     if (operationMode === "MACHINE" && normalizedLines.some(line => line.standardLoading)) { setError("Vui lòng chờ tải định mức."); return; }
+    const typedNgOptions: K2NgOption[] = editNgOptions.map((option: { key: NgKey; label?: string }) => ({ key: option.key, label: option.label }));
+    const submittedLines = explicitK2 && usesSingleMachine ? normalizedLines.map(line => projectK2SingleMachine(currentForm, line, deductions, selectedDeduction, typedNgOptions)) : normalizedLines;
     if (operationMode === "MACHINE" && normalizedLines.length) {
       const validationError = validateMachineLines({
         processCode: capabilities.processCode,
-        machineLines: capabilities.processCode === "K2" && usesSingleMachine && form.k2WorkbookMode === "K2" ? normalizedLines.map(line => ({ ...line, hours: form.actualHours, minutes: form.actualMinutes, deductions, selectedDeductions: selectedDeduction, okQuantity: form.ttOk, ngQuantity: currentForm.ttNg, defects: Object.fromEntries(editNgOptions.map(option => [option.key, currentForm[option.key] || ""])) })) : normalizedLines,
+        machineLines: submittedLines,
         k2ShortageHours: form.k2WorkbookMode === "K2" ? form.k2ShortageHours : undefined,
-        activeNgOptions: editNgOptions,
+        activeNgOptions: typedNgOptions,
         maxMachines: maxMachineCount,
         isMachineValid: (code) => editMachineOptions.some((item: any) => s(item.machine_code).trim().toUpperCase() === code.trim().toUpperCase()),
         isProductValid: (machineCode, productCode) => getMachineProductOptions(machineCode).some((item: any) => s(item.product_code).trim().toUpperCase() === productCode.trim().toUpperCase()),
@@ -384,7 +388,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     payload = buildProductionReportPayload({
       clientRequestId: null, processId: report.process_id, form: { ...currentForm, actualTime: `${form.actualHours}:${form.actualMinutes}`, deductionTime: form.deductionTime, totalTime: `${Math.floor(totalHours)}:${String(Math.round((totalHours % 1) * 60)).padStart(2, "0")}` },
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
-      machineLines: capabilities.processCode === "K2" && usesSingleMachine && form.k2WorkbookMode === "K2" ? [] : normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
+      machineLines: submittedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
     traceEditQuantity("payload", { ttOk: payload.tt_ok, actualOutput: payload.actual_output, operationMode: payload.operation_mode });
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
