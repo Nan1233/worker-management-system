@@ -251,3 +251,95 @@ test('approved MAI/DO date-range aggregate matches DB, dashboard and monthly API
   assert.ok(Math.abs(worker.completion_percent-sum('actual_output')/plan*100)<1e-6);
  }
 });
+
+
+// Machine-mode acceptance: real HTTP, synthetic master data, isolated DB only.
+// MAI returns to the same product on the same machine after a product change.
+// DO retains its existing one-line policy; a second line is rejected.
+for(const code of ['MAI','DO']){
+ test(code+' MACHINE: dated standards, runs, retry, approval, edit and export parity',opts,async()=>{
+  const date=h.vnDate(-8);
+  const [[process]]=await s.db.query('SELECT id FROM processes WHERE process_code=?',[code]);
+  const pid=process.id;
+  const [[defect]]=await s.db.query("SELECT id FROM defect_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[pid]);
+  const [[deduction]]=await s.db.query("SELECT id FROM deduction_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[pid]);
+  assert.ok(defect&&deduction);
+  const products=['X','Y'].map(x=>'RC-MD-'+code+'-'+x);
+  const versions=new Map();
+  for(const [i,product] of products.entries()){
+   const historical=100+i*20;
+   await s.db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,exclude_kqd_from_tt,status) VALUES (?,?,?,?,0,'active')",[pid,code,product,historical+50]);
+   await s.db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (?,?,?,0,1,?,?,'active'),(?,?,?,0,2,?,NULL,'active')",[pid,product,historical,h.vnDate(-30),h.vnDate(-5),pid,product,historical+50,h.vnDate(-4)]);
+   const [[version]]=await s.db.query('SELECT id FROM product_standard_versions WHERE process_id=? AND product_code=? AND version_no=1',[pid,product]);
+   versions.set(product,{id:Number(version.id),rate:historical});
+  }
+  const machines=['A','B'].map(x=>'RC-MD-'+code+'-'+x);
+  for(const machine of machines)await s.db.query("INSERT INTO machines (process_id,machine_code,machine_name,status) VALUES (?,?,?,'active')",[pid,machine,machine]);
+  const makeLine=(m,p,net,cut,ok,ng)=>({machine_code:m,product_code:p,actual_time_hours:net,machine_time_hours:net+cut,standard_output:999,ok_quantity:ok,ng_quantity:ng,actual_quantity:ok+ng,defects:[{defect_type_id:defect.id,quantity:ng}],deductions:[{deduction_type_id:deduction.id,hours:cut}]});
+  const lines=[makeLine(machines[0],products[0],2,.25,90,10)];
+  if(code==='MAI')lines.push(makeLine(machines[0],products[1],1,.25,50,5),makeLine(machines[0],products[0],1,.25,40,5),makeLine(machines[1],products[1],2,.5,100,10));
+  const sum=(key)=>lines.reduce((n,l)=>n+Number(l[key]),0);
+  const cut=lines.reduce((n,l)=>n+l.deductions[0].hours,0);
+  const body={process_id:pid,work_date:date,shift:'A',operation_mode:'MACHINE',machine_no:machines[0],product_name:products[0],total_time:sum('machine_time_hours'),actual_time:sum('actual_time_hours'),deduction_time:cut,standard_output:100,tt_ok:sum('ok_quantity'),tt_ng:sum('ng_quantity'),actual_output:sum('actual_quantity'),defects:[{defect_type_id:defect.id,quantity:sum('ng_quantity')}],deductions:[{deduction_type_id:deduction.id,hours:cut}],machine_lines:lines,client_request_id:'rc-md-machine-'+code};
+  if(code==='DO'){
+   const bad={...body,client_request_id:body.client_request_id+'-bad',machine_lines:[lines[0],makeLine(machines[1],products[1],1,.25,30,5)]};
+   const rejected=await h.submitReport(s.workerToken,bad);
+   assert.equal(rejected.status,422,JSON.stringify(rejected.body));
+  }
+  const created=await h.submitReport(s.workerToken,body);
+  assert.equal(created.status,201,JSON.stringify(created.body));
+  const ids=created.body.ids.map(Number);
+  assert.equal(ids.length,lines.length,'one saved report per run');
+  const retry=await h.submitReport(s.workerToken,body);
+  assert.ok([200,201].includes(retry.status),JSON.stringify(retry.body));
+  assert.deepEqual(retry.body.ids.map(Number),ids);
+  const inspect=async(table,fk,id,line)=>{
+   const [rows]=await s.db.query('SELECT * FROM '+table+' WHERE '+fk+'=?',[id]);
+   assert.equal(rows.length,1);
+   const row=rows[0],v=versions.get(line.product_code);
+   assert.equal(row.machine_code,line.machine_code);
+   assert.equal(row.product_code,line.product_code);
+   assert.equal(Number(row.standard_version_id),v.id);
+   assert.equal(Number(row.standard_output),v.rate);
+   assert.deepEqual([Number(row.machine_time_hours),Number(row.ok_quantity),Number(row.ng_quantity),Number(row.counted_output)],[line.machine_time_hours,line.ok_quantity,line.ng_quantity,line.actual_quantity]);
+   assert.equal(Number(row.deduction_time_hours),line.deductions[0].hours);
+  };
+  for(const [i,id] of ids.entries()){
+   await inspect('production_temp_machine_lines','temp_report_id',id,lines[i]);
+   const [[row]]=await s.db.query('SELECT training_percent_snapshot,tt_ok,tt_ng,actual_output,deduction_time FROM production_reports_temp WHERE id=?',[id]);
+   assert.deepEqual([Number(row.training_percent_snapshot),Number(row.tt_ok),Number(row.tt_ng),Number(row.actual_output),Number(row.deduction_time)],[50,lines[i].ok_quantity,lines[i].ng_quantity,lines[i].actual_quantity,lines[i].deductions[0].hours]);
+  }
+  const approval=await h.request('POST','/api/production-temp/approve-selected',{token:s.managerToken,body:{ids}});
+  assert.equal(approval.status,200,JSON.stringify(approval.body));
+  const approvedIds=[];
+  for(const [i,id] of ids.entries()){
+   const [[row]]=await s.db.query('SELECT * FROM production_reports WHERE source_temp_id=?',[id]);
+   assert.ok(row);
+   approvedIds.push(Number(row.id));
+   await inspect('production_report_machine_lines','report_id',row.id,lines[i]);
+   const edit=await h.request('PUT','/api/production/'+row.id,{token:s.managerToken,body:{note:'Machine acceptance edit',reason:'Synthetic machine review',expected_updated_at:row.updated_at}});
+   assert.equal(edit.status,200,JSON.stringify(edit.body));
+   await inspect('production_report_machine_lines','report_id',row.id,lines[i]);
+  }
+  const summary=await h.request('GET','/api/production/?date_from='+date+'&date_to='+date+'&monthly_worker_summary=1',{token:s.managerToken});
+  assert.equal(summary.status,200,JSON.stringify(summary.body));
+  const row=summary.body.mai_do_monthly_summary.find(x=>x.process_code===code&&Number(x.worker_id)===s.worker.workerId);
+  assert.ok(row);
+  const plan=lines.reduce((n,l)=>n+l.actual_time_hours*versions.get(l.product_code).rate*.5,0);
+  assert.equal(row.report_count,lines.length);
+  assert.equal(row.actual_output,sum('actual_quantity'));
+  assert.ok(Math.abs(row.planned_output-plan)<1e-6,'net hours and historical training plan: '+JSON.stringify(row));
+  const dashboard=await h.request('GET','/api/dashboard/summary?from='+date+'&to='+date+'&process_id='+pid,{token:s.managerToken});
+  assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+  assert.equal(dashboard.body.data.approved_count,lines.length);
+  assert.equal(dashboard.body.data.total_ok,sum('ok_quantity'));
+  assert.equal(dashboard.body.data.total_ng,sum('ng_quantity'));
+  assert.ok(Math.abs(dashboard.body.data.plan_summary[0].planned_quantity-plan)<1e-6);
+  const exported=await h.request('GET','/api/reports/export-excel/company-data?date='+date+'&process_codes='+code+'&fresh=1',{token:s.adminToken});
+  assert.equal(exported.status,200,JSON.stringify(exported.body));
+  const reports=exported.body.data.processes[code].reports.filter(r=>approvedIds.includes(Number(r.id)));
+  assert.equal(reports.length,lines.length);
+  assert.equal(reports.reduce((n,r)=>n+Number(r.actual_output),0),sum('actual_quantity'));
+  assert.equal(reports.reduce((n,r)=>n+Number(r.deduction_time),0),cut);
+ });
+}
