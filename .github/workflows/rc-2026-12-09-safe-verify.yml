@@ -104,6 +104,8 @@ jobs:
         run: node --test tests/mai-do-export-parity.test.cjs
       - name: GC actual workbook worker credit and physical event parity
         run: node --test tests/phase2-gc-xlsx-roundtrip.test.cjs
+      - name: Six process Workbook1 export mapping and formatting
+        run: node --test tests/workbook1-process-export.test.cjs
 
   excel-inventory:
     name: Excel inventory synthetic fixture (no real workbook)

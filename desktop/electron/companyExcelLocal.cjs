@@ -880,13 +880,13 @@ async function writeWorkbookWithZeroFormulaCaches(workbook) {
   const workbookXml = await zip.file('xl/workbook.xml').async('string');
   const relationships = await zip.file('xl/_rels/workbook.xml.rels').async('string');
   const targets = new Map();
-  for (const match of relationships.matchAll(/<Relationship\\b([^>]*)\\/?>/g)) {
-    const attrs = Object.fromEntries([...match[1].matchAll(/([\\w:]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+  for (const match of relationships.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
+    const attrs = Object.fromEntries([...match[1].matchAll(/([\w:]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
     if (attrs.Id && attrs.Target) targets.set(attrs.Id, attrs.Target);
   }
   let changed = false;
-  for (const match of workbookXml.matchAll(/<sheet\\b([^>]*)\\/?>/g)) {
-    const attrs = Object.fromEntries([...match[1].matchAll(/([\\w:]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+  for (const match of workbookXml.matchAll(/<sheet\b([^>]*)\/?>/g)) {
+    const attrs = Object.fromEntries([...match[1].matchAll(/([\w:]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
     const addresses = zeroBySheet.get(Number(attrs.sheetId));
     const target = targets.get(attrs['r:id']);
     if (!addresses || !target) continue;
@@ -894,11 +894,11 @@ async function writeWorkbookWithZeroFormulaCaches(workbook) {
     const file = zip.file(entry);
     if (!file) throw new Error('Missing worksheet for formula cache: '+entry);
     const original = await file.async('string');
-    const updated = original.replace(/<c\\b([^>]*)>([\\s\\S]*?)<\\/c>/g,(whole,attrs,body)=>{
-      const address = /\\br="([^"]+)"/.exec(attrs)?.[1];
-      if (!addresses.has(address) || !/<f(?:\\s|>)/.test(body) || /<v>[^<]+<\\/v>/.test(body)) return whole;
+    const updated = original.replace(/<c\b([^>]*?)(?<!\/)>([\s\S]*?)<\/c>/g,(whole,attrs,body)=>{
+      const address = /\br="([^"]+)"/.exec(attrs)?.[1];
+      if (!addresses.has(address) || !/<f(?:\s|>)/.test(body) || /<v>[^<]+<\/v>/.test(body)) return whole;
       changed = true;
-      return '<c'+attrs+'>'+body.replace(/<v\\s*\\/>|<v><\\/v>/g,'')+'<v>0</v></c>';
+      return '<c'+attrs+'>'+body.replace(/<v\s*\/>|<v><\/v>/g,'')+'<v>0</v></c>';
     });
     if(updated!==original) zip.file(entry,updated);
   }
