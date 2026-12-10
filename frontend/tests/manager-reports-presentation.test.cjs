@@ -103,4 +103,9 @@ test('Manager approved MAI MACHINE KPI matches the four HTTP and XLSX runs', () 
   }
   const sum=key=>metrics.reduce((n,m)=>n+m[key],0);
   assert.deepEqual(['totalTime','actualTime','ttDinhMuc','actual','ok','ng'].map(sum),[7.25,6,330,310,280,30]);
+  // DO single-machine approved report uses the same presentation consumer.
+  for(const [ok,ng] of [[90,10],[91,9],[93,7],[91,9]]){
+    const m=approved.exports.kpi({process_code:'DO',operation_mode:'MACHINE',status:'approved',total_time:2.25,actual_time:2,deduction_time:.25,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:ok,tt_ng:ng,actual_output:100,machine_lines:[{machine_time_hours:2.25,deduction_time_hours:.25,standard_output:100,maximum_output:225}]});
+    assert.deepEqual([m.totalTime,m.actualTime,m.hv,m.ttDinhMuc,m.actual,m.ok,m.ng,m.nangSuat],[2.25,2,50,100,100,ok,ng,100]);
+  }
 });

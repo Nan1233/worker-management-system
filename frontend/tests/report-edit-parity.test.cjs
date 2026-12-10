@@ -122,6 +122,19 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
   }
   report={...report,status:'pending'};
   assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-mai-kpi"/);
+  // DO MACHINE: same approved correction/restore oracle as the HTTP and XLSX suites.
+  for(const [ok,ng] of [[90,10],[91,9],[93,7],[91,9]]){
+    report={...original,process_code:'DO',operation_mode:'MACHINE',total_time:2.25,actual_time:2,deduction_time:.25,standard_output:100,tt_ok:ok,tt_ng:ng,actual_output:100,machine_lines:[{machine_time_hours:2.25,deduction_time_hours:.25,standard_output:100}]};
+    const html=render();
+    assert.match(html,/<section[^>]*data-testid="worker-approved-do-kpi"/);
+    for(const [label,value] of [['TT định mức','100'],['Tổng sản lượng','100'],['Sản lượng OK',String(ok)],['Sản lượng NG',String(ng)],['% năng suất','100%'],['Học việc','50%']])
+      assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' '+value);
+  }
+  const doReport=report;
+  for(const patch of [{status:'pending'},{operation_mode:'MANUAL'},{process_code:'EP'}]){
+    report={...doReport,...patch};
+    assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-do-kpi"/);
+  }
   assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
   assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
 });
