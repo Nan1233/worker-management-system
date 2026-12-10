@@ -337,7 +337,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     createdIds.push(Number(tempId));
                     await createModel.createDefects(tempId, data.process_id, defects, parentConnection);
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
-                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true }); // inserted in this transaction: no old lines to read/delete
+                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
                 await commit(parentConnection);
             } catch (error) {
