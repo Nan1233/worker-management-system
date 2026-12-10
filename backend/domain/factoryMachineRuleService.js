@@ -207,13 +207,26 @@ const validateMachineWorkerCapacityLocked = async ({
         if (!row.participation_start_at || !row.participation_end_at) return true;
         const oldStart = Date.parse(`${String(row.participation_start_at).replace(' ', 'T')}Z`);
         const oldEnd = Date.parse(`${String(row.participation_end_at).replace(' ', 'T')}Z`);
+        if (!Number.isFinite(oldStart) || !Number.isFinite(oldEnd) || oldEnd <= oldStart) return true;
         return oldStart < end && start < oldEnd;
       });
       if (overlapping.some(row => Number(row.worker_id) === Number(workerId))) {
         return { valid:false, errors:{ machine_lines:`Công nhân đã có khoảng tham gia chồng lấn trên máy ${machineCode}.` } };
       }
-      const otherWorkers = new Set(overlapping.map(row => Number(row.worker_id)).filter(Boolean));
-      if (otherWorkers.size + 1 > configured) {
+      // Count simultaneous participation, not the union of everyone who
+      // intersects the incoming interval. A worker may hand the other slot
+      // over to another worker during this interval on a two-person machine.
+      // Missing or invalid legacy intervals conservatively occupy the whole
+      // incoming interval; duplicate temp/approved rows count by worker ID.
+      const intervals = overlapping.map(row => {
+        const from = Date.parse(`${String(row.participation_start_at || '').replace(' ', 'T')}Z`);
+        const to = Date.parse(`${String(row.participation_end_at || '').replace(' ', 'T')}Z`);
+        const known = Number.isFinite(from) && Number.isFinite(to) && to > from;
+        return { worker: Number(row.worker_id), start: known ? Math.max(start, from) : start, end: known ? Math.min(end, to) : end };
+      }).filter(item => item.worker > 0 && item.start < item.end);
+      const boundaries = [...new Set([start, ...intervals.map(item => item.start)])];
+      const exceedsCapacity = boundaries.some(at => new Set(intervals.filter(item => item.start <= at && at < item.end).map(item => item.worker)).size + 1 > configured);
+      if (exceedsCapacity) {
         return { valid:false, errors:{ machine_lines:`Máy ${machineCode} đã đủ ${configured} công nhân trong khoảng thời gian này.` } };
       }
     }
