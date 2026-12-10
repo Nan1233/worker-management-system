@@ -1,12 +1,14 @@
+const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
 const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
 const { normalizeOperationType, normalizeOperationMode } = require("../utils/productionOperationNormalization");
 
 /** Builds the persisted payload after business and master-data validation. */
 function buildProductionTempReportPayload({ requestBody, validation, machineValidation, masterValidation, extraDataInput, workerId, processId, operationMode, clientRequestId }) {
+        const explicitK2 = masterValidation.processCode === 'K2' && shortageHours(extraDataInput).present;
         const manualOutput = machineValidation.lines.length
             ? null
-            : calculateProductionOutput({
+            : explicitK2 ? { actualOutput: Number(validation.normalized.tt_ok) + countedNg(masterValidation.authoritativeDefects) } : calculateProductionOutput({
                 ok: validation.normalized.tt_ok,
                 defects: masterValidation.authoritativeDefects
             });

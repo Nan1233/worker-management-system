@@ -1,3 +1,4 @@
+const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 const db = require("../config/db");
 const { validateEncodedGcMachineProduct } = require("../utils/productMachineEligibility");
 const { gcWorkTypeLabel, gcWorkTypeFromOperationType, queryWithOptionalGcWorkType } = require("../utils/gcMachineWorkType");
@@ -11,7 +12,7 @@ const normalizeText = (value) => String(value ?? "").trim();
 const uniquePositiveIds = (items, key) => [...new Set((Array.isArray(items) ? items : []).map((item) => Number(item?.[key])).filter((id) => Number.isInteger(id) && id > 0))];
 const ZERO_STANDARD_GC_LONG_MANUAL_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
-const validateMasterData = async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, resolvedStandardSnapshot = null}) => {
+const validateMasterData = async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, resolvedStandardSnapshot = null, extraData = null, ttNg }) => {
     const errors = {};
     const normalizedMachineNo = normalizeText(machineNo);
     const normalizedProductName = normalizeText(productName);
@@ -163,7 +164,9 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
 
         if (ttOk !== undefined && actualOutput !== undefined && !isGcLongManualZeroStandard && !skipActualOutputValidation) {
             const { calculateActualOutput } = require("../utils/outputCalculation");
-            const expected = calculateActualOutput({ ttOk, defects: authoritativeDefects });
+            const explicitK2 = processCode === 'K2' && shortageHours(extraData).present;
+            const expected = explicitK2 ? Number(ttOk) + countedNg(authoritativeDefects) : calculateActualOutput({ ttOk, defects: authoritativeDefects });
+            if (explicitK2 && Number(ttNg) !== countedNg(authoritativeDefects)) errors.tt_ng = 'NG Kiểm 2 không khớp danh mục lỗi được tính';
             if (Math.abs(Number(actualOutput) - expected) > 0.02) errors.actual_output = "Sản lượng thực tế phải bằng TT OK cộng toàn bộ NG";
         }
         }

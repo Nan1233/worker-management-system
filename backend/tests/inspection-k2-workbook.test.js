@@ -16,3 +16,26 @@ test('K2 counted NG excludes only CE and CH, retains CF and CG and all source de
  assert.equal(countedNg(rows),15);assert.equal(rows.reduce((s,r)=>s+r.quantity,0),27);
  assert.equal(countedNg([{defect_name:'KQD khác',quantity:2}]),2);
 });
+
+test('K2 explicit metadata rejects malformed JSON and missing/empty time inputs',()=>{
+ for(const extra_data of ['{','null','[]','""',false])assert.equal(validateK2Hours({extra_data}).valid,false);
+ for(const field of ['total_time','actual_time','deduction_time'])for(const value of [null,'',false]){
+  assert.equal(validateK2Hours({...{total_time:5,actual_time:4,deduction_time:2,extra_data:{k2_shortage_hours:1}},[field]:value}).valid,false);
+ }
+});
+test('K2 validated submit payload and authoritative child totals preserve excluded detail',()=>{
+ const {validateProductionReport}=require('../utils/reportValidation');
+ const {buildProductionTempReportPayload}=require('../services/productionTempReportPayloadService');
+ const {validateChildTotals}=require('../domain/productionTempChildTotals');
+ const defects=[['Tái đi CVN',8],['KQD',4],['THIẾU LIỆU',5],['CHỜ XLBV',3],['Normal',7]].map(([defect_name,quantity],i)=>({defect_type_id:i+1,defect_name,quantity}));
+ const deductions=[{deduction_type_id:1,hours:2}];
+ const r={process_id:5,process_code:'K2',work_date:'2026-12-01',shift:'A',operation_mode:'MANUAL',product_name:'SYNTH',total_time:5,actual_time:4,deduction_time:2,standard_output:100,tt_ok:185,tt_ng:15,actual_output:200,extra_data:{k2_shortage_hours:1},defects,deductions};
+ const validation=validateProductionReport(r,{enforceBackDate:false});assert.equal(validation.valid,true,JSON.stringify(validation.errors));
+ const data=buildProductionTempReportPayload({requestBody:r,validation,machineValidation:{lines:[]},masterValidation:{processCode:'K2',authoritativeDefects:defects,productCode:'SYNTH',standardOutput:100},extraDataInput:r.extra_data,workerId:1,processId:5,operationMode:'MANUAL',clientRequestId:'synthetic'});
+ assert.deepEqual([data.total_time,data.actual_time,data.deduction_time,data.tt_ng,data.actual_output,data.extra_data.k2_shortage_hours],[5,4,2,15,200,1]);
+ assert.doesNotThrow(()=>validateChildTotals(data,defects,deductions));
+ assert.throws(()=>validateChildTotals({...data,tt_ng:27},defects,deductions));
+ assert.throws(()=>validateChildTotals({...data,process_id:4},defects,deductions));
+ assert.equal(validateProductionReport({...r,extra_data:{}},{enforceBackDate:false}).valid,false);
+ assert.equal(validateProductionReport({...r,process_id:4},{enforceBackDate:false}).valid,false);
+});

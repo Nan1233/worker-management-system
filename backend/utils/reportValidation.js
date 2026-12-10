@@ -1,3 +1,4 @@
+const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const { calculateActualOutput } = require('./outputCalculation');
 const { normalizeTrainingPercent } = require('./trainingPercent');
 const { getProcessMachinePolicy } = require('../domain/processMachinePolicy');
@@ -176,16 +177,22 @@ const validateProductionReport = (payload = {}, options = {}) => {
         errors.tt_ok = 'Phải nhập sản lượng OK hoặc NG lớn hơn 0';
     }
     if (totalTime > MAX_TOTAL_TIME_HOURS) errors.total_time = 'Tổng thời gian không được vượt quá 12 giờ';
+    const k2 = getProcessMachinePolicy(payload.process_id).code === 'K2' ? validateK2Hours(payload) : {legacy:true,valid:true};
+    const explicitK2 = !k2.legacy;
+    if (!k2.valid) errors.extra_data = 'Thiếu sản lượng Kiểm 2 hoặc thời gian V-F không hợp lệ';
+    // New contract currently only accepts manual reports; legacy machine
+    // accounting is unchanged until line-level parity is verified.
+    if (explicitK2 && isMachineReport) errors.operation_mode = 'Kiểm 2: dữ liệu thiếu sản lượng độc lập yêu cầu báo cáo thủ công';
     const hasStoredGcParentTime = options.allowStoredGcParentTime === true
         && isGiaCongMachineReport && actualTime === 0;
-    if (!hasStoredGcParentTime && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
+    if (!explicitK2 && !hasStoredGcParentTime && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
         errors.total_time = 'Tổng thời gian phải bằng thời gian làm thực tế cộng thời gian trừ';
     }
     const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors);
     // GC machine-line reports validate output per machine/product in
     // machineLineValidationService; never apply the parent single-product formula.
     if (!isMachineReport && !isGiaCongMachineReport && options.skipActualOutputFormula !== true) {
-        const expectedActualOutput = calculateActualOutput({ ttOk, defects });
+        const expectedActualOutput = explicitK2 ? ttOk + ttNg : calculateActualOutput({ ttOk, defects });
         if (Math.abs(actualOutput - expectedActualOutput) > EPSILON) {
             errors.actual_output = 'Sản lượng thực tế phải bằng TT OK cộng toàn bộ NG';
         }
@@ -198,10 +205,13 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const defectTotal = defects.reduce((sum, item) => sum + item.quantity, 0);
     const normalizedDeductionTotal = deductions.reduce((sum, item) => sum + item.hours, 0);
 
-    if (!isMachineReport && Math.abs(defectTotal - ttNg) > EPSILON) {
+    if (!explicitK2 && !isMachineReport && Math.abs(defectTotal - ttNg) > EPSILON) {
         errors.tt_ng = 'TT NG phải bằng tổng số lượng trong chi tiết lỗi';
     }
 
+    // Explicit K2 totals are verified against server-resolved catalogue
+    // identities in validateMasterData and validateChildTotals, never client names.
+    if (explicitK2 && Math.abs(actualOutput - ttOk - ttNg) > EPSILON) errors.actual_output = 'TT phải bằng OK cộng NG được tính';
     if (Math.abs(finiteMinutes(normalizedDeductionTotal) - finiteMinutes(deductionTime)) > 1) {
         errors.deduction_time = 'Thời gian trừ phải bằng tổng thời gian trong chi tiết khấu trừ';
     }

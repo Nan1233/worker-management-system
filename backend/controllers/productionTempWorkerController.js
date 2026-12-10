@@ -338,6 +338,8 @@ exports.createTempReport = async (req, res) => {
                 defects,
                 deductions,
                 ttOk: validation.normalized.tt_ok,
+                ttNg: validation.normalized.tt_ng,
+                extraData: extraDataInput,
                 actualOutput: validation.normalized.actual_output,
                 // Machine-line reports validate each line's OK/NG/output in validateMachineLines.
                 // Do not compare aggregate output against only the first machine's defects.
