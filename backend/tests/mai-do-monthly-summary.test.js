@@ -43,4 +43,16 @@ test('Owner inspection separate process/month score, net hours independent of to
  }
 });
 
-test('common process monthly summaries separate four process identities and historical targets',()=>{const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');const rows=['CAN','EP','XLBV','SX3'].flatMap(process_code=>[{worker_id:1,process_code,status:'approved',work_date:'2026-12-01',actual_time:2,standard_output:80,training_percent_snapshot:50,actual_output:80},{worker_id:1,process_code,status:'approved',work_date:'2026-12-02',actual_time:1,standard_output:100,training_percent_snapshot:50,actual_output:45}]);const result=buildCommonProcessMonthlySummaries(rows);assert.equal(result.length,4);for(const row of result){assert.equal(row.planned_output,130);assert.equal(row.actual_output,125);assert.ok(Math.abs(row.percent-125/130*100)<1e-8);assert.equal(row.score,null);}});
+test('common process monthly summaries separate four process identities and historical targets',()=>{const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');const rows=['CAN','EP','XLBV','SX3'].flatMap(process_code=>[{worker_id:1,process_code,status:'approved',work_date:'2026-12-01',actual_time:2,standard_output:80,training_percent_snapshot:50,actual_output:80},{worker_id:1,process_code,status:'approved',work_date:'2026-12-02',actual_time:1,standard_output:100,training_percent_snapshot:50,actual_output:45}]);const result=buildCommonProcessMonthlySummaries(rows);assert.equal(result.length,4);for(const row of result){const expected=['CAN','EP'].includes(row.process_code)?260:130;assert.equal(row.planned_output,expected);assert.equal(row.actual_output,125);assert.ok(Math.abs(row.percent-125/expected*100)<1e-8);assert.equal(row.score,null);}});
+
+test('CAN and EP monthly target uses saved productive hours and rate without training multiplier',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ const r={...base,process_code:'CAN',actual_time:2,standard_output:10,actual_output:'12.50',training_percent_snapshot:50};
+ const rows=[r,{...r,actual_time:1,standard_output:5,actual_output:'0.10',training_percent_snapshot:null},{...r,actual_time:1,standard_output:5,actual_output:'0.20'},{...r,status:'pending',actual_output:999},{...r,worker_id:2,actual_output:'12.00'},{...r,process_code:'EP',actual_output:15}];
+ const result=buildCommonProcessMonthlySummaries(rows);
+ const can=result.find(x=>x.process_code==='CAN'&&x.worker_id===1);
+ assert.deepEqual([can.report_count,can.actual_output,can.planned_output,can.score],[3,12.8,30,null]);
+ assert.equal(can.percent,12.8/30*100);
+ assert.equal(result.find(x=>x.worker_id===2).actual_output,12);
+ assert.equal(result.find(x=>x.process_code==='EP').planned_output,20);
+});

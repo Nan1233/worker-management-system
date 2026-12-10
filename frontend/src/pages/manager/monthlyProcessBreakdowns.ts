@@ -2,8 +2,8 @@
 // rounded display percentages or pooling distinct processes.
 export function monthlyProcessBreakdowns(payload: Record<string, unknown>) {
   const result = new Map<string, string[]>();
-  const names: Record<string, string> = { GC: "GC", MAI: "Mài", DO: "Đo", K1: "Kiểm 1", K2: "Kiểm 2" };
-  for (const key of ["gc_monthly_summary", "mai_do_monthly_summary", "inspection_monthly_summary"]) {
+  const names: Record<string, string> = { GC: "GC", MAI: "Mài", DO: "Đo", K1: "Kiểm 1", K2: "Kiểm 2", CAN: "Cán", EP: "Ép", XLBV: "Xử lý bavia", SX3: "Sản xuất 3" };
+  for (const key of ["gc_monthly_summary", "mai_do_monthly_summary", "inspection_monthly_summary", "common_process_monthly_summary"]) {
     const rows = payload[key];
     if (!Array.isArray(rows)) continue;
     for (const row of rows) {

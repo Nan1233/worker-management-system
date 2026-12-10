@@ -14,7 +14,8 @@ function buildMonthlySummaries(rows,processes){
   const key=JSON.stringify([worker,code,month]);
   if(!groups.has(key))groups.set(key,{worker_id:worker,worker_code:row.worker_code,process_code:code,year_month:month,rows:[]});
   const percent=asNumber(row.training_percent_snapshot);
-  const factor=percent!==null&&percent>=0&&percent<=100?percent/100:null;
+  // Owner CAN F and EP G are productive hours; their workbook targets do not multiply training.
+  const factor=['CAN','EP'].includes(code)?1:percent!==null&&percent>=0&&percent<=100?percent/100:null;
   const machine=String(row.operation_mode||'').trim().toUpperCase()==='MACHINE';
   const output=asNumber(row.actual_output);
   const storedNet=asNumber(row.actual_time);
@@ -26,6 +27,10 @@ function buildMonthlySummaries(rows,processes){
  }
  return [...groups.values()].map(({rows,...identity})=>{
   const score=calculateMaiDoMonthlyScore(rows);
+  if(identity.process_code==='CAN' && score.output!==null){
+   score.output=rows.reduce((sum,row)=>sum+Math.round(row.output*100),0)/100;
+   score.achievement=score.plannedOutput>0?score.output/score.plannedOutput:null;
+  }
   return {...identity,report_count:rows.length,actual_output:score.output,planned_output:score.plannedOutput,percent:score.achievement===null?null:score.achievement*100,score:score.score};
  });
 }

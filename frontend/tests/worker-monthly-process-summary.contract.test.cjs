@@ -18,3 +18,8 @@ test('manager worker monthly performance consumes independent server process sco
  assert.match(source,/monthlyProcessBreakdowns\(response\.data\)/);
  assert.match(source,/processBreakdown: parts\.join\(" · "\)/);
 });
+
+test('common monthly summaries render server percentages without inventing unavailable scores',()=>{
+ const result=monthlyProcessBreakdowns({common_process_monthly_summary:[{worker_code:'SYNTH',process_code:'CAN',percent:42.666666,score:null},{worker_code:'SYNTH',process_code:'EP',percent:75,score:null}]});
+ assert.deepEqual(result.get('SYNTH'),['Cán 42,67%','Ép 75%']);
+});
