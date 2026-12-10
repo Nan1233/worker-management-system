@@ -421,7 +421,11 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   };
   const beforeMove = await readRestoreState();
   const snapshotObject = value => typeof value === 'string' ? JSON.parse(value) : value;
-  const intervalHour = value => new Date(value).getTime();
+  const intervalHour = value => {
+    if(value instanceof Date)return value.getTime();
+    const raw=String(value).replace(' ','T');
+    return Date.parse(raw.endsWith('Z')?raw:raw+'Z');
+  };
   const targetVersion = beforeMove.versions.find(v => {
     const line = snapshotObject(v.snapshot_json)?.machineLines?.[0]?.line;
     return line && String(line.participation_start_at).includes('12:00:00');
@@ -516,6 +520,46 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     assert.equal(intervalHour(afterEditRace.lines[0].participation_start_at),intervalHour(editDate+'T16:00:00'));
   }
 
+
+  // The normal machine currently has one worker in the target interval.
+  // Temporarily enable capacity two ONLY in this disposable fixture. Restore
+  // and reduction contend: either restore wins and reduction is rejected, or
+  // reduction wins and restore is rejected with no report mutations.
+  assert.notEqual(Number(blockedState.report.worker_id),Number(state.worker.workerId));
+  const setCapacity = capacity => h.request('PUT','/api/admin/master/machines/6',{
+    token:state['gc-admin'],body:{max_workers_per_machine:capacity}
+  });
+  const enabledShared=await setCapacity(2);
+  assert.equal(enabledShared.status,200,JSON.stringify(enabledShared.body));
+  const beforeCapacityRace=await readRestoreState();
+  const [physicalBefore]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
+  const [restoreCapacityRace,reduceRace]=await Promise.all([
+    restore(beforeCapacityRace.report.updated_at),setCapacity(1)
+  ]);
+  assert.ok((restoreCapacityRace.status===200&&reduceRace.status===409)||
+    (restoreCapacityRace.status===422&&reduceRace.status===200),JSON.stringify({restoreCapacityRace,reduceRace}));
+  const [[finalMachine]]=await state.db.query('SELECT max_workers_per_machine FROM machines WHERE id=6');
+  const afterCapacityRace=await readRestoreState();
+  if(restoreCapacityRace.status===422){
+    assert.equal(restoreCapacityRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+    assert.equal(Number(finalMachine.max_workers_per_machine),1);
+    assert.deepEqual(afterCapacityRace,beforeCapacityRace);
+  }else{
+    assert.equal(Number(finalMachine.max_workers_per_machine),2);
+    assert.equal(afterCapacityRace.versions.length,beforeCapacityRace.versions.length+2);
+    assert.equal(afterCapacityRace.audit.length,beforeCapacityRace.audit.length+1);
+    assert.equal(intervalHour(afterCapacityRace.lines[0].participation_start_at),intervalHour(targetLine.participation_start_at));
+    assert.equal(intervalHour(afterCapacityRace.lines[0].participation_end_at),intervalHour(targetLine.participation_end_at));
+    // Release the restored interval before returning the fixture to capacity one.
+    const away=await h.request('PUT','/api/production/'+approvedId,{token:state['gc-manager'],body:{
+      expected_updated_at:afterCapacityRace.report.updated_at,reason:'Synthetic restore capacity cleanup',
+      machine_lines:[{id:afterCapacityRace.lines[0].id,participation_start_at:editDate+' 20:00:00',participation_end_at:editDate+' 22:00:00'}]}});
+    assert.equal(away.status,200,JSON.stringify(away.body));
+    const reduced=await setCapacity(1);
+    assert.equal(reduced.status,200,JSON.stringify(reduced.body));
+  }
+  const [physicalAfter]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
+  assert.deepEqual(physicalAfter,physicalBefore,'restore and capacity update never mutate physical events');
 
   // Two concurrent interval edits contend for the same free handoff window. The
   // machine-capacity lock must serialize the checks so only one claim commits.
