@@ -7,7 +7,8 @@ const { calculateMaiDoTarget } = require('../../shared/productionMetricPrimitive
 const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
-  const exportTimes = report.excelExportTimes || resolveReportExportTimes(report);
+  const workerPlan = ['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || [7,8].includes(Number(report.process_id));
+  const exportTimes = workerPlan ? resolveReportExportTimes(report) : report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = exportTimes.totalHours;
   const actualTime = exportTimes.actualHours;
   const deductionTime = exportTimes.deductionHours;
@@ -22,7 +23,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   // Historical snapshot is authoritative; current worker training must not override it.
   const trainingPercent = Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent / 100;
-  const processCode = Number(report.process_id) === 8 ? 'CAN' : String(report.process_code || '').trim().toUpperCase();
+  const processCode = Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : String(report.process_code || '').trim().toUpperCase();
   const useTrainingPlan = ['MAI','DO'].includes(processCode)
     || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
   const target = useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;

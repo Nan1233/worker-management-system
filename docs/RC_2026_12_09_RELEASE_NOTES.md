@@ -325,3 +325,9 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Task 17: MAI Browser pending edit targets persisted machine-line ID from the selected child API snapshot; asserts unique card and input, retains existing sibling/quantity assertions. MachineReportCard exposes the persisted ID without changing business behavior.
 - HTTP integration uses seven independent matrix jobs with fail-fast disabled and separate disposable MySQL service per job. GC, MAI/DO, K1/K2, CAN, EP, XLBV and SX3 results no longer suppress each other. Shared MAI/DO and K1/K2 suites remain intact for cross-process assertions. CAN includes migration and decimal lifecycle; EP includes existing cross-process precision boundary. Existing required HTTP job name retained as aggregate gate; non-success matrix result fails the gate. No test removed.
 - Runtime verification at this commit pending. Source/acceptance counts unchanged pending broader Task 17 review.
+
+
+### Task 08 source checkpoint — EP worker plan and Excel parity
+- Corrected Backend Excel worker hours and process-ID-only EP recognition; stale physical export snapshots must not override saved gross/net/deduction hours. Desktop workbook recomputes EP metrics instead of trusting an outdated calculationSnapshot. Dashboard product plan uses historical net-hour rate for EP; physical machine capacity query unchanged.
+- Added focused regression with gross 3, net 2, deduction 1, rate 10, training 50%, TT 15, plan 20, achievement 75%, conflicting physical times, code and ID-only identity. Tests not executed in this source-only checkpoint.
+- H6/Q6 external: sanitized original formula evidence establishes ratio and tiers but not exact aggregate cell sources and zero-target semantics. No score formula inferred. Full Task 08 source closure pending remaining lifecycle and workbook metadata review; counts unchanged.
