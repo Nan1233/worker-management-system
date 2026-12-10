@@ -103,3 +103,16 @@ test('pending JSON persistence detects F zero, serializes it and preserves omitt
  assert.deepEqual(omitUnsentCollections({extra_data:after},{extra_data:after}),{extra_data:after});
  assert.equal(pendingEditableValueChanged('tt_ok',185,'185'),false);
 });
+
+test('K2 explicit read details never truncate excluded NG to counted total',()=>{
+ const {mergeDefects}=require('../../shared/reportDetailNormalizer.cjs');
+ const rows=[['Tái đi CVN',8],['KQD',4],['THIẾU LIỆU',5],['CHỜ XLBV',10]].map(([defect_name,quantity],i)=>({defect_type_id:i+1,defect_name,quantity}));
+ for(const f of [0,1])for(const extra_data of [{k2_shortage_hours:f},JSON.stringify({k2_shortage_hours:f})]){
+  const report={process_id:5,process_code:'K2',tt_ng:15,extra_data};
+  for(const detail of [mergeDefects(report,rows),mergeDefects(report,[],[{defects:rows}])]){
+   assert.equal(detail.reduce((sum,d)=>sum+d.quantity,0),27);assert.equal(countedNg(detail),15);
+   assert.deepEqual(detail.map(d=>[d.defect_type_id,d.quantity]).sort((a,b)=>a[0]-b[0]),rows.map(d=>[d.defect_type_id,d.quantity]));
+  }
+ }
+ for(const report of [{process_code:'K1',tt_ng:15,extra_data:{k2_shortage_hours:0}},{process_code:'K2',tt_ng:15,extra_data:{}}])assert.equal(mergeDefects(report,rows).reduce((sum,d)=>sum+d.quantity,0),15);
+});

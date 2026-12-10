@@ -239,6 +239,16 @@ function reconcileSources(sources, expected, kind) {
 
 function mergeDefects(report, rows = [], machineLines = []) {
   const child = mergeByKey(rows, "defect");
+  // Explicit K2 stores counted NG in tt_ng, not the sum of all defect rows.
+  // Never cap authoritative child details at that smaller aggregate.
+  const processCode = String(report?.process_code ?? '').trim().toUpperCase();
+  const extraData = parseJson(report?.extra_data);
+  const explicitK2 = (processCode === 'K2' || (!processCode && Number(report?.process_id) === 5))
+    && extraData && Object.prototype.hasOwnProperty.call(extraData, 'k2_shortage_hours')
+    && typeof extraData.k2_shortage_hours === 'number'
+    && Number.isFinite(extraData.k2_shortage_hours)
+    && extraData.k2_shortage_hours >= 0 && extraData.k2_shortage_hours <= 12;
+  if (explicitK2) return sortDefects(child.length ? child : mergeByKey(parseMachineDefects(machineLines), "defect"));
   const machine = mergeByKey(parseMachineDefects(machineLines), "defect");
   const legacy = mergeByKey(legacyDefectValues(report), "defect");
   const extra = mergeByKey(extractLegacyDefects(parseJson(report?.extra_data)), "defect");
