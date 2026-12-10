@@ -31,4 +31,6 @@ function buildMonthlySummaries(rows,processes){
 }
 const buildMaiDoMonthlySummaries=rows=>buildMonthlySummaries(rows,['MAI','DO']);
 const buildInspectionMonthlySummaries=rows=>buildMonthlySummaries(rows,['K1','K2']);
-module.exports={buildMaiDoMonthlySummaries,buildInspectionMonthlySummaries};
+// Common-process summary exposes measured historical target and quantities. Score remains unverified for these processes.
+const buildCommonProcessMonthlySummaries=rows=>buildMonthlySummaries(rows,['CAN','EP','XLBV','SX3']).map(({score,...row})=>({...row,score:null}));
+module.exports={buildMaiDoMonthlySummaries,buildInspectionMonthlySummaries,buildCommonProcessMonthlySummaries};

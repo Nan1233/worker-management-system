@@ -637,7 +637,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         totalCell.value=displayedDetail;
       }
     }
-    const defectDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"defect"),"defect");
+    const defectDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"defect"),"defect",code);
     for(const d of [...mappedDefects,...extraDefects]){
       const value=d.type ? [d.type.key,...(d.type.aliases||[])].map(key=>defectDetails.get(key)).find(v=>v!==undefined) ?? null : matchDefect(d.header,defectDetails);
       if(value!==null)row.getCell(d.col).value=value;
@@ -904,7 +904,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if (!isNumeric) continue;
         if (ratioCols.has(col)) cell.numFmt="0%";
         else if (sourceMappedTimeCols.has(col)) cell.numFmt="#,##0.00";
-        else cell.numFmt="#,##0";
+        else cell.numFmt=code==="CAN" && col!==1 ? "#,##0.##" : "#,##0";
       }
     }
     // Header alignment applies to every retained column and every header row.

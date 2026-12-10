@@ -34,7 +34,7 @@ function validProcessQuantity(value, processCode) {
   if (typeof value !== 'number' && typeof value !== 'string') return false;
   const raw=String(value).trim();
   const can=String(processCode??'').trim().toUpperCase()==='CAN';
-  return (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(raw)
+  return (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw)
     && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1))) && Number(raw)>=0;
 }
 function quantityUnits(value, processCode) {

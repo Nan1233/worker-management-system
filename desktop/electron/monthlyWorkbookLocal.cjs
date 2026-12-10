@@ -460,17 +460,17 @@ function processDetailTypes(processCode, processData, masterKey, reportKey, kind
   return result.map((item) => ({ key: item.key, code: item.code, label: item.label, aliases: [...item.aliases] }));
 }
 
-function detailValue(item, kind) {
+function detailValue(item, kind, processCode) {
   const value = asNumber(kind === 'deduction'
     ? item?.deduction_hours ?? item?.duration_hours ?? item?.time_hours ?? item?.hours ?? item?.value
     : item?.defect_quantity ?? item?.ng_quantity ?? item?.quantity ?? item?.qty ?? item?.value);
-  return kind === 'defect' && value !== null ? Math.round(value) : value;
+  return kind === 'defect' && value !== null && normalize(processCode)!=='CAN' ? Math.round(value) : value;
 }
 
-function detailMap(items, kind) {
+function detailMap(items, kind, processCode) {
   const map = new Map();
   for (const item of items || []) {
-    const value = detailValue(item, kind) || 0;
+    const value = detailValue(item, kind, processCode) || 0;
     for (const alias of detailAliases(item, kind)) map.set(alias, (map.get(alias) || 0) + value);
   }
   return map;
@@ -759,7 +759,7 @@ function parseExtraData(report) {
 function rowValues(processCode, report, deductionTypes, defectTypes, settings) {
   const snapshot = reportSnapshot(report, settings);
   const deductions = detailMap(reportDetailItems(report, processCode, 'deduction'), 'deduction');
-  const defects = detailMap(reportDetailItems(report, processCode, 'defect'), 'defect');
+  const defects = detailMap(reportDetailItems(report, processCode, 'defect'), 'defect', processCode);
   const extra = parseExtraData(report);
   const values = {
     ...snapshot,
@@ -1347,7 +1347,7 @@ function syncOriginalPatch(report) {
     product_name: asText(report.product_name),
     training_percent: Number.isFinite(Number(report.training_percent)) ? Number(report.training_percent) : 100,
     actual_time: asNumber(report.actual_time),
-    tt_ok: asInteger(report.tt_ok),
+    tt_ok: normalize(report.process_code)==='CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
     note: asText(report.note),
     deductions: (report.deductions || []).map((item) => ({
       deduction_type_id: detailId(item, 'deduction'),
@@ -1355,7 +1355,7 @@ function syncOriginalPatch(report) {
     })).filter((item) => item.deduction_type_id),
     defects: (report.defects || []).map((item) => ({
       defect_type_id: detailId(item, 'defect'),
-      quantity: detailValue(item, 'defect') || 0
+      quantity: detailValue(item, 'defect', report.process_code) || 0
     })).filter((item) => item.defect_type_id)
   };
 }

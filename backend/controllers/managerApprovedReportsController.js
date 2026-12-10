@@ -1,7 +1,7 @@
 'use strict';
 
 const db = require('../config/db');
-const { buildMaiDoMonthlySummaries, buildInspectionMonthlySummaries } = require('../services/maiDoMonthlySummary');
+const { buildMaiDoMonthlySummaries, buildInspectionMonthlySummaries, buildCommonProcessMonthlySummaries } = require('../services/maiDoMonthlySummary');
 const { buildGcMonthlyScoreSummaries } = require('../services/gcMonthlyScoreSummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 const { getSettingsMapsForDates } = require('../services/formulaSettingsService');
@@ -152,7 +152,7 @@ exports.getApprovedReports = async (req, res) => {
       return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, actual_output: total.actual, planned_output: total.planned,
         percent: total.actual / total.planned * 100, hours: total.hours
-      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows), inspection_monthly_summary: buildInspectionMonthlySummaries(rows) });
+      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows), inspection_monthly_summary: buildInspectionMonthlySummaries(rows), common_process_monthly_summary: buildCommonProcessMonthlySummaries(rows) });
     }
 
     const [countRows] = await db.promise().query(

@@ -42,3 +42,5 @@ test('Owner inspection separate process/month score, net hours independent of to
   assert.equal(buildInspectionMonthlySummaries([{...r,training_percent_snapshot:null}])[0].score,null);
  }
 });
+
+test('common process monthly summaries separate four process identities and historical targets',()=>{const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');const rows=['CAN','EP','XLBV','SX3'].flatMap(process_code=>[{worker_id:1,process_code,status:'approved',work_date:'2026-12-01',actual_time:2,standard_output:80,training_percent_snapshot:50,actual_output:80},{worker_id:1,process_code,status:'approved',work_date:'2026-12-02',actual_time:1,standard_output:100,training_percent_snapshot:50,actual_output:45}]);const result=buildCommonProcessMonthlySummaries(rows);assert.equal(result.length,4);for(const row of result){assert.equal(row.planned_output,130);assert.equal(row.actual_output,125);assert.ok(Math.abs(row.percent-125/130*100)<1e-8);assert.equal(row.score,null);}});
