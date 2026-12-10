@@ -321,6 +321,78 @@ for(const code of ['MAI','DO']){
    assert.equal(edit.status,200,JSON.stringify(edit.body));
    await inspect('production_report_machine_lines','report_id',row.id,lines[i]);
   }
+  // Quantity edit acceptance uses a real approved row and its persisted line ID.
+  const reportId=approvedIds[0];
+  const readState=async()=>{
+   const [[report]]=await s.db.query('SELECT * FROM production_reports WHERE id=?',[reportId]);
+   const [machineLines]=await s.db.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id',[reportId]);
+   const [defects]=await s.db.query('SELECT * FROM production_report_defects WHERE report_id=? ORDER BY id',[reportId]);
+   const [machineDefects]=await s.db.query('SELECT d.* FROM production_report_machine_defects d JOIN production_report_machine_lines l ON l.id=d.machine_line_id WHERE l.report_id=? ORDER BY d.id',[reportId]);
+   const [[versions]]=await s.db.query("SELECT COUNT(*) n FROM report_versions WHERE report_type='approved' AND report_id=?",[reportId]);
+   const [[audit]]=await s.db.query("SELECT COUNT(*) n FROM activity_logs WHERE entity_type='approved_report' AND entity_id=?",[String(reportId)]);
+   return {report,machineLines,defects,machineDefects,versions:Number(versions.n),audit:Number(audit.n)};
+  };
+  const original=await readState();
+  assert.equal(original.machineLines.length,1);
+  const originalLine=original.machineLines[0];
+  const patch=(state,ok,ng)=>({process_id:pid,reason:'Synthetic quantity correction',expected_updated_at:state.report.updated_at,machine_lines:[{id:Number(state.machineLines[0].id),ok_quantity:ok,ng_quantity:ng,actual_quantity:ok+ng,defects:ng?[{defect_type_id:defect.id,quantity:ng}]:[]}]});
+  const editQuantity=(payload,token=s.managerToken)=>h.request('PUT','/api/production/'+reportId,{token,body:payload});
+  const assertQuantity=(state,ok,ng)=>{
+   assert.deepEqual(['tt_ok','tt_ng','actual_output'].map(k=>Number(state.report[k])),[ok,ng,ok+ng]);
+   assert.equal(state.machineLines.length,1);
+   const line=state.machineLines[0];
+   assert.deepEqual(['ok_quantity','ng_quantity','counted_output'].map(k=>Number(line[k])),[ok,ng,ok+ng]);
+   for(const k of ['machine_id','machine_code','product_code','standard_version_id','standard_output','machine_time_hours','deduction_time_hours','maximum_output'])assert.equal(String(line[k]),String(originalLine[k]),code+' preserved '+k);
+   for(const k of ['standard_version_id','standard_output','actual_time','total_time','deduction_time','training_percent_snapshot'])assert.equal(String(state.report[k]),String(original.report[k]),code+' parent preserved '+k);
+   assert.equal(state.defects.reduce((n,d)=>n+Number(d.quantity),0),ng);
+   assert.equal(state.machineDefects.reduce((n,d)=>n+Number(d.quantity),0),ng);
+  };
+  const valid=patch(original,91,9);
+  for(const invalid of [
+   {...valid,machine_lines:[{...valid.machine_lines[0],actual_quantity:999}]},
+   {...valid,machine_lines:[{...valid.machine_lines[0],id:2147483647}]},
+   {...valid,machine_lines:[{...valid.machine_lines[0],defects:[]}]},
+   {...valid,expected_updated_at:undefined}
+  ]){
+   const result=await editQuantity(invalid);
+   assert.equal(result.status,422,JSON.stringify(result.body));
+   assert.deepEqual(await readState(),original,'invalid edit must not mutate persisted state');
+  }
+  const denied=await editQuantity(valid,s.workerToken);
+  assert.equal(denied.status,403,JSON.stringify(denied.body));
+  assert.deepEqual(await readState(),original);
+  const changed=await editQuantity(valid);
+  assert.equal(changed.status,200,JSON.stringify(changed.body));
+  const changedState=await readState();
+  assertQuantity(changedState,91,9);
+  assert.equal(changedState.audit,original.audit+1);
+  assert.equal(changedState.versions,original.versions+2);
+  const stale=await editQuantity(valid);
+  assert.equal(stale.status,409,JSON.stringify(stale.body));
+  assert.deepEqual(await readState(),changedState);
+  const race=await Promise.all([editQuantity(patch(changedState,92,8)),editQuantity(patch(changedState,93,7))]);
+  assert.deepEqual(race.map(r=>r.status).sort((a,b)=>a-b),[200,409]);
+  const winner=await readState(), winningOk=race[0].status===200?92:93;
+  assertQuantity(winner,winningOk,100-winningOk);
+  assert.equal(winner.audit,changedState.audit+1);
+  assert.equal(winner.versions,changedState.versions+2);
+  const target=Number(changed.body.version);
+  assert.ok(Number.isSafeInteger(target)&&target>0);
+  const restored=await h.request('POST','/api/production/'+reportId+'/versions/'+target+'/restore',{token:s.managerToken,body:{expected_updated_at:winner.report.updated_at,reason:'Synthetic quantity restore'}});
+  assert.equal(restored.status,200,JSON.stringify(restored.body));
+  const restoredState=await readState();
+  assertQuantity(restoredState,91,9);
+  assert.equal(restoredState.audit,winner.audit+1);
+  assert.equal(restoredState.versions,winner.versions+2);
+  const editedExport=await h.request('GET','/api/reports/export-excel/company-data?date='+date+'&process_codes='+code+'&fresh=1',{token:s.adminToken});
+  assert.equal(editedExport.status,200,JSON.stringify(editedExport.body));
+  const editedRow=editedExport.body.data.processes[code].reports.find(r=>Number(r.id)===reportId);
+  assert.ok(editedRow);
+  assert.deepEqual(['tt_ok','tt_ng','actual_output'].map(k=>Number(editedRow[k])),[91,9,100]);
+  // Maintain the independent original aggregate oracle after exercising edits.
+  const reset=await editQuantity(patch(restoredState,90,10));
+  assert.equal(reset.status,200,JSON.stringify(reset.body));
+  assertQuantity(await readState(),90,10);
   const summary=await h.request('GET','/api/production/?date_from='+date+'&date_to='+date+'&monthly_worker_summary=1',{token:s.managerToken});
   assert.equal(summary.status,200,JSON.stringify(summary.body));
   const row=summary.body.mai_do_monthly_summary.find(x=>x.process_code===code&&Number(x.worker_id)===s.worker.workerId);
