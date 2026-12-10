@@ -481,6 +481,41 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     JOIN production_temp_machine_lines ml ON ml.temp_report_id=r.id
     WHERE r.work_date=? AND r.worker_id=? AND ml.machine_code='6' AND r.status='pending'`, [editDate,state.thirdWorker.workerId]);
   assert.equal(raceClaims.length,submitRace.status===201?1:0);
+  // Force a rejected restore regardless of which request won the race.
+  // Move the approved report away, then guarantee the historical slot is occupied.
+  if (restoreRace.status===200) {
+    const current = await readRestoreState();
+    const away = await h.request('PUT','/api/production/'+approvedId,{
+      token:state['gc-manager'],body:{expected_updated_at:current.report.updated_at,reason:'Synthetic deterministic restore rejection',
+        machine_lines:[{id:current.lines[0].id,participation_start_at:editDate+' 18:00:00',participation_end_at:editDate+' 20:00:00'}]}
+    });
+    assert.equal(away.status,200,JSON.stringify(away.body));
+    const claim=await h.submitReport(state.thirdWorkerToken,bodyFor('gc02-restore-forced-claim',12,14));
+    assert.equal(claim.status,201,JSON.stringify(claim.body));
+  }
+  const blockedState=await readRestoreState();
+  const blockedRestore=await restore(blockedState.report.updated_at);
+  assert.equal(blockedRestore.status,422,JSON.stringify(blockedRestore.body));
+  assert.equal(blockedRestore.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+  assert.deepEqual(await readRestoreState(),blockedState);
+  // Concurrent approved interval edit and submit compete for a different free slot.
+  const [editRace,editSubmitRace]=await Promise.all([
+    h.request('PUT','/api/production/'+approvedId,{token:state['gc-manager'],body:{
+      expected_updated_at:blockedState.report.updated_at,reason:'Synthetic approved edit submit race',
+      machine_lines:[{id:blockedState.lines[0].id,participation_start_at:editDate+' 16:00:00',participation_end_at:editDate+' 18:00:00'}]}}),
+    h.submitReport(state.workerToken,bodyFor('gc02-approved-edit-submit-race',16,18))
+  ]);
+  assert.ok((editRace.status===200&&editSubmitRace.status===422)||(editRace.status===422&&editSubmitRace.status===201),JSON.stringify({editRace,editSubmitRace}));
+  const afterEditRace=await readRestoreState();
+  if(editRace.status===422){
+    assert.equal(editRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+    assert.deepEqual(afterEditRace,blockedState);
+  } else {
+    assert.equal(editSubmitRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+    assert.equal(afterEditRace.audit.length,blockedState.audit.length+1);
+    assert.equal(intervalHour(afterEditRace.lines[0].participation_start_at),intervalHour(editDate+'T16:00:00'));
+  }
+
 
   // Two concurrent interval edits contend for the same free handoff window. The
   // machine-capacity lock must serialize the checks so only one claim commits.
