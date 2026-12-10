@@ -76,7 +76,7 @@ module.exports = {
         }
         const values = [...defectTotals.entries()]
             .filter(([, quantity]) => quantity > 0)
-            .map(([defectTypeId, quantity]) => [tempReportId, defectTypeId, Math.trunc(quantity)]);
+            .map(([defectTypeId, quantity]) => [tempReportId, defectTypeId, Number(processId) === 8 ? Math.round(quantity * 100) / 100 : Math.trunc(quantity)]);
 
         if (!values.length) return;
 
