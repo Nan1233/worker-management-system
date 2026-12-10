@@ -28,3 +28,17 @@ test('gross physical capacity is independent of saved net worker target',()=>{
  const [legacy]=buildMaiDoMonthlySummaries([{...base,physical_capacity:200,actual_time:0,total_time:2,deduction_time:1}]);
  assert.equal(legacy.planned_output,80);
 });
+
+
+test('Owner inspection separate process/month score, net hours independent of total deductions and exact boundaries',()=>{
+ const {buildInspectionMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ for(const code of ['K1','K2']){
+  const r={...base,process_code:code,operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:2,training_percent_snapshot:50,training_percent:100,actual_output:200};
+  const [m]=buildInspectionMonthlySummaries([r,{...r,actual_time:1,actual_output:25}]);
+  assert.deepEqual([m.actual_output,m.planned_output,m.percent,m.score],[225,250,90,15]);
+  for(const [output,score] of [[202,30],[200,25],[190,20],[180,15],[170,10],[160,10],[159,0]]){
+   const [s]=buildInspectionMonthlySummaries([{...r,actual_output:output}]);assert.equal(s.score,score);
+  }
+  assert.equal(buildInspectionMonthlySummaries([{...r,training_percent_snapshot:null}])[0].score,null);
+ }
+});

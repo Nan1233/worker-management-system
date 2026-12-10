@@ -1,7 +1,7 @@
 'use strict';
 
 const db = require('../config/db');
-const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
+const { buildMaiDoMonthlySummaries, buildInspectionMonthlySummaries } = require('../services/maiDoMonthlySummary');
 const { buildGcMonthlyScoreSummaries } = require('../services/gcMonthlyScoreSummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 const { getSettingsMapsForDates } = require('../services/formulaSettingsService');
@@ -135,7 +135,7 @@ exports.getApprovedReports = async (req, res) => {
         const processCode = String(report.process_code || '').trim().toUpperCase();
         const settings = settingsByDate.get(normalizeDateKey(report.work_date))?.[processCode]
           || settingsByDate.get(normalizeDateKey(report.work_date))?.GLOBAL;
-        const applyTraining = settings?.apply_training_percent !== false && Number(settings?.apply_training_percent) !== 0;
+        const applyTraining = ['K1','K2'].includes(processCode) || settings?.apply_training_percent !== false && Number(settings?.apply_training_percent) !== 0;
         const training = report.training_percent_snapshot == null || report.training_percent_snapshot === ''
           ? null : Number(report.training_percent_snapshot);
         if (!Number.isFinite(actual) || actual < 0 || !Number.isFinite(standard) || standard <= 0) continue;
@@ -152,7 +152,7 @@ exports.getApprovedReports = async (req, res) => {
       return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, actual_output: total.actual, planned_output: total.planned,
         percent: total.actual / total.planned * 100, hours: total.hours
-      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows) });
+      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows), inspection_monthly_summary: buildInspectionMonthlySummaries(rows) });
     }
 
     const [countRows] = await db.promise().query(

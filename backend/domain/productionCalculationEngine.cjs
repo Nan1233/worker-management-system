@@ -41,7 +41,10 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
-  const resolved = resolveSettings(settings);
+  const inspection = ['K1','K2'].includes(String(report.process_code || '').trim().toUpperCase());
+  // Owner TT Kiểm: use the persisted productive hours, not total deductions.
+  // F/CE category mapping is intentionally not inferred from legacy data.
+  const resolved = resolveSettings(inspection ? {...settings,actual_time_formula:'DATABASE_SNAPSHOT',apply_training_percent:1,output_formula:'ENTERED',output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME',achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
@@ -59,7 +62,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const initialAdjustedOutput = calculateAdjustedOutput({
+  const initialAdjustedOutput = inspection ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -75,7 +78,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     applyTrainingPercent: resolved.apply_training_percent,
     outputPerHourFormula: resolved.output_per_hour_formula,
     achievementFormula: resolved.achievement_formula,
-    hasMachinePerformance,
+    hasMachinePerformance: inspection ? false : hasMachinePerformance,
     machinePerformance,
     asNumber
   });

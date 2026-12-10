@@ -288,7 +288,8 @@ function excelOperationModeLabel(value) {
 }
 
 function reportSnapshot(report, settings = {}) {
-  const metrics = report.calculationSnapshot || calculateProductionMetrics(report, settings);
+  const inspection = ['K1','K2'].includes(normalize(report.process_code));
+  const metrics = inspection ? calculateProductionMetrics(report, settings) : (report.calculationSnapshot || calculateProductionMetrics(report, settings));
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
   // unchanged, but make the exported total agree with those detail columns.

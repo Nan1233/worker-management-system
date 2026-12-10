@@ -4,11 +4,11 @@ const {normalizeDateKey}=require('../../shared/excelDateKey.cjs');
 
 // Worker plan uses historical rate × net working hours × saved training.
 // Physical gross machine capacity is a separate metric.
-function buildMaiDoMonthlySummaries(rows){
+function buildMonthlySummaries(rows,processes){
  const groups=new Map();
  for(const row of rows||[]){
   const code=String(row.process_code||'').trim().toUpperCase();
-  if(!['MAI','DO'].includes(code)||String(row.status||'').trim().toLowerCase()!=='approved')continue;
+  if(!processes.includes(code)||String(row.status||'').trim().toLowerCase()!=='approved')continue;
   const worker=Number(row.worker_id), month=normalizeDateKey(row.work_date).slice(0,7);
   if(!Number.isSafeInteger(worker)||worker<=0||!/^\d{4}-\d{2}$/.test(month))continue;
   const key=JSON.stringify([worker,code,month]);
@@ -20,7 +20,7 @@ function buildMaiDoMonthlySummaries(rows){
   const storedNet=asNumber(row.actual_time);
   const gross=asNumber(row.total_time), deduction=asNumber(row.deduction_time);
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
-  const net=machine&&storedNet===0&&gross!==null&&deduction!==null&&gross>=deduction?gross-deduction:storedNet;
+  const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&gross>=deduction?gross-deduction:storedNet;
   const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});
   groups.get(key).rows.push({output,plannedOutput:target.plannedOutput});
  }
@@ -29,4 +29,6 @@ function buildMaiDoMonthlySummaries(rows){
   return {...identity,report_count:rows.length,actual_output:score.output,planned_output:score.plannedOutput,percent:score.achievement===null?null:score.achievement*100,score:score.score};
  });
 }
-module.exports={buildMaiDoMonthlySummaries};
+const buildMaiDoMonthlySummaries=rows=>buildMonthlySummaries(rows,['MAI','DO']);
+const buildInspectionMonthlySummaries=rows=>buildMonthlySummaries(rows,['K1','K2']);
+module.exports={buildMaiDoMonthlySummaries,buildInspectionMonthlySummaries};

@@ -377,3 +377,25 @@ test('All six Workbook1 forms use Gia công percentage bands at thresholds',asyn
     }
   }
 });
+
+
+for(const code of ['K1','K2']){
+ test(code+' owner resolved-hours historical target and corrected quantities survive XLSX round-trip',async()=>{
+  const {FORMS}=require('../electron/originalProcessExcelTemplate.cjs');
+  const {calculateProductionMetrics}=require('../electron/productionCalculationEngine.cjs');
+  const form=FORMS[code];
+  for(const [ok,ng] of [[185,15],[190,10]]){
+   const report={id:9001,process_code:code,operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',worker_code:'SYNTH-INSPECT',full_name:'Synthetic inspection',product_name:'SYNTH-X',shift:'A',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:ok,tt_ng:ng,actual_output:200,defects:[],deductions:[],dataSource:'production_reports',isApprovedDatabaseRecord:true};
+   const m=calculateProductionMetrics(report);
+   assert.deepEqual([m.workingTime,m.actualTime,m.deductionTime,m.plannedOutput,m.adjustedOutput,m.ok,m.allNg,m.achievement],[5,4,2,200,200,ok,ng,1]);
+   const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:code,payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{[code]:{reports:[report]}}}});
+   const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);
+   const sheet=book.getWorksheet(form.sheet);assert.ok(sheet);
+   const col=key=>Object.entries(form.fields).find(([,v])=>v===key)?.[0];
+   const get=key=>{const cell=sheet.getCell(col(key)+form.first);return cell.type===ExcelJS.ValueType.Formula?cell.result:cell.value;};
+   assert.equal(get('actualTime'),4);assert.equal(get('output'),200);assert.equal(get('ok'),ok);assert.equal(get('ng'),ng);
+   assert.equal(get(code==='K1'?'expectedOutput':'standard'),200);assert.equal(get('achievement'),1);
+   if(code==='K2'){assert.equal(get('workingTime'),5);assert.equal(get('training'),.5);}
+  }
+ });
+}

@@ -162,3 +162,40 @@ for(const code of ['K1','K2']){
   await verifyReviewLifecycle({db,workerToken:state['workerToken'+code],managerToken:state['managerToken'+code],body,code,historicalVersionId});
  });
 }
+
+
+// Verify existing form contract (entered net + detailed deduction) through
+// real HTTP. This does not claim independent Owner F mapping.
+for(const code of ['K1','K2']){
+ test(code+': approved historical training aggregate and Worker/Manager API parity',options,async()=>{
+  const db=state.db,date=h.vnDate(-9),worker=state.workers[code];
+  const [[proc]]=await db.query('SELECT id FROM processes WHERE process_code=?',[code]);
+  const product='SYNTH-OWNER-'+code;
+  await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,status) VALUES (?,?,?,?, 'active')",[proc.id,code,product,100]);
+  await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,status) VALUES (?,?,100,0,1,?,'active')",[proc.id,product,h.vnDate(-30)]);
+  // A dedicated synthetic employee prevents altering the existing lifecycle fixture.
+  const person=await h.createUser(db,{username:'owner-oracle-'+code,role:'worker',workerCode:'OWNER-'+code,processCodes:[code],trainingPercent:50});
+  const token=(await h.loginWorker(person.workerCode)).token, manager=state['managerToken'+code];
+  const body=await h.manualReportBody(db,{processCode:code,workDate:date,shift:'A',ok:200,actualHours:4,deductionHours:1,productCode:product,standardOutput:100});
+  const created=await h.submitReport(token,body);assert.equal(created.status,201,JSON.stringify(created.body));
+  const approval=await h.request('POST','/api/production-temp/approve-selected',{token:manager,body:{ids:[created.body.id]}});
+  assert.equal(approval.status,200,JSON.stringify(approval.body));
+  const id=approval.body.data.approved_ids[0];
+  const detail=await h.request('GET','/api/production/'+id,{token});
+  assert.equal(detail.status,200,JSON.stringify(detail.body));
+  const keys=['total_time','actual_time','deduction_time','standard_output','training_percent_snapshot','actual_output','tt_ok','tt_ng'];
+  assert.deepEqual(keys.map(k=>Number(detail.body.data[k])),[5,4,1,100,50,200,200,0]);
+  const list=await h.request('GET','/api/production?date_from='+date+'&date_to='+date+'&process_id='+proc.id,{token:manager});
+  assert.equal(list.status,200,JSON.stringify(list.body));
+  const row=list.body.data.find(r=>Number(r.id)===Number(id));assert.ok(row);
+  assert.deepEqual(keys.map(k=>Number(row[k])),[5,4,1,100,50,200,200,0]);
+  const monthly=await h.request('GET','/api/production?date_from='+date+'&date_to='+date+'&process_id='+proc.id+'&monthly_worker_summary=1',{token:manager});
+  assert.equal(monthly.status,200,JSON.stringify(monthly.body));
+  const m=monthly.body.inspection_monthly_summary.find(r=>Number(r.worker_id)===Number(person.workerId)&&r.process_code===code);
+  assert.ok(m);assert.deepEqual([m.planned_output,m.actual_output,m.percent,m.score],[200,200,100,25]);
+  const dashboard=await h.request('GET','/api/dashboard/summary?from='+date+'&to='+date+'&process_id='+proc.id,{token:manager});
+  assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+  const w=dashboard.body.data.worker_summary.find(r=>Number(r.worker_id)===Number(person.workerId));assert.ok(w);
+  assert.deepEqual([w.planned_output,w.actual_output,w.worker_hours,w.completion_percent],[200,200,4,100]);
+ });
+}
