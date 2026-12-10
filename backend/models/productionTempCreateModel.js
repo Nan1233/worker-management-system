@@ -292,6 +292,17 @@ module.exports = {
         const process = Number(processId);
         if (!Number.isInteger(process) || process <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !shiftKey || !machines.length) return;
 
+        // GC master configuration and report writes must serialize on the
+        // same machine rows, before the date/shift-specific capacity locks.
+        // Read with a locking current read, not the transaction's old snapshot.
+        const ids = [...new Set((Array.isArray(machineLines) ? machineLines : []).map(line => Number(line.machine_id)).filter(id => Number.isSafeInteger(id) && id > 0))].sort((a,b)=>a-b);
+        if (process === 1) {
+            const idClause = ids.length ? `id IN (${ids.map(()=>"?").join(",")}) OR ` : "";
+            await query(executor,
+                `SELECT id FROM machines WHERE process_id=? AND (${idClause}UPPER(TRIM(machine_code)) IN (${machines.map(()=>"?").join(",")})) ORDER BY id FOR UPDATE`,
+                [process,...ids,...machines]);
+        }
+
         // Batch the deterministic machine keys into one INSERT + one ordered locking SELECT.
         // Sorting the hashed keys gives every concurrent submission the same lock acquisition order,
         // while keeping the Cloudflare Worker statement budget independent of machine count.
