@@ -21,11 +21,24 @@ function normalizeCode(value) {
   return String(value ?? '').trim().toUpperCase();
 }
 
+function explicitK2Shortage(report) {
+  if (normalizeCode(report.process_code) !== 'K2') return null;
+  let extra = report.extra_data;
+  if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { throw new Error('Invalid K2 metadata'); } }
+  if (!extra || !Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours')) return null;
+  const f = extra.k2_shortage_hours;
+  if (typeof f !== 'number' || !Number.isFinite(f) || f < 0 || f > 12) throw new Error('Invalid K2 shortage hours');
+  return f;
+}
 function calculateNg(report = {}) {
   const details = Array.isArray(report.defects) ? report.defects : [];
   const databaseNg = asInteger(report.tt_ng);
   if (!details.length) return { allNg: databaseNg, countedNg: databaseNg };
   const detailNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
+  if (explicitK2Shortage(report) !== null) {
+    const counted = details.reduce((sum,item)=>sum+(['TÁI ĐI CVN','KQD'].includes(String(item.defect_name ?? item.defect_type_name ?? '').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase()) ? 0 : defectQuantity(item)),0);
+    return {allNg: databaseNg === null ? counted : databaseNg, countedNg: databaseNg === null ? counted : databaseNg, detailNg};
+  }
   const allNg = databaseNg === null ? detailNg : databaseNg;
   return { allNg, countedNg: allNg, detailNg };
 }
@@ -34,6 +47,13 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
   // For approved database reports, actual_time is an immutable DB snapshot.
   // Never recompute it from working/deduction hours for Excel export.
   const databaseActualTime = asNumber(report.actual_time);
+  const f = explicitK2Shortage(report);
+  if (f !== null) {
+    const v = asNumber(report.total_time);
+    const w = v === null ? null : v-f;
+    if (w === null || w < 0 || v > 12 || (databaseActualTime !== null && Math.abs(databaseActualTime-w)>.02)) throw new Error('K2 V-F does not match stored W');
+    return w;
+  }
   if (databaseActualTime !== null) return databaseActualTime;
 
   const resolved = resolveSettings(settings);
@@ -159,7 +179,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   // the approved production_reports record.
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
-  const actualTime = asNumber(report.actual_time);
+  const actualTime = explicitK2Shortage(report) !== null ? calculateActualTime(report,settings) : asNumber(report.actual_time);
   const ok = asInteger(report.tt_ok);
   const ng = calculateNg(report);
   const enteredOutput = asInteger(report.actual_output);

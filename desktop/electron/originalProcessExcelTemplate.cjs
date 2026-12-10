@@ -12,7 +12,7 @@ const FORMS = Object.freeze({
   MAI: { file:"01_MAU_MAI.xlsx", sheet:"MÀI", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",H:"training",I:"workingTime",J:"actualTime",K:"deductionTime",AF:"product",AG:"standard",AH:"output",AI:"achievement",AK:"outputPerHour",AL:"ok",AM:"ng"}, deductions:["L","AE"], defects:["AN","AT"] },
   DO: { file:"02_MAU_DO.xlsx", sheet:"ĐO", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",G:"training",H:"workingTime",I:"actualTime",J:"deductionTime",AB:"product",AC:"standard",AD:"output",AE:"achievement",AG:"outputPerHour",AH:"ok",AI:"ngRate",AJ:"ng"}, deductions:["K","AA"], defects:["AK","AO"] },
   K1: { file:"03_MAU_KIEM_1.xlsx", sheet:"KIỂM 1", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",D:"product",F:"extra:press_date",G:"machine",H:"extra:press_box_shift",I:"deductionTime",J:"extra:deduction_work",K:"extra:late_early_hours",L:"extra:xlbv_deduction_worker",N:"actualTime",O:"expectedOutput",P:"output",Q:"achievement",S:"outputPerHour",T:"ok",U:"ng",V:"ngRate"}, defects:["W","BE"] },
-  K2: { file:"04_MAU_KIEM_2.xlsx", sheet:"KIỂM 2", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",D:"training",E:"deductionTime",V:"workingTime",W:"actualTime",X:"product",Y:"standard",Z:"output",AA:"achievement",AC:"outputPerHour",AD:"ok",AE:"ng",AF:"ngRate"}, deductions:["F","T"], deductionHeader:2, defects:["AG","CE"] },
+  K2: { file:"04_MAU_KIEM_2.xlsx", sheet:"KIỂM 2", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",D:"training",E:"deductionTime",V:"workingTime",W:"actualTime",X:"product",Y:"standard",Z:"output",AA:"achievement",AC:"outputPerHour",AD:"ok",AE:"ng",AF:"ngRate"}, deductions:["F","T"], deductionHeader:2, defects:["AG","CH"] },
   CAN: { file:"05_MAU_CAN.xlsx", sheet:"CÁN", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",F:"actualTime",G:"product",H:"extra:material_code",I:"expectedOutput",J:"output",K:"achievement",M:"outputPerHour",N:"ngRate",O:"ng"}, defects:["P","S"] },
   EP: { file:"06_MAU_EP.xlsx", sheet:"ÉP", header:3, first:4, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",F:"deductionTime",G:"actualTime",H:"product",I:"product",J:"standard",K:"output",L:"achievement",N:"outputPerHour",O:"ng",AF:"workingTime"}, deductions:["W","AE"], defects:["P","V"] },
   XLBV: { file:"07_MAU_XLBV.xlsx", sheet:"XLBV", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",J:"ok",K:"actualTime",M:"product",O:"expectedOutput",P:"output",Q:"achievement",S:"outputPerHour",T:"ng",U:"ngRate"}, defects:["V","AI"] }
@@ -263,7 +263,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         return norm(raw.replace(/^code:/i,""))===expectedCode;
       })
     ) : [];
-    const matches=codedMatches.length===1 ? codedMatches : workbook1
+    const k2Fixed = code==="K2" ? ({[toNumber("CE")]:"Tái đi CVN",[toNumber("CF")]:"THIẾU LIỆU",[toNumber("CG")]:"CHỜ XLBV",[toNumber("CH")]:"KQD"})[d.col] : null;
+    const matches=k2Fixed ? defectTypes.filter(t=>[t.label,...(t.aliases||[])].some(v=>norm(String(v).replace(/^name:/,""))===norm(k2Fixed))) : codedMatches.length===1 ? codedMatches : workbook1
       ? defectTypes.filter(t=>[t.label,...(t.aliases||[])].some(v=>{
           const raw=String(v); const normalized=norm(raw.replace(/^(name:|code:)/,""));
           if(raw.startsWith("id:") || !normalized) return false;
@@ -631,6 +632,14 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     for(const d of [...mappedDefects,...extraDefects]){
       const value=d.type ? [d.type.key,...(d.type.aliases||[])].map(key=>defectDetails.get(key)).find(v=>v!==undefined) ?? null : matchDefect(d.header,defectDetails);
       if(value!==null)row.getCell(d.col).value=value;
+    }
+    if(code==="K2" && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")) {
+      const r=row.number;
+      const overflow=unmatchedMaiDeductionCol===null ? "" : ","+row.getCell(unmatchedMaiDeductionCol).address;
+      row.getCell("E").value={formula:"SUM(G"+r+":T"+r+overflow+")",result:snapshot.deductionTime};
+      const included=[...mappedDefects,...extraDefects].filter(d=>d.col>toNumber("CH") && d.type && !["TÁI ĐI CVN","KQD"].includes(String(d.type.label||"").normalize("NFC").trim().toUpperCase())).map(d=>row.getCell(d.col).address);
+      row.getCell("AE").value={formula:"SUM(AG"+r+":CD"+r+",CF"+r+":CG"+r+(included.length?","+included.join(","):"")+")",result:snapshot.countedNg};
+      row.getCell("AD").value={formula:"Z"+r+"-AE"+r,result:snapshot.ok};
     }
   }
   if (workbook1) {

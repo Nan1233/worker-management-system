@@ -255,3 +255,28 @@ test('K2 explicit manual HTTP lifecycle retains F, independent E and all NG thro
  const restored=await h.request('POST','/api/production/'+approvedId+'/versions/'+target.version_no+'/restore',{token:manager,body:{expected_updated_at:row.updated_at,reason:'Synthetic K2 restore'}});
  assert.equal(restored.status,200,JSON.stringify(restored.body));await check(true,approvedId,1,186);
 });
+
+test('K2 explicit machine HTTP lifecycle preserves F and full NG details',options,async()=>{
+ const db=state.db,worker=state.workerTokenK2,manager=state.managerTokenK2;
+ const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='K2'");
+ const [[machine]]=await db.query("SELECT id,machine_code FROM machines WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[proc.id]);assert.ok(machine);
+ const product='IT-K2-MACHINE-EXPLICIT',date=h.vnDate(-5);
+ await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,status) VALUES (?,?,?,?, 'active')",[proc.id,'K2',product,100]);
+ await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,status) VALUES (?,?,100,0,1,?,'active')",[proc.id,product,h.vnDate(-30)]);
+ const [catalogue]=await db.query("SELECT id,defect_name FROM defect_types WHERE process_id=? AND status='active'",[proc.id]);
+ const defects=[['TÁI ĐI CVN',8],['KQD',4],['THIẾU LIỆU',5],['CHỜ XLBV',10]].map(([name,quantity])=>{const d=catalogue.find(x=>String(x.defect_name).normalize('NFC').trim().toUpperCase()===name);assert.ok(d,name);return {defect_type_id:d.id,quantity};});
+ const body=await h.manualReportBody(db,{processCode:'K2',workDate:date,shift:'A',ok:0,ng:0,actualHours:4,deductionHours:2,productCode:product,standardOutput:100});
+ const line={machine_code:machine.machine_code,product_code:product,machine_time_hours:5,actual_time_hours:4,deduction_time_hours:2,ok_quantity:185,ng_quantity:15,defects,deductions:body.deductions};
+ Object.assign(body,{operation_mode:'MACHINE',machine_no:machine.machine_code,total_time:5,extra_data:{k2_shortage_hours:1},deductions:[],machine_lines:[line]});
+ const created=await h.submitReport(worker,body);assert.equal(created.status,201,JSON.stringify(created.body));const id=created.body.id;
+ const check=async(approved,id,ok)=>{const table=approved?'production_reports':'production_reports_temp',child=approved?'production_report':'production_temp',fk=approved?'report_id':'temp_report_id';const [[r]]=await db.query('SELECT * FROM '+table+' WHERE id=?',[id]);assert.ok(r);const extra=typeof r.extra_data==='string'?JSON.parse(r.extra_data):r.extra_data;assert.equal(extra.k2_shortage_hours,1);assert.deepEqual(['total_time','actual_time','deduction_time','tt_ok','tt_ng','actual_output'].map(k=>Number(r[k])),[5,4,2,ok,15,ok+15]);const [lines]=await db.query('SELECT * FROM '+child+'_machine_lines WHERE '+fk+'=?',[id]);assert.equal(lines.length,1);const l=lines[0];assert.deepEqual([Number(l.machine_time_hours),Number(l.deduction_time_hours),Number(l.ok_quantity),Number(l.ng_quantity)],[5,2,ok,15]);const [details]=await db.query('SELECT defect_type_id,quantity FROM '+child+'_machine_defects WHERE machine_line_id=?',[l.id]);assert.deepEqual(details.map(d=>[Number(d.defect_type_id),Number(d.quantity)]).sort((a,b)=>a[0]-b[0]),defects.map(d=>[Number(d.defect_type_id),d.quantity]).sort((a,b)=>a[0]-b[0]));return {r,l};};
+ let pending=await check(false,id,185);
+ const pe=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{...body,note:'Synthetic K2 machine pending',expected_updated_at:pending.r.updated_at}});assert.equal(pe.status,200,JSON.stringify(pe.body));await check(false,id,185);
+ const approval=await h.request('POST','/api/production-temp/approve-selected',{token:manager,body:{ids:[id]}});assert.equal(approval.status,200,JSON.stringify(approval.body));const aid=approval.body.data.approved_ids[0];
+ let approved=await check(true,aid,185);
+ const edit=async(ok,current)=>h.request('PUT','/api/production/'+aid,{token:manager,body:{machine_lines:[{id:current.l.id,ok_quantity:ok,ng_quantity:15,actual_quantity:ok+15,defects}],reason:'Synthetic K2 machine quantity edit',expected_updated_at:current.r.updated_at}});
+ const first=await edit(186,approved);assert.equal(first.status,200,JSON.stringify(first.body));approved=await check(true,aid,186);
+ const [[target]]=await db.query("SELECT version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=?",[aid,Number(first.body.version)]);assert.ok(target);const snap=typeof target.snapshot_json==='string'?JSON.parse(target.snapshot_json):target.snapshot_json;assert.equal(snap.machineLines[0].defects.reduce((s,d)=>s+Number(d.quantity),0),27);
+ const second=await edit(187,approved);assert.equal(second.status,200,JSON.stringify(second.body));approved=await check(true,aid,187);
+ const restored=await h.request('POST','/api/production/'+aid+'/versions/'+target.version_no+'/restore',{token:manager,body:{reason:'Synthetic K2 machine restore',expected_updated_at:approved.r.updated_at}});assert.equal(restored.status,200,JSON.stringify(restored.body));await check(true,aid,186);
+});

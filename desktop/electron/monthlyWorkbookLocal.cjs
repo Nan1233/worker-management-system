@@ -392,11 +392,12 @@ function reportDetailItems(report, processCode, kind) {
   const reportItems = Array.isArray(report?.[reportKey]) ? report[reportKey] : [];
   const isGcMachine = normalize(processCode) === 'GC'
     && normalize(report?.operation_mode) === 'MACHINE';
-  const lines = Array.isArray(report?.machineLines) ? report.machineLines : [];
-  if (!isGcMachine || !lines.length) return reportItems;
+  const lines = Array.isArray(report?.machineLines) ? report.machineLines : Array.isArray(report?.machine_lines) ? report.machine_lines : [];
+  const explicitK2Machine = normalize(processCode) === 'K2' && normalize(report?.operation_mode) === 'MACHINE' && Object.prototype.hasOwnProperty.call(parseExtraData(report),'k2_shortage_hours');
+  if ((!isGcMachine && !explicitK2Machine) || !lines.length) return reportItems;
 
   const lineItems = lines.flatMap((line) => {
-    const direct = parseDetailArray(line?.[kind]);
+    const direct = parseDetailArray(line?.[kind] ?? line?.[reportKey]);
     if (direct.length) return direct;
     return parseDetailArray(line?.[kind === 'deduction' ? 'deductions_json' : 'defects_json']);
   });
@@ -653,7 +654,7 @@ function makeColumns(processCode, deductionTypes, defectTypes) {
       headers: { product: 'MÃ SẢN PHẨM', machine: 'Máy/vị trí Kiểm 1', output: 'TT Kiểm 1', outputPerHour: 'NS/H Kiểm 1', achievement: '% năng suất', ng: 'Tổng NG Kiểm 1' }
     },
     K2: {
-      fields: ['stt','workerCode','workerName','shift','training','deductionTime','@deduction','workingTime','actualTime','product','machine','standard','enteredOutput','output','achievement','outputPerHour','ok','ng','ngRate','@defect'],
+      fields: ['stt','workerCode','workerName','shift','training','deductionTime','extra:k2_shortage_hours','@deduction','workingTime','actualTime','product','machine','standard','enteredOutput','output','achievement','outputPerHour','ok','ng','ngRate','@defect'],
       headers: { product: 'Mã SP Kiểm 2', machine: 'Máy/vị trí Kiểm 2', output: 'TT Kiểm 2', outputPerHour: 'Năng suất/giờ', achievement: '% năng suất', ng: 'Tổng NG Kiểm 2' }
     },
     CAN: {

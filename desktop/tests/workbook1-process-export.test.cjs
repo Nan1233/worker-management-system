@@ -425,3 +425,15 @@ test('K2 export preserves explicit F zero or one independently of E and leaves l
   assert.equal(row.getCell('Y').result,report.actual_time*50);
  }
 });
+
+test('K2 explicit XLSX round trip retains excluded details and native cached formulas',async()=>{
+ const report={id:901,process_code:'K2',work_date:'2026-11-10',worker_code:'SYNTH',full_name:'Synthetic',product_name:'P1',status:'approved',operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,tt_ok:185,tt_ng:15,actual_output:200,extra_data:{k2_shortage_hours:1},defects:[{defect_name:'Tái đi CVN',quantity:8},{defect_name:'KQD',quantity:4},{defect_name:'THIẾU LIỆU',quantity:5},{defect_name:'CHỜ XLBV',quantity:10}],deductions:[{deduction_name:'Synthetic E',hours:2}]};
+ const built=await buildProcessWorkbookLocal({date:'2026-11-01',processCode:'K2',payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',processes:{K2:{reports:[report]}}}});
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);const sheet=wb.getWorksheet('KIỂM 2');
+ let r;sheet.eachRow((row,i)=>{if(row.getCell('B').value==='SYNTH')r=i;});assert.ok(r);
+ const val=c=>sheet.getCell(c+r).value;
+ assert.equal(val('F'),1);assert.equal(val('V'),5);assert.deepEqual(val('W'),{formula:'V'+r+'-F'+r,result:4});
+ assert.equal(val('E').result,2);assert.equal(val('Y').result,200);assert.equal(val('AA').result,1);assert.equal(val('AD').result,185);assert.equal(val('AE').result,15);
+ assert.deepEqual(['CE','CF','CG','CH'].map(val),[8,5,10,4]);
+ assert.match(val('AE').formula,/CF\\d+:CG\\d+/);assert.doesNotMatch(val('AE').formula,/CE\\d+|CH\\d+/);
+});
