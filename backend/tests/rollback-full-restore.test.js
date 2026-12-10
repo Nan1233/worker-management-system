@@ -376,7 +376,7 @@ test('restore API forwards expected_updated_at and frontend sends current report
 test('restore parent update includes complete F01 F03 F04 fields while preserving report id and runtime timestamps', () => {
   const source = fs.readFileSync(path.join(ROOT, 'services/approvedReportRestoreService.js'), 'utf8');
   assert.match(source, /REPORT_FIELDS\.filter\(\(field\) => !\['id'\]\.includes\(field\)\)/);
-  assert.match(source, /updated_at=NOW\(\) WHERE id=\?/);
+  assert.match(source, /updated_at=GREATEST\(NOW\(\), updated_at \+ INTERVAL 1 SECOND\) WHERE id=\?/);
   assert.doesNotMatch(require('../services/approvedVersionSnapshotService').REPORT_FIELDS.join(','), /updated_at|created_at|updated_by/);
 });
 

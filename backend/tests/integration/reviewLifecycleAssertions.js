@@ -81,6 +81,33 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.ok(new Date(winnerRow.updated_at).getTime()>new Date(raceVersion).getTime());
   assert.equal(await approvedAudit(),auditBefore+1);
   for(const key of ['tt_ok','tt_ng','actual_output','total_time','actual_time','deduction_time','training_percent_snapshot','standard_output'])assert.equal(String(winnerRow[key]),String(after[key]),code+' race preserves '+key);
+  // Restore the known post-edit snapshot, not an assumed initial version number.
+  const targetVersion=Number(changed.body.version);
+  assert.ok(Number.isSafeInteger(targetVersion)&&targetVersion>0);
+  const restore=(version,expected_updated_at)=>h.request('POST','/api/production/'+approvedId+'/versions/'+version+'/restore',{token:managerToken,body:{expected_updated_at,reason:'Synthetic restore race'}});
+  const readApproved=async()=>(await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]))[0][0];
+  const restoreAudit=async()=>Number((await db.query("SELECT COUNT(*) AS n FROM activity_logs WHERE action='REPORT_RESTORED' AND entity_type='approved_report' AND entity_id=?",[String(approvedId)]))[0][0].n);
+  const versionCount=async()=>Number((await db.query("SELECT COUNT(*) AS n FROM report_versions WHERE report_type='approved' AND report_id=?",[approvedId]))[0][0].n);
+  const preRestoreAudit=await restoreAudit(),preRestoreVersions=await versionCount();
+  const restoreRace=await Promise.all([restore(targetVersion,winnerRow.updated_at),restore(targetVersion,winnerRow.updated_at)]);
+  assert.deepEqual(restoreRace.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' concurrent restores');
+  const restored=await readApproved();
+  assert.equal(restored.note,after.note);
+  assert.ok(new Date(restored.updated_at).getTime()>new Date(winnerRow.updated_at).getTime());
+  assert.equal(await restoreAudit(),preRestoreAudit+1);
+  assert.equal(await versionCount(),preRestoreVersions+2);
+  const editAuditBefore=await approvedAudit(),restoreAuditBefore=await restoreAudit();
+  const mixed=await Promise.all([
+    h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note:'Mixed race edit winner',reason:'Synthetic edit versus restore',expected_updated_at:restored.updated_at}}),
+    restore(targetVersion,restored.updated_at)
+  ]);
+  assert.deepEqual(mixed.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' edit versus restore');
+  const final=await readApproved();
+  assert.equal(final.note,mixed[0].status===200?'Mixed race edit winner':after.note);
+  assert.ok(new Date(final.updated_at).getTime()>new Date(restored.updated_at).getTime());
+  assert.equal(await approvedAudit(),editAuditBefore+(mixed[0].status===200?1:0));
+  assert.equal(await restoreAudit(),restoreAuditBefore+(mixed[1].status===200?1:0));
+  for(const key of ['tt_ok','tt_ng','actual_output','total_time','actual_time','deduction_time','training_percent_snapshot','standard_output'])assert.equal(String(final[key]),String(after[key]),code+' restore parity '+key);
   const [[count]]=await db.query('SELECT COUNT(*) AS n FROM production_reports WHERE source_temp_id=?',[id]);
   assert.equal(Number(count.n),1);
 }
