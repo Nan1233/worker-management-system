@@ -32,3 +32,11 @@ test('CAN EP worker and process plans use stored productive hours and historical
  const rule="WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('CAN','EP')) THEN CASE WHEN r.standard_output IS NOT NULL AND r.actual_time IS NOT NULL THEN r.standard_output*r.actual_time ELSE 0 END";
  assert.equal(source.split(rule).length-1,2);
 });
+
+test('dashboard approved report aggregates exclude soft-deleted reports',()=>{
+ const queries=source.split('\n').filter(line=>line.includes('production_reports r')&&line.includes('WHERE r.work_date BETWEEN ? AND ?'));
+ assert.equal(queries.length,0);
+ const approved=source.split('\n').filter(line=>line.includes('production_reports r')&&line.includes("WHERE r.status='approved' AND r.work_date BETWEEN ? AND ?"));
+ assert.ok(approved.length>=10);
+ assert.match(source,/production_reports_temp r WHERE r.work_date BETWEEN \? AND \? AND r.status IN \('pending','need_fix'\)/);
+});

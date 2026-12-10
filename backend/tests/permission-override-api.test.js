@@ -198,3 +198,15 @@ test('legacy deny rows cannot revoke mandatory lead permissions', async () => {
   const { service } = load(fake);
   assert.equal(await service.hasPermission({ id: 7, role: 'lead' }, 'REPORT_APPROVED_EDIT'), true);
 });
+
+test('persisted grants cannot exceed the current role ceiling after a role change', async () => {
+ const fake=createFakeDb();
+ fake.state.user.set('8:REPORT_APPROVE',1);
+ fake.state.user.set('8:PERMISSION_MANAGE',1);
+ fake.state.role.set('lead:REPORT_DELETE',1);
+ fake.state.user.set('9:PERMISSION_MANAGE',1);
+ const {service}=load(fake);
+ for(const [id,role,code] of [[8,'worker','REPORT_APPROVE'],[8,'worker','PERMISSION_MANAGE'],[7,'lead','REPORT_DELETE'],[9,'manager','PERMISSION_MANAGE']]) assert.equal(await service.hasPermission({id,role},code),false);
+ assert.equal(await service.hasPermission({id:8,role:'worker'},'WORKER_ENTRY'),true);
+ assert.equal(await service.hasPermission({id:7,role:'lead'},'REPORT_APPROVED_EDIT'),true);
+});

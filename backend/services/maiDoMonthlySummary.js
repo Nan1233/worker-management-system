@@ -6,11 +6,14 @@ const {normalizeDateKey}=require('../../shared/excelDateKey.cjs');
 // Physical gross machine capacity is a separate metric.
 function buildMonthlySummaries(rows,processes){
  const groups=new Map();
+ const seenReportIds=new Set();
  for(const row of rows||[]){
   const code=String(row.process_code||'').trim().toUpperCase();
   if(!processes.includes(code)||String(row.status||'').trim().toLowerCase()!=='approved')continue;
   const worker=Number(row.worker_id), month=normalizeDateKey(row.work_date).slice(0,7);
   if(!Number.isSafeInteger(worker)||worker<=0||!/^\d{4}-\d{2}$/.test(month))continue;
+  const id=Number(row.id);
+  if(Number.isSafeInteger(id)&&id>0){if(seenReportIds.has(id))continue;seenReportIds.add(id);}
   const key=JSON.stringify([worker,code,month]);
   if(!groups.has(key))groups.set(key,{worker_id:worker,worker_code:row.worker_code,process_code:code,year_month:month,rows:[]});
   const percent=asNumber(row.training_percent_snapshot);

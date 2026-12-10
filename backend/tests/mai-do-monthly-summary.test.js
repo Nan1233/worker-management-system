@@ -56,3 +56,10 @@ test('CAN and EP monthly target uses saved productive hours and rate without tra
  assert.equal(result.find(x=>x.worker_id===2).actual_output,12);
  assert.equal(result.find(x=>x.process_code==='EP').planned_output,20);
 });
+
+test('monthly common process totals exclude duplicate approved report identities and deleted reports',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ const r={...base,id:101,process_code:'EP',actual_time:2,standard_output:10,actual_output:15};
+ const [m]=buildCommonProcessMonthlySummaries([r,{...r},{...r,id:102,status:'deleted'},{...r,id:103,actual_output:5}]);
+ assert.deepEqual([m.report_count,m.actual_output,m.planned_output,m.percent],[2,20,40,50]);
+});

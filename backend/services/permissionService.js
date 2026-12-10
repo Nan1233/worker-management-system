@@ -171,10 +171,9 @@ async function getEffectivePermissions(user) {
     }
   }
   applyMandatoryRolePermissions(role, result);
-  if (role === 'admin_ops') {
-    // Role/user overrides may revoke operational rights, but cannot grant beyond this hard ceiling.
-    for (const code of [...result]) if (!CAPABILITIES.admin_ops.has(code)) result.delete(code);
-  }
+  // Persisted overrides may outlive role changes or predate write-side ceilings.
+  // Enforce the current role ceiling on every effective-permission read.
+  for (const code of [...result]) if (!CAPABILITIES[role]?.has(code)) result.delete(code);
   // Do not re-cache permission rows loaded before a concurrent override change.
   if (userId && generation === cacheGeneration) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
   return result;
