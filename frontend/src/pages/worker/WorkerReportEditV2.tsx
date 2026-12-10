@@ -86,6 +86,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const [loading, setLoading] = useState(true);
   const [loadingMasterData, setLoadingMasterData] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState(0);
   const [showNg, setShowNg] = useState(false);
@@ -296,7 +297,9 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   // KQD is ordinary NG: actual output = TT OK + every NG (no KQD exclusion flag).
   const recalcQuality = (next: FormState) => {
     const totalNg = editNgOptions.reduce((sum: number, item: any) => sum + (next.k2WorkbookMode === "K2" && next.k2ShortageHours !== "" && ["TÁI ĐI CVN", "KQD"].includes(s(item.label).normalize("NFC").trim().toUpperCase()) ? 0 : Math.max(0, (capabilities.processCode === 'CAN' ? n(next[item.key]) : Math.trunc(n(next[item.key]))))), 0);
-    return { ...next, ttNg: String(totalNg), actualOutput: String(Math.max(0, (capabilities.processCode === 'CAN' ? n(next.ttOk) : Math.trunc(n(next.ttOk)))) + totalNg) };
+    const ok = Math.max(0, capabilities.processCode === 'CAN' ? n(next.ttOk) : Math.trunc(n(next.ttOk)));
+    const can = capabilities.processCode === 'CAN';
+    return { ...next, ttNg: String(can ? Math.round(totalNg * 100) / 100 : totalNg), actualOutput: String(can ? (Math.round(ok * 100) + Math.round(totalNg * 100)) / 100 : ok + totalNg) };
   };
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
   const updateNg = (key: NgKey, value: string) => writeForm("ng:" + key, (current) => recalcQuality({ ...current, [key]: capabilities.processCode === "CAN" ? value : value.replace(/\D/g, "") }));
@@ -317,7 +320,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly && !approvedMaiDoQuantity;
   const isK1Report = Number(report?.process_id) === 4;
   const save = async () => {
-    if (!report || readOnly) return;
+    if (!report || readOnly || savingRef.current) return;
     if (!managerRoute && !getWorkerEditWindow(report).editable) { setError("Báo cáo không còn ở trạng thái được phép sửa."); return; }
     if (source === "pending" && !report.updated_at) { setError("Thiếu phiên bản báo cáo. Vui lòng tải lại trước khi sửa."); return; }
     setError("");
@@ -441,6 +444,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     traceEditQuantity("before-http", { ttOk: payload.tt_ok });
     const approvedEditAudit = { reason: source === "approved" ? changeReason.trim() : undefined };
     Object.assign(payload, approvedEditAudit);
+    savingRef.current = true;
     try {
       setSaving(true);
       if (managerRoute) {
@@ -459,10 +463,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       }
       setError(e?.response?.data?.message || e?.response?.data?.errors?.machine_lines || "Không thể lưu thay đổi.");
     }
-    finally { setSaving(false); }
+    finally { savingRef.current = false; setSaving(false); }
   };
 
-  if (loading) return <div className="detail-container"><div className="detail-state">Đang tải biểu mẫu...</div></div>;
+  if (loading) return <div className="detail-container"><div className="detail-state" role="status">Đang tải biểu mẫu...</div></div>;
   if (!report) return <div className="detail-container"><div className="detail-state error">{error || "Không tìm thấy báo cáo."}</div></div>;
   const timeText = managerRoute || !WORKER_EDIT_TIME_LIMIT_ENABLED ? "Không giới hạn" : formatRemaining(remaining);
   const processTitle = readOnly ? `Chi tiết báo cáo · ${report.process_name || capabilities.processCode}` : `Sửa báo cáo · ${report.process_name || capabilities.processCode}`;
@@ -470,7 +474,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   return <div className={`ktc-page worker-form-page ${managerRoute ? "manager-worker-report-form" : ""} ${readOnly ? "manager-worker-report-readonly" : ""}`}>
     <ProcessWorkerHeader processTitle={processTitle} workerName={form.workerName} workerCode={form.workerCode} trainingPercent={form.trainingPercent} workDate={form.workDate} dateOptions={getWorkerAllowedWorkDates()} onBack={() => navigate(-1)} onDateChange={(e) => { if (!readOnly) updateForm("workDate", e.target.value); }} />
     <main className="worker-form-container">
-      {error && <div className="worker-form-card" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
+      {error && <div className="worker-form-card" role="alert" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
       {readOnly && reportSupplement?.(report)}
       {managerRoute && source === "approved" && !readOnly && <section className="worker-form-card" style={{ marginBottom: 12 }}>
         <label htmlFor="approved-change-reason" className="worker-field-label">Lý do chỉnh sửa báo cáo đã duyệt (bắt buộc)</label>

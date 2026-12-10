@@ -41,8 +41,11 @@ module.exports = async (req,res,next) => {
         if (!(await profile.measure('session', () => assertActiveAccessSession(decodedUserId, decoded.sid)))) {
             return res.status(401).json({code:"SESSION_REPLACED",message:"Tài khoản đã đăng nhập ở nơi khác. Phiên này đã kết thúc."});
         }
-        const cacheKey = Number.isInteger(decodedUserId)&&decodedUserId>0 ? decodedUserId : Number.isInteger(decodedWorkerId)&&decodedWorkerId>0 ? decodedWorkerId : decodedUsername;
-        const currentUser = await profile.measure('user', () => getOrLoadAuthUser(cacheKey, () => loadCurrentUser(decoded)));
+        // Only canonical user IDs share the user-ID cache. Legacy worker IDs
+        // and usernames are different identity namespaces (numeric collisions/NaN).
+        const currentUser = await profile.measure('user', () => Number.isInteger(decodedUserId) && decodedUserId > 0
+            ? getOrLoadAuthUser(decodedUserId, () => loadCurrentUser(decoded))
+            : loadCurrentUser(decoded));
         if (!currentUser) return res.status(401).json({code:"TOKEN_USER_NOT_FOUND",message:"Phiên đăng nhập cần được làm mới"});
         const role = effectiveRole(currentUser.role), userStatus = normalize(currentUser.status), workerStatus = normalize(currentUser.worker_status);
         if (userStatus !== "active" || (role === "worker" && (!currentUser.worker_id || workerStatus !== "active"))) return res.status(403).json({code:userStatus!=="active"?"USER_INACTIVE":"WORKER_INACTIVE",message:"Tài khoản đã bị khóa. Vui lòng liên hệ quản lý"});

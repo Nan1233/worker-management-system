@@ -12,7 +12,7 @@ function load(name,state){
   m.require=(id)=>{
     if(id==='../config/db') return {promise:()=>({query:async()=>{if(state.userError)throw state.userError;return [[{id:1,username:'fixture',role:'worker',status:state.disabled?'inactive':'active',worker_id:2,worker_status:'active'}]];}})};
     if(id==='../services/refreshSessionService')return {assertActiveAccessSession:async()=>{state.sessionCalls++;if(state.sessionError)throw state.sessionError;return !state.revoked;}};
-    if(id==='../utils/authUserCache')return {getOrLoadAuthUser:(_,loader)=>loader()};
+    if(id==='../utils/authUserCache')return {getOrLoadAuthUser:(key,loader)=>{(state.cacheKeys ||= []).push(key);return loader();}};
     return original(id);
   };
   m._compile(require('node:fs').readFileSync(file,'utf8'),file);
@@ -60,3 +60,15 @@ for(const name of ['authMiddleware','fastAuthMiddleware']){
   }finally{if(previous===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=previous;}
  });
 }
+
+test('legacy auth lookup never aliases worker IDs or usernames into canonical user cache',async()=>{
+ const previous=process.env.JWT_SECRET;process.env.JWT_SECRET=secret;
+ try{const state={sessionCalls:0};const middleware=load('authMiddleware',state);
+ for(const claims of [{worker_id:1},{username:'fixture'}]){
+  const result=await invoke(middleware,jwt.sign({...claims,sid},secret,{expiresIn:60}));
+  assert.equal(result.next,1);assert.equal(result.user.id,1);
+ }
+ assert.deepEqual(state.cacheKeys||[],[]);
+ await invoke(middleware,sign());assert.deepEqual(state.cacheKeys,[1]);
+ }finally{if(previous===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=previous;}
+});
