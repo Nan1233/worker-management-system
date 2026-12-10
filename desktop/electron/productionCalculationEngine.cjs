@@ -31,13 +31,20 @@ function explicitK2Shortage(report) {
   if (typeof f !== 'number' || !Number.isFinite(f) || f < 0 || f > 12) throw new Error('Invalid K2 shortage hours');
   return f;
 }
+// Export and snapshot consumers may supply only the numeric process ID.
+function resolveHourlyProcessCode(report) {
+  const code = normalizeCode(report.process_code);
+  return Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : code;
+}
+
 function calculateNg(report = {}) {
+  const processCode = resolveHourlyProcessCode(report);
   const details = Array.isArray(report.defects) ? report.defects : [];
-  const databaseNg = asProcessQuantity(report.tt_ng,report.process_code);
+  const databaseNg = asProcessQuantity(report.tt_ng,processCode);
   if (!details.length) return { allNg: databaseNg, countedNg: databaseNg, ...(explicitK2Shortage(report)!==null ? {detailNg:0} : {}) };
-  const detailNg = normalizeCode(report.process_code)==='CAN'
+  const detailNg = processCode==='CAN'
     ? details.reduce((sum,item)=>sum+Math.round(defectQuantity(item,'CAN')*100),0)/100
-    : details.reduce((sum,item)=>sum+defectQuantity(item,report.process_code),0);
+    : details.reduce((sum,item)=>sum+defectQuantity(item,processCode),0);
   if (explicitK2Shortage(report) !== null) {
     const counted = details.reduce((sum,item)=>sum+(['TÁI ĐI CVN','KQD'].includes(String(item.defect_name ?? item.defect_type_name ?? '').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase()) ? 0 : defectQuantity(item)),0);
     return {allNg: databaseNg === null ? counted : databaseNg, countedNg: databaseNg === null ? counted : databaseNg, detailNg};
@@ -175,6 +182,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
+  const processCode = resolveHourlyProcessCode(report);
   const resolved = resolveSettings(settings);
 
   // These values are database columns. They are deliberately read directly
@@ -183,9 +191,9 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = explicitK2Shortage(report) !== null ? calculateActualTime(report,settings) : asNumber(report.actual_time);
-  const ok = asProcessQuantity(report.tt_ok,report.process_code);
+  const ok = asProcessQuantity(report.tt_ok,processCode);
   const ng = calculateNg(report);
-  const enteredOutput = asProcessQuantity(report.actual_output,report.process_code);
+  const enteredOutput = asProcessQuantity(report.actual_output,processCode);
   const hasTrainingSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasTrainingSnapshot
     && (report.training_percent_snapshot === null
@@ -209,7 +217,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
   const isInspection = ['K1','K2'].includes(normalizeCode(report.process_code));
-  const adjustedOutput = isInspection || normalizeCode(report.process_code)==='CAN' ? enteredOutput : calculateAdjustedOutput({
+  const adjustedOutput = isInspection || processCode==='CAN' ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -256,7 +264,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
   }
 
-  if (['CAN','EP'].includes(normalizeCode(report.process_code))) {
+  if (['CAN','EP'].includes(processCode)) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor:1,output:enteredOutput}));
   }
 

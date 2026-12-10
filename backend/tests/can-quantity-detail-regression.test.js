@@ -79,3 +79,17 @@ test('batch persistence sends CAN hundredths and non-CAN integer quantities to S
   assert.equal(calls[2].params[5],line.ng_quantity);
  }
 });
+
+
+test('CAN and EP ID-only snapshots retain historical plan and decimal parity',()=>{
+ const backend=require('../domain/productionCalculationEngine.cjs');
+ const desktop=require('../../desktop/electron/productionCalculationEngine.cjs');
+ for(const [process_id,ok,ng,output] of [[8,12.35,.15,12.5],[7,12,1,13]]){
+  const row={process_id,actual_time:2,total_time:3,deduction_time:1,standard_output:10,training_percent_snapshot:50,tt_ok:ok,tt_ng:ng,actual_output:output,defects:[{quantity:ng}],machinePerformance:{machine_count:1,maximum_output:30,counted_output:output}};
+  for(const engine of [backend,desktop]){
+   const m=engine.calculateProductionMetrics(row);
+   assert.deepEqual([m.ok,m.allNg,m.enteredOutput,m.adjustedOutput,m.plannedOutput,m.achievement],[ok,ng,output,output,20,output/20]);
+  }
+ }
+ assert.equal(quantityUnits(12.35,' can '),1235);
+});

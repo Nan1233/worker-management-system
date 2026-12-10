@@ -275,3 +275,10 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Task 16 STATIC FAIL corrected: lock timeout during admission (before parent insert) now reaches post-release request-id recovery, rather than bypassing recovery. Audit failure warning no longer overwrites a concurrent rejection/approval review note (only pending with NULL review_note).
 - Task 15 STATIC FAIL corrected: approval replay lookup now requires a live approved parent, matching approved temp status/process, and reviewer process scope for non-admins. Deleted reports and out-of-scope results cannot count as recovered approval.
 - Task 16 remaining source gaps: shared proposal validation executor propagation, uncertain COMMIT outcome semantics, exact successful-path SQL trace. Task 15 broader security review remains incomplete. Task 17 GC browser and full parity remain open. No source or acceptance count raised.
+
+
+### Task 07/08 — focused source checklist
+- STATIC PASS (scoped): migration 063 preserves two decimal places in CAN parent and child OK/NG/defect columns; CAN/EP policy and form limit one machine per report. Existing evidence retained.
+- STATIC FAIL corrected: Desktop calculation engine previously selected quantity precision and historical hourly plan solely from process_code; ID-only CAN snapshots rounded kilograms and ID-only CAN/EP snapshots could use physical capacity instead of historical net-hour plan. Desktop now resolves CAN/EP by process ID consistently with backend. Shared quantityUnits now normalizes whitespace consistently with its validator.
+- Q6 (CAN) and H6 (EP) score formulas remain isolated external blockers; no inferred scores or formula changes.
+- Remaining source verification: full Monthly/Dashboard/export consumer and frontend decimal tracing, cross-worker machine occupancy beyond per-report limit. Runtime parity and new regression execution pending. Task readiness/acceptance unchanged.

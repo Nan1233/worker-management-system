@@ -39,7 +39,7 @@ function validProcessQuantity(value, processCode) {
 }
 function quantityUnits(value, processCode) {
   if (!validProcessQuantity(value,processCode)) throw new RangeError('Invalid production quantity');
-  return Math.round(Number(value)*(String(processCode).toUpperCase()==='CAN'?100:1));
+  return Math.round(Number(value)*(String(processCode??'').trim().toUpperCase()==='CAN'?100:1));
 }
 function normalizeTrainingPercent(value, defaultPercent = 100) {
   if (value === null || value === undefined) return defaultPercent;
