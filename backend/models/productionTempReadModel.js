@@ -70,23 +70,30 @@ function parseDefectsJson(value) {
     }
 }
 
-function normalizeMachineDefect(item) {
+const isCanReport = report => Number(report?.process_id) === 8 || String(report?.process_code || '').toUpperCase() === 'CAN';
+const defectQuantity = (value, can) => Math.max(0, can ? Number(value) || 0 : Math.trunc(Number(value) || 0));
+const ngDetailTotal = (defects, can) => can
+    ? (defects || []).reduce((sum, row) => sum + Math.round(defectQuantity(row.quantity, true) * 100), 0) / 100
+    : (defects || []).reduce((sum, row) => sum + defectQuantity(row.quantity, false), 0);
+const ngUnclassified = (total, detail, can) => Math.max(0, can ? (Math.round(total * 100) - Math.round(detail * 100)) / 100 : total - detail);
+
+function normalizeMachineDefect(item, can = false) {
     return {
         id: item?.id ?? null,
         defect_type_id: Number(item?.defect_type_id ?? item?.defect_id ?? 0) || null,
         defect_code: String(item?.defect_code ?? "").trim(),
         defect_name: String(item?.defect_name ?? "").trim(),
-        quantity: Math.max(0, Math.trunc(Number(item?.quantity ?? item?.qty ?? 0) || 0)),
+        quantity: defectQuantity(item?.quantity ?? item?.qty ?? 0, can),
     };
 }
 
-function getJsonMachineDefects(line) {
+function getJsonMachineDefects(line, can = false) {
     return parseDefectsJson(line?.defects_json)
-        .map(normalizeMachineDefect)
+        .map(item => normalizeMachineDefect(item, can))
         .filter((item) => item.quantity > 0);
 }
 
-function mergeMachineDefects(lines, defects, eventDefects) {
+function mergeMachineDefects(lines, defects, eventDefects, can = false) {
     const byLine = new Map();
     for (const defect of defects || []) {
         const key = Number(defect.machine_line_id);
@@ -104,15 +111,15 @@ function mergeMachineDefects(lines, defects, eventDefects) {
         const eventChildDefects = byEvent.get(Number(line.machine_event_id)) || [];
         return {
             ...line,
-            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : getJsonMachineDefects(line)),
+            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : getJsonMachineDefects(line, can)),
         };
     });
 }
 
-function enrichMachineLines(lines) {
+function enrichMachineLines(lines, can = false) {
     return (lines || []).map((line) => ({
         ...line,
-        defects: getJsonMachineDefects(line),
+        defects: getJsonMachineDefects(line, can),
     }));
 }
 
@@ -182,9 +189,10 @@ async function attachPendingChildren(items) {
     return items.map((item) => {
         const defectsForReport = byDefect.get(Number(item.id)) || [];
         const deductionsForReport = byDeduction.get(Number(item.id)) || [];
-        const machinesForReport = enrichMachineLines(byMachine.get(Number(item.id)) || []);
-        const detailNg = defectsForReport.reduce((sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity) || 0)), 0);
-        const ttNg = Math.max(0, Math.trunc(Number(item.tt_ng) || 0));
+        const can = isCanReport(item);
+        const machinesForReport = enrichMachineLines(byMachine.get(Number(item.id)) || [], can);
+        const detailNg = ngDetailTotal(defectsForReport, can);
+        const ttNg = defectQuantity(item.tt_ng, can);
         return normalizeReportTimestamps({
             ...item,
             ...(machinesForReport.length ? deriveMachineKpiFields(item, machinesForReport) : {}),
@@ -192,7 +200,7 @@ async function attachPendingChildren(items) {
             deductions: normalizeDeductions(deductionsForReport),
             machine_lines: machinesForReport,
             ng_detail_total: detailNg,
-            ng_unclassified: Math.max(0, ttNg - detailNg),
+            ng_unclassified: ngUnclassified(ttNg,detailNg,can),
             ng_detail_complete: detailNg === ttNg
         });
     });
@@ -235,7 +243,7 @@ module.exports = {
                 byReport.get(id).push(line);
             }
             enrichedItems = items.map((item) => {
-                const lines = enrichMachineLines(byReport.get(Number(item.id)) || []);
+                const lines = enrichMachineLines(byReport.get(Number(item.id)) || [], isCanReport(item));
                 return normalizeReportTimestamps({
                     ...item,
                     ...(lines.length ? deriveMachineKpiFields(item, lines) : {}),
@@ -284,16 +292,17 @@ module.exports = {
                 options.skipChildRows===true?Promise.resolve([]):query(db,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_temp_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.temp_report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]),
                 getTempMachineLines(id)
             ]);
-            const detailNg = (defects || []).reduce((sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity) || 0)), 0);
-            const ttNg = Math.max(0, Math.trunc(Number(rows[0].tt_ng) || 0));
+            const can = isCanReport(rows[0]);
+            const detailNg = ngDetailTotal(defects, can);
+            const ttNg = defectQuantity(rows[0].tt_ng, can);
             // Machine-based pending reports keep their authoritative time and
             // standard snapshots on production_temp_machine_lines. The parent
             // row can have standard_output=0 for multi-machine reports, so
             // enrich the detail response from those saved line snapshots.
-            const enrichedMachineLines = mergeMachineDefects(machineLines,[],[]);
+            const enrichedMachineLines = mergeMachineDefects(machineLines,[],[],can);
             const kpiFields=deriveMachineKpiFields(rows[0],enrichedMachineLines);
             const enriched={...rows[0],...kpiFields,machine_lines:enrichedMachineLines};
-            return normalizeReportTimestamps({...enriched,defects:mergeDefects(rows[0],defects,machineLines),worker_defects:workerDeclaredDefects(defects),deductions:normalizeDeductions(deductions),ng_detail_total:detailNg,ng_unclassified:Math.max(0,ttNg-detailNg),ng_detail_complete:detailNg===ttNg});
+            return normalizeReportTimestamps({...enriched,defects:mergeDefects(rows[0],defects,machineLines),worker_defects:workerDeclaredDefects(defects, can),deductions:normalizeDeductions(deductions),ng_detail_total:detailNg,ng_unclassified:ngUnclassified(ttNg,detailNg,can),ng_detail_complete:detailNg===ttNg});
         }
 
         const approvedRows=await query(db,`SELECT pr.*,w.worker_code,u.full_name,p.process_name,p.process_code,reviewer.full_name AS reviewer_name FROM production_reports pr LEFT JOIN workers w ON pr.worker_id=w.id LEFT JOIN users u ON w.user_id=u.id LEFT JOIN processes p ON pr.process_id=p.id LEFT JOIN users reviewer ON reviewer.id=pr.reviewed_by WHERE pr.id=? AND pr.status='approved' LIMIT 1`,[id]);
@@ -304,11 +313,12 @@ module.exports = {
             query(db,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_report_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]).catch(e => { console.warn('APPROVED DETAIL DEDUCTION FALLBACK:',e?.message||e); return []; }),
             query(db,`SELECT ml.* FROM production_report_machine_lines ml WHERE ml.report_id=? ORDER BY ml.id`,[id]).catch(e => { console.warn('APPROVED DETAIL MACHINE FALLBACK:',e?.message||e); return []; })
         ]);
-        const detailNg = (defects || []).reduce((sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity) || 0)), 0);
-        const ttNg = Math.max(0, Math.trunc(Number(approved.tt_ng) || 0));
-        const enrichedMachineLines = mergeMachineDefects(machineLines,[],[]);
+        const can = isCanReport(approved);
+        const detailNg = ngDetailTotal(defects, can);
+        const ttNg = defectQuantity(approved.tt_ng, can);
+        const enrichedMachineLines = mergeMachineDefects(machineLines,[],[],can);
         const kpiFields = deriveMachineKpiFields(approved, enrichedMachineLines);
-        return normalizeReportTimestamps({...approved,...(enrichedMachineLines.length ? kpiFields : {}),defects:mergeDefects(approved,defects,machineLines),worker_defects:workerDeclaredDefects(defects),deductions:normalizeDeductions(deductions),machine_lines:enrichedMachineLines,ng_detail_total:detailNg,ng_unclassified:Math.max(0,ttNg-detailNg),ng_detail_complete:detailNg===ttNg,report_type:'approved'});
+        return normalizeReportTimestamps({...approved,...(enrichedMachineLines.length ? kpiFields : {}),defects:mergeDefects(approved,defects,machineLines),worker_defects:workerDeclaredDefects(defects, can),deductions:normalizeDeductions(deductions),machine_lines:enrichedMachineLines,ng_detail_total:detailNg,ng_unclassified:ngUnclassified(ttNg,detailNg,can),ng_detail_complete:detailNg===ttNg,report_type:'approved'});
     },
     async canManageReport(reportId, managerId, isAdmin=false) {
         if(isAdmin) return true;
