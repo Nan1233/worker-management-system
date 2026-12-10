@@ -49,3 +49,46 @@ test('K2 approved patch preserves independent shortage and legacy edits remain u
  assert.throws(()=>normalizeApprovedReportPatch({extra_data:{k2_shortage_hours:null}},before,false));
  assert.equal(normalizeApprovedReportPatch({actual_time:4,deductions:[{hours:2}]},{...before,extra_data:{}},false).total_time,6);
 });
+
+test('K2 machine submit validates independent F and authoritative NG, preserving legacy and K1', async () => {
+ const {validateProductionReport}=require('../utils/reportValidation');
+ const {createMachineLineValidator}=require('../services/machineLineValidationService');
+ const {buildProductionTempReportPayload}=require('../services/productionTempReportPayloadService');
+ const {validateChildTotals}=require('../domain/productionTempChildTotals');
+ const catalogue=[['Tái đi CVN',8],['KQD',4],['THIẾU LIỆU',5],['CHỜ XLBV',3],['Normal',7]].map(([defect_name,quantity],i)=>({id:i+1,defect_code:'D'+i,defect_name,quantity}));
+ const defects=catalogue.map(({id,quantity})=>({defect_type_id:id,quantity}));
+ const deductions=[{deduction_type_id:1,hours:2}];
+ const line={machine_code:'SYNTH-M',product_code:'SYNTH',machine_time_hours:5,actual_time_hours:4,deduction_time_hours:2,ok_quantity:185,ng_quantity:15,defects,deductions};
+ const r={process_id:5,process_code:'K2',work_date:'2026-12-01',shift:'A',operation_mode:'MACHINE',product_name:'SYNTH',total_time:5,actual_time:4,deduction_time:2,standard_output:100,tt_ok:0,tt_ng:0,actual_output:0,extra_data:{k2_shortage_hours:1},machine_lines:[line]};
+ const validation=validateProductionReport(r,{enforceBackDate:false});
+ assert.equal(validation.valid,true,JSON.stringify(validation.errors));
+ assert.equal(validateProductionReport({...r,machine_lines:[{...line,machine_time_hours:6}]},{enforceBackDate:false}).valid,false);
+ assert.equal(validateProductionReport({...r,machine_lines:[line,line]},{enforceBackDate:false}).valid,false);
+ const validate=createMachineLineValidator({
+  query:async(sql,params)=>{
+   if(sql.includes('FROM machines'))return [{id:1,machine_code:'SYNTH-M',process_code:Number(params[0])===5?'K2':'K1'}];
+   if(sql.includes('FROM defect_types'))return catalogue;
+   if(sql.includes('FROM deduction_types'))return [{id:1,deduction_code:'E',deduction_name:'Synthetic deduction'}];
+   throw Error(sql);
+  },
+  standardResolver:{resolveStandard:async()=>({productCode:'SYNTH',standardOutput:100,source:'MACHINE'})}
+ });
+ const run=(report,lines=report.machine_lines)=>validate({processId:report.process_id,machineLines:lines,report,workDate:report.work_date});
+ const result=await run(r);
+ assert.equal(result.valid,true,JSON.stringify(result.errors));
+ assert.deepEqual([result.lines[0].machine_time_hours,result.lines[0].actual_time_hours,result.lines[0].deduction_time_hours,result.totals.totalNg,result.totals.totalCounted],[5,4,2,15,200]);
+ assert.equal(result.lines[0].defects.reduce((sum,d)=>sum+d.quantity,0),27);
+ const data=buildProductionTempReportPayload({requestBody:r,validation,machineValidation:result,masterValidation:{processCode:'K2'},extraDataInput:r.extra_data,workerId:1,processId:5,operationMode:'MACHINE',clientRequestId:'synthetic'});
+ assert.deepEqual([data.total_time,data.actual_time,data.deduction_time,data.standard_output,data.tt_ok,data.tt_ng,data.actual_output],[5,4,2,100,185,15,200]);
+ assert.doesNotThrow(()=>validateChildTotals(data,result.lines[0].defects,result.lines[0].deductions));
+ assert.equal(await run(r,[{...line,ng_quantity:27}]).then(x=>x.valid),false);
+ assert.equal(await run(r,[{...line,deductions:[{deduction_type_id:1,hours:1}]}]).then(x=>x.valid),false);
+ assert.equal(await run({...r,extra_data:{}}).then(x=>x.valid),false);
+ assert.equal(await run({...r,process_id:4}).then(x=>x.valid),false);
+ const legacy={...line,machine_time_hours:6,ng_quantity:27};
+ for(const process_id of [4,5]){
+  const old=await run({...r,process_id,extra_data:{}},[legacy]);
+  assert.equal(old.valid,true,JSON.stringify(old.errors));
+  assert.equal(old.lines[0].machine_time_hours,6);
+ }
+});

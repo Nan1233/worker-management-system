@@ -291,7 +291,8 @@ exports.createTempReport = async (req, res) => {
                 operationMode: "MACHINE",
                 maxMachines: machinePolicy.maxMachines || 4,
                 allowZeroQuantity: isNonProductWorkWithinProcess || machinePolicy.code === "CVK",
-                workDate: req.body.work_date
+                workDate: req.body.work_date,
+                report: { ...validation.normalized, extra_data: extraDataInput }
             });
             if (!machineValidation.valid) {
                 return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);

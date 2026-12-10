@@ -2,6 +2,7 @@ const profile = require('../utils/submitProfiler');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
+const { shortageHours, validateK2Hours } = require("../../shared/inspectionK2Workbook.cjs");
 // Coordinates production-report submission. Data access remains in the focused model modules.
 const db = require("../config/db");
 const createModel = require("../models/productionTempCreateModel");
@@ -184,6 +185,18 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         await enforceDailyWorkerHours(data, db, [], "CVK");
         return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
     }
+    const k2 = authoritativeCode === 'K2' ? shortageHours(data.extra_data) : { present: false, valid: true };
+    if (!k2.valid || (k2.present && !validateK2Hours(data).valid)) {
+        const e = new Error('Hợp đồng giờ Kiểm 2 không hợp lệ'); e.status = 422; e.isPublic = true; throw e;
+    }
+    if (k2.present && machineLines.length) {
+        const line = machineLines[0];
+        const same = (a, b) => a != null && b != null && Math.abs(Number(a) - Number(b)) <= .02;
+        if (machineLines.length !== 1 || !same(line.machine_time_hours, data.total_time) ||
+            !same(line.actual_time_hours, data.actual_time) || !same(line.deduction_time_hours, data.deduction_time)) {
+            const e = new Error('Giờ máy Kiểm 2 không khớp báo cáo'); e.status = 422; e.isPublic = true; throw e;
+        }
+    }
     await enforceDailyWorkerHours(data, db, machineLines, authoritativeCode);
     data._daily_hours_machine_lines = machineLines;
     // MAI records each entered production run as its own pending report, even when
@@ -238,7 +251,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             // there is only one line and no split. Resolve the matching line
             // breakdown instead of the possibly empty/stale legacy parent array.
             const reportDefects = selectReportDefects(machineLines, defectsInput);
-            const resolved = await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
+            const resolved = await resolveMasterDetails(data.process_id, reportDefects, k2.present && machineLines.length ? machineLines[0].deductions : deductionsInput, db);
             defects = resolved.defects;
             deductions = resolved.deductions;
             validateChildTotals(data, defects, deductions);

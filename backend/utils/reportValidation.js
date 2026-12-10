@@ -180,9 +180,24 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const k2 = getProcessMachinePolicy(payload.process_id).code === 'K2' ? validateK2Hours(payload) : {legacy:true,valid:true};
     const explicitK2 = !k2.legacy;
     if (!k2.valid) errors.extra_data = 'Thiếu sản lượng Kiểm 2 hoặc thời gian V-F không hợp lệ';
-    // New contract currently only accepts manual reports; legacy machine
-    // accounting is unchanged until line-level parity is verified.
-    if (explicitK2 && isMachineReport) errors.operation_mode = 'Kiểm 2: dữ liệu thiếu sản lượng độc lập yêu cầu báo cáo thủ công';
+    // Explicit K2 has exactly one machine line. Its V/W/E must agree with
+    // the parent; authoritative deduction and defect identities are resolved below
+    // in the machine-line service, not from untrusted client labels.
+    if (explicitK2 && isMachineReport) {
+        const lines = payload.machine_lines;
+        if (!Array.isArray(lines) || lines.length !== 1) {
+            errors.machine_lines = 'Kiểm 2 yêu cầu đúng một dòng máy';
+        } else {
+            const line = lines[0] || {};
+            const sameHours = (value, expected) => value !== null && value !== undefined && value !== '' &&
+                Number.isFinite(Number(value)) && Math.abs(Number(value) - expected) <= EPSILON;
+            if (!sameHours(line.machine_time_hours, totalTime) ||
+                !sameHours(line.actual_time_hours, actualTime) ||
+                !sameHours(line.deduction_time_hours, deductionTime)) {
+                errors.machine_lines = 'Giờ máy Kiểm 2 phải khớp V, W và E của báo cáo';
+            }
+        }
+    }
     const hasStoredGcParentTime = options.allowStoredGcParentTime === true
         && isGiaCongMachineReport && actualTime === 0;
     if (!explicitK2 && !hasStoredGcParentTime && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
@@ -212,7 +227,7 @@ const validateProductionReport = (payload = {}, options = {}) => {
     // Explicit K2 totals are verified against server-resolved catalogue
     // identities in validateMasterData and validateChildTotals, never client names.
     if (explicitK2 && Math.abs(actualOutput - ttOk - ttNg) > EPSILON) errors.actual_output = 'TT phải bằng OK cộng NG được tính';
-    if (Math.abs(finiteMinutes(normalizedDeductionTotal) - finiteMinutes(deductionTime)) > 1) {
+    if (!(explicitK2 && isMachineReport && deductions.length === 0) && Math.abs(finiteMinutes(normalizedDeductionTotal) - finiteMinutes(deductionTime)) > 1) {
         errors.deduction_time = 'Thời gian trừ phải bằng tổng thời gian trong chi tiết khấu trừ';
     }
 
