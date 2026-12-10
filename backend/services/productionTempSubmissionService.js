@@ -265,7 +265,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 await createModel.lockMachineCapacityKeys(data.process_id, data.work_date, data.shift, machineLines, parentConnection);
                 const capacity = await validateMachineWorkerCapacityLocked({
                     executor: parentConnection,
-                    processCode: processRows[0]?.process_code,
+                    processCode: authoritativeCode,
                     processId: data.process_id,
                     machineLines,
                     workerId: data.worker_id,
