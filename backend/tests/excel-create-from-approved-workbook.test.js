@@ -27,3 +27,17 @@ test('Excel workbook exposes worker-entered operation fields and parser detects 
   assert.match(parser,/create: true/);
   assert.match(parser,/worker_code: workerCode/);
 });
+
+
+test('failed Excel create rollback discards pooled connection rather than reusing it',()=>{
+ const source=read('backend/services/approvedReportExcelCreateService.js');
+ assert.match(source,/reusable=false;\s*conn\.destroy\(\)/);
+ assert.match(source,/finally\{if\(reusable\)conn\.release\(\)/);
+});
+
+test('permission override audit locks previous row and discards failed rollback sessions',()=>{
+ const source=read('backend/services/permissionService.js');
+ assert.match(source,/SELECT allowed FROM .*LIMIT 1 FOR UPDATE/);
+ assert.match(source,/reusable = false; connection\.destroy\(\)/);
+ assert.match(source,/if \(reusable\) connection\.release\(\)/);
+});

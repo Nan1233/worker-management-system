@@ -223,9 +223,10 @@ const toOverrideState = (row) => (row ? Number(row.allowed) === 1 : null);
 
 async function writeOverride({ table, keyColumn, keyValue, code, allowed, audit }) {
   const connection = await getDb().promise().getConnection();
+  let reusable = true;
   try {
     await connection.beginTransaction();
-    const [beforeRows] = await connection.query(`SELECT allowed FROM ${table} WHERE ${keyColumn}=? AND permission_code=? LIMIT 1`, [keyValue, code]);
+    const [beforeRows] = await connection.query(`SELECT allowed FROM ${table} WHERE ${keyColumn}=? AND permission_code=? LIMIT 1 FOR UPDATE`, [keyValue, code]);
     const before = toOverrideState(beforeRows?.[0]);
     if (allowed === null) {
       await connection.query(`DELETE FROM ${table} WHERE ${keyColumn}=? AND permission_code=?`, [keyValue, code]);
@@ -236,10 +237,10 @@ async function writeOverride({ table, keyColumn, keyValue, code, allowed, audit 
     await connection.commit();
     return { before, after: allowed };
   } catch (error) {
-    try { await connection.rollback(); } catch (_) { /* original error wins */ }
+    try { await connection.rollback(); } catch (_) { reusable = false; connection.destroy(); }
     throw error;
   } finally {
-    connection.release();
+    if (reusable) connection.release();
   }
 }
 

@@ -513,3 +513,14 @@ test('SX3 Excel sync preserves integer OK/NG and rejects fractional or invalid i
  }
  assert.deepEqual(fieldValue('defects',original.defects,'SX3'),original.defects);
 });
+
+
+test('CAN EP workbook targets reference net worker hours rather than gross time',async()=>{
+ for(const code of ['CAN','EP']){
+  const report={id:9701,process_code:code,operation_mode:'MACHINE',status:'approved',dataSource:'production_reports',isApprovedDatabaseRecord:true,work_date:'2026-12-01',worker_code:'SYNTH-NET',full_name:'Synthetic',product_name:'P1',machine_no:'M1',shift:'A',total_time:3,actual_time:2,deduction_time:1,standard_output:10,training_percent_snapshot:50,tt_ok:code==='CAN'?12.35:14,tt_ng:code==='CAN'?.15:1,actual_output:code==='CAN'?12.5:15,defects:[],deductions:[]};
+  const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:code,payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{[code]:{reports:[report]}}}});
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);const sheet=wb.getWorksheet(WORKBOOK1_FORMS[code].sheet);let row;sheet.eachRow(r=>{if(r.getCell('C').value===report.worker_code)row=r;});assert.ok(row);
+  const [net,gross,target]=code==='CAN'?['G','AA','J']:['H','AG','K'];
+  assert.equal(row.getCell(net).value,2);assert.equal(row.getCell(gross).value,3);assert.equal(row.getCell(target).result,20);assert.ok(row.getCell(target).formula.includes(net+row.number));
+ }
+});

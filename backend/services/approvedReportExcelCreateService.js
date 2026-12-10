@@ -66,6 +66,7 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   if(!validation.valid) throw httpError(422,'REPORT_VALIDATION_FAILED','Dữ liệu báo cáo không hợp lệ',validation.errors);
 
   const conn=await db.promise().getConnection();
+  let reusable=true;
   try{
     await conn.beginTransaction();
     const logicalDuplicateKey = buildLogicalDuplicateKey({
@@ -127,10 +128,12 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   }catch(e){
     try { await conn.rollback(); }
     catch (rollbackError) {
+      reusable=false;
+      conn.destroy();
       e.rollbackFailed = true;
       console.error('EXCEL_CREATE_ROLLBACK_FAILED', { originalCode: e?.code || null, rollbackCode: rollbackError?.code || null });
     }
     throw e;
-  }finally{conn.release();}
+  }finally{if(reusable)conn.release();}
 }
 module.exports={createApprovedReportFromExcel};

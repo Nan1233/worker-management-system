@@ -906,7 +906,8 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
   const workingColumnIndex = columns.findIndex(column => column.key === 'workingTime');
   const actualColumnIndex = columns.findIndex(column => column.key === 'actualTime');
   const outputColumnIndex = columns.findIndex(column => column.key === 'output');
-  const mirrorTime = workingColumnIndex >= 0 && actualColumnIndex >= 0
+  const workerHourlyPlan = ['CAN','EP'].includes(code);
+  const mirrorTime = !workerHourlyPlan && workingColumnIndex >= 0 && actualColumnIndex >= 0
     && workingColumnIndex !== actualColumnIndex;
   if (mirrorTime) sheet.getColumn(actualColumnIndex + 1).hidden = true;
 
@@ -968,10 +969,11 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     const values = rowValues(code, report, deductionTypes, defectTypes, reportSettings);
     values.stt = sequenceInDate;
     if (mirrorTime) values.actualTime = values.workingTime;
-    const visibleHours = Number(workingColumnIndex >= 0 ? values.workingTime : values.actualTime);
+    const planHoursIndex = workerHourlyPlan ? actualColumnIndex : (workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex);
+    const visibleHours = asNumber(planHoursIndex === workingColumnIndex ? values.workingTime : values.actualTime);
     const hourlyStandard = Number(values.standard);
     const expectedQuantity = values.standard != null && Number.isFinite(hourlyStandard)
-      && Number.isFinite(visibleHours) && visibleHours >= 0
+      && visibleHours !== null && Number.isFinite(visibleHours) && visibleHours >= 0
       ? hourlyStandard * visibleHours : null;
     if (expectedQuantity !== null) values.standard = expectedQuantity;
     if (expectedQuantity !== null && expectedQuantity > 0 && values.output != null
@@ -982,7 +984,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
       const cell = sheet.getCell(rowNumber, columnIndex + 1);
       const value = values[column.key];
       if (column.key === 'standard' && expectedQuantity !== null) {
-        const hoursIndex = workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex;
+        const hoursIndex = planHoursIndex;
         if (hoursIndex >= 0) {
           const hoursRef = sheet.getColumn(hoursIndex + 1).letter + rowNumber;
           cell.value = {
@@ -1002,8 +1004,8 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
         };
       } else if (column.key === 'outputPerHour' && outputColumnIndex >= 0
         && (workingColumnIndex >= 0 || actualColumnIndex >= 0)) {
-        const hoursIndex = workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex;
-        const hours = Number(workingColumnIndex >= 0 ? values.workingTime : values.actualTime);
+        const hoursIndex = planHoursIndex;
+        const hours = asNumber(planHoursIndex === workingColumnIndex ? values.workingTime : values.actualTime);
         const output = Number(values.output);
         const preview = Number.isFinite(hours) && hours > 0 && Number.isFinite(output)
           ? output / hours : '';
@@ -1026,7 +1028,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
       if (isPercent) cell.numFmt = '0%';
       else if (isDuration) cell.numFmt = '#,##0.00';
       else if (column.format === NUMBER_FORMATS.DATE) cell.numFmt = NUMBER_FORMATS.DATE;
-      else if (typeof value === 'number' || cell.value?.formula) cell.numFmt = '#,##0';
+      else if (typeof value === 'number' || cell.value?.formula) cell.numFmt = code === 'CAN' && column.key !== 'stt' && column.key !== 'id' ? '#,##0.##' : '#,##0';
       else if (column.format) cell.numFmt = resolvedNumberFormat(value, column.format);
       const numericValue = typeof value === 'number' && Number.isFinite(value) ? value : null;
       // Rule tháng 07/2026: nền dữ liệu mặc định trắng, không zebra/rainbow.

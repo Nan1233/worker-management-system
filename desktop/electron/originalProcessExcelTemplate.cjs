@@ -221,7 +221,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const achievementColumn = Object.entries(config.fields).find(([, key]) => key === "achievement")?.[0] || null;
   const outputPerHourColumn = Object.entries(config.fields).find(([, key]) => key === "outputPerHour")?.[0] || null;
   const inspection = ['K1','K2'].includes(code);
-  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn) && !inspection;
+  const workerHourlyPlan = ["CAN","EP"].includes(code);
+  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn) && !inspection && !workerHourlyPlan;
   const mapping = [];
   const putMap = (letter,key) => mapping.push({index:toNumber(letter),key,header:templateCellText(sheet.getCell(config.header,toNumber(letter)))});
   Object.entries(config.fields).forEach(([c,k])=>putMap(c,k));
@@ -540,7 +541,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // column is the target for this report's hours, not the hourly rate.
     // Keep it editable as a native formula so recalculation follows edits.
     if(code==='K2' && Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours'))row.getCell('W').value={formula:'V'+row.number+'-F'+row.number,result:snapshot.actualTime};
-    const visibleHoursColumn = inspection ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
+    const visibleHoursColumn = inspection || workerHourlyPlan ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
     const visibleHours = asNumeric(unifiedTimeColumns ? values.workingTime : values.actualTime);
     const standardRate = asNumeric(snapshot.standard);
     const factor = inspection ? asNumeric(snapshot.training) : 1;
@@ -560,7 +561,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       } else {
         cell.value = null;
       }
-      cell.numFmt = '#,##0';
+      cell.numFmt = code === 'CAN' ? '#,##0.##' : '#,##0';
     }
     if (achievementColumn && outputColumn && targetColumn) {
       const cell = row.getCell(toNumber(achievementColumn));
@@ -588,7 +589,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         "<=0," + outputColumn + r + "=\"\"),\"\"," +
         outputColumn + r + "/" + visibleHoursColumn + r + "),\"\")";
       target.value = { formula, result: preview };
-      target.numFmt = "#,##0";
+      target.numFmt = code === "CAN" ? "#,##0.##" : "#,##0";
     }
     const deductionDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"deduction"),"deduction");
     for(const d of detailCols){

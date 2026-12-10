@@ -366,3 +366,7 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### Sprint A/B — CAN EP consumer parity
 - Backend Excel uses historical worker inputs directly; missing/zero plan leaves achievement unavailable. Dashboard planned minutes/count uses worker rather than physical machine hours for CAN/EP. Manager approved presentation preserves explicit zero and canonical process IDs; no current target fallback for these processes.
 - Focused Excel and Dashboard regressions added; runtime and original workbook monthly score export parity remain pending. No acceptance or completion count changed.
+
+### Scoped Desktop / transaction source batch
+- CAN/EP native and fallback Excel targets use net worker time without mirroring gross into net; CAN quantity/rate formatting retains decimals. Regression workbook fixture distinguishes gross 3 and net 2.
+- Permission override audit reads previous row with FOR UPDATE. Permission and Excel-create transaction rollback failures discard the pooled session, preventing reuse of an uncertain transaction. Focused source regression added. Runtime not asserted; existing acceptance unchanged.
