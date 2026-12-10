@@ -247,12 +247,14 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     }
     if (quantityUpdates) {
       const totals = new Map();
-      for (const line of quantityUpdates) for (const d of line.defects) totals.set(d.defect_type_id,(totals.get(d.defect_type_id)||0)+d.quantity);
-      payload.tt_ok = quantityUpdates.reduce((n,l)=>n+l.ok,0);
-      payload.tt_ng = quantityUpdates.reduce((n,l)=>n+l.ng,0);
-      payload.actual_output = quantityUpdates.reduce((n,l)=>n+l.actual,0);
+      const units = value => isCan ? quantityUnits(value,'CAN') : value;
+      const fromUnits = value => isCan ? value/100 : value;
+      for (const line of quantityUpdates) for (const d of line.defects) totals.set(d.defect_type_id,(totals.get(d.defect_type_id)||0)+units(d.quantity));
+      payload.tt_ok = fromUnits(quantityUpdates.reduce((n,l)=>n+units(l.ok),0));
+      payload.tt_ng = fromUnits(quantityUpdates.reduce((n,l)=>n+units(l.ng),0));
+      payload.actual_output = fromUnits(quantityUpdates.reduce((n,l)=>n+units(l.actual),0));
       if (![payload.tt_ok,payload.tt_ng,payload.actual_output].every(n=>(isCan?validProcessQuantity(n,'CAN'):Number.isSafeInteger(n))&&n<=2147483647)) throw httpError(422,'MACHINE_QUANTITY_INVALID','Tổng sản lượng vượt giới hạn.');
-      payload.defects = [...totals].map(([defect_type_id,quantity])=>({defect_type_id,quantity}));
+      payload.defects = [...totals].map(([defect_type_id,quantity])=>({defect_type_id,quantity:fromUnits(quantity)}));
     }
     if (isMachineReport) {
       // Machine reports keep their time/standards on production_report_machine_lines (GC stores parent
@@ -351,6 +353,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     if (needsOutputRecalculation) {
       const output = explicitK2 ? {ttOk:validation.normalized.tt_ok,totalNg:validation.normalized.tt_ng,actualOutput:Number(validation.normalized.tt_ok)+Number(validation.normalized.tt_ng)} : recalculateReportOutput({
         ttOk: validation.normalized.tt_ok,
+        processCode: isCan ? 'CAN' : undefined,
         defects: masterRelevant ? master.authoritativeDefects : validation.normalized.defects,
       });
       validation.normalized.tt_ok = output.ttOk;

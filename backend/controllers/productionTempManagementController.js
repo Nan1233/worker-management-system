@@ -371,6 +371,7 @@ exports.updateTempReport = async (req, res) => {
         const totalMachineHours = Number(machineValidation.totals?.totalMachineHours || 0);
         const manualOutput = hasMachineLines ? null : explicitK2 ? {actualOutput:Number(validation.normalized.tt_ok)+countedNg(master.authoritativeDefects)} : calculateProductionOutput({
             ok: validation.normalized.tt_ok,
+            processCode: machinePolicy.code === 'CAN' ? 'CAN' : undefined,
             defects: master.authoritativeDefects
         });
         const normalizedUpdate = {

@@ -282,3 +282,11 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - STATIC FAIL corrected: Desktop calculation engine previously selected quantity precision and historical hourly plan solely from process_code; ID-only CAN snapshots rounded kilograms and ID-only CAN/EP snapshots could use physical capacity instead of historical net-hour plan. Desktop now resolves CAN/EP by process ID consistently with backend. Shared quantityUnits now normalizes whitespace consistently with its validator.
 - Q6 (CAN) and H6 (EP) score formulas remain isolated external blockers; no inferred scores or formula changes.
 - Remaining source verification: full Monthly/Dashboard/export consumer and frontend decimal tracing, cross-worker machine occupancy beyond per-report limit. Runtime parity and new regression execution pending. Task readiness/acceptance unchanged.
+
+
+### Task 07 — CAN focused lifecycle static correction
+- CAN schema migration 063 and prior engine corrections retained. Frontend CAN machine quantity validation already rejects more than two decimals; approved editor sums hundredths. Manual line submission now sums OK+NG in hundredths.
+- STATIC FAIL corrected: manual pending/approved edit output adapters now use process-scoped integer hundredths; approved machine edit parent/defect aggregation uses integer hundredths instead of raw float addition.
+- STATIC FAIL corrected: CAN approved v2 restore validation now checks precision and OK+NG=TT / defect sum=NG before destructive child replacement, for parent and each machine line. Other processes' snapshot rules unchanged.
+- Q6 external blocker narrowed: sanitized original workbook evidence confirms P6=O6/N6, observed tiers >=101%:30, >95%:25, >90%:20, >85%:15, >=80%:10, else 0. Exact N6/O6 aggregate references and zero-target handling not present in extract; do not activate score without those inputs.
+- Remaining: frontend parent aggregation and pending historical authority checks, full monthly/report/dashboard/Excel parity static trace and focused verification. Task 07 remains BLOCK EXTERNAL; no acceptance change.

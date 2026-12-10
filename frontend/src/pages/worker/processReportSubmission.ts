@@ -222,7 +222,7 @@ export function buildProductionReportPayload(args: {
   const maiNoMachineStandard = isMaiWithoutMachine ? lines.reduce((sum, line) => sum + num(line.standard_output), 0) : 0;
   const maiNoMachineDefects = isMaiWithoutMachine ? lines.flatMap((line) => Array.isArray(line.defects) ? line.defects : []) : [];
   const maiNoMachineDeductions = isMaiWithoutMachine ? lines.flatMap((line) => Array.isArray(line.deductions) ? line.deductions : []) : [];
-  const actualOutput=noStandardLongWork ? 0 : (isMaiWithoutMachine ? maiNoMachineOk + maiNoMachineNg : num(args.form.actualOutput));
+  const actualOutput=noStandardLongWork ? 0 : (isMaiWithoutMachine ? (canQuantity ? (Math.round(maiNoMachineOk*100)+Math.round(maiNoMachineNg*100))/100 : maiNoMachineOk + maiNoMachineNg) : num(args.form.actualOutput));
   // Multi-machine forms do not expose a separate worker-time field. Use the
   // longest machine run as the worker's elapsed shift time (parallel machines
   // must not be added together). GC retains its dedicated machine-line-only

@@ -1,4 +1,5 @@
 const APPROVED_SNAPSHOT_SCHEMA_VERSION = 2;
+const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 
 const REPORT_FIELDS = [
   'id','source_temp_id','worker_id','process_id',
@@ -229,6 +230,26 @@ function validateApprovedVersionSnapshot(value) {
     });
   });
 
+  // CAN restore must reject an invalid kg snapshot before any DELETE/INSERT.
+  // Other processes retain their existing snapshot validation contract.
+  if (Number(report.process_id) === 8) {
+    const check = (ok,ng,tt,defects,path) => {
+      const values = [ok,ng,tt,...defects.map(item=>item?.quantity)];
+      if (!values.every(value=>validProcessQuantity(value,'CAN'))) {
+        pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',path,'Cán: sản lượng phải là kg không âm tối đa 2 chữ số thập phân');
+        return;
+      }
+      const units = value=>quantityUnits(value,'CAN');
+      if (units(ok)+units(ng)!==units(tt) || defects.reduce((sum,item)=>sum+units(item.quantity),0)!==units(ng)) {
+        pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',path,'Cán: OK + NG phải bằng TT và chi tiết lỗi phải bằng NG');
+      }
+    };
+    check(report.tt_ok,report.tt_ng,report.actual_output,snapshot.defects,'report');
+    for (const [index,entry] of snapshot.machineLines.entries()) {
+      if (!entry?.line || !Array.isArray(entry.defects)) continue;
+      check(entry.line.ok_quantity,entry.line.ng_quantity,entry.line.counted_output,entry.defects,`machineLines[${index}]`);
+    }
+  }
   return { valid: issues.length === 0, schemaVersion, issues };
 }
 

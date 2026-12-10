@@ -93,3 +93,14 @@ test('CAN and EP ID-only snapshots retain historical plan and decimal parity',()
  }
  assert.equal(quantityUnits(12.35,' can '),1235);
 });
+
+
+test('CAN output arithmetic uses exact hundredths in manual edit adapters',()=>{
+ const {calculateProductionOutput}=require('../../shared/productionOutput.cjs');
+ const {recalculateReportOutput}=require('../utils/productionOutputCalculation');
+ const defects=[{quantity:.10},{quantity:.20}];
+ assert.deepEqual(calculateProductionOutput({ok:12.35,defects:[{quantity:.15}],processCode:'CAN'}),{ttOk:12.35,totalNg:.15,countedNg:.15,actualOutput:12.5});
+ assert.equal(recalculateReportOutput({ttOk:12.35,defects,processCode:'CAN'}).totalNg,.30);
+ assert.equal(recalculateReportOutput({ttOk:12.35,defects,processCode:'CAN'}).actualOutput,12.65);
+ assert.throws(()=>calculateProductionOutput({ok:12.351,processCode:'CAN'}),RangeError);
+});
