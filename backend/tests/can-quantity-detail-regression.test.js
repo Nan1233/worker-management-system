@@ -55,3 +55,27 @@ test('CAN repeated identical defect identity remains exactly 0.30 through valida
  assert.equal(r.errors.defects,undefined);
  assert.doesNotThrow(()=>validateChildTotals({process_id:8,tt_ng:.3,deduction_time:0},mergeDefects({process_code:'CAN'},defects),[]));
 });
+
+test('batch persistence sends CAN hundredths and non-CAN integer quantities to SQL', async()=>{
+ const Module=require('node:module');
+ const calls=[]; const executor={query:async(sql,params)=>{calls.push({sql,params});return [{insertId:1,affectedRows:1},[]];}};
+ const original=Module._load;
+ const fakeDb={};
+ const paths=['../models/productionTempDetailWriteModel','../models/productionTempCreateModel'];
+ const resolved=paths.map(p=>require.resolve(p));
+ const cached=resolved.map(p=>require.cache[p]);
+ for(const p of resolved)delete require.cache[p];
+ Module._load=function(request,parent,...args){if(/config\/db$/.test(request))return fakeDb;if(request==='./productionTempModelShared')return {query:(ex,sql,params)=>ex.query(sql,params).then(r=>r[0])};return original.call(this,request,parent,...args);};
+ let detail,create;try{[detail,create]=paths.map(p=>require(p));}finally{Module._load=original;for(let i=0;i<resolved.length;i++){if(cached[i])require.cache[resolved[i]]=cached[i];else delete require.cache[resolved[i]];}}
+ for(const processId of [8,7]){
+  calls.length=0;
+  const defects=[{defect_type_id:1,quantity:processId===8?.15:1}];
+  const line={machine_code:'SYNTH',product_code:'P',ok_quantity:processId===8?12.35:12,ng_quantity:defects[0].quantity,defects};
+  await detail.createDefectsBatch([{tempReportId:1,processId,items:defects}],executor);
+  await create.replaceMachineLinesBatch([{tempReportId:1,processId,machineLines:[line]}],executor);
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls[0].params,[1,1,line.ng_quantity]);
+  assert.deepEqual(calls[1].params.slice(14,16),[line.ok_quantity,line.ng_quantity]);
+  assert.equal(calls[2].params[5],line.ng_quantity);
+ }
+});

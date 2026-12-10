@@ -8,7 +8,7 @@ module.exports = {
             const reportId = Number(group?.tempReportId);
             if (!Number.isInteger(reportId) || reportId <= 0) continue;
             for (const item of (Array.isArray(group?.items) ? group.items : [])) {
-                const quantity = Math.trunc(Number(item?.quantity) || 0);
+                const quantity = Number(group.processId) === 8 ? Math.round((Number(item?.quantity) || 0) * 100) / 100 : Math.trunc(Number(item?.quantity) || 0);
                 const typeId = Number(item?.defect_type_id) || 0;
                 if (typeId > 0 && quantity > 0) values.push([reportId, typeId, quantity]);
             }

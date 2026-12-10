@@ -488,15 +488,15 @@ module.exports = {
                     String(line.product_code || "").trim(), Number(line.machine_time_hours) || 0,
                     Number(line.standard_output) || 0, Number(line.standard_time_seconds) || null,
                     storedStandardSource(line.standard_source),
-                    Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
-                    Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
+                    Math.max(0, (Number(group.processId) === 8 ? Math.round((Number(line.ok_quantity) || 0) * 100) / 100 : Math.trunc(Number(line.ok_quantity) || 0))),
+                    Math.max(0, (Number(group.processId) === 8 ? Math.round((Number(line.ng_quantity) || 0) * 100) / 100 : Math.trunc(Number(line.ng_quantity) || 0))),
                     Number(line.maximum_output) || 0, Number(line.deduction_time_hours) || 0,
                     JSON.stringify(Array.isArray(line.deductions) ? line.deductions : []),
                     Number(line.counted_output) || 0, Number(line.earned_standard_hours) || 0,
                     JSON.stringify(Array.isArray(line.defects) ? line.defects : []), index + 1
                 ]);
                 for (const item of (Array.isArray(line.defects) ? line.defects : [])) {
-                    const quantity = Math.trunc(Number(item?.quantity) || 0);
+                    const quantity = Number(group.processId) === 8 ? Math.round((Number(item?.quantity) || 0) * 100) / 100 : Math.trunc(Number(item?.quantity) || 0);
                     if (quantity <= 0) continue;
                     defectRows.push([
                         reportId, index + 1, Number(item?.defect_type_id) || null,
