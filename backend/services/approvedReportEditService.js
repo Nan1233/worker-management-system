@@ -259,7 +259,25 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       const [storedLines] = explicitK2
         ? await connection.query('SELECT id,machine_time_hours,deduction_time_hours FROM production_report_machine_lines WHERE report_id=?', [Number(reportId)])
         : await connection.query('SELECT id FROM production_report_machine_lines WHERE report_id=?', [Number(reportId)]);
-      if (explicitK2) for (const line of storedLines) line.actual_time_hours = Number(payload.actual_time);
+      if (explicitK2) {
+        const f = shortageHours(payload.extra_data);
+        if (!f.valid || !f.present || storedLines.length !== 1) {
+          throw httpError(422, 'INVALID_K2_HOURS', 'Dữ liệu giờ máy Kiểm 2 không hợp lệ');
+        }
+        // The persisted line schema stores gross V and deductions E, not W.
+        // Derive W independently from stored V and F, never from parent W.
+        const line = storedLines[0];
+        const gross = line.machine_time_hours == null ? NaN : Number(line.machine_time_hours);
+        const deduction = line.deduction_time_hours == null ? NaN : Number(line.deduction_time_hours);
+        const actual = gross - f.value;
+        const same = (value, expected) => value != null && value !== '' && Number.isFinite(Number(value)) && Math.abs(Number(value)-expected)<=.02;
+        if (![gross,deduction,actual].every(n=>Number.isFinite(n)&&n>=0&&n<=12) ||
+            actual<=0 || !same(payload.total_time,gross) ||
+            !same(payload.actual_time,actual) || !same(payload.deduction_time,deduction)) {
+          throw httpError(422,'INVALID_K2_HOURS','Giờ dòng máy Kiểm 2 không khớp V/W/E đã lưu');
+        }
+        line.actual_time_hours = actual;
+      }
       payload.machine_lines = Array.isArray(storedLines) ? storedLines : [];
     }
     const validation = validateProductionReport(payload, {

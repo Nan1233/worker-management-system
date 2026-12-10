@@ -199,3 +199,59 @@ for(const code of ['K1','K2']){
   assert.deepEqual([w.planned_output,w.actual_output,w.worker_hours,w.completion_percent],[200,200,4,100]);
  });
 }
+
+
+test('K2 explicit manual HTTP lifecycle retains F, independent E and all NG through version and restore',options,async()=>{
+ const db=state.db, worker=state.workerTokenK2, manager=state.managerTokenK2;
+ const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='K2'");
+ const product='IT-K2-EXPLICIT',date=h.vnDate(-4);
+ await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,status) VALUES (?,?,?,?, 'active')",[proc.id,'K2',product,100]);
+ await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,status) VALUES (?,?,100,0,1,?,'active')",[proc.id,product,h.vnDate(-30)]);
+ const [catalogue]=await db.query("SELECT id,defect_name FROM defect_types WHERE process_id=? AND status='active'",[proc.id]);
+ const normalize=s=>String(s).normalize('NFC').trim().toUpperCase();
+ const defects=[['TÁI ĐI CVN',8],['KQD',4],['THIẾU LIỆU',5],['CHỜ XLBV',10]].map(([name,quantity])=>{
+   const master=catalogue.find(d=>normalize(d.defect_name)===name);
+   assert.ok(master,'required catalogue '+name);
+   return {defect_type_id:master.id,quantity};
+ });
+ const body=await h.manualReportBody(db,{processCode:'K2',workDate:date,shift:'C',ok:185,ng:15,actualHours:4,deductionHours:2,productCode:product,standardOutput:100});
+ Object.assign(body,{total_time:5,extra_data:{k2_shortage_hours:1},defects});
+ const created=await h.submitReport(worker,body);assert.equal(created.status,201,JSON.stringify(created.body));
+ const id=created.body.id;
+ const check=async(approved,reportId,f,ok)=>{
+   const table=approved?'production_reports':'production_reports_temp';
+   const child=approved?'production_report':'production_temp';
+   const fk=approved?'report_id':'temp_report_id';
+   const [[row]]=await db.query('SELECT * FROM '+table+' WHERE id=?',[reportId]);assert.ok(row);
+   const extra=typeof row.extra_data==='string'?JSON.parse(row.extra_data):row.extra_data;
+   assert.equal(extra.k2_shortage_hours,f);
+   assert.deepEqual(['total_time','actual_time','deduction_time','tt_ok','tt_ng','actual_output'].map(k=>Number(row[k])),[4+f,4,2,ok,15,ok+15]);
+   const [details]=await db.query('SELECT defect_type_id,quantity FROM '+child+'_defects WHERE '+fk+'=?',[reportId]);
+   assert.deepEqual(details.map(d=>[Number(d.defect_type_id),Number(d.quantity)]).sort((a,b)=>a[0]-b[0]),defects.map(d=>[Number(d.defect_type_id),d.quantity]).sort((a,b)=>a[0]-b[0]));
+   const [deductions]=await db.query('SELECT hours FROM '+child+'_deductions WHERE '+fk+'=?',[reportId]);
+   assert.equal(deductions.reduce((sum,d)=>sum+Number(d.hours),0),2);
+   return row;
+ };
+ let pending=await check(false,id,1,185);
+ const pendingEdit=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{...body,total_time:4,extra_data:{k2_shortage_hours:0},expected_updated_at:pending.updated_at}});
+ assert.equal(pendingEdit.status,200,JSON.stringify(pendingEdit.body));
+ pending=await check(false,id,0,185);
+ const pendingAgain=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{...body,expected_updated_at:pending.updated_at}});
+ assert.equal(pendingAgain.status,200,JSON.stringify(pendingAgain.body));await check(false,id,1,185);
+ const approval=await h.request('POST','/api/production-temp/approve-selected',{token:manager,body:{ids:[id]}});
+ assert.equal(approval.status,200,JSON.stringify(approval.body));
+ const approvedId=approval.body.data.approved_ids[0];
+ let row=await check(true,approvedId,1,185);
+ const edit=await h.request('PUT','/api/production/'+approvedId,{token:manager,body:{tt_ok:186,note:'K2 explicit edit',reason:'Synthetic regression',expected_updated_at:row.updated_at}});
+ assert.equal(edit.status,200,JSON.stringify(edit.body));row=await check(true,approvedId,1,186);
+ const [[target]]=await db.query("SELECT version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=?",[approvedId,Number(edit.body.version)]);
+ assert.ok(target);
+ const snapshot=typeof target.snapshot_json==='string'?JSON.parse(target.snapshot_json):target.snapshot_json;
+ const extra=typeof snapshot.report.extra_data==='string'?JSON.parse(snapshot.report.extra_data):snapshot.report.extra_data;
+ assert.equal(extra.k2_shortage_hours,1);
+ assert.equal(snapshot.defects.reduce((sum,d)=>sum+Number(d.quantity),0),27);
+ const second=await h.request('PUT','/api/production/'+approvedId,{token:manager,body:{tt_ok:187,note:'K2 second edit',reason:'Synthetic regression',expected_updated_at:row.updated_at}});
+ assert.equal(second.status,200,JSON.stringify(second.body));row=await check(true,approvedId,1,187);
+ const restored=await h.request('POST','/api/production/'+approvedId+'/versions/'+target.version_no+'/restore',{token:manager,body:{expected_updated_at:row.updated_at,reason:'Synthetic K2 restore'}});
+ assert.equal(restored.status,200,JSON.stringify(restored.body));await check(true,approvedId,1,186);
+});
