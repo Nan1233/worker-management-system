@@ -42,7 +42,7 @@ async function initializeSyntheticDatabase() {
     // Legacy ignored flag has no default in the snapshot DDL.
     await connection.query("ALTER TABLE machine_production_events ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT 0");
     await connection.query("INSERT INTO processes (id,process_code,process_name) VALUES (1,'GC','Synthetic GC'),(2,'MAI','Synthetic MAI')");
-    await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,4,'MACHINE'),(6,1,'6','Synthetic normal 6','LONG',0,1,'PRODUCT')");
+    await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,4,'MACHINE'),(6,1,'ML6','Synthetic normal ML6','LONG',0,1,'PRODUCT')");
     await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/061_gc_product_calculation_policy.sql'), 'utf8'));
     await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/062_gc_machine_participation_intervals.sql'), 'utf8'));
     const [[sharedMachine]] = await connection.query('SELECT max_workers_per_machine FROM machines WHERE id=5');
@@ -123,8 +123,9 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
   assert.equal(sharedWorker.status, 201, JSON.stringify(sharedWorker.body));
   const normalHandoffBody = (requestId, startHour, endHour) => {
     const body = reportBody(requestId, ['SYNTH-X']);
-    body.machine_no = '6';
-    body.machine_lines[0].machine_code = '6';
+    body.machine_no = 'ML6';
+    body.machine_lines[0].machine_id = 6;
+    body.machine_lines[0].machine_code = 'ML6';
     body.machine_lines[0].participation_start_at = `${workDate} ${String(startHour).padStart(2,'0')}:00:00`;
     body.machine_lines[0].participation_end_at = `${workDate} ${String(endHour).padStart(2,'0')}:00:00`;
     return body;
@@ -315,14 +316,15 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   const bodyFor = (requestId, startHour, endHour, date = editDate) => {
     const body = reportBody(requestId, ['SYNTH-X']);
     body.work_date = date;
-    body.machine_no = '6';
-    body.machine_lines[0].machine_code = '6';
+    body.machine_no = 'ML6';
+    body.machine_lines[0].machine_id = 6;
+    body.machine_lines[0].machine_code = 'ML6';
     body.machine_lines[0].participation_start_at = `${date} ${String(startHour).padStart(2, '0')}:00:00`;
     body.machine_lines[0].participation_end_at = `${date} ${String(endHour).padStart(2, '0')}:00:00`;
     return body;
   };
   const lineFor = (startHour, endHour, date = editDate) => ({
-    machine_id: 6, machine_code: '6', product_code: 'SYNTH-X', machine_time_hours: endHour - startHour,
+    machine_id: 6, machine_code: 'ML6', product_code: 'SYNTH-X', machine_time_hours: endHour - startHour,
     participation_start_at: `${date} ${String(startHour).padStart(2, '0')}:00:00`,
     participation_end_at: `${date} ${String(endHour).padStart(2, '0')}:00:00`,
     standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
@@ -486,7 +488,7 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   }
   const [raceClaims] = await state.db.query(`SELECT worker_id FROM production_reports_temp r
     JOIN production_temp_machine_lines ml ON ml.temp_report_id=r.id
-    WHERE r.work_date=? AND r.worker_id=? AND ml.machine_code='6' AND r.status='pending'`, [editDate,state.thirdWorker.workerId]);
+    WHERE r.work_date=? AND r.worker_id=? AND ml.machine_code='ML6' AND r.status='pending'`, [editDate,state.thirdWorker.workerId]);
   assert.equal(raceClaims.length,submitRace.status===201?1:0);
   // Force a rejected restore regardless of which request won the race.
   // Move the approved report away, then guarantee the historical slot is occupied.
@@ -539,6 +541,9 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   const setCapacity = capacity => h.request('PUT','/api/admin/master/machines/6',{
     token:state['gc-admin'],body:{max_workers_per_machine:capacity}
   });
+  const [[masterBefore]]=await state.db.query('SELECT machine_code,max_workers_per_machine FROM machines WHERE id=6');
+  assert.equal(masterBefore.machine_code,'ML6');
+  assert.equal(Number(masterBefore.max_workers_per_machine),1);
   const enabledShared=await setCapacity(2);
   assert.equal(enabledShared.status,200,JSON.stringify(enabledShared.body));
   const beforeCapacityRace=await readRestoreState();
@@ -618,4 +623,47 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   const [[resubmitAudit]] = await state.db.query(`SELECT COUNT(*) count FROM activity_logs
     WHERE action='TEMP_REPORT_RESUBMITTED' AND entity_type='temp_report' AND entity_id=?`, [String(rejected.body.id)]);
   assert.equal(Number(resubmitAudit.count), 1);
+});
+
+
+test('GC approved PRODUCT oracle is exposed by Worker, Manager, Dashboard and Monthly API', opts, async () => {
+  // Isolated approved historical snapshot; no overlap with the lifecycle dates.
+  const date=h.vnDate(-10);
+  const worker=await h.createUser(state.db,{username:'gc-oracle-worker',role:'worker',workerCode:'9105',processCodes:['GC'],trainingPercent:100});
+  const login=await h.loginWorker('9105');
+  assert.ok(login.token);
+  const [[standard]]=await state.db.query("SELECT id FROM product_standard_versions WHERE process_id=1 AND product_code='SYNTH-X' AND version_no=1");
+  assert.ok(standard.id);
+  const [insert]=await state.db.query(`INSERT INTO production_reports
+    (worker_id,process_id,work_date,shift,operation_mode,product_name,total_time,actual_time,deduction_time,
+     standard_output,standard_version_id,training_percent_snapshot,actual_output,tt_ok,tt_ng,kqd_tuot,status)
+    VALUES (?,1,?,'A','MANUAL','SYNTH-X',5,4,1,100,?,50,200,185,15,5,'approved')`,[worker.workerId,date,standard.id]);
+  const id=insert.insertId;
+  const assertSnapshot = row => {
+    assert.ok(row,'approved oracle row missing');
+    assert.deepEqual(['total_time','deduction_time','actual_time','standard_output','training_percent_snapshot','actual_output','tt_ok','tt_ng'].map(k=>Number(row[k])),[5,1,4,100,50,200,185,15]);
+    assert.equal(Number(row.standard_version_id),Number(standard.id));
+    assert.equal(Number(row.kqd_tuot),5);
+  };
+  const workerDetail=await h.request('GET','/api/production/'+id,{token:login.token});
+  assert.equal(workerDetail.status,200,JSON.stringify(workerDetail.body));
+  assertSnapshot(workerDetail.body.data);
+  const query='date_from='+date+'&date_to='+date+'&process_id=1&search=9105';
+  const manager=await h.request('GET','/api/production?'+query,{token:state['gc-manager']});
+  assert.equal(manager.status,200,JSON.stringify(manager.body));
+  assertSnapshot(manager.body.data.find(row=>Number(row.id)===id));
+  const monthly=await h.request('GET','/api/production?'+query+'&monthly_worker_summary=1',{token:state['gc-manager']});
+  assert.equal(monthly.status,200,JSON.stringify(monthly.body));
+  const score=monthly.body.gc_monthly_summary.find(row=>Number(row.worker_id)===worker.workerId);
+  assert.ok(score);
+  assert.deepEqual([score.planned_output,score.actual_output,score.percent,score.score],[200,200,100,25]);
+  const dashboard=await h.request('GET','/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',{token:state['gc-admin']});
+  assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+  const data=dashboard.body.data;
+  const summary=data.worker_summary.find(row=>Number(row.worker_id)===worker.workerId);
+  assert.ok(summary);
+  assert.deepEqual([summary.planned_output,summary.actual_output,summary.worker_hours,summary.completion_percent],[200,200,4,100]);
+  assert.deepEqual([data.total_ok,data.total_ng],[185,15]);
+  assert.equal(data.plan_summary.find(row=>row.process_id===1).planned_quantity,200);
+  assert.equal(data.machine_performance.counted_output,0,'manual worker credit is not a physical machine event');
 });
