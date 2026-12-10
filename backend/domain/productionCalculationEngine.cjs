@@ -7,6 +7,7 @@ const {
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
+  asProcessQuantity,
   normalizeTrainingPercent,
   trainingFactor,
   defectQuantity,
@@ -17,6 +18,12 @@ const {
 
 function calculateNg(report = {}) {
   const details = Array.isArray(report.defects) ? report.defects : [];
+  const can = String(report.process_code || '').trim().toUpperCase() === 'CAN' || Number(report.process_id) === 8;
+  if (can) {
+    const detailNg = details.reduce((sum, item) => sum + Math.round(defectQuantity(item, 'CAN') * 100), 0) / 100;
+    const total = asProcessQuantity(report.tt_ng, 'CAN') ?? (details.length ? detailNg : null);
+    return { allNg: total, countedNg: total, ...(details.length ? { detailNg } : {}) };
+  }
   if (!details.length) {
     const total = asInteger(report.tt_ng);
     return { allNg: total, countedNg: total };
@@ -50,10 +57,11 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
-  const ok = asInteger(report.tt_ok);
+  const can = String(report.process_code || '').trim().toUpperCase() === 'CAN' || Number(report.process_id) === 8;
+  const ok = can ? asProcessQuantity(report.tt_ok, 'CAN') : asInteger(report.tt_ok);
   const ng = calculateNg(report);
   const fallbackEnteredOutput = ok !== null && ng.countedNg !== null ? ok + ng.countedNg : null;
-  const enteredOutput = asInteger(report.actual_output ?? fallbackEnteredOutput);
+  const enteredOutput = can ? asProcessQuantity(report.actual_output ?? (fallbackEnteredOutput === null ? null : Math.round(fallbackEnteredOutput * 100) / 100), 'CAN') : asInteger(report.actual_output ?? fallbackEnteredOutput);
   const hasSnapshotField = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasSnapshotField && (report.training_percent_snapshot === null || report.training_percent_snapshot === undefined || String(report.training_percent_snapshot).trim() === '');
   const trainingPercent = snapshotMissing
@@ -64,7 +72,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const initialAdjustedOutput = inspection ? enteredOutput : calculateAdjustedOutput({
+  const initialAdjustedOutput = inspection || can ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
