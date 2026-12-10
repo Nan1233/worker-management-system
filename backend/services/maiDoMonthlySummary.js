@@ -2,8 +2,8 @@
 const {calculateMaiDoTarget,calculateMaiDoMonthlyScore,asNumber}=require('../../shared/productionMetricPrimitives.cjs');
 const {normalizeDateKey}=require('../../shared/excelDateKey.cjs');
 
-// Read-only approved-report aggregation. Keep the existing gross machine
-// capacity basis used by Desktop; MD-01 productivity-hour semantics remain open.
+// Worker plan uses historical rate × net working hours × saved training.
+// Physical gross machine capacity is a separate metric.
 function buildMaiDoMonthlySummaries(rows){
  const groups=new Map();
  for(const row of rows||[]){
@@ -17,7 +17,11 @@ function buildMaiDoMonthlySummaries(rows){
   const factor=percent!==null&&percent>=0&&percent<=100?percent/100:null;
   const machine=String(row.operation_mode||'').trim().toUpperCase()==='MACHINE';
   const output=asNumber(row.actual_output);
-  const target=calculateMaiDoTarget({hours:machine?1:asNumber(row.actual_time),hourlyStandard:asNumber(machine?row.physical_capacity:row.standard_output),factor,output});
+  const storedNet=asNumber(row.actual_time);
+  const gross=asNumber(row.total_time), deduction=asNumber(row.deduction_time);
+  // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
+  const net=machine&&storedNet===0&&gross!==null&&deduction!==null&&gross>=deduction?gross-deduction:storedNet;
+  const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});
   groups.get(key).rows.push({output,plannedOutput:target.plannedOutput});
  }
  return [...groups.values()].map(({rows,...identity})=>{
