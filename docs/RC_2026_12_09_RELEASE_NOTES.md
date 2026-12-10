@@ -375,3 +375,8 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### Task 16 — submission deadlock reconciliation
 - Classify MySQL/TiDB errno 1213 and ER_LOCK_DEADLOCK alongside the existing 1205 recovery at both admission and write boundaries. Preserve the existing rollback and released-connection idempotency lookup; no automatic transaction replay, and no duplicate audit on recovered requests. Unresolved requests remain retryable 409 with the same client request ID.
 - Added static regression covering both catch boundaries and ordering of release, reconciliation and audit. Runtime fault injection and the locked 400-request performance gate remain outstanding; no acceptance or source-completion increase.
+
+
+### Task 16 — pending edit validation connection ownership
+- Pending edit fallback machine validation now constructs the existing request-local validator with the active transaction query adapter. Master/category and standard-resolution SQL no longer fall back to the global pool while the edit owns a connection and row locks. Controller-prevalidated lines retain their existing fast path. No change to lock order, deadlock recovery, validation rules or historical authority.
+- Added static regression enforcing the transaction-bound adapter. Runtime pool-saturation and query-count measurement remain pending; acceptance and source completion unchanged.

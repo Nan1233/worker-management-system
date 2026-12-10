@@ -48,3 +48,11 @@ test('deadlock 1213 reconciles after releasing the transaction, without automati
   assert.match(reconciliation, /return recoverAfter1205\(data\)/);
   assert.doesNotMatch(reconciliation, /createCompleteReport\(|createModel\.create\(|beginReadCommittedTransaction\(/);
 });
+
+
+test('pending edit fallback machine validation reuses the active transaction connection', () => {
+  const updateSource = fs.readFileSync(path.join(__dirname, '../models/productionTempUpdateModel.js'), 'utf8');
+  assert.match(updateSource, /createMachineLineValidator\(\{ query: \(sql, params\) => query\(connection, sql, params\) \}\)\(\{ processId: current\.process_id,/);
+  assert.doesNotMatch(updateSource, /await validateMachineLines\(/);
+  assert.match(updateSource, /const connection = options\.connection \|\| await getConnection\(\)/);
+});
