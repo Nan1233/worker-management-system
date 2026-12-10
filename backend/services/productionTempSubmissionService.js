@@ -151,6 +151,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const wrapped = payload && typeof payload === "object" && payload.data && typeof payload.data === "object";
     const raw = wrapped ? payload.data : payload;
     const data = { ...(raw || {}), worker_id: raw?.worker_id ?? raw?.workerId ?? null };
+    // All underscore-prefixed persistence controls are server-owned, including
+    // daily-hours skip flags. Never forward caller-supplied internal metadata.
+    for (const key of Object.keys(data)) if (key.startsWith('_')) delete data[key];
     const defectsInput = wrapped ? (Array.isArray(payload.defects) ? payload.defects : []) : (Array.isArray(legacyDefects) ? legacyDefects : []);
     const deductionsInput = wrapped ? (Array.isArray(payload.deductions) ? payload.deductions : []) : (Array.isArray(legacyDeductions) ? legacyDeductions : []);
     const machineLines = wrapped ? (Array.isArray(payload.machineLines) ? payload.machineLines : []) : (Array.isArray(legacyMachineLines) ? legacyMachineLines : []);
@@ -163,28 +166,11 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const existingRequest = await findExistingClientRequest(data);
     if (existingRequest) return idempotent(existingRequest);
 
-    const processCode = String(data.process_code || data.extra_data?.process_code || "").trim().toUpperCase();
-    if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || processCode === "CVK") {
-        data.process_id = 30002; data.process_code = "CVK";
-        await enforceDailyWorkerHours(data);
-        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
-    }
-
-    const trustedProcess = validatedProcessCodes.get(payload);
-    await enforceDailyWorkerHours(data, db, machineLines,
-        trustedProcess?.processId === Number(data.process_id) ? trustedProcess.code : null);
-    data._daily_hours_machine_lines = machineLines;
-    // Resolve process BEFORE deciding whether to split. The daily-hours guard can
-    // be disabled, and clients commonly send process_id without process_code.
-    // Resolving only later in the transaction silently saved all MAI lines under
-    // one parent. Reuse this lookup in the existing transaction preflight.
     const trusted = validatedProcessCodes.get(payload);
     validatedProcessCodes.delete(payload);
     const authoritativeProcess = trusted?.processId === Number(data.process_id) && trusted.code
         ? [{ process_code: trusted.code }]
-        : data._resolved_process_code
-            ? [{ process_code: data._resolved_process_code }]
-            : await query(db, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
+        : await query(db, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
     const authoritativeCode = String(authoritativeProcess?.[0]?.process_code || "").trim().toUpperCase();
     if (!authoritativeCode) {
         const error = new Error("Không xác định được công đoạn báo cáo");
@@ -193,6 +179,13 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
+    if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || authoritativeCode === "CVK") {
+        data.process_id = 30002; data.process_code = "CVK";
+        await enforceDailyWorkerHours(data, db, [], "CVK");
+        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
+    }
+    await enforceDailyWorkerHours(data, db, machineLines, authoritativeCode);
+    data._daily_hours_machine_lines = machineLines;
     // MAI records each entered production run as its own pending report, even when
     // machine and product repeat. DO/CAN/EP retain their existing grouping rules;
     // GC retains its shared-machine accounting and per-line split behavior.
@@ -209,12 +202,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         data.logical_duplicate_key = buildLogicalDuplicateKey({ workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, shift: data.shift, operationMode: data.operation_mode ?? data.operationMode, machineNo: data.machine_no, productName: data.product_name, workType: data.work_type || data.extra_data?.work_type, machineLines });
 
 
-        const resolvedProcessCode = String(data._resolved_process_code || "").trim().toUpperCase();
-        const processRows = resolvedProcessCode
-            ? [{ process_code: resolvedProcessCode }]
-            : await query(db, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
-        data.process_code = processRows[0]?.process_code || data.process_code || null;
-        if (processRows[0]?.process_code) data._resolved_process_code = String(processRows[0].process_code).trim().toUpperCase();
+        // Only use the immutable, request-local code established above.
+        data.process_code = authoritativeCode;
+        data._resolved_process_code = authoritativeCode;
 
         const training = await resolveInitialTrainingSnapshot({ executor: db, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
         data.training_percent_snapshot = Number(training);

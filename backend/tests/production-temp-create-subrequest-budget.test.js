@@ -154,3 +154,11 @@ test('validated controller process metadata avoids repeat SQL; raw metadata cann
   await assert.rejects(() => enabled.Model.createValidatedReport({ ...input, data: baseData() }, 'EP'), error => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED');
   assert.equal(enabled.log.at(-1), 'ROLLBACK');
 });
+
+test('forged internal flags cannot bypass locked daily-hours check or redirect process grouping',async()=>{
+ const {Model,log}=setup({supportsBeginIsolation:true,processCode:'EP',enableDailyHours:true,dailyHours:9});
+ await assert.rejects(()=>run(Model,{data:{...baseData(),process_code:'MAI',_resolved_process_code:'MAI',_skip_daily_hours_enforcement:true,_daily_hours_machine_lines:[]}}),error=>error.code==='DAILY_WORKING_HOURS_LIMIT_EXCEEDED');
+ assert.equal(log.filter(sql=>/^SELECT process_code FROM processes/i.test(sql)).length,1);
+ assert.equal(log.at(-1),'ROLLBACK');
+ assert.ok(!log.some(sql=>/^INSERT INTO production_reports_temp/i.test(sql)));
+});
