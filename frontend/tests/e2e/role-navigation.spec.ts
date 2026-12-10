@@ -102,10 +102,22 @@ test.describe('Role navigation (real browser)', () => {
     await edit.click();
     await expect.poll(() => hashPath(page)).toBe(`/lead/report/${approvedId}/edit`);
 
+    const quantityTrace: unknown[] = [];
+    await page.exposeFunction('ktcCaptureEditQuantity', (detail: unknown) => { quantityTrace.push(detail); });
+    await page.evaluate(() => window.addEventListener('ktc:edit-quantity-trace', event => {
+      void (window as unknown as {ktcCaptureEditQuantity:(detail:unknown)=>Promise<void>}).ktcCaptureEditQuantity((event as CustomEvent).detail);
+    }));
+    page.on('request', req => {
+      if (req.method() === 'PUT' && /\/api\/production(?:-temp)?\/\d+$/.test(new URL(req.url()).pathname)) {
+        quantityTrace.push({stage:'http',ttOk:req.postDataJSON()?.tt_ok});
+        console.log('EDIT_QUANTITY_TRACE', JSON.stringify(quantityTrace));
+      }
+    });
     const okInput = page.locator('#ttOk');
     await okInput.fill('35');
     await expect(okInput).toHaveValue('35');
     await okInput.blur();
+    console.log('LEAD_EDIT_QUANTITY_TRACE', JSON.stringify(quantityTrace));
     await expect(okInput).toHaveValue('35');
     await page.getByLabel('Lý do chỉnh sửa').fill('Sửa theo đối chiếu E2E tổng hợp');
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/production/${approvedId}` && r.request().method() === 'PUT');

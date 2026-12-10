@@ -92,6 +92,17 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await callout.getByRole('button', { name: 'Sửa và gửi lại' }).click();
     await expect.poll(() => hashPath(page)).toBe(`/worker/history/${state.reportId}/edit`);
 
+    const quantityTrace: unknown[] = [];
+    await page.exposeFunction('ktcCaptureEditQuantity', (detail: unknown) => { quantityTrace.push(detail); });
+    await page.evaluate(() => window.addEventListener('ktc:edit-quantity-trace', event => {
+      void (window as unknown as {ktcCaptureEditQuantity:(detail:unknown)=>Promise<void>}).ktcCaptureEditQuantity((event as CustomEvent).detail);
+    }));
+    page.on('request', req => {
+      if (req.method() === 'PUT' && /\/api\/production(?:-temp)?\/\d+$/.test(new URL(req.url()).pathname)) {
+        quantityTrace.push({stage:'http',ttOk:req.postDataJSON()?.tt_ok});
+        console.log('EDIT_QUANTITY_TRACE', JSON.stringify(quantityTrace));
+      }
+    });
     const okInput = page.locator('#ttOk');
     await okInput.fill('90');
     await expect(okInput).toHaveValue('90');

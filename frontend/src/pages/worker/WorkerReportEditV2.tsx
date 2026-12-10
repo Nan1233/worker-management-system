@@ -272,8 +272,12 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   };
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
   const updateNg = (key: NgKey, value: string) => setForm((current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
+  const traceEditQuantity = (stage: string, values: Record<string, unknown>) => {
+    if (import.meta.env.DEV) window.dispatchEvent(new CustomEvent("ktc:edit-quantity-trace", { detail: { stage, ...values } }));
+  };
   const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
     const ttOk = event.target.value.replace(/\D/g, "");
+    traceEditQuantity("input", { ttOk });
     setForm((current) => recalcQuality({ ...current, ttOk }));
   };
   const onNumberBlur = () => {
@@ -312,6 +316,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
     const currentForm = operationMode === "MANUAL" && !usesMultiMachineLines ? recalcQuality(form) : form;
+    traceEditQuantity("form", { ttOk: form.ttOk, derivedOk: currentForm.ttOk, operationMode, processCode: capabilities.processCode, isCvkMode, lineOk: machineLines.map(line => line.okQuantity) });
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
     const totalHours = actualHours + (Number.isFinite(deductionHours) ? deductionHours : 0);
@@ -334,6 +339,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
+    traceEditQuantity("payload", { ttOk: payload.tt_ok, actualOutput: payload.actual_output, operationMode: payload.operation_mode });
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
     if (!approvedMachineNoteOnly && !approvedGcIntervalOnly) {
@@ -372,6 +378,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       }
       payload.updated_at = report.updated_at; payload.expected_updated_at = report.updated_at;
     }
+    traceEditQuantity("before-http", { ttOk: payload.tt_ok });
     const approvedEditAudit = { reason: source === "approved" ? changeReason.trim() : undefined };
     Object.assign(payload, approvedEditAudit);
     try {
