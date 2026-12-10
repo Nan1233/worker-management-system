@@ -12,12 +12,18 @@ const end = source.indexOf("exports.deleteProposal", start);
 assert.ok(start >= 0 && end > start, "proposal review handler must exist");
 const handlerSource = source.slice(start + prefix.length, end).trimEnd().replace(/;$/, "");
 
-function harness({ approvalFails = false, updateFails = false, decision = "approve", statusAfter = "approved", postCommitReadFails = false, transitionFails = false, commitFails = false, legacyMachine = false, cacheFails = false, staleMachineRef = false } = {}) {
+function harness({ approvalFails = false, updateFails = false, decision = "approve", statusAfter = "approved", postCommitReadFails = false, transitionFails = false, commitFails = false, legacyMachine = false, cacheFails = false, staleMachineRef = false, notificationFails = false } = {}) {
   const events = [];
   const proposal = { id: 9, report_id: 31, status: "pending", proposed_data: JSON.stringify({ actual_output: 12 }) };
   const connection = { release() { events.push("release"); } };
   const context = {
-    proposalDetail: async () => { if (postCommitReadFails && events.includes("commit")) throw new Error("Read failed after commit"); return { ...proposal }; },
+    proposalDetail: async () => {
+      if (events.includes("commit")) {
+        assert.ok(events.includes("release"), "post-commit read must not hold the connection");
+        if (postCommitReadFails) throw new Error("Read failed after commit");
+      }
+      return { ...proposal };
+    },
     assertProposalAccess: async () => true,
     getConnection: async () => connection,
     beginReadCommittedTransaction: async () => { events.push("begin"); },
@@ -36,9 +42,13 @@ function harness({ approvalFails = false, updateFails = false, decision = "appro
       },
     },
     atomicApprovalModel: {
-      approveSelected: async () => {
+      approveSelected: async (_targets, _reviewer, _admin, options) => {
         events.push("approve");
         if (approvalFails) throw Object.assign(new Error("Approval failed"), { status: 409 });
+        options.postCommitCallbacks.push(async () => {
+          events.push("notify");
+          if (notificationFails) throw new Error("Notification failed");
+        });
       },
     },
     commitTransaction: async () => { events.push("commit"); if (commitFails) throw new Error("Commit failed"); },
@@ -75,14 +85,14 @@ test("successful approval commits before cache invalidation", async () => {
   const h = harness();
   const res = await h.run();
   assert.equal(res.body.success, true);
-  assert.deepEqual(h.events, ["begin", "update", "approve", "commit", "invalidate", "release"]);
+  assert.deepEqual(h.events, ["begin", "update", "approve", "commit", "release", "invalidate", "notify"]);
 });
 
 test("rejection commits once without editing or approving report", async () => {
   const h = harness({ decision: "reject" });
   const res = await h.run();
   assert.equal(res.body.success, true);
-  assert.deepEqual(h.events, ["begin", "commit", "invalidate", "release"]);
+  assert.deepEqual(h.events, ["begin", "commit", "release", "invalidate"]);
 });
 
 test("post-commit read failure still returns success and never rolls back committed edit", async () => {
@@ -90,7 +100,7 @@ test("post-commit read failure still returns success and never rolls back commit
   const res = await h.run();
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.success, true);
-  assert.deepEqual(h.events, ["begin", "update", "approve", "commit", "invalidate", "release"]);
+  assert.deepEqual(h.events, ["begin", "update", "approve", "commit", "release", "invalidate", "notify"]);
 });
 
 test("proposal CAS conflict rolls back edit and approval", async () => {
@@ -120,7 +130,7 @@ test("accepted pending edit commits without approving the report", async () => {
   const h = harness({ statusAfter: "pending" });
   const res = await h.run();
   assert.equal(res.body.success, true);
-  assert.deepEqual(h.events, ["begin", "update", "commit", "invalidate", "release"]);
+  assert.deepEqual(h.events, ["begin", "update", "commit", "release", "invalidate"]);
 });
 
 test("cache failure after commit must not turn a successful review into HTTP 500", async () => {
@@ -128,7 +138,7 @@ test("cache failure after commit must not turn a successful review into HTTP 500
   const res = await h.run();
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.success, true);
-  assert.deepEqual(h.events, ["begin", "update", "approve", "commit", "invalidate", "release"]);
+  assert.deepEqual(h.events, ["begin", "update", "approve", "commit", "release", "invalidate", "notify"]);
 });
 
 test("stale machine reference blocks atomic approval and rolls back", async () => {
@@ -137,4 +147,12 @@ test("stale machine reference blocks atomic approval and rolls back", async () =
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.code, "STALE_MACHINE_REFERENCE_REQUIRES_REVIEW");
   assert.deepEqual(h.events, ["begin", "update", "rollback", "release"]);
+});
+
+test("notification failure after shared commit and release still returns success", async () => {
+  const h = harness({ notificationFails: true });
+  const res = await h.run();
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.success, true);
+  assert.deepEqual(h.events, ["begin", "update", "approve", "commit", "release", "invalidate", "notify"]);
 });

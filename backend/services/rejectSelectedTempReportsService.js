@@ -13,6 +13,7 @@ async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = fals
     const connection = await getConnection();
     const activities = [];
     const notifications = [];
+    let response;
     try {
         await beginTransaction(connection);
         const placeholders = reportIds.map(() => "?").join(",");
@@ -65,8 +66,7 @@ async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = fals
 
         if (activities.length) await AuditService.logActivities(activities, connection);
         await commit(connection);
-        try { if (notifications.length) await AuditService.notifyBatch(notifications); } catch (e) { console.warn(`[KTC] Reject notification batch failed: ${e.message}`); }
-        return { count: rejectedIds.length, rejected_ids: rejectedIds, skipped_ids: skippedIds, requested_ids: reportIds, initially_skipped_ids: initiallySkipped, reason: cleanReason };
+        response = { count: rejectedIds.length, rejected_ids: rejectedIds, skipped_ids: skippedIds, requested_ids: reportIds, initially_skipped_ids: initiallySkipped, reason: cleanReason };
     } catch (error) {
         const result = await rollback(connection);
         if (result?.ok === false) { error.rollbackFailed = true; console.error("REJECT_ROLLBACK_FAILED", { code: result.error?.code || null }); }
@@ -74,6 +74,11 @@ async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = fals
     } finally {
         connection.release();
     }
+    // Commit succeeded. Notification failure must not cause rollback or a false
+    // failed-rejection response, and the pool must not be used before release.
+    try { if (notifications.length) await AuditService.notifyBatch(notifications); }
+    catch (e) { console.warn(`[KTC] Reject notification batch failed: ${e?.message || e}`); }
+    return response;
 }
 
 module.exports = { rejectSelectedTempReports };
