@@ -208,3 +208,25 @@ for (const item of cases) {
     }
   });
 }
+
+// MACHINE correction fixture mirrors the HTTP acceptance: 2 net hours,
+// 0.25h deduction, historical rate 100, training 50%, OK 91 / NG 9.
+for(const item of cases){
+ test(item.code+' MACHINE quantity correction and restore: actual XLSX round-trip',async()=>{
+  const layout=_private.LAYOUTS[item.code], fixed=layout.fixed;
+  const defectTypes=[{id:201,code:'SYNTH-X'}],deductionTypes=[{id:101,code:'SYNTH-A'}];
+  const base={id:991,process_code:item.code,operation_mode:'MACHINE',work_date:'2026-12-01',worker_code:'991',full_name:'Synthetic machine parity',machine_no:'RC-MD-A',product_name:'RC-MD-X',shift:'A',training_percent_snapshot:50,training_percent:50,standard_output:100,standard_version_id:1,actual_time:2,total_time:2.25,deduction_time:.25,actual_output:100,deductions:[{deduction_type_id:101,hours:.25}]};
+  const read=(row,col)=>{const cell=row.getCell(col);return Number(cell.type===ExcelJS.ValueType.Formula?cell.result:cell.value);};
+  for(const [ok,ng] of [[90,10],[91,9],[93,7],[91,9]]){
+   const defects=[{defect_type_id:201,quantity:ng}];
+   const line={id:501,machine_code:'RC-MD-A',product_code:'RC-MD-X',standard_output:100,standard_version_id:1,machine_time_hours:2.25,deduction_time_hours:.25,maximum_output:225,ok_quantity:ok,ng_quantity:ng,counted_output:100,defects,deductions_json:base.deductions};
+   const report={...base,tt_ok:ok,tt_ng:ng,defects,machineLines:[line],machine_lines:[line]};
+   const result=await buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:base.work_date,processCode:item.code,payload:{groups:{MAI_DO:{processes:[{process:{process_code:item.code},reports:[report],deductionTypes,defectTypes}]}}}});
+   assert.equal(result.reportCount,1);
+   const book=await readExcelJsWorkbook(result.buffer), sheet=book.getWorksheet(item.sheet);
+   let row;sheet.eachRow(r=>{if(String(r.getCell(fixed.workerCode).value)==='991')row=r;});
+   assert.ok(row);
+   for(const [col,expected] of [[fixed.training,.5],[fixed.totalTime,2.25],[fixed.actualTime,2],[fixed.deductionTotal,.25],[fixed.standardOutput,100],[fixed.actualOutput,100],[fixed.ok,ok],[fixed.totalNg,ng],[fixed.achievement,1],[layout.defects[0],ng]]) assert.ok(Math.abs(read(row,col)-expected)<1e-8,item.code+' cell '+col+' expected '+expected+' got '+read(row,col));
+  }
+ });
+}
