@@ -223,3 +223,31 @@ for (const [code, shift, offset] of [['MAI','A',-3],['DO','B',-4]]) {
 
   });
 }
+
+test('approved MAI/DO date-range aggregate matches DB, dashboard and monthly API after edits',opts,async()=>{
+ const from=h.vnDate(-5),to=h.vnDate(-1);
+ for(const code of ['MAI','DO']){
+  const [rows]=await s.db.query("SELECT r.* FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE p.process_code=? AND r.worker_id=? AND r.work_date BETWEEN ? AND ? AND r.status='approved'",[code,s.worker.workerId,from,to]);
+  assert.ok(rows.length>=2,code+' independent approved rows');
+  const sum=key=>rows.reduce((n,row)=>n+Number(row[key]),0);
+  const plan=rows.reduce((n,row)=>n+Number(row.actual_time)*Number(row.standard_output)*Number(row.training_percent_snapshot)/100,0);
+  assert.ok(new Set(rows.map(row=>Number(row.actual_time))).size>=2);
+  const response=await h.request('GET','/api/production/?date_from='+from+'&date_to='+to+'&monthly_worker_summary=1',{token:s.managerToken});
+  assert.equal(response.status,200,JSON.stringify(response.body));
+  const summaries=response.body.mai_do_monthly_summary.filter(row=>Number(row.worker_id)===s.worker.workerId&&row.process_code===code);
+  assert.equal(summaries.reduce((n,row)=>n+row.report_count,0),rows.length);
+  assert.equal(summaries.reduce((n,row)=>n+row.actual_output,0),sum('actual_output'));
+  assert.ok(Math.abs(summaries.reduce((n,row)=>n+row.planned_output,0)-plan)<1e-6);
+  for(const row of summaries)assert.ok(Math.abs(row.percent-row.actual_output/row.planned_output*100)<1e-6);
+  const dashboard=await h.request('GET','/api/dashboard/summary?from='+from+'&to='+to+'&process_id='+rows[0].process_id,{token:s.managerToken});
+  assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+  const data=dashboard.body.data;
+  assert.equal(data.approved_count,rows.length);
+  assert.equal(data.total_ok,sum('tt_ok'));assert.equal(data.total_ng,sum('tt_ng'));
+  assert.ok(Math.abs(data.plan_summary[0].planned_quantity-plan)<1e-6);
+  const worker=data.worker_summary.find(row=>row.worker_id===s.worker.workerId);
+  assert.ok(worker);assert.equal(worker.actual_output,sum('actual_output'));
+  assert.ok(Math.abs(worker.worker_hours-sum('actual_time'))<1e-6);
+  assert.ok(Math.abs(worker.completion_percent-sum('actual_output')/plan*100)<1e-6);
+ }
+});

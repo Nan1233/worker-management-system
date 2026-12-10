@@ -421,7 +421,7 @@ function materializeSharedFormulas(workbook) {
             ? { formula, result: cell.result ?? null }
             : (cell.result ?? null);
         } catch {
-          cell.value = value.result ?? null;
+          cell.value = cell.result ?? null;
         }
       });
     });
@@ -1171,4 +1171,4 @@ async function buildProcessExcelLocal({ appPath, date, processCode, payload }) {
   };
 }
 
-module.exports = { buildCompanyExcelLocal, buildProcessExcelLocal, _private: { getMetrics, normalizeAbsoluteRelationshipTargets, writeRow, LAYOUTS } };
+module.exports = { buildCompanyExcelLocal, buildProcessExcelLocal, _private: { getMetrics, normalizeAbsoluteRelationshipTargets, writeRow, LAYOUTS, materializeSharedFormulas } };

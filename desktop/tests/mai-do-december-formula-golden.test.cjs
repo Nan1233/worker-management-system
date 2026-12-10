@@ -139,3 +139,21 @@ test('ExcelJS 4.4.0 formula zero survives native serialization and readback',asy
  assert.equal(actual.getCell('A2').result,2);
  assert.equal(actual.getCell('A3').result,undefined);
 });
+
+test('materialized shared formulas preserve zero, nonzero and absent cached results',async()=>{
+ const {materializeSharedFormulas}=require('../electron/companyExcelLocal.cjs')._private;
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('shared');
+ sheet.getCell('A1').value={formula:'B1-B1',result:0,shareType:'shared',ref:'A1:A3'};
+ sheet.getCell('A2').value={sharedFormula:'A1',result:2};
+ sheet.getCell('A3').value={sharedFormula:'A1',result:0};
+ sheet.getCell('A4').value={sharedFormula:'A1'};
+ materializeSharedFormulas(book);
+ assert.equal(sheet.getCell('A1').result,0);
+ assert.equal(sheet.getCell('A2').result,2);
+ assert.equal(sheet.getCell('A3').result,0);
+ assert.equal(sheet.getCell('A3').formula,'B3-B3');
+ assert.equal(sheet.getCell('A4').result,null);
+ const reloaded=new ExcelJS.Workbook();await reloaded.xlsx.load(await book.xlsx.writeBuffer());
+ assert.equal(reloaded.getWorksheet('shared').getCell('A3').result,0);
+ assert.equal(reloaded.getWorksheet('shared').getCell('A2').result,2);
+});
