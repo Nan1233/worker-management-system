@@ -351,13 +351,16 @@ for(const code of ['MAI','DO']){
   for(const invalid of [
    {...valid,machine_lines:[{...valid.machine_lines[0],actual_quantity:999}]},
    {...valid,machine_lines:[{...valid.machine_lines[0],id:2147483647}]},
-   {...valid,machine_lines:[{...valid.machine_lines[0],defects:[]}]},
-   {...valid,expected_updated_at:undefined}
+   {...valid,machine_lines:[{...valid.machine_lines[0],defects:[]}]}
   ]){
    const result=await editQuantity(invalid);
    assert.equal(result.status,422,JSON.stringify(result.body));
    assert.deepEqual(await readState(),original,'invalid edit must not mutate persisted state');
   }
+  const missingVersion=await editQuantity({...valid,expected_updated_at:undefined});
+  assert.equal(missingVersion.status,428,JSON.stringify(missingVersion.body));
+  assert.equal(missingVersion.body.code,'REPORT_VERSION_TOKEN_REQUIRED');
+  assert.deepEqual(await readState(),original,'missing version must not mutate persisted state');
   const denied=await editQuantity(valid,s.workerToken);
   assert.equal(denied.status,403,JSON.stringify(denied.body));
   assert.deepEqual(await readState(),original);
@@ -365,6 +368,7 @@ for(const code of ['MAI','DO']){
   assert.equal(changed.status,200,JSON.stringify(changed.body));
   const changedState=await readState();
   assertQuantity(changedState,91,9);
+  assert.equal(Number(changedState.machineLines[0].id),Number(originalLine.id),'quantity edit preserves persisted line identity');
   assert.equal(changedState.audit,original.audit+1);
   assert.equal(changedState.versions,original.versions+2);
   const stale=await editQuantity(valid);
