@@ -23,6 +23,12 @@ function asInteger(value) {
   return number === null ? null : Math.round(number);
 }
 
+// CAN quantities are kilograms; preserve their decimal value. All other
+// processes retain their existing whole-piece calculation.
+function asProcessQuantity(value, processCode) {
+  return String(processCode ?? '').trim().toUpperCase() === 'CAN' ? asNumber(value) : asInteger(value);
+}
+
 function normalizeTrainingPercent(value, defaultPercent = 100) {
   if (value === null || value === undefined) return defaultPercent;
   if (typeof value === 'string' && value.trim() === '') return defaultPercent;
@@ -35,8 +41,8 @@ function trainingFactor(value, defaultPercent = 100) {
   return normalizeTrainingPercent(value, defaultPercent) / 100;
 }
 
-function defectQuantity(item) {
-  return asInteger(item?.quantity) || 0;
+function defectQuantity(item, processCode) {
+  return asProcessQuantity(item?.quantity, processCode) || 0;
 }
 
 function machineLineHours(report = {}) {
@@ -69,16 +75,17 @@ function hasMachineReference(report, lines) {
       .some((value) => String(value ?? '').trim() !== ''));
 }
 
-function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {} }) {
+function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {}, processCode }) {
+  const quantity = value => asProcessQuantity(value, processCode);
   const resolved = resolveSettings(settings);
   const { output_formula: formula, apply_training_percent: applyTrainingPercent } = resolved;
 
   if (formula === 'ENTERED_OUTPUT') {
-    return enteredOutput === null ? null : Math.round(enteredOutput);
+    return enteredOutput === null ? null : quantity(enteredOutput);
   }
 
   if (formula === 'OK_PLUS_NG') {
-    return ok === null || countedNg === null ? null : Math.round(ok + countedNg);
+    return ok === null || countedNg === null ? null : quantity(ok + countedNg);
   }
 
   const baseOutput = formula === 'OK_X_TRAINING' ? ok : enteredOutput;
@@ -87,7 +94,7 @@ function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, setting
   }
 
   const trainingMultiplier = applyTrainingPercent ? factor : 1;
-  return Math.round(baseOutput * trainingMultiplier);
+  return quantity(baseOutput * trainingMultiplier);
 }
 
 // Preserve read-only object identity for exports; validators request a shallow copy.
@@ -151,6 +158,7 @@ module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
+  asProcessQuantity,
   normalizeTrainingPercent,
   trainingFactor,
   defectQuantity,
