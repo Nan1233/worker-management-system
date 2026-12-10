@@ -392,7 +392,18 @@ for(const code of ['K1','K2']){
    const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);
    const sheet=book.getWorksheet(form.sheet);assert.ok(sheet);
    const col=key=>Object.entries(form.fields).find(([,v])=>v===key)?.[0];
-   const get=key=>{const cell=sheet.getCell(col(key)+form.first);return cell.type===ExcelJS.ValueType.Formula?cell.result:cell.value;};
+   // Legacy K1/K2 templates begin with a date separator at form.first.
+   // Locate the exported record by the real hidden sync ID, not by layout offset.
+   const sync=book.getWorksheet('_KTC_SYNC');assert.ok(sync);
+   const meta=JSON.parse(String(sync.getCell('A1').value));
+   assert.equal(meta.sheetName,form.sheet);assert.equal(meta.processCode,code);
+   const idColumn=meta.columns.find(field=>field.key==='id');assert.ok(idColumn);
+   const matched=[];sheet.eachRow(row=>{if(row.getCell(idColumn.index).value===report.id)matched.push(row.number);});
+   assert.equal(matched.length,1,'exactly one report row for the exported ID');
+   assert.equal(matched[0],form.first+1,'date separator precedes report row');
+   assert.equal(sheet.getCell(form.first,1).value,'01/12/2026');
+   assert.equal(sync.getCell('A3').value,report.id);
+   const get=key=>{const cell=sheet.getCell(col(key)+matched[0]);return cell.type===ExcelJS.ValueType.Formula?cell.result:cell.value;};
    assert.equal(get('actualTime'),4);assert.equal(get('output'),200);assert.equal(get('ok'),ok);assert.equal(get('ng'),ng);
    assert.equal(get(code==='K1'?'expectedOutput':'standard'),200);assert.equal(get('achievement'),1);
    if(code==='K2'){assert.equal(get('workingTime'),5);assert.equal(get('training'),.5);}
