@@ -13,8 +13,22 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
     assert.equal(Number(row.standard_version_id),historicalVersionId,code+' '+stage+' historical version');
     assert.equal(Number(row.standard_output),Number(body.standard_output),code+' '+stage+' historical rate');
   };
+  const assertLines=(lines,stage)=>{
+    assert.equal(lines.length,body.machine_lines.length,code+' '+stage+' line count');
+    for(const line of lines)assertHistorical(line,stage+' machine line');
+  };
+  const assertApprovedHistorical=async(row,stage)=>{
+    if(historicalVersionId===null)return;
+    if(!machine)return assertHistorical(row,stage);
+    const [lines]=await db.query('SELECT standard_version_id,standard_output FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id',[row.id]);
+    assertLines(lines,stage);
+  };
   const assertPendingHistorical=async(stage)=>{
     if(historicalVersionId===null)return;
+    if(machine){
+      const [lines]=await db.query('SELECT standard_version_id,standard_output FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY sort_order,id',[id]);
+      return assertLines(lines,stage);
+    }
     const [[row]]=await db.query('SELECT standard_version_id,standard_output FROM production_reports_temp WHERE id=?',[id]);
     assert.ok(row);
     assertHistorical(row,stage);
@@ -45,6 +59,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const race=await Promise.all(['Concurrent A','Concurrent B'].map(note=>h.request('PUT','/api/production-temp/'+id,{token:workerToken,body:{...body,note,expected_updated_at:version}})));
   assert.deepEqual(race.map(result=>result.status).sort((a,b)=>a-b),[200,409],code+' concurrent pending writes');
   const winner=await detail();
+  await assertPendingHistorical('concurrent pending edit');
   assert.equal(winner.note,race[0].status===200?'Concurrent A':'Concurrent B');
   assert.ok(new Date(winner.updated_at).getTime()>new Date(version).getTime());
   assert.equal(await auditCount(),beforeRaceAudit+1,'only winning edit may write audit');
@@ -74,12 +89,12 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const approvedId=approval.body.data.approved_ids[0];
   const [[before]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   assert.ok(before);
-  assertHistorical(before,'approval');
+  await assertApprovedHistorical(before,'approval');
   const update={...(machine?{}:{...body,tt_ok:Number(before.tt_ok)+1,actual_output:Number(before.actual_output)+1}),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
   const changed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:update});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
   const [[after]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
-  assertHistorical(after,'approved edit');
+  await assertApprovedHistorical(after,'approved edit');
   assert.equal(after.note,'Synthetic approved correction');
   assert.equal(Number(after.source_temp_id),Number(id));
   for(const key of ['process_id','total_time','actual_time','deduction_time','tt_ng','standard_output','training_percent_snapshot'])assert.equal(String(after[key]),String(before[key]),code+' approved edit preserves '+key);
@@ -93,6 +108,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const approvedRace=await Promise.all(['Approved concurrent A','Approved concurrent B'].map(note=>h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note,reason:'Synthetic concurrent approved edit',expected_updated_at:raceVersion}})));
   assert.deepEqual(approvedRace.map(result=>result.status).sort((a,b)=>a-b),[200,409],code+' concurrent approved writes');
   const [[winnerRow]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
+  await assertApprovedHistorical(winnerRow,'concurrent approved edit');
   assert.equal(winnerRow.note,approvedRace[0].status===200?'Approved concurrent A':'Approved concurrent B');
   assert.ok(new Date(winnerRow.updated_at).getTime()>new Date(raceVersion).getTime());
   assert.equal(await approvedAudit(),auditBefore+1);
@@ -103,7 +119,8 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.notEqual(Number(target.id),Number(target.version_no));
   const targetVersion=Number(target.version_no);
   const targetSnapshot=typeof target.snapshot_json==='string'?JSON.parse(target.snapshot_json):target.snapshot_json;
-  assertHistorical(targetSnapshot.report,'persisted snapshot');
+  if(machine&&historicalVersionId!==null)assertLines(targetSnapshot.machineLines.map(entry=>entry.line),'persisted snapshot');
+  else assertHistorical(targetSnapshot.report,'persisted snapshot');
   assert.equal(targetSnapshot.report.note,after.note);
   assert.ok(Number.isSafeInteger(targetVersion)&&targetVersion>0);
   const restore=(version,expected_updated_at)=>h.request('POST','/api/production/'+approvedId+'/versions/'+version+'/restore',{token:managerToken,body:{expected_updated_at,reason:'Synthetic restore race'}});
@@ -114,7 +131,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const restoreRace=await Promise.all([restore(targetVersion,winnerRow.updated_at),restore(targetVersion,winnerRow.updated_at)]);
   assert.deepEqual(restoreRace.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' concurrent restores');
   const restored=await readApproved();
-  assertHistorical(restored,'concurrent restore');
+  await assertApprovedHistorical(restored,'concurrent restore');
   assert.equal(restored.note,after.note);
   assert.ok(new Date(restored.updated_at).getTime()>new Date(winnerRow.updated_at).getTime());
   assert.equal(await restoreAudit(),preRestoreAudit+1);
@@ -129,7 +146,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   ]);
   assert.deepEqual(mixed.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' edit versus restore');
   const final=await readApproved();
-  assertHistorical(final,'edit versus restore');
+  await assertApprovedHistorical(final,'edit versus restore');
   assert.equal(final.note,mixed[0].status===200?'Mixed race edit winner':winnerRow.note);
   assert.ok(new Date(final.updated_at).getTime()>new Date(restored.updated_at).getTime());
   assert.equal(await approvedAudit(),editAuditBefore+(mixed[0].status===200?1:0));
