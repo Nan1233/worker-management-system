@@ -1,19 +1,24 @@
 const { query } = require("../models/productionTempModelShared");
 
-const resolveMasterDetails = async (processId, defects, deductions, executor) => {
-    // Resolve worker-defined "other" names to real process-scoped type rows.
+// One catalogue lookup per type per request, preserving each report's own quantities.
+const resolveMasterDetailsBatch = async (processId, groups, executor) => {
+    const inputs = groups.map(group => ({
+        defects: Array.isArray(group.defects) ? group.defects : [],
+        deductions: Array.isArray(group.deductions) ? group.deductions : []
+    }));
     await require("./customReportCategoryService").ensureCustomReportCategories({
-        processId, defects, deductions,
+        processId, defects: inputs.flatMap(group => group.defects),
+        deductions: inputs.flatMap(group => group.deductions),
         query: (sql, params) => query(executor, sql, params)
     });
-    const defectItems = (Array.isArray(defects) ? defects : []).map((item) => ({
+    const normalizeDefects = (defects) => defects.map((item) => ({
         id: Number(item?.defect_type_id || item?.id || 0) || null,
         code: String(item?.defect_code || item?.defect_type_code || item?.code || "").trim(),
         name: String(item?.defect_name || item?.name || item?.label || "").trim(),
         quantity: Number(processId) === 8 ? Number(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0) : Math.trunc(Number(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0) || 0)
     })).filter((x) => x.quantity > 0);
 
-    const deductionItems = (Array.isArray(deductions) ? deductions : []).map((item) => ({
+    const normalizeDeductions = (deductions) => deductions.map((item) => ({
         id: Number(item?.deduction_type_id || item?.id || 0) || null,
         code: String(item?.deduction_code || item?.code || "").trim(),
         name: String(item?.deduction_name || item?.name || item?.label || "").trim(),
@@ -59,8 +64,17 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
         });
     };
 
-    const resolvedDefects = await resolve("defect_types", defectItems, "loại lỗi NG");
-    const resolvedDeductions = await resolve("deduction_types", deductionItems, "loại trừ giờ");
+    const normalized = inputs.map(group => ({
+        defects: normalizeDefects(group.defects), deductions: normalizeDeductions(group.deductions)
+    }));
+    const allDefects = await resolve("defect_types", normalized.flatMap(group => group.defects), "loại lỗi NG");
+    const allDeductions = await resolve("deduction_types", normalized.flatMap(group => group.deductions), "loại trừ giờ");
+    let defectOffset = 0, deductionOffset = 0;
+    return normalized.map(group => {
+    const resolvedDefects = allDefects.slice(defectOffset, defectOffset + group.defects.length);
+    const resolvedDeductions = allDeductions.slice(deductionOffset, deductionOffset + group.deductions.length);
+    defectOffset += group.defects.length;
+    deductionOffset += group.deductions.length;
     const defectTotals = new Map();
     for (const item of resolvedDefects) {
         const id = item.defect_type_id;
@@ -79,6 +93,10 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
         defects: [...defectTotals.values()],
         deductions: [...deductionTotals.values()]
     };
+    });
 };
 
-module.exports = { resolveMasterDetails };
+const resolveMasterDetails = async (processId, defects, deductions, executor) =>
+    (await resolveMasterDetailsBatch(processId, [{ defects, deductions }], executor))[0];
+
+module.exports = { resolveMasterDetails, resolveMasterDetailsBatch };

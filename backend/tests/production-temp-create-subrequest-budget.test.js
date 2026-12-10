@@ -217,3 +217,13 @@ test('duplicate write without a recoverable row still propagates the persistence
   assert.ok(log.includes('ROLLBACK'));
   assert.ok(!log.some(sql => /^INSERT INTO report_versions/i.test(sql)));
 });
+
+
+test('four MAI lines resolve scoped NG and deductions with one lookup per catalogue before BEGIN', async () => {
+ const { Model, log } = setup({ supportsBeginIsolation: true, processCode: 'MAI' });
+ const lines = [0,1,2,3].map(i=>({...machineLine(i), deductions:[{deduction_type_id:1,hours:.25}]}));
+ await run(Model,{machineLines:lines});
+ const preflight=log.slice(0,log.findIndex(sql=>sql.startsWith('BEGIN')));
+ assert.equal(preflight.filter(sql=>/FROM defect_types/i.test(sql)).length,1);
+ assert.equal(preflight.filter(sql=>/FROM deduction_types/i.test(sql)).length,1);
+});

@@ -1,6 +1,6 @@
 const profile = require('../utils/submitProfiler');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
-const { resolveMasterDetails } = require("./productionTempMasterDetailsService");
+const { resolveMasterDetails, resolveMasterDetailsBatch } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
 const { shortageHours, validateK2Hours } = require("../../shared/inspectionK2Workbook.cjs");
 // Coordinates production-report submission. Data access remains in the focused model modules.
@@ -252,9 +252,11 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         // write path below revalidates under its own transaction before inserting rows.
         const preResolvedChildren = [];
         if (splitMachines) {
-            for (const [index, line] of reportMachineLines.entries()) {
-                const childData = splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length);
-                const resolved = await resolveMasterDetails(data.process_id, childData.defects, childData.deductions, db);
+            const children = reportMachineLines.map((line, index) =>
+                splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length));
+            const resolvedChildren = await resolveMasterDetailsBatch(data.process_id, children, db);
+            for (const [index, childData] of children.entries()) {
+                const resolved = resolvedChildren[index];
                 validateChildTotals(childData, resolved.defects, resolved.deductions);
                 childData._skip_daily_hours_enforcement = index > 0;
                 preResolvedChildren.push({ childData, resolved });

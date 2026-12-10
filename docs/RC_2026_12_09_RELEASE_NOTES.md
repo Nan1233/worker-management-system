@@ -380,3 +380,7 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### Task 16 — pending edit validation connection ownership
 - Pending edit fallback machine validation now constructs the existing request-local validator with the active transaction query adapter. Master/category and standard-resolution SQL no longer fall back to the global pool while the edit owns a connection and row locks. Controller-prevalidated lines retain their existing fast path. No change to lock order, deadlock recovery, validation rules or historical authority.
 - Added static regression enforcing the transaction-bound adapter. Runtime pool-saturation and query-count measurement remain pending; acceptance and source completion unchanged.
+
+### Task 16 — batch master detail preflight
+- Resolve all split report NG/deduction catalogue identities once per request per type, including custom-category registration, then partition results into the original child report groups and retain per-child total validation. No cross-request cache. Existing single-report entry point remains compatible.
+- Added focused SQL-count regression; runtime load acceptance remains unchanged.
