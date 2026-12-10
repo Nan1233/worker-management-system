@@ -89,7 +89,7 @@ const LAYOUTS = Object.freeze({
     lastReportColumn: 46,
     fixed: {
       sequence: 1, workerCode: 2, workerName: 3, shift: 4, machine: 5,
-      grindingSeconds: 6, training: 8, actualTime: 9, totalTime: 10, deductionTotal: 11,
+      grindingSeconds: 6, training: 8, actualTime: 10, totalTime: 9, deductionTotal: 11,
       product: 32, standardOutput: 33, actualOutput: 34,
       achievement: 35, workDate: 36, outputPerHour: 37,
       ok: 38, totalNg: 39
@@ -166,9 +166,15 @@ const isFormulaValue = (value) => Boolean(value && typeof value === 'object' &&
 const setCell = (row, column, value, format) => {
   if (!column) return;
   const cell = row.getCell(column);
-  // Formula cells belong to the template. Let Excel calculate them rather
-  // than replacing their formulas with static values from the exporter.
-  if (isFormulaValue(cell.value)) return;
+  // Preserve authored formulas and their metadata. For populated report cells
+  // refresh numeric caches from the approved snapshot, rather than exposing
+  // stale template results before Excel recalculates on open.
+  if (isFormulaValue(cell.value)) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      cell.value = { ...cell.value, result: value };
+    }
+    return;
+  }
   cell.value = value;
   // Prefer the number format authored in the source template. The fallback
   // format is applied only to genuinely unformatted cells.

@@ -77,7 +77,7 @@ function workerReport(id, code, hours, ok) {
 
 const reports = [
   workerReport(1101, 'W001', 3, 60),
-  workerReport(1102, 'W002', 4, 80)
+  { ...workerReport(1102, 'W002', 4, 80), training_percent_snapshot: 50, training_percent: 100 }
 ];
 
 const payload = {
@@ -144,7 +144,8 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
     assert.equal(sheet.getCell(row, header.get('Thời gian thực tế')).value, snapshot.workingTime);
     assert.equal(sheet.getColumn(header.get('Thời gian thực tế')).hidden, true);
     assert.equal(sheet.getCell(row, header.get('Tổng thời gian trừ')).value, snapshot.deductionTime);
-    assert.equal(sheet.getCell(row, header.get('OK')).value, snapshot.ok);
+    assert.equal(sheet.getCell(row, header.get('OK')).value, report.worker_code === 'W001' ? 60 : 80);
+    assert.equal(snapshot.standard, report.worker_code === 'W001' ? 100 : 50, 'training snapshot weights worker standard, not physical standard');
     assert.equal(sheet.getCell(row, header.get('Tổng NG')).value, snapshot.ng);
     assert.notEqual(snapshot.workingTime, 8, 'worker participation must not inherit shared machine hours');
   }
@@ -166,6 +167,8 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   assert.equal(metadata.getCell('A2').value, physicalEvent.id);
   assert.equal(metadata.getCell('K2').value, 8);
   assert.equal(metadata.getCell('G2').value, 140);
+  assert.equal(metadata.getCell('I2').value, 145, 'physical counted output recorded exactly once');
+  assert.equal(reports.reduce((sum, report) => sum + _private.reportSnapshot(report).deductionTime, 0), 1, 'worker deductions remain independent of one physical deduction');
   assert.equal(metadata.getCell('O2').value, 0.5, 'shared machine deduction recorded once');
   assert.equal(metadata.getCell('Q2').value, 'RECORDED_ONCE');
   assert.equal(

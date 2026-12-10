@@ -59,7 +59,7 @@ for(const code of ['MAI','DO']){
    sheet.getRow(i).getCell(layout.fixed.standardOutput).value=value;
    writeRow(sheet,i,r,layout,[],[],1);
    const cell=sheet.getRow(i).getCell(layout.fixed.standardOutput);
-   if(i===3)assert.equal(cell.value.formula,'8*100*0.8');else assert.equal(cell.value,640);
+   if(i===3){assert.equal(cell.value.formula,'8*100*0.8');assert.equal(cell.value.result,640);}else assert.equal(cell.value,640);
   }
  });
 }
@@ -97,3 +97,22 @@ test('monthly score does not fabricate missing/zero-plan results',()=>{
   assert.equal(calculateMaiDoMonthlyScore(rows).score,null);
  }
 });
+
+for (const code of ['MAI','DO']) {
+ test(code+' preserves authored formulas while refreshing stale report time caches',()=>{
+  const sheet=new ExcelJS.Workbook().addWorksheet('synthetic');
+  const layout=LAYOUTS[code], fixed=layout.fixed;
+  assert.deepEqual([fixed.totalTime,fixed.actualTime,fixed.deductionTotal],code==='MAI'?[9,10,11]:[8,9,10]);
+  const row=sheet.getRow(4);
+  const formula=code==='MAI'?'I4-K4':'H4-J4';
+  row.getCell(fixed.actualTime).value={formula,result:1.25};
+  const r={process_code:code,total_time:3.25,actual_time:3,deduction_time:0.25,standard_output:100,training_percent_snapshot:50,tt_ok:70,tt_ng:0,actual_output:70,deductions:[{deduction_type_id:101,hours:0.25}],work_date:'2026-12-01'};
+  writeRow(sheet,4,r,layout,[{id:101}],[],1);
+  assert.equal(row.getCell(fixed.totalTime).value,3.25);
+  assert.deepEqual(row.getCell(fixed.actualTime).value,{formula,result:3});
+  assert.equal(row.getCell(fixed.deductionTotal).value,0.25);
+  writeRow(sheet,4,{...r,total_time:3,deduction_time:0,deductions:[]},layout,[{id:101}],[],1);
+  assert.equal(row.getCell(fixed.deductionTotal).value,0);
+  assert.deepEqual(row.getCell(fixed.actualTime).value,{formula,result:3});
+ });
+}

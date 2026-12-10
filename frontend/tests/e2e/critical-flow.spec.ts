@@ -87,10 +87,13 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     // …and the report detail offers the way back in.
     const quantityTrace: unknown[] = [];
     await page.exposeFunction('ktcCaptureEditQuantity', (detail: unknown) => { quantityTrace.push(detail); });
-    await page.addInitScript(() => window.addEventListener('ktc:edit-quantity-trace', event => {
+
+    await page.goto(route(`/worker/history/${state.reportId}?source=temp`));
+    // HashRouter navigation may reuse the current document. Register on the
+    // actual document after goto and before opening the edit component.
+    await page.evaluate(() => window.addEventListener('ktc:edit-quantity-trace', event => {
       void (window as unknown as {ktcCaptureEditQuantity:(detail:unknown)=>Promise<void>}).ktcCaptureEditQuantity((event as CustomEvent).detail);
     }));
-    await page.goto(route(`/worker/history/${state.reportId}?source=temp`));
     const callout = page.getByTestId('worker-edit-callout');
     await expect(callout).toContainText('Báo cáo đã bị từ chối');
     await expect(callout).toContainText('Nhập sai số lượng OK');
@@ -109,6 +112,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await okInput.blur();
     await expect(okInput).toHaveValue('90');
     console.log('WORKER_STATE_BEFORE_SUBMIT', JSON.stringify(quantityTrace));
+    expect(quantityTrace.length, 'worker state trace must be captured in the current document').toBeGreaterThan(0);
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/production-temp/${state.reportId}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
     const resubmitted = await saved;
