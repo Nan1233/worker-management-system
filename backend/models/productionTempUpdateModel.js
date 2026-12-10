@@ -1,3 +1,4 @@
+const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
 const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
 const {parseExtraData}=require('../../shared/productionMetricPrimitives.cjs');
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
@@ -282,7 +283,7 @@ module.exports = {
                 dailyHoursMachineLines = storedLines.map(line => ({ machine_code: line.machine_code, machine_time_hours: Number(line.machine_time_hours || 0), deduction_time_hours: Number(line.deduction_time_hours || 0) }));
             }
             await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
-            const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => String(current[field] ?? "") !== String(data[field] ?? ""));
+            const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => pendingEditableValueChanged(field, current[field], data[field]));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
             if (changes.length === 0 && !detailChanged && !resubmittingRejected) {
                 if (ownsTransaction) {
@@ -293,7 +294,7 @@ module.exports = {
             }
             if (changes.length > 0) {
                 const assignments = changes.map(field => `\`${field}\` = ?`).join(", ");
-                await query(connection, `UPDATE production_reports_temp SET ${assignments},updated_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [...changes.map(field => data[field]), changedBy, id]);
+                await query(connection, `UPDATE production_reports_temp SET ${assignments},updated_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [...changes.map(field => pendingEditableSqlValue(field, data[field])), changedBy, id]);
             } else {
                 await query(connection, `UPDATE production_reports_temp SET updated_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [changedBy, id]);
             }

@@ -31,4 +31,14 @@ function preserveStoredMachineData(body, update) {
   return next;
 }
 
-module.exports = { omitUnsentCollections, preserveStoredMachineData };
+// JSON columns may be returned as objects by mysql2. String(object) collapses
+// all metadata values to "[object Object]", hiding real edits such as F=1 -> 0.
+const { serializeExtraData } = require("./serializeReportExtraData");
+function pendingEditableValueChanged(field, before, after) {
+  if (field === "extra_data") return serializeExtraData(before) !== serializeExtraData(after);
+  return String(before ?? "") !== String(after ?? "");
+}
+function pendingEditableSqlValue(field, value) {
+  return field === "extra_data" ? serializeExtraData(value) : value;
+}
+module.exports = { omitUnsentCollections, preserveStoredMachineData, pendingEditableValueChanged, pendingEditableSqlValue };

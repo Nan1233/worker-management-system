@@ -245,6 +245,9 @@ test('K2 explicit manual HTTP lifecycle retains F, independent E and all NG thro
  const pendingEdit=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{...body,total_time:4,extra_data:{k2_shortage_hours:0},expected_updated_at:pending.updated_at}});
  assert.equal(pendingEdit.status,200,JSON.stringify(pendingEdit.body));
  pending=await check(false,id,0,185);
+ const omitted=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{note:'Preserve zero F when omitted',expected_updated_at:pending.updated_at}});
+ assert.equal(omitted.status,200,JSON.stringify(omitted.body));
+ pending=await check(false,id,0,185);
  const pendingAgain=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{...body,expected_updated_at:pending.updated_at}});
  assert.equal(pendingAgain.status,200,JSON.stringify(pendingAgain.body));await check(false,id,1,185);
  const approval=await h.request('POST','/api/production-temp/approve-selected',{token:manager,body:{ids:[id]}});

@@ -92,3 +92,14 @@ test('K2 machine submit validates independent F and authoritative NG, preserving
   assert.equal(old.lines[0].machine_time_hours,6);
  }
 });
+
+test('pending JSON persistence detects F zero, serializes it and preserves omitted metadata',()=>{
+ const {pendingEditableValueChanged,pendingEditableSqlValue,omitUnsentCollections}=require('../utils/editPayload');
+ const before={k2_shortage_hours:1}, after={k2_shortage_hours:0};
+ assert.equal(pendingEditableValueChanged('extra_data',before,after),true);
+ assert.equal(pendingEditableValueChanged('extra_data',JSON.stringify(after),after),false);
+ assert.equal(pendingEditableValueChanged('extra_data',after,{k2_shortage_hours:1}),true);
+ assert.equal(pendingEditableSqlValue('extra_data',after),'{"k2_shortage_hours":0}');
+ assert.deepEqual(omitUnsentCollections({extra_data:after},{extra_data:after}),{extra_data:after});
+ assert.equal(pendingEditableValueChanged('tt_ok',185,'185'),false);
+});
