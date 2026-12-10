@@ -101,7 +101,15 @@ test('GC transactional capacity allows same worker and scopes conflicts to date/
   });
   assert.equal(sameWorker.valid,true);
   assert.equal(nextShift.valid,true);
-  assert.equal(calls.length,4);
+  assert.equal(calls.length,6);
+  for (const [offset,shift] of [[0,'A'],[3,'B']]) {
+    const [config,pending,approved] = calls.slice(offset,offset+3);
+    assert.match(config.sql,/FROM machines WHERE[\s\S]*ORDER BY id FOR UPDATE/);
+    assert.match(pending.sql,/FROM production_temp_machine_lines[\s\S]*JOIN production_reports_temp[\s\S]*FOR UPDATE/);
+    assert.match(approved.sql,/FROM production_report_machine_lines[\s\S]*JOIN production_reports r[\s\S]*FOR UPDATE/);
+    assert.deepEqual(pending.params,[1,'2026-08-12',shift,5,'5']);
+    assert.deepEqual(approved.params,pending.params);
+  }
   assert.match(calls[1].sql,/production_reports_temp/);
   assert.match(calls[1].sql,/production_reports/);
   const occupiedCalls = calls.filter(call => /production_reports_temp/.test(call.sql));
