@@ -98,7 +98,52 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     }
     const isMachineReport = String(before.operation_mode || '').toUpperCase() === 'MACHINE';
     let gcApprovedIntervalUpdates = null;
-    if (Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
+    let quantityUpdates = null;
+    const isMaiDo = [PROCESS_IDS.MAI, PROCESS_IDS.DO].includes(Number(before.process_id));
+    if (isMachineReport && isMaiDo && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
+      if (source === 'excel' || !expectedUpdatedAt || !Number.isFinite(new Date(expectedUpdatedAt).getTime())) {
+        throw httpError(422, 'MACHINE_EDIT_VERSION_REQUIRED', 'Cần phiên bản báo cáo hợp lệ và màn hình chỉnh sửa chi tiết.');
+      }
+      if (Object.keys(inputPatch).some(key => !['machine_lines','note','process_id','reason','expected_updated_at'].includes(key))) {
+        throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Chỉ sửa sản lượng dòng máy và ghi chú.');
+      }
+      const [storedLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE', [Number(reportId)]);
+      if (!Array.isArray(inputPatch.machine_lines) || !storedLines.length || inputPatch.machine_lines.length !== storedLines.length) {
+        throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Danh sách dòng máy không khớp.');
+      }
+      const [masterDefects] = await connection.query("SELECT id,defect_code,defect_name FROM defect_types WHERE process_id=? AND status='active'", [before.process_id]);
+      const masterById = new Map(masterDefects.map(d => [Number(d.id), d]));
+      const seen = new Set();
+      quantityUpdates = [];
+      const integer = value => (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))) && Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 2147483647;
+      for (const item of inputPatch.machine_lines) {
+        const stored = storedLines.find(line => Number(line.id) === Number(item?.id));
+        if (!stored || seen.has(Number(stored.id)) || stored.machine_event_id != null || Object.keys(item || {}).some(key => !['id','ok_quantity','ng_quantity','actual_quantity','defects'].includes(key))) {
+          throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Dòng máy không hợp lệ hoặc liên kết sự kiện vật lý.');
+        }
+        seen.add(Number(stored.id));
+        if (![item.ok_quantity,item.ng_quantity,item.actual_quantity].every(integer) || !Array.isArray(item.defects)) {
+          throw httpError(422, 'MACHINE_QUANTITY_INVALID', 'Sản lượng phải là số nguyên không âm.');
+        }
+        const ok = Number(item.ok_quantity), ng = Number(item.ng_quantity), actual = Number(item.actual_quantity);
+        const rate = Number(stored.standard_output), gross = Number(stored.machine_time_hours);
+        if (!(rate > 0 && gross > 0) || !stored.standard_version_id || actual !== ok + ng || actual <= 0 || ok > 2 * rate * gross + 0.0001) {
+          throw httpError(422, 'MACHINE_QUANTITY_INVALID', 'Sản lượng hoặc định mức lịch sử không hợp lệ.');
+        }
+        const defects = [], defectIds = new Set();
+        for (const detail of item.defects) {
+          const master = masterById.get(Number(detail?.defect_type_id));
+          if (!master || defectIds.has(Number(master.id)) || !integer(detail.quantity) || Number(detail.quantity) <= 0) {
+            throw httpError(422, 'MACHINE_DEFECT_INVALID', 'Chi tiết lỗi không hợp lệ hoặc bị trùng.');
+          }
+          defectIds.add(Number(master.id));
+          defects.push({defect_type_id:Number(master.id),defect_code:master.defect_code,defect_name:master.defect_name,quantity:Number(detail.quantity)});
+        }
+        if (defects.reduce((n,d)=>n+d.quantity,0) !== ng) throw httpError(422, 'MACHINE_DEFECT_INVALID', 'Tổng chi tiết lỗi phải bằng NG.');
+        quantityUpdates.push({id:Number(stored.id),ok,ng,actual,earned:actual/rate,defects,before:{ok:stored.ok_quantity,ng:stored.ng_quantity,actual:stored.counted_output,defects:stored.defects_json}});
+      }
+    }
+    if (!quantityUpdates && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
       if (!isMachineReport || Number(before.process_id) !== PROCESS_IDS.GC || !Array.isArray(inputPatch.machine_lines)) {
         throw httpError(422, 'MACHINE_LINES_EDIT_NOT_SUPPORTED', 'Chỉ hỗ trợ sửa khoảng tham gia của dòng máy Gia công đã duyệt.');
       }
@@ -160,6 +205,15 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       defects: normalizedPatch.defects ?? before.defects,
       deductions: normalizedPatch.deductions ?? before.deductions
     };
+    if (quantityUpdates) {
+      const totals = new Map();
+      for (const line of quantityUpdates) for (const d of line.defects) totals.set(d.defect_type_id,(totals.get(d.defect_type_id)||0)+d.quantity);
+      payload.tt_ok = quantityUpdates.reduce((n,l)=>n+l.ok,0);
+      payload.tt_ng = quantityUpdates.reduce((n,l)=>n+l.ng,0);
+      payload.actual_output = quantityUpdates.reduce((n,l)=>n+l.actual,0);
+      if (![payload.tt_ok,payload.tt_ng,payload.actual_output].every(n=>Number.isSafeInteger(n)&&n<=2147483647)) throw httpError(422,'MACHINE_QUANTITY_INVALID','Tổng sản lượng vượt giới hạn.');
+      payload.defects = [...totals].map(([defect_type_id,quantity])=>({defect_type_id,quantity}));
+    }
     if (isMachineReport) {
       // Machine reports keep their time/standards on production_report_machine_lines (GC stores parent
       // actual_time = 0). The validator only waives the parent-time rule when machine lines are present,
@@ -299,6 +353,13 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       [...updateValues, Number(reportId)]
     );
 
+    if (quantityUpdates) {
+      for (const line of quantityUpdates) {
+        await connection.query('UPDATE production_report_machine_lines SET ok_quantity=?,ng_quantity=?,counted_output=?,earned_standard_hours=?,defects_json=? WHERE id=? AND report_id=?',[line.ok,line.ng,line.actual,line.earned,JSON.stringify(line.defects),line.id,Number(reportId)]);
+        await connection.query('DELETE FROM production_report_machine_defects WHERE machine_line_id=?',[line.id]);
+        for (const d of line.defects) await connection.query('INSERT INTO production_report_machine_defects(machine_line_id,defect_type_id,defect_code,defect_name,quantity) VALUES(?,?,?,?,?)',[line.id,d.defect_type_id,d.defect_code,d.defect_name,d.quantity]);
+      }
+    }
     if (gcApprovedIntervalUpdates) {
       for (const interval of gcApprovedIntervalUpdates) {
         const [updated] = await connection.query(
@@ -325,6 +386,10 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     const after = await loadApprovedSnapshot(Number(reportId), connection);
     const versionNo = await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
     const changedFields = getApprovedReportChangedFields(before, after);
+    if (quantityUpdates) changedFields.machine_line_quantities = {
+      before: quantityUpdates.map(l=>({id:l.id,...l.before})),
+      after: quantityUpdates.map(l=>({id:l.id,ok:l.ok,ng:l.ng,actual:l.actual,defects:l.defects}))
+    };
     if (gcApprovedIntervalUpdates?.length) {
       changedFields.machine_lines_participation_interval = {
         before: gcApprovedIntervalUpdates.map(({ id, previous_participation_start_at, previous_participation_end_at }) => ({ id, participation_start_at: previous_participation_start_at, participation_end_at: previous_participation_end_at })),
