@@ -35,10 +35,11 @@ function machineIntervalSignature(lines) {
     ]).map((parts) => JSON.stringify(parts)).sort();
 }
 
-module.exports = {
+const updateModel = {
     async updateReport(id, data, changedBy, reason = null, options = {}) {
         const connection = options.connection || await getConnection();
         const ownsTransaction = !options.connection;
+        let finishingTransaction = false;
         try {
             if (ownsTransaction) await beginReadCommittedTransaction(connection);
             const { isAdmin = false, workerId = null } = options;
@@ -287,6 +288,7 @@ module.exports = {
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
             if (changes.length === 0 && !detailChanged && !resubmittingRejected) {
                 if (ownsTransaction) {
+                    finishingTransaction = true;
                     const result = await rollback(connection);
                     if (result?.ok === false) throw result.error || new Error("TEMP_REPORT_ROLLBACK_FAILED");
                 }
@@ -340,6 +342,7 @@ module.exports = {
                 const notification = { type:"report_resubmitted",title:"Báo cáo đã được sửa và gửi lại",message:`Báo cáo #${id} đã được công nhân chỉnh sửa sau khi bị từ chối và đang chờ duyệt lại.`,entityType:"temp_report",entityId:id };
                 for (const [role,linkUrl] of [["lead","/lead/reports"],["manager","/manager/reports"],["admin","/admin/reports"]]) { const ids=reviewerGroups[role]; if (ids.length) await AuditService.notifyUsers(ids,{...notification,linkUrl},connection); }
             }
+            finishingTransaction = true;
             if (ownsTransaction) {
                 await commit(connection);
                 require("../services/managerReportListCache").invalidateManagerReportLists();
@@ -353,6 +356,10 @@ module.exports = {
                 error.rollbackFailed = true;
                 console.error("[KTC] ROLLBACK failed after temp-report edit error", { reportId: id, original: error?.code || error?.message, rollback: rolledBack.error?.code || rolledBack.error?.message });
             }
+            if (ownsTransaction && !finishingTransaction && rolledBack?.ok
+                && (error.code === "ER_LOCK_DEADLOCK" || Number(error.errno) === 1213)) {
+                error.retryableTempReportDeadlock = true;
+            }
             throw error;
         }
         finally { if (ownsTransaction) connection.release(); }
@@ -360,4 +367,22 @@ module.exports = {
     ,_getWorkerEditWindowStart: getWorkerEditWindowStart,
     _checkDailyHours: checkDailyHours,
     _WORKER_EDIT_WINDOW_MS: WORKER_EDIT_WINDOW_MS
+};
+
+module.exports = {
+    ...updateModel,
+    async updateReport(id, data, changedBy, reason = null, options = {}) {
+        const retryDelays = [25, 75];
+        for (let attempt = 0; ; attempt += 1) {
+            try {
+                // Start from the original payload because the transaction normalizes edit fields in place.
+                return await updateModel.updateReport.call(this, id, { ...data }, changedBy, reason, options);
+            } catch (error) {
+                if (!error.retryableTempReportDeadlock || attempt >= retryDelays.length) throw error;
+                // The failed transaction has rolled back and released its connection.
+                // Recheck the report version and machine capacity in a new transaction.
+                await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+            }
+        }
+    }
 };
