@@ -418,8 +418,8 @@ function materializeSharedFormulas(workbook) {
         try {
           const formula = cell.formula;
           cell.value = formula
-            ? { formula, result: value.result ?? cell.result ?? null }
-            : (value.result ?? null);
+            ? { formula, result: cell.result ?? null }
+            : (cell.result ?? null);
         } catch {
           cell.value = value.result ?? null;
         }
@@ -862,49 +862,6 @@ function isValidReport(report) {
   return hasWorker && hasProduct && Boolean(dateKey(report.work_date));
 }
 
-// ExcelJS 4.4.0 can omit a zero formula result during XLSX serialization.
-// Preserve zero explicitly for populated formula caches; leave absent caches
-// and unrelated source formulas untouched.
-async function writeWorkbookWithZeroFormulaCaches(workbook) {
-  const zeroBySheet = new Map();
-  workbook.eachSheet(sheet => {
-    const addresses = new Set();
-    sheet.eachRow({includeEmpty:false}, row => row.eachCell({includeEmpty:false}, cell => {
-      if (isFormulaValue(cell.value) && cell.value.result === 0) addresses.add(cell.address);
-    }));
-    if (addresses.size) zeroBySheet.set(sheet.id, addresses);
-  });
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
-  if (!zeroBySheet.size) return buffer;
-  const zip = await JSZip.loadAsync(buffer);
-  const workbookXml = await zip.file('xl/workbook.xml').async('string');
-  const relationships = await zip.file('xl/_rels/workbook.xml.rels').async('string');
-  const targets = new Map();
-  for (const match of relationships.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
-    const attrs = Object.fromEntries([...match[1].matchAll(/([\w:]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
-    if (attrs.Id && attrs.Target) targets.set(attrs.Id, attrs.Target);
-  }
-  let changed = false;
-  for (const match of workbookXml.matchAll(/<sheet\b([^>]*)\/?>/g)) {
-    const attrs = Object.fromEntries([...match[1].matchAll(/([\w:]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
-    const addresses = zeroBySheet.get(Number(attrs.sheetId));
-    const target = targets.get(attrs['r:id']);
-    if (!addresses || !target) continue;
-    const entry = target.startsWith('/') ? target.slice(1) : path.posix.join('xl',target);
-    const file = zip.file(entry);
-    if (!file) throw new Error('Missing worksheet for formula cache: '+entry);
-    const original = await file.async('string');
-    const updated = original.replace(/<c\b([^>]*?)(?<!\/)>([\s\S]*?)<\/c>/g,(whole,attrs,body)=>{
-      const address = /\br="([^"]+)"/.exec(attrs)?.[1];
-      if (!addresses.has(address) || !/<f(?:\s|>)/.test(body) || /<v>[^<]+<\/v>/.test(body)) return whole;
-      changed = true;
-      return '<c'+attrs+'>'+body.replace(/<v\s*\/>|<v><\/v>/g,'')+'<v>0</v></c>';
-    });
-    if(updated!==original) zip.file(entry,updated);
-  }
-  return changed ? zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'}) : buffer;
-}
-
 async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, existingFilePath }) {
   const group = GROUPS[safeText(groupCode).toUpperCase()];
   if (!group) throw new Error('Nhóm file Excel không hợp lệ');
@@ -989,7 +946,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     }
   }
 
-  const buffer = await writeWorkbookWithZeroFormulaCaches(workbook);
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
   return {
     buffer,
     fileName: group.fileName({ year, month }),
@@ -1197,7 +1154,7 @@ async function buildProcessExcelLocal({ appPath, date, processCode, payload }) {
 
   // Preserve every source worksheet's original visibility/state. Only the
   // matching process sheet receives data; do not mutate the workbook structure.
-  const buffer = await writeWorkbookWithZeroFormulaCaches(workbook);
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
   return {
     buffer,
     fileName: config.fileName({ month, year }),

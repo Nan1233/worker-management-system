@@ -177,9 +177,23 @@ for (const item of cases) {
       let target;
       sheet.eachRow(row=>{if(String(row.getCell(fixed.workerCode).value)==='991')target=row;});
       assert.ok(target,'synthetic approved row missing');
+      const raw=(await readRawWorkbook(result.buffer)).sheets.find(s=>s.name===item.sheet);
+      for(const col of [fixed.deductionTotal,fixed.totalNg]){
+        const cell=target.getCell(col);
+        if(cell.type!==ExcelJS.ValueType.Formula)continue;
+        const address=cell.address;
+        const entry=[...raw.xml.matchAll(/<c\b([^>]*?)(?<!\/)>([\s\S]*?)<\/c>/g)].find(m=>new RegExp('\\br="'+address+'"').test(m[1]));
+        assert.ok(entry,'missing raw formula cell '+address);
+        const values=[...entry[2].matchAll(/<v>([^<]*)<\/v>/g)];
+        assert.equal(values.length,1,'exactly one cached result '+address);
+        assert.equal(Number(values[0][1]),col===fixed.deductionTotal?r.deduction_time:r.tt_ng);
+        assert.ok(values[0][1].length,'cached value must not be empty');
+      }
       return target;
     };
-    const value = (row,col) => {const cell=row.getCell(col).value;return typeof cell==='object'&&cell!==null?cell.result:cell;};
+    // ExcelJS 4.4.0 FormulaValue.value omits falsy results; Cell.result reads
+    // the underlying model. A missing cache remains undefined and fails below.
+    const value = (row,col) => {const cell=row.getCell(col);return cell.type===ExcelJS.ValueType.Formula?cell.result:cell.value;};
     for (const r of [report,{...report,total_time:3,deduction_time:0,tt_ng:0,actual_output:70,deductions:[],defects:[]}]) {
       const row=await build(r);
       for(const [col,expected] of [[fixed.training,0.5],[fixed.totalTime,r.total_time],[fixed.actualTime,3],[fixed.deductionTotal,r.deduction_time],[fixed.standardOutput,150],[fixed.actualOutput,r.actual_output],[fixed.ok,70],[fixed.totalNg,r.tt_ng],[fixed.achievement,r.actual_output/150]]) {

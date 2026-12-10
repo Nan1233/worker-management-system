@@ -31,7 +31,10 @@ test("update and approval models must not commit or release a caller-owned trans
   const update = source("models/productionTempUpdateModel.js");
   const approval = source("models/productionTempApprovalModel.js");
   assert.match(update, /const ownsTransaction = !options\.connection/);
-  assert.match(update, /if \(ownsTransaction\) await commit\(connection\)/);
+  assert.match(update, /if \(ownsTransaction\)\s*\{\s*await commit\(connection\);\s*require\("\.\.\/services\/managerReportListCache"\)\.invalidateManagerReportLists\(\);\s*\}/);
+  assert.match(update, /const rolledBack = ownsTransaction \? await rollback\(connection\) : \{ ok: true \}/);
+  assert.equal([...update.matchAll(/await commit\(connection\)/g)].length, 1, "exactly one guarded commit");
+  assert.equal([...update.matchAll(/invalidateManagerReportLists\(\)/g)].length, 1, "invalidate only after the guarded commit");
   assert.match(update, /if \(ownsTransaction\) connection\.release\(\)/);
   assert.match(approval, /const ownsTransaction = !options\.connection/);
   assert.match(approval, /if \(ownsTransaction\) await beginTransaction\(connection\)/);

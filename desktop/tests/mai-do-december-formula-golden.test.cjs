@@ -116,3 +116,26 @@ for (const code of ['MAI','DO']) {
   assert.deepEqual(row.getCell(fixed.actualTime).value,{formula,result:3});
  });
 }
+
+test('ExcelJS 4.4.0 formula zero survives native serialization and readback',async()=>{
+ const JSZip=require('jszip');
+ const book=new ExcelJS.Workbook();
+ const sheet=book.addWorksheet('minimal');
+ sheet.getCell('A1').value={formula:'1-1',result:0};
+ sheet.getCell('A2').value={formula:'1+1',result:2};
+ sheet.getCell('A3').value={formula:'1-1'};
+ assert.equal(sheet.getCell('A1').result,0);
+ assert.equal(sheet.getCell('A2').result,2);
+ assert.equal(sheet.getCell('A3').result,undefined);
+ const bytes=await book.xlsx.writeBuffer();
+ const zip=await JSZip.loadAsync(bytes);
+ const xml=await zip.file('xl/worksheets/sheet1.xml').async('string');
+ assert.match(xml,/<c\b[^>]*r="A1"[^>]*><f>1-1<\/f><v>0<\/v><\/c>/);
+ assert.match(xml,/<c\b[^>]*r="A2"[^>]*><f>1\+1<\/f><v>2<\/v><\/c>/);
+ const read=new ExcelJS.Workbook();await read.xlsx.load(bytes);
+ const actual=read.getWorksheet('minimal');
+ assert.equal(actual.getCell('A1').formula,'1-1');
+ assert.equal(actual.getCell('A1').result,0);
+ assert.equal(actual.getCell('A2').result,2);
+ assert.equal(actual.getCell('A3').result,undefined);
+});
