@@ -78,9 +78,18 @@ function columnName(number) {
 
 async function readExcelJsWorkbook(fileOrBuffer) {
   const input = typeof fileOrBuffer === 'string' ? fs.readFileSync(fileOrBuffer) : fileOrBuffer;
-  const compatible = await _private.normalizeAbsoluteRelationshipTargets(input);
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(compatible);
+  // The original files require compatibility repair. Exported ExcelJS files
+  // should already use standard parts; only repair if the reader rejects them.
+  if (typeof fileOrBuffer !== 'string') {
+    try { await workbook.xlsx.load(input); return workbook; }
+    catch (_) {
+      const repaired = new ExcelJS.Workbook();
+      await repaired.xlsx.load(await _private.normalizeAbsoluteRelationshipTargets(input));
+      return repaired;
+    }
+  }
+  await workbook.xlsx.load(await _private.normalizeAbsoluteRelationshipTargets(input));
   return workbook;
 }
 
@@ -93,6 +102,10 @@ function styleSnapshot(sheet, maxRow = 12, maxColumn = 49) {
     }
   }
   return result;
+}
+async function measured(label, action) {
+  const start=performance.now();
+  try { return await action(); } finally { console.log('[parity-profile] '+label+' '+(performance.now()-start).toFixed(1)+'ms'); }
 }
 const cases = [
   { code: 'MAI', file: 'TT_MAI_TEMPLATE.xlsx', sheet: 'TT Mài' },
@@ -111,12 +124,12 @@ for (const item of cases) {
     const originalSheetStates = originalRaw.sheets.map((sheet) => [sheet.name, sheet.state]);
 
     t.diagnostic(item.code + ': building workbook');
-    const built = await buildProcessExcelLocal({
+    const built = await measured('build '+item.code,()=>buildProcessExcelLocal({
       appPath: path.join(repoRoot, 'desktop'),
       date: '2026-10-01',
       processCode: item.code,
       payload: { groups: { MAI_DO: { processes: [] } } }
-    });
+    }));
 
     assert.equal(path.resolve(built.sourcePath), path.resolve(sourcePath),
       'Không được lấy template cùng tên từ thư mục khác hoặc bản cũ');
@@ -137,9 +150,9 @@ for (const item of cases) {
     // normalization to both workbooks. Raw OOXML IDs/attribute order are serializer
     // details and can change during a valid ExcelJS round-trip.
     t.diagnostic(item.code + ': loading original ExcelJS workbook');
-    const originalWorkbook = await readExcelJsWorkbook(sourcePath);
+    const originalWorkbook = await measured('read original '+item.code,()=>readExcelJsWorkbook(sourcePath));
     t.diagnostic(item.code + ': loading exported ExcelJS workbook');
-    const outputWorkbook = await readExcelJsWorkbook(built.buffer);
+    const outputWorkbook = await measured('read exported workbook',()=>readExcelJsWorkbook(built.buffer));
     const originalStyleSheet = originalWorkbook.getWorksheet(item.sheet);
     const outputStyleSheet = outputWorkbook.getWorksheet(item.sheet);
     assert.ok(originalStyleSheet, `ExcelJS không đọc được sheet gốc ${item.sheet}`);
@@ -170,9 +183,9 @@ for (const item of cases) {
     const defectTypes = [{id:201,code:'SYNTH-X'},{id:202,code:'SYNTH-Y'}];
     const report = {id:991,process_code:item.code,operation_mode:'MANUAL',work_date:'2026-12-01',worker_code:'991',full_name:'Synthetic parity',product_name:'SYNTH',shift:'A',training_percent_snapshot:50,training_percent:50,standard_output:100,actual_time:3,total_time:3.25,deduction_time:0.25,tt_ok:70,tt_ng:5,actual_output:75,deductions:[{deduction_type_id:102,hours:0.15},{deduction_type_id:101,hours:0.10}],defects:[{defect_type_id:202,quantity:3},{defect_type_id:201,quantity:2}]};
     const build = async (r) => {
-      const result = await buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:'2026-12-01',processCode:item.code,payload:{groups:{MAI_DO:{processes:[{process:{process_code:item.code},reports:[r],deductionTypes,defectTypes}]}}}});
+      const result = await measured('build '+item.code,()=>buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:'2026-12-01',processCode:item.code,payload:{groups:{MAI_DO:{processes:[{process:{process_code:item.code},reports:[r],deductionTypes,defectTypes}]}}}}));
       assert.equal(result.reportCount,1);
-      const book = await readExcelJsWorkbook(result.buffer);
+      const book = await measured('read exported '+item.code,()=>readExcelJsWorkbook(result.buffer));
       const sheet = book.getWorksheet(item.sheet);
       let target;
       sheet.eachRow(row=>{if(String(row.getCell(fixed.workerCode).value)==='991')target=row;});
@@ -182,7 +195,7 @@ for (const item of cases) {
         const cell=target.getCell(col);
         if(cell.type!==ExcelJS.ValueType.Formula)continue;
         const address=cell.address;
-        const entry=[...raw.xml.matchAll(/<c\b([^>]*?)(?<!\/)>([\s\S]*?)<\/c>/g)].find(m=>new RegExp('\\br="'+address+'"').test(m[1]));
+        const entry=new RegExp('<c\\b(?=[^>]*\\br="'+address+'")([^>]*?)(?<!/)>([\\s\\S]*?)</c>').exec(raw.xml);
         assert.ok(entry,'missing raw formula cell '+address);
         const values=[...entry[2].matchAll(/<v>([^<]*)<\/v>/g)];
         assert.equal(values.length,1,'exactly one cached result '+address);
@@ -221,9 +234,9 @@ for(const item of cases){
    const defects=[{defect_type_id:201,quantity:ng}];
    const line={id:501,machine_code:'RC-MD-A',product_code:'RC-MD-X',standard_output:100,standard_version_id:1,machine_time_hours:2.25,deduction_time_hours:.25,maximum_output:225,ok_quantity:ok,ng_quantity:ng,counted_output:100,defects,deductions_json:base.deductions};
    const report={...base,tt_ok:ok,tt_ng:ng,defects,machineLines:[line],machine_lines:[line]};
-   const result=await buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:base.work_date,processCode:item.code,payload:{groups:{MAI_DO:{processes:[{process:{process_code:item.code},reports:[report],deductionTypes,defectTypes}]}}}});
+   const result=await measured('build '+item.code,()=>buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:base.work_date,processCode:item.code,payload:{groups:{MAI_DO:{processes:[{process:{process_code:item.code},reports:[report],deductionTypes,defectTypes}]}}}}));
    assert.equal(result.reportCount,1);
-   const book=await readExcelJsWorkbook(result.buffer), sheet=book.getWorksheet(item.sheet);
+   const book=await measured('read exported '+item.code,()=>readExcelJsWorkbook(result.buffer)), sheet=book.getWorksheet(item.sheet);
    let row;sheet.eachRow(r=>{if(String(r.getCell(fixed.workerCode).value)==='991')row=r;});
    assert.ok(row);
    for(const [col,expected] of [[fixed.training,.5],[fixed.totalTime,2.25],[fixed.actualTime,2],[fixed.deductionTotal,.25],[fixed.standardOutput,100],[fixed.actualOutput,100],[fixed.ok,ok],[fixed.totalNg,ng],[fixed.achievement,1],[layout.defects[0],ng]]) assert.ok(Math.abs(read(row,col)-expected)<1e-8,item.code+' cell '+col+' expected '+expected+' got '+read(row,col));
@@ -239,9 +252,9 @@ test('MAI MACHINE four distinct runs across two machines retain net-hour histori
  const metrics=reports.map(r=>calculateProductionMetrics(r));
  assert.deepEqual(metrics.map(m=>m.plannedOutput),[100,60,50,120]);
  assert.deepEqual(metrics.map(m=>m.adjustedOutput),[100,55,45,110]);
- const built=await buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:'2026-12-01',processCode:'MAI',payload:{groups:{MAI_DO:{processes:[{process:{process_code:'MAI'},reports,deductionTypes:[{id:101,code:'SYNTH-A'}],defectTypes:[{id:201,code:'SYNTH-X'}]}]}}}});
+ const built=await measured('build MAI multi-run',()=>buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:'2026-12-01',processCode:'MAI',payload:{groups:{MAI_DO:{processes:[{process:{process_code:'MAI'},reports,deductionTypes:[{id:101,code:'SYNTH-A'}],defectTypes:[{id:201,code:'SYNTH-X'}]}]}}}}));
  assert.equal(built.reportCount,4);
- const book=await readExcelJsWorkbook(built.buffer),sheet=book.getWorksheet('TT Mài'),fixed=_private.LAYOUTS.MAI.fixed;
+ const book=await measured('read exported workbook',()=>readExcelJsWorkbook(built.buffer)),sheet=book.getWorksheet('TT Mài'),fixed=_private.LAYOUTS.MAI.fixed;
  const rows=[];sheet.eachRow(r=>{if(String(r.getCell(fixed.workerCode).value)==='992')rows.push(r);});
  assert.equal(rows.length,4);
  const val=(r,col)=>Number(r.getCell(col).type===ExcelJS.ValueType.Formula?r.getCell(col).result:r.getCell(col).value);

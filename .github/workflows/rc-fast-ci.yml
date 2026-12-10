@@ -1,0 +1,76 @@
+name: RC FAST CI (development feedback only)
+on:
+  push:
+    branches: [fix/release-candidate-2026-12-09]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rc-fast-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      desktop: ${{ steps.scope.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: node scripts/ci/rc-fast-scope.cjs
+  focused:
+    needs: scope
+    if: needs.scope.outputs.backend == 'true' || needs.scope.outputs.frontend == 'true' || needs.scope.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [backend, frontend, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        if: needs.scope.outputs[matrix.area] == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: needs.scope.outputs[matrix.area] == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ${{ matrix.area }}/package-lock.json
+      - name: Install locked dependencies
+        if: needs.scope.outputs[matrix.area] == 'true'
+        working-directory: ${{ matrix.area }}
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Focused backend
+        if: matrix.area == 'backend' && needs.scope.outputs.backend == 'true'
+        working-directory: backend
+        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js
+      - name: Focused frontend
+        if: matrix.area == 'frontend' && needs.scope.outputs.frontend == 'true'
+        working-directory: frontend
+        run: |
+          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs
+          npm run typecheck
+      - name: Focused Desktop
+        if: matrix.area == 'desktop' && needs.scope.outputs.desktop == 'true'
+        working-directory: desktop
+        run: node --test tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs
+  feedback:
+    if: always()
+    needs: [scope, focused]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SCOPE: ${{ needs.scope.result }}
+          FOCUSED: ${{ needs.focused.result }}
+        run: |
+          test "$SCOPE" = success
+          test "$FOCUSED" = success -o "$FOCUSED" = skipped
+          echo "FAST development feedback only; FULL acceptance remains mandatory." >> "$GITHUB_STEP_SUMMARY"

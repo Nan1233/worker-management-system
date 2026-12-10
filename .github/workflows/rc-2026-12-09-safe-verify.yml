@@ -100,12 +100,12 @@ jobs:
       - run: npm run test:machine-time
       - run: npm run test:cvk-export
       - run: node --test tests/mai-do-december-formula-golden.test.cjs
+      - name: Six process Workbook1 export mapping and formatting
+        run: node --test tests/workbook1-process-export.test.cjs
       - name: MAI DO actual workbook round-trip and detail mapping
         run: node --test tests/mai-do-export-parity.test.cjs
       - name: GC actual workbook worker credit and physical event parity
         run: node --test tests/phase2-gc-xlsx-roundtrip.test.cjs
-      - name: Six process Workbook1 export mapping and formatting
-        run: node --test tests/workbook1-process-export.test.cjs
 
   excel-inventory:
     name: Excel inventory synthetic fixture (no real workbook)
