@@ -122,6 +122,15 @@ const queryRows = async (executor, sql, params = []) => {
 
 const normalizeMachineCode = (value) => String(value || "").trim().toUpperCase();
 
+// SQL DATETIME is a wall-clock interval. Snapshot JSON can serialize the
+// same value as ISO with a trailing Z; never append a second timezone suffix.
+const parseParticipationTime = value => {
+  if (value instanceof Date) return value.getTime();
+  const raw = String(value ?? '').trim().replace(' ', 'T');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z?$/.test(raw)) return NaN;
+  return Date.parse(raw.endsWith('Z') ? raw : raw + 'Z');
+};
+
 const validateMachineWorkerCapacityLocked = async ({
   executor, processCode, processId, machineLines, workerId, workDate, shift,
   excludeTempReportId = null, excludeApprovedReportId = null
@@ -163,8 +172,8 @@ const validateMachineWorkerCapacityLocked = async ({
       if (![1, 2].includes(configured)) return { valid:false, errors:{ machine_lines:`Máy ${machineCode} có cấu hình số người không hợp lệ; GC chỉ nhận 1 hoặc 2.` } };
       const incoming = lines.filter(line => normalizeMachineCode(line.machine_code) === machineCode);
       for (const line of incoming) {
-        const start = Date.parse(`${String(line.participation_start_at || '').replace(' ', 'T')}Z`);
-        const end = Date.parse(`${String(line.participation_end_at || '').replace(' ', 'T')}Z`);
+        const start = parseParticipationTime(line.participation_start_at || '');
+        const end = parseParticipationTime(line.participation_end_at || '');
         if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
           return { valid:false, errors:{ machine_lines:`Máy ${machineCode} cần khoảng thời gian tham gia hợp lệ để kiểm tra chồng lấn.` } };
         }
@@ -193,16 +202,16 @@ const validateMachineWorkerCapacityLocked = async ({
     for (const line of lines) {
       const machineCode = normalizeMachineCode(line.machine_code);
       const machineId = Number(line.machine_id) || 0;
-      const start = Date.parse(`${String(line.participation_start_at).replace(' ', 'T')}Z`);
-      const end = Date.parse(`${String(line.participation_end_at).replace(' ', 'T')}Z`);
+      const start = parseParticipationTime(line.participation_start_at);
+      const end = parseParticipationTime(line.participation_end_at);
       const configured = configByCode.get(machineCode) ?? 1;
       const overlapping = rows.filter(row => {
         const sameMachine = (machineId && Number(row.machine_id) === machineId)
           || normalizeMachineCode(row.machine_code) === machineCode;
         if (!sameMachine) return false;
         if (!row.participation_start_at || !row.participation_end_at) return true;
-        const oldStart = Date.parse(`${String(row.participation_start_at).replace(' ', 'T')}Z`);
-        const oldEnd = Date.parse(`${String(row.participation_end_at).replace(' ', 'T')}Z`);
+        const oldStart = parseParticipationTime(row.participation_start_at);
+        const oldEnd = parseParticipationTime(row.participation_end_at);
         if (!Number.isFinite(oldStart) || !Number.isFinite(oldEnd) || oldEnd <= oldStart) return true;
         return oldStart < end && start < oldEnd;
       });
@@ -215,8 +224,8 @@ const validateMachineWorkerCapacityLocked = async ({
       // Missing or invalid legacy intervals conservatively occupy the whole
       // incoming interval; duplicate temp/approved rows count by worker ID.
       const intervals = overlapping.map(row => {
-        const from = Date.parse(`${String(row.participation_start_at || '').replace(' ', 'T')}Z`);
-        const to = Date.parse(`${String(row.participation_end_at || '').replace(' ', 'T')}Z`);
+        const from = parseParticipationTime(row.participation_start_at || '');
+        const to = parseParticipationTime(row.participation_end_at || '');
         const known = Number.isFinite(from) && Number.isFinite(to) && to > from;
         return { worker: Number(row.worker_id), start: known ? Math.max(start, from) : start, end: known ? Math.min(end, to) : end };
       }).filter(item => item.worker > 0 && item.start < item.end);
