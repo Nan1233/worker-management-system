@@ -230,17 +230,18 @@ function validateApprovedVersionSnapshot(value) {
     });
   });
 
-  // XLBV is manual-only and uses whole-piece quantities. Restore must not
+  // XLBV and SX3 are manual-only and uses whole-piece quantities. Restore must not
   // bypass the same process policy applied at the submission boundary.
-  if (Number(report.process_id) === 6) {
+  if ([6,9].includes(Number(report.process_id))) {
+    const code = Number(report.process_id) === 6 ? 'XLBV' : 'SX3';
     if (isMachineMode(report) || snapshot.machineLines.length !== 0) {
-      pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','XLBV: không được khôi phục báo cáo máy');
+      pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines',`${code}: không được khôi phục báo cáo máy`);
     }
     for (const field of ['tt_ok','tt_ng','actual_output']) {
-      if (!validProcessQuantity(report[field],'XLBV')) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`report.${field}`,'XLBV: sản lượng phải là số nguyên không âm');
+      if (!validProcessQuantity(report[field],code)) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`report.${field}`,`${code}: sản lượng phải là số nguyên không âm`);
     }
     for (const [index,item] of snapshot.defects.entries()) {
-      if (!validProcessQuantity(item?.quantity,'XLBV')) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`defects[${index}].quantity`,'XLBV: sản lượng phải là số nguyên không âm');
+      if (!validProcessQuantity(item?.quantity,code)) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`defects[${index}].quantity`,`${code}: sản lượng phải là số nguyên không âm`);
     }
   }
 

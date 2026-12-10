@@ -353,3 +353,8 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Desktop Excel sync now rejects non-integer/negative/unsafe XLBV quantities instead of rounding OK or NG before backend validation. The process-aware quantity reader is reused for original metadata, edits and new rows. Other process readers unchanged.
 - Added focused Excel normalization regression and XLBV HTTP negative/positive integer submission case, included by the existing XLBV shard pattern. Tests prepared, not executed.
 - No selection of a new XLBV plan formula: original I/L field meaning and tt/BÊN NGOÀI aggregation still require evidence. Q6/H6/H4 remain external. Task 09 remains in progress; source count 8/20.
+
+
+### Task 10 independent source checkpoint
+- SX3 restore enforces manual-only graph and integer parent/defect quantities using the existing XLBV policy; no formula change. Desktop Excel sync uses the same strict whole-piece reader for SX3, without rounding invalid input. Added snapshot, Excel normalization and HTTP integer boundary regressions. Existing lifecycle/concurrency helper covers SX3. Runtime not executed.
+- Original SX3 workbook identity/mapping, plan and score provenance remain external; no inferred formula activated. Task 10 remains in progress. Source completion remains 8/20 (40%). Task 07 Q6, Task 08 H6, Task 09 H4/I/L remain open; final gates unchanged.

@@ -361,3 +361,13 @@ test('XLBV restore accepts manual integer reports and rejects machine graphs or 
   original.machineLines=machine.machineLines;
   assert.equal(validateApprovedVersionSnapshot(original).valid,false);
 });
+
+
+test('SX3 restore accepts manual integer reports and rejects machine graphs or fractional quantities', async () => {
+ const original=await loadApprovedAggregateSnapshot({reportId:9,executor:createExecutor(fixture({report:{process_id:9,operation_mode:'MANUAL',standard_version_id:61,machine_no:null},machineLines:[],machineDefects:[]}))});
+ assert.equal(validateApprovedVersionSnapshot(original).valid,true,JSON.stringify(validateApprovedVersionSnapshot(original).issues));
+ for(const mutate of [s=>{s.report.operation_mode='MACHINE';},s=>{s.report.tt_ok='990.01';},s=>{s.report.tt_ng='10.01';},s=>{s.report.actual_output='1000.01';},s=>{s.defects[0].quantity='6.01';}]){
+  const snapshot=structuredClone(original);mutate(snapshot);assert.equal(validateApprovedVersionSnapshot(snapshot).valid,false);
+ }
+ const machine=await loadApprovedAggregateSnapshot({reportId:9,executor:createExecutor(fixture())});original.machineLines=machine.machineLines;assert.equal(validateApprovedVersionSnapshot(original).valid,false);
+});

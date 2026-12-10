@@ -430,3 +430,12 @@ test('XLBV HTTP rejects fractional production before persistence',opts,async()=>
  body.tt_ok=12;body.actual_output=12;body.client_request_id+='-integer';
  const accepted=await h.submitReport(state.workerToken,body);assert.equal(accepted.status,201,JSON.stringify(accepted.body));
 });
+
+
+test('SX3 HTTP rejects fractional production before persistence',opts,async()=>{
+ const body=await h.manualReportBody(state.db,{processCode:'SX3',workDate:h.vnDate(-1),shift:'C',actualHours:2,deductionHours:0,ok:12,ng:0,productCode:'SYNTH-SX3',standardOutput:100});
+ body.tt_ok=12.5;body.actual_output=12.5;
+ const rejected=await h.submitReport(state.workerToken,body);assert.equal(rejected.status,422,JSON.stringify(rejected.body));
+ body.tt_ok=12;body.actual_output=12;body.client_request_id+='-integer';
+ const accepted=await h.submitReport(state.workerToken,body);assert.equal(accepted.status,201,JSON.stringify(accepted.body));
+});

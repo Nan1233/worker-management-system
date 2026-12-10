@@ -25,18 +25,18 @@ function asCanQuantity(value) {
   }
   return Math.round(Number(raw)*100)/100;
 }
-function asXlbvQuantity(value) {
-  if (value && typeof value === 'object' && value.result !== undefined) return asXlbvQuantity(value.result);
+function asManualIntegerQuantity(value, processCode) {
+  if (value && typeof value === 'object' && value.result !== undefined) return asManualIntegerQuantity(value.result, processCode);
   if (value === null || value === undefined || value === '') return 0;
   const raw = typeof value === 'number' || typeof value === 'string' ? String(value).trim() : '';
   if (!/^\d+(?:\.0+)?$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
-    throw new Error('Xử lý bavia: sản lượng phải là số nguyên không âm.');
+    throw new Error(`${processCode}: sản lượng phải là số nguyên không âm.`);
   }
   return Number(raw);
 }
 const quantityReader = processCode => {
   const code = asText(processCode).toUpperCase();
-  return code === 'CAN' ? asCanQuantity : code === 'XLBV' ? asXlbvQuantity : asInteger;
+  return code === 'CAN' ? asCanQuantity : ['XLBV','SX3'].includes(code) ? value => asManualIntegerQuantity(value, code) : asInteger;
 };
 const readDetailNumber = (value, integer) => typeof integer === 'function' ? integer(value) : integer ? asInteger(value) : asNumber(value);
 

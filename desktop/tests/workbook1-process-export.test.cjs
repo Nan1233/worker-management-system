@@ -501,3 +501,15 @@ test('XLBV Excel sync keeps whole quantities and rejects fractional input withou
  }
  assert.deepEqual(fieldValue('defects',original.defects,'XLBV'),original.defects);
 });
+
+
+test('SX3 Excel sync preserves integer OK/NG and rejects fractional or invalid input',()=>{
+ const {normalizeEditable,fieldValue}=require('../electron/excelDbSync.cjs')._private;
+ const columns=[{key:'ok'},{key:'defect:12',typeId:12}],original={tt_ok:14,defects:[{defect_type_id:12,quantity:1}]};
+ const valid=normalizeEditable({ok:'14.00','defect:12':1},columns,'MANUAL',original,'SX3');assert.equal(valid.tt_ok,14);assert.deepEqual(valid.defects,original.defects);
+ for(const value of [12.5,-1,'invalid',true,Number.MAX_SAFE_INTEGER+1]){
+  assert.throws(()=>normalizeEditable({ok:value,'defect:12':1},columns,'MANUAL',original,'SX3'),/số nguyên/);
+  assert.throws(()=>normalizeEditable({ok:14,'defect:12':value},columns,'MANUAL',original,'SX3'),/số nguyên/);
+ }
+ assert.deepEqual(fieldValue('defects',original.defects,'SX3'),original.defects);
+});
