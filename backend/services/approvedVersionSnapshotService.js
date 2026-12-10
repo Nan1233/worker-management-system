@@ -230,6 +230,24 @@ function validateApprovedVersionSnapshot(value) {
     });
   });
 
+  // EP restores must not bypass the integer quantity contract.
+  if (Number(report.process_id) === 7) {
+    const check = (value, path) => {
+      if (!validProcessQuantity(value,'EP')) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',path,'Ép: sản lượng phải là số nguyên không âm');
+    };
+    for (const field of ['tt_ok','tt_ng','actual_output']) check(report[field],`report.${field}`);
+    for (const [index,item] of snapshot.defects.entries()) check(item?.quantity,`defects[${index}].quantity`);
+    for (const [index,entry] of snapshot.machineLines.entries()) {
+      if (!entry?.line || !Array.isArray(entry.defects)) continue;
+      for (const field of ['ok_quantity','ng_quantity','counted_output']) check(entry.line[field],`machineLines[${index}].line.${field}`);
+      for (const [j,item] of entry.defects.entries()) check(item?.quantity,`machineLines[${index}].defects[${j}].quantity`);
+      const json = parseSnapshotJson(entry.line.defects_json);
+      const legacy = Array.isArray(json) ? json : Array.isArray(json?.defects) ? json.defects : [];
+      for (const [j,item] of legacy.entries()) check(item?.quantity,`machineLines[${index}].line.defects_json[${j}].quantity`);
+    }
+    if (isMachineMode(report) && snapshot.machineLines.length !== 1) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','Ép: báo cáo máy phải có đúng một dòng máy');
+  }
+
   // CAN restore must reject an invalid kg snapshot before any DELETE/INSERT.
   // Other processes retain their existing snapshot validation contract.
   if (Number(report.process_id) === 8) {

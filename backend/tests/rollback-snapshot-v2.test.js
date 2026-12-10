@@ -304,3 +304,12 @@ test('rollback scanner taxonomy contains every required legacy risk', () => {
   ]) assert.match(source, new RegExp(code));
   assert.doesNotMatch(source, /ROLLBACK_MISSING_KQD_POLICY/, 'KQD policy evidence was retired on 2026-11-04');
 });
+
+
+test('EP restore accepts SQL integer strings and rejects fractions in every snapshot layer',async()=>{
+ const original=await loadApprovedAggregateSnapshot({reportId:9,executor:createExecutor(fixture({report:{process_id:7,actual_output:'1000.000000'}}))});
+ original.machineLines[0].line.counted_output='1000.000000';
+ assert.equal(validateApprovedVersionSnapshot(original).valid,true);
+ const mutations=[s=>s.report.tt_ok='990.01',s=>s.report.actual_output='1000.01',s=>s.defects[0].quantity=.1,s=>s.machineLines[0].line.ok_quantity=990.1,s=>s.machineLines[0].defects[0].quantity=.1,s=>s.machineLines[0].line.defects_json='[{"defect_code":"EP01","quantity":0.1}]',s=>s.machineLines.push({...structuredClone(s.machineLines[0]),line:{...s.machineLines[0].line,sort_order:2,machine_code:'OTHER'}})];
+ for(const mutate of mutations){const s=structuredClone(original);mutate(s);const result=validateApprovedVersionSnapshot(s);assert.equal(result.valid,false,JSON.stringify(s));assert.ok(result.issues.some(x=>x.code==='ROLLBACK_SNAPSHOT_INVALID'));}
+});

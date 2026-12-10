@@ -1355,7 +1355,7 @@ function syncOriginalPatch(report) {
     operation_mode: asText(report.operation_mode),
     machine_no: asText(report.machine_no),
     product_name: asText(report.product_name),
-    training_percent: Number.isFinite(Number(report.training_percent)) ? Number(report.training_percent) : 100,
+    training_percent: Number.isFinite(Number(report.training_percent_snapshot ?? report.training_percent ?? 100)) ? Number(report.training_percent_snapshot ?? report.training_percent ?? 100) : 100,
     actual_time: asNumber(report.actual_time),
     tt_ok: processCode === 'CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
     note: asText(report.note),
