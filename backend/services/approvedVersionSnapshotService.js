@@ -20,7 +20,7 @@ const MACHINE_LINE_FIELDS = [
   'machine_time_hours','standard_output','maximum_output','standard_time_seconds','standard_source',
   'deduction_time_hours','deductions_json','counted_output','earned_standard_hours',
   'ok_quantity','ng_quantity','exclude_kqd_from_tt',
-  'defects_json','sort_order'
+  'defects_json','sort_order','participation_start_at','participation_end_at'
 ];
 
 function query(executor, sql, params = []) {
