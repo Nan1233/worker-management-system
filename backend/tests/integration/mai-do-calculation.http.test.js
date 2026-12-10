@@ -154,3 +154,51 @@ test('MAI/DO monthly approved API returns ratio of totals using saved training p
     assert.equal(row.report_count, 1);
   }
 });
+
+// Separate dates keep the original monthly fixture independent of lifecycle mutations.
+for (const [code, shift, offset] of [['MAI','A',-3],['DO','B',-4]]) {
+  test(code + ': pending edit, reject, resubmit and approved edit preserve identity and recompute totals', opts, async () => {
+    const date = h.vnDate(offset);
+    const body = await h.manualReportBody(s.db, {processCode:code, workDate:date, shift, actualHours:4, deductionHours:1, ok:100});
+    const created = await h.submitReport(s.workerToken, body);
+    assert.equal(created.status,201,JSON.stringify(created.body));
+    const id = created.body.id;
+    const detail = async () => {
+      const response = await h.request('GET', '/api/production-temp/'+id, {token:s.workerToken});
+      assert.equal(response.status,200,JSON.stringify(response.body));
+      return response.body.data;
+    };
+    const edit = async (ok, hours, deduction) => {
+      const before = await detail();
+      const response = await h.request('PUT','/api/production-temp/'+id,{token:s.workerToken,body:{...body,tt_ok:ok,actual_output:ok,total_time:hours+deduction,actual_time:hours,deduction_time:deduction,deductions:body.deductions.map(d=>({...d,hours:deduction})),expected_updated_at:before.updated_at}});
+      assert.equal(response.status,200,JSON.stringify(response.body));
+      const after = await detail();
+      assert.equal(Number(after.id),Number(id));
+      assert.deepEqual([Number(after.tt_ok),Number(after.tt_ng),Number(after.actual_output),Number(after.actual_time),Number(after.deduction_time),Number(after.total_time),after.status],[ok,0,ok,hours,deduction,hours+deduction,'pending']);
+      assert.equal(Number(after.training_percent_snapshot),50);
+      assert.equal(Number(after.standard_output),Number(body.standard_output));
+      return after;
+    };
+    await edit(90,3.5,0.5);
+    const rejected=await h.request('POST','/api/production-temp/reject-selected',{token:s.managerToken,body:{ids:[id],reason:'Synthetic correction'}});
+    assert.equal(rejected.status,200,JSON.stringify(rejected.body));
+    assert.equal((await detail()).status,'rejected');
+    const resubmitted=await edit(80,3,0.5);
+    assert.equal(resubmitted.review_note ?? null,null);
+    const approved=await h.request('POST','/api/production-temp/approve-selected',{token:s.managerToken,body:{ids:[id]}});
+    assert.equal(approved.status,200,JSON.stringify(approved.body));
+    const approvedId=approved.body.data.approved_ids[0];
+    const [[before]]=await s.db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
+    const updated=await h.request('PUT','/api/production/'+approvedId,{token:s.managerToken,body:{...body,tt_ok:70,actual_output:70,total_time:3.5,actual_time:3,deduction_time:0.5,deductions:body.deductions.map(d=>({...d,hours:0.5})),expected_updated_at:before.updated_at,reason:'Synthetic approved correction'}});
+    assert.equal(updated.status,200,JSON.stringify(updated.body));
+    const [[after]]=await s.db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
+    assert.deepEqual([Number(after.source_temp_id),Number(after.tt_ok),Number(after.tt_ng),Number(after.actual_output),Number(after.actual_time),Number(after.deduction_time),Number(after.training_percent_snapshot)],[Number(id),70,0,70,3,0.5,50]);
+    const summary=await h.request('GET','/api/production/?date_from='+date+'&date_to='+date+'&monthly_worker_summary=1',{token:s.managerToken});
+    assert.equal(summary.status,200,JSON.stringify(summary.body));
+    const row=summary.body.mai_do_monthly_summary.find(item=>item.worker_id===s.worker.workerId&&item.process_code===code);
+    assert.ok(row);
+    assert.equal(row.actual_output,70);
+    assert.equal(row.planned_output,1.5*Number(body.standard_output));
+    assert.equal(row.report_count,1);
+  });
+}

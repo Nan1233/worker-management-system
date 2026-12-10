@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
 import { useMachineLineStandardLookup } from "./useMachineLineStandardLookup";
@@ -276,7 +276,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     const ttOk = event.target.value.replace(/\D/g, "");
     setForm((current) => recalcQuality({ ...current, ttOk }));
   };
-  const onNumberBlur = (_event: FocusEvent<HTMLInputElement>) => {
+  const onNumberBlur = () => {
     // The controlled field already committed its value through onChange.
   };
 
