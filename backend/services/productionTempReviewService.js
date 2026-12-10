@@ -160,10 +160,10 @@ function approvalQueueKey(targets) {
     .join(",");
 }
 
-async function loadAlreadyApproved(reportIds) {
+async function loadAlreadyApproved(reportIds, reviewerId, isAdmin) {
   const ids = [...new Set((Array.isArray(reportIds) ? reportIds : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   if (!ids.length) return null;
-  const [rows] = await ReviewModel.findAlreadyApproved(ids);
+  const [rows] = await ReviewModel.findAlreadyApproved(ids, reviewerId, isAdmin);
   const byTemp = new Map();
   for (const row of rows || []) {
     const key = Number(row.source_temp_id);
@@ -193,7 +193,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       .map(Number)
       .filter((id) => Number.isInteger(id) && id > 0))];
 
-    const alreadyApproved = await loadAlreadyApproved(reportIds);
+    const alreadyApproved = await loadAlreadyApproved(reportIds, reviewerId, isAdmin);
     if (alreadyApproved) return alreadyApproved;
 
     for (const delay of [0, 250, 750]) {
@@ -202,7 +202,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         return await approvalModel.approveSelected(targets, reviewerId, isAdmin);
       } catch (error) {
         if (!isLockWaitTimeout(error)) throw error;
-        const recovered = await loadAlreadyApproved(reportIds);
+        const recovered = await loadAlreadyApproved(reportIds, reviewerId, isAdmin);
         if (recovered) return recovered;
       }
     }

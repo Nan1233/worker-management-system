@@ -269,3 +269,9 @@ Count: SOURCE COMPLETE 6/20, SOURCE GAP 1/20, REVIEWING 5/20, NOT REVIEWED 2/20,
 | Commit outcome ambiguity | STATIC INCONCLUSIVE | Review transport failure and idempotent recovery across mutations | Commit failure injection |
 
 Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOURCE COMPLETE remains 6/20; ACCEPTANCE DONE remains 6/20.
+
+
+### Final source completion — Task 16 / Task 15 focused corrections
+- Task 16 STATIC FAIL corrected: lock timeout during admission (before parent insert) now reaches post-release request-id recovery, rather than bypassing recovery. Audit failure warning no longer overwrites a concurrent rejection/approval review note (only pending with NULL review_note).
+- Task 15 STATIC FAIL corrected: approval replay lookup now requires a live approved parent, matching approved temp status/process, and reviewer process scope for non-admins. Deleted reports and out-of-scope results cannot count as recovered approval.
+- Task 16 remaining source gaps: shared proposal validation executor propagation, uncertain COMMIT outcome semantics, exact successful-path SQL trace. Task 15 broader security review remains incomplete. Task 17 GC browser and full parity remain open. No source or acceptance count raised.

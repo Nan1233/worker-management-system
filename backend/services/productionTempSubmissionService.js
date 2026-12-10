@@ -362,7 +362,10 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             // Admission checks also hold row locks. Resolve the transaction before
             // returning a rejected submission's connection to the pool.
             if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);
-            throw error;
+            // Lock acquisition itself can time out before the first INSERT.
+            // Recover at the same released-connection boundary as write errors.
+            if (is1205(error)) recoveryError = error;
+            else throw error;
         } finally { endTransaction(); parentConnection.release(); endHold(); }
 
         // The transaction connection has been released by finally before any
@@ -389,7 +392,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             auditWarning = String(error?.message || error).slice(0,450);
             try {
                 const marks = createdIds.map(() => "?").join(",");
-                await query(db, `UPDATE production_reports_temp SET review_note=? WHERE id IN (${marks})`,
+                await query(db, `UPDATE production_reports_temp SET review_note=? WHERE id IN (${marks}) AND status='pending' AND review_note IS NULL`,
                     [`Audit chưa hoàn tất: ${auditWarning}`, ...createdIds]);
             } catch {}
         }
