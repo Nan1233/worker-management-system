@@ -307,13 +307,28 @@ function normalizeComparableNumber(value) {
 }
 
 function stableComparable(value, key = null) {
+  if (key === 'participation_start_at' || key === 'participation_end_at') {
+    if (value == null || value === '') return null;
+    const raw = value instanceof Date ? value.toISOString() : String(value).trim().replace(' ', 'T');
+    const ms = Date.parse(raw.endsWith('Z') ? raw : raw + 'Z');
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : raw;
+  }
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (key && SNAPSHOT_DATE_COMPARE_FIELDS.has(key)) return normalizeDateForComparison(value);
   if (key && SNAPSHOT_NUMERIC_COMPARE_FIELDS.has(key)) return normalizeComparableNumber(value);
   if (Array.isArray(value)) return value.map((item) => stableComparable(item));
   if (value && typeof value === 'object') {
     const out = {};
-    for (const childKey of Object.keys(value).sort()) {
+    // Older v2 snapshots omit nullable participation columns. Treat only
+    // those absent columns as NULL; still compare all actual interval values.
+    const isMachineLine = Object.prototype.hasOwnProperty.call(value,'machine_code') &&
+      Object.prototype.hasOwnProperty.call(value,'sort_order');
+    const keys = new Set(Object.keys(value));
+    if (isMachineLine) {
+      keys.add('participation_start_at');
+      keys.add('participation_end_at');
+    }
+    for (const childKey of [...keys].sort()) {
       // Ignore retired KQD policy fields when comparing legacy snapshots.
       if (childKey === 'exclude_kqd_from_tt' || childKey === 'exclude_kqd_from_tt_snapshot') continue;
       out[childKey] = stableComparable(value[childKey], childKey);
