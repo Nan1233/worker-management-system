@@ -212,3 +212,32 @@ test('unconfigured KQD-like machine defect is rejected by master-data validation
   assert.equal(result.valid, false);
   assert.match(result.errors['machine_lines.0.defects'], /không tồn tại hoặc không duy nhất trong công đoạn/i);
 });
+
+test('same validator reloads warmed historical standards after master changes between requests', async () => {
+  let rate=100, version=501, warmReads=0;
+  const query=async(sql)=>{
+    if(sql.includes('FROM machines'))return [{id:71,machine_code:'DO-M1',process_code:'DO',is_automatic:0,max_workers_per_machine:1}];
+    if(sql.includes('FROM product_machine_standards'))return [];
+    if(sql.includes('FROM product_standards'))return [{product_standard_id:81,product_code:'DO-P1',encoding_code:null,work_type:'DO',standard_output:rate,status:'active'}];
+    if(sql.includes('FROM product_standard_versions')){
+      if(sql.includes('TRIM(product_code) IN'))warmReads++;
+      return [{id:version,process_id:3,product_code:'DO-P1',standard_output:rate,version_no:version-500,effective_from:'2026-01-01',effective_to:null,status:'active'}];
+    }
+    throw Error('Unexpected query: '+sql);
+  };
+  const validate=createMachineLineValidator({query});
+  const input={processId:3,workDate:'2026-08-10',operationMode:'MACHINE',machineLines:[{machine_code:'DO-M1',product_code:'DO-P1',machine_time_hours:1,ok_quantity:50,ng_quantity:0,defects:[],deductions:[]}]};
+  const first=await validate(input);
+  assert.equal(first.valid,true,JSON.stringify(first.errors));
+  assert.equal(first.lines[0].standard_output,100);
+  assert.equal(first.lines[0].standard_version_id,501);
+  // Simulate a committed correction of the effective master interval: the
+  // previous row is no longer effective and a new version is authoritative.
+  rate=125;version=502;
+  const second=await validate(input);
+  assert.equal(second.valid,true,JSON.stringify(second.errors));
+  assert.equal(second.lines[0].standard_output,125);
+  assert.equal(second.lines[0].standard_version_id,502);
+  assert.equal(warmReads,2);
+  assert.equal(first.lines[0].standard_output,100,'prior result stays immutable');
+});
