@@ -85,6 +85,11 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await expect(page.getByText(/Báo cáo ngày \d{4}-\d{2}-\d{2}/)).toBeVisible();
 
     // …and the report detail offers the way back in.
+    const quantityTrace: unknown[] = [];
+    await page.exposeFunction('ktcCaptureEditQuantity', (detail: unknown) => { quantityTrace.push(detail); });
+    await page.addInitScript(() => window.addEventListener('ktc:edit-quantity-trace', event => {
+      void (window as unknown as {ktcCaptureEditQuantity:(detail:unknown)=>Promise<void>}).ktcCaptureEditQuantity((event as CustomEvent).detail);
+    }));
     await page.goto(route(`/worker/history/${state.reportId}?source=temp`));
     const callout = page.getByTestId('worker-edit-callout');
     await expect(callout).toContainText('Báo cáo đã bị từ chối');
@@ -92,11 +97,6 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await callout.getByRole('button', { name: 'Sửa và gửi lại' }).click();
     await expect.poll(() => hashPath(page)).toBe(`/worker/history/${state.reportId}/edit`);
 
-    const quantityTrace: unknown[] = [];
-    await page.exposeFunction('ktcCaptureEditQuantity', (detail: unknown) => { quantityTrace.push(detail); });
-    await page.evaluate(() => window.addEventListener('ktc:edit-quantity-trace', event => {
-      void (window as unknown as {ktcCaptureEditQuantity:(detail:unknown)=>Promise<void>}).ktcCaptureEditQuantity((event as CustomEvent).detail);
-    }));
     page.on('request', req => {
       if (req.method() === 'PUT' && /\/api\/production(?:-temp)?\/\d+$/.test(new URL(req.url()).pathname)) {
         quantityTrace.push({stage:'http',ttOk:req.postDataJSON()?.tt_ok});
@@ -108,6 +108,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await expect(okInput).toHaveValue('90');
     await okInput.blur();
     await expect(okInput).toHaveValue('90');
+    console.log('WORKER_STATE_BEFORE_SUBMIT', JSON.stringify(quantityTrace));
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/production-temp/${state.reportId}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
     const resubmitted = await saved;

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type SetStateAction } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
 import { useMachineLineStandardLookup } from "./useMachineLineStandardLookup";
@@ -51,7 +51,27 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const [report, setReport] = useState<any>(null);
   const originalUpdatedAtRef = useRef<string | null>(null);
   const [changeReason, setChangeReason] = useState("");
-  const [form, setForm] = useState<FormState>(initialForm);
+  const [form, setRawForm] = useState<FormState>(initialForm);
+  // DEV-only tracing: preserve React's functional updater semantics. Never
+  // substitute a DOM value or use a trace snapshot as submission authority.
+  const traceEditQuantity = useCallback((stage: string, values: Record<string, unknown>) => {
+    if (import.meta.env.DEV) window.dispatchEvent(new CustomEvent("ktc:edit-quantity-trace", { detail: { stage, ...values } }));
+  }, []);
+  const writeForm = useCallback((label: string, action: SetStateAction<FormState>) => {
+    setRawForm(previous => {
+      const next = typeof action === "function" ? action(previous) : action;
+      traceEditQuantity("write:" + label, { before: previous.ttOk, after: next.ttOk });
+      return next;
+    });
+  }, [traceEditQuantity]);
+  const setForm = useCallback((action: SetStateAction<FormState>) => writeForm("child-or-other", action), [writeForm]);
+  useEffect(() => {
+    traceEditQuantity("mount", { route: pathname });
+    return () => traceEditQuantity("unmount", { route: pathname });
+  }, [pathname, traceEditQuantity]);
+  useEffect(() => {
+    traceEditQuantity("committed", { ttOk: form.ttOk });
+  }, [form, traceEditQuantity]);
   const [deductions, setDeductions] = useState<DeductionState>(initialDeduction);
   const [selectedNg, setSelectedNg] = useState<NgKey[]>([]);
   const [selectedDeduction, setSelectedDeduction] = useState<string[]>([]);
@@ -141,7 +161,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           workDate: s(data.work_date).slice(0, 10), shift: s(data.shift || "A"), workerCode: s(data.worker_code), workerName: s(data.full_name || data.worker_name),
           trainingPercent: s(data.training_percent_snapshot ?? data.training_percent ?? data.hv_percent ?? ""), machineNo: s(data.machine_no).split(",")[0].trim() || s(firstLine?.machine_code), productName: s(data.product_name).split(",")[0].trim() || s(firstLine?.product_code), standardOutput: s(data.standard_output), actualOutput: s(data.actual_output), ttOk: s(data.tt_ok), ttNg: s(data.tt_ng), totalTime: `${total.hours}:${total.minutes}`, actualTime: `${actual.hours}:${actual.minutes}`, actualHours: actual.hours, actualMinutes: actual.minutes, deductionTime: `${deduction.hours}:${deduction.minutes}`, adjustmentCount: s(data.extra_data?.adjustment_count ?? data.adjustment_count ?? ""), note: s(data.note || data.notes), k1DeductionWork: s(data.extra_data?.k1_deduction_work ?? data.extra_data?.deduction_work ?? ""), kqdDapLai: s(data.kqd_dap_lai), kqdTuot: s(data.kqd_tuot), voDoLong: s(data.vo_do_long), xuocDoLong: s(data.xuoc_do_long), congGay: s(data.cong_gay), xoay: s(data.xoay), khongDut: s(data.khong_dut), baviaHut: s(data.bavia_hut), ppcm: s(data.ppcm), loiCaoSu: s(data.loi_cao_su), ngKichThuoc: s(data.ng_kich_thuoc), catLem: s(data.cat_lem), executionMethod: s(data.extra_data?.execution_method || data.execution_method || "AUTO")
         };
-        setForm(nextForm);
+        writeForm("report-hydration", nextForm);
         const normalizedOperation = s(data.operation_type || data.operation || "").trim().toUpperCase();
         setOperationType(normalizedOperation === "LONG" || normalizedOperation === "NEST" || normalizedOperation === "LÔNG" || normalizedOperation === "LỒNG" ? "LONG" : "CUT");
         const loadedMachineCode = s(firstLine?.machine_code || data.machine_no).trim().toUpperCase().replace(/^MÁY\s*/i, "");
@@ -150,7 +170,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         const loadedWorkType = s(data.extra_data?.work_type || data.work_type || "");
          const resolvedWorkType = String(data.process_code || "").trim().toUpperCase() === "CVK" ? (loadedWorkType || "XUATNHAP") : loadedWorkType;
          setWorkType(resolvedWorkType);
-         setForm((current) => ({ ...current, workType: resolvedWorkType }));
+         writeForm("report-work-type", (current) => ({ ...current, workType: resolvedWorkType }));
         setExtraData(Object.fromEntries(Object.entries(data.extra_data || {}).filter(([key]) => key !== "adjustment_count" && key !== "work_type").map(([key, value]) => [key, value == null ? "" : String(value)])));
         setReport({ ...data, __edit_machine_lines: editMachineLines });
       } catch (e: any) {
@@ -159,7 +179,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     };
     void load();
     return () => { alive = false; };
-  }, [id, managerRoute, source]);
+  }, [id, managerRoute, source, writeForm]);
 
   useEffect(() => {
     if (managerRoute) {
@@ -180,7 +200,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   useEffect(() => {
     if (!report) return;
     invalidateMachineLineStandardRequests();
-    setForm((current) => {
+    writeForm("catalogue-hydration", (current) => {
       const next = { ...current };
       const selected: string[] = [];
       sourceDefects.forEach((d: any) => { const key = findNgKey(d); if (key) { next[key] = s(d.quantity ?? 0); if (key === "__otherNg") next.otherNgName = s(d.defect_name); selected.push(key); } });
@@ -209,7 +229,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       return { ...createEmptyMachineLine(), id: line.id, otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), participationStart: s(line.participation_start_at).slice(11,16), participationEnd: s(line.participation_end_at).slice(11,16), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
     }));
     const existingOtherDeduction = sourceDeductions.find((item: any) => /^CUSTOM_DED_/i.test(s(item.deduction_code)));
-    if (existingOtherDeduction) setForm((current) => ({ ...current, otherDeductionName: s(existingOtherDeduction.deduction_name) }));
+    if (existingOtherDeduction) writeForm("catalogue-other-deduction", (current) => ({ ...current, otherDeductionName: s(existingOtherDeduction.deduction_name) }));
     setDeductions((current) => {
       const next: DeductionState = { ...current };
       const selected: string[] = [];
@@ -217,7 +237,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       setSelectedDeduction(selected);
       return next;
     });
-  }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey, invalidateMachineLineStandardRequests]);
+  }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey, invalidateMachineLineStandardRequests, writeForm]);
 
   // Opening a report must retain its persisted standard snapshot. Only an
   // explicit date change refreshes all machine rows; selectors handle row edits.
@@ -239,7 +259,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         ? { ...line, standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardLoading: true, standardError: "" }
         : line));
     }
-    setForm((current) => ({ ...current, [key]: value }));
+    writeForm("field:" + key, (current) => ({ ...current, [key]: value }));
   };
   const onFormChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => updateForm(event.target.name || event.target.id, event.target.value);
   const toggleMachineDefect = (index: number, key: string) => setMachineLines((current) => current.map((line, i) => i === index ? toggleMachineDefectLine(line, key) : line));
@@ -258,7 +278,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const getMachineProductAutocompleteOptions = (machineCode: string) => toProductAutocompleteOptions(getMachineProductOptions(machineCode));
   const syncDeductionTime = (next: DeductionState) => {
     const minutes = Object.values(next).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
-    setForm((current) => ({ ...current, deductionTime: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` }));
+    writeForm("deduction-time", (current) => ({ ...current, deductionTime: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` }));
   };
   const toggleDeduction = (key: string, checked: boolean) => setSelectedDeduction((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
   const updateDeduction = (key: string, value: string) => setDeductions((current) => { const next = { ...current, [key]: value.replace(/\D/g, "") }; syncDeductionTime(next); return next; });
@@ -271,14 +291,12 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     return { ...next, ttNg: String(totalNg), actualOutput: String(Math.max(0, Math.trunc(n(next.ttOk))) + totalNg) };
   };
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
-  const updateNg = (key: NgKey, value: string) => setForm((current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
-  const traceEditQuantity = (stage: string, values: Record<string, unknown>) => {
-    if (import.meta.env.DEV) window.dispatchEvent(new CustomEvent("ktc:edit-quantity-trace", { detail: { stage, ...values } }));
-  };
+  const updateNg = (key: NgKey, value: string) => writeForm("ng:" + key, (current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
+
   const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
     const ttOk = event.target.value.replace(/\D/g, "");
     traceEditQuantity("input", { ttOk });
-    setForm((current) => recalcQuality({ ...current, ttOk }));
+    writeForm("tt-ok-input", (current) => recalcQuality({ ...current, ttOk }));
   };
   const onNumberBlur = () => {
     // The controlled field already committed its value through onChange.
