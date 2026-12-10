@@ -46,3 +46,9 @@ test('dashboard uses the same split-parent exclusion as approved report list',()
  assert.ok(queries.length>=10);
  for(const query of queries)assert.ok(query.includes("NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(r.id AS CHAR))"));
 });
+
+
+test('CAN EP planned minutes and eligible plan counts use saved worker time rather than machine capacity',()=>{
+ assert.ok(source.includes('SUM(CASE WHEN r.process_id IN (7,8) THEN COALESCE(r.actual_time,0)'));
+ assert.ok(source.includes('COUNT(CASE WHEN r.process_id IN (7,8) THEN CASE WHEN r.standard_output>0 AND r.actual_time>0 THEN 1 END'));
+});

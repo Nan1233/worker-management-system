@@ -362,3 +362,7 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### CAN/EP score source checkpoint — original dependency supplement
 - CAN N/O and EP E/F SUMIF source ranges now verified in OWNER_DEC_2026_WORKBOOK_FORMULA_EVIDENCE.md. Enable their server monthly scores only, with exact CAN hundredths summed before ratio and tier assignment. Preserve null for zero denominator (Excel #DIV/0!), rather than numeric zero. XLBV and SX3 score activation remains gated by original field/scope mapping.
 - Added focused score boundaries, ratio-of-totals, duplicate/pending exclusions, zero/missing plan, decimal arithmetic, and manager presentation tests. No runtime acceptance asserted.
+
+### Sprint A/B — CAN EP consumer parity
+- Backend Excel uses historical worker inputs directly; missing/zero plan leaves achievement unavailable. Dashboard planned minutes/count uses worker rather than physical machine hours for CAN/EP. Manager approved presentation preserves explicit zero and canonical process IDs; no current target fallback for these processes.
+- Focused Excel and Dashboard regressions added; runtime and original workbook monthly score export parity remain pending. No acceptance or completion count changed.

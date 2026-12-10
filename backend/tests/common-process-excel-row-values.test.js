@@ -108,3 +108,13 @@ test('EP historical parent hours override stale physical export times, including
   const metrics=desktop.calculateProductionMetrics(report);assert.deepEqual([metrics.plannedOutput,metrics.adjustedOutput,metrics.achievement],[20,15,.75]);
  }
 });
+
+
+test('CAN EP zero or missing approved worker plan remains unavailable, never physical fallback',()=>{
+ for(const process_id of [7,8]){
+  const base={process_id,total_time:8,actual_time:0,standard_output:10,actual_output:12,machineAccounting:{grossHours:8,netHours:7,deductionHours:1}};
+  assert.deepEqual(buildCommonProcessExcelRowValues(base,[],[],0).slice(27,30),[0,12,null]);
+  assert.deepEqual(buildCommonProcessExcelRowValues({...base,actual_time:null},[],[],0).slice(27,30),[null,12,null]);
+  assert.deepEqual(buildCommonProcessExcelRowValues({...base,actual_time:2,standard_output:null},[],[],0).slice(27,30),[null,12,null]);
+ }
+});
