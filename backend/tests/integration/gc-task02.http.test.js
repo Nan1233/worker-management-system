@@ -547,6 +547,20 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
   const enabledShared=await setCapacity(2);
   assert.equal(enabledShared.status,200,JSON.stringify(enabledShared.body));
   const beforeCapacityRace=await readRestoreState();
+  // Confirm the intended conflict independently of whichever earlier race won.
+  const [targetClaims]=await state.db.query(`SELECT r.worker_id,ml.machine_id,
+    CAST(ml.participation_start_at AS CHAR) starts,CAST(ml.participation_end_at AS CHAR) ends
+    FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
+    WHERE r.work_date=? AND r.shift='A' AND r.status='pending' AND ml.machine_id=6
+      AND ml.participation_start_at<? AND ml.participation_end_at>?`,
+    [editDate,editDate+' 14:00:00',editDate+' 12:00:00']);
+  assert.equal(targetClaims.length,1,'exactly one existing target interval contender');
+  assert.equal(Number(targetClaims[0].worker_id),Number(state.thirdWorker.workerId));
+  assert.notEqual(Number(targetClaims[0].worker_id),Number(beforeCapacityRace.report.worker_id));
+  assert.equal(Number(targetLine.machine_id),6);
+  assert.equal(intervalHour(targetLine.participation_start_at),intervalHour(editDate+'T12:00:00'));
+  assert.equal(intervalHour(targetLine.participation_end_at),intervalHour(editDate+'T14:00:00'));
+  assert.ok(intervalHour(beforeCapacityRace.lines[0].participation_start_at)>=intervalHour(targetLine.participation_end_at));
   const [physicalBefore]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
   const [restoreCapacityRace,reduceRace]=await Promise.all([
     restore(beforeCapacityRace.report.updated_at),setCapacity(1)
@@ -561,6 +575,7 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     assert.deepEqual(afterCapacityRace,beforeCapacityRace);
   }else{
     assert.equal(Number(finalMachine.max_workers_per_machine),2);
+    assert.equal(reduceRace.body.code,'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT');
     assert.equal(afterCapacityRace.versions.length,beforeCapacityRace.versions.length+2);
     assert.equal(afterCapacityRace.audit.length,beforeCapacityRace.audit.length+1);
     assert.equal(intervalHour(afterCapacityRace.lines[0].participation_start_at),intervalHour(targetLine.participation_start_at));
@@ -573,6 +588,33 @@ test('GC pending interval edits and rejected resubmits revalidate locked machine
     const reduced=await setCapacity(1);
     assert.equal(reduced.status,200,JSON.stringify(reduced.body));
   }
+  // Explicitly exercise BOTH serial orders with the same competing claim.
+  // Capacity-first: reduction succeeds and restore must leave everything intact.
+  const capacityFirst=await readRestoreState();
+  const [[one]]=await state.db.query('SELECT max_workers_per_machine FROM machines WHERE id=6');
+  assert.equal(Number(one.max_workers_per_machine),1);
+  const deniedAfterReduction=await restore(capacityFirst.report.updated_at);
+  assert.equal(deniedAfterReduction.status,422,JSON.stringify(deniedAfterReduction.body));
+  assert.equal(deniedAfterReduction.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+  assert.deepEqual(await readRestoreState(),capacityFirst);
+  // Restore-first: overlap commits at capacity two; reduction must reject.
+  assert.equal((await setCapacity(2)).status,200);
+  const restoredFirst=await restore(capacityFirst.report.updated_at);
+  assert.equal(restoredFirst.status,200,JSON.stringify(restoredFirst.body));
+  const overlappingState=await readRestoreState();
+  assert.equal(overlappingState.versions.length,capacityFirst.versions.length+2);
+  assert.equal(overlappingState.audit.length,capacityFirst.audit.length+1);
+  const deniedReduction=await setCapacity(1);
+  assert.equal(deniedReduction.status,409,JSON.stringify(deniedReduction.body));
+  assert.equal(deniedReduction.body.code,'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT');
+  assert.deepEqual(await readRestoreState(),overlappingState);
+  const [[two]]=await state.db.query('SELECT max_workers_per_machine FROM machines WHERE id=6');
+  assert.equal(Number(two.max_workers_per_machine),2);
+  const releaseOverlap=await h.request('PUT','/api/production/'+approvedId,{token:state['gc-manager'],body:{
+    expected_updated_at:overlappingState.report.updated_at,reason:'Synthetic serial order cleanup',
+    machine_lines:[{id:overlappingState.lines[0].id,participation_start_at:editDate+' 20:00:00',participation_end_at:editDate+' 22:00:00'}]}});
+  assert.equal(releaseOverlap.status,200,JSON.stringify(releaseOverlap.body));
+  assert.equal((await setCapacity(1)).status,200);
   const [physicalAfter]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
   assert.deepEqual(physicalAfter,physicalBefore,'restore and capacity update never mutate physical events');
 

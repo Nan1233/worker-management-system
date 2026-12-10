@@ -205,6 +205,12 @@ exports.update = async (req,res,next) => {
     const connection = await db.promise().getConnection();
     try {
       await connection.beginTransaction();
+      // Capacity changes share the machine master lock with submit/edit/restore.
+      // Acquire it BEFORE any consistent read creates a REPEATABLE READ snapshot.
+      // A later plain overlap query must see the restore that released this lock.
+      if (req.params.resource === 'machines') {
+        await connection.query('SELECT id FROM machines WHERE id=? FOR UPDATE', [id]);
+      }
       const existingProcessId = await assertMasterResourceScope(req.user, cfg, id, connection);
       if (existingProcessId === null) { await connection.rollback(); return res.status(404).json({success:false,message:'Không tìm thấy dữ liệu'}); }
       if ('process_id' in payload && PROCESS_BOUND_RESOURCES.has(req.params.resource)) {

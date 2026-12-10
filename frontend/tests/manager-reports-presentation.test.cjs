@@ -84,3 +84,23 @@ test('approved GC PRODUCT presentation uses historical training plan, not physic
   assert.match(worker,/gcKpi \? gcKpi.ttDinhMuc/);
   assert.match(worker,/gcKpi.nangSuat/);
 });
+
+
+test('Manager approved MAI MACHINE KPI matches the four HTTP and XLSX runs', () => {
+  const approvedFile=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');
+  const approved=new Module(approvedFile,module);
+  approved.filename=approvedFile;
+  approved.paths=Module._nodeModulePaths(path.dirname(approvedFile));
+  const originalRequire=approved.require.bind(approved);
+  approved.require=id=>id==='./managerReportsPresentation'?loaded.exports:originalRequire(id);
+  approved._compile(ts.transpileModule(fs.readFileSync(approvedFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,approvedFile);
+  const runs=[[2,.25,100,90,10],[1,.25,120,50,5],[1,.25,100,40,5],[2,.5,120,100,10]];
+  const metrics=runs.map(([net,cut,rate,ok,ng])=>approved.exports.kpi({process_code:'MAI',operation_mode:'MACHINE',status:'approved',total_time:net+cut,actual_time:net,deduction_time:cut,standard_output:rate,training_percent_snapshot:50,training_percent:100,tt_ok:ok,tt_ng:ng,actual_output:ok+ng,machine_lines:[{machine_time_hours:net+cut,deduction_time_hours:cut,standard_output:rate,maximum_output:(net+cut)*rate}]}));
+  for(const [i,m] of metrics.entries()){
+    const [net,cut,rate,ok,ng]=runs[i],plan=net*rate*.5;
+    assert.deepEqual([m.totalTime,m.actualTime,m.hv,m.ttDinhMuc,m.actual,m.ok,m.ng],[net+cut,net,50,plan,ok+ng,ok,ng]);
+    assert.ok(Math.abs(m.nangSuat-(ok+ng)/plan*100)<1e-8);
+  }
+  const sum=key=>metrics.reduce((n,m)=>n+m[key],0);
+  assert.deepEqual(['totalTime','actualTime','ttDinhMuc','actual','ok','ng'].map(sum),[7.25,6,330,310,280,30]);
+});
