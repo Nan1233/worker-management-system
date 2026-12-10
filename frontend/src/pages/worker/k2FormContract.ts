@@ -29,3 +29,7 @@ export function approvedInspectionQuantity(line: MachineLineState, options: read
   if(!/^\d+$/.test(line.okQuantity)||!Number.isSafeInteger(ok)||ok<0||ok+ng<=0||!Number.isSafeInteger(Number(line.id))||Number(line.id)<=0)throw new Error("Sản lượng dòng máy không hợp lệ");
   return {id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:ok+ng,defects:defects.map(({defect_type_id,quantity})=>({defect_type_id,quantity}))};
 }
+
+export function approvedInspectionNg(line: MachineLineState, options: readonly K2NgOption[], explicitK2: boolean): number {
+  return options.reduce((sum,option)=>sum+(explicitK2 && ["TÁI ĐI CVN","KQD"].includes(String(option.label??"").normalize("NFC").trim().toUpperCase()) ? 0 : Number(line.defects[option.key]||0)),0);
+}

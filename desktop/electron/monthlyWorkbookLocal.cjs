@@ -82,6 +82,7 @@ const PROCESS_TEMPLATE_SCHEMAS = Object.freeze({
     defects: ['Dị vật do NVL','Tạp chất do NVL','DV dính via','DV do SX1','Bẩn do NVL','Bẩn (đen, trắng,vàng)','Bẩn khuôn','Bẩn chờ giặt','Biến dạng','Cách bậc','Thiếu NL','Bít lỗ','NG kích thước','Tắc vòi','NG KT','Lỗi khuôn','Hằn','Rách ĐPK','Rách','Rách lỗ rót','Xước sơn','Hở sắt','Rách do XLBV','Dính bavia','Bavia lòng trong','Chờ XLBV','Khác màu','Loang màu','Lẫn khuôn','Không khí - sống','Lỗi khác']
   },
   K2: {
+    extras: [{ key: 'k2_shortage_hours', header: 'Thiếu sản lượng (F, giờ)', kind: 'decimal' }],
     deductions: ['Thiếu sản lượng','Nghỉ giải lao','5S','Chuyển mã','Lau ố, lau gót chống','Lăn mốc','Hỗ trợ','Lau khay, lọc khay','Quét hàng, thổi bụi','Giao ca','Học kiểm, đào tạo','Check hàng','Xem MGH, mất điện','Lấy hàng và cất hàng','Đi muộn về sớm'],
     defects: ['Nứt vỡ, CSN, KĐĐ','Cắt lẹm, CP, 502','CS bẩn (hủy)','Bavia do cắt, không chân số','Lõm csu','Đảo, BD, HV','Mặt mài','Lẫn csu, thiếu cs','Không ĐT','Lồng- mài ngược','Coleet, K gót','K rãnh','K do gia lưu','K do gá','K va vào đá','Trục xước, bv trục','Dập trục','Bẩn Trục','Trục sét, lớp mạ','KNCC','BV đầu vào','Rỗ khí','Lỗ rách','Rách lòng trong','Rách cs non','Dị vật','Mài sót','MM Loang- sần, lõm','Mẻ cạnh, mẻ bánh răng','Nứt đường phân khuôn','Lẫn NVL','Bẩn NCC','Mốc cs','Chân bánh răng ngắn-dài, Cao su ngắn','Cao su dài','CHÂN BV SÂU, thiếu gate, chân gate cao','MM thô','NDPK','Hằn cs, nhăn','LBM','Rách ngang','CS BÓNG','NG-bàn đá','CS móp','Bavia bánh răng','KHOẢNG SÁNG','Lỗi rót','Khác','Tên lỗi khác(KĐTâm)','HCKT','Tái đi CVN','THIẾU LIỆU','CHỜ XLBV']
   },
@@ -766,6 +767,10 @@ function rowValues(processCode, report, deductionTypes, defectTypes, settings) {
   };
   for (const field of PROCESS_TEMPLATE_SCHEMAS[processCode]?.extras || []) {
     const raw = extra[field.key];
+    if (processCode === 'K2' && field.key === 'k2_shortage_hours') {
+      values[`extra:${field.key}`] = Object.prototype.hasOwnProperty.call(extra,field.key) ? asNumber(raw) : null;
+      continue;
+    }
     values[`extra:${field.key}`] = field.kind === 'integer' ? asInteger(raw) : field.kind === 'decimal' ? asNumber(raw) : field.kind === 'date' ? asDate(raw) : asText(raw);
   }
   deductionTypes.forEach((type) => {
@@ -1329,7 +1334,10 @@ function typeIdFromSyncKey(key) {
 }
 
 function syncOriginalPatch(report) {
+  const extra = parseExtraData(report);
+  const explicitK2 = normalize(report.process_code) === 'K2' && Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours');
   return {
+    ...(explicitK2 ? {extra_data:{k2_shortage_hours:extra.k2_shortage_hours}} : {}),
     work_date: dateKey(report.work_date),
     worker_code: asText(report.worker_code),
     shift: asText(report.shift),

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
-import { readK2Shortage, projectK2SingleMachine, k2EditActualHours, approvedInspectionQuantity, type K2NgOption } from "./k2FormContract";
+import { readK2Shortage, projectK2SingleMachine, k2EditActualHours, approvedInspectionQuantity, approvedInspectionNg, type K2NgOption } from "./k2FormContract";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type SetStateAction } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
@@ -313,6 +313,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
   const approvedK2Quantity = managerRoute && source === "approved" && operationMode === "MACHINE" && capabilities.processCode === "K2" && form.k2WorkbookMode === "K2";
   const approvedMaiDoQuantity = managerRoute && source === "approved" && operationMode === "MACHINE" && (["MAI","DO"].includes(capabilities.processCode) || approvedK2Quantity);
+  const approvedLineNg = (line: MachineLineState) => approvedK2Quantity ? approvedInspectionNg(line, editNgOptions, true) : getMachineNgTotal(line);
   const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly && !approvedMaiDoQuantity;
   const isK1Report = Number(report?.process_id) === 4;
   const save = async () => {
@@ -505,7 +506,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
             <label htmlFor={`approved-ng-${index}-${option.key}`}>{option.label}</label>
             <input id={`approved-ng-${index}-${option.key}`} className="worker-text-input" inputMode="numeric" value={line.defects[option.key] ?? "0"} onChange={e=>updateLine(index,{defects:{...line.defects,[option.key]:e.target.value},selectedDefects:[...new Set([...line.selectedDefects,option.key])]})}/>
           </div>)}
-          <p>NG: {approvedK2Quantity ? editNgOptions.reduce((sum: number,option: {key:string;label?:string})=>sum+(["TÁI ĐI CVN","KQD"].includes(String(option.label??"").normalize("NFC").trim().toUpperCase())?0:Number(line.defects[option.key]||0)),0) : getMachineNgTotal(line)} · KQSX: {Number(line.okQuantity||0)+(approvedK2Quantity ? editNgOptions.reduce((sum: number,option: {key:string;label?:string})=>sum+(["TÁI ĐI CVN","KQD"].includes(String(option.label??"").normalize("NFC").trim().toUpperCase())?0:Number(line.defects[option.key]||0)),0) : getMachineNgTotal(line)}</p>
+          <p>NG: {approvedLineNg(line)} · KQSX: {Number(line.okQuantity || 0) + approvedLineNg(line)}</p>
         </fieldset>)}
         <label htmlFor="approved-md-note">Ghi chú</label><textarea id="approved-md-note" value={form.note} onChange={e=>setForm(current=>({...current,note:e.target.value}))} disabled={saving} maxLength={500}/>
       </section>}

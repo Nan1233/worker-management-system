@@ -201,9 +201,18 @@ for(const code of ['K1','K2']){
 }
 
 
+async function ensureExplicitK2Fixture(db, processId) {
+ const names=['Tái đi CVN','KQD','THIẾU LIỆU','CHỜ XLBV'];
+ const [rows]=await db.query("SELECT defect_name FROM defect_types WHERE process_id=? AND status='active'",[processId]);
+ const norm=s=>String(s).normalize('NFC').trim().toUpperCase();
+ for(const [i,name] of names.entries()) if(!rows.some(row=>norm(row.defect_name)===norm(name))) await db.query("INSERT INTO defect_types (process_id,defect_code,defect_name,status) VALUES (?,?,?,'active')",[processId,'IT-K2-EXPLICIT-'+i,name]);
+ await db.query("INSERT INTO machines (process_id,machine_code,machine_name,status) VALUES (?,?,?,'active') ON DUPLICATE KEY UPDATE status='active'",[processId,'IT-K2-EXPLICIT-M','Synthetic K2 machine']);
+}
+
 test('K2 explicit manual HTTP lifecycle retains F, independent E and all NG through version and restore',options,async()=>{
  const db=state.db, worker=state.workerTokenK2, manager=state.managerTokenK2;
  const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='K2'");
+ await ensureExplicitK2Fixture(db,proc.id);
  const product='IT-K2-EXPLICIT',date=h.vnDate(-4);
  await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,status) VALUES (?,?,?,?, 'active')",[proc.id,'K2',product,100]);
  await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,status) VALUES (?,?,100,0,1,?,'active')",[proc.id,product,h.vnDate(-30)]);
@@ -259,7 +268,8 @@ test('K2 explicit manual HTTP lifecycle retains F, independent E and all NG thro
 test('K2 explicit machine HTTP lifecycle preserves F and full NG details',options,async()=>{
  const db=state.db,worker=state.workerTokenK2,manager=state.managerTokenK2;
  const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='K2'");
- const [[machine]]=await db.query("SELECT id,machine_code FROM machines WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[proc.id]);assert.ok(machine);
+ await ensureExplicitK2Fixture(db,proc.id);
+ const [[machine]]=await db.query("SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code='IT-K2-EXPLICIT-M' AND status='active'",[proc.id]);assert.ok(machine);
  const product='IT-K2-MACHINE-EXPLICIT',date=h.vnDate(-5);
  await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,status) VALUES (?,?,?,?, 'active')",[proc.id,'K2',product,100]);
  await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,status) VALUES (?,?,100,0,1,?,'active')",[proc.id,product,h.vnDate(-30)]);
