@@ -47,7 +47,9 @@ jobs:
           $file = Get-Item 'release/KTC-Production-Control-Setup.exe' -ErrorAction Stop
           if ($file.Length -le 0) { throw 'Empty installer' }
           if (-not (Test-Path 'frontend/dist/index.html')) { throw 'Bundled frontend missing' }
-          Get-FileHash $file.FullName -Algorithm SHA256 | Format-List
+          $hash = Get-FileHash $file.FullName -Algorithm SHA256
+          $hash | Format-List
+          "$($hash.Hash.ToLowerInvariant())  $($file.Name)" | Set-Content 'release/SHA256SUMS.txt' -Encoding ascii
           npm run device:smoke
           if ($LASTEXITCODE -ne 0) { throw 'Artifact check failed' }
       - name: Offline Electron runtime startup smoke (not application acceptance)
@@ -68,6 +70,8 @@ jobs:
         if: always() && steps.installer_verify.outcome == 'success'
         with:
           name: rc-windows-unsigned-setup
-          path: desktop/release/KTC-Production-Control-Setup.exe
+          path: |
+            desktop/release/KTC-Production-Control-Setup.exe
+            desktop/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 3
