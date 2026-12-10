@@ -16,7 +16,7 @@ test('temp report lifecycle creates immutable versions at create/update/reject/a
   // Creation snapshots are written in a single batched audit transaction.
   // The old per-report loadTempReportSnapshot/createReportVersion calls were removed.
   assert.match(auditWriter, /const createAuditAfterChildrenBatch = async/);
-  assert.match(auditWriter, /SELECT \* FROM production_reports_temp WHERE id IN/);
+  assert.match(auditWriter, /SELECT t\.\*, \(SELECT COALESCE\(MAX\(v\.version_no\),0\) FROM report_versions v WHERE v\.report_type='temp' AND v\.report_id=t\.id\) AS _ktc_audit_max_version FROM production_reports_temp t WHERE t\.id IN/);
   assert.match(auditWriter, /production_temp_machine_defects/);
   assert.match(auditWriter, /INSERT INTO report_versions \(report_type,report_id,version_no,snapshot_json,change_reason,created_by\)/);
   assert.match(auditWriter, /versionValues\.push\(\["temp", id,/);
@@ -56,4 +56,66 @@ test('temp snapshot includes child detail and machine detail for forensic compar
   assert.match(audit, /production_temp_machine_defects/);
   assert.match(audit, /machine_lines:/);
   assert.match(audit, /loadTempReportSnapshot,/);
+});
+
+test('batched creation audit preserves versions, decimal children and transaction lifecycle', async () => {
+  const vm = require('node:vm');
+  const source = read('services/productionTempSubmissionAuditService.js');
+  const connection = { release() { events.push('release'); } };
+  const events = [];
+  const writes = [];
+  let failAt = '';
+  const parent = { id: 7, tt_ok: '12.35', _ktc_audit_max_version: 4 };
+  const child = { id: 19, temp_report_id: 7, ok_quantity: '12.35' };
+  const defect = { id: 20, machine_line_id: 19, quantity: '0.15' };
+  const parentDefect = { id: 21, temp_report_id: 7, quantity: '0.15' };
+  const deduction = { id: 22, temp_report_id: 7, hours: '0.25' };
+  const moduleObject = { exports: {} };
+  const adapter = {
+    getConnection: async () => connection,
+    beginTransaction: async (c) => { assert.equal(c, connection); events.push('begin'); },
+    commit: async (c) => { assert.equal(c, connection); events.push('commit'); },
+    query: async (c, sql, params) => {
+      assert.equal(c, connection);
+      if (sql.startsWith('SELECT t.*')) { assert.deepEqual(Array.from(params), [7, 8]); return [parent, { id: 8, _ktc_audit_max_version: 0 }]; }
+      if (sql.includes('FROM production_temp_defects')) return [parentDefect];
+      if (sql.includes('FROM production_temp_deductions')) return [deduction];
+      if (sql.includes('FROM production_temp_machine_lines')) return [child];
+      if (sql.includes('FROM production_temp_machine_defects')) { assert.deepEqual(Array.from(params), [19]); return [defect]; }
+      const table = sql.match(/^INSERT INTO (\w+)/)?.[1];
+      assert.ok(table, sql);
+      if (table === failAt) throw new Error('synthetic audit failure');
+      writes.push([table, Array.from(params)]);
+      events.push(table);
+      return {};
+    }
+  };
+  vm.runInNewContext(source, { module: moduleObject, require: (name) => {
+    assert.equal(name, '../models/productionTempModelShared');
+    return adapter;
+  } });
+  const writer = moduleObject.exports.createSubmissionAuditWriter(async (c) => {
+    assert.equal(c, connection); events.push('rollback');
+  });
+  const input = { tempIds: [7, 8, 7], audit: { userId: 3 }, data: { process_id: 6, work_date: '2026-12-09', shift: 'A' }, requestIds: ['a', 'b'], logicalDuplicateKey: 'synthetic' };
+  await writer(input);
+  assert.deepEqual(events, ['begin', 'report_versions', 'report_action_logs', 'activity_logs', 'commit', 'release']);
+  const versions = writes[0][1];
+  assert.deepEqual(versions.slice(0, 3), ['temp', 7, 5]);
+  assert.deepEqual(versions.slice(6, 9), ['temp', 8, 1]);
+  assert.deepEqual(JSON.parse(versions[3]), { id: 7, tt_ok: '12.35', defects: [parentDefect], deductions: [deduction], machine_lines: [{ ...child, defects: [defect] }] });
+  assert.deepEqual(JSON.parse(versions[9]), { id: 8, defects: [], deductions: [], machine_lines: [] });
+  assert.equal(parent._ktc_audit_max_version, 4);
+  assert.equal(writes[1][1].length, 14);
+  assert.equal(writes[2][1].length, 16);
+  assert.deepEqual(writes[1][1].slice(0, 4), ['temp', 7, 3, 'CREATE']);
+  assert.deepEqual(writes[2][1].slice(0, 4), [3, 'CREATE_REPORT', 'temp_report', '7']);
+  assert.equal(JSON.parse(writes[2][1][5]).clientRequestId, 'a');
+  for (const table of ['report_versions', 'report_action_logs', 'activity_logs']) {
+    events.length = 0; writes.length = 0; failAt = table;
+    await assert.rejects(writer(input), /synthetic audit failure/);
+    assert.equal(events.includes('commit'), false);
+    assert.deepEqual(events.slice(-2), ['rollback', 'release']);
+    assert.equal(events.filter(e => e === 'release').length, 1);
+  }
 });

@@ -234,7 +234,7 @@ test.describe('Production process browser lifecycle', () => {
     const quantity=worker.locator(quantitySelector);await expect(quantity).toHaveValue(String(initialOk));await quantity.fill(String(editedOk));await quantity.blur();
     const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
     const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
-    await loginManagement(manager,{code:'e2e-lifecycle-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
+    await loginManagement(manager,{code:'e2e-life-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
     await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
     const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
     const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});

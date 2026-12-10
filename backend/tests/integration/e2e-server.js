@@ -30,7 +30,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
     await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,exclude_kqd_from_tt,status) VALUES (?,?,?,?,0,'active')",[proc.id,code,product,100]);
     await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (?,?,100,0,1,?,NULL,'active')",[proc.id,product,h.vnDate(-30)]);
   }
-  await h.createUser(db, {username:'e2e-lifecycle-manager',role:'manager',processCodes:['K1','K2','SX3','CAN','EP','DO']});
+  await h.createUser(db, {username:'e2e-life-manager',role:'manager',processCodes:['K1','K2','SX3','CAN','EP','DO']});
   await h.createUser(db, { username: 'E2E-W1', role: 'worker', workerCode: 'E2E-W1', processCodes: ['XLBV'], fullName: 'Công nhân E2E' });
   await h.createUser(db, { username: 'e2e-manager', role: 'manager', processCodes: ['XLBV', 'GC'], fullName: 'Quản lý E2E' });
   await h.createUser(db, { username: 'e2e-lead', role: 'lead', processCodes: ['XLBV'], fullName: 'Tổ trưởng E2E' });
