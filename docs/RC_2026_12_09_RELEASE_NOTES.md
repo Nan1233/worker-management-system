@@ -336,3 +336,10 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### Task 08 final source handover
 - EP restore validates integer parent/child/JSON quantities and one machine line before restore writes. Existing approved-edit note-only policy retained, without widening permission. Desktop original sync metadata prefers immutable training snapshot. Added focused snapshot and workbook metadata regression assertions; not executed in this source-only checkpoint.
 - SOURCE COMPLETE 8/20 (40%), independent of dynamic acceptance. H6 remains BLOCK EXTERNAL; no score inferred. Task 09 next; all final release gates retained.
+
+
+### Task 07–09 — scoped restore source checkpoint
+- CAN: enforce one machine line on machine-mode restore and reject multiple lines; add JSON-only NG validator and mocked persistence regression (no runtime result asserted).
+- EP: also reject multiple machine lines even if a malformed snapshot labels the operation manual.
+- XLBV: enforce manual-only restore and whole-piece parent/defect quantities; add positive and negative snapshot cases.
+- Q6/H6/XLBV H4 aggregate provenance remains external; no inferred score formula activated. Task 09 aggregate/export/lifecycle review remains outstanding. Acceptance counts unchanged.

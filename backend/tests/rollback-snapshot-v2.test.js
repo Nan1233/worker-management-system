@@ -313,3 +313,51 @@ test('EP restore accepts SQL integer strings and rejects fractions in every snap
  const mutations=[s=>s.report.tt_ok='990.01',s=>s.report.actual_output='1000.01',s=>s.defects[0].quantity=.1,s=>s.machineLines[0].line.ok_quantity=990.1,s=>s.machineLines[0].defects[0].quantity=.1,s=>s.machineLines[0].line.defects_json='[{"defect_code":"EP01","quantity":0.1}]',s=>s.machineLines.push({...structuredClone(s.machineLines[0]),line:{...s.machineLines[0].line,sort_order:2,machine_code:'OTHER'}})];
  for(const mutate of mutations){const s=structuredClone(original);mutate(s);const result=validateApprovedVersionSnapshot(s);assert.equal(result.valid,false,JSON.stringify(s));assert.ok(result.issues.some(x=>x.code==='ROLLBACK_SNAPSHOT_INVALID'));}
 });
+
+
+test('CAN restore retains JSON-only kg details and rejects missing NG or extra machine lines', async () => {
+  const original = await loadApprovedAggregateSnapshot({reportId:9,executor:createExecutor(fixture())});
+  Object.assign(original.report,{process_id:8,tt_ok:'12.35',tt_ng:'0.15',actual_output:'12.50'});
+  original.defects=[];
+  const entry=original.machineLines[0];
+  Object.assign(entry.line,{ok_quantity:'12.35',ng_quantity:'0.15',counted_output:'12.50',defects_json:[{defect_code:'CAN01',quantity:'0.15'}]});
+  entry.defects=[];
+  assert.equal(validateApprovedVersionSnapshot(original).valid,true);
+  for(const mutate of [
+    s=>{s.machineLines[0].line.defects_json=[];},
+    s=>{s.machineLines[0].line.defects_json[0].quantity='0.14';},
+    s=>{s.machineLines[0].line.defects_json[0].quantity='0.151';},
+    s=>{s.machineLines.push({...structuredClone(s.machineLines[0]),line:{...s.machineLines[0].line,sort_order:2,machine_code:'OTHER'}});},
+    s=>{s.machineLines=[];}
+  ]){
+    const snapshot=structuredClone(original);mutate(snapshot);
+    assert.equal(validateApprovedVersionSnapshot(snapshot).valid,false);
+  }
+  const {replaceApprovedChildrenFromSnapshot}=require('../models/approvedReportSnapshotDataModel');
+  const {MACHINE_LINE_FIELDS}=require('../services/approvedVersionSnapshotService');
+  const calls=[];
+  await replaceApprovedChildrenFromSnapshot({reportId:9,snapshot:original,machineLineFields:MACHINE_LINE_FIELDS,dbJson:v=>JSON.stringify(v),httpError:(_status,_code,msg)=>new Error(msg),executor:{query:async(sql,params)=>{calls.push({sql,params});return [{insertId:123},[]];}}});
+  const inserted=calls.find(c=>c.sql.includes('INSERT INTO production_report_machine_lines('));
+  assert.ok(inserted);
+  assert.deepEqual(JSON.parse(inserted.params[1+MACHINE_LINE_FIELDS.indexOf('defects_json')]),entry.line.defects_json);
+  assert.equal(inserted.params[1+MACHINE_LINE_FIELDS.indexOf('counted_output')],'12.50');
+  assert.equal(calls.some(c=>c.sql.includes('INSERT INTO production_report_machine_defects')),false);
+});
+
+test('XLBV restore accepts manual integer reports and rejects machine graphs or fractional quantities', async () => {
+  const original=await loadApprovedAggregateSnapshot({reportId:9,executor:createExecutor(fixture({report:{process_id:6,operation_mode:'MANUAL',standard_version_id:61,machine_no:null},machineLines:[],machineDefects:[]}))});
+  assert.equal(validateApprovedVersionSnapshot(original).valid,true,JSON.stringify(validateApprovedVersionSnapshot(original).issues));
+  for(const mutate of [
+    s=>{s.report.operation_mode='MACHINE';},
+    s=>{s.report.tt_ok='990.01';},
+    s=>{s.report.tt_ng='10.01';},
+    s=>{s.report.actual_output='1000.01';},
+    s=>{s.defects[0].quantity='6.01';}
+  ]){
+    const snapshot=structuredClone(original);mutate(snapshot);
+    assert.equal(validateApprovedVersionSnapshot(snapshot).valid,false);
+  }
+  const machine=await loadApprovedAggregateSnapshot({reportId:9,executor:createExecutor(fixture())});
+  original.machineLines=machine.machineLines;
+  assert.equal(validateApprovedVersionSnapshot(original).valid,false);
+});

@@ -230,6 +230,20 @@ function validateApprovedVersionSnapshot(value) {
     });
   });
 
+  // XLBV is manual-only and uses whole-piece quantities. Restore must not
+  // bypass the same process policy applied at the submission boundary.
+  if (Number(report.process_id) === 6) {
+    if (isMachineMode(report) || snapshot.machineLines.length !== 0) {
+      pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','XLBV: không được khôi phục báo cáo máy');
+    }
+    for (const field of ['tt_ok','tt_ng','actual_output']) {
+      if (!validProcessQuantity(report[field],'XLBV')) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`report.${field}`,'XLBV: sản lượng phải là số nguyên không âm');
+    }
+    for (const [index,item] of snapshot.defects.entries()) {
+      if (!validProcessQuantity(item?.quantity,'XLBV')) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`defects[${index}].quantity`,'XLBV: sản lượng phải là số nguyên không âm');
+    }
+  }
+
   // EP restores must not bypass the integer quantity contract.
   if (Number(report.process_id) === 7) {
     const check = (value, path) => {
@@ -245,12 +259,15 @@ function validateApprovedVersionSnapshot(value) {
       const legacy = Array.isArray(json) ? json : Array.isArray(json?.defects) ? json.defects : [];
       for (const [j,item] of legacy.entries()) check(item?.quantity,`machineLines[${index}].line.defects_json[${j}].quantity`);
     }
-    if (isMachineMode(report) && snapshot.machineLines.length !== 1) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','Ép: báo cáo máy phải có đúng một dòng máy');
+    if (snapshot.machineLines.length > 1 || (isMachineMode(report) && snapshot.machineLines.length !== 1)) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','Ép: báo cáo máy phải có đúng một dòng máy');
   }
 
   // CAN restore must reject an invalid kg snapshot before any DELETE/INSERT.
   // Other processes retain their existing snapshot validation contract.
   if (Number(report.process_id) === 8) {
+    if (snapshot.machineLines.length > 1 || (isMachineMode(report) && snapshot.machineLines.length !== 1)) {
+      pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','Cán: báo cáo máy phải có đúng một dòng máy');
+    }
     const check = (ok,ng,tt,defects,path) => {
       const values = [ok,ng,tt,...defects.map(item=>item?.quantity)];
       if (!values.every(value=>validProcessQuantity(value,'CAN'))) {
