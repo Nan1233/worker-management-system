@@ -14,6 +14,66 @@ const {ensureNotificationFixtureSchema}=require('./notificationFixtureSchema');
 const opts = { skip: h.skipReason };
 const state = {};
 
+
+const canQuantityColumns = {
+  production_reports_temp: ['tt_ok','tt_ng'],
+  production_reports: ['tt_ok','tt_ng'],
+  production_temp_defects: ['quantity'],
+  production_report_defects: ['quantity'],
+  production_temp_machine_lines: ['ok_quantity','ng_quantity'],
+  production_report_machine_lines: ['ok_quantity','ng_quantity'],
+  production_temp_machine_defects: ['quantity'],
+  production_report_machine_defects: ['quantity']
+};
+
+async function verifyCanMigration(connection, dbName, sql) {
+  assert.match(dbName, /^ktc_it_[A-Za-z0-9_]+$/);
+  // Canonical snapshot already contains 063. Reconstruct the exact signed
+  // BIGINT columns from the pre-063 canonical schema, then run actual SQL.
+  const fixtures = [];
+  const columns = async (table, names) => (await connection.query(
+    'SELECT COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable, COLUMN_DEFAULT AS default_value FROM information_schema.columns WHERE table_schema=? AND table_name=? AND COLUMN_NAME IN (?) ORDER BY COLUMN_NAME',
+    [dbName, table, names]
+  ))[0];
+  const [[proc]] = await connection.query("SELECT id FROM processes WHERE process_code='CAN'");
+  const [defects] = await connection.query("SELECT id,defect_code FROM defect_types WHERE process_id=? ORDER BY id LIMIT 1",[proc.id]);
+  assert.ok(defects.length, 'CAN master defect for migration fixture');
+  const defect = defects[0];
+  const actor = await h.createUser(connection,{username:'migration-063-worker',role:'worker',workerCode:'MIG063',processCodes:['CAN']});
+  for (const [table,names] of Object.entries(canQuantityColumns)) {
+    await connection.query('ALTER TABLE ?? '+names.map(()=> 'MODIFY COLUMN ?? BIGINT NOT NULL DEFAULT 0').join(', '),[table,...names]);
+    assert.deepEqual((await columns(table,names)).map(row=>row.type),names.map(()=> 'bigint'));
+  }
+  for (const pending of [true,false]) {
+    const parent = pending ? 'production_reports_temp' : 'production_reports';
+    const prefix = pending ? 'production_temp' : 'production_report';
+    const fk = pending ? 'temp_report_id' : 'report_id';
+    const [report] = await connection.query('INSERT INTO ?? (worker_id,process_id,work_date,shift,tt_ok,tt_ng,actual_output) VALUES (?,?,?,?,?,?,?)',[parent,actor.workerId,proc.id,h.vnDate(-10),'D',123,7,130]);
+    fixtures.push([parent,report.insertId,['tt_ok','tt_ng'],['123','7']]);
+    const [child] = await connection.query('INSERT INTO ?? (??,defect_type_id,quantity) VALUES (?,?,?)',[prefix+'_defects',fk,report.insertId,defect.id,7]);
+    fixtures.push([prefix+'_defects',child.insertId,['quantity'],['7']]);
+    const [line] = await connection.query('INSERT INTO ?? (??,machine_code,product_code,ok_quantity,ng_quantity,counted_output) VALUES (?,?,?,?,?,?)',[prefix+'_machine_lines',fk,report.insertId,'MIG063','MIG063',123,7,130]);
+    fixtures.push([prefix+'_machine_lines',line.insertId,['ok_quantity','ng_quantity'],['123','7']]);
+    const [detail] = await connection.query('INSERT INTO ?? (machine_line_id,defect_type_id,defect_code,quantity) VALUES (?,?,?,?)',[prefix+'_machine_defects',line.insertId,defect.id,defect.defect_code,7]);
+    fixtures.push([prefix+'_machine_defects',detail.insertId,['quantity'],['7']]);
+  }
+  await connection.query(sql);
+  for (const [table,names] of Object.entries(canQuantityColumns)) {
+    const rows = await columns(table,names);
+    assert.equal(rows.length,names.length,table);
+    for (const row of rows) {
+      assert.equal(row.type,'decimal(21,2)',table+'.'+row.name);
+      assert.equal(row.nullable,'NO');
+      assert.equal(Number(row.default_value),0);
+    }
+  }
+  for (const [table,id,names,values] of fixtures) {
+    const [[row]] = await connection.query('SELECT ?? FROM ?? WHERE id=?',[names,table,id]);
+    assert.deepEqual(names.map(name=>String(row[name])),values.map(value=>value+'.00'),table+' historical integers preserved');
+  }
+  state.canMigrationVerified = true;
+}
+
 async function initializeManualProcessDatabase() {
   const env = process.env;
   const connection = await mysql.createConnection({
@@ -39,7 +99,12 @@ async function initializeManualProcessDatabase() {
     const migrations = fs.readdirSync(path.join(backend, 'migrations'))
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && Number(file.slice(0, 3)) >= 26 && !file.startsWith('062_'))
       .sort();
-    for (const file of migrations) await connection.query(fs.readFileSync(path.join(backend, 'migrations', file), 'utf8'));
+    for (const file of migrations) {
+      const sql = fs.readFileSync(path.join(backend, 'migrations', file), 'utf8');
+      if (file === '063_can_kg_quantity_precision.sql') await verifyCanMigration(connection,dbName,sql);
+      else await connection.query(sql);
+    }
+    assert.equal(state.canMigrationVerified,true,'migration 063 actually exercised');
     // The canonical schema already contains the approved nullable interval
     // columns; omit migration 062 here to avoid applying it twice.
     await ensureNotificationFixtureSchema(connection,env.KTC_IT_DB_NAME);
@@ -231,3 +296,122 @@ for(const code of ['XLBV','SX3','CAN','EP']){
   await verifyReviewLifecycle({db:state.db,workerToken:state.workerToken,managerToken:state.managerToken,body,code,machine,historicalVersionId});
  });
 }
+
+test('CAN migration 063 preserves pre-migration integer rows and widens all ten quantity columns',opts,()=>{
+  assert.equal(state.canMigrationVerified,true);
+});
+
+test('CAN decimal quantities survive submit, pending edit, approval, approved edit and restore',opts,async()=>{
+  const db=state.db;
+  const body=await h.manualReportBody(db,{processCode:'CAN',workDate:h.vnDate(-1),shift:'C',ok:12.35,ng:0.15,actualHours:2,deductionHours:0,productCode:'SYNTH-CAN',standardOutput:100});
+  const [[machine]]=await db.query('SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code=?',[body.process_id,'SYNTH-CAN-MA']);
+  assert.ok(machine);
+  // Explicit synthetic defect identities avoid assuming the production catalogue has two active rows.
+  for(const suffix of ['A','B']) await db.query("INSERT INTO defect_types(process_id,defect_code,defect_name,sort_order,status) VALUES (?,?,?,999,'active')",[body.process_id,'SYNTH-CAN-NG-'+suffix,'Synthetic CAN NG '+suffix]);
+  const [types]=await db.query("SELECT id,defect_code FROM defect_types WHERE process_id=? AND defect_code IN ('SYNTH-CAN-NG-A','SYNTH-CAN-NG-B') ORDER BY defect_code",[body.process_id]);
+  assert.equal(types.length,2);
+  const quantities=(ok,details)=> {
+    const defects=details.map((quantity,index)=>({defect_type_id:types[index].id,defect_code:types[index].defect_code,quantity}));
+    const ng=details.reduce((sum,value)=>sum+Math.round(value*100),0)/100;
+    const actual=(Math.round(ok*100)+Math.round(ng*100))/100;
+    return {tt_ok:ok,tt_ng:ng,actual_output:actual,defects,machine_lines:[{machine_id:machine.id,machine_code:machine.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:100,ok_quantity:ok,ng_quantity:ng,actual_quantity:actual,defects,deductions:[]}]};
+  };
+  Object.assign(body,{operation_mode:'MACHINE',machine_no:machine.machine_code},quantities(12.35,[0.15]));
+  const assertTotals=(row,expected,line=false)=>{
+    assert.ok(row);
+    const keys=line?['ok_quantity','ng_quantity','counted_output']:['tt_ok','tt_ng','actual_output'];
+    assert.deepEqual(keys.map(key=>Number(row[key])),[expected.tt_ok,expected.tt_ng,expected.actual_output]);
+  };
+  const assertDetails=(rows,expected)=>{
+    assert.ok(Array.isArray(rows));
+    const sorted=items=>items.map(d=>[Number(d.defect_type_id),Number(d.quantity)]).sort((a,b)=>a[0]-b[0]);
+    assert.deepEqual(sorted(rows),sorted(expected.defects));
+  };
+  const verify=async(pending,id,expected)=>{
+    const parent=pending?'production_reports_temp':'production_reports';
+    const prefix=pending?'production_temp':'production_report';
+    const fk=pending?'temp_report_id':'report_id';
+    const [[row]]=await db.query('SELECT * FROM ?? WHERE id=?',[parent,id]);
+    assertTotals(row,expected);
+    assert.equal(row.status,pending?'pending':'approved');
+    const [lines]=await db.query('SELECT * FROM ?? WHERE ??=?',[prefix+'_machine_lines',fk,id]);
+    assert.equal(lines.length,1);
+    assertTotals(lines[0],expected,true);
+    assert.ok(Number(lines[0].standard_version_id)>0);
+    const [details]=await db.query('SELECT defect_type_id,quantity FROM ?? WHERE ??=?',[prefix+'_defects',fk,id]);
+    assertDetails(details,expected);
+    const [machineDetails]=await db.query('SELECT defect_type_id,quantity FROM ?? WHERE machine_line_id=?',[prefix+'_machine_defects',lines[0].id]);
+    assertDetails(machineDetails,expected);
+    const json=typeof lines[0].defects_json==='string'?JSON.parse(lines[0].defects_json):lines[0].defects_json;
+    assertDetails(json,expected);
+    const api=await h.request('GET',(pending?'/api/production-temp/':'/api/production/')+id,{token:pending?state.workerToken:state.managerToken});
+    assert.equal(api.status,200,JSON.stringify(api.body));
+    assertTotals(api.body.data,expected);
+    assertDetails(api.body.data.defects,expected);
+    assert.equal(api.body.data.machine_lines.length,1);
+    assertTotals(api.body.data.machine_lines[0],expected,true);
+    assertDetails(api.body.data.machine_lines[0].defects,expected);
+    assert.ok(api.body.data.updated_at);
+    return {row,line:lines[0],version:api.body.data.updated_at};
+  };
+  const invalid=structuredClone(body);
+  invalid.tt_ok=12.351;invalid.actual_output=12.501;
+  invalid.machine_lines[0].ok_quantity=12.351;invalid.machine_lines[0].actual_quantity=12.501;
+  invalid.client_request_id+='-invalid';
+  const rejected=await h.submitReport(state.workerToken,invalid);
+  assert.equal(rejected.status,422,JSON.stringify(rejected.body));
+  const created=await h.submitReport(state.workerToken,body);
+  assert.equal(created.status,201,JSON.stringify(created.body));
+  const id=created.body.id;
+  const submitted=await verify(true,id,body);
+  const edited=quantities(12.35,[0.10,0.20]);
+  assert.equal(edited.tt_ng,0.30);
+  assert.equal(edited.actual_output,12.65);
+  const pending=await h.request('PUT','/api/production-temp/'+id,{token:state.workerToken,body:{...body,...edited,note:'CAN pending decimal edit',expected_updated_at:submitted.version}});
+  assert.equal(pending.status,200,JSON.stringify(pending.body));
+  await verify(true,id,edited);
+  const approval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[id]}});
+  assert.equal(approval.status,200,JSON.stringify(approval.body));
+  const approvedId=approval.body.data.approved_ids[0];
+  const approved=await verify(false,approvedId,edited);
+  const change=async(expected,version,lineId,note)=>h.request('PUT','/api/production/'+approvedId,{token:state.managerToken,body:{note,reason:'CAN decimal regression',expected_updated_at:version,machine_lines:[{id:Number(lineId),ok_quantity:expected.tt_ok,ng_quantity:expected.tt_ng,actual_quantity:expected.actual_output,defects:expected.defects.map(({defect_type_id,quantity})=>({defect_type_id,quantity}))}]}});
+  const target=quantities(13.25,[0.10,0.20]);
+  const changed=await change(target,approved.version,approved.line.id,'CAN approved decimal edit');
+  assert.equal(changed.status,200,JSON.stringify(changed.body));
+  const targetState=await verify(false,approvedId,target);
+  const [[snapshot]]=await db.query("SELECT version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=?",[approvedId,Number(changed.body.version)]);
+  assert.ok(snapshot,'persisted version_no from approved edit');
+  const snap=typeof snapshot.snapshot_json==='string'?JSON.parse(snapshot.snapshot_json):snapshot.snapshot_json;
+  assertTotals(snap.report,target);
+  assertTotals(snap.machineLines[0].line,target,true);
+  const later=quantities(14.10,[0.15]);
+  const second=await change(later,targetState.version,targetState.line.id,'CAN later decimal edit');
+  assert.equal(second.status,200,JSON.stringify(second.body));
+  const laterState=await verify(false,approvedId,later);
+  const restored=await h.request('POST','/api/production/'+approvedId+'/versions/'+snapshot.version_no+'/restore',{token:state.managerToken,body:{expected_updated_at:laterState.version,reason:'Restore CAN decimal snapshot'}});
+  assert.equal(restored.status,200,JSON.stringify(restored.body));
+  await verify(false,approvedId,target);
+});
+
+test('quantity precision boundary rejects fractions outside CAN, including real EP HTTP',opts,async()=>{
+  const {validProcessQuantity}=require('../../../shared/productionMetricPrimitives.cjs');
+  const {validateProductionReport}=require('../../utils/reportValidation');
+  const {PROCESS_IDS}=require('../../domain/processMachinePolicy');
+  for(const code of ['GC','MAI','DO','K1','K2','EP','XLBV','SX3']){
+    assert.equal(validProcessQuantity(12.35,code),false,code);
+    assert.equal(validProcessQuantity(0.15,code),false,code);
+    assert.equal(validProcessQuantity(12,code),true,code);
+    const result=validateProductionReport({process_id:PROCESS_IDS[code],work_date:h.vnDate(-1),shift:'C',operation_mode:'MANUAL',product_name:'SYNTH-'+code,total_time:2,actual_time:2,deduction_time:0,standard_output:100,tt_ok:12.35,tt_ng:0,actual_output:12.35,defects:[],deductions:[]});
+    assert.ok(result.errors.tt_ok,code+' OK precision');
+    assert.ok(result.errors.actual_output,code+' KQSX precision');
+  }
+  const body=await h.manualReportBody(state.db,{processCode:'EP',workDate:h.vnDate(-1),shift:'D',ok:12.35,actualHours:2,deductionHours:0,productCode:'SYNTH-EP',standardOutput:100});
+  const [[machine]]=await state.db.query('SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code=?',[body.process_id,'SYNTH-EP-MA']);
+  Object.assign(body,{operation_mode:'MACHINE',machine_no:machine.machine_code,machine_lines:[{machine_id:machine.id,machine_code:machine.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:100,ok_quantity:12.35,ng_quantity:0,actual_quantity:12.35,defects:[],deductions:[]}]});
+  const rejected=await h.submitReport(state.workerToken,body);
+  assert.equal(rejected.status,422,JSON.stringify(rejected.body));
+  // Same fixture with integer quantity must succeed: rules out unrelated validation failures.
+  body.tt_ok=12;body.actual_output=12;body.machine_lines[0].ok_quantity=12;body.machine_lines[0].actual_quantity=12;body.client_request_id+='-integer';
+  const accepted=await h.submitReport(state.workerToken,body);
+  assert.equal(accepted.status,201,JSON.stringify(accepted.body));
+});
