@@ -9,6 +9,10 @@ const { buildGiaCongMachineAccounting } = require('../services/giaCongMachineAcc
 const root = path.resolve(__dirname, '..');
 const repo = path.resolve(root, '..');
 
+// The imported export/accounting services initialize the mysql2 pool.
+// Close it after all assertions, including failing tests, so the test worker exits.
+test.after(async () => { await require('../config/db').closePool(); });
+
 function callbackExecutor(handler) {
   return { query(sql, params, cb) { try { cb(null, handler(sql, params)); } catch (e) { cb(e); } } };
 }
