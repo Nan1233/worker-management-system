@@ -102,8 +102,6 @@ export function validateMachineLines(args: {
     // per-line validation, NOT the disabled cross-report daily-hours limit.
     const okRaw = String(line.okQuantity ?? "").trim();
     const ngRaw = String(line.ngQuantity ?? "").trim();
-    const okValue = okRaw === "" ? 0 : Number(okRaw);
-    const ngValue = ngRaw === "" ? 0 : Number(ngRaw);
     const can = String(args.processCode || '').trim().toUpperCase() === 'CAN';
     const validQuantity = (raw: string) => raw === '' || (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1)));
     if (!validQuantity(okRaw) || !validQuantity(ngRaw)) {

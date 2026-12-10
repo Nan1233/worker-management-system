@@ -95,7 +95,7 @@ test('monthly process columns are generated from process-specific master types',
   assert.match(source, /deductionTypes\.forEach/);
   assert.match(source, /defectTypes\.forEach/);
   assert.match(source, /detailMap\(reportDetailItems\(report, processCode, 'deduction'\), 'deduction'\)/);
-  assert.match(source, /detailMap\(reportDetailItems\(report, processCode, 'defect'\), 'defect'\)/);
+  assert.match(source, /detailMap\(reportDetailItems\(report, processCode, 'defect'\), 'defect', processCode\)/);
 });
 
 test('monthly workbook keeps time details beside time and NG beside result', () => {

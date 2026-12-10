@@ -31,12 +31,12 @@ test('monthly Excel resolves detail labels from DB field aliases', () => {
   );
   assert.match(
     source,
-    /function detailValue\(item, kind\)/,
+    /function detailValue\(item, kind, processCode\)/,
     'Excel phải đọc giá trị chi tiết từ các alias trường dữ liệu DB'
   );
   assert.match(
     source,
-    /function detailMap\(items, kind\)/,
+    /function detailMap\(items, kind, processCode\)/,
     'Excel phải lập bản đồ giá trị chi tiết theo alias'
   );
 
