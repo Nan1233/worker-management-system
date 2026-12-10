@@ -159,3 +159,31 @@ test('Mài và Đo phải dùng hai template khác nhau', () => {
   const doTemplate = fs.readFileSync(path.join(templateRoot, 'TT_DO_TEMPLATE.xlsx'));
   assert.notDeepEqual(mai, doTemplate, 'Template Mài và Đo không được dùng chung một workbook');
 });
+
+// Real template round-trip with approved-edit synthetic values (not live data).
+for (const item of cases) {
+  test(item.code + ': edited approved workbook cells and cleared details', async () => {
+    const layout = _private.LAYOUTS[item.code];
+    const fixed = layout.fixed;
+    const report = {id:991,process_code:item.code,operation_mode:'MANUAL',work_date:'2026-12-01',worker_code:'991',full_name:'Synthetic parity',product_name:'SYNTH',shift:'A',training_percent_snapshot:50,training_percent:50,standard_output:100,actual_time:3,total_time:3.25,deduction_time:0.25,tt_ok:70,tt_ng:2,actual_output:72,deductions:[{deduction_type_id:1,hours:0.25}],defects:[{defect_type_id:1,quantity:2}]};
+    const build = async (r) => {
+      const result = await buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:'2026-12-01',processCode:item.code,payload:{groups:{MAI_DO:{processes:[{process:{process_code:item.code},reports:[r],deductionTypes:[],defectTypes:[]}]}}}});
+      assert.equal(result.reportCount,1);
+      const book = await readExcelJsWorkbook(result.buffer);
+      const sheet = book.getWorksheet(item.sheet);
+      let target;
+      sheet.eachRow(row=>{if(String(row.getCell(fixed.workerCode).value)==='991')target=row;});
+      assert.ok(target,'synthetic approved row missing');
+      return target;
+    };
+    const value = (row,col) => {const cell=row.getCell(col).value;return typeof cell==='object'&&cell!==null?cell.result:cell;};
+    for (const r of [report,{...report,total_time:3,deduction_time:0,tt_ng:0,actual_output:70,deductions:[],defects:[]}]) {
+      const row=await build(r);
+      for(const [col,expected] of [[fixed.training,0.5],[fixed.totalTime,r.total_time],[fixed.actualTime,3],[fixed.deductionTotal,r.deduction_time],[fixed.standardOutput,150],[fixed.actualOutput,r.actual_output],[fixed.ok,70],[fixed.totalNg,r.tt_ng],[fixed.achievement,r.actual_output/150]]) {
+        assert.ok(Math.abs(Number(value(row,col))-expected)<1e-8, item.code+' column '+col+' expected '+expected+' got '+value(row,col));
+      }
+      if(!r.tt_ng) for(let col=layout.defects[0];col<=layout.defects[1];col++) assert.equal(Number(value(row,col)||0),0);
+      if(!r.deduction_time) for(let col=layout.deductions[0];col<=layout.deductions[1];col++) assert.equal(Number(value(row,col)||0),0);
+    }
+  });
+}

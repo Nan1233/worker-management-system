@@ -220,19 +220,33 @@ test('company Excel passes GC machine mode into canonical accounting for legacy 
   assert.match(loader, /buildGiaCongMachineAccounting\([\s\S]*?operation_mode:\s*report\.operation_mode/);
 });
 
-test('bulk company Excel indexes temp report IDs once for deduction and defect hydration', () => {
+test('bulk company Excel uses approved detail exclusively, including empty collections', () => {
   const loader = fs.readFileSync(path.join(root, 'services/bulkCompanyExcelDataService.js'), 'utf8');
-  assert.match(loader, /const reportIdBySourceTempId = new Map/);
-  assert.match(loader, /reportIdBySourceTempId\.get\(Number\(row\.temp_report_id\)\)/);
+  assert.match(loader, /const deductions = persistedDeductions;/);
+  assert.match(loader, /const reportDefects = persistedDefects;/);
+  assert.doesNotMatch(loader, /FROM production_temp_(?:deductions|defects)/);
   assert.doesNotMatch(loader, /reports\.find\(\(item\) => Number\(item\.source_temp_id\)/);
+});
+
+test('approved detail integrity detects missing legacy rows without recovering obsolete temp details', () => {
+  const { approvedDetailIntegrity } = require('../services/bulkCompanyExcelDataService')._test;
+  const current = { operation_mode: 'MANUAL', deduction_time: 0.25, tt_ng: 2 };
+  assert.deepEqual(approvedDetailIntegrity(current, [{hours:0.25}], [{quantity:2}]), {source:'APPROVED',complete:true,issues:[]});
+  assert.deepEqual(approvedDetailIntegrity(current, [], []).issues, ['DEDUCTION_TOTAL_MISMATCH','NG_TOTAL_MISMATCH']);
+  assert.deepEqual(approvedDetailIntegrity({...current,deduction_time:0,tt_ng:0}, [], []), {source:'APPROVED',complete:true,issues:[]});
+  assert.deepEqual(approvedDetailIntegrity(current, [{hours:0.5}], [{quantity:9}]).issues, ['DEDUCTION_TOTAL_MISMATCH','NG_TOTAL_MISMATCH']);
 });
 
 test('bulk company Excel preserves worker deductions separately from physical machine deductions', () => {
   const loader = fs.readFileSync(path.join(root, 'services/bulkCompanyExcelDataService.js'), 'utf8');
-  assert.match(loader, /const deductions = tempDeductions\.length \? tempDeductions : persistedDeductions/);
+  assert.match(loader, /const deductions = persistedDeductions/);
   assert.match(loader, /machineDeductions: machineAccounting\?\.deductions \|\| \[\]/);
   assert.doesNotMatch(loader, /deductions = machineDeductions/);
   assert.doesNotMatch(loader, /machineLines,\s*deductions,\s*total_time/);
+  const workerDeductions = [{hours:0.25}];
+  const physical = buildGiaCongMachineAccounting({operation_mode:'MACHINE',machineLines:[{id:1,machine_event_id:501,machine_time_hours:2,deductions_json:JSON.stringify([{deduction_type_id:7,deduction_code:'STOP',hours:0.5}])}]},new Map([[501,{id:501,machine_time_hours:6}]]));
+  assert.equal(physical.deductionHours,0.5);
+  assert.deepEqual(workerDeductions,[{hours:0.25}]);
 });
 
 test('shared physical event is counted once when several Worker lines reference it', () => {

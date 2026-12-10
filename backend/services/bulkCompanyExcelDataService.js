@@ -38,6 +38,17 @@ function sameNumber(a, b, tolerance = 0.01) {
   return Math.abs(Number(a || 0) - Number(b || 0)) <= tolerance;
 }
 
+// Missing legacy detail is observable without guessing its category or
+// resurrecting a mutable source-temp snapshot. GC machine deductions are
+// separate physical accounting, not worker-level deduction detail.
+function approvedDetailIntegrity(report, deductions, defects) {
+  const issues = [];
+  const machineMode = String(report.operation_mode || '').toUpperCase() === 'MACHINE';
+  if (!machineMode && !sameNumber(sumPositive(deductions, 'hours'), report.deduction_time)) issues.push('DEDUCTION_TOTAL_MISMATCH');
+  if (!machineMode && !sameNumber(sumPositive(defects, 'quantity'), report.tt_ng, 0)) issues.push('NG_TOTAL_MISMATCH');
+  return { source: 'APPROVED', complete: issues.length === 0, issues };
+}
+
 function groupMachineDefects(rows, keyField) {
   const result = new Map();
   const seenPhysicalDefects = new Set();
@@ -376,6 +387,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
           dataSource: 'production_reports',
           isApprovedDatabaseRecord: true,
           deductions,
+          approvedDetailIntegrity: approvedDetailIntegrity(report, deductions, defects),
           machineDeductions: machineAccounting?.deductions || [],
           defects,
           machineLines,
@@ -392,4 +404,4 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   return { processData, processIds, scope };
 }
 
-module.exports = { loadBulkCompanyReports, PROCESS_CODES, resolveReportDefects, _test: { groupMachineDefects, hydrateMachineLineDefects } };
+module.exports = { loadBulkCompanyReports, PROCESS_CODES, resolveReportDefects, _test: { groupMachineDefects, hydrateMachineLineDefects, approvedDetailIntegrity } };
