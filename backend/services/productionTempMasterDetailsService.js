@@ -10,7 +10,7 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
         id: Number(item?.defect_type_id || item?.id || 0) || null,
         code: String(item?.defect_code || item?.defect_type_code || item?.code || "").trim(),
         name: String(item?.defect_name || item?.name || item?.label || "").trim(),
-        quantity: Math.trunc(Number(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0) || 0)
+        quantity: Number(processId) === 8 ? Number(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0) : Math.trunc(Number(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0) || 0)
     })).filter((x) => x.quantity > 0);
 
     const deductionItems = (Array.isArray(deductions) ? deductions : []).map((item) => ({

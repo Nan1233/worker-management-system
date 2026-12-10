@@ -1,3 +1,4 @@
+const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const { calculateActualOutput } = require('./outputCalculation');
 const { normalizeTrainingPercent } = require('./trainingPercent');
@@ -171,6 +172,14 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const actualOutput = finiteNumber(payload.actual_output, 'actual_output', errors, { max: 100000000 });
     const ttOk = finiteNumber(payload.tt_ok, 'tt_ok', errors, { max: 100000000 });
     const ttNg = finiteNumber(payload.tt_ng, 'tt_ng', errors, { max: 100000000 });
+    const quantityProcess = getProcessMachinePolicy(payload.process_id).code;
+    for (const field of ['actual_output','tt_ok','tt_ng']) {
+        const value=payload[field];
+        if (value != null && value !== '' && !validProcessQuantity(value,quantityProcess)) errors[field]='Sản lượng không hợp lệ (Cán tối đa 2 chữ số thập phân, công đoạn khác số nguyên)';
+    }
+    for (const [index,item] of (Array.isArray(payload.defects)?payload.defects:[]).entries()) {
+        if (!validProcessQuantity(item?.quantity ?? item?.value ?? 0,quantityProcess)) errors['defects.'+index+'.quantity']='Số lượng NG không hợp lệ';
+    }
 
     if (!isGiaCongMachineReport && actualTime <= 0) errors.actual_time = 'Thời gian làm thực tế phải lớn hơn 0';
     if (!isNonProductWork && (!Array.isArray(payload.machine_lines) || payload.machine_lines.length === 0) && ttOk + ttNg <= 0) {

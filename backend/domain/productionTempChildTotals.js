@@ -1,9 +1,11 @@
 'use strict';
+const { quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 
 const validateChildTotals = (data, defects, deductions) => {
-    const expectedNg = Math.max(0, Math.trunc(Number(data?.tt_ng || 0) || 0));
-    const actualNg = Number(data?.process_id) === 5 && shortageHours(data.extra_data).present ? countedNg(defects) : defects.reduce((sum, item) => sum + Math.max(0, Math.trunc(Number(item.quantity) || 0)), 0);
+    const can = Number(data?.process_id) === 8;
+    const expectedNg = can ? quantityUnits(data.tt_ng ?? 0,'CAN')/100 : Math.max(0, Math.trunc(Number(data?.tt_ng || 0) || 0));
+    const actualNg = can ? defects.reduce((sum,item)=>sum+quantityUnits(item.quantity,'CAN'),0)/100 : Number(data?.process_id) === 5 && shortageHours(data.extra_data).present ? countedNg(defects) : defects.reduce((sum, item) => sum + Math.max(0, Math.trunc(Number(item.quantity) || 0)), 0);
     if (expectedNg !== actualNg) {
         console.warn("[KTC][REPORT] child totals rejected", JSON.stringify({
             code: "NG_DETAIL_TOTAL_MISMATCH",

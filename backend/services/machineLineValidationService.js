@@ -20,6 +20,7 @@ const { queryWithOptionalGcWorkType } = require("../utils/gcMachineWorkType");
 const { createStandardResolver } = require("./standardResolutionService");
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
 const { shortageHours, validateK2Hours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
+const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 const { getProcessMachinePolicy } = require("../domain/processMachinePolicy");
 
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
@@ -36,6 +37,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         }
 
         const errors = {};
+        const quantityProcess = getProcessMachinePolicy(processId).code;
         const k2 = getProcessMachinePolicy(processId).code === 'K2' && report
             ? shortageHours(report.extra_data) : { present: false, valid: true };
         if (!k2.valid || (k2.present && (!validateK2Hours(report).valid || machineLines.length !== 1))) {
@@ -64,7 +66,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             const validQuantity = (value) => {
                 if (value == null || (typeof value === "string" && !value.trim())) return true;
                 if (typeof value !== "number" && typeof value !== "string") return false;
-                return Number.isSafeInteger(Number(value)) && Number(value) >= 0;
+                return validProcessQuantity(value,quantityProcess);
             };
             if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
                 errors[`machine_lines.${index}.quantity`] = "OK và NG phải là số nguyên không âm";
@@ -330,11 +332,11 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 continue;
             }
 
-            if (!Number.isInteger(okQuantity) || okQuantity < 0 || !Number.isInteger(ngQuantity) || ngQuantity < 0) {
+            if (!validProcessQuantity(okQuantity,quantityProcess) || !validProcessQuantity(ngQuantity,quantityProcess)) {
                 errors[`machine_lines.${index}.quantity`] = `OK và NG của máy ${index + 1} phải là số nguyên không âm`;
                 continue;
             }
-            if (ngQuantity !== calculatedNgQuantity) {
+            if (quantityProcess === 'CAN' ? quantityUnits(ngQuantity,quantityProcess) !== normalizedDefects.reduce((sum,item)=>sum+quantityUnits(item.quantity,quantityProcess),0) : ngQuantity !== calculatedNgQuantity) {
                 errors[`machine_lines.${index}.defects`] = `NG máy ${index + 1} phải bằng tổng chi tiết lỗi NG (${calculatedNgQuantity})`;
                 continue;
             }

@@ -42,3 +42,8 @@ test('Desktop K2 explicit uses V-F, historical training and counted NG, legacy i
  assert.throws(()=>engine.calculateProductionMetrics({...base,actual_time:3}),/V-F/);
  for(const process_code of ['K1','K2']) assert.equal(engine.calculateProductionMetrics({...base,process_code,extra_data:{},tt_ng:27}).countedNg,27);
 });
+
+test('CAN approved quantity snapshots retain kg hundredths without changing other process precision',()=>{
+ const base={process_code:'CAN',tt_ok:12.35,tt_ng:.15,actual_output:12.50,actual_time:2,total_time:2,deduction_time:0,standard_output:10,training_percent_snapshot:100,defects:[{quantity:.15}]};
+ const m=engine.calculateProductionMetrics(base);assert.deepEqual([m.ok,m.allNg,m.detailNg,m.adjustedOutput],[12.35,.15,.15,12.5]);
+});

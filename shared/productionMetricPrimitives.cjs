@@ -29,6 +29,18 @@ function asProcessQuantity(value, processCode) {
   return String(processCode ?? '').trim().toUpperCase() === 'CAN' ? asNumber(value) : asInteger(value);
 }
 
+// Validate before converting to hundredths; no rounding of invalid input.
+function validProcessQuantity(value, processCode) {
+  if (typeof value !== 'number' && typeof value !== 'string') return false;
+  const raw=String(value).trim();
+  const can=String(processCode??'').trim().toUpperCase()==='CAN';
+  return (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(raw)
+    && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1))) && Number(raw)>=0;
+}
+function quantityUnits(value, processCode) {
+  if (!validProcessQuantity(value,processCode)) throw new RangeError('Invalid production quantity');
+  return Math.round(Number(value)*(String(processCode).toUpperCase()==='CAN'?100:1));
+}
 function normalizeTrainingPercent(value, defaultPercent = 100) {
   if (value === null || value === undefined) return defaultPercent;
   if (typeof value === 'string' && value.trim() === '') return defaultPercent;
@@ -158,6 +170,8 @@ module.exports = {
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
+  validProcessQuantity,
+  quantityUnits,
   asProcessQuantity,
   normalizeTrainingPercent,
   trainingFactor,
