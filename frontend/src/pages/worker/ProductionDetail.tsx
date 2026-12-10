@@ -1,5 +1,29 @@
+import { kpi } from "../manager/approvedReportsPresentation";
+import { fmt, pct } from "../manager/managerReportsPresentation";
+import type { ProductionReport } from "../../types/production";
 import WorkerReportEditV2 from "./WorkerReportEditV2";
 import WorkerReportEditCallout from "./WorkerReportEditCallout";
+
+export function approvedGcProductSupplement(report: ProductionReport) {
+  if (String(report.status || "").toLowerCase() !== "approved" ||
+      String(report.process_code || "").toUpperCase() !== "GC" ||
+      String(report.operation_mode || "").toUpperCase() !== "MANUAL" ||
+      report.machine_lines?.length) return null;
+  const metrics = kpi(report);
+  return <section className="worker-form-card" data-testid="worker-approved-gc-kpi">
+    <h2 className="worker-card-title">Kết quả sản xuất</h2>
+    <div className="worker-basic-grid">
+      {[
+        ["TT định mức", fmt(metrics.ttDinhMuc)],
+        ["Tổng sản lượng", fmt(metrics.actual)],
+        ["Sản lượng OK", fmt(metrics.ok)],
+        ["Sản lượng NG", fmt(metrics.ng)],
+        ["% năng suất", metrics.ttDinhMuc > 0 ? pct(metrics.nangSuat) : "—"],
+        ["Học việc", pct(metrics.hv)]
+      ].map(([label,value]) => <div className="worker-field-block" key={label}><span className="worker-field-label">{label}</span><strong>{value}</strong></div>)}
+    </div>
+  </section>;
+}
 
 /**
  * Detail view intentionally reuses the exact same worker report form as the
@@ -16,7 +40,7 @@ export default function ProductionDetail() {
         .worker-report-detail-readonly .worker-form-container {
           pointer-events: none;
         }
-        .worker-report-detail-readonly .worker-form-container > .worker-form-card:first-child {
+        .worker-report-detail-readonly .worker-form-container > .worker-form-card:first-child:not([data-testid="worker-approved-gc-kpi"]) {
           display: none;
         }
         .worker-report-detail-readonly .worker-action-group {
@@ -39,7 +63,7 @@ export default function ProductionDetail() {
         }
       `}</style>
       <WorkerReportEditCallout />
-      <WorkerReportEditV2 />
+      <WorkerReportEditV2 reportSupplement={approvedGcProductSupplement} />
     </div>
   );
 }

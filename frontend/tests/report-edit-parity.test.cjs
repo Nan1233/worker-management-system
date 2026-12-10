@@ -83,3 +83,32 @@ test('worker detail is read-only before edit route mounts', () => {
   assert.match(edit, /qualityLocked=\{readOnly \|\| usesMultiMachineLines\}/);
   assert.match(edit, /if \(!report \|\| readOnly\) return/);
 });
+
+
+test('active Worker history detail route renders approved GC PRODUCT historical KPI values', () => {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const Module = require('node:module');
+  const file = path.join(src,'pages/worker/ProductionDetail.tsx');
+  const loaded = new Module(file,module);
+  loaded.filename=file;
+  loaded.paths=Module._nodeModulePaths(path.dirname(file));
+  const report={status:'approved',process_code:'GC',operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:1,
+    standard_output:100,training_percent_snapshot:50,training_percent:100,actual_output:200,tt_ok:185,tt_ng:15,kqd_tuot:5};
+  const originalRequire=loaded.require.bind(loaded);
+  // Exercise the actual route wrapper with the same read-only supplement
+  // callback contract as WorkerReportEditV2, without mounting its network effects.
+  loaded.require=id=>id==='./WorkerReportEditV2' ? {__esModule:true,default:({reportSupplement})=>React.createElement('main',null,reportSupplement(report))}
+    : id==='./WorkerReportEditCallout' ? {__esModule:true,default:()=>null} : originalRequire(id);
+  loaded._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,file);
+  const html=renderToStaticMarkup(React.createElement(loaded.exports.default));
+  assert.match(html,/data-testid="worker-approved-gc-kpi"/);
+  for(const [label,value] of [['TT định mức','200'],['Tổng sản lượng','200'],['Sản lượng OK','185'],['Sản lượng NG','15'],['% năng suất','100%'],['Học việc','50%']]){
+    assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' must display '+value);
+  }
+  assert.equal(loaded.exports.approvedGcProductSupplement({...report,process_code:'MAI'}),null);
+  assert.equal(loaded.exports.approvedGcProductSupplement({...report,operation_mode:'MACHINE'}),null);
+  assert.equal(loaded.exports.approvedGcProductSupplement({...report,status:'pending'}),null);
+  assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
+  assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
+});
