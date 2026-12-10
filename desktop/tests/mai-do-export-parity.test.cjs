@@ -168,7 +168,7 @@ for (const item of cases) {
     // Synthetic ordered catalogue: verify ID mapping, not company header authority.
     const deductionTypes = [{id:101,code:'SYNTH-A'},{id:102,code:'SYNTH-B'}];
     const defectTypes = [{id:201,code:'SYNTH-X'},{id:202,code:'SYNTH-Y'}];
-    const report = {id:991,process_code:item.code,operation_mode:'MANUAL',work_date:'2026-12-01',worker_code:'991',full_name:'Synthetic parity',product_name:'SYNTH',shift:'A',training_percent_snapshot:50,training_percent:50,standard_output:100,actual_time:3,total_time:3.25,deduction_time:0.25,tt_ok:70,tt_ng:2,actual_output:72,deductions:[{deduction_type_id:102,hours:0.125},{deduction_type_id:101,hours:0.125}],defects:[{defect_type_id:202,quantity:2}]};
+    const report = {id:991,process_code:item.code,operation_mode:'MANUAL',work_date:'2026-12-01',worker_code:'991',full_name:'Synthetic parity',product_name:'SYNTH',shift:'A',training_percent_snapshot:50,training_percent:50,standard_output:100,actual_time:3,total_time:3.25,deduction_time:0.25,tt_ok:70,tt_ng:5,actual_output:75,deductions:[{deduction_type_id:102,hours:0.15},{deduction_type_id:101,hours:0.10}],defects:[{defect_type_id:202,quantity:3},{defect_type_id:201,quantity:2}]};
     const build = async (r) => {
       const result = await buildProcessExcelLocal({appPath:path.join(repoRoot,'desktop'),date:'2026-12-01',processCode:item.code,payload:{groups:{MAI_DO:{processes:[{process:{process_code:item.code},reports:[r],deductionTypes,defectTypes}]}}}});
       assert.equal(result.reportCount,1);
@@ -185,10 +185,10 @@ for (const item of cases) {
       for(const [col,expected] of [[fixed.training,0.5],[fixed.totalTime,r.total_time],[fixed.actualTime,3],[fixed.deductionTotal,r.deduction_time],[fixed.standardOutput,150],[fixed.actualOutput,r.actual_output],[fixed.ok,70],[fixed.totalNg,r.tt_ng],[fixed.achievement,r.actual_output/150]]) {
         assert.ok(Math.abs(Number(value(row,col))-expected)<1e-8, item.code+' column '+col+' expected '+expected+' got '+value(row,col));
       }
-      assert.equal(Number(value(row,layout.deductions[0])||0),r.deduction_time?0.125:0);
-      assert.equal(Number(value(row,layout.deductions[0]+1)||0),r.deduction_time?0.125:0);
-      assert.equal(Number(value(row,layout.defects[0])||0),0);
-      assert.equal(Number(value(row,layout.defects[0]+1)||0),r.tt_ng);
+      assert.equal(Number(value(row,layout.deductions[0])||0),r.deduction_time?0.10:0);
+      assert.equal(Number(value(row,layout.deductions[0]+1)||0),r.deduction_time?0.15:0);
+      assert.equal(Number(value(row,layout.defects[0])||0),r.tt_ng?2:0);
+      assert.equal(Number(value(row,layout.defects[0]+1)||0),r.tt_ng?3:0);
       if(!r.tt_ng) for(let col=layout.defects[0];col<=layout.defects[1];col++) assert.equal(Number(value(row,col)||0),0);
       if(!r.deduction_time) for(let col=layout.deductions[0];col<=layout.deductions[1];col++) assert.equal(Number(value(row,col)||0),0);
     }
