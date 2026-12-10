@@ -1,4 +1,5 @@
 const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
+const { shortageHours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 const { omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
 const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
 const ProductionTemp = require("../models/productionTempModel");
@@ -291,6 +292,8 @@ exports.updateTempReport = async (req, res) => {
             }
         }
 
+        const explicitK2 = Number(current.process_id) === 5 && (shortageHours(payload.extra_data).present || shortageHours(current.extra_data).present);
+        if (explicitK2 && !shortageHours(payload.extra_data).present) payload.extra_data = current.extra_data;
         const validation = validateProductionReport(payload, { enforceBackDate: false });
         if (!validation.valid) return sendValidationError(res, "Dữ liệu báo cáo không hợp lệ", validation.errors);
         const operationType = String(req.body?.operation_type || payload?.operation_type || "").trim().toUpperCase() || null;
@@ -312,7 +315,8 @@ exports.updateTempReport = async (req, res) => {
             operationType,
             operationMode: operationMode || (rawMachineLines.length ? "MACHINE" : "MANUAL"),
             maxMachines: machinePolicy.maxMachines || 4,
-            workDate: payload.work_date
+            workDate: payload.work_date,
+            report: payload
         });
         if (!machineValidation.valid) {
             return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
@@ -351,6 +355,7 @@ exports.updateTempReport = async (req, res) => {
             deductions: validation.normalized.deductions,
             ttOk: operationMode === "MANUAL" ? validation.normalized.tt_ok : undefined,
             actualOutput: operationMode === "MANUAL" ? validation.normalized.actual_output : undefined,
+            ttNg: validation.normalized.tt_ng, extraData: payload.extra_data,
             allowEmptyMachine: operationMode === "MANUAL" || machinePolicy.mode === "MANUAL_ONLY" || (["MAI", "DO"].includes(machinePolicy.code) && rawMachineLines.length === 0 && !normalizedMachineNo),
             operationType: validation.normalized.operation_type ?? payload.operation_type,
             workDate: payload.work_date,
@@ -364,7 +369,7 @@ exports.updateTempReport = async (req, res) => {
 
         const hasMachineLines = machineValidation.lines.length > 0;
         const totalMachineHours = Number(machineValidation.totals?.totalMachineHours || 0);
-        const manualOutput = hasMachineLines ? null : calculateProductionOutput({
+        const manualOutput = hasMachineLines ? null : explicitK2 ? {actualOutput:Number(validation.normalized.tt_ok)+countedNg(master.authoritativeDefects)} : calculateProductionOutput({
             ok: validation.normalized.tt_ok,
             defects: master.authoritativeDefects
         });

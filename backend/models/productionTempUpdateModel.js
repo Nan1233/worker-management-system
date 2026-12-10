@@ -104,6 +104,12 @@ module.exports = {
             if(!previousF.valid||!requestedF.valid)throw Object.assign(new Error('Metadata Kiểm 2 không hợp lệ'),{status:422,code:'INVALID_K2_EXTRA_DATA',isPublic:true});
             const explicitK2=k2&&(requestedF.present||previousF.present);
             if(explicitK2)data.extra_data={...parseExtraData(current.extra_data,true),[FIELD]:requestedF.present?requestedF.value:previousF.value};
+            const explicitMachineEdit = explicitK2 && Array.isArray(data.machine_lines) && data.machine_lines.length > 0;
+            if (explicitMachineEdit && data.machine_lines.length !== 1) throw Object.assign(new Error("Kiểm 2 chỉ có một dòng máy"), {status:422,isPublic:true});
+            if (explicitMachineEdit) {
+                data.defects = data.machine_lines[0].defects || [];
+                data.deductions = data.machine_lines[0].deductions || [];
+            }
             const hasDeductions = Object.prototype.hasOwnProperty.call(data, "deductions");
             const hasDefects = Object.prototype.hasOwnProperty.call(data, "defects");
             const hasMachineLines = Object.prototype.hasOwnProperty.call(data, "machine_lines");
@@ -189,7 +195,7 @@ module.exports = {
             }
             if(explicitK2){
                 if(!validateK2Hours({...current,...data}).valid)throw Object.assign(new Error('Kiểm 2: V-F không khớp W'),{status:422,code:'INVALID_K2_HOURS',isPublic:true});
-                if(!hasDefects&&Object.prototype.hasOwnProperty.call(data,'tt_ok'))data.actual_output=Number(data.tt_ok)+Number(current.tt_ng);
+                if(!machineLinesOwnNg&&!hasDefects&&Object.prototype.hasOwnProperty.call(data,'tt_ok'))data.actual_output=Number(data.tt_ok)+Number(current.tt_ng);
             }
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
@@ -206,9 +212,16 @@ module.exports = {
                 // still runs inside the transaction. Direct callers keep the full validation.
                 const validation = options.machineLinesValidated === true && Array.isArray(data.machine_lines)
                     ? { valid: true, lines: data.machine_lines, errors: {} }
-                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate });
+                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: {...current,...data} });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                if (explicitMachineEdit) {
+                    const line = normalizedMachineLines[0];
+                    if (!line || Math.abs(Number(line.machine_time_hours)-Number(data.total_time ?? current.total_time)) > .02 || Math.abs(Number(line.deduction_time_hours)-Number(data.deduction_time ?? current.deduction_time)) > .02 || Math.abs(Number(line.actual_time_hours)-Number(data.actual_time ?? current.actual_time)) > .02) throw Object.assign(new Error("Giờ dòng máy Kiểm 2 không khớp"),{status:422,isPublic:true});
+                    data.tt_ok = Number(line.ok_quantity); data.tt_ng = countedNg(line.defects); data.actual_output = data.tt_ok + data.tt_ng;
+                    normalizedDefects.splice(0,normalizedDefects.length,...line.defects.map(d=>({defect_type_id:d.defect_type_id,quantity:d.quantity})));
+                    normalizedDeductions.splice(0,normalizedDeductions.length,...line.deductions.map(d=>({deduction_type_id:d.deduction_type_id,hours:d.hours})));
+                }
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const nextWorkerId = Number(data.worker_id || current.worker_id);
                 const previousCodes = Array.isArray(oldSnapshot?.machine_lines)

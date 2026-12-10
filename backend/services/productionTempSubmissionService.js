@@ -251,7 +251,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             // there is only one line and no split. Resolve the matching line
             // breakdown instead of the possibly empty/stale legacy parent array.
             const reportDefects = selectReportDefects(machineLines, defectsInput);
-            const resolved = await resolveMasterDetails(data.process_id, reportDefects, k2.present && machineLines.length ? machineLines[0].deductions : deductionsInput, db);
+            const resolved = k2.present && machineLines.length
+                ? await resolveMasterDetails(data.process_id, reportDefects, machineLines[0].deductions, db)
+                : await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
             defects = resolved.defects;
             deductions = resolved.deductions;
             validateChildTotals(data, defects, deductions);

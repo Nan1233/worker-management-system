@@ -123,7 +123,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     let gcApprovedIntervalUpdates = null;
     let quantityUpdates = null;
     const isMaiDo = [PROCESS_IDS.MAI, PROCESS_IDS.DO].includes(Number(before.process_id));
-    if (isMachineReport && isMaiDo && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
+    const isExplicitK2Machine = isMachineReport && Number(before.process_id)===5 && shortageHours(before.extra_data).present;
+    if (isMachineReport && (isMaiDo || isExplicitK2Machine) && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
       if (source === 'excel' || !expectedUpdatedAt || !Number.isFinite(new Date(expectedUpdatedAt).getTime())) {
         throw httpError(422, 'MACHINE_EDIT_VERSION_REQUIRED', 'Cần phiên bản báo cáo hợp lệ và màn hình chỉnh sửa chi tiết.');
       }
@@ -162,7 +163,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
           defectIds.add(Number(master.id));
           defects.push({defect_type_id:Number(master.id),defect_code:master.defect_code,defect_name:master.defect_name,quantity:Number(detail.quantity)});
         }
-        if (defects.reduce((n,d)=>n+d.quantity,0) !== ng) throw httpError(422, 'MACHINE_DEFECT_INVALID', 'Tổng chi tiết lỗi phải bằng NG.');
+        if ((isExplicitK2Machine ? countedNg(defects) : defects.reduce((n,d)=>n+d.quantity,0)) !== ng) throw httpError(422, 'MACHINE_DEFECT_INVALID', 'Tổng chi tiết lỗi phải bằng NG.');
         quantityUpdates.push({id:Number(stored.id),ok,ng,actual,earned:actual/rate,defects,before:{ok:stored.ok_quantity,ng:stored.ng_quantity,actual:stored.counted_output,defects:stored.defects_json}});
       }
     }
@@ -220,6 +221,10 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     if (isMachineReport && aggregateKeys.some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
       throw httpError(422, 'MACHINE_AGGREGATE_READ_ONLY', 'Báo cáo Máy chỉ cho phép sửa % học việc và ghi chú trong Excel; dữ liệu máy phải sửa từ màn hình báo cáo chi tiết.');
     }
+    if (isExplicitK2Machine && Object.prototype.hasOwnProperty.call(inputPatch,"extra_data")) {
+      const oldF=shortageHours(before.extra_data), newF=shortageHours(inputPatch.extra_data);
+      if (!newF.valid || (newF.present && newF.value!==oldF.value)) throw httpError(422,"MACHINE_AGGREGATE_READ_ONLY","Không thay đổi F qua chỉnh sửa sản lượng dòng máy đã duyệt.");
+    }
     const normalizedPatch = normalizeApprovedReportPatch(inputPatch, before, isMachineReport);
 
     const payload = {
@@ -251,7 +256,10 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       // Machine reports keep their time/standards on production_report_machine_lines (GC stores parent
       // actual_time = 0). The validator only waives the parent-time rule when machine lines are present,
       // so hand it the stored lines (validation input only; they are never written here).
-      const [storedLines] = await connection.query('SELECT id FROM production_report_machine_lines WHERE report_id=?', [Number(reportId)]);
+      const [storedLines] = explicitK2
+        ? await connection.query('SELECT id,machine_time_hours,deduction_time_hours FROM production_report_machine_lines WHERE report_id=?', [Number(reportId)])
+        : await connection.query('SELECT id FROM production_report_machine_lines WHERE report_id=?', [Number(reportId)]);
+      if (explicitK2) for (const line of storedLines) line.actual_time_hours = Number(payload.actual_time);
       payload.machine_lines = Array.isArray(storedLines) ? storedLines : [];
     }
     const validation = validateProductionReport(payload, {
