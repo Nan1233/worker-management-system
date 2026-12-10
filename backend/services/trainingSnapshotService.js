@@ -79,6 +79,45 @@ async function resolveInitialTrainingSnapshot({ workerId, query, executor }) {
   return normalizeSnapshot(rows[0].training_percent, 100);
 }
 
+/**
+ * Excel-created reports may be backdated arbitrarily. The canonical workers
+ * row has an ON UPDATE timestamp but no effective-dated training history.
+ * For a past work date, accept the master only if it predates the entire
+ * Vietnam work day; otherwise it cannot establish the historical rate.
+ * A new report dated today uses the current authoritative worker value,
+ * consistent with initial report creation. Never use client percentages.
+ */
+async function resolveExcelTrainingSnapshot({ workerId, workDate, query, now = new Date() }) {
+  const id = Number(workerId);
+  if (!Number.isSafeInteger(id) || id <= 0 || typeof query !== 'function') {
+    throw httpTrainingError('Không thể xác định nguồn % học việc', 'TRAINING_SNAPSHOT_QUERY_REQUIRED');
+  }
+  const date = String(workDate ?? '').trim();
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date + 'T00:00:00+07:00') : NaN;
+  const vnDay = value => new Date(value + 7 * 3600000).toISOString().slice(0, 10);
+  const today = vnDay(now.getTime());
+  if (!Number.isFinite(start) || vnDay(start) !== date || date > today) {
+    throw httpTrainingError('Ngày báo cáo không hợp lệ', 'TRAINING_SNAPSHOT_WORK_DATE_INVALID');
+  }
+  const rows = await query(
+    "SELECT training_percent, UNIX_TIMESTAMP(updated_at) AS updated_epoch FROM workers WHERE id=? AND status='active' LIMIT 1",
+    [id]
+  );
+  const row = rows?.[0];
+  const raw = row?.training_percent;
+  const percent = raw == null || String(raw).trim() === '' ? NaN : Number(raw);
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+    throw httpTrainingError('Không có % học việc hợp lệ để tạo báo cáo Excel', 'TRAINING_SNAPSHOT_UNAVAILABLE');
+  }
+  if (date < today) {
+    const updated = row.updated_epoch == null || String(row.updated_epoch).trim() === '' ? NaN : Number(row.updated_epoch);
+    if (!Number.isFinite(updated) || updated <= 0 || updated * 1000 > start) {
+      throw httpTrainingError('Không có căn cứ % học việc tại ngày báo cáo; hồ sơ nhân viên đã thay đổi hoặc thiếu lịch sử', 'TRAINING_SNAPSHOT_HISTORY_REQUIRED');
+    }
+  }
+  return percent;
+}
+
 function assertTrainingSnapshotAvailable(report = {}) {
   const value = getReportTrainingSnapshot(report);
   if (value === null) {
@@ -95,5 +134,6 @@ module.exports = {
   hasTrainingSnapshot,
   getReportTrainingSnapshot,
   resolveInitialTrainingSnapshot,
+  resolveExcelTrainingSnapshot,
   assertTrainingSnapshotAvailable
 };

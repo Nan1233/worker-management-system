@@ -384,3 +384,8 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### Task 16 — batch master detail preflight
 - Resolve all split report NG/deduction catalogue identities once per request per type, including custom-category registration, then partition results into the original child report groups and retain per-child total validation. No cross-request cache. Existing single-report entry point remains compatible.
 - Added focused SQL-count regression; runtime load acceptance remains unchanged.
+
+### Excel create — authoritative training snapshot and SQL binding
+- Excel-created approved reports now persist training_percent_snapshot explicitly before version/audit capture, correcting the previously unmatched INSERT placeholder count. Preserve zero machine output/rate with nullish fallback.
+- Canonical workers.updated_at is ON UPDATE and no effective-dated training history was found. For past work dates, accept a valid active worker master only when its last update predates the entire Vietnam work date; otherwise reject with TRAINING_SNAPSHOT_HISTORY_REQUIRED rather than fabricate historical training. For today's new report use the valid server master; no missing/invalid-to-100 fallback. Existing reports and existing ordinary submission rules unchanged. Historical records after master changes require an authorized history source; no migration/backfill applied.
+- Added historical drift/monthly stability, invalid/zero data, and INSERT binding regression code. No runtime acceptance claimed.
