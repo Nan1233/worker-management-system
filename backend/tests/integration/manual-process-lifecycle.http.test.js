@@ -76,6 +76,10 @@ test.before(async () => {
        VALUES (?,?,?,?,0,'active')`,
       [processRow.id, processCode, `SYNTH-${processCode}`, 100]
     );
+    // Explicit dated synthetic history, independent of the current product master.
+    // The lifecycle date (-7) uses version 1; later entry tests use version 2.
+    await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (?,?,80,0,1,?,?,'active'),(?,?,100,0,2,?,NULL,'active')",
+      [processRow.id,`SYNTH-${processCode}`,h.vnDate(-30),h.vnDate(-6),processRow.id,`SYNTH-${processCode}`,h.vnDate(-5)]);
     if (['CAN', 'EP'].includes(processCode)) {
       for (const suffix of ['A', 'B']) await db.query(
         `INSERT INTO machines (process_id,machine_code,machine_name,status) VALUES (?,?,?,'active')`,
@@ -213,12 +217,17 @@ for (const processCode of ['CAN', 'EP']) {
 const {verifyReviewLifecycle}=require('./reviewLifecycleAssertions');
 for(const code of ['XLBV','SX3','CAN','EP']){
  test(code+': review transitions, stale edits and approved snapshot integrity',opts,async()=>{
-  const body=await h.manualReportBody(state.db,{processCode:code,workDate:h.vnDate(-7),shift:'B',ok:90,actualHours:2,deductionHours:0.5,productCode:'SYNTH-'+code,standardOutput:100});
+  const body=await h.manualReportBody(state.db,{processCode:code,workDate:h.vnDate(-7),shift:'B',ok:90,actualHours:2,deductionHours:0.5,productCode:'SYNTH-'+code,standardOutput:80});
   const machine=['CAN','EP'].includes(code);
   if(machine){
    const [[row]]=await state.db.query('SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code=?',[body.process_id,'SYNTH-'+code+'-MA']);
-   Object.assign(body,{operation_mode:'MACHINE',machine_no:row.machine_code,machine_lines:[{machine_id:row.id,machine_code:row.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:100,ok_quantity:90,ng_quantity:0,actual_quantity:90,defects:[],deductions:[]}]});
+   Object.assign(body,{operation_mode:'MACHINE',machine_no:row.machine_code,machine_lines:[{machine_id:row.id,machine_code:row.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:80,ok_quantity:90,ng_quantity:0,actual_quantity:90,defects:[],deductions:[]}]});
   }
-  await verifyReviewLifecycle({db:state.db,workerToken:state.workerToken,managerToken:state.managerToken,body,code,machine});
+  const [versions]=await state.db.query("SELECT id,standard_output FROM product_standard_versions WHERE process_id=? AND product_code=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",[body.process_id,body.product_name,body.work_date,body.work_date]);
+  assert.equal(versions.length,1);
+  assert.equal(Number(versions[0].standard_output),80);
+  const historicalVersionId=Number(versions[0].id);
+  assert.ok(Number.isSafeInteger(historicalVersionId)&&historicalVersionId>0);
+  await verifyReviewLifecycle({db:state.db,workerToken:state.workerToken,managerToken:state.managerToken,body,code,machine,historicalVersionId});
  });
 }
