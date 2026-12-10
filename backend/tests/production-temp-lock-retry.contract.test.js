@@ -32,3 +32,19 @@ test('production temp create serializes submissions and retries TiDB lock wait t
   assert.match(serviceSource, /for \(const delay of \[0, 150, 500, 1000\]\)/);
   assert.match(createSource, /client_request_id, logical_duplicate_key, status/);
 });
+
+
+test('deadlock 1213 reconciles after releasing the transaction, without automatic replay or duplicate audit', () => {
+  assert.match(serviceSource, /Number\(error\?\.errno\) === 1213/);
+  assert.match(serviceSource, /error\?\.code === "ER_LOCK_DEADLOCK"/);
+  assert.match(serviceSource, /is1205\(error\) \|\| is1213\(error\)/);
+  assert.match(serviceSource, /error\?\.code === "ER_DUP_ENTRY" \|\| isSubmissionLockConflict\(error\)/);
+  assert.match(serviceSource, /if \(isSubmissionLockConflict\(error\)\) recoveryError = error/);
+  const release = serviceSource.indexOf('parentConnection.release(); endHold();');
+  const recovery = serviceSource.indexOf('if (recoveryError) {', release);
+  const audit = serviceSource.indexOf("profile.measure('audit'", recovery);
+  assert.ok(release >= 0 && recovery > release && audit > recovery);
+  const reconciliation = serviceSource.slice(recovery, audit);
+  assert.match(reconciliation, /return recoverAfter1205\(data\)/);
+  assert.doesNotMatch(reconciliation, /createCompleteReport\(|createModel\.create\(|beginReadCommittedTransaction\(/);
+});

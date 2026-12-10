@@ -137,6 +137,11 @@ const persistenceError = (error, tempId) => {
 
 const is1205 = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
 
+const is1213 = (error) => Number(error?.errno) === 1213 || error?.code === "ER_LOCK_DEADLOCK";
+const isSubmissionLockConflict = (error) => is1205(error) || is1213(error);
+
+// Reconcile only; do not replay a transaction or infer successful commit from
+// a driver error. The client can retry using the same idempotency key.
 const recoverAfter1205 = async (data) => {
     for (const delay of [0, 150, 500, 1000]) {
         if (delay) await sleep(delay);
@@ -352,7 +357,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 // Recovery reads use the pool. Never acquire another connection
                 // while this failed write still owns its transaction connection.
                 // At pool saturation that creates a circular wait across requests.
-                if (error?.code === "ER_DUP_ENTRY" || is1205(error)) {
+                if (error?.code === "ER_DUP_ENTRY" || isSubmissionLockConflict(error)) {
                     recoveryError = error;
                 } else {
                     throw persistenceError(error, tempId);
@@ -364,7 +369,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);
             // Lock acquisition itself can time out before the first INSERT.
             // Recover at the same released-connection boundary as write errors.
-            if (is1205(error)) recoveryError = error;
+            if (isSubmissionLockConflict(error)) recoveryError = error;
             else throw error;
         } finally { endTransaction(); parentConnection.release(); endHold(); }
 
@@ -375,7 +380,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             if (recoveryError.code === "ER_DUP_ENTRY") {
                 const existing = await findExistingClientRequest(data);
                 if (existing) return idempotent(existing);
-                if (!is1205(recoveryError)) throw persistenceError(recoveryError, tempId);
+                if (!isSubmissionLockConflict(recoveryError)) throw persistenceError(recoveryError, tempId);
             }
             return recoverAfter1205(data);
         }

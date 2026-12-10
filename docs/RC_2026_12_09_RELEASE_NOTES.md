@@ -370,3 +370,8 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 ### Scoped Desktop / transaction source batch
 - CAN/EP native and fallback Excel targets use net worker time without mirroring gross into net; CAN quantity/rate formatting retains decimals. Regression workbook fixture distinguishes gross 3 and net 2.
 - Permission override audit reads previous row with FOR UPDATE. Permission and Excel-create transaction rollback failures discard the pooled session, preventing reuse of an uncertain transaction. Focused source regression added. Runtime not asserted; existing acceptance unchanged.
+
+
+### Task 16 — submission deadlock reconciliation
+- Classify MySQL/TiDB errno 1213 and ER_LOCK_DEADLOCK alongside the existing 1205 recovery at both admission and write boundaries. Preserve the existing rollback and released-connection idempotency lookup; no automatic transaction replay, and no duplicate audit on recovered requests. Unresolved requests remain retryable 409 with the same client request ID.
+- Added static regression covering both catch boundaries and ordering of release, reconciliation and audit. Runtime fault injection and the locked 400-request performance gate remain outstanding; no acceptance or source-completion increase.
