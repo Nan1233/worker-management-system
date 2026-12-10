@@ -81,7 +81,7 @@ test('worker detail is read-only before edit route mounts', () => {
   const edit = read('pages/worker/WorkerReportEditV2.tsx');
   assert.match(edit, /const readOnly = !pathname\.endsWith\("\/edit"\)/);
   assert.match(edit, /qualityLocked=\{readOnly \|\| usesMultiMachineLines\}/);
-  assert.match(edit, /if \(!report \|\| readOnly\) return/);
+  assert.match(edit, /if \(!report \|\| readOnly \|\| savingRef.current\) return/);
 });
 
 

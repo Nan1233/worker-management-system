@@ -62,11 +62,12 @@ test('export configuration remains a file in persistent userData', () => {
   assert.match(launcher, /readConfiguredExportRoot\(\)/);
 });
 
-test('misplaced Excel cleanup retains different same-name files and deletes only byte-identical copies',async()=>{
+test('misplaced Excel cleanup retains both different and identical same-name files',async()=>{
  const os=require('node:os');const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-excel-cleanup-'));
  try{const {cleanupMisplacedCompanyFiles}=require('../electron/excelPaths.cjs');const source=path.join(temp,'2026','Gia công','A+B test.xlsx');const target=path.join(temp,'2026','12','A+B test.xlsx');
  fs.mkdirSync(path.dirname(source),{recursive:true});fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(source,'old workbook');fs.writeFileSync(target,'new workbook');
  const logs=[];await cleanupMisplacedCompanyFiles(temp,'2026-12-01',async(_,code)=>logs.push(code));assert.equal(fs.readFileSync(source,'utf8'),'old workbook');assert.ok(logs.includes('MISPLACED_AB_KEPT_CONTENT_DIFFERS'));
- fs.writeFileSync(target,'old workbook');await cleanupMisplacedCompanyFiles(temp,'2026-12-01');assert.equal(fs.existsSync(source),false);assert.equal(fs.readFileSync(target,'utf8'),'old workbook');
+ fs.writeFileSync(target,'old workbook');await cleanupMisplacedCompanyFiles(temp,'2026-12-01',async(_,code)=>{if(code==='MISPLACED_AB_KEPT_IDENTICAL_COPY')fs.writeFileSync(target,'concurrent replacement');});assert.equal(fs.readFileSync(source,'utf8'),'old workbook');assert.equal(fs.readFileSync(target,'utf8'),'concurrent replacement');
+ fs.unlinkSync(target);await cleanupMisplacedCompanyFiles(temp,'2026-12-01');assert.equal(fs.readFileSync(source,'utf8'),'old workbook');
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });

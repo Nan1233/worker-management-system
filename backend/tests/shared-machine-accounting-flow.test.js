@@ -374,7 +374,7 @@ test('MAI child identity uses run position to distinguish identical machine and 
   assert.match(source, /mai-run:/);
   assert.match(source, /\$\{index\}/);
   assert.match(submission, /\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
-  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, machineLines: \[reportMachineLines\[index\]\] \}\)/);
+  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, processId: data\.process_id, machineLines: \[reportMachineLines\[index\]\] \}\)/);
 });
 
 test('dashboard worker-hour metrics use GC MACHINE worker participation lines, not parent report actual_time', () => {

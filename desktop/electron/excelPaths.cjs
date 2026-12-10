@@ -120,8 +120,10 @@ async function cleanupMisplacedCompanyFiles(root, date, writeLog = async () => {
           await writeLog('WARN', 'MISPLACED_AB_KEPT_CONTENT_DIFFERS', { misplacedPath, correctPath });
           continue;
         }
-        await fs.rm(misplacedPath, { force: true });
-        await writeLog('INFO', 'MISPLACED_AB_REMOVED', { misplacedPath, correctPath });
+        // A matching digest is only a point-in-time observation. Another NAS
+        // client may replace either file immediately afterward. Without an
+        // exclusive cross-client lock, never remove the original workbook.
+        await writeLog('INFO', 'MISPLACED_AB_KEPT_IDENTICAL_COPY', { misplacedPath, correctPath });
       } catch {
         await writeLog('WARN', 'MISPLACED_AB_KEPT_NO_MONTH_COPY', { misplacedPath, correctPath });
       }
