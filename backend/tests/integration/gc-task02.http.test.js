@@ -48,6 +48,8 @@ async function initializeSyntheticDatabase() {
     const [[sharedMachine]] = await connection.query('SELECT max_workers_per_machine FROM machines WHERE id=5');
     assert.equal(Number(sharedMachine.max_workers_per_machine), 2, 'migration caps explicitly configured GC shared machines at two workers');
     await connection.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output) VALUES (1,'Lồng','SYNTH-X',100),(1,'Lồng','SYNTH-Y',100)");
+    // Real historical versions, effective before every fixture work date.
+    await connection.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (1,'SYNTH-X',100,0,1,?,NULL,'active'),(1,'SYNTH-Y',100,0,1,?,NULL,'active')",[h.vnDate(-30),h.vnDate(-30)]);
   } finally {
     await connection.end();
     fs.rmSync(dir, { recursive: true, force: true });
