@@ -1,6 +1,6 @@
 const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
 const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
-const {parseExtraData}=require('../../shared/productionMetricPrimitives.cjs');
+const {parseExtraData,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
@@ -185,11 +185,11 @@ module.exports = {
             const machineLinesOwnNg = (hasMachineLines && Array.isArray(data.machine_lines) && data.machine_lines.length > 0)
                 || (!hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE");
             if (hasDefects) {
-                if (!explicitK2 && !machineLinesOwnNg) data.tt_ng = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+                if (!explicitK2 && !machineLinesOwnNg) data.tt_ng = Number(current.process_id) === 8 ? normalizedDefects.reduce((sum,item)=>sum+quantityUnits(item.quantity,'CAN'),0)/100 : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
                 if (!hasMachineLines) {
                     // The normalized defect ids all came from defectMaster above.
                     const calculationDefects = normalizedDefects.map((item) => ({ ...item, defect_code: defectById.get(Number(item.defect_type_id))?.defect_code || null, defect_name: defectById.get(Number(item.defect_type_id))?.defect_name || null }));
-                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects });
+                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects, processCode: Number(current.process_id) === 8 ? 'CAN' : undefined });
                     data.tt_ok = output.ttOk; data.actual_output = output.actualOutput;
                     if(explicitK2){data.tt_ng=countedNg(calculationDefects);data.actual_output=data.tt_ok+data.tt_ng;}
                 }

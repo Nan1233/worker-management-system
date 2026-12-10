@@ -2,14 +2,16 @@ import type { MachineLineState } from "./processPageConfig";
 
 type NgOption = { key?: string; code?: string | null; id?: number };
 
-export function aggregateMachineLines(lines: MachineLineState[], activeNgOptions: NgOption[] = []) {
+export function aggregateMachineLines(lines: MachineLineState[], activeNgOptions: NgOption[] = [], processCode = "") {
+  const can = processCode.trim().toUpperCase() === "CAN";
+  const units = (value: unknown) => can ? Math.round((Number(value) || 0) * 100) : Number(value) || 0;
   const defects: Record<string, number> = {};
   const selected = new Set<string>();
   let firstProductCode = "";
   const result = lines.reduce((a, l) => {
     const hours = Math.max(0, Number(l.hours) || 0) + Math.max(0, Number(l.minutes) || 0) / 60;
-    const ok = Number(l.okQuantity) || 0;
-    const ng = Number(l.ngQuantity) || 0;
+    const ok = units(l.okQuantity);
+    const ng = units(l.ngQuantity);
     a.totalMachineHours += hours;
     a.totalOk += ok;
     a.totalNg += ng;
@@ -20,10 +22,16 @@ export function aggregateMachineLines(lines: MachineLineState[], activeNgOptions
     const lineDefects = l.defects || {};
     for (const option of activeNgOptions) {
       const key = String(option.key || option.code || "");
-      if (key) defects[key] = (defects[key] || 0) + (Number(lineDefects[key]) || 0);
+      if (key) defects[key] = (defects[key] || 0) + units(lineDefects[key]);
     }
     return a;
   }, { totalMachineHours: 0, totalOk: 0, totalNg: 0, totalCounted: 0, totalMaximum: 0 });
+  if (can) {
+    result.totalOk /= 100;
+    result.totalNg /= 100;
+    result.totalCounted /= 100;
+    for (const key of Object.keys(defects)) defects[key] /= 100;
+  }
   return { ...result, selectedNg: [...selected], firstProductCode, totalStandardOutput: result.totalMaximum, defects };
 }
 

@@ -79,6 +79,11 @@ function legacyMachineExportTimes(lines) {
 }
 
 function resolveReportExportTimes(report) {
+  // CAN productivity is measured using saved worker net hours, not physical
+  // machine capacity. Retain worker deductions and historical parent time.
+  if (String(report.process_code || '').trim().toUpperCase() === 'CAN' || Number(report.process_id) === 8) {
+    return { ...workerExportTimes(report), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
+  }
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
   if (!hasMachineReference(report, lines)) return workerExportTimes(report);
 

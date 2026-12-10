@@ -18,7 +18,7 @@ export function applyMachineAggregateToForm(
         ...current,
         productName: aggregate.firstProductCode,
         standardOutput: machineLineCount ? String(aggregate.totalStandardOutput) : "0",
-        actualOutput: String(aggregate.totalOk + aggregate.totalNg),
+        actualOutput: String(aggregate.totalCounted),
         ttOk: String(aggregate.totalOk),
         ttNg: String(aggregate.totalNg),
     };

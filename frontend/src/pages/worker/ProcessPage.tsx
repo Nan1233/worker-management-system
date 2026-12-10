@@ -346,11 +346,11 @@ const machineAutocompleteOptions =
     useEffect(() => {
         if (!usesMultiMachineLines) return;
 
-        const aggregate = aggregateMachineLines(machineLines, activeNgOptions);
+        const aggregate = aggregateMachineLines(machineLines, activeNgOptions, processCode);
 
         setSelectedNg(aggregate.selectedNg);
         setForm((current) => applyMachineAggregateToForm(current, aggregate, machineLines.length, activeNgOptions));
-    }, [usesMultiMachineLines, machineLines, activeNgOptions]);
+    }, [usesMultiMachineLines, machineLines, activeNgOptions, processCode]);
 
     useEffect(() => {
         let active = true;

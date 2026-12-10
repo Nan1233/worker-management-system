@@ -240,10 +240,12 @@ function validateApprovedVersionSnapshot(value) {
         return;
       }
       const units = value=>quantityUnits(value,'CAN');
-      if (units(ok)+units(ng)!==units(tt) || defects.reduce((sum,item)=>sum+units(item.quantity),0)!==units(ng)) {
+      if (units(ok)+units(ng)!==units(tt) || (defects.length && defects.reduce((sum,item)=>sum+units(item.quantity),0)!==units(ng))) {
         pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',path,'Cán: OK + NG phải bằng TT và chi tiết lỗi phải bằng NG');
       }
     };
+    // Older machine snapshots may store NG details only on machine lines.
+    // Preserve the exact graph rather than requiring a redundant parent copy.
     check(report.tt_ok,report.tt_ng,report.actual_output,snapshot.defects,'report');
     for (const [index,entry] of snapshot.machineLines.entries()) {
       if (!entry?.line || !Array.isArray(entry.defects)) continue;

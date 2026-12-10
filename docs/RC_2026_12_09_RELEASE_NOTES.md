@@ -290,3 +290,11 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - STATIC FAIL corrected: CAN approved v2 restore validation now checks precision and OK+NG=TT / defect sum=NG before destructive child replacement, for parent and each machine line. Other processes' snapshot rules unchanged.
 - Q6 external blocker narrowed: sanitized original workbook evidence confirms P6=O6/N6, observed tiers >=101%:30, >95%:25, >90%:20, >85%:15, >=80%:10, else 0. Exact N6/O6 aggregate references and zero-target handling not present in extract; do not activate score without those inputs.
 - Remaining: frontend parent aggregation and pending historical authority checks, full monthly/report/dashboard/Excel parity static trace and focused verification. Task 07 remains BLOCK EXTERNAL; no acceptance change.
+
+
+### Task 07 — remaining checklist checkpoint
+- Frontend parent aggregation: CAN totals and per-defect totals accumulated in hundredths; parent displays aggregate counted output. Raw input remains untouched and validation still rejects >2 decimals. Scoped static pass; runtime pending.
+- Pending edit model: CAN manual calculation now uses exact hundredths adapter; pending historical standard preservation on changed/full-form payload remains open.
+- Backend common Excel export: CAN uses persisted worker net/gross/deduction times, not machine accounting capacity. Scoped static pass; complete workbook parity pending.
+- Historical restore: canonical process ID 8 confirmed by processMachinePolicy (legacy 60002 normalized at API boundary). Missing redundant defect array no longer alone rejects historical snapshots; existing nonempty detail totals still checked. Historical graph compatibility needs focused fixtures, particularly legacy JSON-only machine details.
+- Q6 remains external (N6/O6 source cells and zero target). Monthly/Reports/Dashboard and Desktop full parity remain open. No readiness or acceptance count raised.
