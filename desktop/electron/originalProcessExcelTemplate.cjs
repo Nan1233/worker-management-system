@@ -166,7 +166,7 @@ function masterAliases(item) {
   return [...new Set(keys)];
 }
 async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded}) {
-  const config = WORKBOOK1_FORMS[code] || FORMS[code];
+  let config = WORKBOOK1_FORMS[code] || FORMS[code];
   const workbook1 = Boolean(WORKBOOK1_FORMS[code]);
   if (!config) return null;
   const filename = path.join(TEMPLATE_ROOT, config.file);
@@ -199,11 +199,13 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const sourceReports = processData?.reports ?? [];
   if (!Array.isArray(sourceReports)) throw new Error("Dữ liệu báo cáo "+code+" không phải danh sách.");
   const reports = helpers.sortReports(sourceReports);
+  const hasExplicitK2 = code==="K2" && reports.some(report=>Object.prototype.hasOwnProperty.call(helpers.parseExtraData(report),"k2_shortage_hours"));
   // Excel has a hard worksheet row limit. Reserve one separator per report
   // as a conservative bound; fail before mutating report rows.
   if (config.first + reports.length * 2 > 1048576) {
     throw Object.assign(new Error("Dữ liệu vượt giới hạn dòng Excel của mẫu "+code), { code: "KTC_EXCEL_ROW_LIMIT" });
   }
+  if(code==="K2" && !hasExplicitK2) config={...config,defects:["AG","CE"]};
   const deductionTypes = helpers.processDetailTypes(code,processData,"deductionTypes","deductions","deduction");
   const defectTypes = helpers.processDetailTypes(code,processData,"defectTypes","defects","defect");
   const matchDeduction = compileMasterMatcher(deductionTypes);
@@ -236,6 +238,13 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   // Preserve every named NG category in the company's form, including zero-count types.
   // Resolve its display label from the FE/API master list, never from sample daily totals.
   const defectCols=buildDetailColumns("defect",config.defects);
+  if(hasExplicitK2) {
+    for(const [letter,header] of Object.entries({CE:"Tái đi CVN",CF:"THIẾU LIỆU",CG:"CHỜ XLBV",CH:"KQD"})) {
+      const col=toNumber(letter), existing=defectCols.find(d=>d.col===col);
+      if(existing) existing.header=header; else defectCols.push({col,header,kind:"defect"});
+      sheet.getCell(config.header,col).value=header;
+    }
+  }
   // MAI's production form has exactly seven active NG types (AN:AT).
   // Historical/inactive API masters must not generate duplicate, unstyled columns.
   const maiDefectLabels=["KQD ĐẢO","Xô cs","PPCM Mất điện","Hàng rơi","K-coleet","Thiếu - lẫn cs CSH","Lỗi cao su"];
@@ -263,7 +272,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         return norm(raw.replace(/^code:/i,""))===expectedCode;
       })
     ) : [];
-    const k2Fixed = code==="K2" ? ({[toNumber("CE")]:"Tái đi CVN",[toNumber("CF")]:"THIẾU LIỆU",[toNumber("CG")]:"CHỜ XLBV",[toNumber("CH")]:"KQD"})[d.col] : null;
+    const k2Fixed = hasExplicitK2 ? ({[toNumber("CE")]:"Tái đi CVN",[toNumber("CF")]:"THIẾU LIỆU",[toNumber("CG")]:"CHỜ XLBV",[toNumber("CH")]:"KQD"})[d.col] : null;
     const matches=k2Fixed ? defectTypes.filter(t=>[t.label,...(t.aliases||[])].some(v=>norm(String(v).replace(/^name:/,""))===norm(k2Fixed))) : codedMatches.length===1 ? codedMatches : workbook1
       ? defectTypes.filter(t=>[t.label,...(t.aliases||[])].some(v=>{
           const raw=String(v); const normalized=norm(raw.replace(/^(name:|code:)/,""));
@@ -636,9 +645,12 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     if(code==="K2" && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")) {
       const r=row.number;
       const overflow=unmatchedMaiDeductionCol===null ? "" : ","+row.getCell(unmatchedMaiDeductionCol).address;
-      row.getCell("E").value={formula:"SUM(G"+r+":T"+r+overflow+")",result:snapshot.deductionTime};
+      // Historical reports without detail retain their saved E; do not emit a formula whose recalculation would erase it.
+      const displayedE=detailCols.filter(d=>d.col>=7 && d.col<=20).reduce((sum,d)=>sum+(Number(row.getCell(d.col).value)||0),0)+(unmatchedMaiDeductionCol===null?0:Number(row.getCell(unmatchedMaiDeductionCol).value)||0);
+      if(Math.abs(displayedE-Number(snapshot.deductionTime))<=.000001) row.getCell("E").value={formula:"SUM(G"+r+":T"+r+overflow+")",result:displayedE};
       const included=[...mappedDefects,...extraDefects].filter(d=>d.col>toNumber("CH") && d.type && !["TÁI ĐI CVN","KQD"].includes(String(d.type.label||"").normalize("NFC").trim().toUpperCase())).map(d=>row.getCell(d.col).address);
-      row.getCell("AE").value={formula:"SUM(AG"+r+":CD"+r+",CF"+r+":CG"+r+(included.length?","+included.join(","):"")+")",result:snapshot.countedNg};
+      const displayedNg=[...Array.from({length:toNumber("CD")-toNumber("AG")+1},(_,i)=>row.getCell(toNumber("AG")+i)),row.getCell("CF"),row.getCell("CG"),...included.map(address=>sheet.getCell(address))].reduce((sum,cell)=>sum+(Number(cell.value)||0),0);
+      if(Math.abs(displayedNg-Number(snapshot.countedNg))<=.000001) row.getCell("AE").value={formula:"SUM(AG"+r+":CD"+r+",CF"+r+":CG"+r+(included.length?","+included.join(","):"")+")",result:displayedNg};
       row.getCell("AD").value={formula:"Z"+r+"-AE"+r,result:snapshot.ok};
     }
   }

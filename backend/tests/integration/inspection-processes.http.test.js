@@ -214,7 +214,7 @@ test('K2 explicit manual HTTP lifecycle retains F, independent E and all NG thro
    assert.ok(master,'required catalogue '+name);
    return {defect_type_id:master.id,quantity};
  });
- const body=await h.manualReportBody(db,{processCode:'K2',workDate:date,shift:'C',ok:185,ng:15,actualHours:4,deductionHours:2,productCode:product,standardOutput:100});
+ const body=await h.manualReportBody(db,{processCode:'K2',workDate:date,shift:'A',ok:185,ng:15,actualHours:4,deductionHours:2,productCode:product,standardOutput:100});
  Object.assign(body,{total_time:5,extra_data:{k2_shortage_hours:1},defects});
  const created=await h.submitReport(worker,body);assert.equal(created.status,201,JSON.stringify(created.body));
  const id=created.body.id;
@@ -271,7 +271,7 @@ test('K2 explicit machine HTTP lifecycle preserves F and full NG details',option
  const created=await h.submitReport(worker,body);assert.equal(created.status,201,JSON.stringify(created.body));const id=created.body.id;
  const check=async(approved,id,ok)=>{const table=approved?'production_reports':'production_reports_temp',child=approved?'production_report':'production_temp',fk=approved?'report_id':'temp_report_id';const [[r]]=await db.query('SELECT * FROM '+table+' WHERE id=?',[id]);assert.ok(r);const extra=typeof r.extra_data==='string'?JSON.parse(r.extra_data):r.extra_data;assert.equal(extra.k2_shortage_hours,1);assert.deepEqual(['total_time','actual_time','deduction_time','tt_ok','tt_ng','actual_output'].map(k=>Number(r[k])),[5,4,2,ok,15,ok+15]);const [lines]=await db.query('SELECT * FROM '+child+'_machine_lines WHERE '+fk+'=?',[id]);assert.equal(lines.length,1);const l=lines[0];assert.deepEqual([Number(l.machine_time_hours),Number(l.deduction_time_hours),Number(l.ok_quantity),Number(l.ng_quantity)],[5,2,ok,15]);const [details]=await db.query('SELECT defect_type_id,quantity FROM '+child+'_machine_defects WHERE machine_line_id=?',[l.id]);assert.deepEqual(details.map(d=>[Number(d.defect_type_id),Number(d.quantity)]).sort((a,b)=>a[0]-b[0]),defects.map(d=>[Number(d.defect_type_id),d.quantity]).sort((a,b)=>a[0]-b[0]));return {r,l};};
  let pending=await check(false,id,185);
- const pe=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{...body,note:'Synthetic K2 machine pending',expected_updated_at:pending.r.updated_at}});assert.equal(pe.status,200,JSON.stringify(pe.body));await check(false,id,185);
+ const pe=await h.request('PUT','/api/production-temp/'+id,{token:worker,body:{...body,tt_ok:185,tt_ng:15,actual_output:200,note:'Synthetic K2 machine pending',expected_updated_at:pending.r.updated_at}});assert.equal(pe.status,200,JSON.stringify(pe.body));await check(false,id,185);
  const approval=await h.request('POST','/api/production-temp/approve-selected',{token:manager,body:{ids:[id]}});assert.equal(approval.status,200,JSON.stringify(approval.body));const aid=approval.body.data.approved_ids[0];
  let approved=await check(true,aid,185);
  const edit=async(ok,current)=>h.request('PUT','/api/production/'+aid,{token:manager,body:{machine_lines:[{id:current.l.id,ok_quantity:ok,ng_quantity:15,actual_quantity:ok+15,defects}],reason:'Synthetic K2 machine quantity edit',expected_updated_at:current.r.updated_at}});

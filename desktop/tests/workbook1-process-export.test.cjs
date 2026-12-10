@@ -421,7 +421,9 @@ test('K2 export preserves explicit F zero or one independently of E and leaves l
   const rows=[];sheet.eachRow(row=>{if(row.getCell(id).value===report.id)rows.push(row);});
   assert.equal(rows.length,1);const row=rows[0];
   assert.equal(row.getCell('F').value,f===undefined?null:f);
-  assert.equal(row.getCell('E').value,2);assert.equal(row.getCell('V').value,5);assert.equal(row.getCell('W').value,report.actual_time);
+  assert.equal(row.getCell('E').value,2);assert.equal(row.getCell('V').value,5);
+  if(f===undefined) assert.equal(row.getCell('W').value,report.actual_time);
+  else assert.deepEqual(row.getCell('W').value,{formula:'V'+row.number+'-F'+row.number,result:report.actual_time});
   assert.equal(row.getCell('Y').result,report.actual_time*50);
  }
 });
@@ -435,5 +437,17 @@ test('K2 explicit XLSX round trip retains excluded details and native cached for
  assert.equal(val('F'),1);assert.equal(val('V'),5);assert.deepEqual(val('W'),{formula:'V'+r+'-F'+r,result:4});
  assert.equal(val('E').result,2);assert.equal(val('Y').result,200);assert.equal(val('AA').result,1);assert.equal(val('AD').result,185);assert.equal(val('AE').result,15);
  assert.deepEqual(['CE','CF','CG','CH'].map(val),[8,5,10,4]);
- assert.match(val('AE').formula,/CF\\d+:CG\\d+/);assert.doesNotMatch(val('AE').formula,/CE\\d+|CH\\d+/);
+ assert.match(val('AE').formula,/CF\d+:CG\d+/);assert.doesNotMatch(val('AE').formula,/CE\d+|CH\d+/);
+});
+
+test('K1 actual template keeps R independent of S; metadata and historical target survive export',async()=>{
+ const {FORMS}=require('../electron/originalProcessExcelTemplate.cjs');
+ const template=new ExcelJS.Workbook();await template.xlsx.readFile(path.resolve(__dirname,'../../backend/templates/03_MAU_KIEM_1.xlsx'));
+ const original=template.getWorksheet(FORMS.K1.sheet);
+ assert.equal(original.getCell('R4').isMerged,false);assert.equal(original.getCell('S4').isMerged,false);assert.equal(original.getCell('S4').value,'NS/H');
+ const report={id:9011,process_code:'K1',operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',worker_code:'SYNTH-K1',full_name:'Synthetic',product_name:'P1',total_time:6,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:173,tt_ng:27,actual_output:200,extra_data:{press_date:'2026-11-30',press_box_shift:'B / 01',k1_deduction_work:'Synthetic deduction'},defects:[],deductions:[]};
+ const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'K1',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{K1:{reports:[report]}}}});
+ const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);const sheet=book.getWorksheet(FORMS.K1.sheet);let row;sheet.eachRow(r=>{if(r.getCell('B').value===report.worker_code)row=r;});assert.ok(row);
+ assert.equal(row.getCell('F').value,'2026-11-30');assert.equal(row.getCell('H').value,'B / 01');assert.equal(row.getCell('J').value,'Synthetic deduction');
+ assert.equal(row.getCell('N').value,4);assert.equal(row.getCell('O').result,200);assert.equal(row.getCell('Q').result,1);assert.equal(row.getCell('S').result,50);assert.equal(row.getCell('U').value,27);assert.equal(row.getCell('R').isMerged,false);
 });

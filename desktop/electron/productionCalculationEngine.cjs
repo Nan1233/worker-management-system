@@ -33,7 +33,7 @@ function explicitK2Shortage(report) {
 function calculateNg(report = {}) {
   const details = Array.isArray(report.defects) ? report.defects : [];
   const databaseNg = asInteger(report.tt_ng);
-  if (!details.length) return { allNg: databaseNg, countedNg: databaseNg };
+  if (!details.length) return { allNg: databaseNg, countedNg: databaseNg, ...(explicitK2Shortage(report)!==null ? {detailNg:0} : {}) };
   const detailNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
   if (explicitK2Shortage(report) !== null) {
     const counted = details.reduce((sum,item)=>sum+(['TÁI ĐI CVN','KQD'].includes(String(item.defect_name ?? item.defect_type_name ?? '').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase()) ? 0 : defectQuantity(item)),0);
