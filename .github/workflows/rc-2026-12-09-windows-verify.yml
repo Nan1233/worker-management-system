@@ -55,15 +55,22 @@ jobs:
       - name: Offline Electron runtime startup smoke (not application acceptance)
         shell: pwsh
         run: |
-          $exe = (Resolve-Path 'node_modules/electron/dist/electron.exe').Path
+          $packaged = @(Get-ChildItem 'release/win-unpacked' -File -Filter '*.exe' -ErrorAction Stop | Where-Object { $_.Name -notmatch '^(chrome_crashpad_handler|elevate|uninstall)' })
+          if ($packaged.Count -ne 1) { throw "Expected one packaged app executable, found: $($packaged.Name -join ', ')" }
+          $exe = $packaged[0].FullName
+          Write-Host "Packaged executable: $exe"
           $env:ELECTRON_RUN_AS_NODE = '1'
           $out = Join-Path $env:RUNNER_TEMP 'electron-runtime-version.txt'
           $err = Join-Path $env:RUNNER_TEMP 'electron-runtime-error.txt'
-          $proc = Start-Process -FilePath $exe -ArgumentList '-p', 'process.versions.electron' -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
-          $version = (Get-Content $out -Raw).Trim()
-          if ($proc.ExitCode -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+') { throw 'Offline Electron Node runtime failed' }
-          Remove-Item Env:ELECTRON_RUN_AS_NODE
-          Write-Host "Electron runtime: $version"
+          try {
+            $proc = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '-p', 'process.versions.electron' -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
+            $version = (Get-Content $out -Raw).Trim()
+            Get-Content $err -ErrorAction SilentlyContinue | Write-Host
+            if ($proc.ExitCode -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+') { throw "Offline packaged Electron Node runtime failed: exit $($proc.ExitCode), output $version" }
+            Write-Host "Packaged Electron runtime: $version"
+          } finally {
+            Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+          }
           Write-Host 'Packaged application launch BLOCKED: deployment profile targets remote TEST; no isolated backend configured for this workflow.'
           Write-Host 'Office 2016 runtime BLOCKED: no verified Office 2016 installation.'
       - uses: actions/upload-artifact@v4
