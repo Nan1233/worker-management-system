@@ -14,9 +14,17 @@ const state = { reportId: 0, workDate: '' };
 
 async function openFirstPendingReport(page: Page) {
   await page.goto(route('/manager/reports'));
+  const pendingResponses: unknown[] = [];
+  const capture = async (response: import('@playwright/test').Response) => {
+    if (new URL(response.url()).pathname.endsWith('/production-temp/pending')) {
+      try { const body=await response.json(); pendingResponses.push({url:response.url(),status:response.status(),body}); } catch { /* cancelled requests have no response body */ }
+    }
+  };
+  page.on('response',capture);
   await page.getByRole('button', { name: 'Tháng này' }).click();
   const row = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `Chọn báo cáo ${state.reportId}`, exact: true }) });
-  await expect(row).toContainText(ACCOUNTS.worker.code);
+  try { await expect(row).toContainText(ACCOUNTS.worker.code); }
+  finally { console.log('MANAGER_PENDING_LIST',JSON.stringify({reportId:state.reportId,workDate:state.workDate,responses:pendingResponses})); page.off('response',capture); }
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.click();
   const detail = page.getByRole('complementary', { name: `Chi tiết báo cáo #${state.reportId}` });

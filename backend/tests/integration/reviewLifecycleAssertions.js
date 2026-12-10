@@ -26,6 +26,10 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const stale=await h.request('PUT','/api/production-temp/'+id,{token:workerToken,body:{...patch,note:'Stale write',expected_updated_at:'2000-01-01 00:00:00'}});
   assert.equal(stale.status,409,JSON.stringify(stale.body));
   assert.equal((await detail()).note,'Synthetic pending correction');
+  const version=(await detail()).updated_at;
+  const race=await Promise.all(['Concurrent A','Concurrent B'].map(note=>h.request('PUT','/api/production-temp/'+id,{token:workerToken,body:{...body,note,expected_updated_at:version}})));
+  assert.deepEqual(race.map(result=>result.status).sort((a,b)=>a-b),[200,409],code+' concurrent pending writes');
+  assert.equal((await detail()).note,race[0].status===200?'Concurrent A':'Concurrent B');
   const rejected=await h.request('POST','/api/production-temp/reject-selected',{token:managerToken,body:{ids:[id],reason:'Synthetic review correction'}});
   assert.equal(rejected.status,200,JSON.stringify(rejected.body));
   const rejectedRow=await detail();
@@ -42,13 +46,15 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const approvedId=approval.body.data.approved_ids[0];
   const [[before]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   assert.ok(before);
-  const update={...(machine?{}:body),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
+  const update={...(machine?{}:{...body,tt_ok:Number(before.tt_ok)+1,actual_output:Number(before.actual_output)+1}),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
   const changed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:update});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
   const [[after]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   assert.equal(after.note,'Synthetic approved correction');
   assert.equal(Number(after.source_temp_id),Number(id));
-  for(const key of ['process_id','total_time','actual_time','deduction_time','tt_ok','tt_ng','actual_output','standard_output','training_percent_snapshot'])assert.equal(String(after[key]),String(before[key]),code+' approved edit preserves '+key);
+  for(const key of ['process_id','total_time','actual_time','deduction_time','tt_ng','standard_output','training_percent_snapshot'])assert.equal(String(after[key]),String(before[key]),code+' approved edit preserves '+key);
+  assert.equal(Number(after.tt_ok),Number(before.tt_ok)+(machine?0:1));
+  assert.equal(Number(after.actual_output),Number(before.actual_output)+(machine?0:1));
   const staleApproved=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{...update,note:'Stale approved write',expected_updated_at:'2000-01-01 00:00:00'}});
   assert.equal(staleApproved.status,409,JSON.stringify(staleApproved.body));
   const [[count]]=await db.query('SELECT COUNT(*) AS n FROM production_reports WHERE source_temp_id=?',[id]);

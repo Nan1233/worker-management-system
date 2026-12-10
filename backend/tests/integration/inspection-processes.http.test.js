@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./harness');
+const {ensureNotificationFixtureSchema}=require('./notificationFixtureSchema');
+
 
 const options = { skip: h.skipReason };
 const state = {};
@@ -46,6 +48,7 @@ async function initializeDisposableCanonicalDatabase() {
     for (const file of migrationFiles) {
       await connection.query(fs.readFileSync(path.join(migrationDir, file), 'utf8'));
     }
+    await ensureNotificationFixtureSchema(connection,process.env.KTC_IT_DB_NAME);
     for (const table of [
       'users', 'workers', 'worker_processes', 'manager_processes', 'user_sessions',
       'user_permission_overrides', 'role_permission_overrides', 'activity_logs', 'notifications',

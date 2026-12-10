@@ -8,6 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const mysql = require('mysql2/promise');
 const h = require('./harness');
+const {ensureNotificationFixtureSchema}=require('./notificationFixtureSchema');
+
 
 const opts = { skip: h.skipReason };
 const state = {};
@@ -40,6 +42,7 @@ async function initializeManualProcessDatabase() {
     for (const file of migrations) await connection.query(fs.readFileSync(path.join(backend, 'migrations', file), 'utf8'));
     // The canonical schema already contains the approved nullable interval
     // columns; omit migration 062 here to avoid applying it twice.
+    await ensureNotificationFixtureSchema(connection,env.KTC_IT_DB_NAME);
     const resetTables = new Set([
       'users', 'workers', 'worker_processes', 'manager_processes', 'user_sessions',
       'user_permission_overrides', 'role_permission_overrides', 'activity_logs', 'notifications',

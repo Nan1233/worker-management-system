@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./harness');
+const {ensureNotificationFixtureSchema}=require('./notificationFixtureSchema');
+
 
 const opts = { skip: h.skipReason };
 const s = {};
@@ -41,16 +43,7 @@ async function initializeCanonicalDisposableDb() {
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && Number(file.slice(0, 3)) >= 26 && !file.startsWith('062_'))
       .sort();
     for (const file of migrations) await connection.query(fs.readFileSync(path.join(migrationDir, file), 'utf8'));
-    // Disposable-only notification fields used by the real report side effects.
-    for (const [column, ddl] of [
-      ['link_url', 'TEXT NULL'], ['entity_type', 'VARCHAR(50) NULL'], ['entity_id', 'VARCHAR(120) NULL']
-    ]) {
-      const [[present]] = await connection.query(
-        'SELECT 1 AS present FROM information_schema.columns WHERE table_schema=? AND table_name=\'notifications\' AND column_name=? LIMIT 1',
-        [env.KTC_IT_DB_NAME, column]
-      );
-      if (!present) await connection.query(`ALTER TABLE notifications ADD COLUMN \`${column}\` ${ddl}`);
-    }
+    await ensureNotificationFixtureSchema(connection,env.KTC_IT_DB_NAME);
     for (const table of [
       'users', 'workers', 'worker_processes', 'manager_processes', 'user_sessions',
       'user_permission_overrides', 'role_permission_overrides', 'activity_logs', 'notifications',
