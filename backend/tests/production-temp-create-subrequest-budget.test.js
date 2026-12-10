@@ -170,3 +170,15 @@ test('split submission reuses exactly the child payload validated before transac
  assert.match(source,/const groupedChildren = preResolvedChildren;/);
  assert.match(source,/groupedChildren.map\(\(item\) => item.childData\)/);
 });
+
+test('audit snapshot and next version share one read; all three audit writes remain transactional',async()=>{
+ const Module=require('node:module');const path=require('node:path');const file=path.resolve(__dirname,'../services/productionTempSubmissionAuditService.js');
+ const loaded=new Module(file,module);loaded.filename=file;loaded.paths=module.paths;const original=loaded.require.bind(loaded);const calls=[];let snapshot;let fail=false;
+ const connection={release(){calls.push('release');}};
+ loaded.require=id=>id==='../models/productionTempModelShared'?{getConnection:async()=>connection,beginTransaction:async()=>calls.push('begin'),commit:async()=>calls.push('commit'),query:async(ex,sql,params)=>{assert.equal(ex,connection);calls.push(sql);if(sql.includes('SELECT t.*'))return [{id:41,tt_ok:12.35,_ktc_audit_max_version:3}];if(sql.includes('INSERT INTO report_versions')){assert.equal(params[2],4);snapshot=JSON.parse(params[3]);}if(fail&&sql.includes('INSERT INTO activity_logs'))throw Error('audit failure');return [];}}:original(id);
+ loaded._compile(require('node:fs').readFileSync(file,'utf8'),file);
+ const write=loaded.exports.createSubmissionAuditWriter(async()=>calls.push('rollback'));
+ const input={tempIds:[41],audit:{userId:9},data:{process_id:8},requestIds:['synthetic']};
+ await write(input);assert.equal(calls.filter(x=>x.startsWith('SELECT')).length,4);assert.equal(calls.filter(x=>x.startsWith('INSERT')).length,3);assert.deepEqual(calls.slice(-2),['commit','release']);assert.deepEqual(snapshot,{id:41,tt_ok:12.35,defects:[],deductions:[],machine_lines:[]});
+ calls.length=0;fail=true;await assert.rejects(()=>write(input),/audit failure/);assert.deepEqual(calls.slice(-2),['rollback','release']);assert.ok(!calls.includes('commit'));
+});

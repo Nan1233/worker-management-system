@@ -19,6 +19,8 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
 
 (async () => {
   const { db } = await h.start({ port });
+  // Separate full-scope synthetic worker: preserve restricted-worker authorization fixtures.
+  await h.createUser(db, { username: 'E2E-ALL', role: 'worker', workerCode: 'E2E-ALL', processCodes: ['GC','MAI','DO','K1','K2','CAN','EP','XLBV','SX3'], fullName: 'Công nhân E2E toàn công đoạn' });
   await h.createUser(db, { username: 'E2E-W1', role: 'worker', workerCode: 'E2E-W1', processCodes: ['XLBV'], fullName: 'Công nhân E2E' });
   await h.createUser(db, { username: 'e2e-manager', role: 'manager', processCodes: ['XLBV', 'GC'], fullName: 'Quản lý E2E' });
   await h.createUser(db, { username: 'e2e-lead', role: 'lead', processCodes: ['XLBV'], fullName: 'Tổ trưởng E2E' });

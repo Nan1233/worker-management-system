@@ -173,3 +173,20 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await context.close();
   });
 });
+
+// Browser form coverage is deliberately separate from HTTP lifecycle coverage.
+// The original restricted worker and its review lifecycle remain unchanged.
+test.describe('All nine assigned production forms',()=>{
+ const cases=[['GC','cat-long'],['MAI','mai'],['DO','do'],['K1','kiem-1'],['K2','kiem-2'],['CAN','can'],['EP','ep'],['XLBV','bavia'],['SX3','sx3']] as const;
+ for(const [code,slug] of cases){
+  test(`${code}: assigned worker opens real production form on phone`,async({browser})=>{
+   const context=await phoneContext(browser);
+   try{const page=await context.newPage();await loginWorker(page,'E2E-ALL');await page.goto(route('/worker/process/select'));
+    const card=page.locator('.worker-process-card').filter({has:page.locator('.worker-process-code').getByText(code,{exact:true})});
+    await expect(card).toHaveCount(1);await card.click();await expect.poll(()=>hashPath(page)).toBe('/worker/process/'+slug);
+    await expect(page.locator('#workerWorkDate')).toBeVisible({timeout:20000});
+    await expect(page.getByRole('button',{name:'Nộp dữ liệu'})).toBeVisible();
+   }finally{await context.close();}
+  });
+ }
+});
