@@ -14,6 +14,7 @@ export type FormState = {
     actualHours: string;
     actualMinutes: string;
     deductionTime: string;
+    k2ShortageHours: string;
     productName: string;
     standardOutput: string;
     actualOutput: string;
@@ -222,7 +223,7 @@ export const decimalHoursToText = (value: string): string => {
 
 export const initialForm: FormState = {
     workDate: getCurrentLocalDate(), shift: "A", workerCode: "", workerName: "", trainingPercent: "",
-    machineNo: "", totalTime: "", actualTime: "", actualHours: "", actualMinutes: "", deductionTime: "",
+    machineNo: "", k2ShortageHours: "", totalTime: "", actualTime: "", actualHours: "", actualMinutes: "", deductionTime: "",
     productName: "", standardOutput: "", actualOutput: "", ttOk: "", ttNg: "", otherNgName: "", otherDeductionName: "", k1DeductionWork: "", kqdDapLai: "", kqdTuot: "",
     voDoLong: "", xuocDoLong: "", congGay: "", xoay: "", khongDut: "", baviaHut: "", ppcm: "", loiCaoSu: "",
     ngKichThuoc: "", catLem: "", note: "", executionMethod: "AUTO",

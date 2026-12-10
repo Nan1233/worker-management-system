@@ -188,3 +188,18 @@ test('MAI mixed machine and manual products become two independent reports', () 
   assert.equal(manualReport.standard_output, 120);
   assert.notEqual(machineReport.client_request_id, manualReport.client_request_id);
 });
+
+test('explicit K2 payload keeps F numeric, V independent of E and all defect details', () => {
+ const {buildProductionReportPayload}=loadSubmissionModule();
+ const args=makeArgs('K2');
+ Object.assign(args,{processId:5,processCode:'K2',usesAnyMachine:false,usesMultiMachineLines:false,usesSingleMachine:false,machineLines:[]});
+ Object.assign(args.form,{k2ShortageHours:'1',actualTime:'4',totalTime:'6',deductionTime:'2',ttOk:'185',ttNg:'15',actualOutput:'200',d1:'8',d2:'4',d3:'15'});
+ args.activeNgOptions=[{key:'d1',id:1,label:'Tái đi CVN'},{key:'d2',id:2,label:'KQD'},{key:'d3',id:3,label:'Normal'}];
+ const p=buildProductionReportPayload(args);
+ assert.deepEqual([p.total_time,p.actual_time,p.deduction_time,p.tt_ng,p.actual_output,p.extra_data.k2_shortage_hours],[5,4,2,15,200,1]);
+ assert.equal(p.defects.reduce((sum,d)=>sum+d.quantity,0),27);
+ args.form.k2ShortageHours='';
+ const legacy=buildProductionReportPayload(args);
+ assert.equal(legacy.total_time,6);
+ assert.equal(Object.hasOwn(legacy.extra_data,'k2_shortage_hours'),false);
+});

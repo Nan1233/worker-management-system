@@ -42,14 +42,14 @@ export function parseIntegerDisplay(value: string): string {
 // no product- or report-level KQD exclusion (business decision 2026-11-04).
 export function calculateCountedNg(
     values: FormState,
-    activeNgOptions: Array<{ key: string; code?: string | null }>,
+    activeNgOptions: Array<{ key: string; code?: string | null; label?: string }>,
 ): number {
-    return activeNgOptions.reduce((sum, item) => sum + Number(values[item.key] || 0), 0);
+    return activeNgOptions.reduce((sum, item) => sum + (String(values.k2ShortageHours ?? "").trim() !== "" && ["TÁI ĐI CVN", "KQD"].includes(String(item.label || "").normalize("NFC").trim().toUpperCase()) ? 0 : Number(values[item.key] || 0)), 0);
 }
 
 export function calculateActualOutput(
     values: FormState,
-    activeNgOptions: Array<{ key: string; code?: string | null }>,
+    activeNgOptions: Array<{ key: string; code?: string | null; label?: string }>,
 ): number {
     return Number(values.ttOk || 0) + calculateCountedNg(values, activeNgOptions);
 }

@@ -53,6 +53,10 @@ export function buildProductionReportPayload(args: {
   activeNgOptions: Option[]; deductions: DeductionState; activeDeductionOptions: Option[];
 }): ProductionReport {
   const num=(v:unknown)=>Number(v)||0;
+  const explicitK2 = (String(args.processCode || "").toUpperCase() === "K2" || Number(args.processId) === 5) && String(args.form.k2ShortageHours ?? "").trim() !== "";
+  const k2F = explicitK2 ? Number(args.form.k2ShortageHours) : 0;
+  if (explicitK2 && (!Number.isFinite(k2F) || k2F < 0 || k2F > 12)) throw new Error("Thiếu sản lượng Kiểm 2 không hợp lệ");
+  const k2Ng = (items: Array<{defect_name?: string; quantity: number}>) => items.reduce((sum, item) => sum + (["TÁI ĐI CVN", "KQD"].includes(String(item.defect_name || "").normalize("NFC").trim().toUpperCase()) ? 0 : item.quantity), 0);
   const noStandardLongWork = args.isCutLongProcess && args.operationType === "LONG" && !args.usesAnyMachine && isNoStandardLongWork(args.form.productName);
 
   const resolvePositiveStandardOutput = (productCode: string, currentValue: unknown): number => {
@@ -118,7 +122,7 @@ export function buildProductionReportPayload(args: {
     return {
       machine_code:l.machineCode.trim(), product_code:fullProductCode,
       participation_start_at: toStamp(l.participationStart), participation_end_at: toStamp(l.participationEnd, endNextDay),
-      actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+lineDeductionHours, adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
+      actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+(explicitK2 ? k2F : lineDeductionHours), adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
       deduction_time_hours:lineDeductionHours, deductions:lineDeductions,
       ok_quantity:num(l.okQuantity), ng_quantity:num(l.ngQuantity),
             ...(String(args.processCode || "").trim().toUpperCase() === "MAI" ? { actual_quantity: num(l.okQuantity) + num(l.ngQuantity) } : {}),
@@ -134,7 +138,7 @@ export function buildProductionReportPayload(args: {
 
   const workerNg = Math.max(0, Math.trunc(num(args.form.ttNg)));
   const formDefectTotal = formDefects.reduce((sum, item) => sum + Math.max(0, Math.trunc(num(item.quantity))), 0);
-  if (!isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
+  if (!explicitK2 && !isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
     defects = [{ ...formDefects[0], quantity: workerNg }];
   }
 
@@ -144,7 +148,7 @@ export function buildProductionReportPayload(args: {
     );
     // Defect detail must come from the same selected machine as its OK/NG totals.
     // Never borrow defects from lines[0], which may be a stale/different machine.
-    const singleLineDefects = selectedMachineLine?.defects?.length ? selectedMachineLine.defects.map((item) => ({
+    const singleLineDefects = !explicitK2 && selectedMachineLine?.defects?.length ? selectedMachineLine.defects.map((item) => ({
       defect_type_id:item.defect_type_id, defect_code:item.defect_code, defect_name:item.defect_name, custom_other:(item as { custom_other?: boolean }).custom_other === true, quantity:item.quantity
     })) : defects.map((item) => ({
       defect_type_id:item.defect_type_id, defect_code:item.defect_code, defect_name:item.defect_name, custom_other:(item as { custom_other?: boolean }).custom_other === true, quantity:item.quantity
@@ -154,8 +158,8 @@ export function buildProductionReportPayload(args: {
     lines.splice(0, lines.length, {
       machine_code:args.form.machineNo.trim(), product_code:fullProductCode, participation_start_at:null, participation_end_at:null, actual_time_hours:parseHours(args.form.actualTime), machine_time_hours:parseHours(args.form.actualTime), adjustment_minutes:0,
       adjustment_count:num(args.form.adjustmentCount), deduction_time_hours:0, deductions:[],
-      ok_quantity:selectedMachineLine ? num(selectedMachineLine.ok_quantity) : num(args.form.ttOk),
-      ng_quantity:selectedMachineLine ? num(selectedMachineLine.ng_quantity) : num(args.form.ttNg),
+      ok_quantity:explicitK2 ? num(args.form.ttOk) : selectedMachineLine ? num(selectedMachineLine.ok_quantity) : num(args.form.ttOk),
+      ng_quantity:explicitK2 ? k2Ng(singleLineDefects) : selectedMachineLine ? num(selectedMachineLine.ng_quantity) : num(args.form.ttNg),
       standard_output:resolvePositiveStandardOutput(args.form.productName,args.form.standardOutput), standard_time_seconds:null, standard_source:"DEFAULT", defects:singleLineDefects,
     });
   }
@@ -193,12 +197,15 @@ export function buildProductionReportPayload(args: {
       lines[0] = {
         ...lines[0],
         actual_time_hours: lineActualHours,
-        machine_time_hours: lineActualHours + machineDeductionHours,
+        machine_time_hours: lineActualHours + (explicitK2 ? k2F : machineDeductionHours),
         deduction_time_hours: machineDeductionHours,
         deductions: deductions.map((item) => ({ ...item })),
         adjustment_minutes: machineDeductionHours * 60
       };
     }
+  }
+  if (explicitK2 && isMachineLineAccounting && lines.length === 1) {
+    lines[0] = { ...lines[0], machine_time_hours: lines[0].actual_time_hours + k2F, ng_quantity: k2Ng(lines[0].defects) };
   }
   const maiNoMachineOk = isMaiWithoutMachine ? lines.reduce((sum, line) => sum + num(line.ok_quantity), 0) : 0;
   const maiNoMachineNg = isMaiWithoutMachine ? lines.reduce((sum, line) => sum + num(line.ng_quantity), 0) : 0;
@@ -221,7 +228,7 @@ export function buildProductionReportPayload(args: {
   // assigning a parent-level deduction to an arbitrary machine line. GC continues
   // to zero these parent fields in the final payload below.
   const workerDeductionTime = parseHours(args.form.deductionTime);
-  const actualTime=derivedWorkerActualTime, deductionTime=workerDeductionTime, totalTime=args.usesMultiMachineLines ? derivedWorkerActualTime + workerDeductionTime : parseHours(args.form.totalTime);
+  const actualTime=explicitK2 && isMachineLineAccounting ? lines[0].actual_time_hours : derivedWorkerActualTime, deductionTime=explicitK2 && isMachineLineAccounting ? lines[0].deduction_time_hours : workerDeductionTime, totalTime=explicitK2 ? actualTime + k2F : args.usesMultiMachineLines ? derivedWorkerActualTime + workerDeductionTime : parseHours(args.form.totalTime);
   const normalizedMachine = String(args.form.machineNo || lines[0]?.machine_code || "").trim().toUpperCase();
   const automaticCutMachines = new Set<string>(["C5", "C6", "C7", "C11"]);
   const executionMethod = String(args.processCode || "").trim().toUpperCase() === "DO" ? (isMaiWithoutMachine ? "MANUAL" : (useMachineLinesPayload ? "MACHINE" : "MANUAL")) : args.operationType === "CUT" ? (automaticCutMachines.has(normalizedMachine) ? "AUTO" : "NON_AUTO") : ((args.form.executionMethod === "MANUAL" || args.form.executionMethod === "MACHINE") ? args.form.executionMethod : (args.usesAnyMachine ? "MACHINE" : "MANUAL"));
@@ -251,9 +258,9 @@ export function buildProductionReportPayload(args: {
     actual_time:isGcMachineLineAccounting ? 0 : (isMaiWithoutMachine ? maiNoMachineActual : actualTime),
     deduction_time:isGcMachineLineAccounting ? 0 : (isMaiWithoutMachine ? maiNoMachineDeduction : deductionTime),
     standard_output:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? 0 : (isMaiWithoutMachine ? maiNoMachineStandard : (useMachineLinesPayload?lines.reduce((sum,l)=>sum+num(l.standard_output),0):resolvePositiveStandardOutput(args.form.productName,args.form.standardOutput))),
-    actual_output:(isCvk || isNonProductWorkWithinProcess || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : actualOutput, tt_ok:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineOk : num(args.form.ttOk)), tt_ng:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineNg : num(args.form.ttNg)),
+    actual_output:(isCvk || isNonProductWorkWithinProcess || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (explicitK2 ? num(args.form.ttOk) + k2Ng(defects) : actualOutput), tt_ok:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineOk : num(args.form.ttOk)), tt_ng:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineNg : explicitK2 ? k2Ng(defects) : num(args.form.ttNg)),
     kqd_dap_lai:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.kqdDapLai), kqd_tuot:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.kqdTuot), vo_do_long:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.voDoLong), xuoc_do_long:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.xuocDoLong), cong_gay:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.congGay), xoay:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.xoay), khong_dut:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.khongDut), bavia_hut:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.baviaHut), ppcm:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.ppcm), loi_cao_su:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.loiCaoSu), ng_kich_thuoc:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.ngKichThuoc), cat_lem:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.catLem),
-    note:args.form.note||"", extra_data:{...args.extraData, ...(isCvk && cvkWorkType ? { work_type: cvkWorkType, non_product_work: true, process_code: "CVK" } : {}), ...(isNonProductWorkWithinProcess ? { work_type: cvkWorkType || "CÔNG VIỆC KHÁC", non_product_work: true, parent_process_id: effectiveProcessId, process_code: args.processCode || args.extraData?.process_code } : {}), ...(Number(args.processId) === 4 ? { k1_deduction_work: String(args.form.k1DeductionWork || "").trim(), deduction_work: String(args.form.k1DeductionWork || "").trim() } : {}), adjustment_count:num(args.form.adjustmentCount), execution_method:executionMethod}, defects:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? [] : (isMaiWithoutMachine ? maiNoMachineDefects : defects), deductions:isMachineLineAccounting && !isMaiWithoutMachine ? [] : (isMaiWithoutMachine ? maiNoMachineDeductions : deductions), machine_lines:(isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine) ? [] : (useMachineLinesPayload?lines:[]), client_request_id:args.clientRequestId||undefined
+    note:args.form.note||"", extra_data:{...args.extraData, ...(explicitK2 ? { k2_shortage_hours: k2F } : {}), ...(isCvk && cvkWorkType ? { work_type: cvkWorkType, non_product_work: true, process_code: "CVK" } : {}), ...(isNonProductWorkWithinProcess ? { work_type: cvkWorkType || "CÔNG VIỆC KHÁC", non_product_work: true, parent_process_id: effectiveProcessId, process_code: args.processCode || args.extraData?.process_code } : {}), ...(Number(args.processId) === 4 ? { k1_deduction_work: String(args.form.k1DeductionWork || "").trim(), deduction_work: String(args.form.k1DeductionWork || "").trim() } : {}), adjustment_count:num(args.form.adjustmentCount), execution_method:executionMethod}, defects:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? [] : (isMaiWithoutMachine ? maiNoMachineDefects : defects), deductions:isMachineLineAccounting && !isMaiWithoutMachine ? [] : (isMaiWithoutMachine ? maiNoMachineDeductions : deductions), machine_lines:(isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine) ? [] : (useMachineLinesPayload?lines:[]), client_request_id:args.clientRequestId||undefined
   } as ProductionReport;
 }
 

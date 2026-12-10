@@ -375,6 +375,10 @@ const machineAutocompleteOptions =
     }, [processInfo.id, form.machineNo, form.productName, form.workDate]);
 
     // KQD is an ordinary NG defect: actual output is always TT OK + every NG.
+    useEffect(() => {
+        if (processCode === "K2" && !isRestoringDraftRef.current) setForm(current => current.k2ShortageHours === "" ? { ...current, k2ShortageHours: "0" } : current);
+    }, [processCode, form.k2ShortageHours]);
+
     const calculateActualOutput = (values: FormState): number =>
         calculateActualOutputValue(values, activeNgOptions);
 

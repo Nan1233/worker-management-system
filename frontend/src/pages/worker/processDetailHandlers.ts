@@ -37,7 +37,7 @@ export function createProcessDetailHandlers({
                 ...prev,
                 actualTime: String(summary.actualTime),
                 deductionTime: String(summary.deductionHours),
-                totalTime: String(summary.totalTime)
+                totalTime: String(String(prev.k2ShortageHours ?? "").trim() !== "" ? summary.actualTime + Number(prev.k2ShortageHours) : summary.totalTime)
             };
         });
     };

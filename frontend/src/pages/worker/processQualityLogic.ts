@@ -1,6 +1,6 @@
 import type { FormState } from "./processPageConfig";
 
-type NgOption = { key: string; code?: string | null };
+type NgOption = { key: string; code?: string | null; label?: string };
 
 export function isValidIntegerInput(value: string): boolean {
   return /^\d*$/.test(String(value ?? ""));
@@ -13,6 +13,7 @@ export function isValidIntegerInput(value: string): boolean {
  */
 export function calculateNgTotal(form: FormState, options: NgOption[]): number {
   return (options || []).reduce((sum, option) => {
+    if (String(form.k2ShortageHours ?? "").trim() !== "" && ["TÁI ĐI CVN", "KQD"].includes(String(option.label || "").normalize("NFC").trim().toUpperCase())) return sum;
     const quantity = Number(form[option.key]);
     return sum + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0);
   }, 0);

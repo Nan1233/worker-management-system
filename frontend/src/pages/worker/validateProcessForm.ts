@@ -14,7 +14,7 @@ type ValidationInput = {
     worker: unknown;
     form: FormState;
     deductions: DeductionState;
-    activeNgOptions: Array<{key:string;code?:string|null}>;
+    activeNgOptions: Array<{key:string;code?:string|null;label?:string}>;
     selectedNg: string[];
     selectedDeduction: string[];
     usesMachineLineAccounting: boolean;
@@ -147,7 +147,7 @@ export function validateProcessForm(input: ValidationInput): string {
         if (!Number.isFinite(deductionMinutes) || deductionMinutes < 0) {
             return "Thời gian trừ không hợp lệ";
         }
-        if (actualMinutes + deductionMinutes > MAX_TOTAL_WORK_MINUTES) {
+        if (actualMinutes + (processCode === "K2" && String(form.k2ShortageHours ?? "").trim() !== "" ? Number(form.k2ShortageHours) * 60 : deductionMinutes) > MAX_TOTAL_WORK_MINUTES) {
             return "Thời gian thực tế + thời gian trừ không được vượt quá 12 giờ";
         }
         if (!Number.isFinite(parseFlexibleTime(form.totalTime)) || parseFlexibleTime(form.totalTime) < 0 || parseFlexibleTime(form.totalTime) > 12) {
