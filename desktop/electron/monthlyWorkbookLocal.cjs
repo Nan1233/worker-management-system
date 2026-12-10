@@ -290,7 +290,8 @@ function excelOperationModeLabel(value) {
 
 function reportSnapshot(report, settings = {}) {
   const inspection = ['K1','K2'].includes(normalize(report.process_code));
-  const metrics = inspection ? calculateProductionMetrics(report, settings) : (report.calculationSnapshot || calculateProductionMetrics(report, settings));
+  const can = normalize(report.process_code) === 'CAN' || Number(report.process_id) === 8;
+  const metrics = inspection || can ? calculateProductionMetrics(report, settings) : (report.calculationSnapshot || calculateProductionMetrics(report, settings));
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
   // unchanged, but make the exported total agree with those detail columns.
@@ -301,7 +302,7 @@ function reportSnapshot(report, settings = {}) {
   const detailDeductionHours = isGcMachine ? 0 : reportDetailItems(report, report.process_code, 'deduction')
     .reduce((sum, item) => sum + Math.max(0, detailValue(item, 'deduction') || 0), 0);
   const reportedDeductionHours = asNumber(metrics.deductionTime);
-  const exportDeductionHours = !isGcMachine && detailDeductionHours > 0
+  const exportDeductionHours = !can && !isGcMachine && detailDeductionHours > 0
     && (reportedDeductionHours === null || Math.abs(reportedDeductionHours) < 0.000001)
     ? detailDeductionHours : reportedDeductionHours;
   // Source-of-truth rule: effective work time, output, and the hourly
@@ -395,12 +396,19 @@ function reportDetailItems(report, processCode, kind) {
     && normalize(report?.operation_mode) === 'MACHINE';
   const lines = Array.isArray(report?.machineLines) ? report.machineLines : Array.isArray(report?.machine_lines) ? report.machine_lines : [];
   const explicitK2Machine = normalize(processCode) === 'K2' && normalize(report?.operation_mode) === 'MACHINE' && Object.prototype.hasOwnProperty.call(parseExtraData(report),'k2_shortage_hours');
-  if ((!isGcMachine && !explicitK2Machine) || !lines.length) return reportItems;
+  const canDefects = (normalize(processCode) === 'CAN' || Number(report?.process_id) === 8) && kind === 'defect';
+  if ((!isGcMachine && !explicitK2Machine && !canDefects) || !lines.length) return reportItems;
 
   const lineItems = lines.flatMap((line) => {
     const direct = parseDetailArray(line?.[kind] ?? line?.[reportKey]);
     if (direct.length) return direct;
-    return parseDetailArray(line?.[kind === 'deduction' ? 'deductions_json' : 'defects_json']);
+    const raw = line?.[kind === 'deduction' ? 'deductions_json' : 'defects_json'];
+    if (canDefects) {
+      let parsed = raw;
+      if (typeof raw === 'string') { try { parsed = JSON.parse(raw); } catch { return []; } }
+      return parseDetailArray(Array.isArray(parsed?.defects) ? parsed.defects : parsed);
+    }
+    return parseDetailArray(raw);
   });
 
   if (kind === 'defect') return reportItems.length ? reportItems : lineItems;
@@ -1203,7 +1211,7 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       const detailDeduction = reportDetailItems(report, code, 'deduction')
         .reduce((sum, value) => sum + (detailValue(value, 'deduction') || 0), 0);
       const detailNg = reportDetailItems(report, code, 'defect')
-        .reduce((sum, value) => sum + (detailValue(value, 'defect') || 0), 0);
+        .reduce((sum, value) => sum + (detailValue(value, 'defect', code) || 0), 0);
       // The reconciliation sheet audits approved DB snapshots, not the
       // corrected display total in the process sheet. Surface legacy
       // inconsistencies so they can be repaired at their source.
@@ -1217,7 +1225,7 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
         const cell = sheet.getCell(rowNumber, index + 1);
         cell.value = value;
         let numFmt;
-        if (index === 1 || [8,9,10].includes(index)) numFmt = NUMBER_FORMATS.INTEGER;
+        if (index === 1 || [8,9,10].includes(index)) numFmt = code === 'CAN' && index !== 1 ? NUMBER_FORMATS.DECIMAL : NUMBER_FORMATS.INTEGER;
         if (index === 2) numFmt = NUMBER_FORMATS.DATE;
         if ([5,6,7].includes(index)) numFmt = resolvedNumberFormat(value, NUMBER_FORMATS.DECIMAL);
         const fill = ok ? COLORS.white : COLORS.warning;
@@ -1353,7 +1361,7 @@ function syncOriginalPatch(report) {
       deduction_type_id: detailId(item, 'deduction'),
       hours: detailValue(item, 'deduction') || 0
     })).filter((item) => item.deduction_type_id),
-    defects: (report.defects || []).map((item) => ({
+    defects: (normalize(report.process_code)==='CAN' ? reportDetailItems(report,'CAN','defect') : (report.defects || [])).map((item) => ({
       defect_type_id: detailId(item, 'defect'),
       quantity: detailValue(item, 'defect', report.process_code) || 0
     })).filter((item) => item.defect_type_id)

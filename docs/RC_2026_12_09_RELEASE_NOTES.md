@@ -304,3 +304,10 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Pending CAN machine validation now retains server-loaded historical line rate and reference IDs when work date, machine identity and product are unchanged. Changed authority resolves normally. Controller and direct model validation both supply server-loaded snapshots, not client rates.
 - CAN restore now requires NG detail totals even when relational arrays are empty, with a narrowly scoped fallback to historical JSON arrays (including wrapped defects arrays). Parent may use complete line details when redundant parent detail rows are absent. Missing positive NG detail or invalid precision is rejected.
 - Remaining static review: direct historical authority/date edge cases, monthly/report/dashboard/desktop parity, parser and focused regression. Q6 external blocker unchanged. Acceptance unchanged.
+
+
+### Task 07 — final scoped source corrections
+- Dashboard product plan uses CAN historical parent rate × saved actual hours; physical machine capacity queries unchanged.
+- Desktop CAN workbook recomputes metrics from approved fields rather than trusting an optional calculationSnapshot, preserves stored deduction hours, reads JSON-only defect details, and preserves decimal NG in reconciliation. Backend common Excel row uses CAN normalized defects, including JSON fallback; shared read normalizer no longer lets an empty relational array mask JSON.
+- Restore retains original JSON through machine-line INSERT and exact aggregate comparison; when both nonempty representations exist, both must independently match NG. Positive NG without details remains invalid.
+- Static review and Git blob read-back performed; parser and focused execution not verified in this batch. Full source completion not asserted until remaining verification is sufficient. Q6 external blocker and acceptance unchanged.

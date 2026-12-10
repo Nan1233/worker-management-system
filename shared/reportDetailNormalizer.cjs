@@ -104,7 +104,7 @@ function parseMachineDefects(machineLines = [], preserveDecimal = false) {
   const result = [];
   for (const line of Array.isArray(machineLines) ? machineLines : []) {
     let parsed = line?.defects;
-    if (!Array.isArray(parsed)) parsed = parseJson(line?.defects_json);
+    if (!Array.isArray(parsed) || (preserveDecimal && parsed.length === 0)) parsed = parseJson(line?.defects_json);
     if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.defects)) parsed = parsed.defects;
     if (Array.isArray(parsed)) {
       for (const item of parsed) {

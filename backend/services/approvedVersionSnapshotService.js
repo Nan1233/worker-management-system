@@ -256,6 +256,8 @@ function validateApprovedVersionSnapshot(value) {
         pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`machineLines[${index}]`,'Cán: thiếu định danh lỗi lịch sử');
       }
       check(entry.line.ok_quantity,entry.line.ng_quantity,entry.line.counted_output,details,`machineLines[${index}]`);
+      // If both representations contain data, neither may silently lose kg.
+      if (entry.defects.length && legacy.length) check(entry.line.ok_quantity,entry.line.ng_quantity,entry.line.counted_output,legacy,`machineLines[${index}].line.defects_json`);
       lineDetails.push(...details);
     }
     check(report.tt_ok,report.tt_ng,report.actual_output,snapshot.defects.length ? snapshot.defects : lineDetails,'report');
