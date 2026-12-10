@@ -364,6 +364,18 @@ for(const code of ['MAI','DO']){
   const denied=await editQuantity(valid,s.workerToken);
   assert.equal(denied.status,403,JSON.stringify(denied.body));
   assert.deepEqual(await readState(),original);
+  // Force a database failure after the parent UPDATE and pre-edit version
+  // INSERT, at the child UPDATE. DDL is confined to this disposable fixture.
+  const triggerName='rc_md_quantity_rollback_'+code.toLowerCase();
+  assert.ok(h.enabled && process.env.KTC_IT_DB_NAME,'disposable integration only');
+  await s.db.query('CREATE TRIGGER '+triggerName+' BEFORE UPDATE ON production_report_machine_lines FOR EACH ROW BEGIN IF OLD.id = '+Number(originalLine.id)+' THEN SIGNAL SQLSTATE \'45000\' SET MESSAGE_TEXT = \'RC synthetic child write failure\'; END IF; END');
+  try {
+   const failed=await editQuantity(valid);
+   assert.equal(failed.status,500,JSON.stringify(failed.body));
+   assert.deepEqual(await readState(),original,'mid-transaction SQL failure must rollback parent, children, audit and versions');
+  } finally {
+   await s.db.query('DROP TRIGGER '+triggerName);
+  }
   const changed=await editQuantity(valid);
   assert.equal(changed.status,200,JSON.stringify(changed.body));
   const changedState=await readState();
