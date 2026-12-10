@@ -83,7 +83,9 @@ const splitMachineLinePayload = (data, lineOrLines, requestId, index, totalCount
         machine_no: line.machine_code || data.machine_no || null,
         product_name: productCodes.join(", ") || data.product_name || null,
         total_time: sumLineNumber(lines, "machine_time_hours"),
-        actual_time: 0,
+        // GC alone uses the zero-parent-time physical-event convention.
+        // MAI/DO/CAN/EP child reports carry their own net working time.
+        actual_time: isGiaCongProcess(data) ? 0 : sumLineNumber(lines, "machine_time_hours") - sumLineNumber(lines, "deduction_time_hours"),
         deduction_time: sumLineNumber(lines, "deduction_time_hours"),
         standard_output: sumLineNumber(lines, "standard_output"),
         standard_version_id: lines.every((item) => String(item?.standard_version_id || "") === String(line?.standard_version_id || "")) ? (line.standard_version_id || null) : null,
