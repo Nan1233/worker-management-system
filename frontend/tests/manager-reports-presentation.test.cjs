@@ -59,3 +59,28 @@ test('non-product work label and metric colors keep existing display behavior', 
   assert.equal(metricStyle('productivity', 70).fontWeight, 800);
   assert.deepEqual(metricStyle('productivity', 90), {});
 });
+
+
+test('approved GC PRODUCT presentation uses historical training plan, not physical capacity or current training', () => {
+  const approvedFile = path.join(__dirname, '../src/pages/manager/approvedReportsPresentation.ts');
+  const approved = new Module(approvedFile, module);
+  approved.filename = approvedFile;
+  approved.paths = Module._nodeModulePaths(path.dirname(approvedFile));
+  const originalRequire = approved.require.bind(approved);
+  approved.require = id => id === './managerReportsPresentation' ? loaded.exports : originalRequire(id);
+  approved._compile(ts.transpileModule(fs.readFileSync(approvedFile,'utf8'), {
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText,approvedFile);
+  const report={process_code:'GC',operation_mode:'MANUAL',status:'approved',total_time:5,actual_time:4,deduction_time:1,
+    standard_output:100,training_percent_snapshot:50,training_percent:100,actual_output:200,tt_ok:185,tt_ng:15,kqd_tuot:5};
+  const result=approved.exports.kpi(report);
+  assert.deepEqual([result.totalTime,result.actualTime,result.hv,result.ttDinhMuc,result.actual,result.ok,result.ng,result.nangSuat],
+    [5,4,50,200,200,185,15,100]);
+  assert.equal(approved.exports.kpi({...report,training_percent_snapshot:null}).ttDinhMuc,0);
+  const machine=approved.exports.kpi({...report,operation_mode:'MACHINE',machine_lines:[{machine_time_hours:5,deduction_time_hours:1,standard_output:100}]});
+  assert.equal(machine.ttDinhMuc,400,'GC MACHINE presentation unchanged');
+  const worker=fs.readFileSync(path.join(__dirname,'../src/pages/worker/ProductionReadonlyDetail.tsx'),'utf8');
+  assert.match(worker,/gcKpi = isApprovedGcProduct \? approvedReportKpi\(r\)/);
+  assert.match(worker,/gcKpi \? gcKpi.ttDinhMuc/);
+  assert.match(worker,/gcKpi.nangSuat/);
+});
