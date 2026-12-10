@@ -21,9 +21,9 @@ const { createStandardResolver } = require("./standardResolutionService");
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
 
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
-    const standardResolver = injectedStandardResolver || createStandardResolver({ query });
-
     return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false }) => {
+        // Never share resolved standards or warm maps between worker requests.
+        const standardResolver = injectedStandardResolver || createStandardResolver({ query });
         // An empty machine-line list is valid when there is no machine data to
         // validate. The caller decides whether a process requires a machine.
         // This is important for edit flows: the update model may pass an empty
