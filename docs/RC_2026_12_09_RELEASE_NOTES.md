@@ -248,10 +248,24 @@ Source readiness is distinct from acceptance. SOURCE COMPLETE here means the acc
 | 13 | BLOCK EXTERNAL | Export filtering/deduplication implemented; workbook review outstanding | Original XLBV/SX3 formulas, Office 2016 |
 | 14 | NOT REVIEWED | Existing editor and decimal UI fixes; full component review outstanding | Device/browser |
 | 15 | REVIEWING | Transaction and authorization review begun; broader security review outstanding | Runtime security acceptance |
-| 16 | REVIEWING | Submission recovery and review notification connection ownership corrected; full successful-path acquisition trace outstanding | 400 requests, pool 20, max 3000 ms, 3/3 |
+| 16 | REVIEWING | Submission recovery, review notification and shared proposal post-commit ownership corrected (Batches 03–05); transaction-local statement replay disabled and failed rollback pooled sessions discarded in the task-based static batch. Nested validation pool queries and full successful-path acquisition trace outstanding. | 400 requests, pool 20, max 3000 ms, 3/3 |
 | 17 | SOURCE GAP | MAI multi-run lifecycle implemented; GC browser lifecycle and full parity remain | Browser runtime |
 | 18 | NOT REVIEWED | Existing non-destructive workbook handling; desktop implementation review outstanding | Setup/Portable/NAS/WPS/Office/signing |
 | 19 | BLOCK EXTERNAL | Test DB configuration present; isolation source review outstanding | Actual deployed identity, JWT and grants |
 | 20 | REVIEWING | RC verification tooling present; source freeze not reached | Final acceptance |
 
 Count: SOURCE COMPLETE 6/20, SOURCE GAP 1/20, REVIEWING 5/20, NOT REVIEWED 2/20, BLOCK EXTERNAL 6/20. ACCEPTANCE DONE remains 6/20. These are provisional source classifications, not new acceptance decisions.
+
+
+### Task 16 — static testing checkpoint
+
+| Requirement | Static result before fix | Source fix / remaining gap | Dynamic verification |
+|---|---|---|---|
+| Atomic parent/child writes under lock errors | STATIC FAIL: per-statement retry inside active transaction could replay after server-side deadlock rollback | productionTempModelShared.queryWithLockRetry now propagates lock errors to transaction owner; no partial statement replay | Deadlock/timeout injection and request-level recovery |
+| Failed rollback connection hygiene | STATIC FAIL: pooled session could be reused after rollback error | productionTempModelShared.rollback and withApprovedReportTransaction discard mysql2 sessions on rollback failure; HTTP adapter already discards local transaction handle | Driver-level rollback failure injection |
+| Shared proposal and rejection post-commit work | STATIC PASS in reviewed paths after Batches 03–05 | Release before callbacks, notification and proposal read | Saturated pool and callback failure |
+| Nested validation pool acquisition | STATIC INCONCLUSIVE | Executor propagation through shared proposal update validation remains to be traced and corrected | Shared proposal concurrency |
+| Successful submit SQL/acquisition budget | STATIC INCONCLUSIVE | Exact 13 acquisition / 31 SQL mapping outstanding | Profiled 400-request benchmark, unchanged gate |
+| Commit outcome ambiguity | STATIC INCONCLUSIVE | Review transport failure and idempotent recovery across mutations | Commit failure injection |
+
+Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOURCE COMPLETE remains 6/20; ACCEPTANCE DONE remains 6/20.

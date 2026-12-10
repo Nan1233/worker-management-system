@@ -66,7 +66,11 @@ const queryWithLockRetry = async (executor, sql, params = []) => {
             return await executeRaw(executor, effectiveSql, params);
         } catch (error) {
             lastError = error;
-            if (!isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
+            // A deadlock can roll back the entire server-side transaction.
+            // Replaying one statement would then execute outside the original
+            // atomic unit (or against an invalid transaction). Let its owner
+            // roll back and recover at the whole-request boundary instead.
+            if (executor?.__ktcTransactionActive || !isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
             // 250, 500, 1000, 1500, 2000, 2500 ms. Keep the final retry bounded.
             await sleep(Math.min(250 * (attempt + 1), 2500));
         }
@@ -205,6 +209,14 @@ const rollback = async (connection) => {
     return new Promise((resolve) => connection.rollback((error) => {
         connection.__ktcTransactionActive = false;
         transactionQueues.delete(connection);
+        if (error && typeof connection.destroy === "function") {
+            // mysql2 must never return a session with an unknown transaction
+            // outcome to the pool. Destroy removes it from the pool; subsequent
+            // caller release is harmless on the detached PoolConnection.
+            try { connection.destroy(); } catch (destroyError) {
+                console.error("[KTC][DB] failed to discard connection after rollback failure", destroyError?.code || destroyError?.message);
+            }
+        }
         resolve(error ? { ok: false, error } : { ok: true });
     }));
 };

@@ -14,6 +14,14 @@ async function withApprovedReportTransaction(db, reportId, execute) {
       await connection.rollback();
     } catch (rollbackError) {
       error.rollbackFailed = true;
+      // A failed rollback leaves the pooled SQL session in an unknown state.
+      // mysql2 PromisePoolConnection.destroy() detaches the underlying session.
+      // The HTTP adapter has no destroy method and discards its transaction handle.
+      if (typeof connection.destroy === 'function') {
+        try { connection.destroy(); } catch (destroyError) {
+          console.error('APPROVED_REPORT_CONNECTION_DISCARD_FAILED', destroyError?.code || destroyError?.message);
+        }
+      }
       console.error('APPROVED_REPORT_ROLLBACK_FAILED', {
         reportId: Number(reportId),
         originalCode: error?.code || null,
