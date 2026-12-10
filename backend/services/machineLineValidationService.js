@@ -418,7 +418,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 ok: okQuantity,
                 defects: normalizedDefects
             });
-            const countedOutput = k2.present ? okQuantity + calculatedNgQuantity : outputMetrics.actualOutput;
+            const countedOutput = quantityProcess === 'CAN' ? (quantityUnits(okQuantity,'CAN') + quantityUnits(ngQuantity,'CAN')) / 100 : k2.present ? okQuantity + calculatedNgQuantity : outputMetrics.actualOutput;
             const earnedStandardHours = standardOutput > 0 ? countedOutput / standardOutput : 0;
             if (okQuantity > maximumOkOutput + 0.0001) {
                 errors[`machine_lines.${index}.output`] =
