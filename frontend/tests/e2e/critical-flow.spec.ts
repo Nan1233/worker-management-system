@@ -194,7 +194,7 @@ test.describe('All nine assigned production forms',()=>{
 // Manual inspection/assembly lifecycle through the real browser, with API reads
 // as independent persistence assertions. Machine-specific cases are separate.
 test.describe('Manual process browser lifecycle',()=>{
- for(const [code,slug] of [['K1','kiem-1'],['K2','kiem-2'],['SX3','sx3']] as const){
+ for(const [code,slug] of [['K1','kiem-1'],['K2','kiem-2'],['SX3','sx3'],['CAN','can'],['EP','ep']] as const){
   test(`${code}: submit, pending edit, approve, concurrent approved edit and restore`,async({browser,request})=>{
    test.setTimeout(120000);
    const mobile=await phoneContext(browser);
@@ -204,14 +204,53 @@ test.describe('Manual process browser lifecycle',()=>{
     const workerCode='E2E-LIFE-'+code, product='E2ELIFE'+code;
     await loginWorker(worker,workerCode);
     await worker.goto(route('/worker/process/'+slug));
-    await worker.waitForSelector('#productName:not([disabled])',{timeout:20000});
+    const machine=code==='CAN'||code==='EP';
+    const initialOk=code==='CAN'?12.35:40, editedOk=code==='CAN'?13.25:35;
+    const productSelector=machine?'#machineProduct-0':'#productName';
+    if(!machine) await worker.waitForSelector('#productName:not([disabled])',{timeout:20000});
     await worker.selectOption('#workerWorkDate',{index:1});
     await worker.locator('input[name=shift]').first().check({force:true});
-    await worker.locator('#productName').fill(product);
+    if(machine){
+      await worker.waitForSelector('#machineNo-0:not([disabled])',{timeout:20000});
+      await worker.locator('#machineNo-0').fill('E2ELIFEM'+code);
+      await worker.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:new RegExp('^E2ELIFEM'+code+'
     await worker.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:new RegExp('^'+product+'$')}).click();
-    await worker.locator('.worker-time-part input').nth(0).fill('2');
-    await worker.locator('#ttOk').fill('40');
-    const submit=worker.waitForResponse(r=>new URL(r.url()).pathname.replace(/\\/$/,'')==='/api/production-temp'&&r.request().method()==='POST');
+    await worker.locator(machine?'[data-machine-time-part="hours"]':'.worker-time-part input').first().fill('2');
+    const quantitySelector=machine?'.machine-quantity-ok input':'#ttOk';
+    await worker.locator(quantitySelector).fill(String(initialOk));
+    const submit=worker.waitForResponse(r=>new URL(r.url()).pathname.replace(new RegExp('/==='/api/production-temp'&&r.request().method()==='POST');
+    await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+    const created=await submit;expect(created.status(),await created.text()).toBe(201);
+    const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
+    const wh={Authorization:'Bearer '+await currentUiToken(worker)};
+    const read=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return (await res.json()).data;};
+    const temp='/api/production-temp/'+id;
+    const initial=await read(temp,wh);expect(initial.status).toBe('pending');expect(Number(initial.tt_ok)).toBe(initialOk);if(machine){expect(initial.machine_lines).toHaveLength(1);expect(Number(initial.machine_lines[0].ok_quantity)).toBe(initialOk);expect(initial.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(initial.standard_output)).toBe(100);
+    await worker.goto(route('/worker/history/'+id+'/edit'));
+    const quantity=worker.locator(quantitySelector);await expect(quantity).toHaveValue(String(initialOk));await quantity.fill(String(editedOk));await quantity.blur();
+    const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
+    const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
+    await loginManagement(manager,{code:'e2e-lifecycle-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
+    await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
+    const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
+    const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
+    const approval=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));await panel.getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
+    const approved=await approval;expect(approved.status(),await approved.text()).toBe(200);const approvedId=Number((await approved.json()).data.approved_ids[0]);expect(approvedId).toBeGreaterThan(0);
+    const mh={Authorization:'Bearer '+await currentUiToken(manager)}, url='/api/production/'+approvedId;
+    const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(editedOk);
+    // Use actual API concurrency for the race; never simulate a successful write.
+    const change=await request.put(API+url,{headers:mh,data:{note:'Browser lifecycle baseline',reason:'Synthetic E2E edit',expected_updated_at:before.updated_at}});expect(change.status(),await change.text()).toBe(200);const version=Number((await change.json()).version);expect(version).toBeGreaterThan(0);
+    const baseline=await read(url,mh);
+    const race=await Promise.all(['A','B'].map(note=>request.put(API+url,{headers:mh,data:{note:'Concurrent '+note,reason:'Synthetic E2E race',expected_updated_at:baseline.updated_at}})));
+    expect(race.map(r=>r.status()).sort()).toEqual([200,409]);const winner=await read(url,mh);expect(winner.note).toBe(race[0].status()===200?'Concurrent A':'Concurrent B');
+    const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
+    const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
+    await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
+   }finally{await mobile.close();await desktop.close();}
+  });
+ }
+});
+),'')==='/api/production-temp'&&r.request().method()==='POST');
     await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
     const created=await submit;expect(created.status(),await created.text()).toBe(201);
     const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
@@ -222,7 +261,7 @@ test.describe('Manual process browser lifecycle',()=>{
     await worker.goto(route('/worker/history/'+id+'/edit'));
     await expect(worker.locator('#ttOk')).toHaveValue('40');await worker.locator('#ttOk').fill('35');await worker.locator('#ttOk').blur();
     const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
-    const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(35);
+    const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
     await loginManagement(manager,{code:'e2e-lifecycle-manager',password:ACCOUNTS.manager.password},/^\\/manager/);
     await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
     const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
@@ -230,14 +269,85 @@ test.describe('Manual process browser lifecycle',()=>{
     const approval=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));await panel.getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
     const approved=await approval;expect(approved.status(),await approved.text()).toBe(200);const approvedId=Number((await approved.json()).data.approved_ids[0]);expect(approvedId).toBeGreaterThan(0);
     const mh={Authorization:'Bearer '+await currentUiToken(manager)}, url='/api/production/'+approvedId;
-    const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(35);
+    const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(editedOk);
     // Use actual API concurrency for the race; never simulate a successful write.
     const change=await request.put(API+url,{headers:mh,data:{note:'Browser lifecycle baseline',reason:'Synthetic E2E edit',expected_updated_at:before.updated_at}});expect(change.status(),await change.text()).toBe(200);const version=Number((await change.json()).version);expect(version).toBeGreaterThan(0);
     const baseline=await read(url,mh);
     const race=await Promise.all(['A','B'].map(note=>request.put(API+url,{headers:mh,data:{note:'Concurrent '+note,reason:'Synthetic E2E race',expected_updated_at:baseline.updated_at}})));
     expect(race.map(r=>r.status()).sort()).toEqual([200,409]);const winner=await read(url,mh);expect(winner.note).toBe(race[0].status()===200?'Concurrent A':'Concurrent B');
     const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
-    const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(35);expect(Number(final.standard_output)).toBe(100);
+    const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
+    await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
+   }finally{await mobile.close();await desktop.close();}
+  });
+ }
+});
+)}).click();
+      if(code==='CAN') await worker.getByPlaceholder('Nhập mã nguyên liệu').fill('SYNTH-MATERIAL');
+    }
+    await worker.locator(productSelector).fill(product);
+    await worker.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:new RegExp('^'+product+'$')}).click();
+    await worker.locator('.worker-time-part input').nth(0).fill('2');
+    await worker.locator('#ttOk').fill('40');
+    const submit=worker.waitForResponse(r=>new URL(r.url()).pathname.replace(new RegExp('/==='/api/production-temp'&&r.request().method()==='POST');
+    await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+    const created=await submit;expect(created.status(),await created.text()).toBe(201);
+    const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
+    const wh={Authorization:'Bearer '+await currentUiToken(worker)};
+    const read=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return (await res.json()).data;};
+    const temp='/api/production-temp/'+id;
+    const initial=await read(temp,wh);expect(initial.status).toBe('pending');expect(Number(initial.tt_ok)).toBe(40);expect(Number(initial.standard_output)).toBe(100);
+    await worker.goto(route('/worker/history/'+id+'/edit'));
+    await expect(worker.locator('#ttOk')).toHaveValue('40');await worker.locator('#ttOk').fill('35');await worker.locator('#ttOk').blur();
+    const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
+    const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
+    await loginManagement(manager,{code:'e2e-lifecycle-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
+    await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
+    const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
+    const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
+    const approval=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));await panel.getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
+    const approved=await approval;expect(approved.status(),await approved.text()).toBe(200);const approvedId=Number((await approved.json()).data.approved_ids[0]);expect(approvedId).toBeGreaterThan(0);
+    const mh={Authorization:'Bearer '+await currentUiToken(manager)}, url='/api/production/'+approvedId;
+    const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(editedOk);
+    // Use actual API concurrency for the race; never simulate a successful write.
+    const change=await request.put(API+url,{headers:mh,data:{note:'Browser lifecycle baseline',reason:'Synthetic E2E edit',expected_updated_at:before.updated_at}});expect(change.status(),await change.text()).toBe(200);const version=Number((await change.json()).version);expect(version).toBeGreaterThan(0);
+    const baseline=await read(url,mh);
+    const race=await Promise.all(['A','B'].map(note=>request.put(API+url,{headers:mh,data:{note:'Concurrent '+note,reason:'Synthetic E2E race',expected_updated_at:baseline.updated_at}})));
+    expect(race.map(r=>r.status()).sort()).toEqual([200,409]);const winner=await read(url,mh);expect(winner.note).toBe(race[0].status()===200?'Concurrent A':'Concurrent B');
+    const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
+    const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
+    await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
+   }finally{await mobile.close();await desktop.close();}
+  });
+ }
+});
+),'')==='/api/production-temp'&&r.request().method()==='POST');
+    await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+    const created=await submit;expect(created.status(),await created.text()).toBe(201);
+    const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
+    const wh={Authorization:'Bearer '+await currentUiToken(worker)};
+    const read=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return (await res.json()).data;};
+    const temp='/api/production-temp/'+id;
+    const initial=await read(temp,wh);expect(initial.status).toBe('pending');expect(Number(initial.tt_ok)).toBe(40);expect(Number(initial.standard_output)).toBe(100);
+    await worker.goto(route('/worker/history/'+id+'/edit'));
+    await expect(worker.locator('#ttOk')).toHaveValue('40');await worker.locator('#ttOk').fill('35');await worker.locator('#ttOk').blur();
+    const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
+    const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
+    await loginManagement(manager,{code:'e2e-lifecycle-manager',password:ACCOUNTS.manager.password},/^\\/manager/);
+    await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
+    const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
+    const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
+    const approval=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));await panel.getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
+    const approved=await approval;expect(approved.status(),await approved.text()).toBe(200);const approvedId=Number((await approved.json()).data.approved_ids[0]);expect(approvedId).toBeGreaterThan(0);
+    const mh={Authorization:'Bearer '+await currentUiToken(manager)}, url='/api/production/'+approvedId;
+    const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(editedOk);
+    // Use actual API concurrency for the race; never simulate a successful write.
+    const change=await request.put(API+url,{headers:mh,data:{note:'Browser lifecycle baseline',reason:'Synthetic E2E edit',expected_updated_at:before.updated_at}});expect(change.status(),await change.text()).toBe(200);const version=Number((await change.json()).version);expect(version).toBeGreaterThan(0);
+    const baseline=await read(url,mh);
+    const race=await Promise.all(['A','B'].map(note=>request.put(API+url,{headers:mh,data:{note:'Concurrent '+note,reason:'Synthetic E2E race',expected_updated_at:baseline.updated_at}})));
+    expect(race.map(r=>r.status()).sort()).toEqual([200,409]);const winner=await read(url,mh);expect(winner.note).toBe(race[0].status()===200?'Concurrent A':'Concurrent B');
+    const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
+    const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
     await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
    }finally{await mobile.close();await desktop.close();}
   });
