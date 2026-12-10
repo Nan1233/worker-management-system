@@ -4,10 +4,22 @@ const h = require('./harness');
 
 // Exercise actual review transitions with version checks. Do not assume a
 // process-specific scoring formula or mutate the authoritative machine output.
-async function verifyReviewLifecycle({db, workerToken, managerToken, body, code, machine=false}) {
+async function verifyReviewLifecycle({db, workerToken, managerToken, body, code, machine=false, historicalVersionId=null}) {
   const created = await h.submitReport(workerToken, body);
   assert.equal(created.status,201,JSON.stringify(created.body));
   const id=created.body.id;
+  const assertHistorical=(row,stage)=>{
+    if(historicalVersionId===null)return;
+    assert.equal(Number(row.standard_version_id),historicalVersionId,code+' '+stage+' historical version');
+    assert.equal(Number(row.standard_output),Number(body.standard_output),code+' '+stage+' historical rate');
+  };
+  const assertPendingHistorical=async(stage)=>{
+    if(historicalVersionId===null)return;
+    const [[row]]=await db.query('SELECT standard_version_id,standard_output FROM production_reports_temp WHERE id=?',[id]);
+    assert.ok(row);
+    assertHistorical(row,stage);
+  };
+  await assertPendingHistorical('submission');
   const detail=async()=>{
     const res=await h.request('GET','/api/production-temp/'+id,{token:workerToken});
     assert.equal(res.status,200,JSON.stringify(res.body));
@@ -20,6 +32,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const pending=await h.request('PUT','/api/production-temp/'+id,{token:workerToken,body:patch});
   assert.equal(pending.status,200,JSON.stringify(pending.body));
   const edited=await detail();
+  await assertPendingHistorical('pending edit');
   assert.equal(Number(edited.id),Number(id));
   assert.equal(edited.status,'pending');
   assert.equal(edited.note,'Synthetic pending correction');
@@ -49,6 +62,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const resubmitted=await h.request('PUT','/api/production-temp/'+id,{token:workerToken,body:{...body,note:'Synthetic resubmission',expected_updated_at:rejectedRow.updated_at}});
   assert.equal(resubmitted.status,200,JSON.stringify(resubmitted.body));
   const returned=await detail();
+  await assertPendingHistorical('resubmission');
   assert.equal(Number(returned.id),Number(id));
   assert.equal(returned.status,'pending');
   assert.equal(returned.review_note??null,null);
@@ -60,10 +74,12 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const approvedId=approval.body.data.approved_ids[0];
   const [[before]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   assert.ok(before);
+  assertHistorical(before,'approval');
   const update={...(machine?{}:{...body,tt_ok:Number(before.tt_ok)+1,actual_output:Number(before.actual_output)+1}),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
   const changed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:update});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
   const [[after]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
+  assertHistorical(after,'approved edit');
   assert.equal(after.note,'Synthetic approved correction');
   assert.equal(Number(after.source_temp_id),Number(id));
   for(const key of ['process_id','total_time','actual_time','deduction_time','tt_ng','standard_output','training_percent_snapshot'])assert.equal(String(after[key]),String(before[key]),code+' approved edit preserves '+key);
@@ -87,6 +103,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.notEqual(Number(target.id),Number(target.version_no));
   const targetVersion=Number(target.version_no);
   const targetSnapshot=typeof target.snapshot_json==='string'?JSON.parse(target.snapshot_json):target.snapshot_json;
+  assertHistorical(targetSnapshot.report,'persisted snapshot');
   assert.equal(targetSnapshot.report.note,after.note);
   assert.ok(Number.isSafeInteger(targetVersion)&&targetVersion>0);
   const restore=(version,expected_updated_at)=>h.request('POST','/api/production/'+approvedId+'/versions/'+version+'/restore',{token:managerToken,body:{expected_updated_at,reason:'Synthetic restore race'}});
@@ -97,6 +114,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const restoreRace=await Promise.all([restore(targetVersion,winnerRow.updated_at),restore(targetVersion,winnerRow.updated_at)]);
   assert.deepEqual(restoreRace.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' concurrent restores');
   const restored=await readApproved();
+  assertHistorical(restored,'concurrent restore');
   assert.equal(restored.note,after.note);
   assert.ok(new Date(restored.updated_at).getTime()>new Date(winnerRow.updated_at).getTime());
   assert.equal(await restoreAudit(),preRestoreAudit+1);
@@ -111,6 +129,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   ]);
   assert.deepEqual(mixed.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' edit versus restore');
   const final=await readApproved();
+  assertHistorical(final,'edit versus restore');
   assert.equal(final.note,mixed[0].status===200?'Mixed race edit winner':winnerRow.note);
   assert.ok(new Date(final.updated_at).getTime()>new Date(restored.updated_at).getTime());
   assert.equal(await approvedAudit(),editAuditBefore+(mixed[0].status===200?1:0));

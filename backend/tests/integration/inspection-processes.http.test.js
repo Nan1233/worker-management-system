@@ -142,7 +142,23 @@ for (const code of ['K1', 'K2']) {
 const {verifyReviewLifecycle}=require('./reviewLifecycleAssertions');
 for(const code of ['K1','K2']){
  test(code+': review transitions, stale edits and approved snapshot integrity',options,async()=>{
-  const body=await h.manualReportBody(state.db,{processCode:code,workDate:h.vnDate(-6),shift:'B',ok:90,actualHours:2,deductionHours:0.5});
-  await verifyReviewLifecycle({db:state.db,workerToken:state['workerToken'+code],managerToken:state['managerToken'+code],body,code});
+  // Seed a dedicated synthetic product with an independently defined historical
+  // rate. Do not derive history from the current master rate or send a version
+  // ID in the HTTP payload: submission must resolve it by report date.
+  const db=state.db;
+  const [[proc]]=await db.query('SELECT id FROM processes WHERE process_code=?',[code]);
+  const product='IT-RESTORE-'+code;
+  const workDate=h.vnDate(-6);
+  const historicalRate=100;
+  await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,status) VALUES (?,?,?,?, 'active')",[proc.id,code,product,150]);
+  await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (?,?,?,0,1,?,?,'active')",[proc.id,product,historicalRate,h.vnDate(-30),h.vnDate(-3)]);
+  await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,status) VALUES (?,?,150,0,2,?,'active')",[proc.id,product,h.vnDate(-2)]);
+  const [versions]=await db.query("SELECT id,standard_output FROM product_standard_versions WHERE process_id=? AND product_code=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",[proc.id,product,workDate,workDate]);
+  assert.equal(versions.length,1);
+  const historicalVersionId=Number(versions[0].id);
+  assert.ok(Number.isSafeInteger(historicalVersionId)&&historicalVersionId>0);
+  assert.equal(Number(versions[0].standard_output),historicalRate);
+  const body=await h.manualReportBody(db,{processCode:code,workDate,shift:'B',ok:90,actualHours:2,deductionHours:0.5,productCode:product,standardOutput:historicalRate});
+  await verifyReviewLifecycle({db,workerToken:state['workerToken'+code],managerToken:state['managerToken'+code],body,code,historicalVersionId});
  });
 }
