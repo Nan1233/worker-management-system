@@ -164,81 +164,34 @@ async function createReportVersion(
   const changeReason = reason ? String(reason).slice(0, 500) : null;
   const createdBy = Number(userId) || null;
 
-  // report_versions.id is a global AUTO_INCREMENT key; callers (e.g. restoring back to a specific
-  // version_no) must receive the per-report version_no, never that id.
-  //
-  // The version number is always one this call itself allocated or one the database reported for
-  // this very INSERT. It is never guessed by reading "the latest row" afterwards, because a
-  // concurrent writer for the same report could be that latest row.
-  //
-  // Both paths rely on UNIQUE KEY uq_report_version (report_type, report_id, version_no): a
-  // concurrent writer that takes the same number makes the INSERT fail with a duplicate-key error
-  // and this call retries with a fresh number.
-  const explicitAllocation = usesExplicitVersionAllocation();
+  // Allocate the per-report number explicitly on both MySQL and TiDB.
+  // AUTO_INCREMENT insert metadata identifies the row PK, not version_no.
+  // The existing unique key and bounded duplicate retry protect allocation.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      if (explicitAllocation) {
-        if (returnVersionNo === false) {
-          await query(
-            executor,
-            `INSERT INTO report_versions
-              (report_type, report_id, version_no, snapshot_json, change_reason, created_by)
-             SELECT ?, ?, COALESCE(MAX(version_no), 0) + 1, ?, ?, ?
-               FROM report_versions
-              WHERE report_type=? AND report_id=?`,
-            [normalizedType, normalizedReportId, snapshotJson, changeReason, createdBy, normalizedType, normalizedReportId],
-          );
-          return null;
-        }
-        // Cloudflare / TiDB Serverless (HTTP): the driver may not return insertId or LAST_INSERT_ID(expr)
-        // for INSERT ... SELECT, and every statement outside a transaction can be a separate session,
-        // so nothing can be read back afterwards. Allocate the number first, then insert it explicitly.
-        const nextRows = await query(
-          executor,
-          `SELECT COALESCE(MAX(version_no), 0) + 1 AS next_version
-             FROM report_versions
-            WHERE report_type=? AND report_id=?`,
-          [normalizedType, normalizedReportId],
-        );
-        const nextVersion = Number(nextRows?.[0]?.next_version ?? nextRows?.[0]?.nextVersion ?? 0);
-        if (!Number.isInteger(nextVersion) || nextVersion <= 0) {
-          throw new Error('Không thể xác định version_no tiếp theo');
-        }
-        await query(
-          executor,
+      if (returnVersionNo === false) {
+        await query(executor,
           `INSERT INTO report_versions
             (report_type, report_id, version_no, snapshot_json, change_reason, created_by)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [normalizedType, normalizedReportId, nextVersion, snapshotJson, changeReason, createdBy],
-        );
-        return nextVersion;
+           SELECT ?, ?, COALESCE(MAX(version_no), 0) + 1, ?, ?, ?
+             FROM report_versions WHERE report_type=? AND report_id=?`,
+          [normalizedType, normalizedReportId, snapshotJson, changeReason, createdBy, normalizedType, normalizedReportId]);
+        return null;
       }
-
-      // MySQL driver path: one statement; LAST_INSERT_ID(expr) overrides the session's last-insert-id
-      // with the computed version_no, so result.insertId is the per-report version number.
-      const result = await query(
-        executor,
+      const nextRows = await query(executor,
+        `SELECT COALESCE(MAX(version_no), 0) + 1 AS next_version
+           FROM report_versions WHERE report_type=? AND report_id=?`,
+        [normalizedType, normalizedReportId]);
+      const nextVersion = Number(nextRows?.[0]?.next_version ?? nextRows?.[0]?.nextVersion ?? 0);
+      if (!Number.isInteger(nextVersion) || nextVersion <= 0) {
+        throw new Error('Không thể xác định version_no tiếp theo');
+      }
+      await query(executor,
         `INSERT INTO report_versions
           (report_type, report_id, version_no, snapshot_json, change_reason, created_by)
-         SELECT ?, ?, LAST_INSERT_ID(COALESCE(MAX(version_no), 0) + 1), ?, ?, ?
-           FROM report_versions
-          WHERE report_type=? AND report_id=?`,
-        [
-          normalizedType,
-          normalizedReportId,
-          snapshotJson,
-          changeReason,
-          createdBy,
-          normalizedType,
-          normalizedReportId,
-        ],
-      );
-      const versionNo = Number(result?.insertId ?? result?.lastInsertId ?? 0);
-      if (!Number.isInteger(versionNo) || versionNo <= 0) {
-        // The row may exist but its number is unknown. Fail loudly rather than guess.
-        throw new Error('Không thể xác định version_no vừa tạo');
-      }
-      return versionNo;
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [normalizedType, normalizedReportId, nextVersion, snapshotJson, changeReason, createdBy]);
+      return nextVersion;
     } catch (error) {
       const message = String(error?.message || '');
       const duplicateVersion =

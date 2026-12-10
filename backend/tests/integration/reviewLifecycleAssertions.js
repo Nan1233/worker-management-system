@@ -82,8 +82,9 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.equal(await approvedAudit(),auditBefore+1);
   for(const key of ['tt_ok','tt_ng','actual_output','total_time','actual_time','deduction_time','training_percent_snapshot','standard_output'])assert.equal(String(winnerRow[key]),String(after[key]),code+' race preserves '+key);
   // Restore the known post-edit snapshot, not an assumed initial version number.
-  const [[target]]=await db.query("SELECT id,version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND id=?",[approvedId,Number(changed.body.version)]);
-  assert.ok(target,'edit response identifies persisted version row');
+  const [[target]]=await db.query("SELECT id,version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=?",[approvedId,Number(changed.body.version)]);
+  assert.ok(target,'edit response returns persisted version_no');
+  assert.notEqual(Number(target.id),Number(target.version_no));
   const targetVersion=Number(target.version_no);
   const targetSnapshot=typeof target.snapshot_json==='string'?JSON.parse(target.snapshot_json):target.snapshot_json;
   assert.equal(targetSnapshot.report.note,after.note);

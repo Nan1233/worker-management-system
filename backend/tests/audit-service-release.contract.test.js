@@ -19,14 +19,11 @@ assert.doesNotMatch(source, /Array\.isArray\(result\[0\]\)\s*\n?\s*\?\s*result\[
 assert.match(source, /ER_DUP_ENTRY/);
 assert.match(source, /key === '_buf'/);
 assert.match(source, /toPlainValue/);
-// report_versions.id is an unrelated global AUTO_INCREMENT PK; version_no is
-// scoped per (report_type, report_id). createReportVersion must use
-// LAST_INSERT_ID(expr) to make result.insertId return the computed version_no
-// itself, in the same single INSERT...SELECT subrequest — not the row's PK, and
-// not a second round trip. This is what makes restore-to-version and "undo a
-// restore" (restoring back to the pre-restore version) address the right row.
-assert.match(source, /LAST_INSERT_ID\(COALESCE\(MAX\(version_no\), 0\) \+ 1\)/);
-assert.match(source, /if \(!Number\.isInteger\(versionNo\) \|\| versionNo <= 0\)/);
+// Returned versions are explicitly allocated, never inferred from insert metadata.
+assert.match(source, /SELECT COALESCE\(MAX\(version_no\), 0\) \+ 1 AS next_version/);
+assert.match(source, /return nextVersion;/);
+assert.doesNotMatch(source, /LAST_INSERT_ID\(COALESCE\(MAX\(version_no\)/);
+assert.match(source, /if \(!Number\.isInteger\(nextVersion\) \|\| nextVersion <= 0\)/);
 // loadTempReportSnapshot locks the temp-report row for the caller's transaction
 // so a concurrent write cannot interleave with this snapshot read.
 assert.match(source, /loadTempReportSnapshot/);
