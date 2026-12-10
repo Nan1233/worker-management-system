@@ -305,7 +305,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   };
 
   const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
-  const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly;
+  const approvedMaiDoQuantity = managerRoute && source === "approved" && operationMode === "MACHINE" && ["MAI","DO"].includes(capabilities.processCode);
+  const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly && !approvedMaiDoQuantity;
   const isK1Report = Number(report?.process_id) === 4;
   const save = async () => {
     if (!report || readOnly) return;
@@ -331,6 +332,25 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       }
       const intervalLines = machineLines.map((line: any) => ({ id: Number(line.id), participation_start_at: `${workDate} ${line.participationStart}:00`, participation_end_at: `${workDate} ${line.participationEnd}:00` }));
       payload = { process_id: Number(report.process_id), reason: changeReason.trim(), machine_lines: intervalLines };
+    } else if (approvedMaiDoQuantity) {
+      const edits = [];
+      for (const line of machineLines) {
+        const raw = sourceLines.find((item: any) => Number(item.id) === Number(line.id));
+        const ok = Number(line.okQuantity);
+        const defects = [];
+        if (!raw || !/^\d+$/.test(line.okQuantity) || !Number.isSafeInteger(ok) || ok < 0) { setError("OK phải là số nguyên không âm và dòng máy phải có định danh."); return; }
+        for (const key of line.selectedDefects) {
+          const value = String(line.defects[key] ?? "");
+          const option = editNgOptions.find((item: any) => item.key === key);
+          if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || !option?.id) { setError("Chi tiết NG phải có mã lỗi và số nguyên không âm."); return; }
+          if (Number(value) > 0) defects.push({defect_type_id:Number(option.id),quantity:Number(value)});
+        }
+        const ng = defects.reduce((sum,item)=>sum+item.quantity,0);
+        if (ok+ng<=0 || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) { setError("Sản lượng phải lớn hơn 0 và OK không vượt 200% định mức máy."); return; }
+        edits.push({id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:ok+ng,defects});
+      }
+      if (!edits.length || edits.length !== sourceLines.length) {setError("Thiếu dòng máy, vui lòng tải lại báo cáo.");return;}
+      payload = {process_id:Number(report.process_id),note:form.note,reason:changeReason.trim(),machine_lines:edits};
     } else if (approvedMachineNoteOnly) {
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
@@ -362,7 +382,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     traceEditQuantity("payload", { ttOk: payload.tt_ok, actualOutput: payload.actual_output, operationMode: payload.operation_mode });
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
-    if (!approvedMachineNoteOnly && !approvedGcIntervalOnly) {
+    if (!approvedMachineNoteOnly && !approvedGcIntervalOnly && !approvedMaiDoQuantity) {
       // Never silently erase historical deductions when the edit screen cannot
       // reconstruct their detail rows (e.g. a failed master-data request).
       const originalDeductionMinutes = Math.round(n(report.deduction_time) * 60);
@@ -457,7 +477,22 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           <div className="worker-field-block"><label className="worker-field-label" htmlFor={`gc-end-${index}`}>Kết thúc tham gia</label><input id={`gc-end-${index}`} type="time" required value={line.participationEnd || ""} onChange={event => updateLine(index, { participationEnd: event.target.value })} disabled={saving} /></div>
         </div>)}
       </section>}
-      <fieldset disabled={readOnly || approvedMachineNoteOnly || approvedGcIntervalOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {!readOnly && approvedMaiDoQuantity && <section className="worker-form-card" data-testid="approved-mai-do-quantity-editor">
+        <h2 className="worker-card-title">Chỉnh sửa sản lượng từng dòng máy</h2>
+        <p>Định mức lịch sử, máy, sản phẩm và thời gian được giữ nguyên.</p>
+        {machineLines.map((line,index)=><fieldset key={line.id || index} disabled={saving} style={{marginBottom:12}}>
+          <legend>{line.machineCode} / {line.productCode}</legend>
+          <label className="worker-field-label" htmlFor={`approved-ok-${index}`}>OK</label>
+          <input id={`approved-ok-${index}`} className="worker-text-input" inputMode="numeric" value={line.okQuantity} onChange={e=>updateLine(index,{okQuantity:e.target.value})}/>
+          {editNgOptions.filter((option:any)=>Number(option.id)>0).map((option:any)=><div key={option.key}>
+            <label htmlFor={`approved-ng-${index}-${option.key}`}>{option.label}</label>
+            <input id={`approved-ng-${index}-${option.key}`} className="worker-text-input" inputMode="numeric" value={line.defects[option.key] ?? "0"} onChange={e=>updateLine(index,{defects:{...line.defects,[option.key]:e.target.value},selectedDefects:[...new Set([...line.selectedDefects,option.key])]})}/>
+          </div>)}
+          <p>NG: {getMachineNgTotal(line)} · KQSX: {Number(line.okQuantity||0)+getMachineNgTotal(line)}</p>
+        </fieldset>)}
+        <label htmlFor="approved-md-note">Ghi chú</label><textarea id="approved-md-note" value={form.note} onChange={e=>setForm(current=>({...current,note:e.target.value}))} disabled={saving} maxLength={500}/>
+      </section>}
+      <fieldset disabled={readOnly || approvedMachineNoteOnly || approvedGcIntervalOnly || approvedMaiDoQuantity} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <ProcessBasicInfoSection processCode={String(report?.process_code || capabilities.processCode)} form={form} setForm={setForm} onFormChange={onFormChange} isCutLongProcess={capabilities.isCutLongProcess} isInspectionProcess={capabilities.isInspectionProcess} isCvkMode={isCvkMode} setIsCvkMode={setIsCvkMode} operationType={operationType} setOperationType={setOperationType} cutExecutionMode={cutExecutionMode} setCutExecutionMode={setCutExecutionMode} operationMode={operationMode} setOperationMode={setOperationMode} usesMultiMachineLines={usesMultiMachineLines} usesSingleMachine={usesSingleMachine} productAutocompleteOptions={toProductAutocompleteOptions(editProductOptions)} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} productOptions={editProductOptions as any} machineAutocompleteOptions={machineAutocompleteOptions} machineOptions={editMachineOptions} loadingMasterData={loadingMasterData} machineCount={machineCount} maxMachineCount={maxMachineCount} machineLines={machineLines} resizeMachineLines={resizeMachineLines} updateMachineLine={updateLine} refreshMachineLineStandard={refreshMachineLineStandard} getMachineNgTotal={getMachineNgTotal} activeNgOptions={editNgOptions as any} activeDeductionOptions={editDeductionOptions as any} toggleMachineDefect={toggleMachineDefect} updateMachineDefectValue={updateMachineDefectValue} />
       {report.process_code === "CVK" && <section className="worker-form-card"><h2 className="worker-card-title">Thông tin công việc</h2><div className="worker-basic-grid"><div className="worker-field-block"><label className="worker-field-label">Loại công việc</label><select className="worker-text-input" value={workType} onChange={(e) => { setWorkType(e.target.value); setForm((current) => ({ ...current, workType: e.target.value })); }}><option>Xuất nhập</option><option>Hỗ trợ</option><option>Kho</option><option>Vệ sinh</option><option>Công việc khác</option></select></div></div></section>}
       {usesMultiMachineLines && <MachineOutputSummary machineLines={machineLines} />}
