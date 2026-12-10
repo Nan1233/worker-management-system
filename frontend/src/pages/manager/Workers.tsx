@@ -1,3 +1,4 @@
+import { monthlyProcessBreakdowns } from "./monthlyProcessBreakdowns";
 import { statusText, processIds } from "../../utils/personnelDisplay";
 import { PersonnelSearch, PersonnelLoadState, PersonnelDialog } from "../../components/common/PersonnelLayout";
 import { PersonnelInput, PersonnelStatus } from "../../components/common/PersonnelFields";
@@ -172,23 +173,7 @@ export default function Workers() {
             result[code] = { percent, hours };
           }
         }
-        const breakdowns = new Map<string, string[]>();
-        const summaries = [
-          ...(Array.isArray(response.data?.gc_monthly_summary) ? response.data.gc_monthly_summary : []),
-          ...(Array.isArray(response.data?.mai_do_monthly_summary) ? response.data.mai_do_monthly_summary : []),
-        ];
-        const processNames: Record<string, string> = { GC: "GC", MAI: "Mài", DO: "Đo" };
-        for (const row of summaries) {
-          const code = String(row.worker_code || "").trim();
-          const processCode = String(row.process_code || "").trim().toUpperCase();
-          const percent = row.percent === null || row.percent === undefined || row.percent === "" ? Number.NaN : Number(row.percent);
-          if (!code || !processNames[processCode] || !Number.isFinite(percent) || percent < 0) continue;
-          const score = row.score === null || row.score === undefined || row.score === "" ? Number.NaN : Number(row.score);
-          const suffix = Number.isFinite(score) ? ` (${score} điểm)` : "";
-          const parts = breakdowns.get(code) || [];
-          parts.push(`${processNames[processCode]} ${percent.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%${suffix}`);
-          breakdowns.set(code, parts);
-        }
+        const breakdowns = monthlyProcessBreakdowns(response.data);
         for (const [code, parts] of breakdowns) {
           result[code] = { percent: result[code]?.percent ?? null, hours: result[code]?.hours ?? 0, processBreakdown: parts.join(" · ") };
         }
