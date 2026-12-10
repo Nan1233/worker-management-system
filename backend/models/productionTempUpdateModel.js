@@ -164,7 +164,7 @@ module.exports = {
                 const requestedId = Number(item.defect_type_id) || 0;
                 const master = (requestedId && defectById.get(requestedId)) || defectByName.get(String(item.defect_name || "").trim());
                 if (!master) throw new Error(`Loại NG "${String(item.defect_name || "").trim() || "không xác định"}" không tồn tại trong công đoạn`);
-                return { defect_type_id: Number(master.id), quantity: Math.max(0, Math.trunc(Number(item.quantity) || 0)) };
+                return { defect_type_id: Number(master.id), quantity: Math.max(0, Number(current.process_id) === 8 ? Number(item.quantity) || 0 : Math.trunc(Number(item.quantity) || 0)) };
             });
             const deductionTotals = new Map();
             for (const item of normalizedDeductions) deductionTotals.set(item.deduction_type_id, (deductionTotals.get(item.deduction_type_id) || 0) + item.hours);
@@ -173,7 +173,7 @@ module.exports = {
             const defectTotals = new Map();
             for (const item of normalizedDefects) defectTotals.set(item.defect_type_id, (defectTotals.get(item.defect_type_id) || 0) + item.quantity);
             normalizedDefects.length = 0;
-            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: Math.trunc(quantity) })));
+            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: Number(current.process_id) === 8 ? Math.round(quantity * 100) / 100 : Math.trunc(quantity) })));
             if (hasDeductions) {
                 data.deduction_time = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
                 data.actual_time = Math.max(0, Number(Object.prototype.hasOwnProperty.call(data, "actual_time") ? data.actual_time : current.actual_time) || 0);
@@ -318,7 +318,7 @@ module.exports = {
             if (hasMachineLines) {
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const preserveEventLinks = String(nextWorkDate).slice(0,10) === String(current.work_date).slice(0,10) && String(nextShift || "").trim() === String(current.shift || "").trim();
-                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { preserveEventLinks, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
+                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { processId: current.process_id, preserveEventLinks, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
             }
             // Rows this edit did not touch (or touched from empty to empty) are identical to the "before" snapshot read in
             // this same transaction under the report row lock, so they are not read a second time.
