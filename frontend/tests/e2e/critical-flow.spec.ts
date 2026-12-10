@@ -254,3 +254,193 @@ test.describe('Production process browser lifecycle', () => {
   });
  }
 });
+
+
+test('MAI: repeated machine/product runs retain child identity through browser lifecycle', async ({ browser, request }) => {
+  test.setTimeout(180000);
+  const mobile = await phoneContext(browser);
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const worker = await mobile.newPage();
+    const manager = await desktop.newPage();
+    const runs = [
+      { machine: 'E2EMA', product: 'E2EMX', rate: 100, ok: 40 },
+      { machine: 'E2EMA', product: 'E2EMY', rate: 120, ok: 50 },
+      { machine: 'E2EMA', product: 'E2EMX', rate: 100, ok: 30 },
+      { machine: 'E2EMB', product: 'E2EMY', rate: 120, ok: 60 },
+    ];
+    await loginWorker(worker, 'E2E-LIFE-MAI');
+    await worker.goto(route('/worker/process/mai'));
+    await expect(worker.locator('#machineNo-0')).toBeEnabled({ timeout: 20000 });
+    await worker.selectOption('#workerWorkDate', { index: 1 });
+    const date = await worker.locator('#workerWorkDate').inputValue();
+    await worker.locator('input[name=shift]').first().check({ force: true });
+    await worker.locator('.worker-machine-count select').selectOption('4');
+    await expect(worker.locator('.machine-line')).toHaveCount(4);
+    async function choose(selector: string, value: string) {
+      const input = worker.locator(selector);
+      await expect(input).toBeEnabled();
+      await input.fill(value);
+      await worker.locator('.autocomplete-menu .autocomplete-option-main').filter({ hasText: new RegExp('^' + value + '$') }).click();
+    }
+    for (const [index, run] of runs.entries()) {
+      await choose('#machineNo-' + index, run.machine);
+      await choose('#machineProduct-' + index, run.product);
+      const card = worker.locator('.machine-line').nth(index);
+      await card.locator('[data-machine-time-part="hours"]').fill('1');
+      await card.locator('.machine-quantity-ok input').fill(String(run.ok));
+    }
+    const submission = worker.waitForResponse(r => /^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
+    await worker.getByRole('button', { name: 'Nộp dữ liệu' }).click();
+    const created = await submission;
+    expect(created.status(), await created.text()).toBe(201);
+    const body = await created.json();
+    const ids: number[] = body.ids.map(Number);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.every(id => Number.isSafeInteger(id) && id > 0)).toBe(true);
+    expect(created.request().postDataJSON().machine_lines).toHaveLength(4);
+    const wh = { Authorization: 'Bearer ' + await currentUiToken(worker) };
+    async function get(url: string, headers: Record<string, string>) {
+      const response = await request.get(API + url, { headers });
+      expect(response.status(), await response.text()).toBe(200);
+      return response.json();
+    }
+    const read = async (url: string, headers: Record<string, string>) => (await get(url, headers)).data;
+    function checkRun(row: any, run: typeof runs[number], ok: number) {
+      expect(Number(row.tt_ok)).toBe(ok);
+      expect(Number(row.tt_ng)).toBe(0);
+      expect(Number(row.actual_output)).toBe(ok);
+      expect(Number(row.standard_output)).toBe(run.rate);
+      expect(Number(row.training_percent_snapshot)).toBe(50);
+      expect(Number(row.actual_time)).toBe(1);
+      expect(row.machine_lines).toHaveLength(1);
+      const line = row.machine_lines[0];
+      expect(line.machine_code).toBe(run.machine);
+      expect(line.product_code).toBe(run.product);
+      expect(Number(line.ok_quantity)).toBe(ok);
+      expect(Number(line.standard_output)).toBe(run.rate);
+      expect(Number(line.standard_version_id)).toBeGreaterThan(0);
+      return line;
+    }
+    const pending = await Promise.all(ids.map(id => read('/api/production-temp/' + id, wh)));
+    const originalLines = pending.map((row, index) => {
+      expect(row.status).toBe('pending');
+      expect(Number(row.id)).toBe(ids[index]);
+      return checkRun(row, runs[index], runs[index].ok);
+    });
+    expect(new Set(originalLines.map(line => Number(line.id))).size).toBe(4);
+    expect(Number(originalLines[0].standard_version_id)).toBe(Number(originalLines[2].standard_version_id));
+
+    // Edit only the second occurrence of the same machine/product, not its sibling.
+    const target = ids[2];
+    const temp = '/api/production-temp/' + target;
+    await worker.goto(route('/worker/history/' + target + '/edit'));
+    const quantity = worker.locator('.machine-quantity-ok input');
+    await expect(quantity).toHaveValue('30');
+    await quantity.fill('35');
+    await quantity.blur();
+    const saving = worker.waitForResponse(r => new URL(r.url()).pathname === temp && r.request().method() === 'PUT');
+    await worker.getByRole('button', { name: 'Lưu thay đổi' }).click();
+    const saved = await saving;
+    expect(saved.status(), await saved.text()).toBe(200);
+    expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();
+    for (const [index, id] of ids.entries()) {
+      const row = await read('/api/production-temp/' + id, wh);
+      expect(Number(row.id)).toBe(id);
+      expect(row.status).toBe('pending');
+      const line = checkRun(row, runs[index], index === 2 ? 35 : runs[index].ok);
+      expect(Number(line.standard_version_id)).toBe(Number(originalLines[index].standard_version_id));
+    }
+
+    await loginManagement(manager, { code: 'e2e-mai-manager', password: ACCOUNTS.manager.password }, /^\/manager/);
+    const mh = { Authorization: 'Bearer ' + await currentUiToken(manager) };
+    const approvedIds: number[] = [];
+    for (const id of ids) {
+      await manager.goto(route('/manager/reports'));
+      await manager.getByRole('button', { name: 'Tháng này' }).click();
+      const row = manager.getByRole('row').filter({ has: manager.getByRole('checkbox', { name: 'Chọn báo cáo ' + id, exact: true }) });
+      await expect(row).toContainText('E2E-LIFE-MAI');
+      await row.click();
+      const panel = manager.getByRole('complementary', { name: 'Chi tiết báo cáo #' + id });
+      const approving = manager.waitForResponse(r => r.url().endsWith('/api/production-temp/approve-selected'));
+      await panel.getByRole('button', { name: 'Duyệt báo cáo', exact: true }).click();
+      const approved = await approving;
+      expect(approved.status(), await approved.text()).toBe(200);
+      const result = await approved.json();
+      expect(result.data.approved_ids).toHaveLength(1);
+      approvedIds.push(Number(result.data.approved_ids[0]));
+    }
+    expect(new Set(approvedIds).size).toBe(4);
+    const approvedRows = await Promise.all(approvedIds.map(id => read('/api/production/' + id, mh)));
+    const approvedLines = approvedRows.map((row, index) => {
+      expect(row.status).toBe('approved');
+      expect(Number(row.source_temp_id)).toBe(ids[index]);
+      const line = checkRun(row, runs[index], index === 2 ? 35 : runs[index].ok);
+      expect(Number(line.standard_version_id)).toBe(Number(originalLines[index].standard_version_id));
+      return line;
+    });
+
+    const url = '/api/production/' + approvedIds[2];
+    await manager.goto(route('/manager/report/' + approvedIds[2] + '/edit'));
+    const editor = manager.getByTestId('approved-mai-do-quantity-editor');
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('#approved-ok-0')).toHaveValue('35');
+    await editor.locator('#approved-ok-0').fill('36');
+    await manager.locator('#approved-change-reason').fill('Synthetic MAI quantity correction');
+    const editing = manager.waitForResponse(r => new URL(r.url()).pathname === url && r.request().method() === 'PUT');
+    await manager.getByRole('button', { name: 'Lưu thay đổi' }).click();
+    const edited = await editing;
+    expect(edited.status(), await edited.text()).toBe(200);
+    const version = Number((await edited.json()).version);
+    expect(version).toBeGreaterThan(0);
+    const baseline = await read(url, mh);
+    expect(Number(checkRun(baseline, runs[2], 36).id)).toBe(Number(approvedLines[2].id));
+    const race = await Promise.all([37, 38].map(ok => request.put(API + url, { headers: mh, data: {
+      reason: 'Synthetic MAI concurrent edit', expected_updated_at: baseline.updated_at,
+      machine_lines: [{ id: Number(approvedLines[2].id), ok_quantity: ok, ng_quantity: 0, actual_quantity: ok, defects: [] }],
+    } })));
+    expect(race.map(r => r.status()).sort()).toEqual([200, 409]);
+    const winner = await read(url, mh);
+    expect(Number(checkRun(winner, runs[2], race[0].status() === 200 ? 37 : 38).id)).toBe(Number(approvedLines[2].id));
+    const restoring = await request.post(API + url + '/versions/' + version + '/restore', { headers: mh, data: {
+      expected_updated_at: winner.updated_at, reason: 'Synthetic MAI restore',
+    } });
+    expect(restoring.status(), await restoring.text()).toBe(200);
+    for (const [index, id] of approvedIds.entries()) {
+      const row = await read('/api/production/' + id, mh);
+      expect(Number(row.source_temp_id)).toBe(ids[index]);
+      const line = checkRun(row, runs[index], index === 2 ? 36 : runs[index].ok);
+      expect(Number(line.standard_version_id)).toBe(Number(originalLines[index].standard_version_id));
+    }
+
+    const summary = await get('/api/production/?date_from=' + date + '&date_to=' + date + '&monthly_worker_summary=1', mh);
+    const workerId = Number(approvedRows[0].worker_id);
+    const monthly = summary.mai_do_monthly_summary.find((row: any) => Number(row.worker_id) === workerId && row.process_code === 'MAI');
+    expect(monthly).toBeTruthy();
+    expect(monthly.report_count).toBe(4);
+    expect(monthly.actual_output).toBe(186);
+    expect(monthly.planned_output).toBe(220);
+    const dashboard = await read('/api/dashboard/summary?from=' + date + '&to=' + date + '&process_id=' + approvedRows[0].process_id, mh);
+    const workerSummary = dashboard.worker_summary.find((row: any) => Number(row.worker_id) === workerId);
+    expect(workerSummary).toBeTruthy();
+    expect(workerSummary.actual_output).toBe(186);
+    expect(workerSummary.planned_output).toBe(220);
+    expect(workerSummary.worker_hours).toBe(4);
+    const admin = await desktop.newPage();
+    await loginManagement(admin, ACCOUNTS.admin, /^\/admin/);
+    const ah = { Authorization: 'Bearer ' + await currentUiToken(admin) };
+    const exported = await read('/api/reports/export-excel/company-data?date=' + date + '&process_codes=MAI&fresh=1', ah);
+    const reports = exported.processes.MAI.reports.filter((row: any) => approvedIds.includes(Number(row.id)));
+    expect(reports).toHaveLength(4);
+    for (const [index, id] of approvedIds.entries()) {
+      const row = reports.find((item: any) => Number(item.id) === id);
+      expect(row).toBeTruthy();
+      expect(Number(row.tt_ok)).toBe(index === 2 ? 36 : runs[index].ok);
+      expect(Number(row.standard_output)).toBe(runs[index].rate);
+    }
+  } finally {
+    await mobile.close();
+    await desktop.close();
+  }
+});
