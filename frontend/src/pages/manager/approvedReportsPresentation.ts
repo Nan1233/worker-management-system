@@ -20,11 +20,14 @@ const kpi = (r: ProductionReport) => {
     // KPI uses net productive hours; the visible "Thời gian" field uses gross machine time.
     const actualTime = num(x.actual_time) || machineNetTime;
     const totalTime = num(x.total_time) || machineGrossTime;
-    const ttDinhMuc = num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && actualTime > 0 ? standard * actualTime : 0);
-    const nangSuat = num(x.nang_suat_percent) || (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0);
+    const isMaiDo = ['MAI','DO'].includes(String(x.process_code ?? '').trim().toUpperCase()) || [2,3].includes(Number(x.process_id));
+    const hv = x.training_percent_snapshot ?? x.training_percent ?? x.hv_percent ?? x.learning_percent ?? x.hoc_viec_percent ?? 0;
+    const factor = Math.max(0, Math.min(100, num(hv))) / 100;
+    const netCapacity = machineLines.length ? machineStandardTime : standard * actualTime;
+    const ttDinhMuc = isMaiDo ? netCapacity * factor : (num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && actualTime > 0 ? standard * actualTime : 0));
+    const nangSuat = isMaiDo ? (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0) : (num(x.nang_suat_percent) || (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0));
     const dat = actual > 0 ? ok / actual * 100 : 0;
     const pp = num(x.pp_percent) || (actual > 0 ? ng / actual * 100 : 0);
-    const hv = x.training_percent ?? x.hv_percent ?? x.learning_percent ?? x.hoc_viec_percent ?? 0;
     const ngTypeCount = Math.max(num(x.ng_defect_type_count), num(x.worker_ng_type_count), num(x.machine_ng_type_count));
     return { ok, ng, actual, actualTime, totalTime, ttDinhMuc, nangSuat, dat, pp, hv, ngTypeCount };
 };
