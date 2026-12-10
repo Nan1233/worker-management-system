@@ -9,7 +9,7 @@ function findManagerScope(connection, userId, processId) {
 }
 
 function markDeleted(connection, note, userId, id, status, updatedAt) {
-    return query(connection, "UPDATE production_reports_temp SET status='deleted',review_note=?,reviewed_by=?,updated_at=NOW() WHERE id=? AND status=? AND updated_at=?", [note, userId, id, status, updatedAt]);
+    return query(connection, "UPDATE production_reports_temp SET status='deleted',review_note=?,reviewed_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) WHERE id=? AND status=? AND updated_at=?", [note, userId, id, status, updatedAt]);
 }
 
 module.exports = { lockReport, findManagerScope, markDeleted };

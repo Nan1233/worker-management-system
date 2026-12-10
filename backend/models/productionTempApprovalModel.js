@@ -247,10 +247,10 @@ function buildApprovedReportInsertValues(item, reviewerId) {
 function buildRejectedReportUpdate(row, expected, cleanReason, reviewerId) {
   const sql = expected
     ? `UPDATE production_reports_temp
-                SET status='rejected',review_note=?,reviewed_by=?,updated_at=NOW()
+                SET status='rejected',review_note=?,reviewed_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND))
               WHERE id=? AND status IN ('pending','need_fix') AND updated_at=?`
     : `UPDATE production_reports_temp
-                SET status='rejected',review_note=?,reviewed_by=?,updated_at=NOW()
+                SET status='rejected',review_note=?,reviewed_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND))
               WHERE id=? AND status IN ('pending','need_fix')`;
   const params = expected
     ? [cleanReason,reviewerId,row.id,expected]
@@ -512,7 +512,7 @@ function buildApprovedParentInsertQuery(item, reviewerId) {
 function buildApprovedTempTransitionQuery(item, reviewerId) {
   return {
     sql: `UPDATE production_reports_temp
-              SET status='approved',reviewed_by=?,approved_at=NOW(),updated_at=NOW()
+              SET status='approved',reviewed_by=?,approved_at=NOW(),updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND))
             WHERE id=? AND status IN ('pending','need_fix') AND updated_at=?`,
     params: [reviewerId, item.id, item.updated_at],
   };

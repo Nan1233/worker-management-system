@@ -233,6 +233,21 @@ module.exports = {
                 }
                 data.machine_lines = normalizedMachineLines;
             }
+            if (resubmittingRejected && !hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE") {
+                const stored = Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : [];
+                const capacityLines = stored.length ? stored : String(current.machine_no || "").split(",").map(code => ({ machine_code: code.trim() })).filter(line => line.machine_code);
+                if (capacityLines.length) {
+                    const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
+                    await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, capacityLines, connection);
+                    const lockedCapacity = await validateMachineWorkerCapacityLocked({
+                        executor: connection, processCode: processRows[0]?.process_code,
+                        processId: current.process_id, machineLines: capacityLines,
+                        workerId: current.worker_id, workDate: nextWorkDate, shift: nextShift,
+                        excludeTempReportId: id
+                    });
+                    if (!lockedCapacity.valid) throw Object.assign(new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca."), { status:422, code:"MACHINE_WORKER_LIMIT_EXCEEDED", isPublic:true, details:lockedCapacity.errors });
+                }
+            }
             let dailyHoursMachineLines = normalizedMachineLines;
             if (isParallelMachineProcess && !Array.isArray(dailyHoursMachineLines)) {
                 const storedLines = Array.isArray(oldSnapshot?.machine_lines)
@@ -243,7 +258,7 @@ module.exports = {
             await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => String(current[field] ?? "") !== String(data[field] ?? ""));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
-            if (changes.length === 0 && !detailChanged) {
+            if (changes.length === 0 && !detailChanged && !resubmittingRejected) {
                 if (ownsTransaction) {
                     const result = await rollback(connection);
                     if (result?.ok === false) throw result.error || new Error("TEMP_REPORT_ROLLBACK_FAILED");
@@ -252,9 +267,9 @@ module.exports = {
             }
             if (changes.length > 0) {
                 const assignments = changes.map(field => `\`${field}\` = ?`).join(", ");
-                await query(connection, `UPDATE production_reports_temp SET ${assignments},updated_by=?,updated_at=NOW() ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [...changes.map(field => data[field]), changedBy, id]);
+                await query(connection, `UPDATE production_reports_temp SET ${assignments},updated_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [...changes.map(field => data[field]), changedBy, id]);
             } else {
-                await query(connection, `UPDATE production_reports_temp SET updated_by=?,updated_at=NOW() ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [changedBy, id]);
+                await query(connection, `UPDATE production_reports_temp SET updated_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [changedBy, id]);
             }
             if (hasDeductions) {
                 // oldSnapshot was read in this transaction under the report row lock; nothing to delete when it was empty.
@@ -298,7 +313,10 @@ module.exports = {
                 const notification = { type:"report_resubmitted",title:"Báo cáo đã được sửa và gửi lại",message:`Báo cáo #${id} đã được công nhân chỉnh sửa sau khi bị từ chối và đang chờ duyệt lại.`,entityType:"temp_report",entityId:id };
                 for (const [role,linkUrl] of [["lead","/lead/reports"],["manager","/manager/reports"],["admin","/admin/reports"]]) { const ids=reviewerGroups[role]; if (ids.length) await AuditService.notifyUsers(ids,{...notification,linkUrl},connection); }
             }
-            if (ownsTransaction) await commit(connection);
+            if (ownsTransaction) {
+                await commit(connection);
+                require("../services/managerReportListCache").invalidateManagerReportLists();
+            }
             return { changed:true,fields:changes,details:{deductions:hasDeductions,defects:hasDefects,machine_lines:hasMachineLines} };
         } catch (error) {
             const rolledBack = ownsTransaction ? await rollback(connection) : { ok: true };
