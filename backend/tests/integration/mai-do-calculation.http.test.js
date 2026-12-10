@@ -85,7 +85,9 @@ test.before(async () => {
   });
   s.workerToken = (await h.loginWorker(s.worker.workerCode)).token;
   s.managerToken = (await h.loginManagement('md-manager', 'Passw0rd!x')).token;
-  assert.ok(s.workerToken && s.managerToken);
+  await h.createUser(db, { username: 'md-export-admin', role: 'admin', processCodes: [] });
+  s.adminToken = (await h.loginManagement('md-export-admin', 'Passw0rd!x')).token;
+  assert.ok(s.workerToken && s.managerToken && s.adminToken);
 });
 
 test.after(async () => { if (h.enabled) await h.stop(); });
@@ -200,5 +202,31 @@ for (const [code, shift, offset] of [['MAI','A',-3],['DO','B',-4]]) {
     assert.equal(row.actual_output,70);
     assert.equal(row.planned_output,1.5*Number(body.standard_output));
     assert.equal(row.report_count,1);
+    // The source temp still contains 0.5h. Approved edits must override it
+    // even when the authoritative child collection is deliberately empty.
+    const [[defect]] = await s.db.query("SELECT id FROM defect_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[body.process_id]);
+    assert.ok(defect, code+' defect fixture');
+    const exportRow = async () => {
+      const response = await h.request('GET','/api/reports/export-excel/company-data?date='+date+'&process_codes='+code+'&fresh=1',{token:s.adminToken});
+      assert.equal(response.status,200,JSON.stringify(response.body));
+      const report=response.body.data.processes[code].reports.find(item=>Number(item.id)===Number(approvedId));
+      assert.ok(report, 'approved row missing from Excel payload');
+      return report;
+    };
+    const change = async (deduction, ng) => {
+      const [[version]]=await s.db.query('SELECT updated_at FROM production_reports WHERE id=?',[approvedId]);
+      const result=await h.request('PUT','/api/production/'+approvedId,{token:s.managerToken,body:{...body,tt_ok:70,tt_ng:ng,actual_output:70+ng,total_time:3+deduction,actual_time:3,deduction_time:deduction,deductions:deduction?[{...body.deductions[0],hours:deduction}]:[],defects:ng?[{defect_type_id:defect.id,quantity:ng}]:[],expected_updated_at:version.updated_at,reason:'Synthetic Excel parity correction'}});
+      assert.equal(result.status,200,JSON.stringify(result.body));
+      const exported=await exportRow();
+      assert.deepEqual([Number(exported.tt_ok),Number(exported.tt_ng),Number(exported.actual_output),Number(exported.actual_time),Number(exported.deduction_time),Number(exported.total_time),Number(exported.training_percent),Number(exported.standard_output)],[70,ng,70+ng,3,deduction,3+deduction,50,Number(body.standard_output)]);
+      assert.deepEqual(exported.deductions.map(d=>Number(d.hours)),deduction?[deduction]:[]);
+      assert.deepEqual(exported.defects.map(d=>Number(d.quantity)),ng?[ng]:[]);
+    };
+    // Give the historical temp row NG as well, so clearing approved NG
+    // proves that neither collection can be repopulated from temp.
+    await s.db.query('INSERT INTO production_temp_defects (temp_report_id,defect_type_id,quantity) VALUES (?,?,?)',[id,defect.id,9]);
+    await change(0.25,2);
+    await change(0,0);
+
   });
 }

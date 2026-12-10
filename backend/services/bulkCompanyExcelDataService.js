@@ -221,35 +221,6 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     deductionRows.push(...d); defectRows.push(...f); machineLineRows.push(...m); machineDefectRows.push(...md); eventDefectRows.push(...ed);
   }
 
-  let tempDeductionRows = [];
-  let tempDefectRows = [];
-  const sourceTempIds = [...new Set(
-    reports.map((report) => Number(report.source_temp_id)).filter((id) => Number.isInteger(id) && id > 0)
-  )];
-  for (const ids of chunkArray(sourceTempIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
-    const p = ids.map(() => '?').join(',');
-    const [deductions, defects] = await Promise.all([
-      query(
-        `SELECT ptd.temp_report_id, ptd.deduction_type_id, dt.deduction_code, dt.deduction_name, ptd.hours
-           FROM production_temp_deductions ptd
-           LEFT JOIN deduction_types dt ON dt.id=ptd.deduction_type_id
-          WHERE ptd.temp_report_id IN (${p})
-          ORDER BY ptd.temp_report_id,COALESCE(dt.sort_order,999999),ptd.deduction_type_id`,
-        ids
-      ),
-      query(
-        `SELECT ptd.temp_report_id, ptd.defect_type_id, dt.defect_code, dt.defect_name, ptd.quantity
-           FROM production_temp_defects ptd
-           LEFT JOIN defect_types dt ON dt.id=ptd.defect_type_id
-          WHERE ptd.temp_report_id IN (${p})
-          ORDER BY ptd.temp_report_id,COALESCE(dt.sort_order,999999),ptd.defect_type_id`,
-        ids
-      )
-    ]);
-    tempDeductionRows.push(...deductions);
-    tempDefectRows.push(...defects);
-  }
-
   const deductionByReport = mapDetails(deductionRows, reportIds, (row) => ({
     deduction_type_id: Number(row.deduction_type_id),
     deduction_type_code: row.deduction_code,
@@ -262,38 +233,6 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     defect_name: row.defect_name,
     quantity: Number(row.quantity) || 0
   }));
-  // Resolve temp -> approved report IDs once. Repeated Array.find() inside both
-  // detail loops made this O(reports × detail rows) for larger monthly exports.
-  const reportIdBySourceTempId = new Map(
-    reports
-      .filter((report) => Number(report.source_temp_id) > 0)
-      .map((report) => [Number(report.source_temp_id), Number(report.id)])
-  );
-  const tempDeductionByReport = new Map();
-  for (const row of tempDeductionRows) {
-    const id = reportIdBySourceTempId.get(Number(row.temp_report_id));
-    if (!id) continue;
-    if (!tempDeductionByReport.has(id)) tempDeductionByReport.set(id, []);
-    tempDeductionByReport.get(id).push({
-      deduction_type_id: Number(row.deduction_type_id),
-      deduction_type_code: row.deduction_code,
-      deduction_name: row.deduction_name,
-      hours: Number(row.hours) || 0
-    });
-  }
-  const tempDefectByReport = new Map();
-  for (const row of tempDefectRows) {
-    const id = reportIdBySourceTempId.get(Number(row.temp_report_id));
-    if (!id) continue;
-    if (!tempDefectByReport.has(id)) tempDefectByReport.set(id, []);
-    tempDefectByReport.get(id).push({
-      defect_type_id: Number(row.defect_type_id),
-      defect_type_code: row.defect_code,
-      defect_name: row.defect_name,
-      quantity: Number(row.quantity) || 0
-    });
-  }
-
   const machineDefectsByLine = groupMachineDefects(machineDefectRows, 'machine_line_id');
   const eventDefectsByEvent = groupMachineDefects(eventDefectRows, 'machine_event_id');
   const machineLinesByReport = new Map();
@@ -400,15 +339,16 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
                 : Math.max(0, Number(line.machine_time_hours) || 0)
             };
           });
-        const tempDeductions = tempDeductionByReport.get(reportId) || [];
-        const tempDefects = tempDefectByReport.get(reportId) || [];
         const persistedDeductions = deductionByReport.get(reportId) || [];
         const persistedDefects = defectByReport.get(reportId) || [];
         const eventLines = (eventByReport.get(reportId) || []).map((id) => eventMap.get(id)).filter(Boolean);
         // Keep report-level deductions as Worker credit. Physical machine
         // deductions stay under machineAccounting and must not overwrite them.
-        const deductions = tempDeductions.length ? tempDeductions : persistedDeductions;
-        const reportDefects = tempDefects.length ? tempDefects : persistedDefects;
+        // Approval copies child rows transactionally; approved edits replace them.
+        // An empty approved collection is authoritative, not a missing snapshot.
+        // Never resurrect obsolete temp details (including legacy reports).
+        const deductions = persistedDeductions;
+        const reportDefects = persistedDefects;
         const defects = resolveReportDefects({
           processCode: code,
           operationMode: report.operation_mode,

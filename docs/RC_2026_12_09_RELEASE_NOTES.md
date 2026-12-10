@@ -41,7 +41,7 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 
 | Task | Scope | Status | Evidence |
 | --- | --- | --- | --- |
-| 01 | Source verification | DONE | Safe Source Verification passes all six jobs on `2ab3c7461a05e6ebefbda61a89ea4e44ea54fe52` (run 48393858193). |
+| 01 | Source verification | DONE | Safe Source Verification 6/6 PASS and disposable HTTP integration 16/16 PASS on `255671bdeb535b564c75beb754afc6477e6c7de7` (run 48440168746), verified by Technical Lead. |
 | 02 | Gia công (GC) | IN PROGRESS | Disposable MySQL GC lifecycle passed 5/5 on `22a799d60c9645c9a6ef353e0208b56e7a8163d2` (run 48392432311); backend interval edits preserve machine event/output/worker credits, reject overlap and stale concurrency. Approved interval editor and dual mysql2 adapter are implemented. Final browser verification, complete Excel parity and an authoritative shared-machine roster remain open. |
 | 03 | Mài | IN PROGRESS | Focused calc/policy/frontend/export regressions pass; disposable HTTP lifecycle and monthly aggregate pass. |
 | 04 | Đo | IN PROGRESS | Single-machine policy regression and disposable HTTP lifecycle pass; no distinct workbook score oracle found in template. |
@@ -56,7 +56,7 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 | 13 | Xuất sáu workbook Excel | IN PROGRESS | Fixed a reproduced Đo export defect: verified “kiểm kho” header was blanked from template Z1 #REF!, causing its deduction value to be lost; export regression passes. Full six-workbook parity and Office 2016 runtime remain. |
 | 14 | UI/UX | IN PROGRESS | Worker monthly view now consumes process-specific achievement and score summaries; broader UX acceptance remains. |
 | 15 | Bảo mật | IN PROGRESS | RBAC/IDOR/scope focused suite 111/111 and process-scope HTTP checks pass; repository-wide security acceptance remains. |
-| 16 | SQL và hiệu năng | IN PROGRESS (latest benchmark FAIL) | Run 48392432230, three 400-request repetitions: max 5434/3779/3917 ms; P95 5402/3706/3690 ms; each persisted 400/400 with zero request/data errors. Profiler shows 13–14 connection acquisitions per request, connection-wait P95 7478 ms and standard-resolution P95 2851 ms in repetition 1. Gate remains max 3000 ms; no workload/pool relaxation or production TiDB claim. |
+| 16 | SQL và hiệu năng | DONE (disposable benchmark only) | SHA `255671bdeb535b564c75beb754afc6477e6c7de7`, run 48440168744: 3/3 PASS, max 2855/2832/2796 ms; P95 2766/2735/2691 ms; zero failures/timeouts/missing/duplicates/unexpected/mismatches. Unchanged 400 requests, pool 20, max 3000 ms. No production TiDB claim. |
 | 17 | E2E | IN PROGRESS | Browser run 48393858217 exercised Worker rejected resubmission and Lead approved edit; it exposed stale `tt_ok` values in outgoing request payloads despite the visible inputs changing. Source fix is in the next RC commit; browser rerun is required. Disposable process HTTP lifecycle passes on current backend code. |
 | 18 | Desktop và Office 2016 | IN PROGRESS | Windows workflows exist; RC installer build is gated out (`test` only), portable Windows build was not triggered; Office 2016 runtime unavailable. |
 | 19 | Cách ly database test/main | IN PROGRESS | Repository test config declares `worker_management_test`; deployed DB identity, JWT/session separation, and grants remain unverified. Disposable CI DB is separate evidence only. |
