@@ -297,7 +297,7 @@ for(const code of ['XLBV','SX3','CAN','EP']){
  });
 }
 
-test('CAN migration 063 preserves pre-migration integer rows and widens all ten quantity columns',opts,()=>{
+test('CAN migration 063 preserves pre-migration integer rows and widens all twelve quantity columns',opts,()=>{
   assert.equal(state.canMigrationVerified,true);
 });
 
@@ -348,6 +348,12 @@ test('CAN decimal quantities survive submit, pending edit, approval, approved ed
     assert.equal(api.status,200,JSON.stringify(api.body));
     assertTotals(api.body.data,expected);
     assertDetails(api.body.data.defects,expected);
+    assertDetails(api.body.data.worker_defects,expected);
+    if (pending) {
+      assert.equal(Number(api.body.data.ng_detail_total),expected.tt_ng);
+      assert.equal(Number(api.body.data.ng_unclassified),0);
+      assert.equal(api.body.data.ng_detail_complete,true);
+    }
     assert.equal(api.body.data.machine_lines.length,1);
     assertTotals(api.body.data.machine_lines[0],expected,true);
     assertDetails(api.body.data.machine_lines[0].defects,expected);
