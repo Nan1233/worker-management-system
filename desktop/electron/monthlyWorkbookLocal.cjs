@@ -1343,6 +1343,7 @@ function typeIdFromSyncKey(key) {
 
 function syncOriginalPatch(report) {
   const extra = parseExtraData(report);
+  const processCode = normalize(report.process_code) || (Number(report.process_id) === 8 ? 'CAN' : '');
   const explicitK2 = normalize(report.process_code) === 'K2' && Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours');
   return {
     ...(explicitK2 ? {extra_data:{k2_shortage_hours:extra.k2_shortage_hours}} : {}),
@@ -1355,15 +1356,15 @@ function syncOriginalPatch(report) {
     product_name: asText(report.product_name),
     training_percent: Number.isFinite(Number(report.training_percent)) ? Number(report.training_percent) : 100,
     actual_time: asNumber(report.actual_time),
-    tt_ok: normalize(report.process_code)==='CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
+    tt_ok: processCode === 'CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
     note: asText(report.note),
     deductions: (report.deductions || []).map((item) => ({
       deduction_type_id: detailId(item, 'deduction'),
       hours: detailValue(item, 'deduction') || 0
     })).filter((item) => item.deduction_type_id),
-    defects: (normalize(report.process_code)==='CAN' ? reportDetailItems(report,'CAN','defect') : (report.defects || [])).map((item) => ({
+    defects: (processCode === 'CAN' ? reportDetailItems(report,'CAN','defect') : (report.defects || [])).map((item) => ({
       defect_type_id: detailId(item, 'defect'),
-      quantity: detailValue(item, 'defect', report.process_code) || 0
+      quantity: detailValue(item, 'defect', processCode) || 0
     })).filter((item) => item.defect_type_id)
   };
 }
