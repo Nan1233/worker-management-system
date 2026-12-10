@@ -162,3 +162,11 @@ test('forged internal flags cannot bypass locked daily-hours check or redirect p
  assert.equal(log.at(-1),'ROLLBACK');
  assert.ok(!log.some(sql=>/^INSERT INTO production_reports_temp/i.test(sql)));
 });
+
+test('split submission reuses exactly the child payload validated before transaction acquisition',()=>{
+ const fs=require('node:fs');const source=fs.readFileSync(require('node:path').join(__dirname,'../services/productionTempSubmissionService.js'),'utf8');
+ assert.equal((source.match(/splitMachineLinePayload\(data,/g)||[]).length,1);
+ assert.ok(source.indexOf('preResolvedChildren.push({ childData, resolved })')<source.indexOf('const parentConnection = await getConnection()'));
+ assert.match(source,/const groupedChildren = preResolvedChildren;/);
+ assert.match(source,/groupedChildren.map\(\(item\) => item.childData\)/);
+});

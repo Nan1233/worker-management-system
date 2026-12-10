@@ -242,7 +242,8 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 const childData = splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length);
                 const resolved = await resolveMasterDetails(data.process_id, childData.defects, childData.deductions, db);
                 validateChildTotals(childData, resolved.defects, resolved.deductions);
-                preResolvedChildren.push(resolved);
+                childData._skip_daily_hours_enforcement = index > 0;
+                preResolvedChildren.push({ childData, resolved });
             }
             defects = [];
             deductions = [];
@@ -300,12 +301,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 if (splitMachines) {
                     // Keep each production run as its own report (including repeated machine/product), but batch all
                     // parent INSERTs and ID resolution into two SQL statements.
-                    const groupedChildren = reportMachineLines.map((line, index) => {
-                        const childLines = line._source_machine_lines || [line];
-                        const childData = splitMachineLinePayload(data, childLines, requestId, index, reportMachineLines.length);
-                        childData._skip_daily_hours_enforcement = index > 0;
-                        return { childLines, childData };
-                    });
+                    // Reuse the validated child payload; no second hashing, grouping or
+                    // quantity calculation while the transaction holds locks.
+                    const groupedChildren = preResolvedChildren;
                     const groupedIds = await createModel.createMany(
                         groupedChildren.map((item) => item.childData),
                         parentConnection
@@ -314,13 +312,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     const defectGroups = [];
                     const deductionGroups = [];
                     for (let index = 0; index < groupedChildren.length; index += 1) {
-                        const { childLines } = groupedChildren[index];
                         tempId = groupedIds[index];
                         createdIds.push(Number(tempId));
                         // Reuse the exact master-data resolution and total validation completed
                         // in preflight. Re-querying defect_types/deduction_types for every child
                         // exhausted Cloudflare's 50-subrequest budget on four-line MAI reports.
-                        const resolved = preResolvedChildren[index];
+                        const { resolved } = preResolvedChildren[index];
                         defectGroups.push({ tempReportId: tempId, processId: data.process_id, items: resolved.defects });
                         deductionGroups.push({ tempReportId: tempId, items: resolved.deductions });
                         // Persist the original line for each MAI run. Other supported

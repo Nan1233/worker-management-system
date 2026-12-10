@@ -74,6 +74,7 @@ function writeDailyReports(sheet, reports, styles) {
   const { processDeductions, processDefects } = getProcessDetailTypes(reports);
   let rowNumber = 1;
   let currentDate = null;
+  let dailyIndex = 0;
 
   for (const report of reports) {
     const reportDate = dateKey(report.work_date);
@@ -84,14 +85,15 @@ function writeDailyReports(sheet, reports, styles) {
       setHeader(sheet, rowNumber, styles.headerStyles, processDeductions, processDefects);
       rowNumber += 1;
       currentDate = reportDate;
+      dailyIndex = 0;
     }
 
-    // Keep the existing index contract unchanged; row numbering is a separate business rule.
-    writeReportRow(sheet, rowNumber, report, processDeductions, processDefects, styles.dataStyles, rowNumber);
+    // STT is the production sequence within each date, not the physical worksheet row.
+    writeReportRow(sheet, rowNumber, report, processDeductions, processDefects, styles.dataStyles, dailyIndex++);
     rowNumber += 1;
   }
 
-  sheet.views = [{ state: 'frozen', ySplit: 2 }];
+  sheet.views = [{ state: 'frozen', xSplit: 3, ySplit: 2 }];
   sheet.pageSetup = {
     ...(sheet.pageSetup || {}),
     orientation: 'landscape',
