@@ -410,3 +410,18 @@ for(const code of ['K1','K2']){
   }
  });
 }
+
+test('K2 export preserves explicit F zero or one independently of E and leaves legacy F missing',async()=>{
+ const {FORMS}=require('../electron/originalProcessExcelTemplate.cjs');
+ for(const f of [undefined,0,1]){
+  const report={id:9002,process_code:'K2',operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',worker_code:'SYNTH-K2',full_name:'Synthetic',product_name:'SYNTH-X',shift:'A',total_time:5,actual_time:f===0?5:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,tt_ok:185,tt_ng:15,actual_output:200,defects:[],deductions:[],extra_data:f===undefined?{}:{k2_shortage_hours:f},dataSource:'production_reports',isApprovedDatabaseRecord:true};
+  const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'K2',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{K2:{reports:[report]}}}});
+  const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);
+  const sheet=book.getWorksheet(FORMS.K2.sheet),meta=JSON.parse(book.getWorksheet('_KTC_SYNC').getCell('A1').value),id=meta.columns.find(c=>c.key==='id').index;
+  const rows=[];sheet.eachRow(row=>{if(row.getCell(id).value===report.id)rows.push(row);});
+  assert.equal(rows.length,1);const row=rows[0];
+  assert.equal(row.getCell('F').value,f===undefined?null:f);
+  assert.equal(row.getCell('E').value,2);assert.equal(row.getCell('V').value,5);assert.equal(row.getCell('W').value,report.actual_time);
+  assert.equal(row.getCell('Y').result,report.actual_time*50);
+ }
+});

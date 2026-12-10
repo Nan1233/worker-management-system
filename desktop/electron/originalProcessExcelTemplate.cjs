@@ -483,6 +483,14 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     const snapshot=helpers.reportSnapshot(report,helpers.settingsForReport(report,settings,processData?.settingsByDate||{}));
     const extra=helpers.parseExtraData(report);
+    // K2 explicit shortage is optional for legacy exports. Never infer it from E.
+    if(code==="K2" && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")){
+      const shortage=extra.k2_shortage_hours;
+      if(typeof shortage!=="number" || !Number.isFinite(shortage) || shortage<0 || shortage>12 ||
+         Math.abs(Number(snapshot.workingTime)-shortage-Number(snapshot.actualTime))>.02)
+        throw new Error("K2: thời gian thiếu sản lượng không khớp giờ thực tế");
+      row.getCell("F").value=shortage;
+    }
     // ExcelJS stores Date values as UTC serial dates. Construct at UTC
     // midnight, otherwise a +07 local midnight is displayed one day early.
     const [dayYear,dayMonth,dayNumber]=day.split("-").map(Number);
@@ -573,6 +581,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     const deductionDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"deduction"),"deduction");
     for(const d of detailCols){
+      if(code==="K2" && d.col===6 && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")) continue;
       const value=matchDeduction(d.header,deductionDetails);
       if(value!==null)row.getCell(d.col).value=value;
     }
@@ -583,6 +592,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
           return sum + (Number.isFinite(n) && n > 0 ? n : 0);
         }, 0);
       const mappedDeductionHours = detailCols.reduce((sum, item) => {
+        if(code==="K2" && item.col===6 && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")) return sum;
         const n = Number(row.getCell(item.col).value);
         return sum + (Number.isFinite(n) && n > 0 ? n : 0);
       }, 0);
