@@ -225,3 +225,33 @@ K2 independent contract/export preparation: explicit `extra_data.k2_shortage_hou
 K2 integration batch: strict metadata parsing, explicit manual submit validation, server catalogue counted NG and persistence preflight use the shared K2 contract. Legacy absent F and all K1 rules unchanged. Explicit machine-line mode is not yet supported; approved/pending edit, frontend and full lifecycle acceptance remain open. No release gate waived.
 
 K2 follow-up integrates explicit F preservation into pending/approved manual edits, canonical counted NG on edited defects, and backend read calculation; native W formula uses V-F for explicit K2 XLSX rows. No changes to legacy or K1 policy intended. Runtime focused edit/restore/export and frontend/machine-line completion remain required; K1 original formula evidence remains unavailable.
+
+
+## Source readiness matrix — Batch 04 review checkpoint
+
+Source readiness is distinct from acceptance. SOURCE COMPLETE here means the accepted implementation is present with no currently identified task-specific source gap; it is not a new runtime pass or a claim of exhaustive review. REVIEWING and NOT REVIEWED are deliberately conservative for incomplete source inspection. External formula or deployment evidence does not authorize guessing. Acceptance statuses in the master register above remain unchanged.
+
+| Task | Source status | Source basis / remaining review | Runtime or external evidence |
+|---|---|---|---|
+| 01 | SOURCE COMPLETE | Existing verification implementation accepted | Final-head verification |
+| 02 | SOURCE COMPLETE | Accepted GC implementation; browser gap tracked in 17 | Final-head regression |
+| 03 | SOURCE COMPLETE | Accepted MAI implementation; new browser lifecycle tracked in 17 | Browser runtime |
+| 04 | SOURCE COMPLETE | Accepted DO implementation | Workbook owner delta / final regression |
+| 05 | SOURCE COMPLETE | Accepted K1 implementation | Original workbook provenance |
+| 06 | SOURCE COMPLETE | Accepted K2 implementation | Separate machine score oracle / final regression |
+| 07 | BLOCK EXTERNAL | Decimal CAN implementation present; review remaining consumers | Q6 score evidence; parity |
+| 08 | BLOCK EXTERNAL | EP machine and historical plan implementation present; review remaining consumers | H6 score evidence; parity |
+| 09 | REVIEWING | Manual lifecycle present; aggregate/export/approved concurrency review outstanding | Final runtime |
+| 10 | BLOCK EXTERNAL | Manual lifecycle present; aggregate/export review outstanding | Workbook mapping and score evidence |
+| 11 | BLOCK EXTERNAL | Monthly grouping implemented; exact four process score formulas absent | Owner formula evidence |
+| 12 | REVIEWING | Dashboard approved-only alignment present; cross-consumer review outstanding | Final parity |
+| 13 | BLOCK EXTERNAL | Export filtering/deduplication implemented; workbook review outstanding | Original XLBV/SX3 formulas, Office 2016 |
+| 14 | NOT REVIEWED | Existing editor and decimal UI fixes; full component review outstanding | Device/browser |
+| 15 | REVIEWING | Transaction and authorization review begun; broader security review outstanding | Runtime security acceptance |
+| 16 | REVIEWING | Submission recovery and review notification connection ownership corrected; full successful-path acquisition trace outstanding | 400 requests, pool 20, max 3000 ms, 3/3 |
+| 17 | SOURCE GAP | MAI multi-run lifecycle implemented; GC browser lifecycle and full parity remain | Browser runtime |
+| 18 | NOT REVIEWED | Existing non-destructive workbook handling; desktop implementation review outstanding | Setup/Portable/NAS/WPS/Office/signing |
+| 19 | BLOCK EXTERNAL | Test DB configuration present; isolation source review outstanding | Actual deployed identity, JWT and grants |
+| 20 | REVIEWING | RC verification tooling present; source freeze not reached | Final acceptance |
+
+Count: SOURCE COMPLETE 6/20, SOURCE GAP 1/20, REVIEWING 5/20, NOT REVIEWED 2/20, BLOCK EXTERNAL 6/20. ACCEPTANCE DONE remains 6/20. These are provisional source classifications, not new acceptance decisions.

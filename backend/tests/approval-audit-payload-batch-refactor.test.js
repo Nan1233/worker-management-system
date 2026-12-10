@@ -74,8 +74,22 @@ test('approval still records audit before commit and sends notifications only af
     'postCommitNotifications.push(buildApprovedPostCommitNotification(item, approvedReportId, workDate))',
     'await AuditService.logActivities(postCommitActivities, connection)',
     'await commit(connection)',
+    'if (ownsTransaction) connection.release()',
     'await deliverApprovedPostCommitNotifications(postCommitNotifications)',
   ].map(x=>flow.indexOf(x));
   assert.ok(markers.every(x=>x>=0), 'all approval transaction markers present');
   assert.ok(markers.every((x,i)=>i===0||markers[i-1]<x), 'approval transaction order preserved');
+});
+
+test('rejection releases its connection before pool-backed notification delivery', () => {
+  const flow = source.slice(source.indexOf('async rejectSelected('));
+  const markers = [
+    'await recordRejectedTempVersion(row, cleanReason, reviewerId, connection)',
+    'await AuditService.logActivity(buildRejectedReportActivity(row, cleanReason, reviewerId), connection)',
+    'await commit(connection)',
+    'connection.release()',
+    'await deliverRejectedPostCommitNotifications(postCommitNotifications)',
+    'return result;',
+  ].map(marker => flow.indexOf(marker));
+  assert.ok(markers.every((index, i) => index >= 0 && (i === 0 || markers[i - 1] < index)));
 });

@@ -559,6 +559,7 @@ module.exports = {
     const postCommitActivities = [];
     const approvedIds = [];
     const dates = new Set();
+    let result;
 
     try {
       if (ownsTransaction) await beginTransaction(connection);
@@ -623,19 +624,22 @@ module.exports = {
       await AuditService.logActivities(postCommitActivities, connection);
       if (ownsTransaction) {
         await commit(connection);
-        await deliverApprovedPostCommitNotifications(postCommitNotifications);
       } else if (Array.isArray(options.postCommitCallbacks)) {
         options.postCommitCallbacks.push(() => deliverApprovedPostCommitNotifications(postCommitNotifications));
       } else {
         throw new Error('Shared approval transaction requires postCommitCallbacks');
       }
-      return buildApprovalBatchResult(rows, approvedIds, dates);
+      result = buildApprovalBatchResult(rows, approvedIds, dates);
     } catch (error) {
       if (ownsTransaction) await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
       if (ownsTransaction) connection.release();
     }
+    // Notification delivery uses the pool, not the committed transaction.
+    // Return its connection first to avoid pool starvation under concurrent review.
+    if (ownsTransaction) await deliverApprovedPostCommitNotifications(postCommitNotifications);
+    return result;
   },
 
   async rejectSelected(targets, reviewerId, reason, isAdmin = false) {
@@ -646,6 +650,7 @@ module.exports = {
 
     const connection = await getConnection();
     const postCommitNotifications = [];
+    let result;
     try {
       await beginTransaction(connection);
       const { sql: selectionSql, params: selectionParams } = buildRejectionScopeQuery(reportIds, reviewerId, isAdmin);
@@ -662,13 +667,14 @@ module.exports = {
         postCommitNotifications.push(buildRejectedReportNotification(row, cleanReason));
       }
       await commit(connection);
-      await deliverRejectedPostCommitNotifications(postCommitNotifications);
-      return buildRejectionBatchResult(rows);
+      result = buildRejectionBatchResult(rows);
     } catch (error) {
       await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
       connection.release();
     }
+    await deliverRejectedPostCommitNotifications(postCommitNotifications);
+    return result;
   },
 };
