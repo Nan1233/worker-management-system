@@ -126,6 +126,15 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
         error.status = 409; error.code = "DUPLICATE_CONFIRMATION_REQUIRED"; error.isPublic = true; throw error;
     }
 };
+const persistenceError = (error, tempId) => {
+    const e = new Error(`Không thể lưu báo cáo: ${String(error?.message || error)}`);
+    e.status = Number(error?.status) >= 400 ? Number(error.status) : 422;
+    e.code = error?.code || "REPORT_PERSIST_FAILED";
+    e.isPublic = true;
+    e.details = error?.details || { temp_report_id: tempId || null };
+    return e;
+};
+
 const is1205 = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
 
 const recoverAfter1205 = async (data) => {
@@ -261,6 +270,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         }
 
         let tempId;
+        let recoveryError = null;
         const createdIds = [];
         const parentConnection = await getConnection();
         const endHold = profile.start('connection_hold');
@@ -339,12 +349,14 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 await commit(parentConnection);
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
-                if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data); if (existing) return idempotent(existing); }
-                if (is1205(error)) return recoverAfter1205(data);
-                const e = new Error(`Không thể lưu báo cáo: ${String(error?.message || error)}`);
-                e.status = Number(error?.status) >= 400 ? Number(error.status) : 422;
-                e.code = error?.code || "REPORT_PERSIST_FAILED";
-                e.isPublic = true; e.details = error?.details || { temp_report_id: tempId || null }; throw e;
+                // Recovery reads use the pool. Never acquire another connection
+                // while this failed write still owns its transaction connection.
+                // At pool saturation that creates a circular wait across requests.
+                if (error?.code === "ER_DUP_ENTRY" || is1205(error)) {
+                    recoveryError = error;
+                } else {
+                    throw persistenceError(error, tempId);
+                }
             }
         } catch (error) {
             // Admission checks also hold row locks. Resolve the transaction before
@@ -352,6 +364,18 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);
             throw error;
         } finally { endTransaction(); parentConnection.release(); endHold(); }
+
+        // The transaction connection has been released by finally before any
+        // pool-backed recovery query or retry delay. A recovered duplicate
+        // must not create a second set of audit/version rows.
+        if (recoveryError) {
+            if (recoveryError.code === "ER_DUP_ENTRY") {
+                const existing = await findExistingClientRequest(data);
+                if (existing) return idempotent(existing);
+                if (!is1205(recoveryError)) throw persistenceError(recoveryError, tempId);
+            }
+            return recoverAfter1205(data);
+        }
 
         // Audit/version work stays separate so an audit failure cannot undo an
         // already committed, complete report and its NG/trừ giờ/machine details.

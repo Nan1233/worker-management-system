@@ -5,9 +5,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false, processCode = 'EP', enableDailyHours = false }) {
+function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false, processCode = 'EP', enableDailyHours = false, writeFailure = null }) {
   const log = [];
   let nextId = 1000;
+  let held = false;
+  let failedWrite = false;
   const insertedRequests = new Map();
   const answer = (rawSql, inTransaction = false, params = []) => {
     const sql = String(rawSql).replace(/\s+/g, ' ');
@@ -36,20 +38,36 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
     if (/FROM processes/i.test(sql)) return [{ process_code: processCode }];
     if (/FROM defect_types/i.test(sql)) return [{ id: 1, defect_code: 'a', defect_name: 'a' }];
     if (/FROM deduction_types/i.test(sql)) return [{ id: 1, deduction_code: 'd', deduction_name: 'Deduction' }];
-    if (existingRequest && /FROM production_reports_temp/i.test(sql) && /client_request_id=\?/i.test(sql)) return [{ id: 77, status: 'pending', client_request_id: 'req-1' }];
+    if ((existingRequest || (failedWrite && writeFailure?.recover)) && /FROM production_reports_temp/i.test(sql) && /client_request_id=\?/i.test(sql)) return [{ id: 77, status: 'pending', client_request_id: 'req-1' }];
     if (/^\s*INSERT/i.test(sql)) { nextId += 1; return { insertId: /duplicate_locks/.test(sql) ? 0 : nextId, affectedRows: 1 }; }
     return [];
   };
   const record = (sql) => log.push(String(sql).replace(/\s+/g, ' ').trim());
   const conn = {
     supportsBeginIsolation,
-    query(sql, params, cb) { if (typeof params === 'function') cb = params; record(sql); const r = answer(sql, true, Array.isArray(params) ? params : []); setImmediate(() => cb(null, r, [])); },
+    query(sql, params, cb) {
+      if (typeof params === 'function') cb = params;
+      record(sql);
+      if (writeFailure && !failedWrite && /^\s*INSERT\s+INTO\s+production_reports_temp\b/i.test(sql)) {
+        failedWrite = true;
+        return setImmediate(() => cb(Object.assign(new Error('synthetic write failure'), writeFailure.error)));
+      }
+      const r = answer(sql, true, Array.isArray(params) ? params : []);
+      setImmediate(() => cb(null, r, []));
+    },
     beginTransaction(a, b) { const cb = typeof a === 'function' ? a : b; record(`BEGIN${a && typeof a === 'object' ? ` ${a.isolation}` : ''}`); setImmediate(() => cb(null)); },
     commit(cb) { record('COMMIT'); setImmediate(() => cb(null)); },
     rollback(cb) { record('ROLLBACK'); setImmediate(() => cb(null)); },
-    release() {},
+    release() { held = false; },
   };
-  const fakeDb = { getConnection(cb) { setImmediate(() => cb(null, conn)); }, query(sql, p, cb) { record(sql); (typeof p === 'function' ? p : cb)(null, answer(sql, false, Array.isArray(p) ? p : []), []); } };
+  const fakeDb = {
+    getConnection(cb) { assert.equal(held, false); held = true; setImmediate(() => cb(null, conn)); },
+    query(sql, p, cb) {
+      if (writeFailure && failedWrite) assert.equal(held, false, 'recovery must not hold the only pool connection');
+      record(sql);
+      (typeof p === 'function' ? p : cb)(null, answer(sql, false, Array.isArray(p) ? p : []), []);
+    }
+  };
   const target = require.resolve('../services/productionTempSubmissionService');
   // These modules capture config/db at require time, so each scenario needs a fresh copy.
   for (const name of ['../models/productionTempDailyHoursPolicy', '../models/productionTempCreateModel', '../services/productionTempSubmissionService', '../models/productionTempModelShared', '../services/productionTempDailyHoursReadService', '../services/factoryMachineRuleService', '../services/trainingSnapshotService', '../services/auditService']) {
@@ -181,4 +199,21 @@ test('audit snapshot and next version share one read; all three audit writes rem
  const input={tempIds:[41],audit:{userId:9},data:{process_id:8},requestIds:['synthetic']};
  await write(input);assert.equal(calls.filter(x=>x.startsWith('SELECT')).length,4);assert.equal(calls.filter(x=>x.startsWith('INSERT')).length,3);assert.deepEqual(calls.slice(-2),['commit','release']);assert.deepEqual(snapshot,{id:41,tt_ok:12.35,defects:[],deductions:[],machine_lines:[]});
  calls.length=0;fail=true;await assert.rejects(()=>write(input),/audit failure/);assert.deepEqual(calls.slice(-2),['rollback','release']);assert.ok(!calls.includes('commit'));
+});
+
+test('duplicate-write recovery reads only after releasing the rolled-back transaction connection', async () => {
+  const { Model, log } = setup({ supportsBeginIsolation: true, writeFailure: { error: { code: 'ER_DUP_ENTRY' }, recover: true } });
+  const result = await run(Model);
+  assert.equal(result.id, 77);
+  assert.equal(result.duplicate, true);
+  assert.ok(log.includes('ROLLBACK'));
+  assert.equal(log.filter(sql => sql.startsWith('BEGIN')).length, 1);
+  assert.ok(!log.some(sql => /^INSERT INTO report_versions/i.test(sql)));
+});
+
+test('duplicate write without a recoverable row still propagates the persistence failure', async () => {
+  const { Model, log } = setup({ supportsBeginIsolation: true, writeFailure: { error: { code: 'ER_DUP_ENTRY' }, recover: false } });
+  await assert.rejects(() => run(Model), error => error.code === 'ER_DUP_ENTRY' && error.status === 422);
+  assert.ok(log.includes('ROLLBACK'));
+  assert.ok(!log.some(sql => /^INSERT INTO report_versions/i.test(sql)));
 });
