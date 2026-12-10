@@ -53,6 +53,8 @@ export function validateSharedReportNumbers(args: {
 
 export function validateMachineLines(args: {
   processCode?: string;
+  k2ShortageHours?: string;
+  activeNgOptions?: Array<{key:string;label?:string}>;
   machineLines: MachineLineState[];
   isMachineValid?: (code:string)=>boolean;
   isProductValid?: (machineCode:string, productCode:string)=>boolean;
@@ -83,6 +85,9 @@ export function validateMachineLines(args: {
     );
   });
   if (!lines.length) return String(args.processCode || "").trim().toUpperCase() === "MAI" || String(args.processCode || "").trim().toUpperCase() === "DO" ? "Vui lòng chọn mã sản phẩm và nhập sản lượng trước khi nộp báo cáo" : "Vui lòng nhập ít nhất một máy";
+  const explicitK2 = args.processCode === "K2" && String(args.k2ShortageHours ?? "").trim() !== "";
+  const f = Number(args.k2ShortageHours);
+  if (explicitK2 && (!Number.isFinite(f) || f < 0 || f > 12 || lines.length !== 1)) return "Thiếu sản lượng Kiểm 2 hoặc số máy không hợp lệ";
   const maxMachines = args.maxMachines ?? (args.processCode
     ? getMaxMachineCount(args.processCode, args.machineLines)
     : DEFAULT_MACHINE_REPORT_LINE_LIMIT);
@@ -125,7 +130,7 @@ export function validateMachineLines(args: {
         (total, value) => total + (Number(value) || 0), 0
       );
       const actualHours = hours + minutes / 60;
-      const grossHours = actualHours + deductions / 60;
+      const grossHours = actualHours + (explicitK2 ? f : deductions / 60);
       if (!Number.isFinite(actualHours) || actualHours <= 0 || actualHours > 12) {
         return `${machineLabel}: thời gian thực tế phải lớn hơn 0 và không quá 12 giờ`;
       }
@@ -145,7 +150,7 @@ export function validateMachineLines(args: {
         const raw=String(value??"").trim();
         return raw!=="" && (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)));
       })) return `${machineLabel}: số lượng từng lỗi NG phải là số nguyên không âm`;
-      const defectTotal = Object.values(line.defects || {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
+      const defectTotal = Object.entries(line.defects || {}).reduce((sum, [key,value]) => sum + (explicitK2 && ["TÁI ĐI CVN", "KQD"].includes(String(args.activeNgOptions?.find(option => option.key === key)?.label || "").normalize("NFC").trim().toUpperCase()) ? 0 : Number(value) || 0), 0);
       if (defectTotal !== ng) return `${machineLabel}: tổng chi tiết lỗi (${defectTotal}) phải bằng NG (${ng})`;
     }
     if (!args.allowZeroQuantity && Math.max(0, Number(line.okQuantity) || 0) + Math.max(0, Number(line.ngQuantity) || 0) <= 0) return `${machineLabel}: phải nhập OK hoặc NG lớn hơn 0`;

@@ -37,7 +37,7 @@ export function createProcessDetailHandlers({
                 ...prev,
                 actualTime: String(summary.actualTime),
                 deductionTime: String(summary.deductionHours),
-                totalTime: String(String(prev.k2ShortageHours ?? "").trim() !== "" ? summary.actualTime + Number(prev.k2ShortageHours) : summary.totalTime)
+                totalTime: String(prev.k2WorkbookMode === "K2" && String(prev.k2ShortageHours ?? "").trim() !== "" ? summary.actualTime + Number(prev.k2ShortageHours) : summary.totalTime)
             };
         });
     };
@@ -234,7 +234,7 @@ const updateDeductionValue = (
     ) => {
         const value = parseIntegerDisplay(event.target.value);
         if (!isValidIntegerInput(value)) return;
-        setForm((prev) => applyTtOkToForm(prev, value, calculateActualOutput));
+        setForm((prev) => applyTtOkToForm(prev, value, calculateActualOutput, activeNgOptions));
     };
 
 

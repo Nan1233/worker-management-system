@@ -203,3 +203,19 @@ test('explicit K2 payload keeps F numeric, V independent of E and all defect det
  assert.equal(legacy.total_time,6);
  assert.equal(Object.hasOwn(legacy.extra_data,'k2_shortage_hours'),false);
 });
+
+test('K2 explicit selected machine keeps line OK and counted NG despite stale parent; zero F is explicit', () => {
+ const {buildProductionReportPayload}=loadSubmissionModule();
+ const a=makeArgs('K2');
+ Object.assign(a,{processId:5,usesAnyMachine:true,usesSingleMachine:true,usesMultiMachineLines:false});
+ Object.assign(a.form,{machineNo:'M1',productName:'P1',k2ShortageHours:'1',ttOk:'9',ttNg:'2'});
+ a.activeNgOptions=[{key:'d1',id:1,label:'Tái đi CVN'},{key:'d2',id:2,label:'KQD'},{key:'d3',id:3,label:'Normal'}];
+ a.activeDeductionOptions=[{key:'e',id:1,label:'E'}];
+ a.machineLines=[{machineCode:'M1',productCode:'P1',hours:'4',minutes:'0',okQuantity:'185',ngQuantity:'15',defects:{d1:'8',d2:'4',d3:'15'},selectedDefects:['d1','d2','d3'],deductions:{e:'120'},standardOutputPerHour:100}];
+ const p=buildProductionReportPayload(a), l=p.machine_lines[0];
+ assert.deepEqual([p.total_time,p.actual_time,p.deduction_time,l.ok_quantity,l.ng_quantity,p.extra_data.k2_shortage_hours],[5,4,2,185,15,1]);
+ assert.equal(l.defects.reduce((s,d)=>s+d.quantity,0),27);
+ a.form.k2ShortageHours='0';
+ const zero=buildProductionReportPayload(a);
+ assert.equal(zero.total_time,4);assert.equal(zero.extra_data.k2_shortage_hours,0);
+});

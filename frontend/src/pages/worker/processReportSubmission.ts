@@ -53,7 +53,7 @@ export function buildProductionReportPayload(args: {
   activeNgOptions: Option[]; deductions: DeductionState; activeDeductionOptions: Option[];
 }): ProductionReport {
   const num=(v:unknown)=>Number(v)||0;
-  const explicitK2 = (String(args.processCode || "").toUpperCase() === "K2" || Number(args.processId) === 5) && String(args.form.k2ShortageHours ?? "").trim() !== "";
+  const explicitK2 = String(args.processCode || (Number(args.processId) === 5 ? "K2" : "")).trim().toUpperCase() === "K2" && String(args.form.k2ShortageHours ?? "").trim() !== "";
   const k2F = explicitK2 ? Number(args.form.k2ShortageHours) : 0;
   if (explicitK2 && (!Number.isFinite(k2F) || k2F < 0 || k2F > 12)) throw new Error("Thiếu sản lượng Kiểm 2 không hợp lệ");
   const k2Ng = (items: Array<{defect_name?: string; quantity: number}>) => items.reduce((sum, item) => sum + (["TÁI ĐI CVN", "KQD"].includes(String(item.defect_name || "").normalize("NFC").trim().toUpperCase()) ? 0 : item.quantity), 0);
@@ -122,7 +122,7 @@ export function buildProductionReportPayload(args: {
     return {
       machine_code:l.machineCode.trim(), product_code:fullProductCode,
       participation_start_at: toStamp(l.participationStart), participation_end_at: toStamp(l.participationEnd, endNextDay),
-      actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+(explicitK2 ? k2F : lineDeductionHours), adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
+      actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+lineDeductionHours, adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
       deduction_time_hours:lineDeductionHours, deductions:lineDeductions,
       ok_quantity:num(l.okQuantity), ng_quantity:num(l.ngQuantity),
             ...(String(args.processCode || "").trim().toUpperCase() === "MAI" ? { actual_quantity: num(l.okQuantity) + num(l.ngQuantity) } : {}),
@@ -148,20 +148,24 @@ export function buildProductionReportPayload(args: {
     );
     // Defect detail must come from the same selected machine as its OK/NG totals.
     // Never borrow defects from lines[0], which may be a stale/different machine.
-    const singleLineDefects = !explicitK2 && selectedMachineLine?.defects?.length ? selectedMachineLine.defects.map((item) => ({
+    const singleLineDefects = selectedMachineLine?.defects?.length ? selectedMachineLine.defects.map((item) => ({
       defect_type_id:item.defect_type_id, defect_code:item.defect_code, defect_name:item.defect_name, custom_other:(item as { custom_other?: boolean }).custom_other === true, quantity:item.quantity
     })) : defects.map((item) => ({
       defect_type_id:item.defect_type_id, defect_code:item.defect_code, defect_name:item.defect_name, custom_other:(item as { custom_other?: boolean }).custom_other === true, quantity:item.quantity
     }));
+    if (explicitK2 && selectedMachineLine) {
+      lines.splice(0, lines.length, selectedMachineLine);
+    } else {
     const fullProductCode = resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "");
     // For machine reports, the selected machine line is the source of truth.
     lines.splice(0, lines.length, {
       machine_code:args.form.machineNo.trim(), product_code:fullProductCode, participation_start_at:null, participation_end_at:null, actual_time_hours:parseHours(args.form.actualTime), machine_time_hours:parseHours(args.form.actualTime), adjustment_minutes:0,
       adjustment_count:num(args.form.adjustmentCount), deduction_time_hours:0, deductions:[],
-      ok_quantity:explicitK2 ? num(args.form.ttOk) : selectedMachineLine ? num(selectedMachineLine.ok_quantity) : num(args.form.ttOk),
-      ng_quantity:explicitK2 ? k2Ng(singleLineDefects) : selectedMachineLine ? num(selectedMachineLine.ng_quantity) : num(args.form.ttNg),
+      ok_quantity:selectedMachineLine ? num(selectedMachineLine.ok_quantity) : num(args.form.ttOk),
+      ng_quantity:selectedMachineLine ? num(selectedMachineLine.ng_quantity) : num(args.form.ttNg),
       standard_output:resolvePositiveStandardOutput(args.form.productName,args.form.standardOutput), standard_time_seconds:null, standard_source:"DEFAULT", defects:singleLineDefects,
     });
+    }
   }
 
   if (isDoRun) {

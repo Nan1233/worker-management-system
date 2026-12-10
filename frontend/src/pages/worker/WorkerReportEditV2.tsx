@@ -157,12 +157,13 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         const rawExtra = typeof data.extra_data === "string" ? (() => { try { return JSON.parse(data.extra_data); } catch { return {}; } })() : (data.extra_data || {});
         const k2F = (Number(data.process_id) === 5 || s(data.process_code).toUpperCase() === "K2") && typeof rawExtra.k2_shortage_hours === "number" ? rawExtra.k2_shortage_hours : null;
         const actual = hm(k2F !== null ? data.actual_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross - lineTimeTotals.deduction : data.actual_time);
-        const total = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
-        const deduction = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.deduction : data.deduction_time);
+        const total = hm(k2F !== null ? data.total_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
+        const deduction = hm(k2F !== null ? data.deduction_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.deduction : data.deduction_time);
         const firstLine = editMachineLines[0];
         const nextForm: FormState = {
           ...initialForm,
           k2ShortageHours: k2F === null ? "" : String(k2F),
+          k2WorkbookMode: k2F === null ? "" : "K2",
           workDate: s(data.work_date).slice(0, 10), shift: s(data.shift || "A"), workerCode: s(data.worker_code), workerName: s(data.full_name || data.worker_name),
           trainingPercent: s(data.training_percent_snapshot ?? data.training_percent ?? data.hv_percent ?? ""), machineNo: s(data.machine_no).split(",")[0].trim() || s(firstLine?.machine_code), productName: s(data.product_name).split(",")[0].trim() || s(firstLine?.product_code), standardOutput: s(data.standard_output), actualOutput: s(data.actual_output), ttOk: s(data.tt_ok), ttNg: s(data.tt_ng), totalTime: `${total.hours}:${total.minutes}`, actualTime: `${actual.hours}:${actual.minutes}`, actualHours: actual.hours, actualMinutes: actual.minutes, deductionTime: `${deduction.hours}:${deduction.minutes}`, adjustmentCount: s(data.extra_data?.adjustment_count ?? data.adjustment_count ?? ""), note: s(data.note || data.notes), k1DeductionWork: s(data.extra_data?.k1_deduction_work ?? data.extra_data?.deduction_work ?? ""), kqdDapLai: s(data.kqd_dap_lai), kqdTuot: s(data.kqd_tuot), voDoLong: s(data.vo_do_long), xuocDoLong: s(data.xuoc_do_long), congGay: s(data.cong_gay), xoay: s(data.xoay), khongDut: s(data.khong_dut), baviaHut: s(data.bavia_hut), ppcm: s(data.ppcm), loiCaoSu: s(data.loi_cao_su), ngKichThuoc: s(data.ng_kich_thuoc), catLem: s(data.cat_lem), executionMethod: s(data.extra_data?.execution_method || data.execution_method || "AUTO")
         };
@@ -177,7 +178,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
          setWorkType(resolvedWorkType);
          writeForm("report-work-type", (current) => ({ ...current, workType: resolvedWorkType }));
         setExtraData(Object.fromEntries(Object.entries(rawExtra).filter(([key]) => key !== "adjustment_count" && key !== "work_type" && key !== "k2_shortage_hours").map(([key, value]) => [key, value == null ? "" : String(value)])));
-        setReport({ ...data, __edit_machine_lines: editMachineLines });
+        setReport({ ...data, __edit_machine_lines: editMachineLines, __k2_shortage_hours: k2F });
       } catch (e: any) {
         if (alive) setError(e?.response?.data?.message || e?.message || "Không tải được báo cáo.");
       } finally { if (alive) setLoading(false); }
@@ -229,7 +230,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       const selectedLineDeductions: string[] = [];
       rawLineDeductions.forEach((d: any) => { const key = findDeductionKey(d); const minutes = d.minutes ?? d.deduction_minutes ?? n(d.hours) * 60; if (key) { (lineDeductions as any)[key] = String(Math.round(n(minutes))); selectedLineDeductions.push(key); } });
       const deductionTimeHours = n(line.deduction_time_hours);
-      const actualTimeHours = report.k2ShortageHours !== undefined ? n(report.actual_time) : ((Number(report.process_id) === 5 || s(report.process_code).toUpperCase() === "K2") && form.k2ShortageHours !== "" ? n(report.actual_time) : Math.max(0, n(line.machine_time_hours) - deductionTimeHours));
+      let actualTimeHours = Math.max(0, n(line.machine_time_hours) - deductionTimeHours);
+      if (report.__k2_shortage_hours !== null && report.__k2_shortage_hours !== undefined) actualTimeHours = n(report.actual_time);
       const time = hm(actualTimeHours);
       return { ...createEmptyMachineLine(), id: line.id, otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), participationStart: s(line.participation_start_at).slice(11,16), participationEnd: s(line.participation_end_at).slice(11,16), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
     }));
@@ -292,7 +294,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
 
   // KQD is ordinary NG: actual output = TT OK + every NG (no KQD exclusion flag).
   const recalcQuality = (next: FormState) => {
-    const totalNg = editNgOptions.reduce((sum: number, item: any) => sum + (next.k2ShortageHours !== "" && ["TÁI ĐI CVN", "KQD"].includes(s(item.label).normalize("NFC").trim().toUpperCase()) ? 0 : Math.max(0, Math.trunc(n(next[item.key])))), 0);
+    const totalNg = editNgOptions.reduce((sum: number, item: any) => sum + (next.k2WorkbookMode === "K2" && next.k2ShortageHours !== "" && ["TÁI ĐI CVN", "KQD"].includes(s(item.label).normalize("NFC").trim().toUpperCase()) ? 0 : Math.max(0, Math.trunc(n(next[item.key])))), 0);
     return { ...next, ttNg: String(totalNg), actualOutput: String(Math.max(0, Math.trunc(n(next.ttOk))) + totalNg) };
   };
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
@@ -367,10 +369,12 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     const normalizedLines = operationMode === "MACHINE" ? machineLines.filter((line) => line.machineCode.trim() || line.productCode.trim()) : [];
     if (operationMode === "MACHINE" && (!normalizedLines.length || normalizedLines.some((line) => !line.machineCode.trim() || !line.productCode.trim()))) { setError("Vui lòng nhập đủ mã máy và mã sản phẩm cho từng máy."); return; }
     if (operationMode === "MACHINE" && normalizedLines.some(line => line.standardLoading)) { setError("Vui lòng chờ tải định mức."); return; }
-    if (operationMode === "MACHINE" && normalizedLines.length && !(capabilities.processCode === "K2" && usesSingleMachine && form.k2ShortageHours !== "")) {
+    if (operationMode === "MACHINE" && normalizedLines.length) {
       const validationError = validateMachineLines({
         processCode: capabilities.processCode,
-        machineLines: normalizedLines,
+        machineLines: capabilities.processCode === "K2" && usesSingleMachine && form.k2WorkbookMode === "K2" ? normalizedLines.map(line => ({ ...line, hours: form.actualHours, minutes: form.actualMinutes, deductions, selectedDeductions: selectedDeduction, okQuantity: form.ttOk, ngQuantity: currentForm.ttNg, defects: Object.fromEntries(editNgOptions.map(option => [option.key, currentForm[option.key] || ""])) })) : normalizedLines,
+        k2ShortageHours: form.k2WorkbookMode === "K2" ? form.k2ShortageHours : undefined,
+        activeNgOptions: editNgOptions,
         maxMachines: maxMachineCount,
         isMachineValid: (code) => editMachineOptions.some((item: any) => s(item.machine_code).trim().toUpperCase() === code.trim().toUpperCase()),
         isProductValid: (machineCode, productCode) => getMachineProductOptions(machineCode).some((item: any) => s(item.product_code).trim().toUpperCase() === productCode.trim().toUpperCase()),
@@ -380,7 +384,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     payload = buildProductionReportPayload({
       clientRequestId: null, processId: report.process_id, form: { ...currentForm, actualTime: `${form.actualHours}:${form.actualMinutes}`, deductionTime: form.deductionTime, totalTime: `${Math.floor(totalHours)}:${String(Math.round((totalHours % 1) * 60)).padStart(2, "0")}` },
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
-      machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
+      machineLines: capabilities.processCode === "K2" && usesSingleMachine && form.k2WorkbookMode === "K2" ? [] : normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
     traceEditQuantity("payload", { ttOk: payload.tt_ok, actualOutput: payload.actual_output, operationMode: payload.operation_mode });
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
@@ -390,7 +394,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       // reconstruct their detail rows (e.g. a failed master-data request).
       const originalDeductionMinutes = Math.round(n(report.deduction_time) * 60);
       const submittedDeductionMinutes = Math.round(n(payload.deduction_time) * 60);
-      let detailMinutes = (Array.isArray(payload.deductions) ? payload.deductions : [])
+      let detailMinutes = (form.k2WorkbookMode === "K2" && payload.machine_lines?.length ? payload.machine_lines[0].deductions || [] : Array.isArray(payload.deductions) ? payload.deductions : [])
         .reduce((sum: number, item: any) => sum + Math.round(n(item.hours) * 60), 0);
       // Some historical reports retain valid deduction details in the API but
       // the editor's master-data mapping may not serialize them back to payload.

@@ -44,7 +44,8 @@ export function calculateCountedNg(
     values: FormState,
     activeNgOptions: Array<{ key: string; code?: string | null; label?: string }>,
 ): number {
-    return activeNgOptions.reduce((sum, item) => sum + (String(values.k2ShortageHours ?? "").trim() !== "" && ["TÁI ĐI CVN", "KQD"].includes(String(item.label || "").normalize("NFC").trim().toUpperCase()) ? 0 : Number(values[item.key] || 0)), 0);
+    if (values.k2WorkbookMode === "K2" && String(values.k2ShortageHours ?? "").trim() !== "") return activeNgOptions.filter(item => !["TÁI ĐI CVN", "KQD"].includes(String(item.label || "").normalize("NFC").trim().toUpperCase())).reduce((sum, item) => sum + Number(values[item.key] || 0), 0);
+    return activeNgOptions.reduce((sum, item) => sum + Number(values[item.key] || 0), 0);
 }
 
 export function calculateActualOutput(
