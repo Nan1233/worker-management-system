@@ -129,7 +129,7 @@ function createApprovedReportRestoreService({
         return target.report[field] ?? null;
       });
       await connection.query(
-        `UPDATE production_reports SET ${parentFields.map((field) => `${field}=?`).join(',')}, updated_at=NOW() WHERE id=?`,
+        `UPDATE production_reports SET ${parentFields.map((field) => `${field}=?`).join(',')}, updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND) WHERE id=?`,
         [...parentValues, id]
       );
 

@@ -41,7 +41,7 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 
 | Task | Scope | Status | Evidence |
 | --- | --- | --- | --- |
-| 01 | Source verification | IN PROGRESS | FAIL on `926e60d608b0154c0936acb807ab314eef73e7b6` backend job 148821164480: two static assertions require old timestamp expression. HTTP lifecycle PASS job 148821144703. |
+| 01 | Source verification | DONE | VERIFIED on `daf028e3b18be93d77f73ffea4c68d59f40b13f0`: source runs 48450893305, 48450900780, 48450900705, 48450900711, 48450900737; new approved-concurrency changes require final-head verification. |
 | 02 | Gia công (GC) | IN PROGRESS | Disposable MySQL GC lifecycle passed 5/5 on `22a799d60c9645c9a6ef353e0208b56e7a8163d2` (run 48392432311); backend interval edits preserve machine event/output/worker credits, reject overlap and stale concurrency. Approved interval editor and dual mysql2 adapter are implemented. Actual GC monthly XLSX round-trip PASS on `8c1b0789f621de5ed017a65ea98ff057fe1f8855`, P0 job 148809645550 (two worker credits, one physical event, independent deduction totals, training snapshot). Remaining browser/other Excel paths; BLOCK_OWNER: authoritative shared-machine roster. |
 | 03 | Mài | IN PROGRESS | Focused calc/policy/frontend/export regressions pass; disposable HTTP lifecycle and monthly aggregate pass. |
 | 04 | Đo | IN PROGRESS | Single-machine policy regression and disposable HTTP lifecycle pass; no distinct workbook score oracle found in template. |

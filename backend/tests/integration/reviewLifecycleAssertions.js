@@ -71,6 +71,16 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.equal(Number(after.actual_output),Number(before.actual_output)+(machine?0:1));
   const staleApproved=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{...update,note:'Stale approved write',expected_updated_at:'2000-01-01 00:00:00'}});
   assert.equal(staleApproved.status,409,JSON.stringify(staleApproved.body));
+  const approvedAudit=async()=>Number((await db.query("SELECT COUNT(*) AS n FROM activity_logs WHERE action='REPORT_UPDATED' AND entity_type='approved_report' AND entity_id=?",[String(approvedId)]))[0][0].n);
+  const auditBefore=await approvedAudit();
+  const raceVersion=after.updated_at;
+  const approvedRace=await Promise.all(['Approved concurrent A','Approved concurrent B'].map(note=>h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note,reason:'Synthetic concurrent approved edit',expected_updated_at:raceVersion}})));
+  assert.deepEqual(approvedRace.map(result=>result.status).sort((a,b)=>a-b),[200,409],code+' concurrent approved writes');
+  const [[winnerRow]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
+  assert.equal(winnerRow.note,approvedRace[0].status===200?'Approved concurrent A':'Approved concurrent B');
+  assert.ok(new Date(winnerRow.updated_at).getTime()>new Date(raceVersion).getTime());
+  assert.equal(await approvedAudit(),auditBefore+1);
+  for(const key of ['tt_ok','tt_ng','actual_output','total_time','actual_time','deduction_time','training_percent_snapshot','standard_output'])assert.equal(String(winnerRow[key]),String(after[key]),code+' race preserves '+key);
   const [[count]]=await db.query('SELECT COUNT(*) AS n FROM production_reports WHERE source_temp_id=?',[id]);
   assert.equal(Number(count.n),1);
 }

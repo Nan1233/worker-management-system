@@ -293,9 +293,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       updateColumns.push('updated_by=?');
       updateValues.push(userId);
     }
-    updateColumns.push(isMachineReport && Number(before.process_id) === PROCESS_IDS.GC
-      ? 'updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND)'
-      : 'updated_at=NOW()');
+    updateColumns.push('updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND)');
     await connection.query(
       `UPDATE production_reports SET ${updateColumns.join(',')} WHERE id=?`,
       [...updateValues, Number(reportId)]
