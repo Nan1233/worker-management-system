@@ -367,7 +367,7 @@ for(const code of ['MAI','DO']){
   // Force a database failure after the parent UPDATE and pre-edit version
   // INSERT, at the child UPDATE. DDL is confined to this disposable fixture.
   const triggerName='rc_md_quantity_rollback_'+code.toLowerCase();
-  assert.ok(h.enabled && process.env.KTC_IT_DB_NAME,'disposable integration only');
+  assert.ok(h.enabled && globalThis.process.env.KTC_IT_DB_NAME,'disposable integration only');
   await s.db.query('CREATE TRIGGER '+triggerName+' BEFORE UPDATE ON production_report_machine_lines FOR EACH ROW BEGIN IF OLD.id = '+Number(originalLine.id)+' THEN SIGNAL SQLSTATE \'45000\' SET MESSAGE_TEXT = \'RC synthetic child write failure\'; END IF; END');
   try {
    const failed=await editQuantity(valid);
