@@ -2,9 +2,9 @@ const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.
 const db = require("../config/db");
 const { validateEncodedGcMachineProduct } = require("../utils/productMachineEligibility");
 const { gcWorkTypeLabel, gcWorkTypeFromOperationType, queryWithOptionalGcWorkType } = require("../utils/gcMachineWorkType");
-const { resolveStandard } = require("./standardResolutionService");
+const { resolveStandard: defaultResolveStandard, createStandardResolver } = require("./standardResolutionService");
 
-const query = (sql, params = []) => new Promise((resolve, reject) => {
+const defaultQuery = (sql, params = []) => new Promise((resolve, reject) => {
     db.query(sql, params, (error, rows) => error ? reject(error) : resolve(rows));
 });
 
@@ -12,7 +12,8 @@ const normalizeText = (value) => String(value ?? "").trim();
 const uniquePositiveIds = (items, key) => [...new Set((Array.isArray(items) ? items : []).map((item) => Number(item?.[key])).filter((id) => Number.isInteger(id) && id > 0))];
 const ZERO_STANDARD_GC_LONG_MANUAL_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
-const validateMasterData = async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, resolvedStandardSnapshot = null, extraData = null, ttNg }) => {
+const validateMasterData = async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, resolvedStandardSnapshot = null, extraData = null, ttNg }, { query = defaultQuery } = {}) => {
+    const resolveStandard = query === defaultQuery ? defaultResolveStandard : createStandardResolver({ query, cacheResults: false }).resolveStandard;
     const errors = {};
     const normalizedMachineNo = normalizeText(machineNo);
     const normalizedProductName = normalizeText(productName);
