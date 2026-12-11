@@ -223,11 +223,13 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
                INNER JOIN production_report_machine_lines ml ON ml.id=md.machine_line_id
               WHERE ml.report_id IN (${p}) AND md.quantity > 0
               ORDER BY ml.report_id,md.machine_line_id,md.id`, ids),
-      query(`SELECT ml.report_id, ed.id, ed.machine_event_id, ed.defect_type_id, ed.defect_code, ed.defect_name, ed.quantity, ed.responsible_worker_id
+      query(`SELECT ed.id, ed.machine_event_id, ed.defect_type_id, ed.defect_code, ed.defect_name, ed.quantity, ed.responsible_worker_id
                FROM machine_production_event_defects ed
-               INNER JOIN production_report_machine_lines ml ON ml.machine_event_id=ed.machine_event_id
-              WHERE ml.report_id IN (${p}) AND ed.quantity > 0
-              ORDER BY ml.report_id,ed.machine_event_id,ed.id`, ids)
+              WHERE ed.quantity > 0 AND EXISTS (
+                SELECT 1 FROM production_report_machine_lines ml
+                 WHERE ml.machine_event_id=ed.machine_event_id AND ml.report_id IN (${p})
+              )
+              ORDER BY ed.machine_event_id,ed.id`, ids)
     ]);
     deductionRows.push(...d); defectRows.push(...f); machineLineRows.push(...m); machineDefectRows.push(...md); eventDefectRows.push(...ed);
   }
@@ -262,8 +264,12 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     eventByReport.get(reportId).push(eventId);
   }
   const eventIds = [...new Set([...eventByReport.values()].flat())].filter(Boolean);
-  let eventRows = [];
-  for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+  // Monthly event rows already contain all fields required by eventMap.
+  // Fetch only linked IDs absent from the month/process result (including paged exports).
+  const linkedEventIds = new Set(eventIds);
+  const eventRows = physicalMachineEvents.filter(event => linkedEventIds.has(Number(event.id)));
+  const loadedIds = new Set(eventRows.map(event => Number(event.id)));
+  for (const ids of chunkArray(eventIds.filter(id => !loadedIds.has(id)), Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
     const p = ids.map(() => '?').join(',');
     const rows = await query(
       `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,maximum_output,standard_output
