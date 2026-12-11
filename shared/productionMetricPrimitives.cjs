@@ -13,8 +13,10 @@ const DEFAULT_SETTINGS = Object.freeze({
 });
 
 function asNumber(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const number = Number(String(value).replace(/,/g, '').trim());
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const text = String(value).replace(/,/g, '').trim();
+  if (!text) return null;
+  const number = Number(text);
   return Number.isFinite(number) ? number : null;
 }
 
