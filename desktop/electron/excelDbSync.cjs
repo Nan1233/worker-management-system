@@ -36,7 +36,7 @@ function asManualIntegerQuantity(value, processCode) {
 }
 const quantityReader = processCode => {
   const code = asText(processCode).toUpperCase();
-  return code === 'CAN' ? asCanQuantity : ['XLBV','SX3'].includes(code) ? value => asManualIntegerQuantity(value, code) : asInteger;
+  return code === 'CAN' ? asCanQuantity : ['EP','XLBV','SX3'].includes(code) ? value => asManualIntegerQuantity(value, code) : asInteger;
 };
 const readDetailNumber = (value, integer) => typeof integer === 'function' ? integer(value) : integer ? asInteger(value) : asNumber(value);
 
