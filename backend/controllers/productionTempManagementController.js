@@ -7,10 +7,11 @@ const ReviewService = require("../services/productionTempReviewService");
 const { publicMessage } = require("../utils/httpError");
 const { hasPermission } = require("../services/permissionService");
 const { assertProcessesScope } = require("../services/processAuthorizationService");
-const { validateMachineLines } = require("../services/machineLineValidationService");
+const { validateMachineLines, createMachineLineValidator } = require("../services/machineLineValidationService");
+const { query: transactionQuery } = require("../models/productionTempModelShared");
 const { validateFactoryMachineRules } = require("../services/factoryMachineRuleService");
 const { getProcessMachinePolicy } = require("../services/processMachinePolicy");
-const { validateProcessExtraData } = require("../services/processExtraDataValidationService");
+const { validateProcessExtraData, createProcessExtraDataValidator } = require("../services/processExtraDataValidationService");
 const { envEnabled } = require("../utils/featureFlags");
 const {
     toPositiveInteger,
@@ -249,6 +250,10 @@ exports.rejectSelectedReports = async (req, res) => {
 
 exports.updateTempReport = async (req, res) => {
     try {
+        const connection = req.transactionConnection;
+        const query = connection ? (sql, params) => transactionQuery(connection, sql, params) : null;
+        const machineValidator = query ? createMachineLineValidator({ query }) : validateMachineLines;
+        const extraDataValidator = query ? createProcessExtraDataValidator({ query }) : validateProcessExtraData;
         const reportId = toPositiveInteger(req.params.id);
         const changedBy = toPositiveInteger(req.user?.id);
         if (!reportId) return res.status(400).json({ success: false, message: "ID báo cáo không hợp lệ" });
@@ -269,13 +274,13 @@ exports.updateTempReport = async (req, res) => {
                 return res.status(403).json({ success:false, code:"WORKER_OWNERSHIP_FORBIDDEN", message:"Bạn không có quyền sửa báo cáo của công nhân khác" });
             }
         } else {
-            await assertProcessesScope(req.user, [current.process_id], { action:"REPORT_PENDING_EDIT" });
+            await assertProcessesScope(req.user, [current.process_id], { action:"REPORT_PENDING_EDIT", ...(connection ? { executor: connection } : {}) });
         }
 
         const payload = { ...current, ...(req.body || {}), defects: req.body?.defects ?? current.defects, deductions: req.body?.deductions ?? current.deductions };
         const hasExtraDataUpdate = Object.prototype.hasOwnProperty.call(req.body || {}, "extra_data");
         if (hasExtraDataUpdate) {
-            const extraDataValidation = await validateProcessExtraData({
+            const extraDataValidation = await extraDataValidator({
                 processCode: current.process_code || getProcessMachinePolicy(current.process_id).code,
                 extraData: payload.extra_data
             });
@@ -309,7 +314,7 @@ exports.updateTempReport = async (req, res) => {
         const modeError = machineModeError({ machinePolicy, operationMode, rawMachineLines, normalizedMachineNo });
         if (modeError) return sendValidationError(res, modeError.message, modeError.errors);
 
-        const machineValidation = await validateMachineLines({
+        const machineValidation = await machineValidator({
             processId: current.process_id,
             machineLines: rawMachineLines,
             operationType,
@@ -365,7 +370,7 @@ exports.updateTempReport = async (req, res) => {
             // Existing manager-scoped reports remain editable even if the worker's assignment
             // changed after submission; report ownership and manager process scope were checked above.
             skipWorkerProcessAssignment: String(req.user?.role || "").toLowerCase() !== "worker"
-        });
+        }, query ? { query } : undefined);
         if (!master.valid) return res.status(422).json({ success: false, message: "Dữ liệu danh mục không hợp lệ", errors: master.errors });
 
         const hasMachineLines = machineValidation.lines.length > 0;
