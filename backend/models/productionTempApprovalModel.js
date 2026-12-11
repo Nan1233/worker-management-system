@@ -23,8 +23,7 @@ const { validateApprovalSnapshot } = createApprovalSnapshotValidator({ getTempMa
 const { serializeExtraData: serializeExtraDataValue } = require("../utils/serializeReportExtraData");
 
 function serializeExtraData(value) {
-  const serialized = JSON.stringify(value);
-  return serialized === undefined ? serializeExtraDataValue(value) : serialized;
+  return serializeExtraDataValue(value);
 }
 const { createApprovedReportVersion } = require("../services/approvedVersionSnapshotService");
 const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
@@ -239,7 +238,7 @@ function buildApprovedReportInsertValues(item, reviewerId) {
             item.machine_standard_id || null,item.training_percent_snapshot ?? null,
             item.actual_output,item.tt_ok,item.tt_ng,item.kqd_dap_lai,item.kqd_tuot,item.vo_do_long,item.xuoc_do_long,
             item.cong_gay,item.xoay,item.khong_dut,item.bavia_hut,item.ppcm,item.loi_cao_su,item.ng_kich_thuoc,
-            item.cat_lem,item.note,serializeExtraDataValue(item.extra_data),"approved",item.review_note,reviewerId,
+            item.cat_lem,item.note,serializeExtraData(item.extra_data),"approved",item.review_note,reviewerId,
   ];
 }
 

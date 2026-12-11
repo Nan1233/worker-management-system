@@ -56,7 +56,8 @@ test('P0 runtime schema verifier uses a minimum structural contract and keeps fu
   assert.match(source, /extraColumns/);
   assert.match(source, /extraIndexes/);
   assert.match(source, /const ready =/);
-  assert.match(verifier, /Database runtime contract READY/);
+  assert.match(verifier, /if \(result\.ready\) \{\s*console\.log\(`Database canonical contract READY/);
+  assert.match(verifier, /process\.exitCode = 1/);
 });
 
 

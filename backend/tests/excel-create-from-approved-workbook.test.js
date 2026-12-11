@@ -31,8 +31,8 @@ test('Excel workbook exposes worker-entered operation fields and parser detects 
 
 test('failed Excel create rollback discards pooled connection rather than reusing it',()=>{
  const source=read('backend/services/approvedReportExcelCreateService.js');
- assert.match(source,/reusable=false;\s*conn\.destroy\(\)/);
- assert.match(source,/finally\{if\(reusable\)conn\.release\(\)/);
+ assert.match(source,/reusable=false;\s*if \(typeof conn\.destroy === 'function'\) \{\s*try \{ conn\.destroy\(\)/);
+ assert.match(source,/finally\{if\(reusable\)\{try\{conn\.release\(\)/);
 });
 
 test('permission override audit locks previous row and discards failed rollback sessions',()=>{

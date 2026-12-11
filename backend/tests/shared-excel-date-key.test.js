@@ -6,7 +6,7 @@ const { normalizeDateKey, toExcelDate } = require('../../shared/excelDateKey.cjs
 test('Excel date keys preserve date prefixes without timezone conversion', () => {
   assert.equal(normalizeDateKey('2026-11-30T23:59:59Z'), '2026-11-30');
   assert.equal(normalizeDateKey('2024-02-29'), '2024-02-29');
-  assert.equal(normalizeDateKey('2026-02-31'), '2026-02-31');
+  assert.equal(normalizeDateKey('2026-02-31'), '');
 });
 
 test('Excel date keys preserve local Date calendar fields', () => {
@@ -18,8 +18,8 @@ test('Excel date keys preserve local Date calendar fields', () => {
   }
 });
 
-test('Excel date conversion retains legacy rollover and empty-value behavior', () => {
-  assert.equal(toExcelDate('2026-02-31').getTime(), new Date(2026, 1, 31).getTime());
+test('Excel date conversion rejects impossible calendar dates and preserves empty-value behavior', () => {
+  assert.equal(toExcelDate('2026-02-31'), null);
   assert.equal(toExcelDate('2026-11-30T23:59:59Z').getTime(), new Date(2026, 10, 30).getTime());
   for (const value of [null, undefined, '', false, 0, 'bad', new Date(NaN)]) {
     assert.equal(normalizeDateKey(value), '');

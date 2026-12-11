@@ -39,12 +39,14 @@ test('deadlock 1213 reconciles after releasing the transaction, without automati
   assert.match(serviceSource, /error\?\.code === "ER_LOCK_DEADLOCK"/);
   assert.match(serviceSource, /is1205\(error\) \|\| is1213\(error\)/);
   assert.match(serviceSource, /error\?\.code === "ER_DUP_ENTRY" \|\| isSubmissionLockConflict\(error\)/);
-  assert.match(serviceSource, /if \(isSubmissionLockConflict\(error\)\) recoveryError = error/);
+  assert.match(serviceSource, /if \(error\?\.commitOutcomeUnknown \|\| isSubmissionLockConflict\(error\)\) recoveryError = error/);
   const release = serviceSource.indexOf('parentConnection.release(); endHold();');
   const recovery = serviceSource.indexOf('if (recoveryError) {', release);
-  const audit = serviceSource.indexOf("profile.measure('audit'", recovery);
-  assert.ok(release >= 0 && recovery > release && audit > recovery);
-  const reconciliation = serviceSource.slice(recovery, audit);
+  const audit = serviceSource.indexOf("profile.measure('audit'");
+  const commit = serviceSource.indexOf('await commit(parentConnection)', audit);
+  assert.ok(audit >= 0 && commit > audit && release > commit && recovery > release);
+  const reconciliation = serviceSource.slice(recovery);
+  assert.doesNotMatch(reconciliation, /profile\.measure\('audit'/);
   assert.match(reconciliation, /return recoverAfter1205\(data\)/);
   assert.doesNotMatch(reconciliation, /createCompleteReport\(|createModel\.create\(|beginReadCommittedTransaction\(/);
 });
