@@ -8,6 +8,7 @@ const AuditService = require('./auditService');
 const { normalizeApprovedReportPatch, getApprovedReportChangedFields } = require('../utils/approvedReportEditData');
 const { validateProductionReport } = require('../utils/reportValidation');
 const { PROCESS_IDS } = require('../domain/processMachinePolicy');
+const { mergeFirstObservationEdit } = require('../domain/gcKqdObservations');
 const { validateMasterData } = require('./reportBusinessValidationService');
 const { recalculateReportOutput } = require('./productionOutputCalculationService');
 const { assertProcessScope } = require('./processAuthorizationService');
@@ -235,6 +236,18 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       defects: normalizedPatch.defects ?? before.defects,
       deductions: normalizedPatch.deductions ?? before.deductions
     };
+    let gcExtra = null;
+    if (Number(before.process_id) === PROCESS_IDS.GC) {
+      const {parseExtraData} = require('../../shared/productionMetricPrimitives.cjs');
+      const previous = parseExtraData(before.extra_data,true);
+      const incoming = parseExtraData(inputPatch.extra_data,true);
+      if (Object.prototype.hasOwnProperty.call(previous,'gc_kqd_first_v1') || Object.prototype.hasOwnProperty.call(incoming,'gc_kqd_first_v1')) {
+        const [lines] = isMachineReport ? await connection.query('SELECT machine_code,product_code FROM production_report_machine_lines WHERE report_id=?',[Number(reportId)]) : [[]];
+        const patch = Object.prototype.hasOwnProperty.call(incoming,'gc_kqd_first_v1') ? {gc_kqd_first_v1:incoming.gc_kqd_first_v1} : {};
+        gcExtra = await mergeFirstObservationEdit({previous,incoming:patch,processCode:'GC',processId:before.process_id,operationType:payload.operation_type,lines,productName:payload.product_name,query:async(sql,params)=>(await connection.query(sql,params))[0]});
+        payload.extra_data = gcExtra;
+      }
+    }
     const explicitK2=Number(before.process_id)===5&&shortageHours(payload.extra_data).present;
     if(explicitK2&&!isMachineReport&&Array.isArray(normalizedPatch.defects)){
       const [catalogue]=await connection.query("SELECT id,defect_name FROM defect_types WHERE process_id=? AND status='active'",[before.process_id]);
@@ -407,6 +420,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       updateColumns.push('extra_data=?');
       updateValues.push(JSON.stringify(extra));
     }
+    if (gcExtra && Object.prototype.hasOwnProperty.call(inputPatch,'extra_data')) { updateColumns.push('extra_data=?'); updateValues.push(JSON.stringify(gcExtra)); }
     if (explicitK2 && Object.prototype.hasOwnProperty.call(normalizedPatch,'extra_data')) {
       updateColumns.push('extra_data=?');updateValues.push(JSON.stringify(normalizedPatch.extra_data));
     }

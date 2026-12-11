@@ -52,4 +52,32 @@ function readFirstObservationQuantity(extra) {
   }
   return Number.isSafeInteger(total) ? total : null;
 }
-module.exports = { normalizeFirstObservations, observationsForLines, readFirstObservationQuantity, isGcNest };
+// Only new or changed observations require current eligibility. An unchanged
+// historical observation remains valid after the product master is disabled.
+async function validateFirstObservationEligibility(extra, processId, query, previous = {}) {
+  const rows = extra?.[KEY];
+  if (!Array.isArray(rows) || !rows.length) return;
+  const old = new Map((Array.isArray(previous?.[KEY]) ? previous[KEY] : []).map(row => [identity(row.machine_code,row.product_code),row.quantity]));
+  const codes = [...new Set(rows.filter(row => old.get(identity(row.machine_code,row.product_code)) !== row.quantity).map(row => String(row.product_code).trim().toUpperCase()))];
+  if (!codes.length) return;
+  const enabledRows = await query(
+    `SELECT DISTINCT UPPER(TRIM(product_code)) AS product_code FROM product_standards
+      WHERE process_id=? AND status='active' AND gc_kqd_first_enabled=1
+        AND UPPER(TRIM(product_code)) IN (${codes.map(() => '?').join(',')})`, [Number(processId), ...codes]);
+  const enabled = new Set(enabledRows.map(row => String(row.product_code).trim().toUpperCase()));
+  const disabled = codes.filter(code => !enabled.has(code));
+  if (disabled.length) throw Object.assign(new Error('Mã sản phẩm chưa được bật KQD lần 1: '+disabled.join(', ')), {status:422,code:'GC_KQD_PRODUCT_NOT_ENABLED',isPublic:true});
+}
+async function mergeFirstObservationEdit({previous, incoming, processCode, processId, operationType, lines, productName, query}) {
+  const {parseExtraData} = require('../../shared/productionMetricPrimitives.cjs');
+  const old = parseExtraData(previous,true);
+  const patch = parseExtraData(incoming,true);
+  const merged = {...old,...patch};
+  if (!Object.prototype.hasOwnProperty.call(merged,KEY)) return merged;
+  // Omitted observations are retained. Changing their machine/product association
+  // requires an explicit replacement, never silently relabel historical counts.
+  const normalized = normalizeFirstObservations(merged,processCode,operationType,lines,productName);
+  await validateFirstObservationEligibility(normalized,processId,query,old);
+  return normalized;
+}
+module.exports = { validateFirstObservationEligibility, mergeFirstObservationEdit, normalizeFirstObservations, observationsForLines, readFirstObservationQuantity, isGcNest };

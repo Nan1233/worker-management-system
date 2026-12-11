@@ -183,7 +183,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
          const resolvedWorkType = String(data.process_code || "").trim().toUpperCase() === "CVK" ? (loadedWorkType || "XUATNHAP") : loadedWorkType;
          setWorkType(resolvedWorkType);
          writeForm("report-work-type", (current) => ({ ...current, workType: resolvedWorkType }));
-        setExtraData(Object.fromEntries(Object.entries(rawExtra).filter(([key]) => key !== "adjustment_count" && key !== "work_type" && key !== "k2_shortage_hours" && key !== "gc_kqd_first_v1").map(([key, value]) => [key, value == null ? "" : String(value)])));
+        setExtraData(Object.fromEntries(Object.entries(rawExtra).filter(([key, value]) => (typeof value === "string" || typeof value === "number") && key !== "adjustment_count" && key !== "work_type" && key !== "k2_shortage_hours" && key !== "gc_kqd_first_v1").map(([key, value]) => [key, value == null ? "" : String(value)])));
         setReport({ ...data, __edit_machine_lines: editMachineLines, __k2_shortage_hours: k2F, __gc_kqd_first_rows: kqdFirstRows });
       } catch (e: any) {
         if (alive) setError(e?.response?.data?.message || e?.message || "Không tải được báo cáo.");
@@ -404,6 +404,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     payload = buildProductionReportPayload({
       clientRequestId: null, processId: report.process_id, form: { ...currentForm, actualTime: `${form.actualHours}:${form.actualMinutes}`, deductionTime: form.deductionTime, totalTime: `${Math.floor(totalHours)}:${String(Math.round((totalHours % 1) * 60)).padStart(2, "0")}` },
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
+      previousFirstKqdRows: report.__gc_kqd_first_rows || [],
       machineLines: submittedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
     traceEditQuantity("payload", { ttOk: payload.tt_ok, actualOutput: payload.actual_output, operationMode: payload.operation_mode });

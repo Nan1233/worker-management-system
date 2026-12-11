@@ -24,7 +24,7 @@ const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService"
 
 const { submissionQueueKey, runSerializedSubmission } = require('./productionSubmissionQueue');
 const { selectReportDefects } = require("./productionTempDefectSource");
-const { normalizeFirstObservations } = require("../domain/gcKqdObservations");
+const { normalizeFirstObservations, validateFirstObservationEligibility } = require("../domain/gcKqdObservations");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rollbackOrThrow = async (connection, originalError) => {
@@ -196,26 +196,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
     data.extra_data = normalizeFirstObservations(data.extra_data, authoritativeCode, data.operation_type ?? data.operationType, machineLines, data.product_name);
-    // Authoritative product eligibility from migration 064. One batched lookup
-    // only for reports containing first-pass observations; no impact on ordinary
-    // submissions or previously persisted/idempotent reports.
-    const firstKqdRows = data.extra_data?.gc_kqd_first_v1;
-    if (Array.isArray(firstKqdRows) && firstKqdRows.length > 0) {
-        const codes = [...new Set(firstKqdRows.map(row => String(row.product_code).trim().toUpperCase()))];
-        const enabledRows = await query(db,
-            `SELECT DISTINCT UPPER(TRIM(product_code)) AS product_code
-               FROM product_standards
-              WHERE process_id = ? AND status = 'active' AND gc_kqd_first_enabled = 1
-                AND UPPER(TRIM(product_code)) IN (${codes.map(() => '?').join(',')})`,
-            [Number(data.process_id), ...codes]);
-        const enabled = new Set(enabledRows.map(row => String(row.product_code).trim().toUpperCase()));
-        const disabled = codes.filter(code => !enabled.has(code));
-        if (disabled.length) {
-            throw Object.assign(new Error('Mã sản phẩm chưa được bật KQD lần 1: ' + disabled.join(', ')), {
-                status: 422, code: 'GC_KQD_PRODUCT_NOT_ENABLED', isPublic: true
-            });
-        }
-    }
+    await validateFirstObservationEligibility(data.extra_data, data.process_id, (sql, params) => query(db, sql, params));
     if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || authoritativeCode === "CVK") {
         data.process_id = 30002; data.process_code = "CVK";
         await enforceDailyWorkerHours(data, db, [], "CVK");

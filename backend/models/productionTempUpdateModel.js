@@ -1,6 +1,7 @@
 const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
 const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
 const {parseExtraData,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
+const { mergeFirstObservationEdit } = require("../domain/gcKqdObservations");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
@@ -284,6 +285,16 @@ const updateModel = {
                 dailyHoursMachineLines = storedLines.map(line => ({ machine_code: line.machine_code, machine_time_hours: Number(line.machine_time_hours || 0), deduction_time_hours: Number(line.deduction_time_hours || 0) }));
             }
             await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
+            const processCode = String(processRows?.[0]?.process_code || "").trim().toUpperCase();
+            if (processCode === "GC" && (Object.prototype.hasOwnProperty.call(data,"extra_data") || Object.prototype.hasOwnProperty.call(parseExtraData(current.extra_data,true),"gc_kqd_first_v1"))) {
+                data.extra_data = await mergeFirstObservationEdit({
+                    previous: current.extra_data, incoming: data.extra_data, processCode,
+                    processId: current.process_id, operationType: data.operation_type ?? current.operation_type,
+                    lines: normalizedMachineLines ?? oldSnapshot?.machine_lines ?? [],
+                    productName: data.product_name ?? current.product_name,
+                    query: (sql,params) => query(connection,sql,params)
+                });
+            }
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => pendingEditableValueChanged(field, current[field], data[field]));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
             if (changes.length === 0 && !detailChanged && !resubmittingRejected) {
