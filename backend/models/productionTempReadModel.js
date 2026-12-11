@@ -57,8 +57,8 @@ async function getPreviousPendingCount(managerId, isAdmin) {
     return Number(rows?.[0]?.total || 0);
 }
 
-async function getTempMachineLines(id) {
-    return query(db, `SELECT ml.* FROM production_temp_machine_lines ml WHERE ml.temp_report_id = ? ORDER BY ml.id`, [id]);
+async function getTempMachineLines(id, executor = db) {
+    return query(executor, `SELECT ml.* FROM production_temp_machine_lines ml WHERE ml.temp_report_id = ? ORDER BY ml.id`, [id]);
 }
 
 function parseDefectsJson(value) {
@@ -287,12 +287,13 @@ module.exports = {
     // options.skipChildRows: the caller supplies its own defects/deductions (edit payload) and does not read these two
     // child lists, so they are not fetched (two fewer TiDB subrequests on Cloudflare Workers).
     async getDetail(id, options = {}) {
-        const rows=await query(db,`SELECT pr.*,w.worker_code,u.full_name,p.process_name,p.process_code,reviewer.full_name AS reviewer_name FROM production_reports_temp pr LEFT JOIN workers w ON pr.worker_id=w.id LEFT JOIN users u ON w.user_id=u.id LEFT JOIN processes p ON pr.process_id=p.id LEFT JOIN users reviewer ON reviewer.id=pr.reviewed_by WHERE pr.id=? LIMIT 1`,[id]);
+        const executor = options.executor || db;
+        const rows=await query(executor,`SELECT pr.*,w.worker_code,u.full_name,p.process_name,p.process_code,reviewer.full_name AS reviewer_name FROM production_reports_temp pr LEFT JOIN workers w ON pr.worker_id=w.id LEFT JOIN users u ON w.user_id=u.id LEFT JOIN processes p ON pr.process_id=p.id LEFT JOIN users reviewer ON reviewer.id=pr.reviewed_by WHERE pr.id=? LIMIT 1`,[id]);
         if(rows[0]){
             const [defects,deductions,machineLines]=await Promise.all([
-                options.skipChildRows===true?Promise.resolve([]):query(db,`SELECT d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity FROM production_temp_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id WHERE d.temp_report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]),
-                options.skipChildRows===true?Promise.resolve([]):query(db,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_temp_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.temp_report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]),
-                getTempMachineLines(id)
+                options.skipChildRows===true?Promise.resolve([]):query(executor,`SELECT d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity FROM production_temp_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id WHERE d.temp_report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]),
+                options.skipChildRows===true?Promise.resolve([]):query(executor,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_temp_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.temp_report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]),
+                getTempMachineLines(id, executor)
             ]);
             const can = isCanReport(rows[0]);
             const detailNg = ngDetailTotal(defects, can);
@@ -307,13 +308,13 @@ module.exports = {
             return normalizeReportTimestamps({...enriched,defects:mergeDefects(rows[0],defects,machineLines),worker_defects:workerDeclaredDefects(defects, can),deductions:normalizeDeductions(deductions),ng_detail_total:detailNg,ng_unclassified:ngUnclassified(ttNg,detailNg,can),ng_detail_complete:detailNg===ttNg});
         }
 
-        const approvedRows=await query(db,`SELECT pr.*,w.worker_code,u.full_name,p.process_name,p.process_code,reviewer.full_name AS reviewer_name FROM production_reports pr LEFT JOIN workers w ON pr.worker_id=w.id LEFT JOIN users u ON w.user_id=u.id LEFT JOIN processes p ON pr.process_id=p.id LEFT JOIN users reviewer ON reviewer.id=pr.reviewed_by WHERE pr.id=? AND pr.status='approved' LIMIT 1`,[id]);
+        const approvedRows=await query(executor,`SELECT pr.*,w.worker_code,u.full_name,p.process_name,p.process_code,reviewer.full_name AS reviewer_name FROM production_reports pr LEFT JOIN workers w ON pr.worker_id=w.id LEFT JOIN users u ON w.user_id=u.id LEFT JOIN processes p ON pr.process_id=p.id LEFT JOIN users reviewer ON reviewer.id=pr.reviewed_by WHERE pr.id=? AND pr.status='approved' LIMIT 1`,[id]);
         if(!approvedRows[0]) return null;
         const approved=approvedRows[0];
         const [defects, deductions, machineLines] = await Promise.all([
-            query(db,`SELECT d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity FROM production_report_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id WHERE d.report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]).catch(e => { console.warn('APPROVED DETAIL DEFECT FALLBACK:',e?.message||e); return []; }),
-            query(db,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_report_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]).catch(e => { console.warn('APPROVED DETAIL DEDUCTION FALLBACK:',e?.message||e); return []; }),
-            query(db,`SELECT ml.* FROM production_report_machine_lines ml WHERE ml.report_id=? ORDER BY ml.id`,[id]).catch(e => { console.warn('APPROVED DETAIL MACHINE FALLBACK:',e?.message||e); return []; })
+            query(executor,`SELECT d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity FROM production_report_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id WHERE d.report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]).catch(e => { if (options.executor) throw e; console.warn('APPROVED DETAIL DEFECT FALLBACK:',e?.message||e); return []; }),
+            query(executor,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_report_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]).catch(e => { if (options.executor) throw e; console.warn('APPROVED DETAIL DEDUCTION FALLBACK:',e?.message||e); return []; }),
+            query(executor,`SELECT ml.* FROM production_report_machine_lines ml WHERE ml.report_id=? ORDER BY ml.id`,[id]).catch(e => { if (options.executor) throw e; console.warn('APPROVED DETAIL MACHINE FALLBACK:',e?.message||e); return []; })
         ]);
         const can = isCanReport(approved);
         const detailNg = ngDetailTotal(defects, can);
