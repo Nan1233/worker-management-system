@@ -1483,7 +1483,7 @@ async function runAutomaticSync() {
     if (retryMonth) lastRetryMonth = retryMonth;
     const result = await syncAllProcessExcel(retryMonth
       ? { date: retryMonth + '-01', source: 'automatic-retry', scope: 'month' }
-      : { date: getDateParts().date, source: 'automatic' });
+      : { date: getDateParts().date, source: 'automatic', scope: 'month' });
     if (result?.success) lastSuccessfulSyncAt = Date.now();
     sendRenderer('ktc-excel-sync-result', result);
   } catch (error) {
@@ -1788,7 +1788,11 @@ function createWindow() {
   mainWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
     void writeLog(level >= 3 ? 'ERROR' : 'INFO', 'RENDERER', { message, line, sourceId });
   });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    if (tokenDiscoveryTimer) clearInterval(tokenDiscoveryTimer);
+    tokenDiscoveryTimer = null;
+    mainWindow = null;
+  });
 
   void mainWindow.loadFile(FRONTEND_INDEX).catch(async (error) => {
     await writeLog('ERROR', 'LOAD_FILE_FAILED', { frontendIndex: FRONTEND_INDEX, ...normalizeError(error) });
@@ -2093,7 +2097,21 @@ app.on('activate', () => {
   if (!hasSingleInstanceLock || quitting) return;
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  // Do not terminate while a workbook or import transaction is in flight.
+  if (syncRunning || excelDbSyncRunning || automaticSyncRunning) {
+    event.preventDefault();
+    if (!quitting) {
+      quitting = true;
+      stopAutomaticSync();
+      const drain = setInterval(() => {
+        if (syncRunning || excelDbSyncRunning || automaticSyncRunning) return;
+        clearInterval(drain);
+        app.quit();
+      }, 250);
+    }
+    return;
+  }
   quitting = true;
   if (tokenDiscoveryTimer) clearInterval(tokenDiscoveryTimer);
   if (excelDbSyncTimer) clearInterval(excelDbSyncTimer);
