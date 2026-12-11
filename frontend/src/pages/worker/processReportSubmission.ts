@@ -253,6 +253,27 @@ export function buildProductionReportPayload(args: {
   const submittedProductName = isCvk || isNonProductWorkWithinProcess ? "" : (isMaiWithoutMachine ? maiNoMachineProducts : (useMachineLinesPayload ? [...new Set(lines.map(l=>l.product_code).filter(Boolean))].join(", ") : resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "")));
   const submittedOperationMode = isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine ? "MANUAL" : (useMachineLinesPayload ? "MACHINE" : (args.usesAnyMachine&&!args.isCutLongProcess ? "MACHINE" : "MANUAL"));
 
+  // First-pass KQD is an observation, never a defect or an addition to final OK.
+  const firstKqdRows: Array<{machine_code:string; product_code:string; quantity:number}> = [];
+  const addFirstKqd = (value: string | undefined, machine: string, product: string) => {
+    if (value == null || value.trim() === "") return;
+    const quantity = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(quantity) || quantity > 100000000 || !product.trim()) {
+      throw new Error("KQD lần 1 phải là số nguyên không âm và có mã sản phẩm");
+    }
+    firstKqdRows.push({ machine_code: machine.trim(), product_code: product.trim(), quantity });
+  };
+  if (String(args.processCode || "").trim().toUpperCase() === "GC" && args.operationType === "LONG" && !isCvk && !isNonProductWorkWithinProcess && !noStandardLongWork) {
+    if (useMachineLinesPayload) {
+      for (const line of args.machineLines) {
+        if (!line.machineCode.trim() && !line.productCode.trim()) continue;
+        addFirstKqd(line.kqdFirst, line.machineCode, resolveSubmittedProductCode(line.productCode, line.machineCode, args.operationType, args.productOptions, args.processCode || ""));
+      }
+    } else {
+      addFirstKqd(args.form.kqdFirst, "", submittedProductName);
+    }
+  }
+
   return {
     process_id: effectiveProcessId, process_code: isDedicatedCvkProcess ? "CVK" : args.processCode, work_date:args.form.workDate, shift:args.form.shift,
     machine_no:submittedMachineNo,
@@ -267,7 +288,7 @@ export function buildProductionReportPayload(args: {
     standard_output:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? 0 : (isMaiWithoutMachine ? maiNoMachineStandard : (useMachineLinesPayload?lines.reduce((sum,l)=>sum+num(l.standard_output),0):resolvePositiveStandardOutput(args.form.productName,args.form.standardOutput))),
     actual_output:(isCvk || isNonProductWorkWithinProcess || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (explicitK2 ? num(args.form.ttOk) + k2Ng(defects) : actualOutput), tt_ok:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineOk : num(args.form.ttOk)), tt_ng:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineNg : explicitK2 ? k2Ng(defects) : num(args.form.ttNg)),
     kqd_dap_lai:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.kqdDapLai), kqd_tuot:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.kqdTuot), vo_do_long:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.voDoLong), xuoc_do_long:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.xuocDoLong), cong_gay:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.congGay), xoay:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.xoay), khong_dut:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.khongDut), bavia_hut:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.baviaHut), ppcm:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.ppcm), loi_cao_su:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.loiCaoSu), ng_kich_thuoc:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.ngKichThuoc), cat_lem:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.catLem),
-    note:args.form.note||"", extra_data:{...args.extraData, ...(explicitK2 ? { k2_shortage_hours: k2F } : {}), ...(isCvk && cvkWorkType ? { work_type: cvkWorkType, non_product_work: true, process_code: "CVK" } : {}), ...(isNonProductWorkWithinProcess ? { work_type: cvkWorkType || "CÔNG VIỆC KHÁC", non_product_work: true, parent_process_id: effectiveProcessId, process_code: args.processCode || args.extraData?.process_code } : {}), ...(Number(args.processId) === 4 ? { k1_deduction_work: String(args.form.k1DeductionWork || "").trim(), deduction_work: String(args.form.k1DeductionWork || "").trim() } : {}), adjustment_count:num(args.form.adjustmentCount), execution_method:executionMethod}, defects:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? [] : (isMaiWithoutMachine ? maiNoMachineDefects : defects), deductions:isMachineLineAccounting && !isMaiWithoutMachine ? [] : (isMaiWithoutMachine ? maiNoMachineDeductions : deductions), machine_lines:(isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine) ? [] : (useMachineLinesPayload?lines:[]), client_request_id:args.clientRequestId||undefined
+    note:args.form.note||"", extra_data:{...args.extraData, ...(firstKqdRows.length ? { gc_kqd_first_v1: firstKqdRows } : {}), ...(explicitK2 ? { k2_shortage_hours: k2F } : {}), ...(isCvk && cvkWorkType ? { work_type: cvkWorkType, non_product_work: true, process_code: "CVK" } : {}), ...(isNonProductWorkWithinProcess ? { work_type: cvkWorkType || "CÔNG VIỆC KHÁC", non_product_work: true, parent_process_id: effectiveProcessId, process_code: args.processCode || args.extraData?.process_code } : {}), ...(Number(args.processId) === 4 ? { k1_deduction_work: String(args.form.k1DeductionWork || "").trim(), deduction_work: String(args.form.k1DeductionWork || "").trim() } : {}), adjustment_count:num(args.form.adjustmentCount), execution_method:executionMethod}, defects:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? [] : (isMaiWithoutMachine ? maiNoMachineDefects : defects), deductions:isMachineLineAccounting && !isMaiWithoutMachine ? [] : (isMaiWithoutMachine ? maiNoMachineDeductions : deductions), machine_lines:(isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine) ? [] : (useMachineLinesPayload?lines:[]), client_request_id:args.clientRequestId||undefined
   } as ProductionReport;
 }
 
