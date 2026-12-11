@@ -103,3 +103,12 @@ test('CAN and EP valid zero output is distinct from unavailable plan or quantity
   assert.deepEqual([m.report_count,m.actual_output,m.planned_output,m.percent,m.score],[1,0,20,0,0]);
  }
 });
+
+ test('manual XLBV SX3 invalid historical quantity retains report count and unavailable aggregate',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ for(const process_code of ['XLBV','SX3']){
+ const row={...base,process_code,operation_mode:'MANUAL',id:991,actual_output:'12.00'};
+ const [valid]=buildCommonProcessMonthlySummaries([row]);assert.equal(valid.actual_output,12);assert.equal(valid.score,null);
+ const [invalid]=buildCommonProcessMonthlySummaries([row,{...row,id:992,actual_output:'1.25'}]);assert.equal(invalid.report_count,2);assert.deepEqual([invalid.actual_output,invalid.planned_output,invalid.percent,invalid.score],[null,null,null,null]);
+ }
+});
