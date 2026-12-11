@@ -140,16 +140,22 @@ function clearPermissionCache(userId) {
   if (userId) cache.delete(Number(userId));
   else cache.clear();
 }
-async function getEffectivePermissions(user) {
+async function getEffectivePermissions(user, { query = null } = {}) {
   const role = normalizeRole(user?.role);
   if (role === 'admin') return new Set(ALL_CODES);
   const userId = Number(user?.id || 0);
   const cached = cache.get(userId);
-  if (userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
+  if (!query && userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
   const generation = cacheGeneration;
   const result = defaultSet(role);
-  if (await ensureSchemaAvailable()) {
-    const [overrideRows] = await getDb().promise().query(`
+  // Transaction-bound reads bypass shared cache and schema promises. Never
+  // publish permission data observed inside an uncommitted transaction.
+  const schemaReady = query
+    ? Number((await query(`SELECT COUNT(*) total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('role_permission_overrides','user_permission_overrides')`, []))?.[0]?.total || 0) === 2
+    : await ensureSchemaAvailable();
+  if (schemaReady) {
+    const readRows = query || (async (sql, params) => (await getDb().promise().query(sql, params))[0]);
+    const overrideRows = await readRows(`
       SELECT permission_code,allowed,'role' AS override_scope
         FROM role_permission_overrides WHERE role=?
       UNION ALL
@@ -175,15 +181,15 @@ async function getEffectivePermissions(user) {
   // Enforce the current role ceiling on every effective-permission read.
   for (const code of [...result]) if (!CAPABILITIES[role]?.has(code)) result.delete(code);
   // Do not re-cache permission rows loaded before a concurrent override change.
-  if (userId && generation === cacheGeneration) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
+  if (!query && userId && generation === cacheGeneration) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
   return result;
 }
-async function hasPermission(user, code) {
+async function hasPermission(user, code, options = {}) {
   const role = normalizeRole(user?.role);
   const normalized = normalizeCode(code);
   if (role === 'admin') return true;
   if (role === 'admin_ops' && normalized === 'PERMISSION_MANAGE') return false;
-  const set = await getEffectivePermissions(user);
+  const set = await getEffectivePermissions(user, options);
   return set.has(normalized);
 }
 async function getAdminMatrix() {
