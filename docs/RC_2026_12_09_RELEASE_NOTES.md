@@ -420,3 +420,7 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 
 ### Task 16 — ambiguous submission COMMIT checkpoint
 - Implementation `ba3610a1`; regression `83bd0413` injects lost COMMIT acknowledgement after persistence and missing persistence, checks independent reconciliation after connection release, no mutation/audit replay and dedicated 409. NOT RUN. Grouped partial-child visibility, conflicting request payload, approved edit/approval reconciliation remain source/regression gaps. Task 16 PARTIALLY_FIXED. Task 19 PARTIALLY_FIXED (QR credential isolation and database identity verification outstanding). SOURCE COMPLETE 6/20; ACCEPTANCE DONE 6/20; no gate changes.
+
+
+### Task 16 — incomplete grouped COMMIT reconciliation regression
+- `8f073042` adds fault-injected grouped submission coverage: two expected child IDs, only one visible on recovery, dedicated 409, four read attempts, one transaction and no repeated mutation/audit. NOT RUN; group persistence and audit are mocked, not real database evidence. Conflicting payload identity and approved-edit/approval reconciliation remain SOURCE GAP. Task 16 PARTIALLY_FIXED; SOURCE COMPLETE 6/20; ACCEPTANCE DONE 6/20.
