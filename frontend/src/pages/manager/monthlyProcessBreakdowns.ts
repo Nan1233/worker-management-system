@@ -10,7 +10,15 @@ export function monthlyProcessBreakdowns(payload: Record<string, unknown>) {
       const code = String(row?.worker_code || "").trim();
       const processCode = String(row?.process_code || "").trim().toUpperCase();
       const percent = row?.percent == null || row.percent === "" ? NaN : Number(row.percent);
-      if (!code || !names[processCode] || !Number.isFinite(percent) || percent < 0) continue;
+      if (!code || !names[processCode]) continue;
+      if (!Number.isFinite(percent) || percent < 0) {
+        if (["CAN", "EP"].includes(processCode)) {
+          const parts = result.get(code) || [];
+          parts.push(`${names[processCode]} — (chưa xác định điểm)`);
+          result.set(code, parts);
+        }
+        continue;
+      }
       const score = row?.score == null || row.score === "" ? NaN : Number(row.score);
       const suffix = Number.isFinite(score) ? ` (${score} điểm)` : "";
       const parts = result.get(code) || [];
