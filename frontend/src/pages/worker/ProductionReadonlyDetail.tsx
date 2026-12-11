@@ -29,10 +29,10 @@ function parseArray(value: any): any[] {
   return [];
 }
 
-function DefectRows({ defects }: { defects: any[] }) {
+function DefectRows({ defects, quantityDigits = 0 }: { defects: any[]; quantityDigits?: number }) {
   const rows = (Array.isArray(defects) ? defects : []).filter((d) => num(d?.quantity) > 0);
   if (!rows.length) return <div className="rod-empty">Không có chi tiết lỗi được lưu ở cấp này.</div>;
-  return <div className="rod-defect-list">{rows.map((d, i) => <div className="rod-defect-row" key={`${d.defect_type_id || d.defect_code || i}-${i}`}><span><b>{d.defect_code || "NG"}</b> — {d.defect_name || "Chưa phân loại"}</span><strong>{fmt(d.quantity)}</strong></div>)}</div>;
+  return <div className="rod-defect-list">{rows.map((d, i) => <div className="rod-defect-row" key={`${d.defect_type_id || d.defect_code || i}-${i}`}><span><b>{d.defect_code || "NG"}</b> — {d.defect_name || "Chưa phân loại"}</span><strong>{fmt(d.quantity, quantityDigits)}</strong></div>)}</div>;
 }
 
 export default function ProductionReadonlyDetail() {
@@ -71,14 +71,17 @@ export default function ProductionReadonlyDetail() {
   if (error) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card rod-error">{error}</div></div></main>;
 
   const r = report || {};
+  const isCan = String(r.process_code || "").trim().toUpperCase() === "CAN" || Number(r.process_id) === 8;
+  const quantityDigits = isCan ? 2 : 0;
+  const fmtQuantity = (value: any) => value == null || value === "" ? "—" : fmt(value, quantityDigits);
   const machineLines = Array.isArray(r.machine_lines) ? r.machine_lines : [];
   const isGcMachineReport = String(r.process_code || "").trim().toUpperCase() === "GC" && machineLines.length > 0;
   const workerDefects = getWorkerDeclaredDefects<any>(r);
   const deductions = Array.isArray(r.deductions) ? r.deductions : [];
   // GC machine-line reports intentionally keep parent-level totals at zero; render the persisted line totals instead.
-  const totalOk = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ok_quantity ?? line.tt_ok), 0) : num(r.tt_ok ?? r.ok_quantity ?? r.total_ok);
-  const totalNg = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ng_quantity ?? line.tt_ng), 0) : num(r.tt_ng ?? r.ng_quantity ?? r.total_ng);
-  const totalOutput = isGcMachineReport ? totalOk + totalNg : num(r.actual_output ?? r.tt_sl ?? r.total_output);
+  const totalOk = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ok_quantity ?? line.tt_ok), 0) : (r.tt_ok ?? r.ok_quantity ?? r.total_ok ?? null);
+  const totalNg = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ng_quantity ?? line.tt_ng), 0) : (r.tt_ng ?? r.ng_quantity ?? r.total_ng ?? null);
+  const totalOutput = isGcMachineReport ? num(totalOk) + num(totalNg) : (r.actual_output ?? r.tt_sl ?? r.total_output ?? null);
   const lineDeductionHours = (line: any) => Math.max(0, num(line.deduction_time_hours));
   const achievementStored = r.achievement_percent ?? r.attainment_percent ?? r.percent_achieved;
   const isApprovedGcProduct = source === "approved" && String(r.process_code || "").trim().toUpperCase() === "GC" && String(r.operation_mode || "").trim().toUpperCase() !== "MACHINE" && machineLines.length === 0;
@@ -101,7 +104,7 @@ export default function ProductionReadonlyDetail() {
     </div></section>
 
     <section className="rod-card"><h3>Kết quả sản xuất</h3><div className="rod-kpi-grid">
-      <div><label>Sản lượng OK</label><strong className="ok">{fmt(totalOk)}</strong></div><div><label>Sản lượng NG</label><strong className="ng">{fmt(totalNg)}</strong></div><div><label>Tổng sản lượng</label><strong>{fmt(totalOutput)}</strong></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "warn" : ""}><label>% đạt</label><strong>{achievementStored != null ? pct(achievementStored) : "—"}</strong></div>
+      <div><label>Sản lượng OK</label><strong className="ok">{fmtQuantity(totalOk)}</strong></div><div><label>Sản lượng NG</label><strong className="ng">{fmtQuantity(totalNg)}</strong></div><div><label>Tổng sản lượng</label><strong>{fmtQuantity(totalOutput)}</strong></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "warn" : ""}><label>% đạt</label><strong>{achievementStored != null ? pct(achievementStored) : "—"}</strong></div>
     </div></section>
 
     <section className="rod-card"><h3>Chỉ số KPI</h3><div className="rod-grid rod-kpi-detail">
@@ -110,14 +113,14 @@ export default function ProductionReadonlyDetail() {
 
     <section className="rod-card"><h3>Chi tiết máy & sản phẩm</h3>{machineLines.length ? machineLines.map((line: any, index: number) => {
       const defects = parseDefects(line.defects ?? line.defects_json);
-      const ok = num(line.ok_quantity ?? line.tt_ok); const ng = num(line.ng_quantity ?? line.tt_ng);
+      const ok = line.ok_quantity ?? line.tt_ok ?? null; const ng = line.ng_quantity ?? line.tt_ng ?? null;
       const lineDeductions = parseArray(line.deductions_json ?? line.deductions);
       return <div className="rod-machine" key={line.id || index}><div className="rod-machine-head"><b>Máy {index + 1} · {line.machine_code || line.machine_no || "—"}</b><span>{line.product_code || line.product_name || "—"}</span></div><div className="rod-grid">
-        <div><label>Thời gian máy</label><b>{fmt(line.machine_time_hours ?? line.time_hours, 2)} giờ</b></div><div><label>Giờ trừ</label><b>{fmt(lineDeductionHours(line), 2)} giờ</b></div><div><label>Sản lượng OK</label><b className="ok">{fmt(ok)}</b></div><div><label>Sản lượng NG</label><b className="ng">{fmt(ng)}</b></div><div><label>Tổng máy</label><b>{fmt(ok + ng)}</b></div>
-      </div>{lineDeductions.length > 0 && <div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết thời gian trừ</div>{lineDeductions.map((d: any, i: number) => <div className="rod-defect-row" key={d.deduction_type_id || d.deduction_code || i}><span>{d.deduction_code || "TRỪ GIỜ"} — {d.deduction_name || d.name || "Chưa phân loại"}</span><strong>{fmt(d.hours ?? (num(d.minutes ?? d.deduction_minutes) / 60), 2)} giờ</strong></div>)}</div>}<div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết lỗi NG máy · {fmt(defects.reduce((sum, d) => sum + num(d.quantity), 0))} sản phẩm</div><DefectRows defects={defects}/></div></div>;
+        <div><label>Thời gian máy</label><b>{fmt(line.machine_time_hours ?? line.time_hours, 2)} giờ</b></div><div><label>Giờ trừ</label><b>{fmt(lineDeductionHours(line), 2)} giờ</b></div><div><label>Sản lượng OK</label><b className="ok">{fmtQuantity(ok)}</b></div><div><label>Sản lượng NG</label><b className="ng">{fmtQuantity(ng)}</b></div><div><label>Tổng máy</label><b>{fmtQuantity(ok == null || ng == null ? null : num(ok) + num(ng))}</b></div>
+      </div>{lineDeductions.length > 0 && <div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết thời gian trừ</div>{lineDeductions.map((d: any, i: number) => <div className="rod-defect-row" key={d.deduction_type_id || d.deduction_code || i}><span>{d.deduction_code || "TRỪ GIỜ"} — {d.deduction_name || d.name || "Chưa phân loại"}</span><strong>{fmt(d.hours ?? (num(d.minutes ?? d.deduction_minutes) / 60), 2)} giờ</strong></div>)}</div>}<div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết lỗi NG máy · {fmtQuantity(defects.reduce((sum, d) => sum + num(d.quantity), 0))} sản phẩm</div><DefectRows defects={defects} quantityDigits={quantityDigits}/></div></div>;
     }) : <div className={r.machine_lines_load_failed ? "rod-error" : "rod-empty"}>{r.machine_lines_load_failed ? "Không tải được danh sách máy của báo cáo này. Vui lòng tải lại trang; chưa thể kết luận báo cáo không có máy." : "Không có dữ liệu máy."}</div>}</section>
 
-    {!isGcMachineReport && <section className="rod-card"><h3>Chi tiết lỗi NG của người</h3><div className="rod-section-total">Tổng NG của người: <b>{fmt(totalNg)}</b></div><DefectRows defects={workerDefects}/>{totalNg > 0 && workerDefects.length === 0 && <div className="rod-unclassified">Có {fmt(totalNg)} NG nhưng báo cáo không có dòng phân loại lỗi người được lưu. Không lấy lỗi máy để thay thế.</div>}</section>}
+    {!isGcMachineReport && <section className="rod-card"><h3>Chi tiết lỗi NG của người</h3><div className="rod-section-total">Tổng NG của người: <b>{fmtQuantity(totalNg)}</b></div><DefectRows defects={workerDefects} quantityDigits={quantityDigits}/>{num(totalNg) > 0 && workerDefects.length === 0 && <div className="rod-unclassified">Có {fmtQuantity(totalNg)} NG nhưng báo cáo không có dòng phân loại lỗi người được lưu. Không lấy lỗi máy để thay thế.</div>}</section>}
 
     <section className="rod-card"><h3>Chi tiết thời gian trừ</h3>{deductions.length ? deductions.map((d: any, i: number) => <div className="rod-defect-row" key={`${d.deduction_type_id || d.deduction_code || i}`}><span>{d.deduction_code || "TRỪ GIỜ"} — {d.deduction_name || "Chưa phân loại"}</span><strong>{fmt(d.hours, 2)} giờ</strong></div>) : isGcMachineReport ? <div className="rod-empty">Thời gian trừ được lưu theo từng máy ở mục “Chi tiết máy & sản phẩm” phía trên.</div> : <div className="rod-empty">Không có thời gian trừ.</div>}</section>
   </div><style>{`
