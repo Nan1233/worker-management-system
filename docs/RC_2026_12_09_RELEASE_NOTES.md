@@ -407,3 +407,8 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Tasks 15/19: deployment-specific JWT audience on issuance `e68901f7` and both authentication paths `47f73023`, `5da58876`. Existing active session validation retained. Legacy access tokens without audience will require refresh/re-login in explicit deployment profiles; compatibility and cross-environment session regression pending. Actual JWT secret separation and grants remain external/runtime checks. Task 19 remains BLOCK EXTERNAL pending complete source review and runtime evidence.
 - Task 14: Worker readonly report request-key isolation, loading/error reset and retry `72f5cd42`; browser regression pending. Task 14 source review begun; broader UI review not completed.
 - No new task closure or acceptance pass. SOURCE COMPLETE IDs 01–06 (6/20); ACCEPTANCE DONE 6/20. Final performance gate 400/pool20/max3000ms/3-of-3 unchanged. No deployment or live DB operation.
+
+
+### Yearly Excel retry — focused regression checkpoint
+- Tasks 13/18: `f88f265d` adds behavioral tests executing the actual `performSync` orchestration with injected monthly I/O. Covers mixed success/failure/empty months, full month outcomes, retry of failed months only, partial and complete retry, and changed export-root rejection. No real workbook touched. Test NOT RUN at this checkpoint. Renderer merge, IPC validation, concurrency and workbook preservation remain separate source/test checkpoints; Windows/Office 2016/NAS verification remains runtime-dependent.
+- No task closure claimed: SOURCE COMPLETE IDs 01–06 (6/20), ACCEPTANCE DONE 6/20. PR remains Draft; no deploy or live DB operations. Performance gate unchanged: 400 workers, pool 20, max latency <= 3000 ms, 3/3.
