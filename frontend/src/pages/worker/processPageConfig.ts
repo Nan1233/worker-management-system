@@ -66,6 +66,7 @@ export type OperationMode = "MANUAL" | "MACHINE";
 export type MachineLineState = {
   id?: number;
     machineEventId?: number | null;
+    kqdFirst?: string;
     machineCode: string;
     productCode: string;
     materialCode: string;
