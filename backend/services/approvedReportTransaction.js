@@ -5,12 +5,17 @@
 async function withApprovedReportTransaction(db, reportId, execute) {
   const connection = await db.promise().getConnection();
   let discard = false;
+  let commitStarted = false;
   try {
     await connection.beginTransaction();
     const result = await execute(connection);
+    commitStarted = true;
     await connection.commit();
     return result;
   } catch (error) {
+    // A rejected COMMIT response cannot prove the server rolled back.
+    // Preserve the original error and never replay this mutation automatically.
+    if (commitStarted) error.commitOutcomeUnknown = true;
     try {
       await connection.rollback();
     } catch (rollbackError) {
@@ -29,6 +34,12 @@ async function withApprovedReportTransaction(db, reportId, execute) {
         originalCode: error?.code || null,
         rollbackCode: rollbackError?.code || null
       });
+    }
+    if (commitStarted && !discard && typeof connection.destroy === 'function') {
+      discard = true;
+      try { connection.destroy(); } catch (destroyError) {
+        console.error('APPROVED_REPORT_CONNECTION_DISCARD_FAILED', destroyError?.code || destroyError?.message);
+      }
     }
     throw error;
   } finally {
