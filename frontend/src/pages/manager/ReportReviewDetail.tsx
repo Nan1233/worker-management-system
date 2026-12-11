@@ -294,11 +294,17 @@ export default function ReportReviewDetail() {
         payload.machine_lines = intervalLines;
       }
       const result = await updateReport(Number(report.id), payload, source, source === "approved" ? (report.updated_at || null) : null);
-      const refreshed = await getReportById(Number(report.id), source);
+      const refreshed = await getReportById(Number(report.id), source).catch(() => null);
       setReport(refreshed || { ...payload, ...(result?.data || {}) });
       setEditing(false); setEdit(null); setChangeReason("");
       setMachineIntervalsChanged(false);
-      showToast("Đã lưu thay đổi báo cáo.", "success");
+      if (source === "approved" && result?.excel_sync?.status === "failed") {
+        showToast("Đã lưu báo cáo trong hệ thống nhưng chưa xếp được yêu cầu đồng bộ Excel. Hãy xuất lại Excel.", "warning");
+      } else if (!refreshed) {
+        showToast("Đã lưu báo cáo nhưng chưa tải lại được dữ liệu. Hãy mở lại báo cáo trước khi chỉnh sửa tiếp.", "warning");
+      } else {
+        showToast("Đã lưu thay đổi báo cáo.", "success");
+      }
     } catch (err: unknown) {
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể lưu báo cáo." : "Không thể lưu báo cáo.");
     } finally { setSaving(false); }
