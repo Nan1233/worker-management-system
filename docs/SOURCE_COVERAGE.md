@@ -41,3 +41,18 @@ Git tree at 2eac71cb4a916469c9045631a30df4f3abdcc852: 1813 tracked blobs, recurs
 - PARTIAL / RETRIEVED: `frontend/tests/mobile-build-scripts.test.cjs`
 
 No binary workbook inspection or complete migration, workflow, UI, test, SQL coverage claimed.
+
+## REM-005 additional retrieved paths (not full-system acceptance)
+- RETRIEVED / PARTIAL REVIEW: `backend/services/rejectSelectedTempReportsService.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/models/productionTempApprovalSelection.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/domain/productionTempApprovalSelection.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/utils/databaseErrorLogFields.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/services/refreshSessionService.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/controllers/authController.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/config/cloudflareDeploymentProfile.cjs`
+- RETRIEVED / PARTIAL REVIEW: `backend/services/productionTempReviewScopeService.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/tests/reject-selected-release.contract.test.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/tests/review-target-version-conflict.test.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/tests/cvk-existing-report-process-id.test.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/tests/review-rejection-row-lock.contract.test.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/tests/review-scope-query-rbac-lock-regression.test.js`

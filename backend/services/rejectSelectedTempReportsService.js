@@ -1,9 +1,11 @@
 const { toDateKey } = require("../utils/dateKey");
 const AuditService = require("./auditService");
+const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
 const { buildApprovalSelection, assertApprovalSelectionVersions } = require("../models/productionTempApprovalSelection");
 const { query, getConnection, beginTransaction, commit, rollback } = require("../models/productionTempModelShared");
 
 async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = false) {
+    assertReviewBatchSize(ids);
     const { reportIds, expectedById } = buildApprovalSelection(ids);
     const cleanReason = String(reason || "").trim();
     if (!reportIds.length) { const e = new Error("Danh sách báo cáo không hợp lệ"); e.status = 400; e.code = "INVALID_REJECT_SELECTION"; throw e; }

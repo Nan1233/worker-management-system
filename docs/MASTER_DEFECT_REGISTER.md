@@ -11,14 +11,14 @@ Audit baseline: 92a2634e0661cf4bf7f1ac2ea22cc7cb4134581a. Remediation baseline: 
 | AUD-005 | P3 | SOURCE_FIXED | Capacitor alignment e2723ee; tests 2eac71c; lockfile reproducibility open |
 | AUD-006 | P2 | SOURCE_FIXED | backend/worker.js drain before close b29bea3 |
 | AUD-007 | P2 | RISK | shared numeric parser comma semantics |
-| AUD-008 | P2 | PARTIAL | approval controller batch guard exists; legacy contract and rejection path open |
+| AUD-008 | P2 | SOURCE_FIXED_PARTIAL | active rejection controller and service now enforce existing 100-report limit; legacy input validation remains open |
 | AUD-009 | P2 | RISK | Excel proxy header provenance |
 | AUD-010 | P3 | UNKNOWN | legacy Render export paths |
 | AUD-011 | P2 | RISK | process-local approved edit lock; DB concurrency review |
 | AUD-012 | P2 | RISK | import preview path binding; main call sites |
 | AUD-013 | P2 | RISK | compressed workbook resource limits |
 | AUD-014 | P2 | RISK | CVK hardcoded ID/client code |
-| AUD-015 | P2 | OPEN | productionTempController raw errors |
+| AUD-015 | P2 | SOURCE_FIXED | active create/reject controller masks internal 5xx errors and uses sanitized DB error logging; runtime required |
 | AUD-016 | P3 | UNKNOWN | permission OR semantics; review callers |
 | AUD-017 | P2 | RISK | JWT audience main alias |
 | AUD-018 | P2 | RISK | auth cache cross-request pending I/O |
@@ -33,3 +33,8 @@ Audit baseline: 92a2634e0661cf4bf7f1ac2ea22cc7cb4134581a. Remediation baseline: 
 | DOC-006 | P2 | RUNTIME_REQUIRED / UNKNOWN | independent scoring oracle; revalidate against current source and authoritative requirements |
 | DOC-007 | P1 | RUNTIME_REQUIRED / UNKNOWN | runtime environment isolation; revalidate against current source and authoritative requirements |
 | DOC-008 | P1 | RUNTIME_REQUIRED / UNKNOWN | role/device E2E; revalidate against current source and authoritative requirements |
+
+## REM-005 additional evidence
+
+- AUD-022 (P2, OPEN): productionTempController exports its own rejectSelectedReports after spreading managementController, shadowing the tested management rejection implementation. Active service uses partial-success semantics and lacks the model's row-lock/visibility guards. Preserve intended partial success while investigating transactional CAS; do not replace blindly.
+- DOC-007: cloudflareDeploymentProfile.cjs enforces explicit test/production names, matching NODE_ENV and effective DB identity; deployed grants and runtime configuration remain unverified.

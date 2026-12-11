@@ -5,6 +5,9 @@ const managementController = require("./productionTempManagementController");
 const { getManualOutputCeilingViolation } = require("../services/manualOutputCeilingService");
 const { rejectSelectedTempReports } = require("../services/rejectSelectedTempReportsService");
 const { normalizeReviewTargets } = require("./productionTempControllerUtils");
+const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
+const { publicMessage } = require("../utils/httpError");
+const { databaseErrorLogFields } = require("../utils/databaseErrorLogFields");
 const { invalidateManagerReportLists } = require("../services/managerReportListCache");
 const { issueDuplicateConfirmation } = require("../services/duplicateConfirmationService");
 const { buildLogicalDuplicateKey } = require("../services/logicalDuplicateReportService");
@@ -123,14 +126,16 @@ const createTempReport = async (req, res, next) => {
                 console.error("DUPLICATE CONFIRMATION TOKEN ERROR:", tokenError);
             }
         }
-        console.error("OUTPUT CEILING VALIDATION ERROR:", error);
-        return res.status(error.status || 500).json({ success: false, code: error.code || "OUTPUT_CEILING_VALIDATION_FAILED", message: error.message || "Không thể kiểm tra giới hạn sản lượng" });
+        console.error("OUTPUT CEILING VALIDATION ERROR:", databaseErrorLogFields(error));
+        const status = Number(error?.status) || 500;
+        return res.status(status).json({ success: false, code: status >= 500 ? "OUTPUT_CEILING_VALIDATION_FAILED" : (error.code || "OUTPUT_CEILING_VALIDATION_FAILED"), message: status >= 500 ? "Không thể kiểm tra giới hạn sản lượng" : publicMessage(error, "Không thể kiểm tra giới hạn sản lượng") });
     }
 };
 
 const rejectSelectedReports = async (req, res) => {
     try {
         const targets = normalizeReviewTargets(req.body);
+        assertReviewBatchSize(targets);
         const ids = targets.map(item => item.id);
         const reviewerId = Number(req.user?.id);
         const isAdmin = String(req.user?.role || "").toLowerCase() === "admin";
@@ -142,8 +147,9 @@ const rejectSelectedReports = async (req, res) => {
         invalidateManagerReportLists();
         return res.status(200).json({ success: true, message: result.count > 0 ? "Đã từ chối báo cáo" : "Không có báo cáo nào còn đủ điều kiện để từ chối", data: result });
     } catch (error) {
-        console.error("REJECT SELECTED REPORTS ERROR:", error);
-        return res.status(Number(error?.status) || 400).json({ success: false, code: error?.code || "REJECT_SELECTED_FAILED", message: error?.message || "Không thể từ chối báo cáo", details: error?.details || undefined });
+        console.error("REJECT SELECTED REPORTS ERROR:", databaseErrorLogFields(error));
+        const status = Number(error?.status) || 500;
+        return res.status(status).json({ success: false, code: status >= 500 ? "REJECT_SELECTED_FAILED" : (error?.code || "REJECT_SELECTED_FAILED"), message: status >= 500 ? "Không thể từ chối báo cáo" : publicMessage(error, "Không thể từ chối báo cáo"), details: status < 500 && error?.isPublic ? error.details : undefined });
     }
 };
 
