@@ -1,6 +1,7 @@
 "use strict";
 
 const { buildLogicalDuplicateKey } = require("./logicalDuplicateReportService");
+const { observationsForLines } = require("../domain/gcKqdObservations");
 
 // Pure helpers for grouping machine/product lines into child production reports.
 // Keep these rules independent of transactions and DB access.
@@ -117,7 +118,7 @@ const splitMachineLinePayload = (data, lineOrLines, requestId, index, totalCount
                     .update(`mai-run:${canonicalKey}:${index}`).digest("hex")
                 : canonicalKey;
         })(),
-        extra_data: { ...extra, ...groupMetadata }
+        extra_data: { ...observationsForLines(extra, lines), ...groupMetadata }
     };
 };
 

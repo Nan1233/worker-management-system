@@ -24,6 +24,7 @@ const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService"
 
 const { submissionQueueKey, runSerializedSubmission } = require('./productionSubmissionQueue');
 const { selectReportDefects } = require("./productionTempDefectSource");
+const { normalizeFirstObservations } = require("../domain/gcKqdObservations");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rollbackOrThrow = async (connection, originalError) => {
@@ -194,6 +195,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
+    data.extra_data = normalizeFirstObservations(data.extra_data, authoritativeCode, data.operation_type ?? data.operationType, machineLines, data.product_name);
     if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || authoritativeCode === "CVK") {
         data.process_id = 30002; data.process_code = "CVK";
         await enforceDailyWorkerHours(data, db, [], "CVK");

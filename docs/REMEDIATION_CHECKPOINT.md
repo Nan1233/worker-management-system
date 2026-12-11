@@ -11,3 +11,6 @@ Parent 7d94188214331edca6b582bbab43340687348647. Active rejection batch guard an
 
 ## REM-006 batch 1
 Parent 94d9a42f0f4c1742584ab1c67520882b2bb82611. NEW-001–007 appended to original master task register. NEW-007 source implemented; remaining new features and previous defects open; no runtime tests. SOURCE_INCOMPLETE / NOT_READY_FOR_TEST.
+
+## REM-009 batch 1
+Parent e3254f66b9429fc927106e18175a17c8de14150d. NEW-003 submission metadata validation and split partitioning implemented; configuration, edit/approval/read/Excel/dashboard and UI open. No runtime results. SOURCE_INCOMPLETE / NOT_READY_FOR_TEST.

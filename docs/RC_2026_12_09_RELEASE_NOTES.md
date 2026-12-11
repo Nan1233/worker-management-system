@@ -441,3 +441,6 @@ These are explicit new requirements; original 20-task acceptance gates are uncha
 | NEW-007 | Frontend version near branding | SOURCE_IMPLEMENTED | Package metadata supplies web version; existing bundled Desktop display override preserved; login and role layouts show shared label; responsive/typecheck/runtime verification pending. |
 
 NEW-003 changes the previous KQD contract (all declared NG counted). Do not reinterpret historical defect quantities or migrate until the configured first/final mapping and compatibility policy are verified. NEW-005 requires authoritative LOT/source linkage and final accounting policy before schema writes. No runtime acceptance implied.
+
+### REM-009 — NEW-003 partial implementation
+Added versioned GC Lồng first-observation metadata at submission and per-child partitioning by machine/product. Final KQD remains ordinary NG; no historical mapping or data rewrite. New metadata is not yet exposed in UI, configured by product, or verified through edit/approval/export; do not mark feature accepted. No migration required for this JSON-only slice.

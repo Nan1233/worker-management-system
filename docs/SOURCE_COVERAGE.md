@@ -74,3 +74,12 @@ No binary workbook inspection or complete migration, workflow, UI, test, SQL cov
 - RETRIEVED / PARTIAL REVIEW: `frontend/scripts/forceFrontendVersion.cjs`
 - RETRIEVED / PARTIAL REVIEW: `backend/services/machinePerformanceService.js`
 - RETRIEVED / PARTIAL REVIEW: `backend/tests/kqd-canonicalization.test.js`
+
+## REM-009 partial review
+- `backend/services/productionMachineReportGrouping.js`
+- `backend/services/productionTempSubmissionService.js`
+- `backend/services/processExtraDataValidationService.js`
+- `backend/services/productionTempReportPayloadService.js`
+- `backend/utils/gcMachineWorkType.js`
+- `backend/utils/productionOperationNormalization.js`
+- `backend/domain/gcKqdObservations.js` (new)

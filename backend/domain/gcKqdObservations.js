@@ -1,0 +1,38 @@
+'use strict';
+
+// V1 observations are separate from NG. Historical KQD defect rows are never
+// reclassified. Final KQD remains an ordinary persisted NG detail.
+const KEY = 'gc_kqd_first_v1';
+const identity = (machine, product) => JSON.stringify([String(machine || '').trim().toUpperCase(), String(product || '').trim().toUpperCase()]);
+function invalid(message) {
+  return Object.assign(new Error(message), { status: 422, code: 'GC_KQD_OBSERVATION_INVALID', isPublic: true });
+}
+function normalizeFirstObservations(extra, processCode, operationType, lines, productName) {
+  if (!Object.prototype.hasOwnProperty.call(extra || {}, KEY)) return extra;
+  const rows = extra[KEY];
+  if (processCode !== 'GC' || !['LONG','NEST','NESTING','LỒNG'].includes(String(operationType || '').trim().toUpperCase())) throw invalid('KQD lần 1 chỉ áp dụng cho Gia công Lồng');
+  if (!Array.isArray(rows) || rows.length > 100) throw invalid('Danh sách KQD lần 1 không hợp lệ');
+  const allowed = new Map();
+  for (const line of lines.length ? lines : [{ machine_code: '', product_code: productName }]) {
+    const key = identity(line.machine_code, line.product_code);
+    if (allowed.has(key)) throw invalid('Không thể xác định duy nhất dòng máy và mã sản phẩm KQD');
+    allowed.set(key, line);
+  }
+  const seen = new Set();
+  const normalized = rows.map(row => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) throw invalid('Dòng KQD lần 1 không hợp lệ');
+    const key = identity(row.machine_code, row.product_code);
+    const line = allowed.get(key);
+    if (!line || !String(line.product_code || '').trim() || seen.has(key)) throw invalid('KQD lần 1 phải khớp duy nhất máy và mã sản phẩm báo cáo');
+    seen.add(key);
+    if (typeof row.quantity !== 'number' || !Number.isSafeInteger(row.quantity) || row.quantity < 0 || row.quantity > 100000000) throw invalid('KQD lần 1 phải là số nguyên không âm');
+    return { machine_code: String(line.machine_code || '').trim(), product_code: String(line.product_code).trim(), quantity: row.quantity };
+  });
+  return { ...extra, [KEY]: normalized };
+}
+function observationsForLines(extra, lines) {
+  if (!Object.prototype.hasOwnProperty.call(extra || {}, KEY)) return extra;
+  const allowed = new Set(lines.map(line => identity(line.machine_code, line.product_code)));
+  return { ...extra, [KEY]: extra[KEY].filter(row => allowed.has(identity(row.machine_code, row.product_code))) };
+}
+module.exports = { normalizeFirstObservations, observationsForLines };
