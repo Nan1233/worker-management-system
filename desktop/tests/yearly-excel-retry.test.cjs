@@ -91,3 +91,55 @@ test('manual export queue serializes retry with an in-flight yearly export and r
   assert.equal((await retry).success,true);
   assert.deepEqual(calls,['annual','retry']);
 });
+
+test('atomic overwrite preserves original and backup on locked target, network failure and later retry', async () => {
+  const os=require('node:os');
+  const io=require('node:fs/promises');
+  const dir=await io.mkdtemp(path.join(os.tmpdir(),'ktc-atomic-test-'));
+  try {
+    const target=path.join(dir,'report.xlsx');
+    const backup=path.join(dir,'backup.xlsx');
+    const original=Buffer.from('original workbook');
+    const replacement=Buffer.concat([Buffer.from([0x50,0x4b,0x03,0x04]),Buffer.from('synthetic replacement')]);
+    await io.writeFile(target,original);
+    let fault='EBUSY', sequence=0;
+    const begin=source.indexOf('async function atomicOverwrite(');
+    const end=source.indexOf('\n}\n',begin)+3;
+    assert.ok(begin>=0 && end>begin);
+    const run=vm.runInNewContext(source.slice(begin,end)+'\natomicOverwrite;',{
+      Buffer, process, path, randomUUID:()=>String(++sequence),
+      fs:{...io,rename:async(from,to)=>{
+        if(fault && (to===target || fault==='ENETUNREACH')) throw Object.assign(new Error('injected rename failure'),{code:fault});
+        return io.rename(from,to);
+      }},
+      RETRY_COUNT:2,RETRY_DELAY_MS:0,wait:async()=>{},
+      readExcelChanges:async()=>({managed:false,changes:[]}),
+      excelDbSyncState:new Map(),
+      backupExistingExcel:async()=>{
+        try{await io.copyFile(target,backup,fs.constants.COPYFILE_EXCL);}
+        catch(error){if(error.code!=='EEXIST')throw error;}
+        return backup;
+      },
+      importReceiptPath:p=>p+'.receipt',writeLog:async()=>{},normalizeError:e=>({code:e.code})
+    });
+    const locked=await run(target,replacement,'2026-01-01',dir);
+    assert.equal(locked.saved,false);
+    assert.deepEqual(await io.readFile(target),original);
+    assert.deepEqual(await io.readFile(backup),original);
+    assert.deepEqual(await io.readFile(locked.pendingPath),replacement);
+    assert.ok(!(await io.readdir(dir)).some(name=>name.endsWith('.tmp')));
+    fault='ENETUNREACH';
+    await assert.rejects(run(target,replacement,'2026-01-01',dir),{code:'ENETUNREACH'});
+    assert.deepEqual(await io.readFile(target),original);
+    assert.deepEqual(await io.readFile(backup),original);
+    assert.deepEqual(await io.readFile(locked.pendingPath),replacement);
+    assert.ok(!(await io.readdir(dir)).some(name=>name.endsWith('.tmp')));
+    fault=null;
+    const recovered=await run(target,replacement,'2026-01-01',dir);
+    assert.equal(recovered.saved,true);
+    assert.deepEqual(await io.readFile(target),replacement);
+    assert.deepEqual(await io.readFile(backup),original);
+    await assert.rejects(io.stat(locked.pendingPath),{code:'ENOENT'});
+    assert.ok(!(await io.readdir(dir)).some(name=>name.endsWith('.tmp')));
+  } finally {await io.rm(dir,{recursive:true,force:true});}
+});
