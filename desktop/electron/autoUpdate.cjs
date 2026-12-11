@@ -1,7 +1,7 @@
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { resolveUpdateChannel } = require('./updateChannel.cjs');
-const { ktcDeploymentEnvironment, ktcStoreDistribution } = require('../package.json');
+const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
 // Update notifications identify the incoming release, not the installed build's display label.
 
 // electron-builder portable executables are replaced manually; the installer
@@ -42,7 +42,7 @@ async function checkForUpdates() {
 
 // TEST installers are updated only from beta.yml / prerelease GitHub assets.
 // Never let an experimental TEST build receive production latest.yml releases.
-const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment);
+const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment, ktcUpdateChannel);
 autoUpdater.channel = updateSettings.channel;
 // Do not switch channels automatically when resolving a newer release.
 autoUpdater.allowDowngrade = false;
