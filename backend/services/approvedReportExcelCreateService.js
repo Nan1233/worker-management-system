@@ -68,6 +68,7 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
 
   const conn=await db.promise().getConnection();
   let reusable=true;
+  let commitStarted=false;
   try{
     await conn.beginTransaction();
     const logicalDuplicateKey = buildLogicalDuplicateKey({
@@ -126,8 +127,10 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     const version=await createApprovedReportVersion({reportId:id,reason:`Tạo mới từ Excel: ${sourceMeta?.file||'Desktop'}`,userId},conn);
     const snapshot=await loadApprovedAggregateSnapshot({reportId:id,executor:conn});
     await AuditService.logActivity({userId,action:'REPORT_CREATED_FROM_EXCEL',entityType:'approved_report',entityId:id,description:`Tạo báo cáo chính thức #${id} từ Excel`,metadata:{source_file:sourceMeta?.file||null,source_sheet:sourceMeta?.sheet||null,source_row:sourceMeta?.row||null,process_code:processCode,worker_code:workerCode,version},req},conn);
+    commitStarted=true;
     await conn.commit(); return {report:snapshot,version};
   }catch(e){
+    if(commitStarted) e.commitOutcomeUnknown=true;
     try { await conn.rollback(); }
     catch (rollbackError) {
       reusable=false;
@@ -138,6 +141,10 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
       }
       e.rollbackFailed = true;
       console.error('EXCEL_CREATE_ROLLBACK_FAILED', { originalCode: e?.code || null, rollbackCode: rollbackError?.code || null });
+    }
+    if(commitStarted && reusable && typeof conn.destroy === 'function') {
+      reusable=false;
+      try { conn.destroy(); } catch (destroyError) { console.error('EXCEL_CREATE_DISCARD_FAILED', destroyError?.code || destroyError?.message); }
     }
     throw e;
   }finally{if(reusable){try{conn.release();}catch(releaseError){console.error('EXCEL_CREATE_RELEASE_FAILED',releaseError?.code||releaseError?.message);}}}
