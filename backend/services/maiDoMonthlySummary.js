@@ -20,7 +20,7 @@ function buildMonthlySummaries(rows,processes){
   // Owner CAN F and EP G are productive hours; their workbook targets do not multiply training.
   const factor=['CAN','EP'].includes(code)?1:percent!==null&&percent>=0&&percent<=100?percent/100:null;
   const machine=String(row.operation_mode||'').trim().toUpperCase()==='MACHINE';
-  const output=asNumber(row.actual_output);
+  const output=['CAN','EP'].includes(code) && !validProcessQuantity(row.actual_output,code) ? null : asNumber(row.actual_output);
   const storedNet=asNumber(row.actual_time);
   const gross=asNumber(row.total_time), deduction=asNumber(row.deduction_time);
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
