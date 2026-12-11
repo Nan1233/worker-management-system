@@ -16,7 +16,7 @@ const finiteNumber = (value) => {
 
 // Keep HTTP request parsing here; the model owns the CVK database lookup.
 const findExistingCvkReportForRequest = (req) => findExistingCvkReport({
-    workerId: Number(req.user?.worker_id || req.body?.worker_id),
+    workerId: Number(req.user?.worker_id),
     workDate: String(req.body?.work_date || "").slice(0, 10),
     shift: String(req.body?.shift || "").trim(),
     workType: String(req.body?.extra_data?.work_type || req.body?.work_type || "").trim(),
@@ -46,7 +46,7 @@ const getDuplicateConfirmationContext = (req, existingReport) => {
             : [];
 
     return buildLogicalDuplicateKey({
-        workerId: Number(req.user?.worker_id || body.worker_id),
+        workerId: Number(req.user?.worker_id),
         processId: Number(body.process_id),
         processCode: body.process_code || body.extra_data?.process_code,
         workDate: body.work_date,
@@ -68,7 +68,7 @@ const attachDuplicateConfirmation = (req, error) => {
         : "temp";
     const logicalDuplicateKey = getDuplicateConfirmationContext(req, existing);
     const token = issueDuplicateConfirmation({
-        workerId: Number(req.user?.worker_id || req.body?.worker_id),
+        workerId: Number(req.user?.worker_id),
         logicalDuplicateKey,
         existingReportId: Number(existing.id),
         existingReportType: reportType,
@@ -82,6 +82,7 @@ const attachDuplicateConfirmation = (req, error) => {
 
 const createTempReport = async (req, res, next) => {
     try {
+        if (!Number.isSafeInteger(Number(req.user?.worker_id)) || Number(req.user.worker_id)<=0) return res.status(403).json({success:false,code:'WORKER_OWNERSHIP_FORBIDDEN',message:'Không xác định được công nhân đăng nhập'});
         const processId = finiteNumber(req.body?.process_id);
         const processCode = String(req.body?.process_code || req.body?.extra_data?.process_code || "").trim().toUpperCase();
         if (processId === 60006 || processCode === "CVK") {
