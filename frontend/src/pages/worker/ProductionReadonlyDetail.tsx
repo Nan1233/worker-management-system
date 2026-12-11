@@ -40,13 +40,19 @@ export default function ProductionReadonlyDetail() {
   const [searchParams] = useSearchParams();
   const source = String(searchParams.get("source") || "pending").toLowerCase() === "approved" ? "approved" : "pending";
   const navigate = useNavigate();
-  const [report, setReport] = useState<any>(null);
+  const [loaded, setLoaded] = useState<{key:string;report:any} | null>(null);
+  const requestKey = `${source}:${id}`;
+  const report = loaded?.key === requestKey ? loaded.report : null;
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{key:string;message:string} | null>(null);
+  const [retry, setRetry] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
+    setError(null);
+    setLoaded(null);
     (async () => {
       try {
         const reportId = Number(id);
@@ -54,21 +60,21 @@ export default function ProductionReadonlyDetail() {
         const raw: any = await getReportById(reportId, source);
         const data = raw?.report || raw?.data || raw;
         if (!data) throw new Error("Không tìm thấy báo cáo.");
-        if (alive) setReport(data);
+        if (alive) setLoaded({key:requestKey,report:data});
       } catch (e: any) {
-        if (alive) setError(e?.response?.data?.message || e?.message || "Không thể tải chi tiết báo cáo.");
+        if (alive) setError({key:requestKey,message:e?.response?.data?.message || e?.message || "Không thể tải chi tiết báo cáo."});
       } finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [id, source]);
+  }, [id, source, requestKey, retry]);
 
   useEffect(() => { setNow(Date.now()); const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
 
   const editWindow = getWorkerEditWindow(report, now);
   const remainingText = WORKER_EDIT_TIME_LIMIT_ENABLED ? formatRemaining(editWindow.remainingMs) : "";
 
-  if (loading) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card">Đang tải chi tiết báo cáo...</div></div></main>;
-  if (error) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card rod-error">{error}</div></div></main>;
+  if (loading || (!report && error?.key !== requestKey)) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card">Đang tải chi tiết báo cáo...</div></div></main>;
+  if (error?.key === requestKey) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card rod-error" role="alert">{error.message}<button type="button" onClick={() => { setLoading(true); setError(null); setRetry(value => value + 1); }}>Thử lại</button></div></div></main>;
 
   const r = report || {};
   const isCan = String(r.process_code || "").trim().toUpperCase() === "CAN" || Number(r.process_id) === 8;
