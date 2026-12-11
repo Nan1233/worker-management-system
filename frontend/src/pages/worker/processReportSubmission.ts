@@ -315,7 +315,7 @@ export function buildProductionReportPayloads(args: Parameters<typeof buildProdu
   const manualLines = completedLines.filter((line) => !line.machineCode.trim() && Boolean(line.productCode.trim()));
 
   if (!isMai && !isDo) return [buildProductionReportPayload(args)];
-  if (isMai && (machineLines.length === 0 || manualLines.length === 0)) {
+  if (isMai && manualLines.length === 0) {
     return [buildProductionReportPayload(args)];
   }
   // DO: a blank machine is valid. Never collapse multiple product-only lines
@@ -341,14 +341,17 @@ export function buildProductionReportPayloads(args: Parameters<typeof buildProdu
       }));
     });
   } else if (manualLines.length) {
-    payloads.push(buildProductionReportPayload({
-      ...args,
-      clientRequestId: baseRequestId ? `${baseRequestId}-H` : null,
-      machineLines: manualLines,
-      usesAnyMachine: false,
-      usesMultiMachineLines: false,
-      usesSingleMachine: false,
-    }));
+    // Preserve one product, hourly standard and time snapshot per manual MAI run.
+    manualLines.forEach((line, index) => {
+      payloads.push(buildProductionReportPayload({
+        ...args,
+        clientRequestId: baseRequestId ? `${baseRequestId}-H${index + 1}` : null,
+        machineLines: [line],
+        usesAnyMachine: false,
+        usesMultiMachineLines: false,
+        usesSingleMachine: false,
+      }));
+    });
   }
   return payloads.length ? payloads : [buildProductionReportPayload(args)];
 }
