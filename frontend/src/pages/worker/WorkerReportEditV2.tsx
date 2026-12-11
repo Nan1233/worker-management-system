@@ -1,3 +1,4 @@
+import FirstKqdSummary from "../../components/common/FirstKqdSummary";
 import { getStoredReportDeductions, mergeEditNgOptions, mergeEditDeductionOptions, mergeEditMachineOptions, mergeEditProductOptions } from "./workerReportEditOptions";
 import MachineOutputSummary from "./components/MachineOutputSummary";
 import type { ReactNode } from "react";
@@ -485,6 +486,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     <main className="worker-form-container">
       {error && <div className="worker-form-card" role="alert" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
       {readOnly && reportSupplement?.(report)}
+      {readOnly && <FirstKqdSummary report={report} />}
       {managerRoute && source === "approved" && !readOnly && <section className="worker-form-card" style={{ marginBottom: 12 }}>
         <label htmlFor="approved-change-reason" className="worker-field-label">Lý do chỉnh sửa báo cáo đã duyệt (bắt buộc)</label>
         <textarea id="approved-change-reason" className="worker-text-input" value={changeReason} onChange={(event) => setChangeReason(event.target.value)} maxLength={500} rows={3} required disabled={saving} />
