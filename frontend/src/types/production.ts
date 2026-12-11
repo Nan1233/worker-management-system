@@ -41,7 +41,7 @@ export interface ProductionReport {
 
     work_date: string;
     entry_date?: string;
-    extra_data?: Record<string, string | number | boolean | null>;
+    extra_data?: Record<string, string | number | boolean | null | Array<{ machine_code: string; product_code: string; quantity: number }>>;
     shift: string;
     machine_no: string;
     /** CVK only: canonical work type such as XUATNHAP, KTCD or TAIPP. */
