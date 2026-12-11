@@ -43,8 +43,10 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         if (!k2.valid || (k2.present && (!validateK2Hours(report).valid || machineLines.length !== 1))) {
             return { valid: false, lines: [], totals: null, errors: { machine_lines: 'Hợp đồng giờ Kiểm 2 không hợp lệ' } };
         }
-        if (machineLines.length > maxMachines) {
-            errors.machine_lines = `Chỉ được chọn tối đa ${maxMachines} máy`;
+        // DO is single-machine even when an edit caller supplies a generic limit.
+        const effectiveMaxMachines = quantityProcess === 'DO' ? 1 : maxMachines;
+        if (machineLines.length > effectiveMaxMachines) {
+            errors.machine_lines = `Chỉ được chọn tối đa ${effectiveMaxMachines} máy`;
             return { valid: false, lines: [], totals: null, errors };
         }
 
