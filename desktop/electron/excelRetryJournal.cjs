@@ -20,9 +20,17 @@ function createExcelRetryJournal({ apiBaseUrl: API_BASE_URL, getExportRoot, nasE
       throw error;
     }
   }
+  const pendingWrites = new Map();
   async function recordRetryMonth(date, pending) {
+    const journalPath = getRetryMonthsPath();
+    const previous = pendingWrites.get(journalPath) || Promise.resolve();
+    const current = previous.catch(() => {}).then(() => updateRetryMonth(date, pending, journalPath));
+    pendingWrites.set(journalPath, current);
+    try { await current; } finally { if (pendingWrites.get(journalPath) === current) pendingWrites.delete(journalPath); }
+  }
+  async function updateRetryMonth(date, pending, retryMonthsPath) {
     const month = date.slice(0, 7);
-    const retryMonthsPath = getRetryMonthsPath();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Invalid retry month');
     const months = new Set(await readRetryMonths(retryMonthsPath));
     if (pending) months.add(month); else months.delete(month);
     await fs.mkdir(path.dirname(retryMonthsPath), { recursive: true });
