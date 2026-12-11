@@ -18,12 +18,13 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   //   Định mức = Định mức SP/h × số giờ thực tế
   //   % định mức = TT / Định mức × % học việc
   // The training percentage is the immutable snapshot captured at report time.
-  const standardRate = num(report.standard_output);
+  const standardRate = workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
-  const actual = num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
+  const actual = workerPlan ? asNumber(report.actual_output) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
-  const trainingPercent = Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
-  const trainingFactor = trainingPercent / 100;
+  const savedTraining = asNumber(report.training_percent_snapshot);
+  const trainingPercent = workerPlan ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
+  const trainingFactor = trainingPercent === null ? null : trainingPercent / 100;
   const processCode = Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : String(report.process_code || '').trim().toUpperCase();
   const useTrainingPlan = explicitK2 || ['MAI','DO'].includes(processCode)
     || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
@@ -32,9 +33,9 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
   const standard = workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
   const achievement = workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
-  const ok = num(report.tt_ok);
-  const ng = num(report.tt_ng);
-  const ngRate = actual > 0 ? ng / actual : 0;
+  const ok = workerPlan ? asNumber(report.tt_ok) : num(report.tt_ok);
+  const ng = workerPlan ? asNumber(report.tt_ng) : num(report.tt_ng);
+  const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan ? null : 0;
   const deductions = Array.isArray(exportTimes.deductions) ? exportTimes.deductions : [];
   const defects = processCode === 'CAN' ? mergeDefects(report,report.defects,report.machineLines || report.machine_lines) : Array.isArray(report.defects) ? report.defects : [];
 
@@ -49,7 +50,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const values = [
     index + 1, report.worker_code ?? '', report.full_name ?? report.worker_name ?? '', report.machine_no ?? '', report.shift ?? '',
     trainingFactor, totalTime, actualTime,
-    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, Math.max(0, standard - actual),
+    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, workerPlan && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
     ...deductionValues,
     report.product_name ?? '', standard, actual, achievement,
     workDate ? new Date(`${workDate}T00:00:00`) : null,
