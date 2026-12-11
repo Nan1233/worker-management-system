@@ -44,7 +44,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             return { valid: false, lines: [], totals: null, errors: { machine_lines: 'Hợp đồng giờ Kiểm 2 không hợp lệ' } };
         }
         // DO is single-machine even when an edit caller supplies a generic limit.
-        const effectiveMaxMachines = quantityProcess === 'DO' ? 1 : maxMachines;
+        const effectiveMaxMachines = ['DO','K1','K2'].includes(quantityProcess) ? 1 : maxMachines;
         if (machineLines.length > effectiveMaxMachines) {
             errors.machine_lines = `Chỉ được chọn tối đa ${effectiveMaxMachines} máy`;
             return { valid: false, lines: [], totals: null, errors };
