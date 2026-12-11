@@ -29,7 +29,7 @@ function calculateNg(report = {}) {
     return { allNg: total, countedNg: total };
   }
   const detailNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
-  const explicitK2 = String(report.process_code||'').toUpperCase()==='K2' && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
+  const explicitK2 = (String(report.process_code||'').trim().toUpperCase()==='K2' || Number(report.process_id)===5) && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
   const allNg=explicitK2?asInteger(report.tt_ng):detailNg;
   return { allNg, countedNg: allNg, detailNg };
 }
@@ -50,7 +50,7 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
-  const inspection = ['K1','K2'].includes(String(report.process_code || '').trim().toUpperCase());
+  const inspection = ['K1','K2'].includes(String(report.process_code || '').trim().toUpperCase()) || [4,5].includes(Number(report.process_id));
   // Owner TT Kiểm: use the persisted productive hours, not total deductions.
   // F/CE category mapping is intentionally not inferred from legacy data.
   const commonHourly = ['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || Number(report.process_id) === 8 || Number(report.process_id) === 7;
