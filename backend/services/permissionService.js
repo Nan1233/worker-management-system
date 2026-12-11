@@ -180,6 +180,11 @@ async function getEffectivePermissions(user, { query = null } = {}) {
   // Persisted overrides may outlive role changes or predate write-side ceilings.
   // Enforce the current role ceiling on every effective-permission read.
   for (const code of [...result]) if (!CAPABILITIES[role]?.has(code)) result.delete(code);
+  // Do not authorize with an override snapshot invalidated during its read.
+  // Fail closed for this request rather than grant a stale permission.
+  if (!query && generation !== cacheGeneration) {
+    throw permissionError(503, 'PERMISSION_SNAPSHOT_CHANGED', 'Quyền vừa thay đổi. Vui lòng thử lại.');
+  }
   // Do not re-cache permission rows loaded before a concurrent override change.
   if (!query && userId && generation === cacheGeneration) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
   return result;
