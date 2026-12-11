@@ -128,3 +128,37 @@ test('Owner inspection KPI uses persisted net time, historical training and raw 
 test('CAN EP pending presentation uses productive hours, raw TT and historical hourly rate',()=>{
  for(const process_code of ['CAN','EP']){const actual=process_code==='CAN'?12.5:15;const m=kpi({process_code,actual_output:actual,tt_ok:process_code==='CAN'?12.35:14,tt_ng:process_code==='CAN'?.15:1,actual_time:2,standard_output:10,training_percent_snapshot:50,tt_dinh_muc_snapshot:30,nang_suat_percent_snapshot:99});assert.deepEqual([m.actual,m.ttDinhMuc,m.nangSuat],[actual,20,actual/20*100]);}
 });
+
+test('CAN pending and approved historical worker plan never substitutes current rate or machine hours for missing or zero values',()=>{
+ const approvedFile=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');
+ const approved=new Module(approvedFile,module);approved.filename=approvedFile;approved.paths=Module._nodeModulePaths(path.dirname(approvedFile));
+ const originalRequire=approved.require.bind(approved);
+ approved.require=id=>id==='./managerReportsPresentation'?loaded.exports:originalRequire(id);
+ approved._compile(ts.transpileModule(fs.readFileSync(approvedFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,approvedFile);
+ const base={process_id:8,process_code:'CAN',actual_output:12.35,tt_ok:12.15,tt_ng:.2,actual_time:2,standard_output:10,training_percent_snapshot:50,training_percent:100,target_output:99,machine_lines:[{machine_time_hours:5,standard_output:99}]};
+ for(const calc of [kpi,approved.exports.kpi]){
+  const valid=calc(base);
+  assert.deepEqual([valid.actual,valid.ttDinhMuc,valid.nangSuat,valid.hv],[12.35,20,12.35/20*100,50]);
+  for(const missing of [{standard_output:0},{standard_output:null},{actual_time:0},{actual_time:null}]){
+   const m=calc({...base,...missing});
+   assert.equal(m.ttDinhMuc,0);
+   assert.equal(m.nangSuat,null);
+   assert.equal(loaded.exports.pct(m.nangSuat),'—');
+   assert.deepEqual(metricStyle('productivity',m.nangSuat),{});
+  }
+  const zeroOutput=calc({...base,actual_output:0});
+  assert.equal(zeroOutput.nangSuat,0);
+  assert.equal(loaded.exports.pct(zeroOutput.nangSuat),'0%');
+ }
+});
+test('CAN monthly breakdown retains unavailable score distinctly from valid zero score',()=>{
+ const p=path.join(__dirname,'../src/pages/manager/monthlyProcessBreakdowns.ts');
+ const m=new Module(p,module);m.filename=p;m.paths=Module._nodeModulePaths(path.dirname(p));
+ m._compile(ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,p);
+ const result=m.exports.monthlyProcessBreakdowns({common_process_monthly_summary:[
+  {worker_code:'1234',process_code:'CAN',percent:null,score:null},
+  {worker_code:'1235',process_code:'CAN',percent:0,score:0}
+ ]});
+ assert.deepEqual(result.get('1234'),['Cán — (chưa xác định điểm)']);
+ assert.deepEqual(result.get('1235'),['Cán 0% (0 điểm)']);
+});
