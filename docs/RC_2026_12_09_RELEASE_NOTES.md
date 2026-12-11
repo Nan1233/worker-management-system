@@ -239,8 +239,8 @@ Source readiness is distinct from acceptance. SOURCE COMPLETE here means the acc
 | 04 | SOURCE COMPLETE | Accepted DO implementation | Workbook owner delta / final regression |
 | 05 | SOURCE COMPLETE | Accepted K1 implementation | Original workbook provenance |
 | 06 | SOURCE COMPLETE | Accepted K2 implementation | Separate machine score oracle / final regression |
-| 07 | REVIEWING | Q6 source enabled from original dependency evidence; exact CAN quantity totals | Final source parity; zero-target UI representation; runtime |
-| 08 | REVIEWING | H6 source enabled from original dependency evidence; historical worker plan/lifecycle/restore/sync retained | Final source parity; zero-target UI representation; runtime |
+| 07 | REVIEWING | Q6 evidence resolved; Manager/Worker historical KPI, decimal display, Excel null preservation and Dashboard worker completion corrected | Remaining full consumer parity and focused regression; runtime unverified |
+| 08 | REVIEWING | H6 evidence resolved; historical worker plan/lifecycle/restore/sync retained; shared Manager/Worker/Excel/Dashboard corrections | Remaining full consumer parity and focused regression; runtime unverified |
 | 09 | REVIEWING | Manual lifecycle present; aggregate/export/approved concurrency review outstanding | Final runtime |
 | 10 | BLOCK EXTERNAL | Manual lifecycle present; aggregate/export review outstanding | Workbook mapping and score evidence |
 | 11 | REVIEWING | CAN/EP score now uses verified aggregate formula; XLBV/SX3 mapping remains unverified | XLBV/SX3 field and scope evidence |
@@ -254,7 +254,7 @@ Source readiness is distinct from acceptance. SOURCE COMPLETE here means the acc
 | 19 | BLOCK EXTERNAL | Test DB configuration present; isolation source review outstanding | Actual deployed identity, JWT and grants |
 | 20 | REVIEWING | RC verification tooling present; source freeze not reached | Final acceptance |
 
-Count: SOURCE COMPLETE 6/20, SOURCE GAP 1/20, REVIEWING 5/20, NOT REVIEWED 2/20, BLOCK EXTERNAL 6/20. ACCEPTANCE DONE remains 6/20. These are provisional source classifications, not new acceptance decisions.
+Count: SOURCE COMPLETE 6/20, SOURCE GAP 1/20, REVIEWING 8/20, NOT REVIEWED 2/20, BLOCK EXTERNAL 3/20. ACCEPTANCE DONE remains 6/20. These are provisional source classifications, not new acceptance decisions.
 
 
 ### Task 16 — static testing checkpoint
@@ -389,3 +389,12 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - Excel-created approved reports now persist training_percent_snapshot explicitly before version/audit capture, correcting the previously unmatched INSERT placeholder count. Preserve zero machine output/rate with nullish fallback.
 - Canonical workers.updated_at is ON UPDATE and no effective-dated training history was found. For past work dates, accept a valid active worker master only when its last update predates the entire Vietnam work date; otherwise reject with TRAINING_SNAPSHOT_HISTORY_REQUIRED rather than fabricate historical training. For today's new report use the valid server master; no missing/invalid-to-100 fallback. Existing reports and existing ordinary submission rules unchanged. Historical records after master changes require an authorized history source; no migration/backfill applied.
 - Added historical drift/monthly stability, invalid/zero data, and INSERT binding regression code. No runtime acceptance claimed.
+
+
+### Current RC source checkpoint — CAN/EP and inherited implementation
+- Authoritative task-ID tally: SOURCE COMPLETE = 01, 02, 03, 04, 05, 06 (6/20); ACCEPTANCE DONE = the same six. Earlier 8/20 statements are historical and not supported by two additional identified IDs; do not count them. Other IDs retain the source table classifications. Task 07/08 remain REVIEWING, acceptance IN PROGRESS; Q6/H6 aggregate provenance resolved, not an external formula blocker.
+- Executor propagation: `6ac3b83`, `eb434fa`, `6af6325`, `198b786`, `edbafa5`, `69e2954`, `bcc770e`, `765f200` (including seven regression cases, NOT RUN). COMMIT ambiguity: `fce11cde`, `a68d9b2d`, `24b3c787`; adapter discard/reconciliation remains open.
+- Yearly Excel details/retry: `2547980c`, `b8f6aa6e`, `3d47b1a0`, `2f7778a7`, `c3588cb9`, `814396a6`; UI/preload/IPC implementation present, runtime and workbook safety regression pending.
+- CAN/EP Manager: `fdfd2388`, `428d9c5f`, `b95e1eca`, `d756b3e2`, `b0b17e01`; regression `fd07fb88` (two tests NOT RUN). Worker decimal and historical KPI: `2741fa9e`, `b53f1d38`; Excel historical null preservation `4d16cf33`.
+- Dashboard worker summary now returns unavailable completion for missing/invalid CAN/EP inputs and zero target, retaining ratio of totals for valid plans: `e3c6055c`; nullable frontend contract/display `f132dbee`. Scope/approved filters and physical machine metrics unchanged. Full process/product/dashboard parity and targeted tests remain open. No new acceptance pass.
+- External XLBV H4/I/L and SX3 mapping remain unresolved. Final-head verification, Office 2016/device/runtime, database isolation and 400 workers/pool 20/max 3000 ms/3-of-3 remain unchanged. PR stays Draft; NOT RELEASE READY.
