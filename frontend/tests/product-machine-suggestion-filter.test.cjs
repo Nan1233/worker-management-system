@@ -145,10 +145,12 @@ test('production bundle version replacement matches the frontend and service-wor
   const version = fs.readFileSync(path.join(root, 'src/config/version.ts'), 'utf8');
   const serviceWorker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
   const forceVersion = fs.readFileSync(path.join(root, 'scripts/forceFrontendVersion.cjs'), 'utf8');
-  const frontendVersion = version.match(/FRONTEND_VERSION = desktopDisplayVersion \|\| "([^"]+)"/)?.[1];
+  const frontendVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   assert.match(forceVersion, /const VERSION = require\("\.\.\/package\.json"\)\.version;/);
   const forcedVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   const workerVersion = serviceWorker.match(/const BUILD_VERSION = "([^"]+)"/)?.[1];
+  assert.match(version, /import packageMetadata from "\.\.\/\.\.\/package\.json"/);
+  assert.match(version, /FRONTEND_VERSION = desktopDisplayVersion \|\| packageMetadata\.version/);
   assert.ok(frontendVersion);
   assert.ok(forcedVersion);
   assert.ok(workerVersion);

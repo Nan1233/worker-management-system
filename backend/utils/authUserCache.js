@@ -65,8 +65,9 @@ async function getOrLoadAuthUser(userId, loader) {
       const normalized = normalizeAuthUser(user);
       if (pendingLoads.get(cacheKey) !== pending) {
         // An invalidated load must not authorize its original waiters either.
-        // Reuse a newer value/load or fetch again after the invalidation.
-        return getOrLoadAuthUser(userId, loader);
+        // Do not replay the invalidated loader: it may retain a stale request snapshot.
+        // Fail closed; a subsequent request can load a fresh identity.
+        return null;
       }
       if (normalized) {
         authUserCache.set(cacheKey, normalized, AUTH_USER_TTL_MS);

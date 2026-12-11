@@ -38,3 +38,8 @@ Audit baseline: 92a2634e0661cf4bf7f1ac2ea22cc7cb4134581a. Remediation baseline: 
 
 - AUD-022 (P2, OPEN): productionTempController exports its own rejectSelectedReports after spreading managementController, shadowing the tested management rejection implementation. Active service uses partial-success semantics and lacks the model's row-lock/visibility guards. Preserve intended partial success while investigating transactional CAS; do not replace blindly.
 - DOC-007: cloudflareDeploymentProfile.cjs enforces explicit test/production names, matching NODE_ENV and effective DB identity; deployed grants and runtime configuration remain unverified.
+
+## Final integration CI remediation batch 1
+- AUD-023 (P1, SOURCE_FIXED): manager approved KPI TS18047 nullable actual; explicit null guard, no numeric coercion.
+- AUD-024 (P1, SOURCE_FIXED): invalidated auth loader replay can repopulate stale identity; fail closed for original waiters, subsequent request reloads. Updated regression now demands stricter authorization.
+- AUD-025 (P2, SOURCE_FIXED): three frontend version contract files still expected literal version after metadata migration; retain source binding, package version and service-worker namespace checks.

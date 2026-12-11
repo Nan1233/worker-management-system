@@ -83,3 +83,13 @@ No binary workbook inspection or complete migration, workflow, UI, test, SQL cov
 - `backend/utils/gcMachineWorkType.js`
 - `backend/utils/productionOperationNormalization.js`
 - `backend/domain/gcKqdObservations.js` (new)
+
+## Final integration batch 1
+- RETRIEVED / FOCUSED REVIEW: `frontend/src/pages/manager/approvedReportsPresentation.ts`
+- RETRIEVED / FOCUSED REVIEW: `backend/utils/authUserCache.js`
+- RETRIEVED / FOCUSED REVIEW: `backend/tests/auth-cache-invalidation.test.js`
+- RETRIEVED / FOCUSED REVIEW: `frontend/tests/enterprise-hardening.test.cjs`
+- RETRIEVED / FOCUSED REVIEW: `frontend/tests/product-machine-suggestion-filter.test.cjs`
+- RETRIEVED / FOCUSED REVIEW: `frontend/tests/toast-click-shield.contract.test.cjs`
+- RETRIEVED / FOCUSED REVIEW: `frontend/public/sw.js`
+- RETRIEVED / FOCUSED REVIEW: `frontend/package.json`

@@ -14,3 +14,6 @@ Parent 94d9a42f0f4c1742584ab1c67520882b2bb82611. NEW-001–007 appended to origi
 
 ## REM-009 batch 1
 Parent e3254f66b9429fc927106e18175a17c8de14150d. NEW-003 submission metadata validation and split partitioning implemented; configuration, edit/approval/read/Excel/dashboard and UI open. No runtime results. SOURCE_INCOMPLETE / NOT_READY_FOR_TEST.
+
+## Final integration batch 1
+Parent f8f3962e890b9bb4f95fba03810c1827776b0c81. CI logs: jobs 149823709593, 149823709536, 149823709264, 149823709577, 149823709879, 149823836351. Fixed nullable KPI, stale auth replay and version contract regressions. Remaining CI failures, workbook and environment gates open. No merge. Test rollback anchor 21b6608f9a1da9ff873c1420388ca7c14b5e7352.

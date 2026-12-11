@@ -34,7 +34,7 @@ const kpi = (r: ProductionReport) => {
     const factor = Number.isFinite(parsedTraining) && parsedTraining >= 0 && parsedTraining <= 100 ? parsedTraining / 100 : null;
     const netCapacity = machineLines.length && !isInspection ? machineStandardTime : standard * actualTime;
     const ttDinhMuc = commonHourly ? standard * actualTime : useTrainingPlan ? (factor === null ? 0 : netCapacity * factor) : (num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && actualTime > 0 ? standard * actualTime : 0));
-    const nangSuat = (commonHourly || useTrainingPlan) ? (ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0) : (num(x.nang_suat_percent) || (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0));
+    const nangSuat = (commonHourly || useTrainingPlan) ? (ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0) : (num(x.nang_suat_percent) || (ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : 0));
     const dat = actual === null ? null : actual > 0 ? ok / actual * 100 : 0;
     const pp = actual === null
         ? (x.pp_percent == null || String(x.pp_percent).trim() === "" ? null : num(x.pp_percent))
