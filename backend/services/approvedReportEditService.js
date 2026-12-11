@@ -328,7 +328,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       deductions: validation.normalized.deductions,
       operationType: validation.normalized.operation_type ?? payload.operation_type,
       workDate: validation.normalized.work_date
-    });
+    }, { query: async (sql, params) => (await connection.query(sql, params))[0] });
     if (!master.valid) throw httpError(422, 'MASTER_DATA_INVALID', 'Dữ liệu danh mục không hợp lệ', master.errors);
 
     // Full-form edits may resend unchanged authority fields. Preserve the historical snapshot.
