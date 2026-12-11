@@ -246,7 +246,7 @@ Source readiness is distinct from acceptance. SOURCE COMPLETE here means the acc
 | 11 | REVIEWING | CAN/EP score now uses verified aggregate formula; XLBV/SX3 mapping remains unverified | XLBV/SX3 field and scope evidence |
 | 12 | REVIEWING | Dashboard approved-only alignment present; cross-consumer review outstanding | Final parity |
 | 13 | BLOCK EXTERNAL | Export filtering/deduplication implemented; workbook review outstanding | Original XLBV/SX3 formulas, Office 2016 |
-| 14 | NOT REVIEWED | Existing editor and decimal UI fixes; full component review outstanding | Device/browser |
+| 14 | REVIEWING | Existing editor and decimal UI fixes; readonly detail stale request and recovery corrected | Device/browser; remaining component review |
 | 15 | REVIEWING | Transaction and authorization review begun; broader security review outstanding | Runtime security acceptance |
 | 16 | REVIEWING | Submission recovery, review notification and shared proposal post-commit ownership corrected (Batches 03–05); transaction-local statement replay disabled and failed rollback pooled sessions discarded in the task-based static batch. Nested validation pool queries and full successful-path acquisition trace outstanding. | 400 requests, pool 20, max 3000 ms, 3/3 |
 | 17 | SOURCE GAP | MAI multi-run lifecycle implemented; GC browser lifecycle and full parity remain | Browser runtime |
@@ -254,7 +254,7 @@ Source readiness is distinct from acceptance. SOURCE COMPLETE here means the acc
 | 19 | BLOCK EXTERNAL | Test DB configuration present; isolation source review outstanding | Actual deployed identity, JWT and grants |
 | 20 | REVIEWING | RC verification tooling present; source freeze not reached | Final acceptance |
 
-Count: SOURCE COMPLETE 6/20, SOURCE GAP 1/20, REVIEWING 8/20, NOT REVIEWED 2/20, BLOCK EXTERNAL 3/20. ACCEPTANCE DONE remains 6/20. These are provisional source classifications, not new acceptance decisions.
+Count: SOURCE COMPLETE 6/20, SOURCE GAP 1/20, REVIEWING 9/20, NOT REVIEWED 1/20, BLOCK EXTERNAL 3/20. ACCEPTANCE DONE remains 6/20. These are provisional source classifications, not new acceptance decisions.
 
 
 ### Task 16 — static testing checkpoint
@@ -398,3 +398,12 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 - CAN/EP Manager: `fdfd2388`, `428d9c5f`, `b95e1eca`, `d756b3e2`, `b0b17e01`; regression `fd07fb88` (two tests NOT RUN). Worker decimal and historical KPI: `2741fa9e`, `b53f1d38`; Excel historical null preservation `4d16cf33`.
 - Dashboard worker summary now returns unavailable completion for missing/invalid CAN/EP inputs and zero target, retaining ratio of totals for valid plans: `e3c6055c`; nullable frontend contract/display `f132dbee`. Scope/approved filters and physical machine metrics unchanged. Full process/product/dashboard parity and targeted tests remain open. No new acceptance pass.
 - External XLBV H4/I/L and SX3 mapping remain unresolved. Final-head verification, Office 2016/device/runtime, database isolation and 400 workers/pool 20/max 3000 ms/3-of-3 remain unchanged. PR stays Draft; NOT RELEASE READY.
+
+
+### RC checkpoint — Tasks 09/10/11/12/14/15/19
+- Dashboard process/product unknown historical targets `5457648a`, nullable/decimal Statistics `c01b2a11`, CAN/EP historical precision `00ecc044`, regression `f4f0b39b` (NOT RUN). Tasks 07/08 remain REVIEWING; full consumer parity not established.
+- XLBV/SX3 integer historical aggregate validation `34115245`, regression `0ce7b1e7` (NOT RUN). Invalid quantity retains report count and makes aggregate unavailable. H4/I/L and SX3 workbook mapping remain external blockers; no score activated.
+- Task 19: bidirectional configured database identity guard `c962589a`, regression `edcb0649` (NOT RUN). This is configuration validation, not evidence of deployed database identity or grants.
+- Tasks 15/19: deployment-specific JWT audience on issuance `e68901f7` and both authentication paths `47f73023`, `5da58876`. Existing active session validation retained. Legacy access tokens without audience will require refresh/re-login in explicit deployment profiles; compatibility and cross-environment session regression pending. Actual JWT secret separation and grants remain external/runtime checks. Task 19 remains BLOCK EXTERNAL pending complete source review and runtime evidence.
+- Task 14: Worker readonly report request-key isolation, loading/error reset and retry `72f5cd42`; browser regression pending. Task 14 source review begun; broader UI review not completed.
+- No new task closure or acceptance pass. SOURCE COMPLETE IDs 01–06 (6/20); ACCEPTANCE DONE 6/20. Final performance gate 400/pool20/max3000ms/3-of-3 unchanged. No deployment or live DB operation.
