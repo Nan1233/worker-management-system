@@ -84,7 +84,7 @@ function machineLineRow(report, line, reportLevelDeductions = [], allowReportTot
     totalHours: round2(machineHours),
     workedHours: round2(workedHours),
     deductionHours: round2(deductionHours),
-    standard: Math.round(Math.max(0, toNumber(line.standard_output)) * workedHours * trainingFactor(report.training_percent)),
+    standard: Math.round(Math.max(0, toNumber(line.standard_output)) * workedHours * trainingFactor(report.training_percent_snapshot ?? report.training_percent)),
     ok, ng, tt: ok + ng,
     deductions, defects, warnings
   };
@@ -112,7 +112,7 @@ function manualRow(report) {
     totalHours: round2(totalHours),
     workedHours: round2(workedHours),
     deductionHours: round2(deductionHours),
-    standard: Math.round(Math.max(0, toNumber(report.standard_output)) * workedHours * trainingFactor(report.training_percent)),
+    standard: Math.round(Math.max(0, toNumber(report.standard_output)) * workedHours * trainingFactor(report.training_percent_snapshot ?? report.training_percent)),
     ok, ng, tt: ok + ng,
     deductions, defects, warnings
   };
