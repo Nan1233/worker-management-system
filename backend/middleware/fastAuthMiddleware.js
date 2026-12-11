@@ -35,7 +35,7 @@ module.exports = async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'], ...(['test','production'].includes(String(process.env.KTC_ENVIRONMENT || '').trim().toLowerCase()) ? { audience: `ktc-wms:${String(process.env.KTC_ENVIRONMENT).trim().toLowerCase()}` } : {}) });
   } catch (error) {
       return respondJwtFailure(res, error);
   }
