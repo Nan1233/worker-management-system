@@ -80,6 +80,8 @@ export default function ReportReviewDetail() {
   const [actionLoading, setActionLoading] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [edit, setEdit] = useState<ProductionReport | null>(null);
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("0");
@@ -115,9 +117,11 @@ export default function ReportReviewDetail() {
     try {
       const full = await getReportById(Number(item.id), source);
       setReport(full || item);
+      setStale(!full || !full.updated_at);
       setCurrentIndex(-1);
     } catch (err: unknown) {
       setReport(item);
+      setStale(true);
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể tải chi tiết báo cáo." : "Không thể tải chi tiết báo cáo.");
     } finally {
       setLoading(false);
@@ -154,6 +158,7 @@ export default function ReportReviewDetail() {
       setCurrentIndex(rows.findIndex(r => Number(r.id) === Number(target!.id)));
       const full = await getReportById(Number(target.id), source);
       setReport(full || target);
+      setStale(!full || !full.updated_at);
     } catch (err: unknown) {
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể tải báo cáo." : "Không thể tải báo cáo.");
       setReport(null);
@@ -180,13 +185,13 @@ export default function ReportReviewDetail() {
   const missingStandardWarning = !nonStandard && n(report?.standard_output) <= 0;
 
   const goTo = useCallback(async (direction: -1 | 1) => {
-    if (!list.length || currentIndex < 0 || actionLoading) return;
+    if (!list.length || currentIndex < 0 || actionLoading || saving || reloading || loading || editing) return;
     const nextIndex = currentIndex + direction;
     if (nextIndex < 0 || nextIndex >= list.length) return;
     await loadOne(list[nextIndex]);
     setCurrentIndex(nextIndex);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [actionLoading, currentIndex, list, loadOne]);
+  }, [actionLoading, currentIndex, list, loadOne, saving, reloading, loading, editing]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -209,14 +214,14 @@ export default function ReportReviewDetail() {
     const nextIndex = Math.min(oldIndex, rows.length - 1);
     const next = rows[nextIndex];
     const full = await getReportById(Number(next.id), source);
-    setList(rows); setCurrentIndex(nextIndex); setReport(full || next); setEditing(false); setEdit(null);
+    setList(rows); setCurrentIndex(nextIndex); setReport(full || next); setStale(!full || !full.updated_at); setEditing(false); setEdit(null);
     showToast(source === "pending" ? "Đã xử lý. Đang chuyển sang báo cáo tiếp theo." : "Đã cập nhật. Đang chuyển sang báo cáo tiếp theo.", "success");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const approve = async () => {
     const reportId = Number(report?.id);
-    if (!report || !canReview || actionLoading) return;
+    if (!report || !canReview || actionLoading || stale || loading || reloading || saving) return;
     if (!Number.isSafeInteger(reportId) || reportId <= 0) {
       setError("ID báo cáo không hợp lệ. Vui lòng quay lại danh sách và mở lại báo cáo.");
       return;
@@ -231,7 +236,7 @@ export default function ReportReviewDetail() {
   };
 
   const reject = async () => {
-    if (!report || !canReview || actionLoading) return;
+    if (!report || !canReview || actionLoading || stale || loading || reloading || saving) return;
     const reason = [rejectReason, rejectDetail.trim()].filter(Boolean).join(": ");
     if (!reason) { setError("Vui lòng nhập lý do từ chối."); return; }
     setActionLoading(true); setError("");
@@ -245,7 +250,7 @@ export default function ReportReviewDetail() {
   };
 
   const beginEdit = async () => {
-    if (!report || !canEdit) return;
+    if (!report || !canEdit || stale || loading || reloading || saving) return;
     setError("");
     try {
       const processId = Number(report.process_id);
@@ -264,7 +269,7 @@ export default function ReportReviewDetail() {
   };
 
   const saveEdit = async () => {
-    if (!edit || !report || saving) return;
+    if (!edit || !report || saving || stale || reloading || loading) return;
     const incompleteMessage = detectIncompleteMachineData(report as never);
     if (incompleteMessage) { setError(incompleteMessage); return; }
     if (source === "approved" && !changeReason.trim()) { setError("Vui lòng nhập lý do chỉnh sửa báo cáo đã duyệt."); return; }
@@ -295,12 +300,13 @@ export default function ReportReviewDetail() {
       }
       const result = await updateReport(Number(report.id), payload, source, source === "approved" ? (report.updated_at || null) : null);
       const refreshed = await getReportById(Number(report.id), source).catch(() => null);
-      setReport(refreshed || { ...payload, ...(result?.data || {}) });
+      if (refreshed?.updated_at) setReport(refreshed);
+      setStale(!refreshed?.updated_at);
       setEditing(false); setEdit(null); setChangeReason("");
       setMachineIntervalsChanged(false);
       if (source === "approved" && result?.excel_sync?.status === "failed") {
         showToast("Đã lưu báo cáo trong hệ thống nhưng chưa xếp được yêu cầu đồng bộ Excel. Hãy xuất lại Excel.", "warning");
-      } else if (!refreshed) {
+      } else if (!refreshed?.updated_at) {
         showToast("Đã lưu báo cáo nhưng chưa tải lại được dữ liệu. Hãy mở lại báo cáo trước khi chỉnh sửa tiếp.", "warning");
       } else {
         showToast("Đã lưu thay đổi báo cáo.", "success");
@@ -308,6 +314,21 @@ export default function ReportReviewDetail() {
     } catch (err: unknown) {
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể lưu báo cáo." : "Không thể lưu báo cáo.");
     } finally { setSaving(false); }
+  };
+
+  const reloadReport = async () => {
+    if (!report || reloading || saving || loading || editing) return;
+    setReloading(true);
+    setError("");
+    try {
+      const fresh = await getReportById(Number(report.id), source);
+      if (!fresh?.updated_at) throw new Error("Thiếu phiên bản báo cáo mới nhất.");
+      setReport(fresh);
+      setStale(false);
+    } catch {
+      setStale(true);
+      setError("Không thể tải lại báo cáo. Vui lòng thử lại.");
+    } finally { setReloading(false); }
   };
 
   const setEditField = (field: keyof ProductionReport, value: string | number) => setEdit(cur => cur ? { ...cur, [field]: value } : cur);
@@ -342,15 +363,16 @@ export default function ReportReviewDetail() {
       </header>
 
       {error && <div className="review-error-banner">{error}</div>}
+      {stale && <div className="review-alert" role="status">Dữ liệu hiển thị có thể đã cũ. Hãy tải lại báo cáo trước khi thao tác tiếp. <button type="button" disabled={reloading || saving || loading} onClick={() => void reloadReport()}>{reloading ? "Đang tải..." : "Tải lại báo cáo"}</button></div>}
       {(outputWarning || missingStandardWarning) && !nonStandard && (
         <div className="review-alert">⚠ <strong>Cần kiểm tra:</strong> {outputWarning ? `Sản lượng ${fmt(totalOutput)} vượt giới hạn tham chiếu ${fmt(ceiling)}.` : "Báo cáo chưa có định mức sản lượng."}</div>
       )}
       {nonStandard && <div className="review-info">ℹ Công việc <strong>{report.product_name || report.process_name}</strong> không có định mức sản lượng: không áp dụng các chỉ tiêu OK/NG, % đạt, năng suất và chi tiết lỗi.</div>}
 
       <section className="review-actions">
-        {source === "pending" && canReview && <button ref={approveRef} className="review-btn approve" type="button" onClick={() => void approve()} disabled={actionLoading || !Number.isSafeInteger(Number(report?.id)) || Number(report?.id) <= 0}>{actionLoading ? "Đang xử lý..." : "✓ Duyệt"}</button>}
-        {source === "pending" && canReview && <button className="review-btn reject" type="button" onClick={() => setRejectOpen(true)} disabled={actionLoading}>✕ Từ chối</button>}
-        {canEdit && <button className="review-btn edit" type="button" onClick={() => void beginEdit()} disabled={editing}>✎ Sửa báo cáo</button>}
+        {source === "pending" && canReview && <button ref={approveRef} className="review-btn approve" type="button" onClick={() => void approve()} disabled={stale || loading || reloading || saving || actionLoading || !Number.isSafeInteger(Number(report?.id)) || Number(report?.id) <= 0}>{actionLoading ? "Đang xử lý..." : "✓ Duyệt"}</button>}
+        {source === "pending" && canReview && <button className="review-btn reject" type="button" onClick={() => setRejectOpen(true)} disabled={stale || loading || reloading || saving || actionLoading}>✕ Từ chối</button>}
+        {canEdit && <button className="review-btn edit" type="button" onClick={() => void beginEdit()} disabled={editing || stale || reloading || loading || saving}>✎ Sửa báo cáo</button>}
         <span className="review-key-hint">← → hoặc ↑ ↓ để chuyển báo cáo · Esc để đóng</span>
       </section>
 
