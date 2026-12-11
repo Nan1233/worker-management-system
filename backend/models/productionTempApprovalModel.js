@@ -21,8 +21,6 @@ const { createStandardResolver } = require("../services/standardResolutionServic
 const { createApprovalSnapshotValidator } = require("../services/productionTempApprovalSnapshotService");
 const { validateApprovalSnapshot } = createApprovalSnapshotValidator({ getTempMachineLines });
 const { serializeExtraData: serializeExtraDataValue } = require("../utils/serializeReportExtraData");
-const { normalizeFirstObservations } = require("../domain/gcKqdObservations");
-const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
 
 function serializeExtraData(value) {
   const serialized = JSON.stringify(value);
@@ -577,13 +575,6 @@ module.exports = {
       const tempLinesCache = new Map();
       for (const item of rows) {
         await validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache);
-        // Approval copies the locked observation snapshot, not the current master policy.
-        // Disabled products remain valid historically; only verify identity and quantity.
-        const extra = parseExtraData(item.extra_data, true);
-        if (Object.prototype.hasOwnProperty.call(extra, "gc_kqd_first_v1")) {
-          const lines = tempLinesCache.get(Number(item.id)) || [];
-          item.extra_data = normalizeFirstObservations(extra, Number(item.process_id) === 1 ? "GC" : "", item.operation_type, lines, item.product_name);
-        }
 
         const { sql: parentInsertSql, params: parentInsertParams } = buildApprovedParentInsertQuery(item, reviewerId);
         const insertResult = await query(connection, parentInsertSql, parentInsertParams);
