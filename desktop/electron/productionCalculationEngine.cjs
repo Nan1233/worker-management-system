@@ -23,7 +23,7 @@ function normalizeCode(value) {
 }
 
 function explicitK2Shortage(report) {
-  if (normalizeCode(report.process_code) !== 'K2') return null;
+  if (normalizeCode(report.process_code) !== 'K2' && Number(report.process_id) !== 5) return null;
   let extra = report.extra_data;
   if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { throw new Error('Invalid K2 metadata'); } }
   if (!extra || !Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours')) return null;
@@ -34,7 +34,7 @@ function explicitK2Shortage(report) {
 // Export and snapshot consumers may supply only the numeric process ID.
 function resolveHourlyProcessCode(report) {
   const code = normalizeCode(report.process_code);
-  return Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : code;
+  return Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : Number(report.process_id) === 5 ? 'K2' : Number(report.process_id) === 4 ? 'K1' : code;
 }
 
 function calculateNg(report = {}) {
