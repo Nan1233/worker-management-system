@@ -131,11 +131,15 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     try { await conn.rollback(); }
     catch (rollbackError) {
       reusable=false;
-      conn.destroy();
+      if (typeof conn.destroy === 'function') {
+        try { conn.destroy(); } catch (destroyError) { console.error('EXCEL_CREATE_DISCARD_FAILED', destroyError?.code || destroyError?.message); }
+      } else {
+        reusable = true; // HTTP adapter releases its discarded transaction handle.
+      }
       e.rollbackFailed = true;
       console.error('EXCEL_CREATE_ROLLBACK_FAILED', { originalCode: e?.code || null, rollbackCode: rollbackError?.code || null });
     }
     throw e;
-  }finally{if(reusable)conn.release();}
+  }finally{if(reusable){try{conn.release();}catch(releaseError){console.error('EXCEL_CREATE_RELEASE_FAILED',releaseError?.code||releaseError?.message);}}}
 }
 module.exports={createApprovedReportFromExcel};
