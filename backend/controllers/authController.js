@@ -209,6 +209,7 @@ function generateAccessToken(user, familyId) {
         process.env.JWT_SECRET,
         {
             algorithm: 'HS256',
+            ...(['test','production'].includes(String(process.env.KTC_ENVIRONMENT || '').trim().toLowerCase()) ? { audience: `ktc-wms:${String(process.env.KTC_ENVIRONMENT).trim().toLowerCase()}` } : {}),
             expiresIn: ACCESS_TOKEN_EXPIRES_IN
         }
     );
