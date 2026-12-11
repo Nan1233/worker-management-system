@@ -1,0 +1,35 @@
+# Master Defect Register — REM-004 baseline
+
+Audit baseline: 92a2634e0661cf4bf7f1ac2ea22cc7cb4134581a. Remediation baseline: 2eac71cb4a916469c9045631a30df4f3abdcc852. No runtime PASS implied. Severity provisional; source-fixed is not closed acceptance. IDs refer to prior audit findings; line-level verification remains incomplete.
+
+| ID | Severity | State | Evidence / next action |
+|---|---|---|---|
+| AUD-001 | P2 | SOURCE_FIXED | excelDbSync.cjs strict quantities; 1c38a0f; tests aaba055 |
+| AUD-002 | P2 | SOURCE_FIXED | excelDbSync.cjs strict numeric edits; 1c38a0f; tests aaba055 |
+| AUD-003 | P2 | RISK | desktop/package.json quick build gates |
+| AUD-004 | P3 | UNKNOWN | desktop package/display version distinction |
+| AUD-005 | P3 | SOURCE_FIXED | Capacitor alignment e2723ee; tests 2eac71c; lockfile reproducibility open |
+| AUD-006 | P2 | SOURCE_FIXED | backend/worker.js drain before close b29bea3 |
+| AUD-007 | P2 | RISK | shared numeric parser comma semantics |
+| AUD-008 | P2 | PARTIAL | approval controller batch guard exists; legacy contract and rejection path open |
+| AUD-009 | P2 | RISK | Excel proxy header provenance |
+| AUD-010 | P3 | UNKNOWN | legacy Render export paths |
+| AUD-011 | P2 | RISK | process-local approved edit lock; DB concurrency review |
+| AUD-012 | P2 | RISK | import preview path binding; main call sites |
+| AUD-013 | P2 | RISK | compressed workbook resource limits |
+| AUD-014 | P2 | RISK | CVK hardcoded ID/client code |
+| AUD-015 | P2 | OPEN | productionTempController raw errors |
+| AUD-016 | P3 | UNKNOWN | permission OR semantics; review callers |
+| AUD-017 | P2 | RISK | JWT audience main alias |
+| AUD-018 | P2 | RISK | auth cache cross-request pending I/O |
+| AUD-019 | P2 | RISK | auth cache invalidation across instances |
+| AUD-020 | P2 | RISK | user management overlapping process scopes |
+| AUD-021 | P2 | RISK | legacy review without version |
+| DOC-001 | P1 | RUNTIME_REQUIRED / UNKNOWN | 400-worker latency stability; revalidate against current source and authoritative requirements |
+| DOC-002 | P1 | RUNTIME_REQUIRED / UNKNOWN | Office 2016 acceptance; revalidate against current source and authoritative requirements |
+| DOC-003 | P1 | RUNTIME_REQUIRED / UNKNOWN | SX3 workbook mapping; revalidate against current source and authoritative requirements |
+| DOC-004 | P1 | RUNTIME_REQUIRED / UNKNOWN | shared machine roster; revalidate against current source and authoritative requirements |
+| DOC-005 | P1 | RUNTIME_REQUIRED / UNKNOWN | CAN decimal contract; revalidate against current source and authoritative requirements |
+| DOC-006 | P2 | RUNTIME_REQUIRED / UNKNOWN | independent scoring oracle; revalidate against current source and authoritative requirements |
+| DOC-007 | P1 | RUNTIME_REQUIRED / UNKNOWN | runtime environment isolation; revalidate against current source and authoritative requirements |
+| DOC-008 | P1 | RUNTIME_REQUIRED / UNKNOWN | role/device E2E; revalidate against current source and authoritative requirements |
