@@ -63,3 +63,31 @@ test('changed export root rejects retry before touching any month', async () => 
   await assert.rejects(run({date:'2026-01-01',source:'manual',months:['2026-02'],expectedRoot:'different-root'}),/Thư mục xuất Excel đã thay đổi/);
   assert.deepEqual(calls,[]);
 });
+
+test('manual export queue serializes retry with an in-flight yearly export and recovers after failure', async () => {
+  const begin=source.indexOf('function enqueueManualExcelSync(');
+  const end=source.indexOf('function sendRenderer(',begin);
+  const calls=[];
+  let releaseFirst;
+  const gate=new Promise(resolve=>{releaseFirst=resolve;});
+  let entered;
+  const firstEntered=new Promise(resolve=>{entered=resolve;});
+  const queue=vm.runInNewContext('let manualSyncTail=Promise.resolve(), queuedManualSyncCount=0;\n'+source.slice(begin,end)+'\nenqueueManualExcelSync;',{
+    quitting:false,writeLog:async()=>{},
+    syncAllProcessExcel:async request=>{
+      calls.push(request.id);
+      if(request.id==='annual'){entered();await gate;throw new Error('network failure');}
+      return {success:true};
+    }
+  });
+  const annual=queue({id:'annual',date:'2026-01-01'});
+  const rejected=assert.rejects(annual,/network failure/);
+  await firstEntered;
+  const retry=queue({id:'retry',date:'2026-01-01',months:['2026-02']});
+  await Promise.resolve();
+  assert.deepEqual(calls,['annual']);
+  releaseFirst();
+  await rejected;
+  assert.equal((await retry).success,true);
+  assert.deepEqual(calls,['annual','retry']);
+});
