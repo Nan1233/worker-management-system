@@ -59,7 +59,8 @@ const query = async (executor, sql, params = []) => {
 let schemaReadyPromise = null;
 
 async function ensureSchema(executor = db) {
-  if (process.env.KTC_RUNTIME_SCHEMA_REPAIR !== '1') return true;
+  // DDL implicitly commits MySQL transactions. Never repair schema through a caller-owned executor.
+  if (executor !== db || process.env.KTC_RUNTIME_SCHEMA_REPAIR !== '1') return true;
   if (!schemaReadyPromise) {
     schemaReadyPromise = (async () => {
       const rows = await query(
