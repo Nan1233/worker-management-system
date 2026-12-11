@@ -1417,18 +1417,20 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
   });
   return result;
 }
-async function performSync({ date, source }) {
+async function performSync({ date, source, months = null, expectedRoot = null }) {
   const startedAt = Date.now();
   assertDate(date);
   const [year] = date.split('-');
   const root = getExportRoot();
+  if (expectedRoot && root !== expectedRoot) throw new Error('Thư mục xuất Excel đã thay đổi. Hãy khôi phục thư mục cũ trước khi xuất lại.');
+  const requestedMonths = months || Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const monthResults = [];
   await writeLog('INFO', 'YEARLY_APPROVED_EXPORT_START', {
-    year, source, monthsRequested: 12, policy: 'ALL_APPROVED_REPORTS_BY_MONTH'
+    year, source, monthsRequested: requestedMonths.length, policy: 'ALL_APPROVED_REPORTS_BY_MONTH'
   });
 
-  for (let month = 1; month <= 12; month += 1) {
-    const monthText = String(month).padStart(2, '0');
+  for (const yearMonth of requestedMonths) {
+    const monthText = yearMonth.slice(5);
     const monthDate = `${year}-${monthText}-01`;
     try {
       const result = await performSyncSingleMonth({ date: monthDate, source: `${source}:yearly` });
@@ -1508,7 +1510,7 @@ async function performSync({ date, source }) {
   return result;
 }
 
-async function syncAllProcessExcel({ date, source = 'manual', token: requestedToken = '', scope = 'year', processCodes = null } = {}) {
+async function syncAllProcessExcel({ date, source = 'manual', token: requestedToken = '', scope = 'year', processCodes = null, months = null, expectedRoot = null } = {}) {
   assertDate(date);
   const token = await waitForUsableRendererToken(requestedToken, 8_000);
   if (!token) throw new Error('Chưa đăng nhập hoặc thiếu token.');
@@ -1527,7 +1529,7 @@ async function syncAllProcessExcel({ date, source = 'manual', token: requestedTo
   currentToken = token;
   try {
     await writeLog('INFO', 'EXCEL_SYNC_LOCK_ACQUIRED', { date, source, queuedManualSyncCount });
-    return await (scope === 'month' ? performSyncSingleMonth({ date, source, processCodes }) : performSync({ date, source }));
+    return await (scope === 'month' ? performSyncSingleMonth({ date, source, processCodes }) : performSync({ date, source, months, expectedRoot }));
   } finally {
     syncRunning = false;
     await writeLog('INFO', 'EXCEL_SYNC_LOCK_RELEASED', { date, source, queuedManualSyncCount });
@@ -1916,6 +1918,10 @@ async function handleManualExcelSync(payload) {
   const selected = requested == null ? null : [...new Set(requested)];
   const processCodes = selected && selected.length < validCodes.length ? selected : null;
   const scope = processCodes || request.scope === 'month' ? 'month' : 'year';
+  assertDate(date);
+  const months = request.months == null ? null : request.months;
+  if (months !== null && (scope !== 'year' || !Array.isArray(months) || !months.length || months.length > 12 || months.some(month => typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.slice(0,4) !== date.slice(0,4)) || new Set(months).size !== months.length || typeof request.expectedRoot !== 'string' || !request.expectedRoot)) throw new Error('Danh sách tháng xuất lại không hợp lệ.');
+  const expectedRoot = months ? request.expectedRoot : null;
   const startedAt = Date.now();
   const requestId = randomUUID();
   const measurement = { requestId, date, scope, processCodes: processCodes || null };
@@ -1926,7 +1932,7 @@ async function handleManualExcelSync(payload) {
       throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng xuất, đăng nhập lại rồi thử cập nhật Excel.');
     }
     await writeLog('INFO', 'MANUAL_EXCEL_TOKEN_RESOLVED', { date });
-    const result = await enqueueManualExcelSync({ date, source: 'manual', token, scope, processCodes });
+    const result = await enqueueManualExcelSync({ date, source: 'manual', token, scope, processCodes, months, expectedRoot });
     await writeLog(result?.success ? 'INFO' : 'WARN', 'MANUAL_EXCEL_SYNC_FINISHED', {
       ...measurement,
       success: Boolean(result?.success),
