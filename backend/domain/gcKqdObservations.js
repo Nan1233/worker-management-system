@@ -3,6 +3,8 @@
 // V1 observations are separate from NG. Historical KQD defect rows are never
 // reclassified. Final KQD remains an ordinary persisted NG detail.
 const KEY = 'gc_kqd_first_v1';
+const { normalizeOperationType } = require('../utils/productionOperationNormalization');
+const isGcNest = (processCode, operationType) => String(processCode || '').trim().toUpperCase() === 'GC' && normalizeOperationType(operationType) === 'NEST';
 const identity = (machine, product) => JSON.stringify([String(machine || '').trim().toUpperCase(), String(product || '').trim().toUpperCase()]);
 function invalid(message) {
   return Object.assign(new Error(message), { status: 422, code: 'GC_KQD_OBSERVATION_INVALID', isPublic: true });
@@ -10,7 +12,7 @@ function invalid(message) {
 function normalizeFirstObservations(extra, processCode, operationType, lines, productName) {
   if (!Object.prototype.hasOwnProperty.call(extra || {}, KEY)) return extra;
   const rows = extra[KEY];
-  if (processCode !== 'GC' || !['LONG','NEST','NESTING','LỒNG'].includes(String(operationType || '').trim().toUpperCase())) throw invalid('KQD lần 1 chỉ áp dụng cho Gia công Lồng');
+  if (!isGcNest(processCode, operationType)) throw invalid('KQD lần 1 chỉ áp dụng cho Gia công Lồng');
   if (!Array.isArray(rows) || rows.length > 100) throw invalid('Danh sách KQD lần 1 không hợp lệ');
   const allowed = new Map();
   for (const line of lines.length ? lines : [{ machine_code: '', product_code: productName }]) {
@@ -35,4 +37,19 @@ function observationsForLines(extra, lines) {
   const allowed = new Set(lines.map(line => identity(line.machine_code, line.product_code)));
   return { ...extra, [KEY]: extra[KEY].filter(row => allowed.has(identity(row.machine_code, row.product_code))) };
 }
-module.exports = { normalizeFirstObservations, observationsForLines };
+// Only explicitly versioned observations are treated as first-pass counts.
+// Never infer first-pass quantities from historical defect codes or legacy columns.
+function readFirstObservationQuantity(extra) {
+  if (typeof extra === 'string') {
+    try { extra = JSON.parse(extra); } catch { return null; }
+  }
+  const rows = extra?.[KEY];
+  if (!Array.isArray(rows)) return null;
+  let total = 0;
+  for (const row of rows) {
+    if (!Number.isSafeInteger(row?.quantity) || row.quantity < 0 || row.quantity > 100000000) return null;
+    total += row.quantity;
+  }
+  return Number.isSafeInteger(total) ? total : null;
+}
+module.exports = { normalizeFirstObservations, observationsForLines, readFirstObservationQuantity, isGcNest };
