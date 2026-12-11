@@ -221,8 +221,8 @@ test('duplicate write without a recoverable row still propagates the persistence
 
 test('four MAI lines resolve scoped NG and deductions with one lookup per catalogue before BEGIN', async () => {
  const { Model, log } = setup({ supportsBeginIsolation: true, processCode: 'MAI' });
- const lines = [0,1,2,3].map(i=>({...machineLine(i), deductions:[{deduction_type_id:1,hours:.25}]}));
- await run(Model,{machineLines:lines});
+ const lines = [0,1,2,3].map(i=>({...machineLine(i), deduction_time_hours:0.25, actual_time_hours:0.75, deductions:[{deduction_type_id:1,hours:.25}]}));
+ await run(Model,{data:{...baseData(), operation_mode:'MACHINE', total_time:4, actual_time:3, deduction_time:1, tt_ok:20, tt_ng:4}, defects:[{defect_type_id:1,quantity:4}], deductions:[{deduction_type_id:1,hours:1}], machineLines:lines});
  const preflight=log.slice(0,log.findIndex(sql=>sql.startsWith('BEGIN')));
  assert.equal(preflight.filter(sql=>/FROM defect_types/i.test(sql)).length,1);
  assert.equal(preflight.filter(sql=>/FROM deduction_types/i.test(sql)).length,1);
