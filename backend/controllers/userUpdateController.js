@@ -54,9 +54,10 @@ async function replaceProcessAssignments(connection, role, userId, workerId, pro
 }
 
 exports.updateUser = async (req,res) => {
-  const connection = await db.promise().getConnection();
+  let connection;
   let leadTransaction = false;
   try {
+    connection = await db.promise().getConnection();
     const id=Number(req.params.id);
     if(!Number.isInteger(id)||id<=0)return res.status(400).json({success:false,message:'ID người dùng không hợp lệ'});
     const [found]=await connection.query('SELECT u.id,u.role,u.status,w.id AS worker_id FROM users u LEFT JOIN workers w ON w.user_id=u.id WHERE u.id=? LIMIT 1',[id]);
@@ -66,7 +67,7 @@ exports.updateUser = async (req,res) => {
     const payload={};
     if('username'in body)payload.username=String(body.username||'').trim();
     if('full_name'in body)payload.full_name=String(body.full_name||'').trim();
-    if('status'in body)payload.status=normalizeStatus(body.status);
+    if('status'in body){if(!['active','inactive'].includes(body.status))return res.status(400).json({success:false,message:'Trạng thái không hợp lệ'});payload.status=normalizeStatus(body.status);}
     if(body.password){if(String(body.password).length<6)return res.status(400).json({success:false,message:'Mật khẩu tối thiểu 6 ký tự'});payload.password=await bcrypt.hash(String(body.password),10);}
     if('username'in payload&&!payload.username)return res.status(400).json({success:false,message:'Tên đăng nhập không được để trống'});
     if('full_name'in payload&&!payload.full_name)return res.status(400).json({success:false,message:'Họ tên không được để trống'});
@@ -82,7 +83,7 @@ exports.updateUser = async (req,res) => {
       return res.status(403).json({success:false,code:'ROLE_SCOPE_FORBIDDEN',message:'Admin vận hành không được thay đổi phân công công đoạn của tài khoản hiện có'});
     }
     if(processIdsProvided)await validateProcessAssignment(connection,req.user,processIds);
-    if(req.user?.role === 'lead') { await connection.beginTransaction(); leadTransaction = true; }
+    await connection.beginTransaction(); leadTransaction = true;
     if(Object.keys(payload).length){const update=buildUpdateSet(payload);await connection.query(`UPDATE users SET ${update.sql} WHERE id=?`,[...update.values,id]);}
     if(found[0].role==='worker'&&'status'in payload)workerPayload.status=payload.status;
     if(found[0].role==='worker'&&Object.keys(workerPayload).length){const update=buildUpdateSet(workerPayload);await connection.query(`UPDATE workers SET ${update.sql} WHERE user_id=?`,[...update.values,id]);}
@@ -102,6 +103,6 @@ exports.updateUser = async (req,res) => {
     if(error?.code==='ER_DUP_ENTRY')return res.status(409).json({success:false,message:'Tên đăng nhập hoặc mã công nhân đã tồn tại'});
     if(error?.status)return res.status(error.status).json({success:false,message:error.message});
     console.error('UPDATE USER ERROR:',error);
-    return res.status(500).json({success:false,message:`TiDB query failed: ${error?.message||'Không thể cập nhật người dùng'}`});
-  } finally { connection.release(); }
+    return res.status(500).json({success:false,message:'Không thể cập nhật người dùng'});
+  } finally { if(connection) connection.release(); }
 };
