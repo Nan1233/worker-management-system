@@ -363,7 +363,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 // Recovery reads use the pool. Never acquire another connection
                 // while this failed write still owns its transaction connection.
                 // At pool saturation that creates a circular wait across requests.
-                if (error?.code === "ER_DUP_ENTRY" || isSubmissionLockConflict(error)) {
+                if (error?.commitOutcomeUnknown || error?.code === "ER_DUP_ENTRY" || isSubmissionLockConflict(error)) {
                     recoveryError = error;
                 } else {
                     throw persistenceError(error, tempId);
@@ -375,7 +375,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);
             // Lock acquisition itself can time out before the first INSERT.
             // Recover at the same released-connection boundary as write errors.
-            if (isSubmissionLockConflict(error)) recoveryError = error;
+            if (error?.commitOutcomeUnknown || isSubmissionLockConflict(error)) recoveryError = error;
             else throw error;
         } finally { endTransaction(); parentConnection.release(); endHold(); }
 
@@ -383,6 +383,22 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         // pool-backed recovery query or retry delay. A recovered duplicate
         // must not create a second set of audit/version rows.
         if (recoveryError) {
+            if (recoveryError.commitOutcomeUnknown) {
+                // Only a fresh committed read can establish success. For a grouped
+                // submission, require every expected child identity, not a partial match.
+                for (const delay of [0, 150, 500, 1000]) {
+                    if (delay) await sleep(delay);
+                    const existing = await findExistingClientRequest(data);
+                    if (!existing) continue;
+                    const recovered = idempotent(existing);
+                    const expected = splitMachines ? reportMachineLines.length : 1;
+                    if (recovered.ids.length !== expected || new Set(recovered.ids).size !== expected) continue;
+                    if (createdIds.length && (createdIds.length !== expected || createdIds.some(id => !recovered.ids.includes(id)))) continue;
+                    return recovered;
+                }
+                const uncertain = Object.assign(new Error("Chưa xác định được kết quả lưu báo cáo. Vui lòng gửi lại cùng mã yêu cầu."), {status:409,code:"PRODUCTION_SUBMISSION_COMMIT_UNKNOWN",isPublic:true,commitOutcomeUnknown:true});
+                throw uncertain;
+            }
             if (recoveryError.code === "ER_DUP_ENTRY") {
                 const existing = await findExistingClientRequest(data);
                 if (existing) return idempotent(existing);
