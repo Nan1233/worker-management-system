@@ -272,7 +272,59 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
 
 
 
-async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}) {
+async function backupIncompatibleExcel(filePath, syncDate, exportRoot, {
+  backupCategory = 'layout-incompatible',
+  backupEvent = 'EXCEL_LEGACY_LAYOUT_BACKUP_CREATED',
+  failureEvent = 'EXCEL_LEGACY_LAYOUT_BACKUP_FAILED'
+} = {}) {
+  assertDate(syncDate);
+  const [year, month] = syncDate.split('-');
+  const relative = path.relative(exportRoot || getExportRoot(), filePath);
+  const processName = safeFolderName(path.basename(filePath, '.xlsx'));
+  const backupRoot = path.join(
+    getDocumentsRoot(), 'KTC', 'Backup', 'Excel', processName, backupCategory, year, month
+  );
+  await fs.mkdir(backupRoot, { recursive: true });
+
+  const suffix = String(Date.now()) + '_' + randomUUID();
+  const backupPath = path.join(
+    backupRoot,
+    path.basename(filePath, '.xlsx') + '_' + syncDate + '_' + suffix + '.xlsx'
+  );
+  const stagedPath = backupPath + '.tmp';
+  let originalStat;
+  try {
+    originalStat = await fs.stat(filePath);
+    if (!originalStat.isFile()) throw new Error('Workbook đích không phải file thường');
+    await fs.copyFile(filePath, stagedPath, fsSync.constants.COPYFILE_EXCL);
+    const [source, staged, afterCopyStat] = await Promise.all([
+      fs.readFile(filePath), fs.readFile(stagedPath), fs.stat(filePath)
+    ]);
+    if (source.length !== originalStat.size || !source.equals(staged) || staged.length === 0 ||
+        afterCopyStat.mtimeMs !== originalStat.mtimeMs || afterCopyStat.size !== originalStat.size ||
+        afterCopyStat.ctimeMs !== originalStat.ctimeMs) {
+      throw new Error('Workbook thay đổi hoặc bản sao lưu không khớp');
+    }
+    await fs.rename(stagedPath, backupPath);
+    const verifiedBackup = await fs.readFile(backupPath);
+    if (!verifiedBackup.equals(source)) throw new Error('Xác minh file sao lưu workbook không thành công');
+    await writeLog('WARN', backupEvent, { filePath, backupPath, syncDate });
+    return backupPath;
+  } catch (error) {
+    await fs.rm(backupPath, { force: true }).catch(() => {});
+    await writeLog('ERROR', failureEvent, {
+      filePath, backupPath, syncDate, ...normalizeError(error)
+    });
+    throw new Error('Không thể sao lưu workbook mẫu cũ trước khi thay: ' + error.message);
+  } finally {
+    await fs.rm(stagedPath, { force: true }).catch(() => {});
+  }
+}
+
+async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}, {
+  allowIncompatibleLayoutMigration = false,
+  allowUnimportedChangesMigration = false
+} = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
     throw Object.assign(new Error('Workbook buffer is empty or not an XLSX ZIP archive'), { code: 'INVALID_XLSX_BUFFER' });
   }
@@ -284,8 +336,27 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
   let existingStat;
   try { existingStat = await fs.stat(filePath); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
+  let legacyLayoutBackupPath = null;
+  let unimportedChangesBackupPath = null;
   if (existingStat) {
-    const parsed = await readExcelChanges(filePath, { readOnly: true });
+    let parsed;
+    try {
+      parsed = await readExcelChanges(filePath, { readOnly: true });
+    } catch (error) {
+      if (error.code !== 'EXCEL_SYNC_LAYOUT_INCOMPATIBLE' || !allowIncompatibleLayoutMigration) {
+        if (error.code !== 'EXCEL_SYNC_LAYOUT_INCOMPATIBLE') throw error;
+        throw Object.assign(new Error(
+          `${error.message}. File hiện tại được giữ lại. Hãy sao lưu và đối chiếu dữ liệu trước khi chuyển sang mẫu mới.`,
+          { cause: error }
+        ), { code: error.code });
+      }
+      legacyLayoutBackupPath = await backupIncompatibleExcel(filePath, syncDate, exportRoot);
+      parsed = { managed: false, changes: [] };
+      await writeLog('WARN', 'EXCEL_LEGACY_LAYOUT_REBUILT_FROM_APPROVED_DB', {
+        filePath, backupPath: legacyLayoutBackupPath, syncDate,
+        message: 'Tạo workbook mới từ dữ liệu đã duyệt; workbook mẫu cũ được giữ trong backup.'
+      });
+    }
     const after = await fs.stat(filePath);
     if (after.mtimeMs !== existingStat.mtimeMs || after.size !== existingStat.size) {
       throw Object.assign(new Error('Excel đang thay đổi, hãy thử lại.'), { code: 'EXCEL_CHANGED_DURING_CHECK' });
@@ -293,7 +364,19 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
     const applied = excelDbSyncState.get(filePath);
     const existingHash = parsed.managed && parsed.changes.length ? createHash('sha256').update(await fs.readFile(filePath)).digest('hex') : null;
     if (existingHash && applied?.appliedHash !== existingHash && !(await hasImportReceipt(filePath, existingHash))) {
-      throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
+      if (!allowUnimportedChangesMigration) {
+        throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
+      }
+      unimportedChangesBackupPath = await backupIncompatibleExcel(filePath, syncDate, exportRoot, {
+        backupCategory: 'unimported-changes',
+        backupEvent: 'EXCEL_UNIMPORTED_CHANGES_BACKUP_CREATED',
+        failureEvent: 'EXCEL_UNIMPORTED_CHANGES_BACKUP_FAILED'
+      });
+      await writeLog('WARN', 'EXCEL_UNIMPORTED_CHANGES_REBUILT_FROM_APPROVED_DB', {
+        filePath, backupPath: unimportedChangesBackupPath, syncDate,
+        changeCount: parsed.changes.length,
+        message: 'Workbook có chỉnh sửa chưa nhập được sao lưu; tạo lại từ dữ liệu approved trong DB.'
+      });
     }
   }
   async function assertTargetUnchanged() {
@@ -306,7 +389,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       throw Object.assign(new Error('Workbook đã thay đổi sau khi kiểm tra. Hãy đồng bộ lại.'), { code: 'EXCEL_TARGET_CHANGED' });
     }
   }
-  const backupPath = await backupExistingExcel(filePath, syncDate, exportRoot);
+  const backupPath = unimportedChangesBackupPath || legacyLayoutBackupPath || await backupExistingExcel(filePath, syncDate, exportRoot);
   try {
     const handle = await fs.open(temporaryPath, 'wx');
     try {
@@ -316,8 +399,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       await handle.close();
     }
     const staged = await fs.readFile(temporaryPath);
-    if (staged.length !== buffer.length ||
-        createHash('sha256').update(staged).digest('hex') !== expectedHash) {
+    if (!staged.equals(buffer)) {
       throw Object.assign(new Error('Workbook tạm không khớp dữ liệu xuất. Giữ nguyên file Excel hiện tại.'), { code: 'EXCEL_STAGE_VERIFY_FAILED' });
     }
   } catch (error) {
@@ -339,7 +421,13 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       // Pending chỉ là bản chờ khi file đang khóa. Khi lần đồng bộ mới đã ghi
       // thành công từ dữ liệu DB mới nhất, xóa pending cũ để tránh áp dụng dữ liệu cũ.
       await fs.rm(`${filePath}.pending.xlsx`, { force: true }).catch(() => {});
-      return { saved: true, pendingPath: null, backupPath };
+      return {
+        saved: true,
+        pendingPath: null,
+        backupPath,
+        legacyLayoutReplaced: Boolean(legacyLayoutBackupPath),
+        unimportedChangesReplaced: Boolean(unimportedChangesBackupPath)
+      };
     } catch (error) {
       lastError = error;
       if (['EXCEL_TARGET_CHANGED', 'NAS_LOCK_UNAVAILABLE'].includes(error.code)) {
@@ -896,7 +984,10 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
           if (error.code !== 'ENOENT') throw error;
         }
       }
-      return atomicOverwrite(target, buffer, date, targetRoot, () => assertNasWriteAllowed(targetRoot));
+      return atomicOverwrite(target, buffer, date, targetRoot, () => assertNasWriteAllowed(targetRoot), {
+        allowIncompatibleLayoutMigration: !partial && source === 'manual:yearly',
+        allowUnimportedChangesMigration: !partial && source === 'manual:yearly'
+      });
     }
     let primary;
     try {
@@ -1180,6 +1271,8 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
         saved: writeResult.saved,
         pendingPath: writeResult.pendingPath,
         backupPath: writeResult.backupPath,
+        legacyLayoutReplaced: writeResult.legacyLayoutReplaced === true,
+        unimportedChangesReplaced: writeResult.unimportedChangesReplaced === true,
         success: writeResult.saved === true,
         source: 'desktop-local',
         sheetResult: processBuilt.result,
