@@ -406,7 +406,7 @@ exports.login = async (req, res) => {
                 });
             }
 
-            return issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
+            return await issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
         }
 
         if (accessType === "management") {
@@ -449,7 +449,7 @@ exports.login = async (req, res) => {
             });
         }
 
-        return issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
+        return await issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
     } catch (error) {
         console.error("AUTH_LOGIN_ERROR", safeAuthErrorDiagnostics(error, stage));
 
@@ -571,7 +571,7 @@ exports.logout = async (req, res) => {
         } catch (auditError) {
             console.error(
                 "Không thể ghi nhật ký đăng xuất:",
-                auditError
+                { code: auditError?.code || "AUDIT_FAILED", name: auditError?.name || "Error" }
             );
         }
 
