@@ -83,10 +83,14 @@ export default function ProductionReadonlyDetail() {
   const totalNg = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ng_quantity ?? line.tt_ng), 0) : (r.tt_ng ?? r.ng_quantity ?? r.total_ng ?? null);
   const totalOutput = isGcMachineReport ? num(totalOk) + num(totalNg) : (r.actual_output ?? r.tt_sl ?? r.total_output ?? null);
   const lineDeductionHours = (line: any) => Math.max(0, num(line.deduction_time_hours));
-  const achievementStored = r.achievement_percent ?? r.attainment_percent ?? r.percent_achieved;
+  const commonHourly = isCan || String(r.process_code || "").trim().toUpperCase() === "EP" || Number(r.process_id) === 7;
   const isApprovedGcProduct = source === "approved" && String(r.process_code || "").trim().toUpperCase() === "GC" && String(r.operation_mode || "").trim().toUpperCase() !== "MACHINE" && machineLines.length === 0;
   const gcKpi = isApprovedGcProduct ? approvedReportKpi(r) : null;
-  const performanceStored = gcKpi ? (gcKpi.ttDinhMuc > 0 ? gcKpi.nangSuat : null) : (r.performance_percent ?? r.productivity_percent ?? r.percent_performance);
+  const historicalKpi = commonHourly ? approvedReportKpi(r) : gcKpi;
+  const hasHistoricalPlan = r.standard_output != null && r.standard_output !== "" && r.actual_time != null && r.actual_time !== "" && Number.isFinite(Number(r.standard_output)) && Number.isFinite(Number(r.actual_time)) && Number(r.standard_output) >= 0 && Number(r.actual_time) >= 0;
+  const hasHistoricalOutput = r.actual_output != null && r.actual_output !== "" && Number.isFinite(Number(r.actual_output)) && Number(r.actual_output) >= 0;
+  const performanceStored = commonHourly ? (hasHistoricalPlan && hasHistoricalOutput ? historicalKpi?.nangSuat ?? null : null) : gcKpi ? (gcKpi.ttDinhMuc > 0 ? gcKpi.nangSuat : null) : (r.performance_percent ?? r.productivity_percent ?? r.percent_performance);
+  const achievementStored = commonHourly ? historicalKpi && hasHistoricalOutput && Number(totalOutput) > 0 && totalOk != null ? historicalKpi.dat : null : (r.achievement_percent ?? r.attainment_percent ?? r.percent_achieved);
   const ppStored = r.pp_percent ?? r.pp;
   const canEdit = source !== "approved" && editWindow.editable;
 
@@ -99,8 +103,8 @@ export default function ProductionReadonlyDetail() {
 
     <section className="rod-card"><div className="rod-heading"><b>{r.full_name || r.worker_name || "Công nhân"}</b><span>{r.worker_code || ""}</span></div><div className="rod-grid">
       <div><label>Công đoạn</label><b>{r.process_name || r.process_code || "—"}</b></div><div><label>Ngày báo cáo</label><b>{r.work_date ? new Date(r.work_date).toLocaleDateString("vi-VN") : "—"}</b></div><div><label>Ca làm việc</label><b>{r.shift || "—"}</b></div>
-      <div><label>Học việc</label><b>{pct(isApprovedGcProduct ? (r.training_percent_snapshot ?? 0) : (r.training_percent ?? r.training_percent_snapshot ?? 100))}</b></div><div><label>Hình thức</label><b>{r.operation_mode || r.execution_mode || "—"}</b></div><div><label>Loại gia công</label><b>{r.work_type || r.process_type || "—"}</b></div>
-      <div><label>Sản phẩm</label><b>{r.product_name || r.product_code || "—"}</b></div><div><label>Máy</label><b>{r.machine_no || (machineLines.length ? machineLines.map((x: any) => x.machine_code).join(", ") : "—")}</b></div><div><label>Thời gian</label><b>{fmt(r.total_time ?? r.actual_time, 2)} giờ</b></div>
+      <div><label>Học việc</label><b>{commonHourly ? (r.training_percent_snapshot == null || r.training_percent_snapshot === "" ? "—" : pct(r.training_percent_snapshot)) : pct(isApprovedGcProduct ? (r.training_percent_snapshot ?? 0) : (r.training_percent ?? r.training_percent_snapshot ?? 100))}</b></div><div><label>Hình thức</label><b>{r.operation_mode || r.execution_mode || "—"}</b></div><div><label>Loại gia công</label><b>{r.work_type || r.process_type || "—"}</b></div>
+      <div><label>Sản phẩm</label><b>{r.product_name || r.product_code || "—"}</b></div><div><label>Máy</label><b>{r.machine_no || (machineLines.length ? machineLines.map((x: any) => x.machine_code).join(", ") : "—")}</b></div><div><label>Thời gian</label><b>{fmt(r.total_time ?? r.actual_time, 2)} giờ</b></div>{commonHourly && <><div><label>Giờ người thực tế</label><b>{r.actual_time == null || r.actual_time === "" ? "—" : `${fmt(r.actual_time, 2)} giờ`}</b></div><div><label>Định mức lịch sử</label><b>{r.standard_output == null || r.standard_output === "" ? "—" : fmt(r.standard_output, 2)}</b></div></>}
     </div></section>
 
     <section className="rod-card"><h3>Kết quả sản xuất</h3><div className="rod-kpi-grid">
@@ -108,7 +112,7 @@ export default function ProductionReadonlyDetail() {
     </div></section>
 
     <section className="rod-card"><h3>Chỉ số KPI</h3><div className="rod-grid rod-kpi-detail">
-      <div><label>TT định mức</label><b>{fmt(gcKpi ? gcKpi.ttDinhMuc : (r.standard_time ?? r.tt_dinh_muc), 2)}</b></div><div className={performanceStored != null && num(performanceStored) <= 75 ? "metric-warn" : ""}><label>% năng suất</label><b>{performanceStored != null ? pct(performanceStored) : "—"}</b></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "metric-warn" : ""}><label>% đạt</label><b>{achievementStored != null ? pct(achievementStored) : "—"}</b></div><div><label>% PP (NG)</label><b>{ppStored != null ? pct(ppStored) : "—"}</b></div>
+      <div><label>TT định mức</label><b>{commonHourly && !hasHistoricalPlan ? "—" : fmt(historicalKpi ? historicalKpi.ttDinhMuc : (r.standard_time ?? r.tt_dinh_muc), 2)}</b></div><div className={performanceStored != null && num(performanceStored) <= 75 ? "metric-warn" : ""}><label>% năng suất</label><b>{performanceStored != null ? pct(performanceStored) : "—"}</b></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "metric-warn" : ""}><label>% đạt</label><b>{achievementStored != null ? pct(achievementStored) : "—"}</b></div><div><label>% PP (NG)</label><b>{ppStored != null ? pct(ppStored) : "—"}</b></div>
     </div></section>
 
     <section className="rod-card"><h3>Chi tiết máy & sản phẩm</h3>{machineLines.length ? machineLines.map((line: any, index: number) => {
