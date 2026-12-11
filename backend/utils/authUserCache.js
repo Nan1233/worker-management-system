@@ -39,7 +39,9 @@ function getCachedAuthUser(userId) {
 function setCachedAuthUser(user, ttlMs = AUTH_USER_TTL_MS) {
   const normalized = normalizeAuthUser(user);
   if (!normalized?.id) return;
-  authUserCache.set(keyFor(normalized.id), normalized, ttlMs);
+  const cacheKey = keyFor(normalized.id);
+  pendingLoads.delete(cacheKey);
+  authUserCache.set(cacheKey, normalized, ttlMs);
 }
 
 function deleteCachedAuthUser(userId) {
@@ -61,7 +63,12 @@ async function getOrLoadAuthUser(userId, loader) {
     .then(loader)
     .then((user) => {
       const normalized = normalizeAuthUser(user);
-      if (normalized && pendingLoads.get(cacheKey) === pending) {
+      if (pendingLoads.get(cacheKey) !== pending) {
+        // An invalidated load must not authorize its original waiters either.
+        // Reuse a newer value/load or fetch again after the invalidation.
+        return getOrLoadAuthUser(userId, loader);
+      }
+      if (normalized) {
         authUserCache.set(cacheKey, normalized, AUTH_USER_TTL_MS);
       }
       return normalized;
