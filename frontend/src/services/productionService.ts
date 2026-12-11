@@ -51,7 +51,7 @@ export const deleteReport = async (id: number, reason: string) => {
   });
   return res.data;
 };
-export const createApprovedReportFromExcel=async(data:ProductionReport)=>{const res=await api.post("/production/excel-sync",{changes:[{create:true,data,source:{file:"Manager Web",sheet:"Quản lý báo cáo"}}]});const result=res.data?.results?.[0];if(!result?.success)throw new Error(result?.message||res.data?.message||"Không thể thêm báo cáo");return result;};
+export const createApprovedReportFromExcel=async(data:ProductionReport)=>{const res=await api.post("/production/excel-sync",{changes:[{create:true,data,source:{file:"Manager Web",sheet:"Quản lý báo cáo"}}]});const result=res.data?.results?.[0];if(!result?.success)throw new Error(result?.message||res.data?.message||"Không thể thêm báo cáo");return {...result,excel_sync:res.data?.excel_sync};};
 const downloadExcelBlob=(blob:Blob,filename:string)=>{const url=window.URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();window.URL.revokeObjectURL(url);};
 const downloadExcel=(data:BlobPart,filename:string)=>downloadExcelBlob(new Blob([data],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),filename);
 const exportReportExcel=async(date:string,type:"pending"|"approved",filename:string)=>{const res=await api.get(`/reports/export-excel?date=${date}&type=${type}`,{responseType:"blob"});downloadExcel(res.data,filename);};
