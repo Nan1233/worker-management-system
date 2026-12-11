@@ -20,21 +20,9 @@ function refreshEnvironment() {
 function refreshTokenMatchesEnvironment(token) {
   const environment = refreshEnvironment();
   if (!environment) return true;
-  return typeof token === 'string' && new RegExp(`^${environment}\\.[0-9a-f]{64}'use strict';
-
-const crypto = require('node:crypto');
-const { hashRefreshToken } = require('../utils/refreshTokenHash');
-
-class RefreshSessionError extends Error {
-  constructor(code, message, status = 401) {
-    super(message || code);
-    this.name = 'RefreshSessionError';
-    this.code = code;
-    this.status = status;
-  }
-}
-
-).test(token);
+  if (typeof token !== 'string') return false;
+  const prefix = environment + '.';
+  return token.startsWith(prefix) && /^[0-9a-f]{64}$/.test(token.slice(prefix.length));
 }
 
 function generateRefreshToken() {
