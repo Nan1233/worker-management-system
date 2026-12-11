@@ -424,3 +424,20 @@ Task 16 remains REVIEWING / acceptance IN PROGRESS. No new acceptance pass. SOUR
 
 ### Task 16 — incomplete grouped COMMIT reconciliation regression
 - `8f073042` adds fault-injected grouped submission coverage: two expected child IDs, only one visible on recovery, dedicated 409, four read attempts, one transaction and no repeated mutation/audit. NOT RUN; group persistence and audit are mocked, not real database evidence. Conflicting payload identity and approved-edit/approval reconciliation remain SOURCE GAP. Task 16 PARTIALLY_FIXED; SOURCE COMPLETE 6/20; ACCEPTANCE DONE 6/20.
+
+
+## Master Task Register — NEW-001–007 (REM-006)
+
+These are explicit new requirements; original 20-task acceptance gates are unchanged.
+
+| ID | Scope | Status | Acceptance criteria |
+|---|---|---|---|
+| NEW-001 | Machine scheduling | OPEN | Day/shift/process/machine/product/quantity/standard/capacity/planned hours; machine timeline; overlap, shift and capacity validation; plan progress; reuse existing planning. |
+| NEW-002 | Machine monitoring | OPEN | Run/stop hours, standard/actual capacity, output, utilization, plan progress, irregular/low productivity/NG alerts; physical event deduplication; observed vs inferred labels, no invented PLC data. |
+| NEW-003 | GC Lồng KQD first/final | OPEN | Configurable defect codes; first observation only, final contributes to NG; GC Lồng only; 100 first/20 final yields 20 NG; DB/API/UI/dashboard/Excel parity; historical compatibility. |
+| NEW-004 | KQD alerts | OPEN | Machine/product/day/shift; configurable count and rate thresholds, abnormal increase, persistent acknowledgement/history; no machine failure diagnosis. |
+| NEW-005 | K2 rework | OPEN | Original report/LOT/product/defect/quantity/process/custody/time; partial transfers and repeat cycles; transactional balances, idempotency, history and final disposition without double counting. |
+| NEW-006 | OK includes re-stamping | PARTIAL_REVIEW | OK 1000 and re-stamp 100 stays OK 1000; tracking separate; every formula/API/dashboard/Excel path verified. Shared productionOutput uses OK + NG, no re-stamp addition. |
+| NEW-007 | Frontend version near branding | SOURCE_IMPLEMENTED | Package metadata supplies web version; existing bundled Desktop display override preserved; login and role layouts show shared label; responsive/typecheck/runtime verification pending. |
+
+NEW-003 changes the previous KQD contract (all declared NG counted). Do not reinterpret historical defect quantities or migrate until the configured first/final mapping and compatibility policy are verified. NEW-005 requires authoritative LOT/source linkage and final accounting policy before schema writes. No runtime acceptance implied.

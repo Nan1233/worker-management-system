@@ -56,3 +56,21 @@ No binary workbook inspection or complete migration, workflow, UI, test, SQL cov
 - RETRIEVED / PARTIAL REVIEW: `backend/tests/cvk-existing-report-process-id.test.js`
 - RETRIEVED / PARTIAL REVIEW: `backend/tests/review-rejection-row-lock.contract.test.js`
 - RETRIEVED / PARTIAL REVIEW: `backend/tests/review-scope-query-rbac-lock-regression.test.js`
+
+## REM-006 retrieved paths (partial cross-module review)
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/config/version.ts`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/WorkerLayout.tsx`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/AdminLayout.tsx`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/ManagementLayout.tsx`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/MasterControlLayout.tsx`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/pages/Login.tsx`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/ManagementLayout.css`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/ManagementSidebarCompact.css`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/WorkerLayout.css`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/AdminLayout.css`
+- RETRIEVED / PARTIAL REVIEW: `frontend/src/layouts/ManagementHeaderLayoutFinal.css`
+- RETRIEVED / PARTIAL REVIEW: `frontend/vite.config.ts`
+- RETRIEVED / PARTIAL REVIEW: `frontend/tsconfig.app.json`
+- RETRIEVED / PARTIAL REVIEW: `frontend/scripts/forceFrontendVersion.cjs`
+- RETRIEVED / PARTIAL REVIEW: `backend/services/machinePerformanceService.js`
+- RETRIEVED / PARTIAL REVIEW: `backend/tests/kqd-canonicalization.test.js`
