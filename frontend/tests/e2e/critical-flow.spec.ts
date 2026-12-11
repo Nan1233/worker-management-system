@@ -242,6 +242,20 @@ test.describe('Production process browser lifecycle', () => {
     const approved=await approval;expect(approved.status(),await approved.text()).toBe(200);const approvedId=Number((await approved.json()).data.approved_ids[0]);expect(approvedId).toBeGreaterThan(0);
     const mh={Authorization:'Bearer '+await currentUiToken(manager)}, url='/api/production/'+approvedId;
     const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(editedOk);
+    // A different worker must not read or mutate this report, even with process assignment.
+    const outsider=await browser.newContext();
+    try {
+      const outsiderPage=await outsider.newPage();
+      await loginWorker(outsiderPage,'E2E-ALL');
+      const outsiderHeaders={Authorization:'Bearer '+await currentUiToken(outsiderPage)};
+      const forbidden=await request.get(API+url,{headers:outsiderHeaders});
+      expect([403,404]).toContain(forbidden.status());
+      const forbiddenEdit=await request.put(API+url,{headers:outsiderHeaders,data:{note:'Unauthorized edit',reason:'E2E ownership boundary',expected_updated_at:before.updated_at}});
+      expect([403,404]).toContain(forbiddenEdit.status());
+      const unchanged=await read(url,mh);
+      expect(unchanged.updated_at).toBe(before.updated_at);
+      expect(unchanged.note).toBe(before.note);
+    } finally { await outsider.close(); }
     // Use actual API concurrency for the race; never simulate a successful write.
     const change=await request.put(API+url,{headers:mh,data:{note:'Browser lifecycle baseline',reason:'Synthetic E2E edit',expected_updated_at:before.updated_at}});expect(change.status(),await change.text()).toBe(200);const version=Number((await change.json()).version);expect(version).toBeGreaterThan(0);
     const baseline=await read(url,mh);
