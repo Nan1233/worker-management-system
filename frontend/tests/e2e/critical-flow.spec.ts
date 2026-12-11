@@ -387,7 +387,7 @@ test('MAI: repeated machine/product runs retain child identity through browser l
     });
 
     const url = '/api/production/' + approvedIds[2];
-    await manager.goto(route('/manager/report/' + approvedIds[2] + '/edit'));
+    await manager.goto(route('/manager/report/' + approvedIds[2] + '/edit?source=approved'));
     const editor = manager.getByTestId('approved-mai-do-quantity-editor');
     await expect(editor).toBeVisible();
     await expect(editor.locator('#approved-ok-0')).toHaveValue('35');
