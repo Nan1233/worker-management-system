@@ -106,7 +106,10 @@ const kpi = (report: ProductionReport) => {
     const ok = num(fields.tt_ok);
     const ng = num(fields.tt_ng);
     const commonHourly = ['CAN','EP'].includes(String(fields.process_code ?? '').trim().toUpperCase()) || [7,8].includes(Number(fields.process_id));
-    const actual = commonHourly ? num(fields.actual_output ?? (ok + ng)) : num(fields.actual_output) || ok + ng;
+    const storedActual: unknown = fields.actual_output;
+    const actual = commonHourly
+        ? ((typeof storedActual === "number" || (typeof storedActual === "string" && storedActual.trim() !== "")) && Number.isFinite(Number(storedActual)) ? Number(storedActual) : null)
+        : num(fields.actual_output) || ok + ng;
     const extra = getStoredExtraData(fields.extra_data);
     const standard = commonHourly ? num(fields.standard_output) : resolveReportStandard(fields, extra);
     const machineLines = Array.isArray(fields.machine_lines)
@@ -134,10 +137,12 @@ const kpi = (report: ProductionReport) => {
     const productivitySnapshot = positiveSnapshot(storedProductivity);
     const nangSuat = !commonHourly && productivitySnapshot > 0
         ? productivitySnapshot
-        : (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : commonHourly ? null : 0);
+        : (ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0);
 
-    const dat = actual > 0 ? ok / actual * 100 : 0;
-    const pp = num(fields.pp_percent) || (actual > 0 ? ng / actual * 100 : 0);
+    const dat = actual === null ? null : actual > 0 ? ok / actual * 100 : 0;
+    const pp = actual === null
+        ? (fields.pp_percent == null || String(fields.pp_percent).trim() === "" ? null : num(fields.pp_percent))
+        : num(fields.pp_percent) || (actual > 0 ? ng / actual * 100 : 0);
     const hv = (commonHourly ? fields.training_percent_snapshot : fields.training_percent)
         ?? (commonHourly ? fields.training_percent : fields.training_percent_snapshot)
         ?? fields.worker_training_percent
