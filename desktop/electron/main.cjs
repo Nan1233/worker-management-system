@@ -1384,9 +1384,9 @@ async function performSync({ date, source }) {
     message: success
       ? `Đã cập nhật báo cáo approved năm ${year}: ${exportedMonths.length} tháng có dữ liệu; bỏ qua ${skippedMonths.length} tháng trống.`
       : hasExportedData
-        ? `Đã xuất một phần báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi. Kiểm tra desktop.log.`
+        ? `Đã xuất một phần báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}). Kiểm tra desktop.log.`
         : failedMonths.length
-          ? `Không thể xuất báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi.`
+          ? `Không thể xuất báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}).`
           : `Năm ${year} chưa có báo cáo approved để xuất.`,
     date,
     year,
