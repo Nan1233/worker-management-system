@@ -285,7 +285,16 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
   try { existingStat = await fs.stat(filePath); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (existingStat) {
-    const parsed = await readExcelChanges(filePath, { readOnly: true });
+    let parsed;
+    try {
+      parsed = await readExcelChanges(filePath, { readOnly: true });
+    } catch (error) {
+      if (error.code !== 'EXCEL_SYNC_LAYOUT_INCOMPATIBLE') throw error;
+      throw Object.assign(new Error(
+        `${error.message}. File hiện tại được giữ lại. Hãy sao lưu và đối chiếu dữ liệu trước khi chuyển sang mẫu mới.`,
+        { cause: error }
+      ), { code: error.code });
+    }
     const after = await fs.stat(filePath);
     if (after.mtimeMs !== existingStat.mtimeMs || after.size !== existingStat.size) {
       throw Object.assign(new Error('Excel đang thay đổi, hãy thử lại.'), { code: 'EXCEL_CHANGED_DURING_CHECK' });
@@ -316,8 +325,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       await handle.close();
     }
     const staged = await fs.readFile(temporaryPath);
-    if (staged.length !== buffer.length ||
-        createHash('sha256').update(staged).digest('hex') !== expectedHash) {
+    if (!staged.equals(buffer)) {
       throw Object.assign(new Error('Workbook tạm không khớp dữ liệu xuất. Giữ nguyên file Excel hiện tại.'), { code: 'EXCEL_STAGE_VERIFY_FAILED' });
     }
   } catch (error) {
