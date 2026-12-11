@@ -61,3 +61,70 @@ test('transaction permission resolution does not cache uncommitted overrides or 
   assert.equal(poolCalls,1);
   assert.equal(await hasPermission({role:'admin'},'DASHBOARD_VIEW',{query:async()=>{throw failure;}}),true);
 });
+
+const readModel = require('../models/productionTempReadModel');
+const { createMachineLineValidator } = require('../services/machineLineValidationService');
+const { createStandardResolver } = require('../services/standardResolutionService');
+const { withApprovedReportTransaction } = require('../services/approvedReportTransaction');
+
+test('standard resolver uses injected query for historical standard lookup', async () => {
+  const before = poolCalls;
+  const failure = new Error('standard executor unavailable');
+  let calls = 0;
+  const resolver = createStandardResolver({query: async () => { calls++; throw failure; }});
+  await assert.rejects(resolver.resolveProduct({processId:2,productCode:'P01',workDate:'2026-12-01'}), e => e === failure);
+  assert.equal(calls,1);
+  assert.equal(poolCalls,before);
+});
+
+test('machine validator propagates executor failure without acquiring a pool connection', async () => {
+  const before = poolCalls;
+  const failure = new Error('machine executor unavailable');
+  let calls = 0;
+  const validate = createMachineLineValidator({query:async()=>{calls++;throw failure;}});
+  await assert.rejects(validate({processId:2,machineLines:[{machine_code:'M01',product_code:'P01',ok_quantity:1,ng_quantity:1,defects:[{defect_type_id:1,quantity:1}]}],workDate:'2026-12-01',operationMode:'MACHINE'}),e=>e===failure);
+  assert.equal(calls,1);
+  assert.equal(poolCalls,before);
+});
+
+test('pending detail and machine line reads use the same transaction executor', async () => {
+  const before = poolCalls;
+  const calls = [];
+  const executor = {__ktcTransactionActive:true,query(sql,params,cb){
+    calls.push(sql);
+    assert.deepEqual(params,[42]);
+    if (/FROM production_reports_temp pr/.test(sql)) return cb(null,[{id:42,process_id:2,tt_ng:0}]);
+    if (/FROM production_temp_(defects|deductions|machine_lines)/.test(sql)) return cb(null,[]);
+    cb(new Error('Unexpected SQL: '+sql));
+  }};
+  const detail = await readModel.getDetail(42,{executor});
+  assert.equal(detail.id,42);
+  assert.equal(calls.length,4);
+  assert.ok(calls.some(sql=>/production_temp_machine_lines/.test(sql)));
+  assert.equal(poolCalls,before);
+  const failure = new Error('detail executor unavailable');
+  await assert.rejects(readModel.getDetail(42,{executor:{query(sql,params,cb){cb(failure);}}}),e=>e===failure);
+  assert.equal(poolCalls,before);
+});
+
+test('failed validation rolls back and releases without mutation or commit', async () => {
+  const events = [];
+  const failure = new Error('validation failed');
+  let released = false;
+  const connection = {
+    async beginTransaction(){events.push('begin');},
+    async query(){assert.equal(released,false);events.push('validate');throw failure;},
+    async commit(){events.push('commit');},
+    async rollback(){events.push('rollback');},
+    release(){released=true;events.push('release');}
+  };
+  const db = {promise:()=>({getConnection:async()=>{events.push('acquire');return connection;}})};
+  await assert.rejects(withApprovedReportTransaction(db,42,async conn=>{
+    await validateMasterData(base,{query:async(sql,params)=>(await conn.query(sql,params))[0]});
+    events.push('mutation');
+  }),e=>e===failure);
+  assert.equal(events.filter(x=>x==='acquire').length,1);
+  assert.deepEqual(events.slice(-2),['rollback','release']);
+  assert.ok(!events.includes('mutation'));
+  assert.ok(!events.includes('commit'));
+});
