@@ -84,3 +84,22 @@ test('Owner CAN Q6 and EP H6 use exact score boundaries, totals and unavailable 
  assert.deepEqual([can.actual_output,can.planned_output,can.percent,can.score],[.3,.3,100,25]);
  assert.equal(buildCommonProcessMonthlySummaries([{...r,actual_output:'0.101'}])[0].score,null);
 });
+
+test('invalid CAN or EP history invalidates the whole monthly score without dropping the report',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ for(const [process_code,invalid] of [['CAN','12.345'],['EP','12.5'],['CAN',null],['EP',-1]]){
+  const r={...base,process_code,id:801,actual_time:2,standard_output:10,actual_output:'10.00'};
+  const [m]=buildCommonProcessMonthlySummaries([r,{...r,id:802,actual_output:invalid},{...r,id:803,status:'pending',actual_output:500}]);
+  assert.equal(m.report_count,2);
+  assert.deepEqual([m.actual_output,m.planned_output,m.percent,m.score],[null,null,null,null]);
+ }
+});
+test('CAN and EP valid zero output is distinct from unavailable plan or quantity',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ for(const process_code of ['CAN','EP']){
+  const r={...base,process_code,actual_time:2,standard_output:10,actual_output:'0.00'};
+  // DECIMAL database columns may return trailing zeroes for integer EP.
+  const [m]=buildCommonProcessMonthlySummaries([r]);
+  assert.deepEqual([m.report_count,m.actual_output,m.planned_output,m.percent,m.score],[1,0,20,0,0]);
+ }
+});
