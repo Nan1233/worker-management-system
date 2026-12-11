@@ -45,3 +45,10 @@ test('TEST beta release auto-selects versions without manual semver input', () =
   assert.match(workflow, /npm version \$env:RELEASE_VERSION/);
 });
 
+
+test('update dialogs identify the incoming release rather than the installed display label', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
+  assert.match(source, /update-available[\s\S]*?message: `[^`]*\$\{info\.version\}/);
+  assert.match(source, /update-downloaded[\s\S]*?message: `[^`]*\$\{info\.version\}/);
+  assert.doesNotMatch(source, /ktcDisplayVersion|visibleVersion/);
+});
