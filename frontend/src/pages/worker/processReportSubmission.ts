@@ -256,6 +256,7 @@ export function buildProductionReportPayload(args: {
   // First-pass KQD is an observation, never a defect or an addition to final OK.
   const firstKqdRows: Array<{machine_code:string; product_code:string; quantity:number}> = [];
   const addFirstKqd = (value: string | undefined, machine: string, product: string) => {
+    if (!args.productOptions.some(row => String(row.product_code).trim().toUpperCase() === product.trim().toUpperCase() && Number(row.gc_kqd_first_enabled) === 1)) return;
     if (value == null || value.trim() === "") return;
     const quantity = Number(value);
     if (!/^\d+$/.test(value) || !Number.isSafeInteger(quantity) || quantity > 100000000 || !product.trim()) {

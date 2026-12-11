@@ -1,6 +1,6 @@
 {
-  "latestVersion": 41,
-  "latestMigration": "063_can_kg_quantity_precision.sql",
+  "latestVersion": 42,
+  "latestMigration": "064_gc_kqd_first_enabled.sql",
   "migrations": [
     "001_core_master_schema.sql",
     "002_production_schema.sql",
@@ -42,6 +42,7 @@
     "060_schema_gaps_encoding_updated_by_standard_source_20261022.sql",
     "061_gc_product_calculation_policy.sql",
     "062_gc_machine_participation_intervals.sql",
-    "063_can_kg_quantity_precision.sql"
+    "063_can_kg_quantity_precision.sql",
+    "064_gc_kqd_first_enabled.sql"
   ]
 }

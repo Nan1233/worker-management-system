@@ -19,6 +19,7 @@ export interface ProductStandardOption {
     process_code?: string;
     work_type: string;
     product_code: string;
+    gc_kqd_first_enabled?: number;
     has_machine_specific_standard?: number;
     eligible_machine_codes?: string;
     standard_output: number;

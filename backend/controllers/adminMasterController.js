@@ -10,7 +10,7 @@ const TABLES = {
   defects: { table:'defect_types', fields:['process_id','defect_code','defect_name','sort_order','status'], required:['process_id','defect_code','defect_name'], order:'process_id, sort_order, defect_name' },
   deductions: { table:'deduction_types', fields:['process_id','deduction_code','deduction_name','sort_order','status'], required:['process_id','deduction_code','deduction_name'], order:'process_id, sort_order, deduction_name' },
   machines: { table:'machines', fields:['process_id','machine_code','machine_name','status','max_workers_per_machine'], required:['process_id','machine_code','machine_name'], order:'process_id, machine_code' },
-  standards: { table:'product_standards', fields:['process_id','work_type','product_code','standard_output','status'], required:['process_id','product_code','standard_output'], order:'process_id, product_code' }
+  standards: { table:'product_standards', fields:['process_id','work_type','product_code','standard_output','status','gc_kqd_first_enabled'], required:['process_id','product_code','standard_output'], order:'process_id, product_code' }
 };
 
 // Serverless TiDB cannot expand object bindings in SQL SET ? statements.
@@ -116,6 +116,10 @@ function cleanPayload(body, cfg, partial=false) {
     if (![1,2,'1','2'].includes(raw)) throw Object.assign(new Error('Số công nhân tối đa trên máy Gia công phải là 1 hoặc 2'), {status:422,code:'GC_MACHINE_CAPACITY_INVALID'});
     payload.max_workers_per_machine=Number(raw);
   }
+  if ('gc_kqd_first_enabled' in payload) {
+    if (![0,1,'0','1'].includes(payload.gc_kqd_first_enabled)) throw Object.assign(new Error('Cấu hình KQD lần 1 phải là 0 hoặc 1'), {status:422,code:'GC_KQD_POLICY_INVALID'});
+    payload.gc_kqd_first_enabled=Number(payload.gc_kqd_first_enabled);
+  }
   if ('sort_order' in payload) payload.sort_order = validateMasterNumeric('sort_order', payload.sort_order).value;
   if ('standard_output' in payload) {
     try {
@@ -160,6 +164,7 @@ exports.create = async (req,res,next) => {
     if (req.params.resource === 'managers') return res.status(410).json({success:false,message:'Chức năng manager đã chuyển sang Quản lý người dùng'});
     const cfg=config(req,res); if(!cfg) return;
     const payload=cleanPayload(req.body,cfg);
+    if ('gc_kqd_first_enabled' in payload && req.user?.role !== 'admin') return res.status(403).json({success:false,code:'GC_KQD_POLICY_FORBIDDEN',message:'Chỉ admin được cấu hình KQD lần 1'});
     if (cfg.table === 'processes' && req.user?.role !== 'admin') {
       return res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:'Chỉ admin được tạo công đoạn'});
     }
@@ -198,6 +203,7 @@ exports.update = async (req,res,next) => {
     const cfg=config(req,res); if(!cfg) return;
     const id=Number(req.params.id); if(!Number.isInteger(id)||id<=0) return res.status(400).json({success:false,message:'ID không hợp lệ'});
     const payload=cleanPayload(req.body,cfg,true);
+    if ('gc_kqd_first_enabled' in payload && req.user?.role !== 'admin') return res.status(403).json({success:false,code:'GC_KQD_POLICY_FORBIDDEN',message:'Chỉ admin được cấu hình KQD lần 1'});
     if(!Object.keys(payload).length) return res.status(400).json({success:false,message:'Không có dữ liệu cập nhật'});
     if (cfg.table === 'processes' && req.user?.role !== 'admin') {
       return res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:'Chỉ admin được sửa công đoạn'});
