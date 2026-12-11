@@ -293,11 +293,11 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
   if (!meta) return { managed: false, changes: [] };
   const readQuantity = quantityReader(meta.config.processCode);
   const sheet = workbook.getWorksheet(meta.config.sheetName);
-  if (!sheet) throw new Error(`Không tìm thấy sheet dữ liệu ${meta.config.sheetName}`);
+  if (!sheet) throw Object.assign(new Error(`Không tìm thấy sheet dữ liệu ${meta.config.sheetName}`), { code: 'EXCEL_SYNC_LAYOUT_INCOMPATIBLE' });
   const gcHelper = meta.config.processCode === 'GC' ? parseGcHelperSheet(workbook) : null;
   let helperDirty = false;
   const idColumn = meta.config.columns.find((col) => col.key === 'id');
-  if (!idColumn) throw new Error('Workbook thiếu cột ID để đồng bộ DB');
+  if (!idColumn) throw Object.assign(new Error('Workbook thiếu cột ID để đồng bộ DB'), { code: 'EXCEL_SYNC_LAYOUT_INCOMPATIBLE' });
 
   const extraColumns = meta.config.columns.filter((col) => col.key.startsWith('extra:'));
   const sourceFileName = path.basename(filePath);
