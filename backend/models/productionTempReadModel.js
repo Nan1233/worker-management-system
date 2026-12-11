@@ -6,7 +6,8 @@ const { paginationMeta } = require("../utils/paginationMeta");
 function buildListFilters(managerId, filters, isAdmin, statusSql) {
     const conditions = [statusSql];
     const params = [];
-    if (!isAdmin && managerId) {
+    if (!isAdmin && (!Number.isSafeInteger(Number(managerId)) || Number(managerId)<=0)) conditions.push('1=0');
+    else if (!isAdmin && managerId) {
         conditions.push("EXISTS (SELECT 1 FROM manager_processes mp_scope WHERE mp_scope.process_id = pr.process_id AND mp_scope.manager_id = ?)");
         params.push(managerId);
     }
@@ -45,7 +46,8 @@ function normalizeReportTimestamps(report) {
 }
 
 async function getProcessOptions(managerId, isAdmin) {
-    if (isAdmin || !managerId) return query(db, `SELECT p.id, p.process_code, p.process_name FROM processes p WHERE p.status = 'active' ORDER BY p.process_name`);
+    if (!isAdmin && (!Number.isSafeInteger(Number(managerId)) || Number(managerId)<=0)) return [];
+    if (isAdmin) return query(db, `SELECT p.id, p.process_code, p.process_name FROM processes p WHERE p.status = 'active' ORDER BY p.process_name`);
     return query(db, `SELECT p.id, p.process_code, p.process_name FROM processes p WHERE p.status = 'active' AND EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.process_id = p.id AND mp.manager_id = ?) ORDER BY p.process_name`, [managerId]);
 }
 
