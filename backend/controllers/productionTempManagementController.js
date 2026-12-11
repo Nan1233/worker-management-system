@@ -260,13 +260,13 @@ exports.updateTempReport = async (req, res) => {
 
         // The payload below takes `defects`/`deductions` from the request body when it sends both arrays, so the two
         // child lists are not read in that case.
-        const current = await ProductionTemp.getDetail(reportId, { skipChildRows: Array.isArray(req.body?.defects) && Array.isArray(req.body?.deductions) });
+        const current = await ProductionTemp.getDetail(reportId, { skipChildRows: Array.isArray(req.body?.defects) && Array.isArray(req.body?.deductions), ...(connection ? { executor: connection } : {}) });
         if (!current) return res.status(404).json({ success: false, message: "Không tìm thấy báo cáo" });
 
         const requiredPermission = String(req.user?.role || "").toLowerCase() === "worker"
             ? "WORKER_ENTRY"
             : "REPORT_PENDING_EDIT";
-        if (!(await hasPermission(req.user, requiredPermission))) {
+        if (!(await hasPermission(req.user, requiredPermission, query ? { query } : undefined))) {
             return res.status(403).json({ success:false, code:"PERMISSION_DENIED", message:"Bạn không có quyền sửa báo cáo chờ duyệt" });
         }
         if (String(req.user?.role || "").toLowerCase() === "worker") {
