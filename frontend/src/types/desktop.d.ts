@@ -8,6 +8,7 @@ declare global {
             markFrontendPaint?: () => void;
             saveExcel: (token: string, date: string) => Promise<DesktopExcelSyncResult>;
             syncAllExcel: (token: string, date: string, scope?: "month" | "year") => Promise<DesktopExcelSyncResult>;
+            retryYearExcel?: (token: string, date: string, months: string[], expectedRoot: string) => Promise<DesktopExcelSyncResult>;
             syncProcessExcel?: (token: string, date: string, processCodes: string[]) => Promise<DesktopExcelSyncResult>;
             previewExcelDbSync: (token: string, yearMonth: string) => Promise<DesktopExcelDbSyncPreview>;
             applyExcelDbSync: (token: string, yearMonth: string) => Promise<DesktopExcelDbSyncResult>;
@@ -70,7 +71,23 @@ declare global {
         results?: Array<{ id?: number | null; success?: boolean; create?: boolean; message?: string; code?: string }>;
     }
 
+    interface DesktopExcelMonthResult {
+        yearMonth: string;
+        success: boolean;
+        skipped?: boolean;
+        code?: string | null;
+        message?: string | null;
+        error?: string;
+        mirrorErrors?: string[];
+    }
+
     interface DesktopExcelSyncResult {
+        year?: string;
+        date?: string;
+        months?: DesktopExcelMonthResult[];
+        failedMonths?: string[];
+        monthsRequested?: number;
+        detail?: string;
         success: boolean;
         partialSuccess?: boolean;
         mirrorFolder?: string | null;
@@ -82,6 +99,7 @@ declare global {
         message?: string;
         files?: Array<{
             filePath?: string;
+            yearMonth?: string;
             processName?: string;
             processCode?: string;
             success?: boolean;
