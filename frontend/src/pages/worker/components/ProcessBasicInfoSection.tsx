@@ -1,5 +1,6 @@
 import { MachineDeductionSection, MachineDefectSection } from "./MachineDetailSections";
 import MachineQuantitySection from "./MachineQuantitySection";
+import { gcDefectOptions, gcDefectLabel } from "../gcDefectCatalogue";
 import FirstKqdField, { isFirstKqdEnabled } from "./FirstKqdField";
 import { MachineProductSelector, SingleMachineProductSelector } from "./MachineProductSelector";
 import MachineReportCard from "./MachineReportCard";
@@ -65,8 +66,8 @@ export default function ProcessBasicInfoSection({ machineHourWarnings, processCo
         const selected = (machineOptions || []).find((machine) => String(machine.machine_code).trim().toUpperCase() === String(line.machineCode || "").trim().toUpperCase());
         return Number(selected?.max_workers_per_machine) === 2;
     });
-    const visibleNgOptions = isCutLongProcess ? activeNgOptions.filter((item) => { const code = normalizeDefectCode(item.code); return item.key === "__otherNg" || (operationType === "CUT" ? code.startsWith("CAT") : code.startsWith("LONG")); }) : activeNgOptions;
-    const getDefectDisplayLabel = (item: NgOption): string => { if (item.key === "__otherNg") return "NG khác"; const code = normalizeDefectCode(item.code); const label = String(item.label ?? "").trim(); if (!code) return label; if (label.toUpperCase().startsWith(`${code} `) || label.toUpperCase().startsWith(`${code} —`)) return label; return `${code} — ${label}`; };
+    const visibleNgOptions = activeNgOptions;
+    const getDefectDisplayLabel = (item: NgOption): string => { if (item.key === "__otherNg") return "NG khác"; if (isCutLongProcess) return gcDefectLabel(item); const code = normalizeDefectCode(item.code); const label = String(item.label ?? "").trim(); if (!code) return label; if (label.toUpperCase().startsWith(`${code} `) || label.toUpperCase().startsWith(`${code} —`)) return label; return `${code} — ${label}`; };
     // Worker chỉ nhập "Thời gian chạy thực tế" (line.hours/line.minutes) và "Thời gian trừ"
     // (line.deductions, qua danh sách loại trừ giờ). "Tổng thời gian" không còn là input
     // trực tiếp: hệ thống luôn tự tính = thực tế + trừ, giống logic đã dùng ở
@@ -169,7 +170,7 @@ export default function ProcessBasicInfoSection({ machineHourWarnings, processCo
 <span>{item.label}</span>
 </label>
 ))}</>}</WorkerOptionDropdown>
-</div><div className="machine-detail-dropdown-item"><WorkerOptionDropdown className="worker-dropdown-box machine-worker-ng-box" open={openMachineNgIndex === index} onToggle={() => setOpenMachineNgIndex((current) => current === index ? null : index)} title="Chi tiết lỗi NG" summary={getMachineNgTotal(line) > 0 ? `${line.selectedDefects.length} loại · ${getMachineNgTotal(line)} NG` : "Không có NG"}>{() => <>{visibleNgOptions.length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại lỗi NG được cấu hình cho công đoạn này.</div> : visibleNgOptions.map((item) => (
+</div><div className="machine-detail-dropdown-item"><WorkerOptionDropdown className="worker-dropdown-box machine-worker-ng-box" open={openMachineNgIndex === index} onToggle={() => setOpenMachineNgIndex((current) => current === index ? null : index)} title="Chi tiết lỗi NG" summary={getMachineNgTotal(line) > 0 ? `${line.selectedDefects.length} loại · ${getMachineNgTotal(line)} NG` : "Không có NG"}>{() => <>{(isCutLongProcess ? gcDefectOptions(visibleNgOptions, operationType, line.selectedDefects) : visibleNgOptions).length === 0 ? <div className="worker-dropdown-empty" role="status">Chưa có loại lỗi NG được cấu hình cho công đoạn này.</div> : (isCutLongProcess ? gcDefectOptions(visibleNgOptions, operationType, line.selectedDefects) : visibleNgOptions).map((item) => (
 <label key={item.key} className="worker-dropdown-option">
 <input type="checkbox" className="worker-ng-checkbox" checked={line.selectedDefects.includes(item.key)} onChange={() => toggleMachineDefect(index, item.key)} />
 <span>{getDefectDisplayLabel(item)}</span>
@@ -178,7 +179,7 @@ export default function ProcessBasicInfoSection({ machineHourWarnings, processCo
 </div></div>
 <div className="machine-detail-values-row">
 <MachineDeductionSection line={line} index={index} isMaiStyleProcess={isMaiStyleProcess} activeDeductionOptions={activeDeductionOptions} updateMachineLine={updateMachineLine} updateMachineDeduction={updateMachineDeduction} />
-<MachineDefectSection decimal={isCanProcess} line={line} index={index} visibleNgOptions={visibleNgOptions} getDefectDisplayLabel={getDefectDisplayLabel} updateMachineLine={updateMachineLine} updateMachineDefectValue={updateMachineDefectValue} />
+<MachineDefectSection decimal={isCanProcess} line={line} index={index} visibleNgOptions={isCutLongProcess ? gcDefectOptions(visibleNgOptions, operationType, line.selectedDefects) : visibleNgOptions} getDefectDisplayLabel={getDefectDisplayLabel} updateMachineLine={updateMachineLine} updateMachineDefectValue={updateMachineDefectValue} />
 </div></div></div></MachineReportCard>)}</div></div> : usesSingleMachine ? <div className="worker-machine-single worker-field-full"><div className="worker-selection-heading"><div><strong>Máy &amp; sản phẩm</strong></div></div><SingleMachineProductSelector form={form} setForm={setForm} setProduct={setProduct} visibleMachineOptions={visibleMachineOptions} loadingMasterData={loadingMasterData} processCode={processCode} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} /><MachineQuantitySection decimal={isCanProcess} single ok={form.ttOk} ng={form.ttNg} onOkChange={(event) => { const value = isCanProcess ? event.target.value : event.target.value.replace(/\D/g, ""); setForm((prev) => ({ ...prev, ttOk: value, actualOutput: String(Math.max(0, Number(value) || 0) + Math.max(0, Number(prev.ttNg) || 0)) })); }} /></div> : null}
         </div>
     </section>;

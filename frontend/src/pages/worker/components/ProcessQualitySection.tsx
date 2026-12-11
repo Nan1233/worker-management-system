@@ -1,54 +1,34 @@
+import { gcDefectOptions, gcDefectLabel } from "../gcDefectCatalogue";
 import FirstKqdField from "./FirstKqdField";
 import { WorkerOptionDropdown } from "./WorkerFormControls";
-import { useEffect, useLayoutEffect, useState, type ChangeEvent, type Dispatch, type FocusEvent, type RefObject, type SetStateAction } from "react";
+import { type ChangeEvent, type Dispatch, type FocusEvent, type RefObject, type SetStateAction } from "react";
 import type { FormState, NgKey, OperationMode } from "../processPageConfig";
 import AppIcon from "../../../components/common/AppIcon";
 import { isNoStandardLongWork } from "../productSuggestionRules";
 
 interface NgOption { key: NgKey; code: string; label: string; }
 interface Props {
+    gcOperationType?: "CUT" | "LONG";
     showFirstKqd?: boolean; onFirstKqdChange?: (value: string) => void;
     form: FormState; activeNgOptions: NgOption[]; selectedNg: NgKey[]; showNg: boolean; setShowNg: Dispatch<SetStateAction<boolean>>; ttOkInputRef?: RefObject<HTMLInputElement | null>;
     usesMultiMachineLines: boolean; operationMode: OperationMode; qualityLocked?: boolean; controlledTtOk?: boolean; formatIntegerDisplay: (value: string) => string;
     onTtOkChange: (event: ChangeEvent<HTMLInputElement>) => void; onNumberBlur: (event: FocusEvent<HTMLInputElement>) => void;
     onToggleNg: (key: NgKey, checked: boolean) => void; onNgValue: (key: NgKey, value: string) => void; onOtherNgName: (value: string) => void;
 }
-const normalizeCode = (value: unknown) => String(value ?? "").trim().toUpperCase();
 const CVK_WORK_TYPES = new Set(["CVK", "XUATNHAP", "KTCD", "TAIPP"]);
 
-export default function ProcessQualitySection({ showFirstKqd, onFirstKqdChange, form, activeNgOptions, selectedNg, showNg, setShowNg, ttOkInputRef, usesMultiMachineLines, operationMode, qualityLocked: qualityLockedProp, controlledTtOk = false, formatIntegerDisplay, onTtOkChange, onNumberBlur, onToggleNg, onNgValue, onOtherNgName }: Props) {
+export default function ProcessQualitySection({ gcOperationType, showFirstKqd, onFirstKqdChange, form, activeNgOptions, selectedNg, showNg, setShowNg, ttOkInputRef, usesMultiMachineLines, operationMode, qualityLocked: qualityLockedProp, controlledTtOk = false, formatIntegerDisplay, onTtOkChange, onNumberBlur, onToggleNg, onNgValue, onOtherNgName }: Props) {
     // Keep hook order stable when the process or execution mode changes in-place.
     const shouldHide = CVK_WORK_TYPES.has(String(form.workType ?? "").trim().toUpperCase())
         || isNoStandardLongWork(form.productName)
         || usesMultiMachineLines;
     const qualityLocked = qualityLockedProp ?? usesMultiMachineLines;
-    const hasCanonicalGcDefects = activeNgOptions.some((item) => /^(CAT|LONG)\d+$/.test(normalizeCode(item.code)));
-    const [gcOperation, setGcOperation] = useState<"CUT" | "LONG">("CUT");
-    useLayoutEffect(() => {
-        if (shouldHide || !hasCanonicalGcDefects || typeof document === "undefined") return;
-        const refresh = () => {
-            const activeOperationButton = document.querySelector<HTMLElement>(".worker-mode-panel .worker-mode-group:first-child .worker-choice-row button.active");
-            const nextOperation = activeOperationButton?.textContent?.trim() === "Lồng" ? "LONG" : "CUT";
-            setGcOperation((current) => current === nextOperation ? current : nextOperation);
-        };
-        refresh();
-        const observer = new MutationObserver(refresh);
-        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"], characterData: true });
-        return () => observer.disconnect();
-    }, [shouldHide, hasCanonicalGcDefects]);
-    const visibleNgOptions = hasCanonicalGcDefects ? activeNgOptions.filter((item) => {
-        const code = normalizeCode(item.code);
-        return item.key === "__otherNg" || (gcOperation === "CUT" ? code.startsWith("CAT") : code.startsWith("LONG"));
-    }) : activeNgOptions;
-    useEffect(() => {
-        if (shouldHide || qualityLocked || !hasCanonicalGcDefects) return;
-        const visibleKeys = new Set(visibleNgOptions.map((item) => item.key));
-        selectedNg.filter((key) => !visibleKeys.has(key)).forEach((key) => onToggleNg(key, false));
-    }, [gcOperation, hasCanonicalGcDefects, qualityLocked, visibleNgOptions, selectedNg, onToggleNg, shouldHide]);
+    const visibleNgOptions = gcOperationType ? gcDefectOptions(activeNgOptions, gcOperationType, selectedNg) : activeNgOptions;
     if (shouldHide) return null;
     // XLBV workers need readable defect names; retain encoded labels for other processes.
     const getDisplayLabel = (item: NgOption) => {
         if (item.key === "__otherNg") return "NG khác";
+        if (gcOperationType) return gcDefectLabel(item);
         const code = String(item.code || "").trim();
         const label = String(item.label || "").trim();
         return /^XLBV_NG_\d+$/i.test(code) ? `${code} — ${label || code}` : (code || label);

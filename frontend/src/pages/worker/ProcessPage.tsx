@@ -1024,6 +1024,7 @@ const machineAutocompleteOptions =
 
                 {!isCvkMode && (
                 <ProcessQualitySection
+                    gcOperationType={processCode === "GC" ? operationType : undefined}
                     showFirstKqd={processCode === "GC" && operationType === "LONG" && !isCvkMode && !usesMultiMachineLines && isFirstKqdEnabled(form.productName, scopedProductOptions)}
                     onFirstKqdChange={value => setForm(prev => ({ ...prev, kqdFirst: value }))}
                     form={form}
