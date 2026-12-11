@@ -71,7 +71,7 @@ async function getProcessExportPath(date, processInfo, serverFileName) {
     processCode: processInfo.processCode,
     processName: processInfo.processName
   });
-  const folder = path.join(root, year, processFolder);
+  const folder = path.join(root, year, month, processFolder);
   await fs.mkdir(folder, { recursive: true });
 
   const existingFileName = await findExistingProcessReportFile(folder, processInfo, month, year);
