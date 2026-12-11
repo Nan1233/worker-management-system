@@ -36,6 +36,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
         assert.ok(connections.every(c => c.released), 'reconciliation must use a released-connection boundary');
         recoveryReads++;
       }
+      if (ambiguousCommit === 'partial' && lostResponse) return [{id:100,status:'pending',client_request_id:'child-0',machine_group_request_id:String(params[1])}];
       const row = persisted.find((item) => item.worker_id === Number(params[0]) && item.client_request_id === String(params[1]));
       return row ? [{ id: row.id, status: row.status, client_request_id: row.client_request_id }] : [];
     }
@@ -58,7 +59,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
     history.push(...connection.pendingHistory);
     connection.pendingHistory = [];
     connection.pendingReport = null;
-    if (ambiguousCommit === 'persisted' && !lostResponse) {
+    if (['persisted','partial'].includes(ambiguousCommit) && !lostResponse) {
       lostResponse = true;
       throw Object.assign(new Error('COMMIT response lost'), {commitOutcomeUnknown:true});
     }
@@ -80,6 +81,14 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
       };
       return id;
     },
+    createMany: async (items, connection) => {
+      mutationCount += items.length;
+      connection.pendingReport = {id:100,worker_id:7,client_request_id:'child-0',status:'pending',detailsSaved:true};
+      return items.map((_,i)=>100+i);
+    },
+    createDefectsBatch: async () => {},
+    createDeductionsBatch: async () => {},
+    replaceMachineLinesBatch: async () => {},
     createDefects: async (id, processId, defects, connection) => {
       if (failNextDetails) {
         failNextDetails = false;
@@ -127,6 +136,11 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
     ['../services/logicalDuplicateReportService', { buildLogicalDuplicateKey: () => 'logical-key' }],
     ['../services/duplicateConfirmationService', { verifyDuplicateConfirmation: () => ({ valid: true }) }],
     ['../models/productionTempModelShared', shared],
+    ...(ambiguousCommit === 'partial' ? [
+      ['./productionMachineReportGrouping', {isMaiProcess:()=>false,shouldSplitMachineReports:()=>true,childRequestId:(_id,_lines,i)=>'child-'+i,splitMachineLinePayload:(data)=>({...data})}],
+      ['./productionTempMasterDetailsService',{resolveMasterDetailsBatch:async(_id,children)=>children.map(()=>({defects:[],deductions:[]}))}],
+      ['./productionTempSubmissionAuditService',{createSubmissionAuditWriter:()=>async({tempIds,connection})=>{for(const id of tempIds)connection.pendingHistory.push({id});}}]
+    ] : []),
     ['./auditService', audit],
     ['./trainingSnapshotService', { resolveInitialTrainingSnapshot: async () => 100 }],
     ['./factoryMachineRuleService', { validateMachineWorkerCapacityLocked: async () => ({ valid: true }) }],
@@ -251,4 +265,20 @@ test('unresolved COMMIT returns dedicated HTTP 409 contract without replay or au
   assert.equal(h.counters().recoveryReads,4);
   assert.equal(h.connections.length,1);
   assert.equal(h.connections[0].released,true);
+});
+
+test('ambiguous grouped COMMIT with only one visible child must not confirm success or replay', async () => {
+  const h=loadSubmissionHarness({failDetails:false,ambiguousCommit:'partial'});
+  const input=payload();
+  input.machineLines=[{machine_code:'M1'},{machine_code:'M2'}];
+  await assert.rejects(h.submissionService.createCompleteReport(input),{
+    code:'PRODUCTION_SUBMISSION_COMMIT_UNKNOWN',status:409,commitOutcomeUnknown:true
+  });
+  assert.equal(h.counters().mutationCount,2);
+  assert.equal(h.counters().recoveryReads,4);
+  assert.equal(h.connections.length,1);
+  assert.equal(h.connections[0].commits,1);
+  assert.equal(h.connections[0].released,true);
+  assert.equal(h.history.length,2,'each child audit must be attempted only once');
+  assert.equal(h.persisted.length,1,'fault fixture exposes only one child identity');
 });
