@@ -70,6 +70,7 @@ import ProcessExtraFieldsSection from "./components/ProcessExtraFieldsSection";
 import ProcessTimeDeductionSection from "./components/ProcessTimeDeductionSection";
 import ProcessWorkerHeader from "./components/ProcessWorkerHeader";
 import ProcessQualitySection from "./components/ProcessQualitySection";
+import { isFirstKqdEnabled } from "./components/FirstKqdField";
 import ProcessBasicInfoSection from "./components/ProcessBasicInfoSection";
 import ProcessSubmitActions from "./components/ProcessSubmitActions";
 import {
@@ -1023,6 +1024,8 @@ const machineAutocompleteOptions =
 
                 {!isCvkMode && (
                 <ProcessQualitySection
+                    showFirstKqd={processCode === "GC" && operationType === "LONG" && !isCvkMode && !usesMultiMachineLines && isFirstKqdEnabled(form.productName, scopedProductOptions)}
+                    onFirstKqdChange={value => setForm(prev => ({ ...prev, kqdFirst: value }))}
                     form={form}
                     activeNgOptions={activeNgOptions}
                     selectedNg={selectedNg}

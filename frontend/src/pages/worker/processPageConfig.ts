@@ -95,6 +95,7 @@ export type MachineLineState = {
 
 export const createEmptyMachineLine = (): MachineLineState => ({
     machineCode: "",
+    kqdFirst: "",
     productCode: "",
     materialCode: "",
     grindingMachineNo: "",
@@ -227,7 +228,7 @@ export const decimalHoursToText = (value: string): string => {
 export const initialForm: FormState = {
     workDate: getCurrentLocalDate(), shift: "A", workerCode: "", workerName: "", trainingPercent: "",
     machineNo: "", k2ShortageHours: "", k2WorkbookMode: "", totalTime: "", actualTime: "", actualHours: "", actualMinutes: "", deductionTime: "",
-    productName: "", standardOutput: "", actualOutput: "", ttOk: "", ttNg: "", otherNgName: "", otherDeductionName: "", k1DeductionWork: "", kqdDapLai: "", kqdTuot: "",
+    productName: "", standardOutput: "", actualOutput: "", ttOk: "", ttNg: "", otherNgName: "", otherDeductionName: "", k1DeductionWork: "", kqdFirst: "", kqdDapLai: "", kqdTuot: "",
     voDoLong: "", xuocDoLong: "", congGay: "", xoay: "", khongDut: "", baviaHut: "", ppcm: "", loiCaoSu: "",
     ngKichThuoc: "", catLem: "", note: "", executionMethod: "AUTO",
 };
