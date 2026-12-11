@@ -1450,7 +1450,9 @@ async function performSync({ date, source }) {
         yearMonth: `${year}-${monthText}`,
         success: false,
         skipped: false,
-        error: error.message,
+        code: error?.code || null,
+        message: error?.message || 'Lỗi xuất Excel không xác định',
+        error: error?.message || 'Lỗi xuất Excel không xác định',
         files: []
       });
       await writeLog('ERROR', 'YEARLY_APPROVED_EXPORT_MONTH_FAILED', {
@@ -1468,7 +1470,15 @@ async function performSync({ date, source }) {
   const hasExportedData = exportedMonths.some(item => item.primarySavedCount > 0 || item.mirrorSavedCount > 0);
   const success = hasExportedData && failedMonths.length === 0 &&
     exportedMonths.every((item) => item.success);
+  const describeMonth = item => `${item.yearMonth}: ${item.code ? '[' + item.code + '] ' : ''}${item.message || item.error || 'Không có chi tiết lỗi'}`;
+  const detail = [`Tháng thành công: ${monthResults.filter(item => item.success && !item.skipped).map(item => item.yearMonth).join(', ') || 'Không có'}`, `Tháng trống: ${skippedMonths.map(item => item.yearMonth).join(', ') || 'Không có'}`, ...failedMonths.map(describeMonth)].join('\n');
   const result = {
+    monthsRequested: monthResults.length,
+    successfulMonthCount: monthResults.filter(item => item.success && !item.skipped).length,
+    failedMonthCount: failedMonths.length,
+    skippedMonthCount: skippedMonths.length,
+    failedMonths: failedMonths.map(item => item.yearMonth),
+    detail,
     success,
     partialSuccess: hasExportedData && failedMonths.length > 0,
     skipped: !hasExportedData && failedMonths.length === 0,
@@ -1476,9 +1486,9 @@ async function performSync({ date, source }) {
     message: success
       ? `Đã cập nhật báo cáo approved năm ${year}: ${exportedMonths.length} tháng có dữ liệu; bỏ qua ${skippedMonths.length} tháng trống.`
       : hasExportedData
-        ? `Đã xuất một phần báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}). Kiểm tra desktop.log.`
+        ? `Đã xuất một phần báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}).\n${detail}`
         : failedMonths.length
-          ? `Không thể xuất báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}).`
+          ? `Không thể xuất báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}).\n${detail}`
           : `Năm ${year} chưa có báo cáo approved để xuất.`,
     date,
     year,
