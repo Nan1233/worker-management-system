@@ -8,7 +8,8 @@ const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
   const workerPlan = ['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || [7,8].includes(Number(report.process_id));
-  const exportTimes = workerPlan ? resolveReportExportTimes(report) : report.excelExportTimes || resolveReportExportTimes(report);
+  const explicitK2 = (Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
+  const exportTimes = workerPlan || explicitK2 ? resolveReportExportTimes(report) : report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = exportTimes.totalHours;
   const actualTime = exportTimes.actualHours;
   const deductionTime = exportTimes.deductionHours;
@@ -24,7 +25,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const trainingPercent = Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent / 100;
   const processCode = Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : String(report.process_code || '').trim().toUpperCase();
-  const useTrainingPlan = ['MAI','DO'].includes(processCode)
+  const useTrainingPlan = explicitK2 || ['MAI','DO'].includes(processCode)
     || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
   const target = workerPlan
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:asNumber(report.actual_output)})
