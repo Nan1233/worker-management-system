@@ -79,6 +79,10 @@ function legacyMachineExportTimes(lines) {
 }
 
 function resolveReportExportTimes(report) {
+  // Explicit K2 stores W independently of E; never derive W as V minus E.
+  if ((Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present) {
+    return { ...workerExportTimes(report), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
+  }
   // CAN and EP productivity is measured using saved worker net hours, not physical
   // machine capacity. Retain worker deductions and historical parent time.
   if (['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || [7,8].includes(Number(report.process_id))) {
