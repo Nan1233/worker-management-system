@@ -159,6 +159,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           return totals;
         }, { gross: 0, deduction: 0 });
         const rawExtra = typeof data.extra_data === "string" ? (() => { try { return JSON.parse(data.extra_data); } catch { return {}; } })() : (data.extra_data || {});
+        const kqdFirstRows = Array.isArray(rawExtra.gc_kqd_first_v1) ? rawExtra.gc_kqd_first_v1 : [];
         const k2F = readK2Shortage(s(data.process_code || (Number(data.process_id) === 5 ? "K2" : "")), rawExtra);
         const actual = hm(k2F !== null ? data.actual_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross - lineTimeTotals.deduction : data.actual_time);
         const total = hm(k2F !== null ? data.total_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
@@ -166,6 +167,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         const firstLine = editMachineLines[0];
         const nextForm: FormState = {
           ...initialForm,
+          kqdFirst: s(kqdFirstRows.find((row: any) => !s(row.machine_code).trim() && s(row.product_code).trim().toUpperCase() === s(data.product_name).trim().toUpperCase())?.quantity),
           k2ShortageHours: k2F === null ? "" : String(k2F),
           k2WorkbookMode: k2F === null ? "" : "K2",
           workDate: s(data.work_date).slice(0, 10), shift: s(data.shift || "A"), workerCode: s(data.worker_code), workerName: s(data.full_name || data.worker_name),
@@ -181,8 +183,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
          const resolvedWorkType = String(data.process_code || "").trim().toUpperCase() === "CVK" ? (loadedWorkType || "XUATNHAP") : loadedWorkType;
          setWorkType(resolvedWorkType);
          writeForm("report-work-type", (current) => ({ ...current, workType: resolvedWorkType }));
-        setExtraData(Object.fromEntries(Object.entries(rawExtra).filter(([key]) => key !== "adjustment_count" && key !== "work_type" && key !== "k2_shortage_hours").map(([key, value]) => [key, value == null ? "" : String(value)])));
-        setReport({ ...data, __edit_machine_lines: editMachineLines, __k2_shortage_hours: k2F });
+        setExtraData(Object.fromEntries(Object.entries(rawExtra).filter(([key]) => key !== "adjustment_count" && key !== "work_type" && key !== "k2_shortage_hours" && key !== "gc_kqd_first_v1").map(([key, value]) => [key, value == null ? "" : String(value)])));
+        setReport({ ...data, __edit_machine_lines: editMachineLines, __k2_shortage_hours: k2F, __gc_kqd_first_rows: kqdFirstRows });
       } catch (e: any) {
         if (alive) setError(e?.response?.data?.message || e?.message || "Không tải được báo cáo.");
       } finally { if (alive) setLoading(false); }
@@ -237,7 +239,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       let actualTimeHours = Math.max(0, n(line.machine_time_hours) - deductionTimeHours);
       actualTimeHours = k2EditActualHours(report.__k2_shortage_hours ?? null, n(report.actual_time), actualTimeHours);
       const time = hm(actualTimeHours);
-      return { ...createEmptyMachineLine(), id: line.id, otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), participationStart: s(line.participation_start_at).slice(11,16), participationEnd: s(line.participation_end_at).slice(11,16), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
+      return { ...createEmptyMachineLine(), kqdFirst: s((report.__gc_kqd_first_rows || []).find((row: any) => s(row.machine_code).trim().toUpperCase() === s(line.machine_code).trim().toUpperCase() && s(row.product_code).trim().toUpperCase() === s(line.product_code).trim().toUpperCase())?.quantity), id: line.id, otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), participationStart: s(line.participation_start_at).slice(11,16), participationEnd: s(line.participation_end_at).slice(11,16), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
     }));
     const existingOtherDeduction = sourceDeductions.find((item: any) => /^CUSTOM_DED_/i.test(s(item.deduction_code)));
     if (existingOtherDeduction) writeForm("catalogue-other-deduction", (current) => ({ ...current, otherDeductionName: s(existingOtherDeduction.deduction_name) }));
