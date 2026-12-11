@@ -353,6 +353,10 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
                     await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
+                const auditRequestIds = createdIds.map((_, index) => splitMachines
+                    ? childRequestId(requestId, reportMachineLines[index]?._source_machine_lines || [reportMachineLines[index]], index)
+                    : requestId);
+                await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key, connection: parentConnection }));
                 await commit(parentConnection);
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
@@ -387,24 +391,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             return recoverAfter1205(data);
         }
 
-        // Audit/version work stays separate so an audit failure cannot undo an
-        // already committed, complete report and its NG/trừ giờ/machine details.
-        let auditWarning = null;
-        try {
-            const auditRequestIds = createdIds.map((_, index) => splitMachines
-                ? childRequestId(requestId, reportMachineLines[index]?._source_machine_lines || [reportMachineLines[index]], index)
-                : requestId);
-            await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key }));
-        } catch (error) {
-            auditWarning = String(error?.message || error).slice(0,450);
-            try {
-                const marks = createdIds.map(() => "?").join(",");
-                await query(db, `UPDATE production_reports_temp SET review_note=? WHERE id IN (${marks}) AND status='pending' AND review_note IS NULL`,
-                    [`Audit chưa hoàn tất: ${auditWarning}`, ...createdIds]);
-            } catch {}
-        }
-
-        return { id: Number(createdIds[0] || tempId), ids: createdIds, reports: createdIds.map((id, index) => ({ id, machine_code: splitMachines ? reportMachineLines[index]?.machine_code || null : null })), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: data.logical_duplicate_key, audit_warning: auditWarning };
+        return { id: Number(createdIds[0] || tempId), ids: createdIds, reports: createdIds.map((id, index) => ({ id, machine_code: splitMachines ? reportMachineLines[index]?.machine_code || null : null })), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: data.logical_duplicate_key, audit_warning: null };
     });
 };
 

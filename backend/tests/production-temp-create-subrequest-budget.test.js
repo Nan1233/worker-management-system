@@ -11,6 +11,7 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
   let held = false;
   let failedWrite = false;
   const insertedRequests = new Map();
+  const insertedReportIds = [];
   const answer = (rawSql, inTransaction = false, params = []) => {
     const sql = String(rawSql).replace(/\s+/g, ' ');
     if (/KTC_BATCH_ID_LOOKUP/.test(sql)) {
@@ -23,6 +24,7 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
         const key = JSON.stringify([Number(params[i+workerIndex]),params[i+requestIndex]]);
         assert.ok(!insertedRequests.has(key));
         insertedRequests.set(key, ++nextId);
+        insertedReportIds.push(nextId);
       }
       return {insertId:0, affectedRows:params.length/stride};
     }
@@ -32,6 +34,7 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
         return id ? [{id,client_request_id}] : [];
       }).reverse();
     }
+    if (/SELECT t\.\*/i.test(sql) && /_ktc_audit_max_version/.test(sql)) return params.filter(id => insertedReportIds.includes(Number(id))).map(id => ({ id, _ktc_audit_max_version: 0 }));
     if (/LAST_INSERT_ID/i.test(sql)) return [{ insertId: nextId }];
     if (/SUM\((?:group_hours|counted_hours)\)/i.test(sql)) return [{ counted_hours: inTransaction ? dailyHours : 0 }];
     if (/training_percent FROM workers/i.test(sql)) return [{ training_percent: 100 }];
@@ -39,7 +42,7 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
     if (/FROM defect_types/i.test(sql)) return [{ id: 1, defect_code: 'a', defect_name: 'a' }];
     if (/FROM deduction_types/i.test(sql)) return [{ id: 1, deduction_code: 'd', deduction_name: 'Deduction' }];
     if ((existingRequest || (failedWrite && writeFailure?.recover)) && /FROM production_reports_temp/i.test(sql) && /client_request_id=\?/i.test(sql)) return [{ id: 77, status: 'pending', client_request_id: 'req-1' }];
-    if (/^\s*INSERT/i.test(sql)) { nextId += 1; return { insertId: /duplicate_locks/.test(sql) ? 0 : nextId, affectedRows: 1 }; }
+    if (/^\s*INSERT/i.test(sql)) { nextId += 1; if (/^\s*INSERT\s+INTO\s+production_reports_temp\b/i.test(sql)) insertedReportIds.push(nextId); return { insertId: /duplicate_locks/.test(sql) ? 0 : nextId, affectedRows: 1 }; }
     return [];
   };
   const record = (sql) => log.push(String(sql).replace(/\s+/g, ' ').trim());
@@ -70,7 +73,7 @@ function setup({ supportsBeginIsolation, dailyHours = 0, existingRequest = false
   };
   const target = require.resolve('../services/productionTempSubmissionService');
   // These modules capture config/db at require time, so each scenario needs a fresh copy.
-  for (const name of ['../models/productionTempDailyHoursPolicy', '../models/productionTempCreateModel', '../services/productionTempSubmissionService', '../models/productionTempModelShared', '../services/productionTempDailyHoursReadService', '../services/factoryMachineRuleService', '../services/trainingSnapshotService', '../services/auditService']) {
+  for (const name of ['../models/productionTempDailyHoursPolicy', '../models/productionTempCreateModel', '../services/productionTempSubmissionService', '../models/productionTempModelShared', '../services/productionTempDailyHoursReadService', '../services/factoryMachineRuleService', '../services/trainingSnapshotService', '../services/auditService', '../services/productionTempSubmissionAuditService']) {
     try { delete require.cache[require.resolve(name)]; } catch { /* optional module */ }
   }
   const original = Module._load;
@@ -226,4 +229,20 @@ test('four MAI lines resolve scoped NG and deductions with one lookup per catalo
  const preflight=log.slice(0,log.findIndex(sql=>sql.startsWith('BEGIN')));
  assert.equal(preflight.filter(sql=>/FROM defect_types/i.test(sql)).length,1);
  assert.equal(preflight.filter(sql=>/FROM deduction_types/i.test(sql)).length,1);
+});
+
+
+test('CREATE audit writes precede the sole commit, including batched MAI', async () => {
+  for (const processCode of ['EP', 'MAI']) {
+    const { Model, log } = setup({ supportsBeginIsolation: true, processCode });
+    await run(Model, processCode === 'MAI' ? { machineLines: [0,1,2,3].map(machineLine) } : {});
+    assert.equal(log.filter(x => x.startsWith('BEGIN')).length, 1);
+    assert.equal(log.filter(x => x === 'COMMIT').length, 1);
+    for (const table of ['report_versions','report_action_logs','activity_logs']) {
+      const writes = log.filter(x => x.startsWith('INSERT INTO ' + table + ' '));
+      assert.equal(writes.length, 1, table);
+      assert.ok(log.indexOf(writes[0]) < log.indexOf('COMMIT'));
+    }
+    assert.ok(log.length <= 40, String(log.length));
+  }
 });

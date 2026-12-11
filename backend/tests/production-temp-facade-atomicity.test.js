@@ -4,36 +4,51 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-function loadSubmissionHarness() {
+function loadSubmissionHarness({ failDetails = true, auditFailure = null } = {}) {
   const persisted = [];
   const sqlLog = [];
   let nextId = 100;
-  let failNextDetails = true;
+  let failNextDetails = failDetails;
+  let failAudit = auditFailure;
+  const history = [];
   const connections = [];
 
   const db = {};
   const query = async (executor, sql, params = []) => {
-    const text = String(sql).replace(/\\s+/g, ' ').trim();
+    const text = String(sql).replace(/\s+/g, ' ').trim();
     sqlLog.push(text);
-    if (/SUM\\(counted_hours\\)/i.test(text)) return [{ counted_hours: 0 }];
+    if (text.includes('SELECT t.*') && text.includes('_ktc_audit_max_version')) return executor.pendingReport ? [{ ...executor.pendingReport, _ktc_audit_max_version: 0 }] : [];
+    for (const table of ['report_versions', 'report_action_logs', 'activity_logs']) {
+      if (text.startsWith('INSERT INTO ' + table + ' ')) {
+        assert.ok(executor.pendingReport?.detailsSaved);
+        if (failAudit === table) { failAudit = null; throw new Error('synthetic audit failure'); }
+        executor.pendingHistory.push({ table, params: [...params] });
+        return { affectedRows: 1 };
+      }
+    }
+    if (/SUM\(counted_hours\)/i.test(text)) return [{ counted_hours: 0 }];
     if (/SELECT process_code FROM processes/i.test(text)) return [{ process_code: 'EP' }];
-    if (/FROM production_reports_temp WHERE worker_id=\\? AND client_request_id=\\?/i.test(text)) {
+    if (/FROM production_reports_temp/i.test(text) && /client_request_id=\?/i.test(text)) {
       const row = persisted.find((item) => item.worker_id === Number(params[0]) && item.client_request_id === String(params[1]));
-      return row ? [{ id: row.id, status: row.status }] : [];
+      return row ? [{ id: row.id, status: row.status, client_request_id: row.client_request_id }] : [];
     }
     return [];
   };
 
   const getConnection = async () => {
-    const connection = { pendingReport: null, released: false, release() { this.released = true; } };
+    const connection = { pendingReport: null, pendingHistory: [], commits: 0, rollbacks: 0, released: false, release() { assert.equal(this.released, false); this.released = true; } };
     connections.push(connection);
     return connection;
   };
   const commit = async (connection) => {
+    connection.commits++;
+    assert.equal(connection.commits, 1);
     if (connection.pendingReport) persisted.push(connection.pendingReport);
+    history.push(...connection.pendingHistory);
+    connection.pendingHistory = [];
     connection.pendingReport = null;
   };
-  const rollback = async (connection) => { connection.pendingReport = null; };
+  const rollback = async (connection) => { connection.rollbacks++; connection.pendingReport = null; connection.pendingHistory = []; return { ok: true }; };
   const createModel = {
     findSimilarTempReport: async () => null,
     findSimilarApprovedReportWithoutRowLock: async () => null,
@@ -107,6 +122,7 @@ function loadSubmissionHarness() {
   const originalLoad = Module._load;
   const servicePath = require.resolve('../services/productionTempSubmissionService');
   delete require.cache[servicePath];
+  delete require.cache[require.resolve('../services/productionTempSubmissionAuditService')];
   Module._load = function (request, parent, ...rest) {
     if (mocks.has(request)) return mocks.get(request);
     return originalLoad.call(this, request, parent, ...rest);
@@ -115,7 +131,7 @@ function loadSubmissionHarness() {
   try { submissionService = require(servicePath); }
   finally { Module._load = originalLoad; }
 
-  return { submissionService, persisted, sqlLog, connections };
+  return { submissionService, persisted, sqlLog, connections, history };
 }
 
 const payload = () => ({
@@ -155,4 +171,40 @@ test('child lock/write failure rolls back parent; retry with same request ID cre
   assert.equal(persisted[0].defectsSaved, true);
   assert.equal(persisted[0].deductionsSaved, true);
   assert.equal(persisted[0].machineLinesSaved, true);
+});
+
+for (const table of ['report_versions', 'report_action_logs', 'activity_logs']) {
+  test('atomic rollback and retry when ' + table + ' fails', async () => {
+    const { submissionService, persisted, history, connections } = loadSubmissionHarness({ failDetails: false, auditFailure: table });
+    await assert.rejects(() => submissionService.createCompleteReport(payload()), /synthetic audit failure/);
+    assert.equal(persisted.length, 0);
+    assert.equal(history.length, 0);
+    assert.equal(connections.length, 1);
+    assert.equal(connections[0].commits, 0);
+    assert.equal(connections[0].rollbacks, 1);
+    assert.equal(connections[0].released, true);
+    const retry = await submissionService.createCompleteReport(payload());
+    assert.equal(retry.duplicate, false);
+    assert.equal(persisted.length, 1);
+    assert.equal(history.length, 3);
+    const snapshot = JSON.parse(history.find(x => x.table === 'report_versions').params[3]);
+    assert.equal(snapshot.id, retry.id);
+    assert.equal(snapshot.detailsSaved, true);
+    const again = await submissionService.createCompleteReport(payload());
+    assert.equal(again.duplicate, true);
+    assert.equal(again.id, retry.id);
+    assert.equal(history.length, 3);
+    assert.equal(persisted.length, 1);
+    assert.equal(connections.length, 2);
+  });
+}
+
+test('concurrent identical requests create one report and one CREATE history', async () => {
+  const { submissionService, persisted, history, connections } = loadSubmissionHarness({ failDetails: false });
+  const results = await Promise.all([submissionService.createCompleteReport(payload()), submissionService.createCompleteReport(payload())]);
+  assert.equal(results[0].id, results[1].id);
+  assert.equal(results.filter(x => x.duplicate).length, 1);
+  assert.equal(persisted.length, 1);
+  assert.equal(history.length, 3);
+  assert.ok(connections.every(x => x.commits === 1 && x.released));
 });
