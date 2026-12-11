@@ -10,10 +10,14 @@ const asText = (value) => {
 const asNumber = (value) => {
   if (value === null || value === undefined || value === '') return 0;
   if (typeof value === 'object' && value.result !== undefined) return asNumber(value.result);
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
+  const raw = typeof value === 'number' || typeof value === 'string' ? String(value).trim() : '';
+  const parsed = Number(raw);
+  if (!raw || !Number.isFinite(parsed) || parsed < 0) {
+    throw new Error('Giá trị số trong Excel phải là số hữu hạn không âm.');
+  }
+  return parsed;
 };
-const asInteger = (value) => Math.round(asNumber(value));
+const asInteger = (value) => asManualIntegerQuantity(value, 'Excel');
 // CAN uses kg. Numeric cells are locale-independent; decimal-comma text is
 // accepted only when it unambiguously represents a quantity.
 function asCanQuantity(value) {
@@ -36,7 +40,7 @@ function asManualIntegerQuantity(value, processCode) {
 }
 const quantityReader = processCode => {
   const code = asText(processCode).toUpperCase();
-  return code === 'CAN' ? asCanQuantity : ['EP','XLBV','SX3'].includes(code) ? value => asManualIntegerQuantity(value, code) : asInteger;
+  return code === 'CAN' ? asCanQuantity : value => asManualIntegerQuantity(value, code || 'Excel');
 };
 const readDetailNumber = (value, integer) => typeof integer === 'function' ? integer(value) : integer ? asInteger(value) : asNumber(value);
 
