@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-function loadSubmissionHarness({ failDetails = true, auditFailure = null } = {}) {
+function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambiguousCommit = null } = {}) {
   const persisted = [];
   const sqlLog = [];
   let nextId = 100;
@@ -12,6 +12,9 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null } = {})
   let failAudit = auditFailure;
   const history = [];
   const connections = [];
+  let mutationCount = 0;
+  let recoveryReads = 0;
+  let lostResponse = false;
 
   const db = {};
   const query = async (executor, sql, params = []) => {
@@ -29,6 +32,10 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null } = {})
     if (/SUM\(counted_hours\)/i.test(text)) return [{ counted_hours: 0 }];
     if (/SELECT process_code FROM processes/i.test(text)) return [{ process_code: 'EP' }];
     if (/FROM production_reports_temp/i.test(text) && /client_request_id=\?/i.test(text)) {
+      if (lostResponse) {
+        assert.ok(connections.every(c => c.released), 'reconciliation must use a released-connection boundary');
+        recoveryReads++;
+      }
       const row = persisted.find((item) => item.worker_id === Number(params[0]) && item.client_request_id === String(params[1]));
       return row ? [{ id: row.id, status: row.status, client_request_id: row.client_request_id }] : [];
     }
@@ -43,10 +50,18 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null } = {})
   const commit = async (connection) => {
     connection.commits++;
     assert.equal(connection.commits, 1);
+    if (ambiguousCommit === 'missing' && !lostResponse) {
+      lostResponse = true;
+      throw Object.assign(new Error('COMMIT response lost'), {commitOutcomeUnknown:true});
+    }
     if (connection.pendingReport) persisted.push(connection.pendingReport);
     history.push(...connection.pendingHistory);
     connection.pendingHistory = [];
     connection.pendingReport = null;
+    if (ambiguousCommit === 'persisted' && !lostResponse) {
+      lostResponse = true;
+      throw Object.assign(new Error('COMMIT response lost'), {commitOutcomeUnknown:true});
+    }
   };
   const rollback = async (connection) => { connection.rollbacks++; connection.pendingReport = null; connection.pendingHistory = []; return { ok: true }; };
   const createModel = {
@@ -56,6 +71,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null } = {})
     lockLogicalDuplicateKey: async () => {},
     lockMachineCapacityKeys: async () => {},
     create: async (data, connection) => {
+      mutationCount++;
       const id = nextId++;
       connection.pendingReport = {
         id, worker_id: Number(data.worker_id),
@@ -131,7 +147,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null } = {})
   try { submissionService = require(servicePath); }
   finally { Module._load = originalLoad; }
 
-  return { submissionService, persisted, sqlLog, connections, history };
+  return { submissionService, persisted, sqlLog, connections, history, counters: () => ({mutationCount,recoveryReads}) };
 }
 
 const payload = () => ({
@@ -207,4 +223,32 @@ test('concurrent identical requests create one report and one CREATE history', a
   assert.equal(persisted.length, 1);
   assert.equal(history.length, 3);
   assert.ok(connections.every(x => x.commits === 1 && x.released));
+});
+
+test('lost COMMIT acknowledgement reconciles committed report and audit without replay', async () => {
+  const h=loadSubmissionHarness({failDetails:false,ambiguousCommit:'persisted'});
+  const result=await h.submissionService.createCompleteReport(payload());
+  assert.equal(result.duplicate,true);
+  assert.equal(result.id,h.persisted[0].id);
+  assert.equal(h.persisted.length,1);
+  assert.equal(h.history.length,3);
+  assert.equal(h.counters().mutationCount,1);
+  assert.ok(h.counters().recoveryReads>=1);
+  assert.equal(h.connections.length,1);
+  const again=await h.submissionService.createCompleteReport(payload());
+  assert.equal(again.id,result.id);
+  assert.equal(h.history.length,3);
+  assert.equal(h.counters().mutationCount,1);
+});
+test('unresolved COMMIT returns dedicated HTTP 409 contract without replay or audit duplication', async () => {
+  const h=loadSubmissionHarness({failDetails:false,ambiguousCommit:'missing'});
+  await assert.rejects(h.submissionService.createCompleteReport(payload()),{
+    code:'PRODUCTION_SUBMISSION_COMMIT_UNKNOWN',status:409,commitOutcomeUnknown:true
+  });
+  assert.equal(h.persisted.length,0);
+  assert.equal(h.history.length,0);
+  assert.equal(h.counters().mutationCount,1);
+  assert.equal(h.counters().recoveryReads,4);
+  assert.equal(h.connections.length,1);
+  assert.equal(h.connections[0].released,true);
 });
