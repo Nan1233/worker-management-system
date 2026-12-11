@@ -190,7 +190,12 @@ const commit = async (connection) => {
     await flushTransactionQueries(connection);
     return new Promise((resolve, reject) => {
         connection.commit((error) => {
-            if (error) return reject(error);
+            if (error) {
+                // A failed response does not establish whether COMMIT persisted.
+                error.commitOutcomeUnknown = true;
+                connection.__ktcCommitOutcomeUnknown = true;
+                return reject(error);
+            }
             connection.__ktcTransactionActive = false;
             transactionQueues.delete(connection);
             resolve();
@@ -209,7 +214,8 @@ const rollback = async (connection) => {
     return new Promise((resolve) => connection.rollback((error) => {
         connection.__ktcTransactionActive = false;
         transactionQueues.delete(connection);
-        if (error && typeof connection.destroy === "function") {
+        const unknownCommit = connection.__ktcCommitOutcomeUnknown === true;
+        if ((error || unknownCommit) && typeof connection.destroy === "function") {
             // mysql2 must never return a session with an unknown transaction
             // outcome to the pool. Destroy removes it from the pool; subsequent
             // caller release is harmless on the detached PoolConnection.
@@ -217,7 +223,10 @@ const rollback = async (connection) => {
                 console.error("[KTC][DB] failed to discard connection after rollback failure", destroyError?.code || destroyError?.message);
             }
         }
-        resolve(error ? { ok: false, error } : { ok: true });
+        if (unknownCommit) {
+            const outcomeError = error || Object.assign(new Error("COMMIT outcome is unknown; rollback cannot establish the outcome"), { commitOutcomeUnknown: true });
+            resolve({ ok: false, error: outcomeError });
+        } else resolve(error ? { ok: false, error } : { ok: true });
     }));
 };
 
