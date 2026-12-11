@@ -7,6 +7,7 @@ import { validateMachineLines } from "./processPageValidation";
 import { readK2Shortage, projectK2SingleMachine, k2EditActualHours, approvedInspectionQuantity, approvedInspectionNg, type K2NgOption } from "./k2FormContract";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type SetStateAction } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useToast } from "../../components/feedback/toastContext";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
 import { useMachineLineStandardLookup } from "./useMachineLineStandardLookup";
 import type { ProductionReport } from "../../types/production";
@@ -39,6 +40,7 @@ const slug = (code?: string | null) => ({ GC: "cat-long", MAI: "mai", DO: "do", 
 function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: ProductionReport) => ReactNode } = {}) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [searchParams] = useSearchParams();
   // The app uses HashRouter: window.location.pathname is always "/", so the route must come from the router.
   const { pathname } = useLocation();
@@ -450,6 +452,9 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       if (managerRoute) {
         const result = await updateReport(Number(report.id), payload as ProductionReport, source, originalUpdatedAtRef.current);
         originalUpdatedAtRef.current = result?.data?.updated_at || originalUpdatedAtRef.current;
+        if (source === "approved" && result?.excel_sync?.status === "failed") {
+          showToast("Đã lưu báo cáo trong hệ thống nhưng chưa xếp được yêu cầu đồng bộ Excel. Hãy xuất lại Excel.", "warning");
+        }
         const roleBasePath = storedRole === "lead" ? "/lead" : storedRole === "admin" ? "/admin" : storedRole === "admin_ops" ? "/admin-ops" : "/manager";
         navigate(source === "pending" ? `${roleBasePath}/report/${report.id}?source=pending` : `${roleBasePath}/report/${report.id}?source=approved`, { replace: true });
       } else {
