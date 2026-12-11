@@ -47,7 +47,7 @@ function build({ current = {}, failOn = null, defectMaster = [{ id: 11, defect_n
   const machineLinesWritten = [];
   const fakes = {
     'services/auditService': { loadTempReportSnapshot: async () => ({ id: 900001 }), createReportVersion: async () => {}, logActivity: async () => {}, createNotification: async () => {} },
-    'services/machineLineValidationService': { validateMachineLines: async ({ machineLines }) => ({ valid: true, lines: machineLines, errors: {} }) },
+    'services/machineLineValidationService': { createMachineLineValidator: ({ query }) => { assert.equal(typeof query, 'function'); return async ({ machineLines }) => ({ valid: true, lines: machineLines, errors: {} }); } },
     'services/factoryMachineRuleService': { validateMachineWorkerCapacityLocked: async () => ({ valid: true }) },
     // Mirror the real create-model surface used by updateReport: machine capacity keys are locked
     // inside the edit transaction before the capacity check (productionTempCreateModel.lockMachineCapacityKeys).
