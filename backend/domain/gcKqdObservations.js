@@ -74,10 +74,42 @@ async function mergeFirstObservationEdit({previous, incoming, processCode, proce
   const patch = parseExtraData(incoming,true);
   const merged = {...old,...patch};
   if (!Object.prototype.hasOwnProperty.call(merged,KEY)) return merged;
-  // Omitted observations are retained. Changing their machine/product association
-  // requires an explicit replacement, never silently relabel historical counts.
+  const previousRows = Object.prototype.hasOwnProperty.call(old,KEY) ? old[KEY] : [];
+  if (!Array.isArray(previousRows)) throw invalid('Dữ liệu KQD lần 1 lịch sử không hợp lệ');
+  const requestedRows = Object.prototype.hasOwnProperty.call(patch,KEY) ? patch[KEY] : [];
+  if (!Array.isArray(requestedRows) || requestedRows.length > 100) throw invalid('Danh sách KQD lần 1 không hợp lệ');
+  // Patch by machine/product identity, never replace the entire observation list.
+  // Missing/empty arrays preserve historical values; zero is a valid count.
+  // An explicit {machine_code, product_code, delete:true} removes exactly one
+  // existing observation, provided its product is still enabled.
+  const retained = new Map();
+  for (const row of previousRows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) throw invalid('Dữ liệu KQD lần 1 lịch sử không hợp lệ');
+    const key = identity(row.machine_code,row.product_code);
+    if (retained.has(key)) throw invalid('Dữ liệu KQD lần 1 lịch sử bị trùng');
+    retained.set(key,row);
+  }
+  const seen = new Set();
+  const deleted = [];
+  for (const row of requestedRows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) throw invalid('Dòng KQD lần 1 không hợp lệ');
+    const key = identity(row.machine_code,row.product_code);
+    if (seen.has(key)) throw invalid('Dòng KQD lần 1 bị trùng');
+    seen.add(key);
+    if (Object.prototype.hasOwnProperty.call(row,'delete')) {
+      if (row.delete !== true || Object.prototype.hasOwnProperty.call(row,'quantity') || !retained.has(key)) throw invalid('Yêu cầu xóa KQD lần 1 không hợp lệ');
+      deleted.push(retained.get(key));
+      retained.delete(key);
+    } else {
+      retained.set(key,row);
+    }
+  }
+  merged[KEY] = [...retained.values()];
   const normalized = normalizeFirstObservations(merged,processCode,operationType,lines,productName);
   await validateFirstObservationEligibility(normalized,processId,query,old);
+  // Deletion is a mutation too: disabling a product must not authorize erasure
+  // of its historical observations. No old-value exemption for explicit deletes.
+  if (deleted.length) await validateFirstObservationEligibility({[KEY]:deleted},processId,query);
   return normalized;
 }
 module.exports = { validateFirstObservationEligibility, mergeFirstObservationEdit, normalizeFirstObservations, observationsForLines, readFirstObservationQuantity, isGcNest };
