@@ -159,7 +159,8 @@
           "productionOutput.cjs",
           "productionMetricPrimitives.cjs",
           "reportDetailNormalizer.cjs",
-          "excelDateKey.cjs"
+          "excelDateKey.cjs",
+          "inspectionK2Workbook.cjs"
         ]
       }
     ]
