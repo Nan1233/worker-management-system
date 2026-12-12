@@ -25,7 +25,7 @@ async function withApprovedReportTransaction(db, reportId, execute) {
       // mysql2 PromisePoolConnection.destroy() detaches the underlying session.
       // The HTTP adapter has no destroy method and discards its transaction handle.
       if (typeof connection.destroy === 'function') {
-        try { connection.destroy(); } catch (destroyError) {
+        try { await connection.destroy(); } catch (destroyError) {
           console.error('APPROVED_REPORT_CONNECTION_DISCARD_FAILED', destroyError?.code || destroyError?.message);
         }
       }
@@ -37,14 +37,14 @@ async function withApprovedReportTransaction(db, reportId, execute) {
     }
     if (commitStarted && !discard && typeof connection.destroy === 'function') {
       discard = true;
-      try { connection.destroy(); } catch (destroyError) {
+      try { await connection.destroy(); } catch (destroyError) {
         console.error('APPROVED_REPORT_CONNECTION_DISCARD_FAILED', destroyError?.code || destroyError?.message);
       }
     }
     throw error;
   } finally {
     if (!discard || typeof connection.destroy !== 'function') {
-      try { connection.release(); } catch (releaseError) {
+      try { await connection.release(); } catch (releaseError) {
         console.error('APPROVED_REPORT_CONNECTION_RELEASE_FAILED', releaseError?.code || releaseError?.message);
       }
     }
