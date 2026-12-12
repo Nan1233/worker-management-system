@@ -42,3 +42,6 @@
 ## Lifecycle integration deferral
 - Parent 6417a85593a97d05589dff9b3181e4793d5892a5. Shared rollback/review/pending cleanup uses one discard attempt per unsafe connection; never release unsafe sessions to a reusable pool. HTTP adapter db.js exposes destroy delegating to release; approved transaction already has single-attempt guard. Regression checks actual destroy and repeated failure. NOT RUN.
 - Retain 8/15 scoped SOURCE PASS; A03/A04/B03/C04/D02/D03/D04 deferred to final integration, not business blockers. Next 07.06 immediately; B-CAN-01/02 unchanged.
+
+## 07.06–07.07 worker totals and export identity
+- Parent eea196c7d78eb644ba539b520ad4aa1bd152ff7f. CAN/EP monthly summary adds approved worker net/gross/deduction totals, strict OK/NG, NG ratio and output per net hour; canonical and legacy IDs. Existing score rules retained. Worker Statistics approved-only dedup, kg units, null display and net hours; mixed units not added. Excel row builder canonicalizes CAN/EP legacy IDs without changing column layout. Synthetic two-report regression uses hourly rate 5 (plans 10/15). Runtime NOT RUN; frontend typecheck and full consumer tracing pending. Next 07.08 and Task 08; lifecycle deferred, business blockers unchanged.

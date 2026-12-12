@@ -112,3 +112,14 @@ test('CAN and EP valid zero output is distinct from unavailable plan or quantity
  const [invalid]=buildCommonProcessMonthlySummaries([row,{...row,id:992,actual_output:'1.25'}]);assert.equal(invalid.report_count,2);assert.deepEqual([invalid.actual_output,invalid.planned_output,invalid.percent,invalid.score],[null,null,null,null]);
  }
 });
+
+
+test('CAN monthly worker totals preserve hundredths, saved hours and legacy identity',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ const a={...base,process_code:'CAN',id:1001,standard_output:5,actual_time:2,total_time:2.5,deduction_time:.5,actual_output:9.35,tt_ok:9.25,tt_ng:.1};
+ const b={...a,id:1002,process_code:undefined,process_id:60002,actual_time:3,total_time:3.5,actual_output:14.65,tt_ok:14.45,tt_ng:.2};
+ const [m]=buildCommonProcessMonthlySummaries([a,b,a,{...b,id:1003,status:'pending'},{...b,id:1004,status:'deleted'}]);
+ assert.deepEqual([m.report_count,m.planned_output,m.actual_output,m.tt_ok,m.tt_ng,m.actual_time,m.deduction_time,m.total_time,m.percent,m.score,m.ng_rate,m.output_per_hour],[2,25,24,23.7,.3,5,1,6,96,25,.0125,4.8]);
+ const [missing]=buildCommonProcessMonthlySummaries([{...a,tt_ok:null,deduction_time:null}]);assert.equal(missing.tt_ok,null);assert.equal(missing.deduction_time,null);
+ const [zero]=buildCommonProcessMonthlySummaries([{...a,tt_ok:0,tt_ng:0,actual_output:0}]);assert.equal(zero.tt_ok,0);assert.equal(zero.ng_rate,null);
+});

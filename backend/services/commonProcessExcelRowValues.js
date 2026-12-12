@@ -7,9 +7,10 @@ const { calculateMaiDoTarget, asNumber, strictProcessQuantity } = require('../..
 const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
-  const workerPlan = ['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || [7,8].includes(Number(report.process_id));
+  const processCode = [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : String(report.process_code || '').trim().toUpperCase();
+  const workerPlan = ['CAN','EP'].includes(processCode);
   const explicitK2 = (Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
-  const exportTimes = workerPlan || explicitK2 ? resolveReportExportTimes(report) : report.excelExportTimes || resolveReportExportTimes(report);
+  const exportTimes = workerPlan || explicitK2 ? resolveReportExportTimes({...report,process_code:processCode}) : report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = exportTimes.totalHours;
   const actualTime = exportTimes.actualHours;
   const deductionTime = exportTimes.deductionHours;
@@ -20,13 +21,12 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   // The training percentage is the immutable snapshot captured at report time.
   const standardRate = workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
-  const quantityCode = Number(report.process_id) === 8 || String(report.process_code || '').trim().toUpperCase() === 'CAN' ? 'CAN' : 'EP';
+  const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';
   const actual = workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
   const savedTraining = asNumber(report.training_percent_snapshot);
   const trainingPercent = workerPlan ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent === null ? null : trainingPercent / 100;
-  const processCode = Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : String(report.process_code || '').trim().toUpperCase();
   const useTrainingPlan = explicitK2 || ['MAI','DO'].includes(processCode)
     || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
   const target = workerPlan

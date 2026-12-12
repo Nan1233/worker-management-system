@@ -5,8 +5,8 @@ import axios from "axios";
 import { getMyTempReports } from "../../services/productionService";
 import type { ProductionReport } from "../../types/production";
 
-const num = (v: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(v);
-const pct = (v: number) => `${v.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
+const num = (v: number | null) => v === null ? "—" : new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(v);
+const pct = (v: number | null) => v === null ? "—" : `${v.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 const dateText = (v: string) => { const [y,m,d] = v.slice(0,10).split("-"); return `${d}/${m}/${y}`; };
 
 export default function WorkerStatistics() {
@@ -29,20 +29,37 @@ export default function WorkerStatistics() {
     return reports.filter(r => { const d = new Date(String(r.work_date).slice(0,10)); return !Number.isNaN(d.getTime()) && d >= limit; });
   }, [reports, range]);
 
+  const isCan = (r: ProductionReport) => [8,60002].includes(Number(r.process_id)) || String((r as ProductionReport & {process_code?:string}).process_code || "").trim().toUpperCase() === "CAN";
+  const approvedRows = useMemo(() => {
+    const seen = new Set<number>();
+    return filtered.filter(r => {
+      if(r.status !== "approved") return false;
+      const id=Number(r.id);
+      if(Number.isSafeInteger(id)&&id>0){if(seen.has(id))return false;seen.add(id);}
+      return true;
+    });
+  }, [filtered]);
+  const can = approvedRows.length > 0 && approvedRows.every(isCan);
+  const mixed = approvedRows.some(isCan) && !can;
+  const unit = can ? "kg" : "sản phẩm";
+  const sumQuantity = (rows: ProductionReport[], key: "tt_ok"|"tt_ng"): number|null => {
+    if(mixed || !rows.length)return null;
+    const values=rows.map(r=>r[key]);
+    if(!values.every(v=> (typeof v==="number"||typeof v==="string") && (can?/^\d+(?:\.\d{1,2})?$/:/^\d+(?:\.0+)?$/).test(String(v).trim()) && Number.isSafeInteger(Math.round(Number(v)*(can?100:1)))))return null;
+    const units=values.reduce<number>((sum,v)=>sum+Math.round(Number(v)*(can?100:1)),0);
+    return Number.isSafeInteger(units)?units/(can?100:1):null;
+  };
   const stats = useMemo(() => {
-    const ok = filtered.reduce((s,r) => s + Number(r.tt_ok ?? 0), 0);
-    const ng = filtered.reduce((s,r) => s + Number(r.tt_ng ?? 0), 0);
-    const hours = filtered.reduce((s,r) => s + Number(r.total_time ?? 0), 0);
-    const total = ok + ng;
-    const approved = filtered.filter(r => r.status === "approved").length;
-    return { ok, ng, hours, total, okRate: total ? ok / total * 100 : 0, approved };
-  }, [filtered]);
-
+    const ok=sumQuantity(approvedRows,"tt_ok"),ng=sumQuantity(approvedRows,"tt_ng");
+    const hours=approvedRows.length && approvedRows.every(r=>r.actual_time!=null && String(r.actual_time).trim()!=="" && Number.isFinite(Number(r.actual_time))&&Number(r.actual_time)>=0)?approvedRows.reduce((s,r)=>s+Number(r.actual_time),0):null;
+    const total=ok===null||ng===null?null:can?(Math.round(ok*100)+Math.round(ng*100))/100:ok+ng;
+    return {ok,ng,hours,total,okRate:total!==null&&total>0&&ok!==null?ok/total*100:null,approved:approvedRows.length};
+  }, [approvedRows,can,mixed]);
   const byDay = useMemo(() => {
-    const map = new Map<string,{ok:number;ng:number;reports:number}>();
-    filtered.forEach(r => { const key = String(r.work_date || "").slice(0,10); if (!key) return; const x = map.get(key) || {ok:0,ng:0,reports:0}; x.ok += Number(r.tt_ok ?? 0); x.ng += Number(r.tt_ng ?? 0); x.reports++; map.set(key,x); });
-    return [...map.entries()].sort((a,b) => b[0].localeCompare(a[0])).slice(0,7);
-  }, [filtered]);
+    const map=new Map<string,ProductionReport[]>();
+    approvedRows.forEach(r=>{const key=String(r.work_date||"").slice(0,10);if(key)map.set(key,[...(map.get(key)||[]),r]);});
+    return [...map.entries()].sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7).map(([day,rows])=>[day,{ok:sumQuantity(rows,"tt_ok"),ng:sumQuantity(rows,"tt_ng"),reports:rows.length}] as const);
+  }, [approvedRows,can,mixed]);
 
   return <main className="worker-statistics-page">
     <style>{`\
@@ -52,9 +69,9 @@ export default function WorkerStatistics() {
       <header className="ws-head"><button className="ws-back" onClick={() => navigate("/worker")} aria-label="Quay lại"><ChevronLeft size={17}/></button><div><h1>Thống kê của tôi</h1><p>Theo dõi hiệu suất và sản lượng cá nhân</p></div></header>
       <div className="ws-filter"><button className={range === "7" ? "active" : ""} onClick={() => setRange("7")}>7 ngày</button><button className={range === "30" ? "active" : ""} onClick={() => setRange("30")}>30 ngày</button><button className={range === "all" ? "active" : ""} onClick={() => setRange("all")}>Tất cả</button><button className="ws-refresh" onClick={() => void load()} aria-label="Làm mới"><RefreshCw size={13}/></button></div>
       {loading ? <div className="ws-card ws-loading">Đang tải dữ liệu...</div> : error ? <div className="ws-card ws-error">{error}</div> : <>
-        <section className="ws-kpis"><article className="ws-kpi blue"><div className="ws-kpi-icon"><BarChart3/></div><span>Báo cáo</span><strong>{num(filtered.length)}</strong><small>{stats.approved} đã duyệt</small></article><article className="ws-kpi green"><div className="ws-kpi-icon"><CheckCircle2/></div><span>Sản lượng OK</span><strong>{num(stats.ok)}</strong><small>Tổng sản phẩm</small></article><article className="ws-kpi red"><div className="ws-kpi-icon"><XCircle/></div><span>Sản lượng NG</span><strong>{num(stats.ng)}</strong><small>Tổng sản phẩm</small></article><article className="ws-kpi orange"><div className="ws-kpi-icon"><Clock3/></div><span>Giờ làm</span><strong>{stats.hours.toLocaleString("vi-VN",{maximumFractionDigits:1})}</strong><small>Thời gian đã nhập</small></article></section>
-        <section className="ws-card ws-section"><div className="ws-section-head"><h2>Tỷ lệ OK</h2><span>{num(stats.total)} sản phẩm</span></div><div className="ws-progress"><i style={{width:`${Math.min(100,stats.okRate)}%`}}/></div><div className="ws-rate"><span>OK {num(stats.ok)} · NG {num(stats.ng)}</span><strong>{pct(stats.okRate)}</strong></div></section>
-        <section className="ws-card ws-section"><div className="ws-section-head"><h2>Sản lượng theo ngày</h2><span>{range === "all" ? "Toàn bộ dữ liệu" : `${range} ngày gần nhất`}</span></div>{byDay.length ? <table className="ws-table"><thead><tr><th>Ngày</th><th>Báo cáo</th><th>OK</th><th>NG</th><th>Tỷ lệ</th></tr></thead><tbody>{byDay.map(([day,v]) => <tr key={day}><td>{dateText(day)}</td><td>{v.reports}</td><td className="ok">{num(v.ok)}</td><td className="ng">{num(v.ng)}</td><td>{pct(v.ok+v.ng ? v.ok/(v.ok+v.ng)*100 : 0)}</td></tr>)}</tbody></table> : <div className="ws-empty">Chưa có dữ liệu trong khoảng thời gian này.</div>}</section>
+        <section className="ws-kpis"><article className="ws-kpi blue"><div className="ws-kpi-icon"><BarChart3/></div><span>Báo cáo</span><strong>{num(filtered.length)}</strong><small>{stats.approved} đã duyệt</small></article><article className="ws-kpi green"><div className="ws-kpi-icon"><CheckCircle2/></div><span>Sản lượng OK</span><strong>{num(stats.ok)}</strong><small>{mixed ? "Khác đơn vị" : unit} · đã duyệt</small></article><article className="ws-kpi red"><div className="ws-kpi-icon"><XCircle/></div><span>Sản lượng NG</span><strong>{num(stats.ng)}</strong><small>{mixed ? "Khác đơn vị" : unit} · đã duyệt</small></article><article className="ws-kpi orange"><div className="ws-kpi-icon"><Clock3/></div><span>Giờ làm</span><strong>{num(stats.hours)}</strong><small>Giờ thực tế đã duyệt</small></article></section>
+        <section className="ws-card ws-section"><div className="ws-section-head"><h2>Tỷ lệ OK</h2><span>{num(stats.total)} {mixed ? "" : unit}</span></div><div className="ws-progress"><i style={{width:`${Math.min(100,stats.okRate ?? 0)}%`}}/></div><div className="ws-rate"><span>OK {num(stats.ok)} · NG {num(stats.ng)}</span><strong>{pct(stats.okRate)}</strong></div></section>
+        <section className="ws-card ws-section"><div className="ws-section-head"><h2>Sản lượng theo ngày</h2><span>{range === "all" ? "Toàn bộ dữ liệu" : `${range} ngày gần nhất`}</span></div>{byDay.length ? <table className="ws-table"><thead><tr><th>Ngày</th><th>Báo cáo</th><th>OK</th><th>NG</th><th>Tỷ lệ</th></tr></thead><tbody>{byDay.map(([day,v]) => <tr key={day}><td>{dateText(day)}</td><td>{v.reports}</td><td className="ok">{num(v.ok)}</td><td className="ng">{num(v.ng)}</td><td>{pct(v.ok!==null&&v.ng!==null&&v.ok+v.ng>0?v.ok/(v.ok+v.ng)*100:null)}</td></tr>)}</tbody></table> : <div className="ws-empty">Chưa có dữ liệu trong khoảng thời gian này.</div>}</section>
       </>}
     </div>
   </main>;

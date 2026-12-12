@@ -8,7 +8,7 @@ function buildMonthlySummaries(rows,processes){
  const groups=new Map();
  const seenReportIds=new Set();
  for(const row of rows||[]){
-  const code=String(row.process_code||'').trim().toUpperCase();
+  const code=[8,60002].includes(Number(row.process_id))?'CAN':[7,60003].includes(Number(row.process_id))?'EP':String(row.process_code||'').trim().toUpperCase();
   if(!processes.includes(code)||String(row.status||'').trim().toLowerCase()!=='approved')continue;
   const worker=Number(row.worker_id), month=normalizeDateKey(row.work_date).slice(0,7);
   if(!Number.isSafeInteger(worker)||worker<=0||!/^\d{4}-\d{2}$/.test(month))continue;
@@ -26,7 +26,7 @@ function buildMonthlySummaries(rows,processes){
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
   const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&gross>=deduction?gross-deduction:storedNet;
   const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});
-  groups.get(key).rows.push({output,plannedOutput:target.plannedOutput});
+  groups.get(key).rows.push({output,plannedOutput:target.plannedOutput,ok:row.tt_ok,ng:row.tt_ng,net:storedNet,gross,deduction});
  }
  return [...groups.values()].map(({rows,...identity})=>{
   let score=calculateMaiDoMonthlyScore(rows);
@@ -39,7 +39,19 @@ function buildMonthlySummaries(rows,processes){
     ? calculateMaiDoMonthlyScore([{output:units/100,plannedOutput:score.plannedOutput}])
     : calculateMaiDoMonthlyScore([]);
   }
-  return {...identity,report_count:rows.length,actual_output:score.output,planned_output:score.plannedOutput,percent:score.achievement===null?null:score.achievement*100,score:score.score};
+  const result={...identity,report_count:rows.length,actual_output:score.output,planned_output:score.plannedOutput,percent:score.achievement===null?null:score.achievement*100,score:score.score};
+  if(['CAN','EP'].includes(identity.process_code)){
+   const code=identity.process_code;
+   const quantityTotal=key=>{
+    if(!rows.every(row=>validProcessQuantity(row[key],code)))return null;
+    const units=rows.reduce((sum,row)=>sum+quantityUnits(row[key],code),0);
+    return Number.isSafeInteger(units)?units/(code==='CAN'?100:1):null;
+   };
+   const hoursTotal=key=>rows.every(row=>Number.isFinite(row[key])&&row[key]>=0)?rows.reduce((sum,row)=>sum+row[key],0):null;
+   const ok=quantityTotal('ok'),ng=quantityTotal('ng'),net=hoursTotal('net');
+   Object.assign(result,{tt_ok:ok,tt_ng:ng,actual_time:net,total_time:hoursTotal('gross'),deduction_time:hoursTotal('deduction'),ng_rate:score.output>0&&ng!==null?ng/score.output:null,output_per_hour:net>0&&score.output!==null?score.output/net:null});
+  }
+  return result;
  });
 }
 const buildMaiDoMonthlySummaries=rows=>buildMonthlySummaries(rows,['MAI','DO']);
