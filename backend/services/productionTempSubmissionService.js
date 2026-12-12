@@ -391,7 +391,15 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             else throw error;
         } finally {
             endTransaction();
-            try { await parentConnection.release(); } finally { endHold(); }
+            try { await parentConnection.release(); }
+            catch (releaseError) {
+                // Cleanup failure must not mask a confirmed commit or the original error.
+                console.error("[KTC][REPORT] connection release failed", releaseError?.code || releaseError?.name);
+                if (typeof parentConnection.destroy === "function") {
+                    try { await parentConnection.destroy(); }
+                    catch (discardError) { console.error("[KTC][REPORT] connection discard failed", discardError?.code || discardError?.name); }
+                }
+            } finally { endHold(); }
         }
 
         // The transaction connection has been released by finally before any
