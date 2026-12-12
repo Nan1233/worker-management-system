@@ -95,6 +95,8 @@ const withDistributedSubmissionLock = async (data, machineLines, task) => {
     let lockSession = null;
     let lockConnection = null;
     let acquired = false;
+    let lockAttempted = false;
+    let lockResultKnown = false;
 
     try {
         if (isCloudflareWorker()) {
@@ -114,10 +116,12 @@ const withDistributedSubmissionLock = async (data, machineLines, task) => {
             shift: String(data?.shift || "").trim().toUpperCase(),
         });
 
+        lockAttempted = true;
         const rows = lockSession
             ? await executeLockQuery(lockSession, "SELECT GET_LOCK(?, ?) AS acquired", [lockName, LOCK_TIMEOUT_SECONDS])
             : await query(lockConnection, "SELECT GET_LOCK(?, ?) AS acquired", [lockName, LOCK_TIMEOUT_SECONDS]);
         const result = Number(rows?.[0]?.acquired);
+        lockResultKnown = rows?.[0]?.acquired != null && (result === 0 || result === 1);
 
         console.log("[KTC][PRODUCTION_TEMP_LOCK] acquire result", {
             lockName,
@@ -182,15 +186,18 @@ const withDistributedSubmissionLock = async (data, machineLines, task) => {
                 }
             }
         } else if (lockConnection) {
+            let discard = lockAttempted && !lockResultKnown;
             try {
                 if (acquired) {
                     const releaseRows = await query(lockConnection, "SELECT RELEASE_LOCK(?) AS released", [lockName]);
+                    if (Number(releaseRows?.[0]?.released) !== 1) discard = true;
                     console.log("[KTC][PRODUCTION_TEMP_LOCK] released", {
                         lockName,
                         released: Number(releaseRows?.[0]?.released),
                     });
                 }
             } catch (releaseError) {
+                discard = true;
                 console.error("[KTC][PRODUCTION_TEMP_LOCK] release failed; closing DB session", {
                     lockName,
                     message: releaseError?.message,
@@ -198,7 +205,11 @@ const withDistributedSubmissionLock = async (data, machineLines, task) => {
                 });
             } finally {
                 try {
-                    await lockConnection.release();
+                    if (discard) {
+                        // Never return a session that may still own an advisory lock.
+                        if (typeof lockConnection.destroy !== "function") throw new Error("Cannot safely discard advisory lock connection");
+                        await lockConnection.destroy();
+                    } else await lockConnection.release();
                 } catch (connectionReleaseError) {
                     console.error("[KTC][PRODUCTION_TEMP_LOCK] connection release failed", {
                         lockName,
