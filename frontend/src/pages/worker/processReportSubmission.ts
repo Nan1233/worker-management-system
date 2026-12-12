@@ -54,6 +54,13 @@ export function buildProductionReportPayload(args: {
   activeNgOptions: Option[]; deductions: DeductionState; activeDeductionOptions: Option[];
 }): ProductionReport {
   const num=(v:unknown)=>Number(v)||0;
+  const ep = [7,60003].includes(Number(args.processId)) || String(args.processCode || '').trim().toUpperCase() === 'EP';
+  const requiredEpQuantity = (v:unknown):number => {
+    const raw = String(v ?? '').trim();
+    if (!/^\d+(?:\.0+)?$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new Error('Ép: phải nhập sản lượng nguyên không âm, nhập 0 nếu không có.');
+    return Number(raw);
+  };
+  const lineQuantity = (v:unknown) => ep ? requiredEpQuantity(v) : num(v);
   const explicitK2 = String(args.processCode || (Number(args.processId) === 5 ? "K2" : "")).trim().toUpperCase() === "K2" && String(args.form.k2ShortageHours ?? "").trim() !== "";
   const k2F = explicitK2 ? Number(args.form.k2ShortageHours) : 0;
   if (explicitK2 && (!Number.isFinite(k2F) || k2F < 0 || k2F > 12)) throw new Error("Thiếu sản lượng Kiểm 2 không hợp lệ");
@@ -97,6 +104,7 @@ export function buildProductionReportPayload(args: {
 
   const lines=args.machineLines.filter(l=>l.machineCode.trim()||l.productCode.trim()||(String(args.processCode || "").trim().toUpperCase() === "CAN" && String(l.materialCode || "").trim())).map(l=>{
     const defectKeys = new Set<string>([...(l.selectedDefects || []).map(String), ...Object.keys(l.defects || {}).filter((key) => num(l.defects[key]) > 0)]);
+    if (ep) for (const key of defectKeys) requiredEpQuantity(l.defects[key]);
     const lineDefects = [...defectKeys].map((key) => {
       const option = args.activeNgOptions.find(o => String(o.key) === key || String(o.code || o.defect_code || "").trim().toUpperCase() === key.trim().toUpperCase() || String(o.id || o.defect_type_id || "") === key);
       return key === "__otherNg" ? { defect_type_id: undefined, defect_code: "", defect_name: String(l.otherNgName || "").trim(), custom_other: true, quantity:num(l.defects[key]) } : defectForOption(option, num(l.defects[key]));
@@ -127,7 +135,7 @@ export function buildProductionReportPayload(args: {
       participation_start_at: toStamp(l.participationStart), participation_end_at: toStamp(l.participationEnd, endNextDay),
       actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+lineDeductionHours, adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
       deduction_time_hours:lineDeductionHours, deductions:lineDeductions,
-      ok_quantity:num(l.okQuantity), ng_quantity:num(l.ngQuantity),
+      ok_quantity:lineQuantity(l.okQuantity), ng_quantity:lineQuantity(l.ngQuantity),
             ...(String(args.processCode || "").trim().toUpperCase() === "MAI" ? { actual_quantity: num(l.okQuantity) + num(l.ngQuantity) } : {}),
       standard_output:resolvePositiveStandardOutput(l.productCode, l.standardOutputPerHour),
       standard_time_seconds:l.standardTimeSeconds, standard_source:l.standardSource, defects:lineDefects
@@ -142,7 +150,7 @@ export function buildProductionReportPayload(args: {
   const canQuantity = String(args.processCode || '').trim().toUpperCase() === 'CAN';
   const workerNg = Math.max(0, canQuantity ? num(args.form.ttNg) : Math.trunc(num(args.form.ttNg)));
   const formDefectTotal = formDefects.reduce((sum, item) => sum + Math.max(0, canQuantity ? num(item.quantity) : Math.trunc(num(item.quantity))), 0);
-  if (!explicitK2 && !isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
+  if (!ep && !explicitK2 && !isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
     defects = [{ ...formDefects[0], quantity: workerNg }];
   }
 
@@ -165,8 +173,8 @@ export function buildProductionReportPayload(args: {
     lines.splice(0, lines.length, {
       machine_code:args.form.machineNo.trim(), product_code:fullProductCode, participation_start_at:null, participation_end_at:null, actual_time_hours:parseHours(args.form.actualTime), machine_time_hours:parseHours(args.form.actualTime), adjustment_minutes:0,
       adjustment_count:num(args.form.adjustmentCount), deduction_time_hours:0, deductions:[],
-      ok_quantity:selectedMachineLine ? num(selectedMachineLine.ok_quantity) : num(args.form.ttOk),
-      ng_quantity:selectedMachineLine ? num(selectedMachineLine.ng_quantity) : num(args.form.ttNg),
+      ok_quantity:selectedMachineLine ? lineQuantity(selectedMachineLine.ok_quantity) : lineQuantity(args.form.ttOk),
+      ng_quantity:selectedMachineLine ? lineQuantity(selectedMachineLine.ng_quantity) : lineQuantity(args.form.ttNg),
       standard_output:resolvePositiveStandardOutput(args.form.productName,args.form.standardOutput), standard_time_seconds:null, standard_source:"DEFAULT", defects:singleLineDefects,
     });
     }
@@ -189,6 +197,11 @@ export function buildProductionReportPayload(args: {
   const hasActualMachineLine=(args.usesMultiMachineLines||args.usesSingleMachine)&&lines.some((line)=>!!line.machine_code);
   const useMachineLinesPayload=(args.usesMultiMachineLines||args.usesSingleMachine)&&hasActualMachineLine;
   const isMachineLineAccounting = useMachineLinesPayload;
+  if (ep && isMachineLineAccounting) {
+    if (lines.length !== 1) throw new Error('Ép yêu cầu đúng một máy.');
+    const line = lines[0];
+    if (line.defects.reduce((sum,item)=>sum+item.quantity,0) !== line.ng_quantity) throw new Error('Ép: tổng chi tiết NG phải bằng NG.');
+  }
   // GC machine-line reports intentionally keep parent time fields at zero; their
   // machine time is validated and persisted per line. Other machine workflows
   // still need worker-level actual_time for the daily-hours cap.

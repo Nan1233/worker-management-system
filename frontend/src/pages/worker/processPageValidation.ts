@@ -109,6 +109,10 @@ export function validateMachineLines(args: {
     const ngRaw = String(line.ngQuantity ?? "").trim();
     const can = String(args.processCode || '').trim().toUpperCase() === 'CAN';
     const validQuantity = (raw: string) => raw === '' || (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1)));
+    const ep = String(args.processCode || '').trim().toUpperCase() === 'EP';
+    if (ep && (!okRaw || !ngRaw)) return `${machineLabel}: phải nhập OK và NG (nhập 0 nếu không có).`;
+    if (ep && (line.selectedDefects || []).some(key => !String(line.defects?.[key] ?? '').trim())) return `${machineLabel}: thiếu số lượng chi tiết NG.`;
+    if (ep && String(line.actualQuantity ?? '').trim() && (!validQuantity(String(line.actualQuantity).trim()) || Number(line.actualQuantity) !== Number(okRaw) + Number(ngRaw))) return `${machineLabel}: KQSX phải bằng OK + NG.`;
     if (!validQuantity(okRaw) || !validQuantity(ngRaw)) {
       return `${machineLabel}: OK và NG phải là ${can ? 'kg không âm tối đa hai chữ số thập phân' : 'số nguyên không âm'}`;
     }

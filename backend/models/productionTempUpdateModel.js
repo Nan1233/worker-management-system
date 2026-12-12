@@ -2,7 +2,9 @@ const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
 const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
 const {preserveFingerprint}=require('../services/submissionRequestFingerprint');
-const {parseExtraData,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
+const {parseExtraData,quantityUnits,validProcessQuantity}=require('../../shared/productionMetricPrimitives.cjs');
+const {getProcessMachinePolicy}=require('../domain/processMachinePolicy');
+const epQuantityError=()=>Object.assign(new Error('Sản lượng Ép không hợp lệ'),{status:422,code:'EP_QUANTITY_INVALID',isPublic:true});
 const { mergeFirstObservationEdit } = require("../domain/gcKqdObservations");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
@@ -104,6 +106,19 @@ const updateModel = {
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
             const oldSnapshot = await AuditService.loadTempReportSnapshot(id, connection, { report: current });
+            const ep=getProcessMachinePolicy(current.process_id).code==='EP';
+            if(ep){
+                const fields=['tt_ok','tt_ng','actual_output'];
+                for(const field of fields) if(Object.prototype.hasOwnProperty.call(data,field)&&!validProcessQuantity(data[field],'EP')) throw epQuantityError();
+                if(Object.prototype.hasOwnProperty.call(data,'defects')&&(!Array.isArray(data.defects)||data.defects.some(item=>!validProcessQuantity(item?.quantity,'EP')))) throw epQuantityError();
+                if(Object.prototype.hasOwnProperty.call(data,'machine_lines')&&(!Array.isArray(data.machine_lines)||data.machine_lines.length!==1)) throw epQuantityError();
+                if(!Object.prototype.hasOwnProperty.call(data,'machine_lines')&&(fields.some(field=>Object.prototype.hasOwnProperty.call(data,field))||Object.prototype.hasOwnProperty.call(data,'defects'))){
+                    const merged={...current,...data};
+                    if(fields.some(field=>!validProcessQuantity(merged[field],'EP'))||Number(merged.actual_output)!==Number(merged.tt_ok)+Number(merged.tt_ng)) throw epQuantityError();
+                    // Quantity changes on a machine report require the authoritative line.
+                    if(fields.some(field=>Object.prototype.hasOwnProperty.call(data,field)&&Number(data[field])!==Number(current[field]))||Object.prototype.hasOwnProperty.call(data,'defects')) throw epQuantityError();
+                }
+            }
             const k2=Number(current.process_id)===5;
             const previousF=k2?shortageHours(current.extra_data):{present:false,valid:true};
             const requestedF=k2&&Object.prototype.hasOwnProperty.call(data,'extra_data')?shortageHours(data.extra_data):{present:false,valid:true};
@@ -169,7 +184,7 @@ const updateModel = {
                 const requestedId = Number(item.defect_type_id) || 0;
                 const master = (requestedId && defectById.get(requestedId)) || defectByName.get(String(item.defect_name || "").trim());
                 if (!master) throw new Error(`Loại NG "${String(item.defect_name || "").trim() || "không xác định"}" không tồn tại trong công đoạn`);
-                return { defect_type_id: Number(master.id), quantity: Math.max(0, Number(current.process_id) === 8 ? Number(item.quantity) || 0 : Math.trunc(Number(item.quantity) || 0)) };
+                return { defect_type_id: Number(master.id), quantity: ep ? Number(item.quantity) : Math.max(0, Number(current.process_id) === 8 ? Number(item.quantity) || 0 : Math.trunc(Number(item.quantity) || 0)) };
             });
             const deductionTotals = new Map();
             for (const item of normalizedDeductions) deductionTotals.set(item.deduction_type_id, (deductionTotals.get(item.deduction_type_id) || 0) + item.hours);
@@ -178,7 +193,7 @@ const updateModel = {
             const defectTotals = new Map();
             for (const item of normalizedDefects) defectTotals.set(item.defect_type_id, (defectTotals.get(item.defect_type_id) || 0) + item.quantity);
             normalizedDefects.length = 0;
-            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: Number(current.process_id) === 8 ? Math.round(quantity * 100) / 100 : Math.trunc(quantity) })));
+            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: ep ? quantity : Number(current.process_id) === 8 ? Math.round(quantity * 100) / 100 : Math.trunc(quantity) })));
             if (hasDeductions) {
                 data.deduction_time = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
                 data.actual_time = Math.max(0, Number(Object.prototype.hasOwnProperty.call(data, "actual_time") ? data.actual_time : current.actual_time) || 0);
@@ -221,6 +236,12 @@ const updateModel = {
                     : await createMachineLineValidator({ query: (sql, params) => query(connection, sql, params) })({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: {...current,...data}, storedCanReport: Number(current.process_id) === 8 ? {...current,machine_lines:oldSnapshot?.machine_lines} : null });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                if(ep){
+                    const line=normalizedMachineLines[0];
+                    if(normalizedMachineLines.length!==1||!line||!validProcessQuantity(line.ok_quantity,'EP')||!validProcessQuantity(line.ng_quantity,'EP')||!validProcessQuantity(line.counted_output,'EP')||Number(line.counted_output)!==Number(line.ok_quantity)+Number(line.ng_quantity)||!Array.isArray(line.defects)||line.defects.some(item=>!validProcessQuantity(item?.quantity,'EP'))||line.defects.reduce((sum,item)=>sum+Number(item.quantity),0)!==Number(line.ng_quantity)) throw epQuantityError();
+                    data.tt_ok=Number(line.ok_quantity);data.tt_ng=Number(line.ng_quantity);data.actual_output=Number(line.counted_output);
+                    if(hasDefects&&normalizedDefects.reduce((sum,item)=>sum+item.quantity,0)!==data.tt_ng) throw epQuantityError();
+                }
                 if (explicitMachineEdit) {
                     const line = normalizedMachineLines[0];
                     if (!line || Math.abs(Number(line.machine_time_hours)-Number(data.total_time ?? current.total_time)) > .02 || Math.abs(Number(line.deduction_time_hours)-Number(data.deduction_time ?? current.deduction_time)) > .02 || Math.abs(Number(line.actual_time_hours)-Number(data.actual_time ?? current.actual_time)) > .02) throw Object.assign(new Error("Giờ dòng máy Kiểm 2 không khớp"),{status:422,isPublic:true});

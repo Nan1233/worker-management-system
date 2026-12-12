@@ -66,7 +66,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         for (let index = 0; index < machineLines.length; index += 1) {
             const line = machineLines[index] || {};
             const validQuantity = (value) => {
-                if (value == null || (typeof value === "string" && !value.trim())) return true;
+                if (value == null || (typeof value === "string" && !value.trim())) return quantityProcess !== 'EP';
                 if (typeof value !== "number" && typeof value !== "string") return false;
                 return validProcessQuantity(value,quantityProcess);
             };
@@ -91,6 +91,9 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
             if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
                 errors[`machine_lines.${index}.quantity`] = quantityProcess === "CAN" ? "OK và NG phải là kg không âm, tối đa hai chữ số thập phân" : "OK và NG phải là số nguyên không âm";
+            }
+            if (quantityProcess === 'EP' && Object.prototype.hasOwnProperty.call(line,'actual_quantity') && (!validQuantity(line.actual_quantity) || Number(line.actual_quantity) !== Number(line.ok_quantity) + Number(line.ng_quantity))) {
+                errors[`machine_lines.${index}.actual_quantity`] = 'KQSX Ép phải bằng OK + NG';
             }
             if (Array.isArray(line.defects) && line.defects.some(item => !validQuantity(item?.quantity))) {
                 errors[`machine_lines.${index}.defects`] = quantityProcess === "CAN" ? "Số lượng từng lỗi NG phải là kg không âm, tối đa hai chữ số thập phân" : "Số lượng từng lỗi NG phải là số nguyên không âm";
