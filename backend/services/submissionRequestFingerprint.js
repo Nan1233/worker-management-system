@@ -7,7 +7,7 @@ function fingerprint(data,defects,deductions,machineLines){
  const extra=parseExtraData(data.extra_data,true);
  delete extra[KEY];
  const input={...data,extra_data:extra};
- for(const k of ['client_request_id','duplicate_confirmation_token','force_create','logical_duplicate_key'])delete input[k];
+ for(const k of Object.keys(input))if(k.startsWith('_')||['client_request_id','duplicate_confirmation_token','force_create','logical_duplicate_key'].includes(k))delete input[k];
  return createHash('sha256').update(JSON.stringify(canonical([input,defects,deductions,machineLines]))).digest('hex');
 }
 function assertFingerprint(rows,expected){

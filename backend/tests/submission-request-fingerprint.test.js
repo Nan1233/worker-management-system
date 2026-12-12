@@ -16,3 +16,8 @@ test('child totals resolve canonical and legacy process IDs without supplied cod
  for(const id of [6,7,9,60003,60004,60005]) assert.throws(()=>validateChildTotals({process_id:id,tt_ng:1},[{quantity:1.1}],[]),{code:'NG_DETAIL_QUANTITY_INVALID'});
  for(const id of [8,60002]) assert.doesNotThrow(()=>validateChildTotals({process_id:id,tt_ng:.15},[{quantity:.15}],[]));
 });
+
+test('server-only top-level controls do not affect request fingerprint',()=>{
+ const base={worker_id:1,tt_ok:2};
+ assert.equal(fingerprint(base,[],[],[]),fingerprint({...base,_resolved_process_code:'CAN',_ktc_request_fingerprint_v1:'forged'},[],[],[]));
+});

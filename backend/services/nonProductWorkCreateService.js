@@ -5,7 +5,8 @@ const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { buildLogicalDuplicateKey, normalizeNonProductWorkType } = require("../utils/logicalDuplicateReportIdentity");
 const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService");
 
-const {KEY: FINGERPRINT_KEY, assertFingerprint} = require("./submissionRequestFingerprint");
+const {KEY: FINGERPRINT_KEY, fingerprint, assertFingerprint} = require("./submissionRequestFingerprint");
+const {parseExtraData} = require("../../shared/productionMetricPrimitives.cjs");
 const PROCESS_CODE = "CVK";
 // DB hiện tại: processes.id = 30002 cho process_code = CVK.
 // 60006 chỉ còn là ID cũ của dữ liệu lịch sử, không dùng cho báo cáo mới.
@@ -43,8 +44,10 @@ async function findExisting({ workerId, workDate, shift, workType }, executor) {
   return NonProductWorkModel.findExisting({ workerId, workDate, shift, workType, processId: PROCESS_ID }, executor);
 }
 
-async function createCompleteReport(payload = {}) {
-  const data = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+async function createCompleteReport(payload = {}, serverFingerprint = null) {
+  const raw = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+  const data = {...raw};
+  for (const key of Object.keys(data)) if (key.startsWith("_")) delete data[key];
   const defects = Array.isArray(payload?.defects) ? payload.defects : [];
   const deductions = Array.isArray(payload?.deductions) ? payload.deductions : [];
   const audit = payload?.audit && typeof payload.audit === "object" ? payload.audit : {};
@@ -53,6 +56,10 @@ async function createCompleteReport(payload = {}) {
   if (!Number.isInteger(workerId) || workerId <= 0) { const error = new Error("Không xác định được nhân viên"); error.status = 422; error.code = "WORKER_REQUIRED"; error.isPublic = true; throw error; }
   if (!ALLOWED_WORK_TYPES.has(workType)) { const error = new Error("Loại công việc CVK không hợp lệ"); error.status = 422; error.code = "NON_PRODUCT_WORK_TYPE_INVALID"; error.isPublic = true; throw error; }
 
+  // Only the internal service argument carries a pre-normalization fingerprint.
+  // A direct caller must never be able to supply it through extra_data.
+  data.extra_data = parseExtraData(data.extra_data,true);
+  data.extra_data[FINGERPRINT_KEY] = serverFingerprint ?? fingerprint(data,defects,deductions,[]);
   data.process_id = PROCESS_ID;
   data.process_code = PROCESS_CODE;
   data.worker_id = workerId;

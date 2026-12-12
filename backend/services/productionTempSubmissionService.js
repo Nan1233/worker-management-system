@@ -211,7 +211,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || authoritativeCode === "CVK") {
         data.process_id = 30002; data.process_code = "CVK";
         await enforceDailyWorkerHours(data, db, [], "CVK");
-        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
+        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, requestFingerprint);
     }
     const k2 = authoritativeCode === 'K2' ? shortageHours(data.extra_data) : { present: false, valid: true };
     if (!k2.valid || (k2.present && !validateK2Hours(data).valid)) {
