@@ -1,3 +1,4 @@
+const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { normalizeIds } = require("../domain/productionTempIdNormalization");
 const db = require("../config/db");
 
@@ -215,9 +216,7 @@ const rollback = async (connection) => {
             // mysql2 must never return a session with an unknown transaction
             // outcome to the pool. Destroy removes it from the pool; subsequent
             // caller release is harmless on the detached PoolConnection.
-            try { await connection.destroy(); } catch (destroyError) {
-                console.error("[KTC][DB] failed to discard connection after rollback failure", destroyError?.code || destroyError?.message);
-            }
+            await discardConnection(connection);
         }
         if (unknownCommit) {
             const outcomeError = error || Object.assign(new Error("COMMIT outcome is unknown; rollback cannot establish the outcome"), { commitOutcomeUnknown: true });

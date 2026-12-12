@@ -1,3 +1,4 @@
+const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { verifyApprovedMachineLineCopy } = require("../domain/approvedMachineLineIntegrity");
 const AuditService = require("../services/auditService");
 const { buildRejectedReportActivity, buildApprovedPostCommitActivities } = require("../domain/reviewAuditPayload");
@@ -283,13 +284,12 @@ function buildApprovedVersionPreloaded(machineLines, defects, deductions) {
 }
 
 async function releaseReviewConnection(connection) {
-  if (connection.__ktcReviewUnsafe && typeof connection.destroy === 'function') return;
+  if (connection.__ktcReviewUnsafe) { await discardConnection(connection); return; }
   try { await connection.release(); }
   catch (releaseError) {
     console.error('[KTC][REVIEW_RELEASE_FAILED]', releaseError?.code || releaseError?.name);
     if (typeof connection.destroy === 'function') {
-      try { await connection.destroy(); }
-      catch (destroyError) { console.error('[KTC][REVIEW_DISCARD_FAILED]', destroyError?.code || destroyError?.name); }
+      await discardConnection(connection);
     }
   }
 }

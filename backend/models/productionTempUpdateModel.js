@@ -1,3 +1,4 @@
+const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
 const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
 const {preserveFingerprint}=require('../services/submissionRequestFingerprint');
@@ -380,13 +381,13 @@ const updateModel = {
             throw error;
         }
         finally {
-            if (ownsTransaction && !(unsafeConnection && typeof connection.destroy === "function")) {
+            if (ownsTransaction && unsafeConnection) await discardConnection(connection);
+            else if (ownsTransaction) {
                 try { await connection.release(); }
                 catch (releaseError) {
                     console.error("TEMP_UPDATE_RELEASE_FAILED", releaseError?.code || releaseError?.name);
                     if (typeof connection.destroy === "function") {
-                        try { await connection.destroy(); }
-                        catch (destroyError) { console.error("TEMP_UPDATE_DISCARD_FAILED", destroyError?.code || destroyError?.name); }
+                        await discardConnection(connection);
                     }
                 }
             }

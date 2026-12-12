@@ -38,3 +38,7 @@
 - A03: submission service transaction covers parent, defects, deductions, machine lines and audit before COMMIT; SQL schema and all child writers still need end-to-end verification.
 - B03: approval copies parent/children, snapshots, versions and status transition in same transaction; rejection writes status and audit before COMMIT. Patched both review paths to await release, attempt discard on release failure, mark rollback failure and avoid releasing unsafe destroy-capable sessions. Regression source added; runtime NOT RUN.
 - Remaining A04/C04/D02/D03/D04 and full A03/B03 evidence; existing 8/15 scoped checks unchanged. Next 07.05 then 07.06. Business blockers unchanged.
+
+## Lifecycle integration deferral
+- Parent 6417a85593a97d05589dff9b3181e4793d5892a5. Shared rollback/review/pending cleanup uses one discard attempt per unsafe connection; never release unsafe sessions to a reusable pool. HTTP adapter db.js exposes destroy delegating to release; approved transaction already has single-attempt guard. Regression checks actual destroy and repeated failure. NOT RUN.
+- Retain 8/15 scoped SOURCE PASS; A03/A04/B03/C04/D02/D03/D04 deferred to final integration, not business blockers. Next 07.06 immediately; B-CAN-01/02 unchanged.
