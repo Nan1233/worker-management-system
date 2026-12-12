@@ -74,7 +74,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 errors[`machine_lines.${index}.quantity`] = quantityProcess === "CAN" ? "OK và NG phải là kg không âm, tối đa hai chữ số thập phân" : "OK và NG phải là số nguyên không âm";
             }
             if (Array.isArray(line.defects) && line.defects.some(item => !validQuantity(item?.quantity))) {
-                errors[`machine_lines.${index}.defects`] = "Số lượng từng lỗi NG phải là số nguyên không âm";
+                errors[`machine_lines.${index}.defects`] = quantityProcess === "CAN" ? "Số lượng từng lỗi NG phải là kg không âm, tối đa hai chữ số thập phân" : "Số lượng từng lỗi NG phải là số nguyên không âm";
             }
         }
         if (Object.keys(errors).length) return { valid: false, lines: [], totals: null, errors };
@@ -373,6 +373,13 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 const actualQuantity = Number(line.actual_quantity);
                 if (!Number.isInteger(actualQuantity) || actualQuantity < 0 || actualQuantity !== okQuantity + ngQuantity) {
                     errors[`machine_lines.${index}.actual_quantity`] = `KQSX máy ${index + 1} phải là số nguyên không âm và bằng OK + NG (${okQuantity + ngQuantity})`;
+                    continue;
+                }
+            }
+
+            if (quantityProcess === "CAN" && line.actual_quantity != null && line.actual_quantity !== "") {
+                if (!validProcessQuantity(line.actual_quantity, "CAN") || quantityUnits(line.actual_quantity, "CAN") !== quantityUnits(okQuantity, "CAN") + quantityUnits(ngQuantity, "CAN")) {
+                    errors[`machine_lines.${index}.actual_quantity`] = "KQSX Cán phải là kg không âm, tối đa hai chữ số thập phân và bằng OK + NG";
                     continue;
                 }
             }

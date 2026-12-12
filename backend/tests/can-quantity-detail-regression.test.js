@@ -141,3 +141,14 @@ test('CAN and EP engines preserve invalid historical quantities as unavailable',
   assert.equal(engine.calculateNg({...r,tt_ng:null}).allNg,null);
  }
 });
+
+
+test('CAN parent validation rejects one-cent discrepancies and invalid raw precision',()=>{
+ const {validateProductionReport}=require('../utils/reportValidation');
+ const base={process_id:8,work_date:'2026-12-01',shift:'A',product_name:'SYNTH',machine_no:'SYNTH',total_time:2,actual_time:2,deduction_time:0,standard_output:10,tt_ok:12.35,tt_ng:.3,actual_output:12.65,defects:[{defect_type_id:11,quantity:.1},{defect_type_id:12,quantity:.2}]};
+ const check=patch=>validateProductionReport({...base,...patch},{enforceBackDate:false}).errors;
+ assert.equal(check({}).tt_ng,undefined);assert.equal(check({}).actual_output,undefined);
+ assert.equal(check({tt_ng:.01,actual_output:12.36,defects:[{defect_type_id:11,quantity:.01}]}).tt_ng,undefined);
+ assert.ok(check({tt_ng:.31}).tt_ng);assert.ok(check({actual_output:12.66}).actual_output);
+ for(const quantity of [-.01,.001])assert.ok(check({defects:[{defect_type_id:11,quantity} ]})['defects.0.quantity']);
+});

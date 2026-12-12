@@ -155,7 +155,7 @@ export function validateMachineLines(args: {
         return !validQuantity(raw);
       })) return `${machineLabel}: số lượng từng lỗi NG phải là ${can ? "kg không âm tối đa hai chữ số thập phân" : "số nguyên không âm"}`;
       const defectTotal = Object.entries(line.defects || {}).reduce((sum, [key,value]) => sum + (explicitK2 && ["TÁI ĐI CVN", "KQD"].includes(String(args.activeNgOptions?.find(option => option.key === key)?.label || "").normalize("NFC").trim().toUpperCase()) ? 0 : Number(value) || 0), 0);
-      if (can ? Math.abs(defectTotal-ng)>1e-8 : defectTotal !== ng) return `${machineLabel}: tổng chi tiết lỗi (${defectTotal}) phải bằng NG (${ng})`;
+      if (can ? Object.values(line.defects || {}).reduce((sum,value)=>sum+Math.round((Number(value)||0)*100),0) !== Math.round(ng*100) : defectTotal !== ng) return `${machineLabel}: tổng chi tiết lỗi (${defectTotal}) phải bằng NG (${ng})`;
     }
     if (!args.allowZeroQuantity && Math.max(0, Number(line.okQuantity) || 0) + Math.max(0, Number(line.ngQuantity) || 0) <= 0) return `${machineLabel}: phải nhập OK hoặc NG lớn hơn 0`;
     if (!productCode && String(args.processCode || "").trim().toUpperCase() !== "CAN") return `${machineLabel}: thiếu mã sản phẩm`;

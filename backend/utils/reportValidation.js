@@ -1,4 +1,4 @@
-const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
+const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const { calculateActualOutput } = require('./outputCalculation');
 const { normalizeTrainingPercent } = require('./trainingPercent');
@@ -215,9 +215,13 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors, quantityProcess === 'CAN');
     // GC machine-line reports validate output per machine/product in
     // machineLineValidationService; never apply the parent single-product formula.
+    const canQuantitiesValid = quantityProcess === "CAN" && ["actual_output","tt_ok","tt_ng"].every(field => !errors[field]) && !Object.keys(errors).some(key => key === "defects" || key.startsWith("defects."));
     if (!isMachineReport && !isGiaCongMachineReport && options.skipActualOutputFormula !== true) {
         const expectedActualOutput = explicitK2 ? ttOk + ttNg : calculateActualOutput({ ttOk, defects });
-        if (Math.abs(actualOutput - expectedActualOutput) > EPSILON) {
+        const mismatch = quantityProcess === "CAN"
+            ? canQuantitiesValid && quantityUnits(actualOutput,"CAN") !== quantityUnits(ttOk,"CAN") + defects.reduce((sum,item)=>sum+quantityUnits(item.quantity,"CAN"),0)
+            : Math.abs(actualOutput - expectedActualOutput) > EPSILON;
+        if (mismatch) {
             errors.actual_output = 'Sản lượng thực tế phải bằng TT OK cộng toàn bộ NG';
         }
     }
@@ -226,10 +230,13 @@ const validateProductionReport = (payload = {}, options = {}) => {
 
     const deductionTotal = deductions.reduce((sum, item) => sum + item.hours, 0);
 
-    const defectTotal = quantityProcess === 'CAN' ? defects.reduce((sum,item)=>sum+Math.round(item.quantity*100),0)/100 : defects.reduce((sum, item) => sum + item.quantity, 0);
+    const defectTotal = defects.reduce((sum, item) => sum + item.quantity, 0);
     const normalizedDeductionTotal = deductions.reduce((sum, item) => sum + item.hours, 0);
 
-    if (!explicitK2 && !isMachineReport && Math.abs(defectTotal - ttNg) > EPSILON) {
+    const defectMismatch = quantityProcess === "CAN"
+        ? canQuantitiesValid && defects.reduce((sum,item)=>sum+quantityUnits(item.quantity,"CAN"),0) !== quantityUnits(ttNg,"CAN")
+        : Math.abs(defectTotal - ttNg) > EPSILON;
+    if (!explicitK2 && !isMachineReport && defectMismatch) {
         errors.tt_ng = 'TT NG phải bằng tổng số lượng trong chi tiết lỗi';
     }
 

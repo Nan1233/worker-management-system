@@ -8,3 +8,6 @@
 - Next: 07.03 OK/NG and defect detail, then 07.04–07.08.
 - Remaining: targeted tests and full Task 07 lifecycle acceptance.
 - Draft PR #396 and release gates unchanged.
+
+- 07.03: source patch for exact centi-kg parent and machine KQSX/NG comparisons and CAN messages; MAI integer KQSX branch verified separate and unchanged. Added parent regression. Runtime NOT RUN. Remaining full verification; next 07.04 hours/deductions.
+- Source parent for this batch: 4ee6a82a3a9c8379877a575f1ba1e022dd7b9c4a.
