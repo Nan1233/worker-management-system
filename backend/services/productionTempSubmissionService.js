@@ -25,6 +25,8 @@ const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService"
 const { submissionQueueKey, runSerializedSubmission } = require('./productionSubmissionQueue');
 const { selectReportDefects } = require("./productionTempDefectSource");
 const { normalizeFirstObservations, validateFirstObservationEligibility } = require("../domain/gcKqdObservations");
+const {KEY: FINGERPRINT_KEY, fingerprint, assertFingerprint} = require("./submissionRequestFingerprint");
+const {parseExtraData} = require("../../shared/productionMetricPrimitives.cjs");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rollbackOrThrow = async (connection, originalError) => {
@@ -67,6 +69,7 @@ const findExistingClientRequest = async (data, executor = db) => {
     // Exact child request IDs take precedence; a group retry returns every child report.
     const matches = await query(executor,
         `SELECT id, status, client_request_id,
+                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')) AS gc_group_request_id,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')) AS machine_group_request_id
            FROM production_reports_temp
@@ -77,14 +80,16 @@ const findExistingClientRequest = async (data, executor = db) => {
           ORDER BY id ASC`,
         [workerId, requestId, requestId, requestId]);
     const exact = matches.find((row) => String(row.client_request_id || "") === requestId);
-    if (exact) return exact;
+    if (exact) { assertFingerprint([exact], data.extra_data?.[FINGERPRINT_KEY]); const {request_fingerprint,...publicRow}=exact; return publicRow; }
     if (!matches.length) return null;
     const grouped = matches.filter((row) =>
         String(row.gc_group_request_id || "") === requestId
         || String(row.machine_group_request_id || "") === requestId
     );
     if (!grouped.length) return null;
-    return { ...grouped[0], machine_group_ids: grouped.map((row) => Number(row.id)) };
+    assertFingerprint(grouped, data.extra_data?.[FINGERPRINT_KEY]);
+    const {request_fingerprint,...publicRow}=grouped[0];
+    return { ...publicRow, machine_group_ids: grouped.map((row) => Number(row.id)) };
 };
 
 const idempotent = (row) => ({
@@ -183,6 +188,8 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     data.client_request_id = requestId;
     if (!requestId) { const e = new Error("Thiếu mã yêu cầu gửi báo cáo"); e.status = 400; e.code = "CLIENT_REQUEST_ID_REQUIRED"; e.isPublic = true; throw e; }
 
+    const requestFingerprint = fingerprint(data, defectsInput, deductionsInput, machineLines);
+    data.extra_data = {...parseExtraData(data.extra_data,true),[FINGERPRINT_KEY]:requestFingerprint};
     const existingRequest = await findExistingClientRequest(data);
     if (existingRequest) return idempotent(existingRequest);
 

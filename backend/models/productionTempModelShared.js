@@ -207,7 +207,7 @@ const rollback = async (connection) => {
     } catch (error) {
         // The original SQL error is already observed by its caller; rollback must still be attempted.
     }
-    return new Promise((resolve) => connection.rollback((error) => {
+    return new Promise((resolve) => connection.rollback(async (error) => {
         connection.__ktcTransactionActive = false;
         transactionQueues.delete(connection);
         const unknownCommit = connection.__ktcCommitOutcomeUnknown === true;
@@ -215,7 +215,7 @@ const rollback = async (connection) => {
             // mysql2 must never return a session with an unknown transaction
             // outcome to the pool. Destroy removes it from the pool; subsequent
             // caller release is harmless on the detached PoolConnection.
-            try { connection.destroy(); } catch (destroyError) {
+            try { await connection.destroy(); } catch (destroyError) {
                 console.error("[KTC][DB] failed to discard connection after rollback failure", destroyError?.code || destroyError?.message);
             }
         }

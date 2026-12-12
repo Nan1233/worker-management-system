@@ -122,7 +122,7 @@ module.exports = {
         if (!workerId || !clientRequestId) return null;
         const rows = await query(
             executor,
-            `SELECT id, status FROM production_reports_temp
+            `SELECT id, status, JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint FROM production_reports_temp
              WHERE worker_id = ? AND client_request_id = ? LIMIT 1`,
             [workerId, clientRequestId]
         );

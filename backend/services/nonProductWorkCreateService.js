@@ -5,6 +5,7 @@ const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { buildLogicalDuplicateKey, normalizeNonProductWorkType } = require("../utils/logicalDuplicateReportIdentity");
 const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService");
 
+const {KEY: FINGERPRINT_KEY, assertFingerprint} = require("./submissionRequestFingerprint");
 const PROCESS_CODE = "CVK";
 // DB hiện tại: processes.id = 30002 cho process_code = CVK.
 // 60006 chỉ còn là ID cũ của dữ liệu lịch sử, không dùng cho báo cáo mới.
@@ -83,7 +84,7 @@ async function createCompleteReport(payload = {}) {
     // read-before-insert checks and create duplicate rows.
     await createModel.lockClientRequestId(workerId, clientRequestId, connection);
     const previousRequest = await createModel.findByClientRequest(workerId, clientRequestId, connection);
-    if (previousRequest) { await commit(connection); return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: previousRequest }; }
+    if (previousRequest) { assertFingerprint([previousRequest],data.extra_data?.[FINGERPRINT_KEY]); await rollback(connection); const {request_fingerprint,...publicRow}=previousRequest; return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: publicRow }; }
 
     // A different request ID can still represent the same logical CVK task.
     // Serialize that identity separately before checking pending/approved rows.
@@ -106,7 +107,7 @@ async function createCompleteReport(payload = {}) {
     await commit(connection);
     return { id: Number(tempId), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: logicalDuplicateKey };
   } catch (error) { try { await rollback(connection); } catch {} throw error; }
-  finally { connection.release(); }
+  finally { try { await connection.release(); } catch (error) { console.error("[KTC][CVK] release failed",error?.code || error?.name); try { await connection.destroy?.(); } catch {} } }
 }
 
 module.exports = { PROCESS_CODE, PROCESS_ID, ALLOWED_WORK_TYPES, normalizeWorkType, getWorkType, findExisting, createCompleteReport };

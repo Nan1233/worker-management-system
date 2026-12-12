@@ -3,8 +3,10 @@ const { quantityUnits } = require('../../shared/productionMetricPrimitives.cjs')
 const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 
 const validateChildTotals = (data, defects, deductions) => {
-    const can = Number(data?.process_id) === 8;
-    const strict = can || ['EP','XLBV','SX3'].includes(String(data?.process_code || '').trim().toUpperCase()) || [7].includes(Number(data?.process_id));
+    const policyCode = require('./processMachinePolicy').getProcessMachinePolicy(data?.process_id).code;
+    const codeFromInput = policyCode || String(data?.process_code || '').trim().toUpperCase();
+    const can = codeFromInput === 'CAN';
+    const strict = ['CAN','EP','XLBV','SX3'].includes(codeFromInput);
     if (strict) {
         const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
         const code = can ? 'CAN' : 'EP';
