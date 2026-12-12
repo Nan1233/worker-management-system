@@ -109,7 +109,7 @@ const kpi = (report: ProductionReport) => {
     const fields = report as ReportFields;
     const ok = num(fields.tt_ok);
     const ng = num(fields.tt_ng);
-    const commonHourly = ['CAN','EP'].includes(String(fields.process_code ?? '').trim().toUpperCase()) || [7,8].includes(Number(fields.process_id));
+    const commonHourly = ['CAN','EP'].includes(String(fields.process_code ?? '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(fields.process_id));
     const storedActual: unknown = fields.actual_output;
     const actual = commonHourly
         ? ((typeof storedActual === "number" || (typeof storedActual === "string" && storedActual.trim() !== "")) && Number.isFinite(Number(storedActual)) ? Number(storedActual) : null)
@@ -129,8 +129,7 @@ const kpi = (report: ProductionReport) => {
         ?? fields.standard_time_total
         ?? fields.standardTimeTotal;
     const standardSnapshot = positiveSnapshot(storedStandard);
-    const isCan = String(fields.process_code ?? '').trim().toUpperCase() === 'CAN' || [8,60002].includes(Number(fields.process_id));
-    const ttDinhMuc = isCan ? canPlan(fields.standard_output, fields.actual_time) : commonHourly ? standard * num(fields.actual_time) : standardSnapshot > 0
+    const ttDinhMuc = commonHourly ? canPlan(fields.standard_output, fields.actual_time) : standardSnapshot > 0
         ? standardSnapshot
         : (machineStandardTime > 0
             ? machineStandardTime

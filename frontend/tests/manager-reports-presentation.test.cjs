@@ -163,3 +163,17 @@ test('CAN monthly breakdown retains unavailable score distinctly from valid zero
  assert.deepEqual(result.get('1234'),['Cán — (chưa xác định điểm)']);
  assert.deepEqual(result.get('1235'),['Cán 0% (0 điểm)']);
 });
+
+
+test('legacy EP presentation preserves missing plan and ignores machine and training fallback',()=>{
+ const p=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');
+ const approved=new Module(p,module);approved.filename=p;approved.paths=Module._nodeModulePaths(path.dirname(p));
+ const originalRequire=approved.require.bind(approved);approved.require=id=>id==='./managerReportsPresentation'?loaded.exports:originalRequire(id);
+ approved._compile(ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,p);
+ for(const calc of [kpi,approved.exports.kpi]){
+  const row={process_id:60003,actual_output:15,tt_ok:14,tt_ng:1,actual_time:2,standard_output:10,training_percent_snapshot:50,machine_lines:[{machine_time_hours:9,standard_output:100}]};
+  assert.deepEqual([calc(row).ttDinhMuc,calc(row).nangSuat],[20,75]);
+  assert.equal(calc({...row,actual_time:null}).ttDinhMuc,null);
+  assert.equal(calc({...row,standard_output:0}).ttDinhMuc,0);
+ }
+});

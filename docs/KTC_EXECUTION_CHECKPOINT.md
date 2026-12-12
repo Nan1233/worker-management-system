@@ -45,3 +45,7 @@
 
 ## 07.06–07.07 worker totals and export identity
 - Parent eea196c7d78eb644ba539b520ad4aa1bd152ff7f. CAN/EP monthly summary adds approved worker net/gross/deduction totals, strict OK/NG, NG ratio and output per net hour; canonical and legacy IDs. Existing score rules retained. Worker Statistics approved-only dedup, kg units, null display and net hours; mixed units not added. Excel row builder canonicalizes CAN/EP legacy IDs without changing column layout. Synthetic two-report regression uses hourly rate 5 (plans 10/15). Runtime NOT RUN; frontend typecheck and full consumer tracing pending. Next 07.08 and Task 08; lifecycle deferred, business blockers unchanged.
+
+## 07.08 / Task 08 continuation
+- Parent 70eaf3064ec0b285b9f760ef9a2dee0e6cdabcc0; 17-criterion source checkpoint recorded in docs/KTC_TASK07_SOURCE_ACCEPTANCE.md (1 scoped formula PASS, 14 PARTIAL, 2 owner decisions); all final-head runtime NOT RUN. Integration risks and seven deferred lifecycle conditions retained. No official acceptance change.
+- Task 08: EP exact-one-machine frontend guard, legacy 60003 manager pending/approved KPI recognition, null-aware saved net-rate plan, EP export saved hours without gross fallback. Regression added, NOT RUN. Existing backend processMachinePolicy min/max=1 and shared integer validator remain. Next Task 08 remaining dashboard/Electron and input/persistence integration, then Task 09–12. No new business rules.

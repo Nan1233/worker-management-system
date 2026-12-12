@@ -4,7 +4,7 @@ import { num, text, canPlan } from "./managerReportsPresentation";
 const kpi = (r: ProductionReport) => {
     const x = r as ProductionReport & Record<string, unknown>;
     const ok = num(x.tt_ok); const ng = num(x.tt_ng);
-    const commonHourly = ['CAN','EP'].includes(String(x.process_code ?? '').trim().toUpperCase()) || [7,8].includes(Number(x.process_id));
+    const commonHourly = ['CAN','EP'].includes(String(x.process_code ?? '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(x.process_id));
     const storedActual: unknown = x.actual_output;
     const actual = commonHourly
         ? ((typeof storedActual === "number" || (typeof storedActual === "string" && storedActual.trim() !== "")) && Number.isFinite(Number(storedActual)) ? Number(storedActual) : null)
@@ -33,8 +33,7 @@ const kpi = (r: ProductionReport) => {
     const parsedTraining = savedTraining == null || String(savedTraining).trim() === '' ? NaN : Number(savedTraining);
     const factor = Number.isFinite(parsedTraining) && parsedTraining >= 0 && parsedTraining <= 100 ? parsedTraining / 100 : null;
     const netCapacity = machineLines.length && !isInspection ? machineStandardTime : standard * actualTime;
-    const isCan = String(x.process_code ?? '').trim().toUpperCase() === 'CAN' || [8,60002].includes(Number(x.process_id));
-    const ttDinhMuc = isCan ? canPlan(x.standard_output, x.actual_time) : commonHourly ? standard * actualTime : useTrainingPlan ? (factor === null ? 0 : netCapacity * factor) : (num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && actualTime > 0 ? standard * actualTime : 0));
+    const ttDinhMuc = commonHourly ? canPlan(x.standard_output, x.actual_time) : useTrainingPlan ? (factor === null ? 0 : netCapacity * factor) : (num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && actualTime > 0 ? standard * actualTime : 0));
     const nangSuat = (commonHourly || useTrainingPlan) ? (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0) : (num(x.nang_suat_percent) || (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : 0));
     const dat = actual === null ? null : actual > 0 ? ok / actual * 100 : 0;
     const pp = actual === null

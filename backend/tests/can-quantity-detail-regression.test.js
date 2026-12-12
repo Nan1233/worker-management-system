@@ -161,3 +161,14 @@ test('CAN Excel time resolution never invents missing worker hours',()=>{
  assert.equal(resolveReportExportTimes({...base,actual_time:0}).actualHours,0);
  assert.equal(resolveReportExportTimes({...base,actual_time:2}).actualHours,2);
 });
+
+
+test('EP canonical and legacy export preserve saved net hours and missing values',()=>{
+ const {resolveReportExportTimes}=require('../services/commonProcessExportTimes');
+ for(const process_id of [7,60003]){
+  const row={process_id,total_time:3,actual_time:null,deduction_time:1,machineLines:[{machine_time_hours:9}]};
+  assert.equal(resolveReportExportTimes(row).actualHours,null);
+  assert.equal(resolveReportExportTimes({...row,actual_time:0}).actualHours,0);
+  assert.equal(resolveReportExportTimes({...row,actual_time:2}).actualHours,2);
+ }
+});

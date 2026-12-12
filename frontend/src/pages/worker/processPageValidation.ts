@@ -94,13 +94,13 @@ export function validateMachineLines(args: {
   const maxMachines = args.maxMachines ?? (args.processCode
     ? getMaxMachineCount(args.processCode, args.machineLines)
     : DEFAULT_MACHINE_REPORT_LINE_LIMIT);
-  if (String(args.processCode || "").trim().toUpperCase() === "CAN" && lines.length !== 1) return "Cán yêu cầu đúng một máy.";
+  if (["CAN","EP"].includes(String(args.processCode || "").trim().toUpperCase()) && lines.length !== 1) return "Cán/Ép yêu cầu đúng một máy.";
   if (lines.length > maxMachines) return `Tối đa ${maxMachines} máy`;
   for (const [lineIndex, line] of lines.entries()) {
     const machineCode = line.machineCode.trim();
     const productCode = line.productCode.trim();
     const machineLabel = machineCode ? `Máy ${machineCode}` : `Máy ${lineIndex + 1}`;
-    if (String(args.processCode || "").trim().toUpperCase() === "CAN" && !machineCode) return "Cán yêu cầu đúng một máy. Vui lòng chọn máy.";
+    if (["CAN","EP"].includes(String(args.processCode || "").trim().toUpperCase()) && !machineCode) return "Cán/Ép yêu cầu đúng một máy. Vui lòng chọn máy.";
     const manualWithoutMachine = !machineCode && !!productCode && !!args.isProductValid && args.isProductValid("", productCode);
 
     // Mirror the backend machine-line quantity and time invariants. This is
