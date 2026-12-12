@@ -3,7 +3,7 @@ const { resolveReportExportTimes } = require('./commonProcessExportTimes');
 const { detailValue } = require('./commonProcessExcelDetailValue');
 const { dateKey } = require('./commonProcessExcelReportPreparation');
 const { MAX_DEDUCTIONS, MAX_DEFECTS, LAST_COLUMN } = require('./commonProcessExcelColumns');
-const { calculateMaiDoTarget, asNumber } = require('../../shared/productionMetricPrimitives.cjs');
+const { calculateMaiDoTarget, asNumber, strictProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
@@ -20,7 +20,8 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   // The training percentage is the immutable snapshot captured at report time.
   const standardRate = workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
-  const actual = workerPlan ? asNumber(report.actual_output) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
+  const quantityCode = Number(report.process_id) === 8 || String(report.process_code || '').trim().toUpperCase() === 'CAN' ? 'CAN' : 'EP';
+  const actual = workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
   const savedTraining = asNumber(report.training_percent_snapshot);
   const trainingPercent = workerPlan ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
@@ -29,12 +30,12 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const useTrainingPlan = explicitK2 || ['MAI','DO'].includes(processCode)
     || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
   const target = workerPlan
-    ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:asNumber(report.actual_output)})
+    ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
   const standard = workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
   const achievement = workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
-  const ok = workerPlan ? asNumber(report.tt_ok) : num(report.tt_ok);
-  const ng = workerPlan ? asNumber(report.tt_ng) : num(report.tt_ng);
+  const ok = workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
+  const ng = workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
   const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan ? null : 0;
   const deductions = Array.isArray(exportTimes.deductions) ? exportTimes.deductions : [];
   const defects = processCode === 'CAN' ? mergeDefects(report,report.defects,report.machineLines || report.machine_lines) : Array.isArray(report.defects) ? report.defects : [];

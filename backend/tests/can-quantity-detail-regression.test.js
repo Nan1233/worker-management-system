@@ -129,3 +129,15 @@ test('CAN and EP preserve missing output, reject negative plan and ignore traini
   assert.equal(engine.calculateProductionMetrics({...r,standard_output:0},settings).achievement,null);
  }
 });
+
+
+test('CAN and EP engines preserve invalid historical quantities as unavailable',()=>{
+ const engines=[require('../domain/productionCalculationEngine.cjs'),require('../../desktop/electron/productionCalculationEngine.cjs')];
+ for(const [process_code,invalid] of [['CAN',1.001],['EP',1.5]])for(const engine of engines){
+  const r={process_code,actual_time:2,standard_output:10,actual_output:invalid,tt_ok:invalid,tt_ng:invalid,defects:[{quantity:invalid}]};
+  const m=engine.calculateProductionMetrics(r);
+  assert.deepEqual([m.ok,m.allNg,m.enteredOutput,m.achievement],[null,null,null,null]);
+  assert.equal(engine.calculateNg(r).detailNg,null);
+  assert.equal(engine.calculateNg({...r,tt_ng:null}).allNg,null);
+ }
+});

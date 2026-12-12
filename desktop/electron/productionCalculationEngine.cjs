@@ -6,6 +6,8 @@ const {
   asNumber,
   asInteger,
   asProcessQuantity,
+  strictProcessQuantity,
+  commonHourlyNg,
   normalizeTrainingPercent,
   trainingFactor,
   defectQuantity,
@@ -40,6 +42,7 @@ function resolveHourlyProcessCode(report) {
 function calculateNg(report = {}) {
   const processCode = resolveHourlyProcessCode(report);
   const details = Array.isArray(report.defects) ? report.defects : [];
+  if (['CAN','EP'].includes(processCode)) return commonHourlyNg(report,processCode);
   const databaseNg = asProcessQuantity(report.tt_ng,processCode);
   if (!details.length) return { allNg: databaseNg, countedNg: databaseNg, ...(explicitK2Shortage(report)!==null ? {detailNg:0} : {}) };
   const detailNg = processCode==='CAN'
@@ -191,9 +194,10 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = explicitK2Shortage(report) !== null ? calculateActualTime(report,settings) : asNumber(report.actual_time);
-  const ok = asProcessQuantity(report.tt_ok,processCode);
+  const commonHourly = ['CAN','EP'].includes(processCode);
+  const ok = commonHourly ? strictProcessQuantity(report.tt_ok,processCode) : asProcessQuantity(report.tt_ok,processCode);
   const ng = calculateNg(report);
-  const enteredOutput = asProcessQuantity(report.actual_output,processCode);
+  const enteredOutput = commonHourly ? strictProcessQuantity(report.actual_output,processCode) : asProcessQuantity(report.actual_output,processCode);
   const hasTrainingSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasTrainingSnapshot
     && (report.training_percent_snapshot === null
@@ -271,7 +275,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
 
   let ngRate = null;
   if (resolved.ng_rate_formula === 'NG_DIV_ENTERED_OUTPUT') {
-    ngRate = enteredOutput ? ng.allNg / enteredOutput : null;
+    ngRate = enteredOutput && ng.allNg !== null ? ng.allNg / enteredOutput : null;
   } else {
     const denominator = ok !== null && ng.allNg !== null ? ok + ng.allNg : null;
     ngRate = denominator ? ng.allNg / denominator : null;

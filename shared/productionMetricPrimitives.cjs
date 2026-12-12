@@ -39,6 +39,20 @@ function validProcessQuantity(value, processCode) {
   return (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw)
     && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1))) && Number(raw)>=0;
 }
+// Approved CAN/EP snapshots must not turn invalid or missing quantities into zero.
+function strictProcessQuantity(value, processCode) {
+  return validProcessQuantity(value,processCode) ? Number(value) : null;
+}
+function commonHourlyNg(report, code) {
+  const details = Array.isArray(report.defects) ? report.defects : [];
+  const scale = code === 'CAN' ? 100 : 1;
+  const units = details.every(item => validProcessQuantity(item?.quantity,code))
+    ? details.reduce((sum,item)=>sum+quantityUnits(item.quantity,code),0) : NaN;
+  const detailNg = Number.isSafeInteger(units) ? units/scale : null;
+  const stored = report.tt_ng;
+  const total = stored == null ? (details.length ? detailNg : null) : strictProcessQuantity(stored,code);
+  return {allNg:total,countedNg:total,...(details.length ? {detailNg} : {})};
+}
 function quantityUnits(value, processCode) {
   if (!validProcessQuantity(value,processCode)) throw new RangeError('Invalid production quantity');
   return Math.round(Number(value)*(String(processCode??'').trim().toUpperCase()==='CAN'?100:1));
@@ -173,6 +187,8 @@ module.exports = {
   asNumber,
   asInteger,
   validProcessQuantity,
+  strictProcessQuantity,
+  commonHourlyNg,
   quantityUnits,
   asProcessQuantity,
   normalizeTrainingPercent,
