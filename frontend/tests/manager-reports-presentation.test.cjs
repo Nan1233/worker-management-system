@@ -141,7 +141,8 @@ test('CAN pending and approved historical worker plan never substitutes current 
   assert.deepEqual([valid.actual,valid.ttDinhMuc,valid.nangSuat,valid.hv],[12.35,20,12.35/20*100,50]);
   for(const missing of [{standard_output:0},{standard_output:null},{actual_time:0},{actual_time:null}]){
    const m=calc({...base,...missing});
-   assert.equal(m.ttDinhMuc,0);
+   assert.equal(m.ttDinhMuc,Object.values(missing)[0] === null ? null : 0);
+   assert.equal(loaded.exports.fmt(m.ttDinhMuc),Object.values(missing)[0] === null ? "—" : "0");
    assert.equal(m.nangSuat,null);
    assert.equal(loaded.exports.pct(m.nangSuat),'—');
    assert.deepEqual(metricStyle('productivity',m.nangSuat),{});

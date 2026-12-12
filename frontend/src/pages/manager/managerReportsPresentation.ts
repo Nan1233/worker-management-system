@@ -30,7 +30,11 @@ const processLabel = (report: ProductionReport) => {
         : text(x.process_name || x.process_code);
 };
 const reportNumberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
-const fmt = (v: unknown) => reportNumberFormat.format(num(v));
+const fmt = (v: unknown) => v == null || v === "" ? "—" : reportNumberFormat.format(num(v));
+const canPlan = (rate: unknown, hours: unknown): number | null => {
+    const valid = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v)) && Number(v) >= 0;
+    return valid(rate) && valid(hours) ? Number(rate) * Number(hours) : null;
+};
 const pct = (v: unknown) => v === null || v === undefined ? "—" : `${fmt(v)}%`;
 const dateText = (v: unknown) => { const s = String(v || "").slice(0, 10); const [y, m, d] = s.split("-"); return y && m && d ? `${d}/${m}/${y}` : s || "—"; };
 const dateValue = (v: Date) => `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
@@ -125,7 +129,8 @@ const kpi = (report: ProductionReport) => {
         ?? fields.standard_time_total
         ?? fields.standardTimeTotal;
     const standardSnapshot = positiveSnapshot(storedStandard);
-    const ttDinhMuc = commonHourly ? standard * num(fields.actual_time) : standardSnapshot > 0
+    const isCan = String(fields.process_code ?? '').trim().toUpperCase() === 'CAN' || [8,60002].includes(Number(fields.process_id));
+    const ttDinhMuc = isCan ? canPlan(fields.standard_output, fields.actual_time) : commonHourly ? standard * num(fields.actual_time) : standardSnapshot > 0
         ? standardSnapshot
         : (machineStandardTime > 0
             ? machineStandardTime
@@ -137,7 +142,7 @@ const kpi = (report: ProductionReport) => {
     const productivitySnapshot = positiveSnapshot(storedProductivity);
     const nangSuat = !commonHourly && productivitySnapshot > 0
         ? productivitySnapshot
-        : (ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0);
+        : (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0);
 
     const dat = actual === null ? null : actual > 0 ? ok / actual * 100 : 0;
     const pp = actual === null
@@ -155,7 +160,7 @@ const kpi = (report: ProductionReport) => {
         num(fields.worker_ng_type_count),
         num(fields.machine_ng_type_count),
     );
-    const standardMissing = ttDinhMuc <= 0 && num(fields.standard_missing_lines) > 0;
+    const standardMissing = ttDinhMuc === null || (ttDinhMuc <= 0 && num(fields.standard_missing_lines) > 0);
 
     return { ok, ng, actual, ttDinhMuc, nangSuat, dat, pp, hv, ngTypeCount, standardMissing };
 };
@@ -183,6 +188,7 @@ export {
     getStoredExtraData,
     processLabel,
     fmt,
+    canPlan,
     pct,
     dateText,
     dateValue,

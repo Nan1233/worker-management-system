@@ -5,7 +5,7 @@ import axios from "axios";
 import { getMyTempReports } from "../../services/productionService";
 import type { ProductionReport } from "../../types/production";
 
-const num = (v: number) => new Intl.NumberFormat("vi-VN").format(Math.round(v));
+const num = (v: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(v);
 const pct = (v: number) => `${v.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 const dateText = (v: string) => { const [y,m,d] = v.slice(0,10).split("-"); return `${d}/${m}/${y}`; };
 
@@ -32,7 +32,7 @@ export default function WorkerStatistics() {
   const stats = useMemo(() => {
     const ok = filtered.reduce((s,r) => s + Number(r.tt_ok ?? 0), 0);
     const ng = filtered.reduce((s,r) => s + Number(r.tt_ng ?? 0), 0);
-    const hours = filtered.reduce((s,r) => s + Number(r.total_time ?? 0), 0) / 60;
+    const hours = filtered.reduce((s,r) => s + Number(r.total_time ?? 0), 0);
     const total = ok + ng;
     const approved = filtered.filter(r => r.status === "approved").length;
     return { ok, ng, hours, total, okRate: total ? ok / total * 100 : 0, approved };
