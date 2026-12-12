@@ -1,5 +1,6 @@
 const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
 const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
+const {preserveFingerprint}=require('../services/submissionRequestFingerprint');
 const {parseExtraData,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const { mergeFirstObservationEdit } = require("../domain/gcKqdObservations");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
@@ -41,6 +42,7 @@ const updateModel = {
         const connection = options.connection || await getConnection();
         const ownsTransaction = !options.connection;
         let finishingTransaction = false;
+        let unsafeConnection = false;
         try {
             if (ownsTransaction) await beginReadCommittedTransaction(connection);
             const { isAdmin = false, workerId = null } = options;
@@ -295,13 +297,16 @@ const updateModel = {
                     query: (sql,params) => query(connection,sql,params)
                 });
             }
+            if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
+                data.extra_data = preserveFingerprint(current.extra_data,data.extra_data);
+            }
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => pendingEditableValueChanged(field, current[field], data[field]));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
             if (changes.length === 0 && !detailChanged && !resubmittingRejected) {
                 if (ownsTransaction) {
                     finishingTransaction = true;
                     const result = await rollback(connection);
-                    if (result?.ok === false) throw result.error || new Error("TEMP_REPORT_ROLLBACK_FAILED");
+                    if (result?.ok === false) { unsafeConnection = true; throw result.error || new Error("TEMP_REPORT_ROLLBACK_FAILED"); }
                 }
                 return { changed: false, report: current };
             }
@@ -361,6 +366,7 @@ const updateModel = {
             return { changed:true,fields:changes,details:{deductions:hasDeductions,defects:hasDefects,machine_lines:hasMachineLines} };
         } catch (error) {
             const rolledBack = ownsTransaction ? await rollback(connection) : { ok: true };
+            unsafeConnection = unsafeConnection || !!error.commitOutcomeUnknown || rolledBack?.ok === false;
             if (rolledBack && rolledBack.ok === false) {
                 // COMMIT never ran, so the database discards the open transaction; surface the original error and
                 // flag that the explicit ROLLBACK failed (never report it as a clean rollback).
@@ -373,7 +379,18 @@ const updateModel = {
             }
             throw error;
         }
-        finally { if (ownsTransaction) connection.release(); }
+        finally {
+            if (ownsTransaction && !(unsafeConnection && typeof connection.destroy === "function")) {
+                try { await connection.release(); }
+                catch (releaseError) {
+                    console.error("TEMP_UPDATE_RELEASE_FAILED", releaseError?.code || releaseError?.name);
+                    if (typeof connection.destroy === "function") {
+                        try { await connection.destroy(); }
+                        catch (destroyError) { console.error("TEMP_UPDATE_DISCARD_FAILED", destroyError?.code || destroyError?.name); }
+                    }
+                }
+            }
+        }
     }
     ,_getWorkerEditWindowStart: getWorkerEditWindowStart,
     _checkDailyHours: checkDailyHours,

@@ -25,3 +25,10 @@
 - B-CAN-01 OWNER DECISION REQUIRED (business): machine transfer scope; locked GC interval policy does not establish CAN policy. Options: retain one-machine reports with no new transfer logic (recommended until decision), or owner-defined interval handoff; latter affects persistence and Excel. Owner decision: may CAN transfer during same shift, and how attribute worker vs physical hours?
 - B-CAN-02 OWNER DECISION REQUIRED (business): cross-report overlap for CAN; no confirmed interval contract. Retain existing restrictions, avoid speculative rejection; owner must specify whether same worker or machine overlapping intervals are permitted, and interval data requirements. Affects entry, edits and historical data.
 - Next: finish C04 approved deletion and A03/A04/B03/D02/D03/D04, then 07.06. No new functional acceptance.
+
+## 07.05 cleanup and immutable request identity
+- Parent 5abdf695eb30d542aa4cc5c8a9873b20ea2dd6a8; HEAD is commit containing this checkpoint.
+- Pending update preserves original server fingerprint at final editable-field boundary, strips injected fingerprint on legacy reports; awaits release, skips pool release on uncertain rollback/COMMIT where destroy exists. Approved transaction attempts destroy after release failure without masking result.
+- Added regression for fingerprint and release/destroy failure; NOT RUN. Full pending-edit integration and adapter-specific discard behavior still require verification.
+- B-CAN-01/02: migration 062 adds nullable interval columns to both machine-line tables; CAN interval behavior not authorized. No migration or business change. Existing eight scoped lifecycle passes retained, no full requirement promoted.
+- Next: C04 approved delete, A03/A04/B03/D02/D03/D04 then 07.06–07.08.

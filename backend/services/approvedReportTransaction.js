@@ -45,7 +45,11 @@ async function withApprovedReportTransaction(db, reportId, execute) {
   } finally {
     if (!discard || typeof connection.destroy !== 'function') {
       try { await connection.release(); } catch (releaseError) {
-        console.error('APPROVED_REPORT_CONNECTION_RELEASE_FAILED', releaseError?.code || releaseError?.message);
+        console.error('APPROVED_REPORT_CONNECTION_RELEASE_FAILED', releaseError?.code || releaseError?.name);
+        if (typeof connection.destroy === 'function') {
+          try { await connection.destroy(); }
+          catch (destroyError) { console.error('APPROVED_REPORT_CONNECTION_DISCARD_FAILED', destroyError?.code || destroyError?.name); }
+        }
       }
     }
   }

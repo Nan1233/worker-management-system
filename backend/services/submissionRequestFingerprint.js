@@ -17,4 +17,12 @@ function assertFingerprint(rows,expected){
    throw Object.assign(new Error('Mã yêu cầu đã được sử dụng cho nội dung báo cáo khác. Hãy kiểm tra báo cáo đã gửi.'),{status:409,code:'CLIENT_REQUEST_PAYLOAD_MISMATCH',isPublic:true});
  }
 }
-module.exports={KEY,fingerprint,assertFingerprint};
+// Edits may change business metadata, but never the identity of the original submission.
+function preserveFingerprint(previous,incoming){
+ const next={...parseExtraData(incoming,true)};
+ delete next[KEY];
+ const original=parseExtraData(previous,true);
+ if(Object.prototype.hasOwnProperty.call(original,KEY))next[KEY]=original[KEY];
+ return next;
+}
+module.exports={KEY,fingerprint,assertFingerprint,preserveFingerprint};

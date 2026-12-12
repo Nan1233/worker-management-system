@@ -48,3 +48,19 @@ test('unknown approved COMMIT waits for connection discard and does not return s
   assert.equal(discarded, true);
   assert.equal(released, false);
 });
+
+
+test('approved transaction preserves commit result if release and destroy fail',async()=>{
+ for(const destroyFails of [false,true]){
+  let attempts=0;
+  const connection={beginTransaction:async()=>{},commit:async()=>{},release:async()=>{throw Error('release failed')},destroy:async()=>{attempts++;if(destroyFails)throw Error('destroy failed')}};
+  const db={promise:()=>({getConnection:async()=>connection})};
+  assert.equal(await withApprovedReportTransaction(db,1,async()=>42),42);
+  assert.equal(attempts,1);
+ }
+});
+test('pending edit cannot replace original request fingerprint or inject one into legacy rows',()=>{
+ const {KEY,preserveFingerprint}=require('../services/submissionRequestFingerprint');
+ assert.deepEqual(preserveFingerprint({[KEY]:'original',old:1},{[KEY]:'forged',note:'edit'}),{[KEY]:'original',note:'edit'});
+ assert.deepEqual(preserveFingerprint('{}',{[KEY]:'forged',note:'edit'}),{note:'edit'});
+});
