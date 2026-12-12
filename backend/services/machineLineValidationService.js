@@ -71,7 +71,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 return validProcessQuantity(value,quantityProcess);
             };
             if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
-                errors[`machine_lines.${index}.quantity`] = "OK và NG phải là số nguyên không âm";
+                errors[`machine_lines.${index}.quantity`] = quantityProcess === "CAN" ? "OK và NG phải là kg không âm, tối đa hai chữ số thập phân" : "OK và NG phải là số nguyên không âm";
             }
             if (Array.isArray(line.defects) && line.defects.some(item => !validQuantity(item?.quantity))) {
                 errors[`machine_lines.${index}.defects`] = "Số lượng từng lỗi NG phải là số nguyên không âm";
@@ -335,7 +335,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
 
             if (!validProcessQuantity(okQuantity,quantityProcess) || !validProcessQuantity(ngQuantity,quantityProcess)) {
-                errors[`machine_lines.${index}.quantity`] = `OK và NG của máy ${index + 1} phải là số nguyên không âm`;
+                errors[`machine_lines.${index}.quantity`] = `OK và NG của máy ${index + 1} phải là ${quantityProcess === "CAN" ? "kg không âm, tối đa hai chữ số thập phân" : "số nguyên không âm"}`;
                 continue;
             }
             if (quantityProcess === 'CAN' ? quantityUnits(ngQuantity,quantityProcess) !== normalizedDefects.reduce((sum,item)=>sum+quantityUnits(item.quantity,quantityProcess),0) : ngQuantity !== calculatedNgQuantity) {

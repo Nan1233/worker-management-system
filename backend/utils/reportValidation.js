@@ -144,7 +144,7 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const isGiaCongMachineReport = getProcessMachinePolicy(payload.process_id).code === 'GC' &&
         Array.isArray(payload.machine_lines) && payload.machine_lines.length > 0;
 
-    if (!parsedDate || Number.isNaN(parsedDate.getTime())) {
+    if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0,10) !== workDate) {
         errors.work_date = 'Ngày làm việc không hợp lệ';
     } else {
         // Both sides are UTC midnights of calendar dates: "today" is the Vietnam date, not the server's.
