@@ -15,3 +15,13 @@
 - 07.04 partial: CAN rejects invalid/negative deduction details and malformed explicit actual hours before master queries; blank actual hours use existing legacy gross-minus-deduction fallback. Added targeted mock regression, NOT RUN. Parent/machine transfer and overlap rules BLOCKED pending owner evidence; Excel missing-hour fallback still open. Next: finish 07.04 and then 07.05. Parent ad2524b2f83e7b2bf57af911256d81dc9ee990e5.
 
 - 07.04 continuation: reject malformed stored CAN deduction JSON and nondecimal hour strings; CAN export time resolver preserves missing parent snapshots instead of using gross/machine hours. Two regression cases added, NOT RUN. Transfer/overlap remains BLOCKED; lifecycle and consumer review pending. Parent de1e6cfa5921800dbbb72167b5209d1965ab80fc.
+
+## 07.05 lifecycle checkpoint
+- Source parent: 9a08ae901e3ec998d8d9b91e821620a8cff7cedb; HEAD is the commit containing this checkpoint.
+- Prior 8/15 scoped lifecycle source checks retained, not a full Task acceptance.
+- A03: inspected create/createMany SQL: pending status, persisted decimal numeric values and historical IDs; transaction and schema verification remain open.
+- C04: temp soft delete uses transaction, process scope, snapshot, conditional status/version update, audit log. Await release and handle cleanup failure without masking commit result. Approved deletion and consumer invalidation remain open.
+- A04/B03/D02/D03/D04 still require tracing. Runtime NOT RUN.
+- B-CAN-01 OWNER DECISION REQUIRED (business): machine transfer scope; locked GC interval policy does not establish CAN policy. Options: retain one-machine reports with no new transfer logic (recommended until decision), or owner-defined interval handoff; latter affects persistence and Excel. Owner decision: may CAN transfer during same shift, and how attribute worker vs physical hours?
+- B-CAN-02 OWNER DECISION REQUIRED (business): cross-report overlap for CAN; no confirmed interval contract. Retain existing restrictions, avoid speculative rejection; owner must specify whether same worker or machine overlapping intervals are permitted, and interval data requirements. Affects entry, edits and historical data.
+- Next: finish C04 approved deletion and A03/A04/B03/D02/D03/D04, then 07.06. No new functional acceptance.
