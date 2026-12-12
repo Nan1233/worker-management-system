@@ -49,3 +49,6 @@
 ## 07.08 / Task 08 continuation
 - Parent 70eaf3064ec0b285b9f760ef9a2dee0e6cdabcc0; 17-criterion source checkpoint recorded in docs/KTC_TASK07_SOURCE_ACCEPTANCE.md (1 scoped formula PASS, 14 PARTIAL, 2 owner decisions); all final-head runtime NOT RUN. Integration risks and seven deferred lifecycle conditions retained. No official acceptance change.
 - Task 08: EP exact-one-machine frontend guard, legacy 60003 manager pending/approved KPI recognition, null-aware saved net-rate plan, EP export saved hours without gross fallback. Regression added, NOT RUN. Existing backend processMachinePolicy min/max=1 and shared integer validator remain. Next Task 08 remaining dashboard/Electron and input/persistence integration, then Task 09–12. No new business rules.
+
+## 08.01 EP null versus zero
+- Parent 21062a810d175c8ede7a5901d9e0be1ab36964bb. Scoped EP manager pending/approved presentation preserves missing OK/NG and approved hours, rejects fractional pieces, derives ratios only from available positive denominators; existing plan formula retained. Both engines recognize legacy 60003. Regression source added; runtime NOT RUN. Dashboard and actual UI consumers remain to verify before full 08.01 acceptance; next 08.02 after those checks.

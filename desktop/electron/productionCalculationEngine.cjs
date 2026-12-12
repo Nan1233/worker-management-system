@@ -36,7 +36,7 @@ function explicitK2Shortage(report) {
 // Export and snapshot consumers may supply only the numeric process ID.
 function resolveHourlyProcessCode(report) {
   const code = normalizeCode(report.process_code);
-  return Number(report.process_id) === 8 ? 'CAN' : Number(report.process_id) === 7 ? 'EP' : Number(report.process_id) === 5 ? 'K2' : Number(report.process_id) === 4 ? 'K1' : code;
+  return Number(report.process_id) === 8 ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : Number(report.process_id) === 5 ? 'K2' : Number(report.process_id) === 4 ? 'K1' : code;
 }
 
 function calculateNg(report = {}) {

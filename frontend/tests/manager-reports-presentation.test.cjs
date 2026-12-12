@@ -177,3 +177,20 @@ test('legacy EP presentation preserves missing plan and ignores machine and trai
   assert.equal(calc({...row,standard_output:0}).ttDinhMuc,0);
  }
 });
+
+
+test('EP pending and approved KPI distinguish missing, zero and invalid piece quantities',()=>{
+ const p=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');
+ const approved=new Module(p,module);approved.filename=p;approved.paths=Module._nodeModulePaths(path.dirname(p));
+ const originalRequire=approved.require.bind(approved);approved.require=id=>id==='./managerReportsPresentation'?loaded.exports:originalRequire(id);
+ approved._compile(ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,approvedFileForTest());
+ function approvedFileForTest(){return p;}
+ for(const calc of [kpi,approved.exports.kpi])for(const identity of [{process_code:'EP'},{process_id:7},{process_id:60003}]){
+  const base={...identity,actual_output:10,standard_output:5,actual_time:2,total_time:3};
+  for(const [value,expected] of [[null,null],[undefined,null],['',null],[0,0],[5,5],['5.00',5],[1.5,null]]){
+   const result=calc({...base,tt_ok:value,tt_ng:value});assert.equal(result.ok,expected);assert.equal(result.ng,expected);
+   assert.equal(loaded.exports.fmt(result.ok),expected===null?'—':String(expected));
+  }
+ }
+ for(const value of [null,0,2]){const result=approved.exports.kpi({process_id:60003,actual_time:value,total_time:value});assert.equal(result.actualTime,value);assert.equal(result.totalTime,value);}
+});

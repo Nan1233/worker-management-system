@@ -172,3 +172,11 @@ test('EP canonical and legacy export preserve saved net hours and missing values
   assert.equal(resolveReportExportTimes({...row,actual_time:2}).actualHours,2);
  }
 });
+
+
+test('EP legacy ID engine preserves null and zero rather than rounding fractional pieces',()=>{
+ for(const engine of [require('../domain/productionCalculationEngine.cjs'),require('../../desktop/electron/productionCalculationEngine.cjs')])for(const identity of [{process_id:7},{process_id:60003},{process_code:'EP'}])for(const [value,expected] of [[null,null],[0,0],[5,5],[1.5,null]]){
+  const m=engine.calculateProductionMetrics({...identity,actual_output:value,tt_ok:value,tt_ng:value,actual_time:null,total_time:null,deduction_time:null});
+  assert.deepEqual([m.enteredOutput,m.ok,m.allNg,m.actualTime,m.workingTime,m.deductionTime],[expected,expected,expected,null,null,null]);
+ }
+});

@@ -31,6 +31,9 @@ const processLabel = (report: ProductionReport) => {
 };
 const reportNumberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 const fmt = (v: unknown) => v == null || v === "" ? "—" : reportNumberFormat.format(num(v));
+const isEpReport = (r: Record<string, unknown>) => [7,60003].includes(Number(r.process_id)) || String(r.process_code ?? "").trim().toUpperCase() === "EP";
+const nullableHours = (v: unknown): number | null => (typeof v === "number" || typeof v === "string" && v.trim() !== "") && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+const epQuantity = (v: unknown): number | null => (typeof v === "number" || typeof v === "string" && /^\d+(?:\.0+)?$/.test(v.trim())) && Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : null;
 const canPlan = (rate: unknown, hours: unknown): number | null => {
     const valid = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v)) && Number(v) >= 0;
     return valid(rate) && valid(hours) ? Number(rate) * Number(hours) : null;
@@ -107,13 +110,14 @@ function positiveSnapshot(value: unknown) {
 
 const kpi = (report: ProductionReport) => {
     const fields = report as ReportFields;
-    const ok = num(fields.tt_ok);
-    const ng = num(fields.tt_ng);
+    const ep = isEpReport(fields);
+    const ok = ep ? epQuantity(fields.tt_ok) : num(fields.tt_ok);
+    const ng = ep ? epQuantity(fields.tt_ng) : num(fields.tt_ng);
     const commonHourly = ['CAN','EP'].includes(String(fields.process_code ?? '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(fields.process_id));
     const storedActual: unknown = fields.actual_output;
-    const actual = commonHourly
+    const actual = ep ? epQuantity(storedActual) : commonHourly
         ? ((typeof storedActual === "number" || (typeof storedActual === "string" && storedActual.trim() !== "")) && Number.isFinite(Number(storedActual)) ? Number(storedActual) : null)
-        : num(fields.actual_output) || ok + ng;
+        : num(fields.actual_output) || (ok ?? 0) + (ng ?? 0);
     const extra = getStoredExtraData(fields.extra_data);
     const standard = commonHourly ? num(fields.standard_output) : resolveReportStandard(fields, extra);
     const machineLines = Array.isArray(fields.machine_lines)
@@ -143,10 +147,10 @@ const kpi = (report: ProductionReport) => {
         ? productivitySnapshot
         : (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0);
 
-    const dat = actual === null ? null : actual > 0 ? ok / actual * 100 : 0;
-    const pp = actual === null
+    const dat = ep ? (actual !== null && actual > 0 && ok !== null ? ok / actual * 100 : null) : actual === null ? null : actual > 0 ? (ok ?? 0) / actual * 100 : 0;
+    const pp = ep ? (actual !== null && actual > 0 && ng !== null ? ng / actual * 100 : null) : actual === null
         ? (fields.pp_percent == null || String(fields.pp_percent).trim() === "" ? null : num(fields.pp_percent))
-        : num(fields.pp_percent) || (actual > 0 ? ng / actual * 100 : 0);
+        : num(fields.pp_percent) || (actual > 0 ? (ng ?? 0) / actual * 100 : 0);
     const hv = (commonHourly ? fields.training_percent_snapshot : fields.training_percent)
         ?? (commonHourly ? fields.training_percent : fields.training_percent_snapshot)
         ?? fields.worker_training_percent
@@ -188,6 +192,9 @@ export {
     processLabel,
     fmt,
     canPlan,
+    isEpReport,
+    nullableHours,
+    epQuantity,
     pct,
     dateText,
     dateValue,

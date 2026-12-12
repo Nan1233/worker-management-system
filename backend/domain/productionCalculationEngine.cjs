@@ -23,7 +23,7 @@ const {
 function calculateNg(report = {}) {
   const details = Array.isArray(report.defects) ? report.defects : [];
   const can = String(report.process_code || '').trim().toUpperCase() === 'CAN' || Number(report.process_id) === 8;
-  if (can || String(report.process_code || '').trim().toUpperCase() === 'EP' || Number(report.process_id) === 7) return commonHourlyNg(report,can?'CAN':'EP');
+  if (can || String(report.process_code || '').trim().toUpperCase() === 'EP' || [7,60003].includes(Number(report.process_id))) return commonHourlyNg(report,can?'CAN':'EP');
   if (!details.length) {
     const total = asInteger(report.tt_ng);
     return { allNg: total, countedNg: total };
@@ -53,7 +53,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const inspection = ['K1','K2'].includes(String(report.process_code || '').trim().toUpperCase()) || [4,5].includes(Number(report.process_id));
   // Owner TT Kiểm: use the persisted productive hours, not total deductions.
   // F/CE category mapping is intentionally not inferred from legacy data.
-  const commonHourly = ['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || Number(report.process_id) === 8 || Number(report.process_id) === 7;
+  const commonHourly = ['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || Number(report.process_id) === 8 || [7,60003].includes(Number(report.process_id));
   const resolved = resolveSettings(commonHourly ? {...settings,actual_time_formula:'DATABASE_SNAPSHOT',apply_training_percent:0,output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME',achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : inspection ? {...settings,actual_time_formula:'DATABASE_SNAPSHOT',apply_training_percent:1,output_formula:'ENTERED',output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME',achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
