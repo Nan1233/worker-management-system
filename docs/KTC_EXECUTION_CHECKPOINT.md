@@ -52,3 +52,6 @@
 
 ## 08.01 EP null versus zero
 - Parent 21062a810d175c8ede7a5901d9e0be1ab36964bb. Scoped EP manager pending/approved presentation preserves missing OK/NG and approved hours, rejects fractional pieces, derives ratios only from available positive denominators; existing plan formula retained. Both engines recognize legacy 60003. Regression source added; runtime NOT RUN. Dashboard and actual UI consumers remain to verify before full 08.01 acceptance; next 08.02 after those checks.
+
+## 08.01 dashboard and approved render continuation
+- Parent 279a23b693362b2535bda009d4ab1250bafeee37. EP approved time render retains saved zero/null; NG missing/zero/positive branches distinct. Dashboard canonical/legacy hourly IDs, scoped strict parent quantity aggregates, mixed CAN/piece totals suppressed, nullable API mappings and no fabricated daily bars. Other production quantity formulas retained. Product and physical machine aggregate mixed-unit handling and other dashboard consumers still require verification. Static regression added; runtime NOT RUN. 08.01 partial integration, next 08.02 independent validation.
