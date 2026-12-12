@@ -64,3 +64,6 @@
 
 ## P0 worker dashboard SQL repair
 - Restored entire parent worker SELECT and actual_output projection, replaced only exact unknown-plan expression; independent plan and mixed-unit guard retained. SQLite expression behavior regression added; execution pending. No new task acceptance.
+
+## 08 Group A — EP write validation
+- Parent ebdb0088be5fd23367637ddd3b1c95e00bd87cc2. reportValidation.js and productionTempChildTotals.js reject missing required EP quantities/number fields instead of inventing zero; canonical/legacy IDs and code fallback; TT=OK+NG and resolved NG details. Existing non-EP quantity and formula behavior retained. Pending controller merges current + patch before validation; incomplete historical writes may be rejected rather than silently normalized. Direct pending model rounding and machine-authoritative input paths remain to be corrected separately. Inherited P0 evidence recorded as Owner supplied, no rerun; new regression source NOT RUN. No acceptance promotion. Continue Group A persistence/FE and Group B.

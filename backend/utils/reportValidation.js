@@ -163,25 +163,46 @@ const validateProductionReport = (payload = {}, options = {}) => {
     if (!shift) errors.shift = 'Thiếu ca làm việc';
     else if (!ALLOWED_SHIFTS.has(shift)) errors.shift = 'Ca làm việc không hợp lệ';
 
-    const totalTime = finiteNumber(payload.total_time, 'total_time', errors, { max: MAX_TOTAL_TIME_HOURS });
-    const deductionTime = finiteNumber(payload.deduction_time, 'deduction_time', errors, { max: MAX_TOTAL_TIME_HOURS });
-    const actualTime = finiteNumber(payload.actual_time, 'actual_time', errors, { max: MAX_TOTAL_TIME_HOURS });
+    const quantityPolicy = getProcessMachinePolicy(payload.process_id).code;
+    // Canonical/legacy numeric identity is authoritative. Code-only snapshots
+    // can identify EP when no known numeric identity is available.
+    const quantityProcess = quantityPolicy || (processCodeForPolicy === 'EP' ? 'EP' : quantityPolicy);
+    const ep = quantityProcess === 'EP';
+    const missing = value => value == null || (typeof value === 'string' && value.trim() === '');
+    // This is a write validator, not a historical read normalizer. Pending edits
+    // are validated against the caller's merged stored report plus patch.
+    // Never replace absent required EP values with zero in normalized data.
+    const reportNumber = (field, limits) => {
+        if (ep && missing(payload[field])) {
+            errors[field] = 'Thiếu dữ liệu bắt buộc của Ép';
+            return null;
+        }
+        return finiteNumber(payload[field], field, errors, limits);
+    };
+    const totalTime = reportNumber('total_time', { max: MAX_TOTAL_TIME_HOURS });
+    const deductionTime = reportNumber('deduction_time', { max: MAX_TOTAL_TIME_HOURS });
+    const actualTime = reportNumber('actual_time', { max: MAX_TOTAL_TIME_HOURS });
     const standardOutput = isNonProductWork || isZeroStandardLongWork
-        ? finiteNumber(payload.standard_output, 'standard_output', errors, { max: 100000000 })
-        : finiteNumber(payload.standard_output, 'standard_output', errors, { min: Number.MIN_VALUE, max: 100000000 });
-    const actualOutput = finiteNumber(payload.actual_output, 'actual_output', errors, { max: 100000000 });
-    const ttOk = finiteNumber(payload.tt_ok, 'tt_ok', errors, { max: 100000000 });
-    const ttNg = finiteNumber(payload.tt_ng, 'tt_ng', errors, { max: 100000000 });
-    const quantityProcess = getProcessMachinePolicy(payload.process_id).code;
+        ? reportNumber('standard_output', { max: 100000000 })
+        : reportNumber('standard_output', { min: Number.MIN_VALUE, max: 100000000 });
+    const actualOutput = reportNumber('actual_output', { max: 100000000 });
+    const ttOk = reportNumber('tt_ok', { max: 100000000 });
+    const ttNg = reportNumber('tt_ng', { max: 100000000 });
     for (const field of ['actual_output','tt_ok','tt_ng']) {
         const value=payload[field];
-        if (value != null && value !== '' && !validProcessQuantity(value,quantityProcess)) errors[field]='Sản lượng không hợp lệ (Cán tối đa 2 chữ số thập phân, công đoạn khác số nguyên)';
+        if ((ep || (value != null && value !== '')) && !validProcessQuantity(value,quantityProcess)) errors[field]='Sản lượng không hợp lệ (Cán tối đa 2 chữ số thập phân, công đoạn khác số nguyên)';
     }
     for (const [index,item] of (Array.isArray(payload.defects)?payload.defects:[]).entries()) {
-        if (!validProcessQuantity(item?.quantity ?? item?.value ?? 0,quantityProcess)) errors['defects.'+index+'.quantity']='Số lượng NG không hợp lệ';
+        const rawQuantity = ep
+            ? (item && Object.prototype.hasOwnProperty.call(item,'quantity') ? item.quantity : item?.value)
+            : item?.quantity ?? item?.value ?? 0;
+        if (!validProcessQuantity(rawQuantity,quantityProcess)) errors['defects.'+index+'.quantity']='Số lượng NG không hợp lệ';
     }
 
-    if (!isGiaCongMachineReport && actualTime <= 0) errors.actual_time = 'Thời gian làm thực tế phải lớn hơn 0';
+    if (ep && !['actual_output','tt_ok','tt_ng'].some(field=>errors[field]) && actualOutput !== ttOk + ttNg) {
+        errors.actual_output = 'Sản lượng thực tế phải bằng TT OK cộng TT NG';
+    }
+    if (!isGiaCongMachineReport && actualTime !== null && actualTime <= 0) errors.actual_time = 'Thời gian làm thực tế phải lớn hơn 0';
     if (!isNonProductWork && (!Array.isArray(payload.machine_lines) || payload.machine_lines.length === 0) && ttOk + ttNg <= 0) {
         errors.tt_ok = 'Phải nhập sản lượng OK hoặc NG lớn hơn 0';
     }
@@ -209,10 +230,14 @@ const validateProductionReport = (payload = {}, options = {}) => {
     }
     const hasStoredGcParentTime = options.allowStoredGcParentTime === true
         && isGiaCongMachineReport && actualTime === 0;
-    if (!explicitK2 && !hasStoredGcParentTime && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
+    if (!explicitK2 && !hasStoredGcParentTime && totalTime !== null && actualTime !== null && deductionTime !== null && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
         errors.total_time = 'Tổng thời gian phải bằng thời gian làm thực tế cộng thời gian trừ';
     }
-    const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors, quantityProcess === 'CAN');
+    const rawDefects = payload.defects || [];
+    // Invalid EP detail values must not enter the legacy normalizer, which
+    // defaults missing quantities to zero. Preserve the validation error.
+    const safeDefects = ep && Array.isArray(rawDefects) ? rawDefects.filter((item,index)=>!errors['defects.'+index+'.quantity']) : rawDefects;
+    const defects = normalizeDetails(safeDefects, 'defect_type_id', 'quantity', 'defects', errors, quantityProcess === 'CAN');
     // GC machine-line reports validate output per machine/product in
     // machineLineValidationService; never apply the parent single-product formula.
     const canQuantitiesValid = quantityProcess === "CAN" && ["actual_output","tt_ok","tt_ng"].every(field => !errors[field]) && !Object.keys(errors).some(key => key === "defects" || key.startsWith("defects."));
@@ -236,7 +261,7 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const defectMismatch = quantityProcess === "CAN"
         ? canQuantitiesValid && defects.reduce((sum,item)=>sum+quantityUnits(item.quantity,"CAN"),0) !== quantityUnits(ttNg,"CAN")
         : Math.abs(defectTotal - ttNg) > EPSILON;
-    if (!explicitK2 && !isMachineReport && defectMismatch) {
+    if (!explicitK2 && !isMachineReport && (!ep || !errors.tt_ng) && defectMismatch) {
         errors.tt_ng = 'TT NG phải bằng tổng số lượng trong chi tiết lỗi';
     }
 
