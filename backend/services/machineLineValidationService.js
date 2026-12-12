@@ -70,6 +70,17 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 if (typeof value !== "number" && typeof value !== "string") return false;
                 return validProcessQuantity(value,quantityProcess);
             };
+            if (quantityProcess === "CAN") {
+                const validHours = value => (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) && Number.isFinite(Number(value)) && Number(value) >= 0;
+                const missingActual = line.actual_time_hours == null || (typeof line.actual_time_hours === "string" && line.actual_time_hours.trim() === "");
+                if (missingActual ? !validHours(line.machine_time_hours) : !validHours(line.actual_time_hours)) {
+                    errors[`machine_lines.${index}.actual_time_hours`] = "Giờ thực tế Cán không hợp lệ";
+                }
+                const details = Array.isArray(line.deductions) ? line.deductions : parseStoredDeductions(line.deductions_json);
+                if ((line.deductions != null && !Array.isArray(line.deductions)) || details.some(item => !validHours(item?.hours))) {
+                    errors[`machine_lines.${index}.deductions`] = "Chi tiết khấu trừ Cán phải là số giờ không âm hợp lệ";
+                }
+            }
             if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
                 errors[`machine_lines.${index}.quantity`] = quantityProcess === "CAN" ? "OK và NG phải là kg không âm, tối đa hai chữ số thập phân" : "OK và NG phải là số nguyên không âm";
             }
@@ -282,7 +293,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             // ngược chỉ áp dụng khi client cũ không gửi actual_time_hours.
             const deductionTimeHours = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
             const rawActualTimeHours = Number(line.actual_time_hours);
-            const actualTimeHours = Number.isFinite(rawActualTimeHours) && line.actual_time_hours !== undefined && line.actual_time_hours !== null
+            const actualTimeHours = Number.isFinite(rawActualTimeHours) && line.actual_time_hours !== undefined && line.actual_time_hours !== null && (quantityProcess !== "CAN" || String(line.actual_time_hours).trim() !== "")
                 ? Math.max(0, rawActualTimeHours)
                 : Math.max(0, (Number(line.machine_time_hours) || 0) - deductionTimeHours);
             const machineTimeHours = actualTimeHours + (k2.present ? k2.value : deductionTimeHours);

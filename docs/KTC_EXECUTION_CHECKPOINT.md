@@ -11,3 +11,5 @@
 
 - 07.03: source patch for exact centi-kg parent and machine KQSX/NG comparisons and CAN messages; MAI integer KQSX branch verified separate and unchanged. Added parent regression. Runtime NOT RUN. Remaining full verification; next 07.04 hours/deductions.
 - Source parent for this batch: 4ee6a82a3a9c8379877a575f1ba1e022dd7b9c4a.
+
+- 07.04 partial: CAN rejects invalid/negative deduction details and malformed explicit actual hours before master queries; blank actual hours use existing legacy gross-minus-deduction fallback. Added targeted mock regression, NOT RUN. Parent/machine transfer and overlap rules BLOCKED pending owner evidence; Excel missing-hour fallback still open. Next: finish 07.04 and then 07.05. Parent ad2524b2f83e7b2bf57af911256d81dc9ee990e5.

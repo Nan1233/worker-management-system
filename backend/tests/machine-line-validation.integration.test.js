@@ -241,3 +241,19 @@ test('same validator reloads warmed historical standards after master changes be
   assert.equal(warmReads,2);
   assert.equal(first.lines[0].standard_output,100,'prior result stays immutable');
 });
+
+
+test('CAN rejects invalid deduction and actual hours before querying master data', async () => {
+ const validateCan = createMachineLineValidator({query:async()=>{throw Error('invalid input must not query DB')}});
+ const base={machine_code:'CAN-01',product_code:'P1',actual_time_hours:2,machine_time_hours:2,ok_quantity:12.35,ng_quantity:0,defects:[],deductions:[]};
+ for(const [patch,field] of [
+  [{deductions:[{hours:-1}]},'deductions'],
+  [{deductions:[{hours:'invalid'}]},'deductions'],
+  [{actual_time_hours:'invalid'},'actual_time_hours'],
+  [{actual_time_hours:null,machine_time_hours:'invalid'},'actual_time_hours']
+ ]) {
+  const result=await validateCan({processId:8,machineLines:[{...base,...patch}]});
+  assert.equal(result.valid,false);
+  assert.ok(result.errors['machine_lines.0.'+field]);
+ }
+});
