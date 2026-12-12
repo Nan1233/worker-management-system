@@ -127,7 +127,7 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
         error.status = 409; error.code = "DUPLICATE_CONFIRMATION_REQUIRED"; error.isPublic = true; throw error;
     }
 };
-const persistenceError = (error, tempId) => {
+const persistenceError = (error) => {
     // Only explicitly public domain errors may expose their message and details.
     // SQL/driver errors can contain bound values, schema names and query text.
     const publicError = error?.isPublic === true && Number(error.status) >= 400 && Number(error.status) < 500;
@@ -180,6 +180,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const workerId = Number(data.worker_id);
     if (!Number.isInteger(workerId) || workerId <= 0) { const e = new Error("Không xác định được nhân viên để tạo báo cáo"); e.status = 422; e.code = "TRAINING_SNAPSHOT_WORKER_REQUIRED"; e.isPublic = true; throw e; }
     const requestId = String(data.client_request_id || "").trim();
+    data.client_request_id = requestId;
     if (!requestId) { const e = new Error("Thiếu mã yêu cầu gửi báo cáo"); e.status = 400; e.code = "CLIENT_REQUEST_ID_REQUIRED"; e.isPublic = true; throw e; }
 
     const existingRequest = await findExistingClientRequest(data);
@@ -297,7 +298,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             await beginReadCommittedTransaction(parentConnection);
             await createModel.lockClientRequestId(workerId, requestId, parentConnection);
             const race = await findExistingClientRequest(data, parentConnection);
-            if (race) { await commit(parentConnection); return idempotent(race); }
+            if (race) {
+                // This branch is read-only apart from the admission lock. No report
+                // was inserted, so a failed COMMIT must not be treated as a new write.
+                await rollbackOrThrow(parentConnection);
+                return idempotent(race);
+            }
             await createModel.lockLogicalDuplicateKey(data.logical_duplicate_key, parentConnection);
             await assertNoLogicalDuplicate(data, parentConnection);
             if (machineLines.length) {
@@ -372,7 +378,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 if (error?.commitOutcomeUnknown || error?.code === "ER_DUP_ENTRY" || isSubmissionLockConflict(error)) {
                     recoveryError = error;
                 } else {
-                    throw persistenceError(error, tempId);
+                    throw persistenceError(error);
                 }
             }
         } catch (error) {
@@ -383,7 +389,10 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             // Recover at the same released-connection boundary as write errors.
             if (error?.commitOutcomeUnknown || isSubmissionLockConflict(error)) recoveryError = error;
             else throw error;
-        } finally { endTransaction(); parentConnection.release(); endHold(); }
+        } finally {
+            endTransaction();
+            try { await parentConnection.release(); } finally { endHold(); }
+        }
 
         // The transaction connection has been released by finally before any
         // pool-backed recovery query or retry delay. A recovered duplicate
@@ -408,7 +417,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             if (recoveryError.code === "ER_DUP_ENTRY") {
                 const existing = await findExistingClientRequest(data);
                 if (existing) return idempotent(existing);
-                if (!isSubmissionLockConflict(recoveryError)) throw persistenceError(recoveryError, tempId);
+                if (!isSubmissionLockConflict(recoveryError)) throw persistenceError(recoveryError);
             }
             return recoverAfter1205(data);
         }
