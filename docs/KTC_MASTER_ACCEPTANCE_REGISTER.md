@@ -21,3 +21,5 @@ Task 08 uses the same 17 criterion categories as Task 07 checkpoint, adapted to 
 |16|Dashboard|PARTIAL|ccdb5282/c0189cfe and this commit; other consumers and physical units pending|
 |17|Excel/Electron|PARTIAL|saved net and legacy identity engine/export; sync quantity validation and workbook mapping parity pending|
 Task 08: 2/17 source pass, 15 partial; all five task-level gates remain open. No owner formula blocker for H6.
+
+P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual projection restored; plan independent. Criterion 16 remains PARTIAL; criterion 4 scoped formula evidence retained. Behavioral regression pending execution.

@@ -61,3 +61,6 @@
 
 ## 08.06 acceptance index and independent plan correction
 - Parent c0189cfe15a7bcab205ce2558ea3009dfd50658b. Created docs/KTC_MASTER_ACCEPTANCE_REGISTER.md with 17 scoped EP criteria, 2 SOURCE PASS and 15 PARTIAL; independent task-level gates unchanged. Dashboard product/worker plan availability no longer depends on actual output; worker mixed-unit plan remains unavailable. Regression execution pending. No official acceptance change.
+
+## P0 worker dashboard SQL repair
+- Restored entire parent worker SELECT and actual_output projection, replaced only exact unknown-plan expression; independent plan and mixed-unit guard retained. SQLite expression behavior regression added; execution pending. No new task acceptance.
