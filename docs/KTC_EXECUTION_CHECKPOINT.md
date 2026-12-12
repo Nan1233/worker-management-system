@@ -55,3 +55,6 @@
 
 ## 08.01 dashboard and approved render continuation
 - Parent 279a23b693362b2535bda009d4ab1250bafeee37. EP approved time render retains saved zero/null; NG missing/zero/positive branches distinct. Dashboard canonical/legacy hourly IDs, scoped strict parent quantity aggregates, mixed CAN/piece totals suppressed, nullable API mappings and no fabricated daily bars. Other production quantity formulas retained. Product and physical machine aggregate mixed-unit handling and other dashboard consumers still require verification. Static regression added; runtime NOT RUN. 08.01 partial integration, next 08.02 independent validation.
+
+## 08.05 product aggregate continuation
+- Parent ccdb52824c951b354a1a960c7b4f174b4c18084d. Dashboard product aggregation now rejects missing/invalid CAN/EP parent TT, OK and NG independently, suppresses mixed kg/piece aggregates and keeps null in product quantity and plan mapping. Worker plan is unavailable when actual output is unavailable. No physical-event formula changed. Regression source added, runtime pending. Terminal git ls-remote failed DNS (exit 128); GitHub Git Tree API alternative used. Task 08 remains open; lifecycle, FE consumer typecheck and physical machine scope still pending.

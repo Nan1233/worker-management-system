@@ -1,0 +1,3 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+test('product dashboard SQL protects hourly parent quantities independently',()=>{const source=fs.readFileSync(path.join(__dirname,'../controllers/dashboardController.js'),'utf8');const sql=source.split('\n').find(l=>l.includes('AS product_code,COUNT(CASE'));assert.ok(sql);for(const f of ['actual_output','tt_ok','tt_ng']){assert.ok(sql.includes('r.'+f+' IS NULL'));assert.ok(sql.includes('r.'+f+'<>FLOOR(r.'+f+')'));assert.ok(sql.includes('r.'+f+'<>ROUND(r.'+f+',2)'));}assert.ok(sql.includes('COUNT(CASE WHEN NOT (r.process_id IN (8,60002))'));assert.ok(source.includes('quantity:nullableNumber(r.quantity)'));});
