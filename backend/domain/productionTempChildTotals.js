@@ -4,6 +4,14 @@ const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.
 
 const validateChildTotals = (data, defects, deductions) => {
     const can = Number(data?.process_id) === 8;
+    const strict = can || ['EP','XLBV','SX3'].includes(String(data?.process_code || '').trim().toUpperCase()) || [7].includes(Number(data?.process_id));
+    if (strict) {
+        const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
+        const code = can ? 'CAN' : 'EP';
+        if (!validProcessQuantity(data.tt_ng ?? 0, code) || defects.some(item => !validProcessQuantity(item.quantity, code))) {
+            throw Object.assign(new Error('Số lượng NG không hợp lệ'), {status:422,code:'NG_DETAIL_QUANTITY_INVALID',isPublic:true});
+        }
+    }
     const expectedNg = can ? quantityUnits(data.tt_ng ?? 0,'CAN')/100 : Math.max(0, Math.trunc(Number(data?.tt_ng || 0) || 0));
     const actualNg = can ? defects.reduce((sum,item)=>sum+quantityUnits(item.quantity,'CAN'),0)/100 : Number(data?.process_id) === 5 && shortageHours(data.extra_data).present ? countedNg(defects) : defects.reduce((sum, item) => sum + Math.max(0, Math.trunc(Number(item.quantity) || 0)), 0);
     if (expectedNg !== actualNg) {

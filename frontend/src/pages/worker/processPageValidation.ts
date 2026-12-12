@@ -16,20 +16,21 @@ export function validateSharedReportNumbers(args: {
   isCvkMode: boolean;
 }): string | null {
   const {form,deductions,activeNgOptions,selectedNg,selectedDeduction,usesMachineLineAccounting,isCvkMode}=args;
+  const can = String(args.processCode || '').trim().toUpperCase() === 'CAN';
+  const quantityLabel = can ? 'kg không âm tối đa hai chữ số thập phân' : 'số nguyên không âm';
   const nonNegativeInteger=(value:unknown)=>{
     const raw=String(value??"").trim();
     if(!raw)return true;
     const n=Number(raw);
-    const can = args.processCode === 'CAN';
     return (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(n*(can?100:1))) && n>=0;
   };
   if(!nonNegativeInteger(form.ttOk)||!nonNegativeInteger(form.ttNg))
-    return "Sản lượng OK và NG phải là số nguyên không âm.";
+    return `Sản lượng OK và NG phải là ${quantityLabel}.`;
   if(!nonNegativeInteger(form.actualOutput))
-    return "Tổng sản lượng phải là số nguyên không âm.";
+    return `Tổng sản lượng phải là ${quantityLabel}.`;
   for(const option of activeNgOptions){
     const key=option.key;
-    if(!nonNegativeInteger(form[key]))return `Lỗi NG (${key}) phải là số nguyên không âm.`;
+    if(!nonNegativeInteger(form[key]))return `Lỗi NG (${key}) phải là ${quantityLabel}.`;
   }
   for(const key of selectedNg){
     if(!activeNgOptions.some(option=>option.key===key))return "Danh mục lỗi NG đã thay đổi. Vui lòng chọn lại loại lỗi.";
@@ -150,7 +151,7 @@ export function validateMachineLines(args: {
       if (Object.values(line.defects || {}).some(value => {
         const raw=String(value??"").trim();
         return !validQuantity(raw);
-      })) return `${machineLabel}: số lượng từng lỗi NG phải là số nguyên không âm`;
+      })) return `${machineLabel}: số lượng từng lỗi NG phải là ${can ? "kg không âm tối đa hai chữ số thập phân" : "số nguyên không âm"}`;
       const defectTotal = Object.entries(line.defects || {}).reduce((sum, [key,value]) => sum + (explicitK2 && ["TÁI ĐI CVN", "KQD"].includes(String(args.activeNgOptions?.find(option => option.key === key)?.label || "").normalize("NFC").trim().toUpperCase()) ? 0 : Number(value) || 0), 0);
       if (can ? Math.abs(defectTotal-ng)>1e-8 : defectTotal !== ng) return `${machineLabel}: tổng chi tiết lỗi (${defectTotal}) phải bằng NG (${ng})`;
     }

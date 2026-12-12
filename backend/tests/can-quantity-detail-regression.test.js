@@ -104,3 +104,13 @@ test('CAN output arithmetic uses exact hundredths in manual edit adapters',()=>{
  assert.equal(recalculateReportOutput({ttOk:12.35,defects,processCode:'CAN'}).actualOutput,12.65);
  assert.throws(()=>calculateProductionOutput({ok:12.351,processCode:'CAN'}),RangeError);
 });
+
+
+test('CAN, EP, XLBV and SX3 reject invalid child quantities instead of silently truncating',()=>{
+ const {validateChildTotals}=require('../domain/productionTempChildTotals');
+ for(const code of ['CAN','EP','XLBV','SX3']){
+  const data={process_code:code,process_id:code==='CAN'?8:code==='EP'?7:undefined,tt_ng:1,deduction_time:0};
+  for(const quantity of [1.001,-1,'invalid'])assert.throws(()=>validateChildTotals(data,[{quantity}],[]),e=>e.status===422&&e.code==='NG_DETAIL_QUANTITY_INVALID');
+  assert.doesNotThrow(()=>validateChildTotals(data,[{quantity:1}],[]));
+ }
+});
