@@ -52,3 +52,15 @@ test('CAN EP planned minutes and eligible plan counts use saved worker time rath
  assert.ok(source.includes('SUM(CASE WHEN r.process_id IN (7,8) THEN COALESCE(r.actual_time,0)'));
  assert.ok(source.includes('COUNT(CASE WHEN r.process_id IN (7,8) THEN CASE WHEN r.standard_output>0 AND r.actual_time>0 THEN 1 END'));
 });
+
+
+test('worker KPI and its subquery honor the selected process',()=>{
+ assert.ok(source.includes('const machineScope=getScopeSql(scopedUser,"r");'));
+ assert.ok(source.includes('const machinePlanScope=getScopeSql(scopedUser,"plan_report");'));
+ assert.ok(!source.includes('req.user.__dashboardProcessId=selectedProcessId'));
+});
+test('invalidated in-flight dashboard reads cannot repopulate cache',()=>{
+ assert.ok(source.includes('const generation = cacheGeneration;'));
+ assert.ok(source.includes('cacheGeneration++; dashboardCache.clear();'));
+ assert.ok(source.includes('if (generation === cacheGeneration) dashboardCache.set'));
+});

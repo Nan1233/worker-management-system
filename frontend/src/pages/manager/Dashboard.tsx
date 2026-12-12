@@ -51,7 +51,7 @@ function dateText(value?: string) {
 }
 const reportTotal = (report: PendingReport) => {
   const ok = safeNumber(report.tt_ok), ng = safeNumber(report.tt_ng);
-  const actual = Number(report.actual_output);
+  const actual = report.actual_output == null ? NaN : Number(report.actual_output);
   return Number.isFinite(actual) && actual >= 0 ? actual : ok + ng;
 };
 
@@ -120,6 +120,12 @@ export default function Dashboard() {
     const controller = new AbortController();
     setPendingLoading(true);
     setPendingError(null);
+    const timeout = window.setTimeout(() => {
+      if (controller.signal.aborted || seq !== pendingSequence.current) return;
+      setPendingError("Máy chủ phản hồi quá lâu. Vui lòng thử tải lại.");
+      setPendingLoading(false);
+      controller.abort();
+    }, 20000);
     void api.get("/production-temp/pending", {
       params: { date_from: from, date_to: to, page: 1, page_size: 5, include_meta: 0 },
       signal: controller.signal,
@@ -135,9 +141,11 @@ export default function Dashboard() {
       if (controller.signal.aborted || seq !== pendingSequence.current) return;
       setPendingError(getApiError(error, "Không thể tải danh sách chờ duyệt").message);
     }).finally(() => {
+      window.clearTimeout(timeout);
       if (!controller.signal.aborted && seq === pendingSequence.current) setPendingLoading(false);
     });
     return () => {
+      window.clearTimeout(timeout);
       controller.abort();
     };
   }, [from, to, retryKey, pendingRetryKey]);
