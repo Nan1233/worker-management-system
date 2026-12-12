@@ -416,7 +416,11 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       await assertTargetUnchanged();
       await fs.rename(temporaryPath, filePath);
       excelDbSyncState.delete(filePath);
-      await fs.rm(importReceiptPath(filePath), { force: true }).catch(error => writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_REMOVE_FAILED', { filePath, ...normalizeError(error) }));
+      await fs.rm(importReceiptPath(filePath), { force: true }).catch(async error => {
+        // The workbook is already committed by rename. Diagnostics must not
+        // convert a successful write into a retry of a missing temporary file.
+        try { await writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_REMOVE_FAILED', { filePath, ...normalizeError(error) }); } catch {}
+      });
       // Pending chỉ là bản chờ khi file đang khóa. Khi lần đồng bộ mới đã ghi
       // thành công từ dữ liệu DB mới nhất, xóa pending cũ để tránh áp dụng dữ liệu cũ.
       await fs.rm(`${filePath}.pending.xlsx`, { force: true }).catch(() => {});
@@ -1910,7 +1914,11 @@ ipcMain.on('ktc-network-online', (event) => {
 });
 
 async function handleManualExcelSync(payload) {
+  if (payload != null && (typeof payload !== 'object' || Array.isArray(payload))) throw new Error('Yêu cầu đồng bộ Excel không hợp lệ.');
   const request = payload || {};
+  if (request.scope != null && !['month', 'year'].includes(request.scope)) throw new Error('Phạm vi đồng bộ Excel không hợp lệ.');
+  if (request.date != null && typeof request.date !== 'string') throw new Error('Ngày đồng bộ Excel không hợp lệ.');
+  if (request.token != null && typeof request.token !== 'string') throw new Error('Phiên đăng nhập không hợp lệ.');
   const date = request.date || getDateParts().date;
   const validCodes = Object.keys(getProcessSheets());
   const requested = request.processCodes;
