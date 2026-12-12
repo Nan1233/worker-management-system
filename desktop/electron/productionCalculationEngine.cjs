@@ -217,7 +217,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
   const isInspection = ['K1','K2'].includes(normalizeCode(report.process_code));
-  const adjustedOutput = isInspection || processCode==='CAN' ? enteredOutput : calculateAdjustedOutput({
+  const adjustedOutput = isInspection || ['CAN','EP'].includes(processCode) ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -266,6 +266,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
 
   if (['CAN','EP'].includes(processCode)) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor:1,output:enteredOutput}));
+    outputPerHour = actualTime > 0 && enteredOutput !== null ? enteredOutput / actualTime : null;
   }
 
   let ngRate = null;

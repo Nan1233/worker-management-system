@@ -114,3 +114,18 @@ test('CAN, EP, XLBV and SX3 reject invalid child quantities instead of silently 
   assert.doesNotThrow(()=>validateChildTotals(data,[{quantity:1}],[]));
  }
 });
+
+
+test('CAN and EP preserve missing output, reject negative plan and ignore training in worker output per hour',()=>{
+ const engines=[require('../domain/productionCalculationEngine.cjs'),require('../../desktop/electron/productionCalculationEngine.cjs')];
+ for(const process_code of ['CAN','EP'])for(const engine of engines){
+  const r={process_code,actual_time:2,total_time:3,deduction_time:1,standard_output:10,training_percent_snapshot:50,actual_output:12,tt_ok:11,tt_ng:1};
+  const settings={output_formula:'ENTERED_X_TRAINING',apply_training_percent:1};
+  const m=engine.calculateProductionMetrics(r,settings);
+  assert.deepEqual([m.adjustedOutput,m.outputPerHour,m.plannedOutput,m.achievement],[12,6,20,.6]);
+  const missing=engine.calculateProductionMetrics({...r,actual_output:null},settings);
+  assert.equal(missing.enteredOutput,null);assert.equal(missing.achievement,null);
+  assert.equal(engine.calculateProductionMetrics({...r,standard_output:-1},settings).plannedOutput,null);
+  assert.equal(engine.calculateProductionMetrics({...r,standard_output:0},settings).achievement,null);
+ }
+});

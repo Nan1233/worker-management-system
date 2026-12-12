@@ -13,7 +13,9 @@ const {
   defectQuantity,
   machineLineHours,
   resolveSettings,
-  calculateAdjustedOutput
+  calculateAdjustedOutput,
+  calculateMaiDoTarget,
+  validProcessQuantity
 } = require('../../shared/productionMetricPrimitives.cjs');
 
 function calculateNg(report = {}) {
@@ -62,7 +64,9 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const ok = can ? asProcessQuantity(report.tt_ok, 'CAN') : asInteger(report.tt_ok);
   const ng = calculateNg(report);
   const fallbackEnteredOutput = ok !== null && ng.countedNg !== null ? ok + ng.countedNg : null;
-  const enteredOutput = can ? asProcessQuantity(report.actual_output ?? (fallbackEnteredOutput === null ? null : Math.round(fallbackEnteredOutput * 100) / 100), 'CAN') : asInteger(report.actual_output ?? fallbackEnteredOutput);
+  const enteredOutput = commonHourly
+    ? (validProcessQuantity(report.actual_output, can ? 'CAN' : 'EP') ? Number(report.actual_output) : null)
+    : asInteger(report.actual_output ?? fallbackEnteredOutput);
   const hasSnapshotField = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasSnapshotField && (report.training_percent_snapshot === null || report.training_percent_snapshot === undefined || String(report.training_percent_snapshot).trim() === '');
   const trainingPercent = snapshotMissing
@@ -80,7 +84,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     factor,
     settings: resolved
   });
-  const { adjustedOutput, plannedOutput, outputPerHour, achievement, physicalOutput, physicalCapacity } = calculateProductionRates({
+  let { adjustedOutput, plannedOutput, outputPerHour, achievement, physicalOutput, physicalCapacity } = calculateProductionRates({
     adjustedOutput: initialAdjustedOutput,
     enteredOutput,
     actualTime,
@@ -93,6 +97,11 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     machinePerformance,
     asNumber
   });
+
+  if (commonHourly) {
+    ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor:1,output:enteredOutput}));
+    outputPerHour = actualTime > 0 && enteredOutput !== null ? enteredOutput / actualTime : null;
+  }
 
   const ngRate = calculateProductionNgRate({
     formula: resolved.ng_rate_formula,
