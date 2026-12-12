@@ -58,3 +58,6 @@
 
 ## 08.05 product aggregate continuation
 - Parent ccdb52824c951b354a1a960c7b4f174b4c18084d. Dashboard product aggregation now rejects missing/invalid CAN/EP parent TT, OK and NG independently, suppresses mixed kg/piece aggregates and keeps null in product quantity and plan mapping. Worker plan is unavailable when actual output is unavailable. No physical-event formula changed. Regression source added, runtime pending. Terminal git ls-remote failed DNS (exit 128); GitHub Git Tree API alternative used. Task 08 remains open; lifecycle, FE consumer typecheck and physical machine scope still pending.
+
+## 08.06 acceptance index and independent plan correction
+- Parent c0189cfe15a7bcab205ce2558ea3009dfd50658b. Created docs/KTC_MASTER_ACCEPTANCE_REGISTER.md with 17 scoped EP criteria, 2 SOURCE PASS and 15 PARTIAL; independent task-level gates unchanged. Dashboard product/worker plan availability no longer depends on actual output; worker mixed-unit plan remains unavailable. Regression execution pending. No official acceptance change.
