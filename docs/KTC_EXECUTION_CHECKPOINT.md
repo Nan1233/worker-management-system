@@ -32,3 +32,9 @@
 - Added regression for fingerprint and release/destroy failure; NOT RUN. Full pending-edit integration and adapter-specific discard behavior still require verification.
 - B-CAN-01/02: migration 062 adds nullable interval columns to both machine-line tables; CAN interval behavior not authorized. No migration or business change. Existing eight scoped lifecycle passes retained, no full requirement promoted.
 - Next: C04 approved delete, A03/A04/B03/D02/D03/D04 then 07.06–07.08.
+
+## 07.05 approval persistence continuation
+- Parent ba8a3d73b499861ca2cfc4e94661284ffc631d0c; HEAD is commit containing this checkpoint.
+- A03: submission service transaction covers parent, defects, deductions, machine lines and audit before COMMIT; SQL schema and all child writers still need end-to-end verification.
+- B03: approval copies parent/children, snapshots, versions and status transition in same transaction; rejection writes status and audit before COMMIT. Patched both review paths to await release, attempt discard on release failure, mark rollback failure and avoid releasing unsafe destroy-capable sessions. Regression source added; runtime NOT RUN.
+- Remaining A04/C04/D02/D03/D04 and full A03/B03 evidence; existing 8/15 scoped checks unchanged. Next 07.05 then 07.06. Business blockers unchanged.

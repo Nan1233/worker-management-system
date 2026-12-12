@@ -282,15 +282,31 @@ function buildApprovedVersionPreloaded(machineLines, defects, deductions) {
   };
 }
 
+async function releaseReviewConnection(connection) {
+  if (connection.__ktcReviewUnsafe && typeof connection.destroy === 'function') return;
+  try { await connection.release(); }
+  catch (releaseError) {
+    console.error('[KTC][REVIEW_RELEASE_FAILED]', releaseError?.code || releaseError?.name);
+    if (typeof connection.destroy === 'function') {
+      try { await connection.destroy(); }
+      catch (destroyError) { console.error('[KTC][REVIEW_DISCARD_FAILED]', destroyError?.code || destroyError?.name); }
+    }
+  }
+}
+
 async function rollbackReviewTransaction(connection, error) {
   try {
     const rollbackResult = await rollback(connection);
     if (rollbackResult?.ok === false) {
+      connection.__ktcReviewUnsafe = true;
+      error.rollbackFailed = true;
       error.rollbackError = rollbackResult.error;
       console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackResult.error?.message || rollbackResult.error}`);
     }
   } catch (rollbackError) {
     // Never replace the original approval/rejection failure with a rollback failure.
+    connection.__ktcReviewUnsafe = true;
+    error.rollbackFailed = true;
     error.rollbackError = rollbackError;
     console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackError?.message || rollbackError}`);
   }
@@ -633,7 +649,7 @@ module.exports = {
       if (ownsTransaction) await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      if (ownsTransaction) connection.release();
+      if (ownsTransaction) await releaseReviewConnection(connection);
     }
     // Notification delivery uses the pool, not the committed transaction.
     // Return its connection first to avoid pool starvation under concurrent review.
@@ -671,7 +687,7 @@ module.exports = {
       await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      connection.release();
+      await releaseReviewConnection(connection);
     }
     await deliverRejectedPostCommitNotifications(postCommitNotifications);
     return result;
