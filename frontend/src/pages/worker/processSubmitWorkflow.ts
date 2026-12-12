@@ -138,10 +138,10 @@ export function createProcessSubmitWorkflow({
             }
             catch (error: unknown) {
 
-                console.error(
-                    "CREATE TEMP REPORT ERROR:",
-                    error
-                );
+                // Axios errors can contain Authorization headers and report payloads.
+                console.error("CREATE TEMP REPORT ERROR", axios.isAxiosError(error)
+                    ? { status: error.response?.status, code: error.code }
+                    : { name: error instanceof Error ? error.name : "UnknownError" });
 
 
                 const { message, errors } = getApiError(error, "Lưu báo cáo thất bại");

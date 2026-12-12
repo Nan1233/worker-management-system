@@ -1,3 +1,4 @@
+import { FrontendVersionLabel } from "../components/ui/FrontendVersionLabel";
 import { useEffect, useState } from "react";
 import { Bell, Boxes, ClipboardCheck, Cog, Download, FileWarning, LayoutDashboard, MoreHorizontal, ShieldCheck, Timer, UserRound, Users, BarChart3, LogOut, CalendarDays, ChevronDown, Layers3 } from "lucide-react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -62,7 +63,7 @@ export default function ManagementLayout({role}:{role:ManagementRole}){
  const today=new Intl.DateTimeFormat("vi-VN",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date()).replace(/^./,m=>m.toUpperCase());
  return <div className="management-layout" data-management-role={role}>
   <aside className="management-sidebar">
-   <div className="management-sidebar-brand"><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" /></div>
+   <div className="management-sidebar-brand"><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" /><FrontendVersionLabel /></div>
    <nav className="management-menu" aria-label="Điều hướng quản lý">
     {navGroups.map(group=>{const groupItems=visible.filter(item=>(group.paths as readonly string[]).includes(item.path));return groupItems.length?<section className="management-nav-group" key={group.title}><div className="management-nav-group-title">{group.title}</div>{groupItems.map(item=>{const Icon=item.icon;return <button key={item.path||"home"} type="button" className={active(item.path)?"active":""} aria-current={active(item.path)?"page":undefined} onClick={()=>navigate(base+(item.path?"/"+item.path:""))}><Icon size={18}/><span>{item.label}</span></button>;})}</section>:null;})}
    </nav>
@@ -70,11 +71,11 @@ export default function ManagementLayout({role}:{role:ManagementRole}){
     <button type="button" className={active("profile")?"active":""} onClick={()=>navigate(`${base}/profile`)}><UserRound size={18}/><span>Tài khoản</span></button>
     <button type="button" className="management-logout" onClick={handleLogout}><LogOut size={18}/><span>Đăng xuất</span></button>
    </div>
-   <div className="management-sidebar-footer"><strong>KTC (HANOI) CO., LTD</strong><span>Production Management System</span><small>v1.0.0</small></div>
+   <div className="management-sidebar-footer"><strong>KTC (HANOI) CO., LTD</strong><span>Production Management System</span></div>
   </aside>
   <section className="management-main">
    <header className="management-header">
-    <div className="management-header-context"><strong>KTC Production Management</strong><span>{roleLabel[role]}</span></div>
+    <div className="management-header-context"><strong>KTC Production Management</strong><span>{roleLabel[role]} <FrontendVersionLabel mobileOnly /></span></div>
     <div className="management-header-actions">
      <div className="management-date"><CalendarDays size={17}/><span>{today}</span></div>
      {can("NOTIFICATION_VIEW")&&<button className={`management-notification ${notificationsActive?"active":""}`} type="button" aria-label="Thông báo" onClick={()=>navigate(`${base}/notifications`)}><Bell size={20}/>{unreadCount>0&&<b>{unreadCount>9?"9+":unreadCount}</b>}</button>}

@@ -81,7 +81,7 @@ void writeLauncherLog('INFO', 'STARTUP_PROCESS_BEGIN', { elapsedMs: startupElaps
 
 function safeCrashSummary(reason) {
   const error = reason instanceof Error ? reason : new Error(String(reason));
-  const sanitize = (value) => String(value || '')
+  const sanitize = (value) => String(value || '').replace(/\bBearer\s+[^\s,;"']+/gi, 'Bearer [REDACTED]').replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED_JWT]')
     .replace(/(authorization|bearer|token|password|cookie|secret)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]')
     .slice(0, 1500);
   return { name: sanitize(error.name), message: sanitize(error.message), code: sanitize(error.code || '') };
@@ -209,7 +209,7 @@ function resolveWritableExportRoot(configuredRoot) {
 async function saveConfiguredExportRoot(exportRoot) {
   const normalized = normalizeExportRoot(exportRoot);
   await fsp.mkdir(path.dirname(CONFIG_FILE), { recursive: true });
-  await fsp.writeFile(CONFIG_FILE, JSON.stringify({ exportRoot: normalized }, null, 2), 'utf8');
+  await atomicWrite(CONFIG_FILE, JSON.stringify({ exportRoot: normalized }, null, 2));
   process.env.KTC_EXPORT_ROOT = normalized;
   return normalized;
 }
@@ -267,6 +267,13 @@ async function ensureCurrentMonthlyFolder() {
 process.env.KTC_EXPORT_ROOT = readConfiguredExportRoot();
 
 const { assertTrustedIpcSender } = require('./securityPolicy.cjs');
+const { BrowserWindow } = require('electron');
+const { randomUUID } = require('node:crypto');
+async function atomicWrite(target, content) {
+  const temp = `${target}.${randomUUID()}.tmp`;
+  try { await fsp.writeFile(temp, content, { encoding: 'utf8', flag: 'wx' }); await fsp.rename(temp, target); }
+  finally { await fsp.rm(temp, { force: true }).catch(() => {}); }
+}
 const launcherTrustedFiles = [
   path.join(__dirname, '..', 'frontend', 'dist', 'index.html'),
   path.join(__dirname, '..', 'assets', 'offline.html')
@@ -274,6 +281,8 @@ const launcherTrustedFiles = [
 function handleTrustedIpc(channel, handler) {
   ipcMain.handle(channel, (event, ...args) => {
     assertTrustedIpcSender(event, launcherTrustedFiles);
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window || window.isDestroyed() || !BrowserWindow.getAllWindows().includes(window)) throw new Error('Cửa sổ Desktop không được phép.');
     return handler(event, ...args);
   });
 }
@@ -328,7 +337,7 @@ handleTrustedIpc('ktc-save-statistics-excel', async (_event, payload = {}) => {
   await fsp.mkdir(folder, { recursive: true });
   const fileName = safeExportFileName(payload.fileName, `KTC_ThongKe_${year}.xls`);
   const filePath = path.join(folder, fileName.toLowerCase().endsWith('.xls') ? fileName : `${fileName}.xls`);
-  await fsp.writeFile(filePath, content, 'utf8');
+  await atomicWrite(filePath, content);
   return { success: true, filePath, exportRoot: root, fallback: Boolean(resolved.fallback) };
 });
 

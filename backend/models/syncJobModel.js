@@ -30,12 +30,12 @@ const recoverStale = async () => query(
      WHERE status='processing'
        AND locked_at IS NOT NULL
        AND locked_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-       AND attempts < max_attempts`
+       ` 
 );
 
 const claimReady = async (limit = 5) => {
     await recoverStale();
-    const safeLimit = Math.min(Math.max(Number(limit) || 5, 1), 20);
+    const safeLimit = Math.min(Math.max(Math.trunc(Number(limit) || 5), 1), 20);
     const rows = await query(
         `SELECT * FROM integration_sync_jobs
          WHERE status IN ('pending','failed')
@@ -55,17 +55,19 @@ const claimReady = async (limit = 5) => {
              WHERE id=?
                AND status IN ('pending','failed')
                AND locked_at IS NULL
-               AND attempts < max_attempts`,
-            [row.id]
+               AND attempts < max_attempts
+               AND attempts=?
+               AND (next_retry_at IS NULL OR next_retry_at <= NOW())`,
+            [row.id,row.attempts]
         );
         if (result.affectedRows) claimed.push({ ...row, attempts: Number(row.attempts) + 1 });
     }
     return claimed;
 };
 
-const markSuccess = (id, resultUrl = null) => query(
+const markSuccess = (id, resultUrl = null, attempts) => query(
     `UPDATE integration_sync_jobs SET status='success', result_url=?, completed_at=NOW(),
-     locked_at=NULL, last_error=NULL WHERE id=?`, [resultUrl, id]
+     locked_at=NULL, last_error=NULL WHERE id=? AND status='processing' AND attempts=?`, [resultUrl, id, attempts]
 );
 
 const markFailed = (id, attempts, error) => {
@@ -73,14 +75,14 @@ const markFailed = (id, attempts, error) => {
     const delay = delays[Math.min(Math.max(attempts - 1, 0), delays.length - 1)];
     return query(
         `UPDATE integration_sync_jobs SET status='failed', locked_at=NULL,
-         last_error=?, next_retry_at=IF(attempts>=max_attempts,NULL,DATE_ADD(NOW(), INTERVAL ? MINUTE)) WHERE id=?`,
-        [String(error?.message || error).slice(0, 4000), delay, id]
+         last_error=?, next_retry_at=IF(attempts>=max_attempts,NULL,DATE_ADD(NOW(), INTERVAL ? MINUTE)) WHERE id=? AND status='processing' AND attempts=?`,
+        [String(error?.message || error).slice(0, 4000), delay, id, attempts]
     );
 };
 
 const list = (limit = 100) => query(
     `SELECT * FROM integration_sync_jobs ORDER BY updated_at DESC LIMIT ?`,
-    [Math.min(Math.max(Number(limit) || 100, 1), 500)]
+    [Math.min(Math.max(Math.trunc(Number(limit) || 100), 1), 500)]
 );
 
 const getDiagnostics = async () => {

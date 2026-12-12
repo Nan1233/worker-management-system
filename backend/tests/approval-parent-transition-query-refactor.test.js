@@ -29,7 +29,7 @@ test('optimistic temp transition keeps status guard, timestamp and parameter ord
  const item={id:55,updated_at:'2026-11-09T12:00:00.000Z'};
  const value=transition(item,9);
  assert.match(value.sql,/UPDATE production_reports_temp/);
- assert.match(value.sql,/SET status='approved',reviewed_by=\?,approved_at=NOW\(\),updated_at=NOW\(\)/);
+ assert.match(value.sql,/SET status='approved',reviewed_by=\?,approved_at=NOW\(\),updated_at=GREATEST\(CURRENT_TIMESTAMP, DATE_ADD\(updated_at, INTERVAL 1 SECOND\)\)/);
  assert.match(value.sql,/WHERE id=\? AND status IN \('pending','need_fix'\) AND updated_at=\?/);
  assert.deepEqual(Array.from(value.params),[9,55,item.updated_at]);
  assert.equal((value.sql.match(/\?/g)||[]).length,3);

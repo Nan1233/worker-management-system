@@ -41,6 +41,7 @@ const { resolveRouteModule } = require("./utils/routeModule");
 const excelExportJobQueue = require("./services/excelExportJobQueue");
 
 const app = express();
+app.use(require('./utils/submitProfiler').middleware);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === "production";
 const isCloudflareWorker = String(process.env.KTC_CLOUDFLARE_WORKER || "").toLowerCase() === "true";

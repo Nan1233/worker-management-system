@@ -11,7 +11,8 @@ test('machine report payload preserves each machine line OK quantity', () => {
   const basicInfo = read('src/pages/worker/components/ProcessBasicInfoSection.tsx');
 
   assert.match(basicInfo, /ok=\{line\.okQuantity\}/);
-  assert.match(basicInfo, /updateMachineLine\(index, \{ okQuantity: event\.target\.value\.replace\(\/\\D\/g, ""\) \}\)/);
+  assert.match(basicInfo, /<MachineQuantitySection decimal=\{isCanProcess\} ok=\{line\.okQuantity\}/);
+  assert.match(basicInfo, /updateMachineLine\(index, \{ okQuantity: isCanProcess \? event\.target\.value : event\.target\.value\.replace\(\/\\D\/g, ""\) \}\)/);
   assert.match(submission, /ok_quantity:num\(l\.okQuantity\)/);
   assert.match(submission, /tt_ok:\(isCvk \|\| isNonProductWorkWithinProcess \|\| noStandardLongWork \|\| \(isMachineLineAccounting && !isMaiWithoutMachine\)\) \? 0/);
 });
@@ -35,4 +36,14 @@ test('backend accepts camelCase machine quantities without defaulting submitted 
   const payloadService = read('../backend/services/productionTempReportPayloadService.js');
   assert.match(controller, /buildProductionTempReportPayload\(/);
   assert.match(payloadService, /Number\(machineValidation\.totals\?\.totalOk\s*\|\|\s*0\)/);
+});
+
+test('editor synchronously fences duplicate saves and announces validation errors',()=>{
+ const source=read('src/pages/worker/WorkerReportEditV2.tsx');
+ assert.match(source,/const savingRef = useRef\(false\)/);
+ assert.match(source,/if \(!report \|\| readOnly \|\| savingRef.current\) return/);
+ assert.match(source,/savingRef.current = true;\s*try/);
+ assert.match(source,/finally \{ savingRef.current = false; setSaving\(false\); \}/);
+ assert.match(source,/role="alert"/);
+ assert.match(source,/Math.round\(ok \* 100\) \+ Math.round\(totalNg \* 100\)/);
 });

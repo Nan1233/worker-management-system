@@ -5,6 +5,8 @@ const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { buildLogicalDuplicateKey, normalizeNonProductWorkType } = require("../utils/logicalDuplicateReportIdentity");
 const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService");
 
+const {KEY: FINGERPRINT_KEY, fingerprint, assertFingerprint} = require("./submissionRequestFingerprint");
+const {parseExtraData} = require("../../shared/productionMetricPrimitives.cjs");
 const PROCESS_CODE = "CVK";
 // DB hiện tại: processes.id = 30002 cho process_code = CVK.
 // 60006 chỉ còn là ID cũ của dữ liệu lịch sử, không dùng cho báo cáo mới.
@@ -42,8 +44,10 @@ async function findExisting({ workerId, workDate, shift, workType }, executor) {
   return NonProductWorkModel.findExisting({ workerId, workDate, shift, workType, processId: PROCESS_ID }, executor);
 }
 
-async function createCompleteReport(payload = {}) {
-  const data = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+async function createCompleteReport(payload = {}, serverFingerprint = null) {
+  const raw = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+  const data = {...raw};
+  for (const key of Object.keys(data)) if (key.startsWith("_")) delete data[key];
   const defects = Array.isArray(payload?.defects) ? payload.defects : [];
   const deductions = Array.isArray(payload?.deductions) ? payload.deductions : [];
   const audit = payload?.audit && typeof payload.audit === "object" ? payload.audit : {};
@@ -52,6 +56,10 @@ async function createCompleteReport(payload = {}) {
   if (!Number.isInteger(workerId) || workerId <= 0) { const error = new Error("Không xác định được nhân viên"); error.status = 422; error.code = "WORKER_REQUIRED"; error.isPublic = true; throw error; }
   if (!ALLOWED_WORK_TYPES.has(workType)) { const error = new Error("Loại công việc CVK không hợp lệ"); error.status = 422; error.code = "NON_PRODUCT_WORK_TYPE_INVALID"; error.isPublic = true; throw error; }
 
+  // Only the internal service argument carries a pre-normalization fingerprint.
+  // A direct caller must never be able to supply it through extra_data.
+  data.extra_data = parseExtraData(data.extra_data,true);
+  data.extra_data[FINGERPRINT_KEY] = serverFingerprint ?? fingerprint(data,defects,deductions,[]);
   data.process_id = PROCESS_ID;
   data.process_code = PROCESS_CODE;
   data.worker_id = workerId;
@@ -83,7 +91,7 @@ async function createCompleteReport(payload = {}) {
     // read-before-insert checks and create duplicate rows.
     await createModel.lockClientRequestId(workerId, clientRequestId, connection);
     const previousRequest = await createModel.findByClientRequest(workerId, clientRequestId, connection);
-    if (previousRequest) { await commit(connection); return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: previousRequest }; }
+    if (previousRequest) { assertFingerprint([previousRequest],data.extra_data?.[FINGERPRINT_KEY]); await rollback(connection); const {request_fingerprint,...publicRow}=previousRequest; return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: publicRow }; }
 
     // A different request ID can still represent the same logical CVK task.
     // Serialize that identity separately before checking pending/approved rows.
@@ -106,7 +114,7 @@ async function createCompleteReport(payload = {}) {
     await commit(connection);
     return { id: Number(tempId), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: logicalDuplicateKey };
   } catch (error) { try { await rollback(connection); } catch {} throw error; }
-  finally { connection.release(); }
+  finally { try { await connection.release(); } catch (error) { console.error("[KTC][CVK] release failed",error?.code || error?.name); try { await connection.destroy?.(); } catch {} } }
 }
 
 module.exports = { PROCESS_CODE, PROCESS_ID, ALLOWED_WORK_TYPES, normalizeWorkType, getWorkType, findExisting, createCompleteReport };

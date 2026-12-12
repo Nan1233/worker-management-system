@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
+const { calculateMaiDoTarget } = require(typeof process.resourcesPath === 'string' && fs.existsSync(path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const GROUPS = Object.freeze({
   GIA_CONG: {
@@ -88,7 +89,7 @@ const LAYOUTS = Object.freeze({
     lastReportColumn: 46,
     fixed: {
       sequence: 1, workerCode: 2, workerName: 3, shift: 4, machine: 5,
-      grindingSeconds: 6, training: 8, actualTime: 9, totalTime: 10, deductionTotal: 11,
+      grindingSeconds: 6, training: 8, actualTime: 10, totalTime: 9, deductionTotal: 11,
       product: 32, standardOutput: 33, actualOutput: 34,
       achievement: 35, workDate: 36, outputPerHour: 37,
       ok: 38, totalNg: 39
@@ -165,9 +166,15 @@ const isFormulaValue = (value) => Boolean(value && typeof value === 'object' &&
 const setCell = (row, column, value, format) => {
   if (!column) return;
   const cell = row.getCell(column);
-  // Formula cells belong to the template. Let Excel calculate them rather
-  // than replacing their formulas with static values from the exporter.
-  if (isFormulaValue(cell.value)) return;
+  // Preserve authored formulas and their metadata. For populated report cells
+  // refresh numeric caches from the approved snapshot, rather than exposing
+  // stale template results before Excel recalculates on open.
+  if (isFormulaValue(cell.value)) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      cell.value = { ...cell.value, result: value };
+    }
+    return;
+  }
   cell.value = value;
   // Prefer the number format authored in the source template. The fallback
   // format is applied only to genuinely unformatted cells.
@@ -411,10 +418,10 @@ function materializeSharedFormulas(workbook) {
         try {
           const formula = cell.formula;
           cell.value = formula
-            ? { formula, result: value.result ?? cell.result ?? null }
-            : (value.result ?? null);
+            ? { formula, result: cell.result ?? null }
+            : (cell.result ?? null);
         } catch {
-          cell.value = value.result ?? null;
+          cell.value = cell.result ?? null;
         }
       });
     });
@@ -617,7 +624,7 @@ function sumDetails(items, valueKey) {
   return (items || []).reduce((sum, item) => sum + num(item?.[valueKey]), 0);
 }
 
-function getMetrics(report) {
+function getMetrics(report, processCode = report.process_code) {
   const ok = num(report.tt_ok ?? report.ok_quantity ?? report.ok);
   const totalNg = sumDetails(report.defects, 'quantity');
   const isGiaCongMachine = normalizeCode(report.process_code) === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE';
@@ -656,7 +663,11 @@ function getMetrics(report) {
   const hasActualOutput = report.actual_output !== null && report.actual_output !== undefined && safeText(report.actual_output).trim() !== '';
   const actualOutput = hasActualOutput ? num(report.actual_output) : ok + countedNg;
   const outputPerHour = actualTime > 0 ? actualOutput / actualTime : 0;
-  const achievement = standardOutput > 0 ? outputPerHour / standardOutput : 0;
+  const isMaiDo = ['MAI','DO'].includes(normalizeCode(processCode));
+  // GC's Cắt lồng formula divides TT by the training-adjusted worker plan.
+  const isGc = normalizeCode(processCode) === 'GC';
+  const target = (isMaiDo || isGc) ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardOutput,factor:trainingFactor,output:actualOutput}) : null;
+  const achievement = isMaiDo ? target.achievement : isGc ? (target.achievement ?? 0) : (standardOutput > 0 ? outputPerHour / standardOutput : 0);
   const ngRate = (ok + totalNg) > 0 ? totalNg / (ok + totalNg) : 0;
   const deductionTotal = isGiaCongMachine ? workerDeductionTime : sumDetails(report.deductions, 'hours');
   const changeCount = (report.deductions || []).filter((item) =>
@@ -670,6 +681,7 @@ function getMetrics(report) {
     totalTime,
     trainingPercent,
     standardOutput,
+    plannedOutput: target?.plannedOutput ?? null,
     actualOutput,
     outputPerHour,
     achievement,
@@ -810,7 +822,7 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   }
   const row = sheet.getRow(rowNumber);
   const fixed = layout.fixed;
-  const metrics = getMetrics(report);
+  const metrics = getMetrics(report, layout === LAYOUTS.MAI ? 'MAI' : 'DO');
 
   clearReportRow(row, layout.lastReportColumn);
 
@@ -833,7 +845,7 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
   setCell(row, fixed.deductionTotal, metrics.deductionTotal, '0.00');
   setCell(row, fixed.product, safeText(report.product_code || report.product_name));
-  setCell(row, fixed.standardOutput, metrics.standardOutput, '#,##0.000000');
+  setCell(row, fixed.standardOutput, metrics.plannedOutput, '#,##0.000000');
   setCell(row, fixed.actualOutput, metrics.actualOutput, '#,##0');
   setCell(row, fixed.achievement, metrics.achievement, '0.00%');
   setCell(row, fixed.workDate, toExcelDate(report.work_date), 'dd/mm/yyyy');
@@ -1161,4 +1173,4 @@ async function buildProcessExcelLocal({ appPath, date, processCode, payload }) {
   };
 }
 
-module.exports = { buildCompanyExcelLocal, buildProcessExcelLocal, _private: { getMetrics, normalizeAbsoluteRelationshipTargets } };
+module.exports = { buildCompanyExcelLocal, buildProcessExcelLocal, _private: { getMetrics, normalizeAbsoluteRelationshipTargets, writeRow, LAYOUTS, materializeSharedFormulas } };

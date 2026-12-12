@@ -1,11 +1,14 @@
+import FirstKqdSummary from "../../components/common/FirstKqdSummary";
 import { getStoredReportDeductions, mergeEditNgOptions, mergeEditDeductionOptions, mergeEditMachineOptions, mergeEditProductOptions } from "./workerReportEditOptions";
 import MachineOutputSummary from "./components/MachineOutputSummary";
 import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
 import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } from "./reportEditWindow";
 import { validateMachineLines } from "./processPageValidation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { readK2Shortage, projectK2SingleMachine, k2EditActualHours, approvedInspectionQuantity, approvedInspectionNg, type K2NgOption } from "./k2FormContract";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type SetStateAction } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useToast } from "../../components/feedback/toastContext";
 import { getReportById, updateReport, updateTempReport } from "../../services/productionService";
 import { useMachineLineStandardLookup } from "./useMachineLineStandardLookup";
 import type { ProductionReport } from "../../types/production";
@@ -24,6 +27,7 @@ import { getMachineNgTotal, getMaxMachineCount, toggleMachineDefectLine, updateM
 import ProcessWorkerHeader from "./components/ProcessWorkerHeader";
 import ProcessBasicInfoSection from "./components/ProcessBasicInfoSection";
 import ProcessQualitySection from "./components/ProcessQualitySection";
+import { isFirstKqdEnabled } from "./components/FirstKqdField";
 import ProcessTimeDeductionSection from "./components/ProcessTimeDeductionSection";
 
 const n = (v: unknown) => Number(v || 0);
@@ -38,6 +42,7 @@ const slug = (code?: string | null) => ({ GC: "cat-long", MAI: "mai", DO: "do", 
 function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: ProductionReport) => ReactNode } = {}) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [searchParams] = useSearchParams();
   // The app uses HashRouter: window.location.pathname is always "/", so the route must come from the router.
   const { pathname } = useLocation();
@@ -46,12 +51,34 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   // Detect by route AND by the authenticated role so nested/legacy manager routes cannot fall back to worker rules.
   const managerRole = ["admin_ops", "manager", "lead", "admin", "manager1", "manager_1", "to_truong", "truong_nhom"].includes(storedRole);
   const managerRoute = managerRole || /^\/(manager|lead|admin)(?:\/|$)/i.test(pathname);
-  const readOnly = managerRoute && !pathname.endsWith("/edit");
+  // Detail and edit share this component, but only the dedicated edit route
+  // owns an editable draft. CSS pointer-events alone does not disable inputs.
+  const readOnly = !pathname.endsWith("/edit");
   const source = searchParams.get("source") === "approved" ? "approved" : "pending";
   const [report, setReport] = useState<any>(null);
   const originalUpdatedAtRef = useRef<string | null>(null);
   const [changeReason, setChangeReason] = useState("");
-  const [form, setForm] = useState<FormState>(initialForm);
+  const [form, setRawForm] = useState<FormState>(initialForm);
+  // DEV-only tracing: preserve React's functional updater semantics. Never
+  // substitute a DOM value or use a trace snapshot as submission authority.
+  const traceEditQuantity = useCallback((stage: string, values: Record<string, unknown>) => {
+    if (import.meta.env.DEV) window.dispatchEvent(new CustomEvent("ktc:edit-quantity-trace", { detail: { stage, ...values } }));
+  }, []);
+  const writeForm = useCallback((label: string, action: SetStateAction<FormState>) => {
+    setRawForm(previous => {
+      const next = typeof action === "function" ? action(previous) : action;
+      traceEditQuantity("write:" + label, { before: previous.ttOk, after: next.ttOk });
+      return next;
+    });
+  }, [traceEditQuantity]);
+  const setForm = useCallback((action: SetStateAction<FormState>) => writeForm("child-or-other", action), [writeForm]);
+  useEffect(() => {
+    traceEditQuantity("mount", { route: pathname });
+    return () => traceEditQuantity("unmount", { route: pathname });
+  }, [pathname, traceEditQuantity]);
+  useEffect(() => {
+    traceEditQuantity("committed", { ttOk: form.ttOk });
+  }, [form, traceEditQuantity]);
   const [deductions, setDeductions] = useState<DeductionState>(initialDeduction);
   const [selectedNg, setSelectedNg] = useState<NgKey[]>([]);
   const [selectedDeduction, setSelectedDeduction] = useState<string[]>([]);
@@ -63,6 +90,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const [loading, setLoading] = useState(true);
   const [loadingMasterData, setLoadingMasterData] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState(0);
   const [showNg, setShowNg] = useState(false);
@@ -91,7 +119,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const sourceDeductions = useMemo(() => getStoredReportDeductions(report), [report]);
   const sourceLines = useMemo(() => Array.isArray(report?.machine_lines) ? report.machine_lines : Array.isArray(report?.machineLines) ? report.machineLines : [], [report]);
 
-  const editNgOptions = useMemo(() => mergeEditNgOptions(activeNgOptions, sourceDefects), [activeNgOptions, sourceDefects]);
+  const editNgOptions = useMemo(() => mergeEditNgOptions(activeNgOptions, [...sourceDefects, ...(Array.isArray(report?.__edit_machine_lines) ? report.__edit_machine_lines : sourceLines).flatMap((line: any) => Array.isArray(line.defects) ? line.defects : [])], capabilities.processCode === "GC"), [activeNgOptions, sourceDefects, sourceLines, report, capabilities.processCode]);
 
   const editDeductionOptions = useMemo(() => mergeEditDeductionOptions(activeDeductionOptions, sourceDeductions), [activeDeductionOptions, sourceDeductions]);
 
@@ -132,16 +160,22 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           totals.deduction += Math.min(gross, Math.max(0, deduction));
           return totals;
         }, { gross: 0, deduction: 0 });
-        const actual = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.gross - lineTimeTotals.deduction : data.actual_time);
-        const total = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
-        const deduction = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.deduction : data.deduction_time);
+        const rawExtra = typeof data.extra_data === "string" ? (() => { try { return JSON.parse(data.extra_data); } catch { return {}; } })() : (data.extra_data || {});
+        const kqdFirstRows = Array.isArray(rawExtra.gc_kqd_first_v1) ? rawExtra.gc_kqd_first_v1 : [];
+        const k2F = readK2Shortage(s(data.process_code || (Number(data.process_id) === 5 ? "K2" : "")), rawExtra);
+        const actual = hm(k2F !== null ? data.actual_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross - lineTimeTotals.deduction : data.actual_time);
+        const total = hm(k2F !== null ? data.total_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
+        const deduction = hm(k2F !== null ? data.deduction_time : isMachineReport && rawMachineLines.length ? lineTimeTotals.deduction : data.deduction_time);
         const firstLine = editMachineLines[0];
         const nextForm: FormState = {
           ...initialForm,
+          kqdFirst: s(kqdFirstRows.find((row: any) => !s(row.machine_code).trim() && s(row.product_code).trim().toUpperCase() === s(data.product_name).trim().toUpperCase())?.quantity),
+          k2ShortageHours: k2F === null ? "" : String(k2F),
+          k2WorkbookMode: k2F === null ? "" : "K2",
           workDate: s(data.work_date).slice(0, 10), shift: s(data.shift || "A"), workerCode: s(data.worker_code), workerName: s(data.full_name || data.worker_name),
           trainingPercent: s(data.training_percent_snapshot ?? data.training_percent ?? data.hv_percent ?? ""), machineNo: s(data.machine_no).split(",")[0].trim() || s(firstLine?.machine_code), productName: s(data.product_name).split(",")[0].trim() || s(firstLine?.product_code), standardOutput: s(data.standard_output), actualOutput: s(data.actual_output), ttOk: s(data.tt_ok), ttNg: s(data.tt_ng), totalTime: `${total.hours}:${total.minutes}`, actualTime: `${actual.hours}:${actual.minutes}`, actualHours: actual.hours, actualMinutes: actual.minutes, deductionTime: `${deduction.hours}:${deduction.minutes}`, adjustmentCount: s(data.extra_data?.adjustment_count ?? data.adjustment_count ?? ""), note: s(data.note || data.notes), k1DeductionWork: s(data.extra_data?.k1_deduction_work ?? data.extra_data?.deduction_work ?? ""), kqdDapLai: s(data.kqd_dap_lai), kqdTuot: s(data.kqd_tuot), voDoLong: s(data.vo_do_long), xuocDoLong: s(data.xuoc_do_long), congGay: s(data.cong_gay), xoay: s(data.xoay), khongDut: s(data.khong_dut), baviaHut: s(data.bavia_hut), ppcm: s(data.ppcm), loiCaoSu: s(data.loi_cao_su), ngKichThuoc: s(data.ng_kich_thuoc), catLem: s(data.cat_lem), executionMethod: s(data.extra_data?.execution_method || data.execution_method || "AUTO")
         };
-        setForm(nextForm);
+        writeForm("report-hydration", nextForm);
         const normalizedOperation = s(data.operation_type || data.operation || "").trim().toUpperCase();
         setOperationType(normalizedOperation === "LONG" || normalizedOperation === "NEST" || normalizedOperation === "LÔNG" || normalizedOperation === "LỒNG" ? "LONG" : "CUT");
         const loadedMachineCode = s(firstLine?.machine_code || data.machine_no).trim().toUpperCase().replace(/^MÁY\s*/i, "");
@@ -150,16 +184,16 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         const loadedWorkType = s(data.extra_data?.work_type || data.work_type || "");
          const resolvedWorkType = String(data.process_code || "").trim().toUpperCase() === "CVK" ? (loadedWorkType || "XUATNHAP") : loadedWorkType;
          setWorkType(resolvedWorkType);
-         setForm((current) => ({ ...current, workType: resolvedWorkType }));
-        setExtraData(Object.fromEntries(Object.entries(data.extra_data || {}).filter(([key]) => key !== "adjustment_count" && key !== "work_type").map(([key, value]) => [key, value == null ? "" : String(value)])));
-        setReport({ ...data, __edit_machine_lines: editMachineLines });
+         writeForm("report-work-type", (current) => ({ ...current, workType: resolvedWorkType }));
+        setExtraData(Object.fromEntries(Object.entries(rawExtra).filter(([key, value]) => (typeof value === "string" || typeof value === "number") && key !== "adjustment_count" && key !== "work_type" && key !== "k2_shortage_hours" && key !== "gc_kqd_first_v1").map(([key, value]) => [key, value == null ? "" : String(value)])));
+        setReport({ ...data, __edit_machine_lines: editMachineLines, __k2_shortage_hours: k2F, __gc_kqd_first_rows: kqdFirstRows });
       } catch (e: any) {
         if (alive) setError(e?.response?.data?.message || e?.message || "Không tải được báo cáo.");
       } finally { if (alive) setLoading(false); }
     };
     void load();
     return () => { alive = false; };
-  }, [id, managerRoute, source]);
+  }, [id, managerRoute, source, writeForm]);
 
   useEffect(() => {
     if (managerRoute) {
@@ -174,13 +208,13 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     return () => window.clearInterval(timer);
   }, [report, managerRoute]);
 
-  const findNgKey = useCallback((item: any) => /^CUSTOM_NG_/i.test(s(item.defect_code)) ? "__otherNg" : editNgOptions.find((o: any) => Number(o.id) === Number(item.defect_type_id) || (s(o.code).trim() && s(o.code).toUpperCase() === s(item.defect_code).toUpperCase()) || s(o.label).trim() === s(item.defect_name).trim())?.key, [editNgOptions]);
+  const findNgKey = useCallback((item: any) => /^CUSTOM_NG_/i.test(s(item.defect_code)) ? "__otherNg" : (editNgOptions.find((o: any) => Number(item.defect_type_id) > 0 && Number(o.id) === Number(item.defect_type_id)) || editNgOptions.find((o: any) => s(o.code).trim() && s(o.code).toUpperCase() === s(item.defect_code).toUpperCase()) || editNgOptions.find((o: any) => s(o.label).trim() === s(item.defect_name).trim()))?.key, [editNgOptions]);
   const findDeductionKey = useCallback((item: any) => /^CUSTOM_DED_/i.test(s(item.deduction_code)) ? "__otherDeduction" : editDeductionOptions.find((o: any) => Number(o.id) === Number(item.deduction_type_id) || (s(o.code).trim() && s(o.code).toUpperCase() === s(item.deduction_code).toUpperCase()) || s(o.label).trim() === s(item.deduction_name).trim())?.key, [editDeductionOptions]);
 
   useEffect(() => {
     if (!report) return;
     invalidateMachineLineStandardRequests();
-    setForm((current) => {
+    writeForm("catalogue-hydration", (current) => {
       const next = { ...current };
       const selected: string[] = [];
       sourceDefects.forEach((d: any) => { const key = findNgKey(d); if (key) { next[key] = s(d.quantity ?? 0); if (key === "__otherNg") next.otherNgName = s(d.defect_name); selected.push(key); } });
@@ -204,12 +238,13 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       const selectedLineDeductions: string[] = [];
       rawLineDeductions.forEach((d: any) => { const key = findDeductionKey(d); const minutes = d.minutes ?? d.deduction_minutes ?? n(d.hours) * 60; if (key) { (lineDeductions as any)[key] = String(Math.round(n(minutes))); selectedLineDeductions.push(key); } });
       const deductionTimeHours = n(line.deduction_time_hours);
-      const actualTimeHours = Math.max(0, n(line.machine_time_hours) - deductionTimeHours);
+      let actualTimeHours = Math.max(0, n(line.machine_time_hours) - deductionTimeHours);
+      actualTimeHours = k2EditActualHours(report.__k2_shortage_hours ?? null, n(report.actual_time), actualTimeHours);
       const time = hm(actualTimeHours);
-      return { ...createEmptyMachineLine(), otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
+      return { ...createEmptyMachineLine(), kqdFirst: s((report.__gc_kqd_first_rows || []).find((row: any) => s(row.machine_code).trim().toUpperCase() === s(line.machine_code).trim().toUpperCase() && s(row.product_code).trim().toUpperCase() === s(line.product_code).trim().toUpperCase())?.quantity), id: line.id, otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), participationStart: s(line.participation_start_at).slice(11,16), participationEnd: s(line.participation_end_at).slice(11,16), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
     }));
     const existingOtherDeduction = sourceDeductions.find((item: any) => /^CUSTOM_DED_/i.test(s(item.deduction_code)));
-    if (existingOtherDeduction) setForm((current) => ({ ...current, otherDeductionName: s(existingOtherDeduction.deduction_name) }));
+    if (existingOtherDeduction) writeForm("catalogue-other-deduction", (current) => ({ ...current, otherDeductionName: s(existingOtherDeduction.deduction_name) }));
     setDeductions((current) => {
       const next: DeductionState = { ...current };
       const selected: string[] = [];
@@ -217,7 +252,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       setSelectedDeduction(selected);
       return next;
     });
-  }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey, invalidateMachineLineStandardRequests]);
+  }, [report, sourceDefects, sourceDeductions, sourceLines, findNgKey, findDeductionKey, invalidateMachineLineStandardRequests, writeForm]);
 
   // Opening a report must retain its persisted standard snapshot. Only an
   // explicit date change refreshes all machine rows; selectors handle row edits.
@@ -239,11 +274,11 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         ? { ...line, standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null, standardLoading: true, standardError: "" }
         : line));
     }
-    setForm((current) => ({ ...current, [key]: value }));
+    writeForm("field:" + key, (current) => ({ ...current, [key]: value }));
   };
   const onFormChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => updateForm(event.target.name || event.target.id, event.target.value);
-  const toggleMachineDefect = (index: number, key: string) => setMachineLines((current) => current.map((line, i) => i === index ? toggleMachineDefectLine(line, key) : line));
-  const updateMachineDefectValue = (index: number, key: string, value: string) => setMachineLines((current) => current.map((line, i) => i === index ? updateMachineDefectLine(line, key, value) : line));
+  const toggleMachineDefect = (index: number, key: string) => setMachineLines((current) => current.map((line, i) => i === index ? toggleMachineDefectLine(line, key, undefined, capabilities.processCode) : line));
+  const updateMachineDefectValue = (index: number, key: string, value: string) => setMachineLines((current) => current.map((line, i) => i === index ? updateMachineDefectLine(line, key, value, capabilities.processCode) : line));
   const machineCount = Math.max(1, machineLines.length);
   const maxMachineCount = getMaxMachineCount(capabilities.processCode, machineLines, editMachineOptions);
   const resizeMachineLines = (count: number) => {
@@ -258,7 +293,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const getMachineProductAutocompleteOptions = (machineCode: string) => toProductAutocompleteOptions(getMachineProductOptions(machineCode));
   const syncDeductionTime = (next: DeductionState) => {
     const minutes = Object.values(next).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
-    setForm((current) => ({ ...current, deductionTime: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` }));
+    writeForm("deduction-time", (current) => ({ ...current, deductionTime: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` }));
   };
   const toggleDeduction = (key: string, checked: boolean) => setSelectedDeduction((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
   const updateDeduction = (key: string, value: string) => setDeductions((current) => { const next = { ...current, [key]: value.replace(/\D/g, "") }; syncDeductionTime(next); return next; });
@@ -267,18 +302,31 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
 
   // KQD is ordinary NG: actual output = TT OK + every NG (no KQD exclusion flag).
   const recalcQuality = (next: FormState) => {
-    const totalNg = editNgOptions.reduce((sum: number, item: any) => sum + Math.max(0, Math.trunc(n(next[item.key]))), 0);
-    return { ...next, ttNg: String(totalNg), actualOutput: String(Math.max(0, Math.trunc(n(next.ttOk))) + totalNg) };
+    const totalNg = editNgOptions.reduce((sum: number, item: any) => sum + (next.k2WorkbookMode === "K2" && next.k2ShortageHours !== "" && ["TÁI ĐI CVN", "KQD"].includes(s(item.label).normalize("NFC").trim().toUpperCase()) ? 0 : Math.max(0, (capabilities.processCode === 'CAN' ? n(next[item.key]) : Math.trunc(n(next[item.key]))))), 0);
+    const ok = Math.max(0, capabilities.processCode === 'CAN' ? n(next.ttOk) : Math.trunc(n(next.ttOk)));
+    const can = capabilities.processCode === 'CAN';
+    return { ...next, ttNg: String(can ? Math.round(totalNg * 100) / 100 : totalNg), actualOutput: String(can ? (Math.round(ok * 100) + Math.round(totalNg * 100)) / 100 : ok + totalNg) };
   };
   const toggleNg = (key: NgKey, checked: boolean) => setSelectedNg((current) => checked ? Array.from(new Set([...current, key])) : current.filter((item) => item !== key));
-  const updateNg = (key: NgKey, value: string) => setForm((current) => recalcQuality({ ...current, [key]: value.replace(/\D/g, "") }));
-  const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => setForm((current) => recalcQuality({ ...current, ttOk: event.target.value.replace(/\D/g, "") }));
-  const onNumberBlur = () => setForm((current) => recalcQuality(current));
+  const updateNg = (key: NgKey, value: string) => writeForm("ng:" + key, (current) => recalcQuality({ ...current, [key]: capabilities.processCode === "CAN" ? value : value.replace(/\D/g, "") }));
 
-  const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute;
+  const onTtOkChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const ttOk = capabilities.processCode === "CAN" ? event.target.value : event.target.value.replace(/\D/g, "");
+    traceEditQuantity("input", { ttOk });
+    writeForm("tt-ok-input", (current) => recalcQuality({ ...current, ttOk }));
+  };
+  const onNumberBlur = () => {
+    // The controlled field already committed its value through onChange.
+  };
+
+  const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
+  const approvedK2Quantity = managerRoute && source === "approved" && operationMode === "MACHINE" && capabilities.processCode === "K2" && form.k2WorkbookMode === "K2";
+  const approvedMaiDoQuantity = managerRoute && source === "approved" && operationMode === "MACHINE" && (["MAI","DO","CAN"].includes(capabilities.processCode) || approvedK2Quantity);
+  const approvedLineNg = (line: MachineLineState) => approvedK2Quantity ? approvedInspectionNg(line, editNgOptions, true) : getMachineNgTotal(line);
+  const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly && !approvedMaiDoQuantity;
   const isK1Report = Number(report?.process_id) === 4;
   const save = async () => {
-    if (!report || readOnly) return;
+    if (!report || readOnly || savingRef.current) return;
     if (!managerRoute && !getWorkerEditWindow(report).editable) { setError("Báo cáo không còn ở trạng thái được phép sửa."); return; }
     if (source === "pending" && !report.updated_at) { setError("Thiếu phiên bản báo cáo. Vui lòng tải lại trước khi sửa."); return; }
     setError("");
@@ -293,21 +341,62 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       return;
     }
     let payload: any;
-    if (approvedMachineNoteOnly) {
+    if (approvedGcIntervalOnly) {
+      if (!changeReason.trim()) { setError("Vui lòng nhập lý do chỉnh sửa báo cáo đã duyệt."); return; }
+      const workDate = s(report.work_date).slice(0, 10);
+      if (!machineLines.length || machineLines.some((line: any) => !Number.isInteger(Number(line.id)) || Number(line.id) <= 0 || !line.participationStart || !line.participationEnd)) {
+        setError("Thiếu định danh hoặc giờ tham gia máy; hãy tải lại báo cáo."); return;
+      }
+      const intervalLines = machineLines.map((line: any) => ({ id: Number(line.id), participation_start_at: `${workDate} ${line.participationStart}:00`, participation_end_at: `${workDate} ${line.participationEnd}:00` }));
+      payload = { process_id: Number(report.process_id), reason: changeReason.trim(), machine_lines: intervalLines };
+    } else if (approvedMaiDoQuantity) {
+      const edits = [];
+      const can = capabilities.processCode === 'CAN';
+      const validQuantity = (raw:string) => (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1)));
+      for (const line of machineLines) {
+        const raw = sourceLines.find((item: any) => Number(item.id) === Number(line.id));
+        const ok = Number(line.okQuantity);
+        if (approvedK2Quantity) {
+          if (!raw || raw.machine_event_id != null || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) {setError("Dòng máy hoặc định mức không hợp lệ.");return;}
+          try { edits.push(approvedInspectionQuantity(line,editNgOptions,true)); } catch (error) {setError(error instanceof Error ? error.message : "Chi tiết NG không hợp lệ");return;}
+          continue;
+        }
+        const defects = [];
+        if (!raw || !validQuantity(line.okQuantity) || ok < 0) { setError("OK phải là số nguyên không âm và dòng máy phải có định danh."); return; }
+        for (const key of line.selectedDefects) {
+          const value = String(line.defects[key] ?? "");
+          const option = editNgOptions.find((item: any) => item.key === key);
+          if (!validQuantity(value) || !option?.id) { setError("Chi tiết NG phải có mã lỗi và số nguyên không âm."); return; }
+          if (Number(value) > 0) defects.push({defect_type_id:Number(option.id),quantity:Number(value)});
+        }
+        const ng = can ? defects.reduce((sum,item)=>sum+Math.round(item.quantity*100),0)/100 : defects.reduce((sum,item)=>sum+item.quantity,0);
+        if (ok+ng<=0 || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) { setError("Sản lượng phải lớn hơn 0 và OK không vượt 200% định mức máy."); return; }
+        edits.push({id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:can ? (Math.round(ok*100)+Math.round(ng*100))/100 : ok+ng,defects});
+      }
+      if (!edits.length || edits.length !== sourceLines.length) {setError("Thiếu dòng máy, vui lòng tải lại báo cáo.");return;}
+      payload = {process_id:Number(report.process_id),note:form.note,reason:changeReason.trim(),machine_lines:edits};
+    } else if (approvedMachineNoteOnly) {
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
+    const explicitK2 = capabilities.processCode === "K2" && form.k2WorkbookMode === "K2";
+    const currentForm: FormState = (operationMode === "MANUAL" || explicitK2 && usesSingleMachine) && !usesMultiMachineLines ? recalcQuality(form) : form;
+    traceEditQuantity("form", { ttOk: form.ttOk, derivedOk: currentForm.ttOk, operationMode, processCode: capabilities.processCode, isCvkMode, lineOk: machineLines.map(line => line.okQuantity) });
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
-    const totalHours = actualHours + (Number.isFinite(deductionHours) ? deductionHours : 0);
+    const totalHours = actualHours + (form.k2ShortageHours !== "" ? Number(form.k2ShortageHours) : (Number.isFinite(deductionHours) ? deductionHours : 0));
     if (totalHours * 60 > MAX_TOTAL_WORK_MINUTES + 0.001) { setError("Tổng thời gian không được vượt quá 12 giờ."); return; }
     const normalizedLines = operationMode === "MACHINE" ? machineLines.filter((line) => line.machineCode.trim() || line.productCode.trim()) : [];
     if (operationMode === "MACHINE" && (!normalizedLines.length || normalizedLines.some((line) => !line.machineCode.trim() || !line.productCode.trim()))) { setError("Vui lòng nhập đủ mã máy và mã sản phẩm cho từng máy."); return; }
     if (operationMode === "MACHINE" && normalizedLines.some(line => line.standardLoading)) { setError("Vui lòng chờ tải định mức."); return; }
+    const typedNgOptions: K2NgOption[] = editNgOptions.map((option: { key: NgKey; label?: string }) => ({ key: option.key, label: option.label }));
+    const submittedLines = explicitK2 && usesSingleMachine ? normalizedLines.map(line => projectK2SingleMachine(currentForm, line, deductions, selectedDeduction, typedNgOptions)) : normalizedLines;
     if (operationMode === "MACHINE" && normalizedLines.length) {
       const validationError = validateMachineLines({
         processCode: capabilities.processCode,
-        machineLines: normalizedLines,
+        machineLines: submittedLines,
+        k2ShortageHours: form.k2WorkbookMode === "K2" ? form.k2ShortageHours : undefined,
+        activeNgOptions: typedNgOptions,
         maxMachines: maxMachineCount,
         isMachineValid: (code) => editMachineOptions.some((item: any) => s(item.machine_code).trim().toUpperCase() === code.trim().toUpperCase()),
         isProductValid: (machineCode, productCode) => getMachineProductOptions(machineCode).some((item: any) => s(item.product_code).trim().toUpperCase() === productCode.trim().toUpperCase()),
@@ -315,17 +404,20 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       if (validationError) { setError(validationError); return; }
     }
     payload = buildProductionReportPayload({
-      clientRequestId: null, processId: report.process_id, form: { ...form, actualTime: `${form.actualHours}:${form.actualMinutes}`, deductionTime: form.deductionTime, totalTime: `${Math.floor(totalHours)}:${String(Math.round((totalHours % 1) * 60)).padStart(2, "0")}` },
+      clientRequestId: null, processId: report.process_id, form: { ...currentForm, actualTime: `${form.actualHours}:${form.actualMinutes}`, deductionTime: form.deductionTime, totalTime: `${Math.floor(totalHours)}:${String(Math.round((totalHours % 1) * 60)).padStart(2, "0")}` },
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
-      machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
+      previousFirstKqdRows: report.__gc_kqd_first_rows || [],
+      machineLines: submittedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
+    traceEditQuantity("payload", { ttOk: payload.tt_ok, actualOutput: payload.actual_output, operationMode: payload.operation_mode });
+    if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
-    if (!approvedMachineNoteOnly) {
+    if (!approvedMachineNoteOnly && !approvedGcIntervalOnly && !approvedMaiDoQuantity) {
       // Never silently erase historical deductions when the edit screen cannot
       // reconstruct their detail rows (e.g. a failed master-data request).
       const originalDeductionMinutes = Math.round(n(report.deduction_time) * 60);
       const submittedDeductionMinutes = Math.round(n(payload.deduction_time) * 60);
-      let detailMinutes = (Array.isArray(payload.deductions) ? payload.deductions : [])
+      let detailMinutes = (form.k2WorkbookMode === "K2" && payload.machine_lines?.length ? payload.machine_lines[0].deductions || [] : Array.isArray(payload.deductions) ? payload.deductions : [])
         .reduce((sum: number, item: any) => sum + Math.round(n(item.hours) * 60), 0);
       // Some historical reports retain valid deduction details in the API but
       // the editor's master-data mapping may not serialize them back to payload.
@@ -356,13 +448,18 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       }
       payload.updated_at = report.updated_at; payload.expected_updated_at = report.updated_at;
     }
+    traceEditQuantity("before-http", { ttOk: payload.tt_ok });
     const approvedEditAudit = { reason: source === "approved" ? changeReason.trim() : undefined };
     Object.assign(payload, approvedEditAudit);
+    savingRef.current = true;
     try {
       setSaving(true);
       if (managerRoute) {
         const result = await updateReport(Number(report.id), payload as ProductionReport, source, originalUpdatedAtRef.current);
         originalUpdatedAtRef.current = result?.data?.updated_at || originalUpdatedAtRef.current;
+        if (source === "approved" && result?.excel_sync?.status === "failed") {
+          showToast("Đã lưu báo cáo trong hệ thống nhưng chưa xếp được yêu cầu đồng bộ Excel. Hãy xuất lại Excel.", "warning");
+        }
         const roleBasePath = storedRole === "lead" ? "/lead" : storedRole === "admin" ? "/admin" : storedRole === "admin_ops" ? "/admin-ops" : "/manager";
         navigate(source === "pending" ? `${roleBasePath}/report/${report.id}?source=pending` : `${roleBasePath}/report/${report.id}?source=approved`, { replace: true });
       } else {
@@ -376,19 +473,20 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       }
       setError(e?.response?.data?.message || e?.response?.data?.errors?.machine_lines || "Không thể lưu thay đổi.");
     }
-    finally { setSaving(false); }
+    finally { savingRef.current = false; setSaving(false); }
   };
 
-  if (loading) return <div className="detail-container"><div className="detail-state">Đang tải biểu mẫu...</div></div>;
+  if (loading) return <div className="detail-container"><div className="detail-state" role="status">Đang tải biểu mẫu...</div></div>;
   if (!report) return <div className="detail-container"><div className="detail-state error">{error || "Không tìm thấy báo cáo."}</div></div>;
   const timeText = managerRoute || !WORKER_EDIT_TIME_LIMIT_ENABLED ? "Không giới hạn" : formatRemaining(remaining);
   const processTitle = readOnly ? `Chi tiết báo cáo · ${report.process_name || capabilities.processCode}` : `Sửa báo cáo · ${report.process_name || capabilities.processCode}`;
 
   return <div className={`ktc-page worker-form-page ${managerRoute ? "manager-worker-report-form" : ""} ${readOnly ? "manager-worker-report-readonly" : ""}`}>
-    <ProcessWorkerHeader processTitle={processTitle} workerName={form.workerName} workerCode={form.workerCode} trainingPercent={form.trainingPercent} workDate={form.workDate} dateOptions={getWorkerAllowedWorkDates()} onBack={() => navigate(-1)} onDateChange={(e) => updateForm("workDate", e.target.value)} />
+    <ProcessWorkerHeader processTitle={processTitle} workerName={form.workerName} workerCode={form.workerCode} trainingPercent={form.trainingPercent} workDate={form.workDate} dateOptions={getWorkerAllowedWorkDates()} onBack={() => navigate(-1)} onDateChange={(e) => { if (!readOnly) updateForm("workDate", e.target.value); }} />
     <main className="worker-form-container">
-      {error && <div className="worker-form-card" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
+      {error && <div className="worker-form-card" role="alert" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
       {readOnly && reportSupplement?.(report)}
+      {readOnly && <FirstKqdSummary report={report} />}
       {managerRoute && source === "approved" && !readOnly && <section className="worker-form-card" style={{ marginBottom: 12 }}>
         <label htmlFor="approved-change-reason" className="worker-field-label">Lý do chỉnh sửa báo cáo đã duyệt (bắt buộc)</label>
         <textarea id="approved-change-reason" className="worker-text-input" value={changeReason} onChange={(event) => setChangeReason(event.target.value)} maxLength={500} rows={3} required disabled={saving} />
@@ -406,11 +504,34 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           {approvedMachineNoteOnly && <div className="worker-field-block"><label htmlFor="edit-k1-deduction-work" className="worker-field-label">Công việc trừ giờ</label><input id="edit-k1-deduction-work" className="worker-text-input" value={form.k1DeductionWork || ""} onChange={e => setForm(current => ({ ...current, k1DeductionWork: e.target.value }))} maxLength={500} disabled={readOnly || saving} /></div>}
         </div>
       </section>}
-      <fieldset disabled={approvedMachineNoteOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {approvedGcIntervalOnly && <section className="worker-form-card" data-testid="approved-gc-interval-editor">
+        <h2 className="worker-card-title">Khoảng tham gia máy Gia công</h2>
+        {machineLines.map((line: any, index) => <div className="worker-basic-grid" key={line.id || index}>
+          <div className="worker-field-block"><span className="worker-field-label">Máy / sản phẩm</span><div>{line.machineCode} / {line.productCode}</div></div>
+          <div className="worker-field-block"><label className="worker-field-label" htmlFor={`gc-start-${index}`}>Bắt đầu tham gia</label><input id={`gc-start-${index}`} type="time" required value={line.participationStart || ""} onChange={event => updateLine(index, { participationStart: event.target.value })} disabled={saving} /></div>
+          <div className="worker-field-block"><label className="worker-field-label" htmlFor={`gc-end-${index}`}>Kết thúc tham gia</label><input id={`gc-end-${index}`} type="time" required value={line.participationEnd || ""} onChange={event => updateLine(index, { participationEnd: event.target.value })} disabled={saving} /></div>
+        </div>)}
+      </section>}
+      {!readOnly && approvedMaiDoQuantity && <section className="worker-form-card" data-testid="approved-mai-do-quantity-editor">
+        <h2 className="worker-card-title">Chỉnh sửa sản lượng từng dòng máy</h2>
+        <p>Định mức lịch sử, máy, sản phẩm và thời gian được giữ nguyên.</p>
+        {machineLines.map((line,index)=><fieldset key={line.id || index} disabled={saving} style={{marginBottom:12}}>
+          <legend>{line.machineCode} / {line.productCode}</legend>
+          <label className="worker-field-label" htmlFor={`approved-ok-${index}`}>OK</label>
+          <input id={`approved-ok-${index}`} className="worker-text-input" inputMode={capabilities.processCode === "CAN" ? "decimal" : "numeric"} value={line.okQuantity} onChange={e=>updateLine(index,{okQuantity:e.target.value})}/>
+          {editNgOptions.filter((option:any)=>Number(option.id)>0).map((option:any)=><div key={option.key}>
+            <label htmlFor={`approved-ng-${index}-${option.key}`}>{option.label}</label>
+            <input id={`approved-ng-${index}-${option.key}`} className="worker-text-input" inputMode={capabilities.processCode === "CAN" ? "decimal" : "numeric"} value={line.defects[option.key] ?? "0"} onChange={e=>updateLine(index,{defects:{...line.defects,[option.key]:e.target.value},selectedDefects:[...new Set([...line.selectedDefects,option.key])]})}/>
+          </div>)}
+          <p>NG: {approvedLineNg(line)} · KQSX: {Number(line.okQuantity || 0) + approvedLineNg(line)}</p>
+        </fieldset>)}
+        <label htmlFor="approved-md-note">Ghi chú</label><textarea id="approved-md-note" value={form.note} onChange={e=>setForm(current=>({...current,note:e.target.value}))} disabled={saving} maxLength={500}/>
+      </section>}
+      <fieldset disabled={readOnly || approvedMachineNoteOnly || approvedGcIntervalOnly || approvedMaiDoQuantity} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <ProcessBasicInfoSection processCode={String(report?.process_code || capabilities.processCode)} form={form} setForm={setForm} onFormChange={onFormChange} isCutLongProcess={capabilities.isCutLongProcess} isInspectionProcess={capabilities.isInspectionProcess} isCvkMode={isCvkMode} setIsCvkMode={setIsCvkMode} operationType={operationType} setOperationType={setOperationType} cutExecutionMode={cutExecutionMode} setCutExecutionMode={setCutExecutionMode} operationMode={operationMode} setOperationMode={setOperationMode} usesMultiMachineLines={usesMultiMachineLines} usesSingleMachine={usesSingleMachine} productAutocompleteOptions={toProductAutocompleteOptions(editProductOptions)} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} productOptions={editProductOptions as any} machineAutocompleteOptions={machineAutocompleteOptions} machineOptions={editMachineOptions} loadingMasterData={loadingMasterData} machineCount={machineCount} maxMachineCount={maxMachineCount} machineLines={machineLines} resizeMachineLines={resizeMachineLines} updateMachineLine={updateLine} refreshMachineLineStandard={refreshMachineLineStandard} getMachineNgTotal={getMachineNgTotal} activeNgOptions={editNgOptions as any} activeDeductionOptions={editDeductionOptions as any} toggleMachineDefect={toggleMachineDefect} updateMachineDefectValue={updateMachineDefectValue} />
       {report.process_code === "CVK" && <section className="worker-form-card"><h2 className="worker-card-title">Thông tin công việc</h2><div className="worker-basic-grid"><div className="worker-field-block"><label className="worker-field-label">Loại công việc</label><select className="worker-text-input" value={workType} onChange={(e) => { setWorkType(e.target.value); setForm((current) => ({ ...current, workType: e.target.value })); }}><option>Xuất nhập</option><option>Hỗ trợ</option><option>Kho</option><option>Vệ sinh</option><option>Công việc khác</option></select></div></div></section>}
       {usesMultiMachineLines && <MachineOutputSummary machineLines={machineLines} />}
-      {!report.process_code || report.process_code !== "CVK" ? <ProcessQualitySection form={form} activeNgOptions={editNgOptions as any} selectedNg={selectedNg} showNg={showNg} setShowNg={setShowNg} usesMultiMachineLines={usesMultiMachineLines} operationMode={operationMode} formatIntegerDisplay={formatIntegerDisplay} onTtOkChange={onTtOkChange} onNumberBlur={onNumberBlur} onToggleNg={toggleNg} onNgValue={updateNg} onOtherNgName={(value) => setForm((prev) => ({ ...prev, otherNgName: value }))} /> : null}
+      {!report.process_code || report.process_code !== "CVK" ? <ProcessQualitySection gcOperationType={capabilities.processCode === "GC" ? operationType : undefined} showFirstKqd={capabilities.processCode === "GC" && operationType === "LONG" && !isCvkMode && !usesMultiMachineLines && isFirstKqdEnabled(form.productName, editProductOptions)} onFirstKqdChange={value => setForm(prev => ({ ...prev, kqdFirst: value }))} form={form} activeNgOptions={editNgOptions as any} selectedNg={selectedNg} showNg={showNg} setShowNg={setShowNg} controlledTtOk qualityLocked={readOnly || usesMultiMachineLines} usesMultiMachineLines={usesMultiMachineLines} operationMode={operationMode} formatIntegerDisplay={formatIntegerDisplay} onTtOkChange={onTtOkChange} onNumberBlur={onNumberBlur} onToggleNg={toggleNg} onNgValue={updateNg} onOtherNgName={(value) => setForm((prev) => ({ ...prev, otherNgName: value }))} /> : null}
       {!usesMultiMachineLines && <ProcessTimeDeductionSection processCode={String(report?.process_code || (Number(report?.process_id) === 4 ? "K1" : ""))} form={form} setForm={setForm} deductions={deductions} activeDeductionOptions={editDeductionOptions as any} selectedDeduction={selectedDeduction} showDeduction={showDeduction} setShowDeduction={setShowDeduction} onToggleDeduction={toggleDeduction} onUpdateDeduction={updateDeduction} onNormalizeDeduction={normalizeDeduction} onWarning={warning} onOtherDeductionName={(value) => setForm((prev) => ({ ...prev, otherDeductionName: value }))} />}
       </fieldset>
       {!readOnly && <div className="worker-action-group"><div className="worker-action-copy"><strong>{saving ? "Đang lưu thay đổi" : "Sẵn sàng lưu báo cáo"}</strong><span>{saving ? "Vui lòng chờ..." : managerRoute ? "Quản lý/Tổ trưởng có thể sửa báo cáo bất cứ lúc nào." : WORKER_EDIT_TIME_LIMIT_ENABLED ? `Còn ${timeText} để sửa báo cáo.` : "Có thể sửa báo cáo không giới hạn thời gian khi còn chờ xử lý."}</span></div><div className="worker-action-buttons"><button type="button" className="worker-reset-button" onClick={() => navigate(-1)} disabled={saving}>Hủy</button><button type="button" className="worker-floating-save" onClick={() => void save()} disabled={saving || (!managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0)}>{saving ? "Đang lưu..." : !managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0 ? "Hết thời gian sửa" : "Lưu thay đổi"}</button></div></div>}

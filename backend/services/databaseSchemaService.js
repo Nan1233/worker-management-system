@@ -68,7 +68,7 @@ if (process.env.KTC_CLOUDFLARE_WORKER === 'true' && typeof getDb().promise === '
   };
 }
 
-async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
+async function verifyDatabaseSchema({ executor, startupOnly = false, strict = false } = {}) {
   executor = executor || getDb().promise();
   try {
     const isWorker = process.env.KTC_CLOUDFLARE_WORKER === 'true' ||
@@ -78,6 +78,7 @@ async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
     // The Worker only validates the runtime structural contract. This prevents
     // the Worker bundle from loading Node-only migration code (fs/path/__dirname)
     // and prevents request-time migration subrequest explosions.
+    if (strict && isWorker) throw new Error('Strict canonical verification requires Node');
     const canonical = isWorker ? null : getCanonicalSchema();
     const fastStartup = isWorker && startupOnly;
     const identityStartedAt = Date.now();
@@ -223,7 +224,8 @@ async function verifyDatabaseSchema({ executor, startupOnly = false } = {}) {
         }
       }
     }
-    const ready = missingTables.length === 0 && missingColumns.length === 0;
+    const ready = missingTables.length === 0 && missingColumns.length === 0 &&
+      (!strict || [extraTables, extraColumns, invalidColumns, missingIndexes, invalidIndexes, extraIndexes].every((items) => items.length === 0));
 
     return {
       ready,

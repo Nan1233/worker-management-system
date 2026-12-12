@@ -27,3 +27,40 @@ test('manual planned quantity applies saved training percentage snapshot', () =>
 test('machine-mode or zero-worker-time reports with valid machine lines use machine plan', () => {
   assert.ok(source.includes("UPPER(COALESCE(r.operation_mode,''))='MACHINE' OR (COALESCE(r.actual_time,0)<=0 AND COALESCE(ml.plan_line_count,0)>0)"));
 });
+
+test('CAN EP worker and process plans use stored productive hours and historical rate before machine capacity',()=>{
+ const rule="WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('CAN','EP')) THEN CASE WHEN r.standard_output IS NOT NULL AND r.actual_time IS NOT NULL THEN r.standard_output*r.actual_time ELSE 0 END";
+ assert.equal(source.split(rule).length-1,2);
+});
+
+test('dashboard approved report aggregates exclude soft-deleted reports',()=>{
+ const queries=source.split('\n').filter(line=>line.includes('production_reports r')&&line.includes('WHERE r.work_date BETWEEN ? AND ?'));
+ assert.equal(queries.length,0);
+ const approved=source.split('\n').filter(line=>line.includes('production_reports r')&&line.includes("WHERE r.status='approved' AND r.work_date BETWEEN ? AND ?"));
+ assert.ok(approved.length>=10);
+ assert.match(source,/production_reports_temp r WHERE r.work_date BETWEEN \? AND \? AND r.status IN \('pending','need_fix'\)/);
+});
+
+test('dashboard uses the same split-parent exclusion as approved report list',()=>{
+ const queries=source.split('\n').filter(line=>line.includes("WHERE r.status='approved' AND r.work_date BETWEEN ? AND ?"));
+ assert.ok(queries.length>=10);
+ for(const query of queries)assert.ok(query.includes("NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(r.id AS CHAR))"));
+});
+
+
+test('CAN EP planned minutes and eligible plan counts use saved worker time rather than machine capacity',()=>{
+ assert.ok(source.includes('SUM(CASE WHEN r.process_id IN (7,8) THEN COALESCE(r.actual_time,0)'));
+ assert.ok(source.includes('COUNT(CASE WHEN r.process_id IN (7,8) THEN CASE WHEN r.standard_output>0 AND r.actual_time>0 THEN 1 END'));
+});
+
+
+test('worker KPI and its subquery honor the selected process',()=>{
+ assert.ok(source.includes('const machineScope=getScopeSql(scopedUser,"r");'));
+ assert.ok(source.includes('const machinePlanScope=getScopeSql(scopedUser,"plan_report");'));
+ assert.ok(!source.includes('req.user.__dashboardProcessId=selectedProcessId'));
+});
+test('invalidated in-flight dashboard reads cannot repopulate cache',()=>{
+ assert.ok(source.includes('const generation = cacheGeneration;'));
+ assert.ok(source.includes('cacheGeneration++; dashboardCache.clear();'));
+ assert.ok(source.includes('if (generation === cacheGeneration) dashboardCache.set'));
+});

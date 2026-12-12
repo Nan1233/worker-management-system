@@ -212,3 +212,57 @@ test('unconfigured KQD-like machine defect is rejected by master-data validation
   assert.equal(result.valid, false);
   assert.match(result.errors['machine_lines.0.defects'], /không tồn tại hoặc không duy nhất trong công đoạn/i);
 });
+
+test('same validator reloads warmed historical standards after master changes between requests', async () => {
+  let rate=100, version=501, warmReads=0;
+  const query=async(sql)=>{
+    if(sql.includes('FROM machines'))return [{id:71,machine_code:'DO-M1',process_code:'DO',is_automatic:0,max_workers_per_machine:1}];
+    if(sql.includes('FROM product_machine_standards'))return [];
+    if(sql.includes('FROM product_standards'))return [{product_standard_id:81,product_code:'DO-P1',encoding_code:null,work_type:'DO',standard_output:rate,status:'active'}];
+    if(sql.includes('FROM product_standard_versions')){
+      if(sql.includes('TRIM(product_code) IN'))warmReads++;
+      return [{id:version,process_id:3,product_code:'DO-P1',standard_output:rate,version_no:version-500,effective_from:'2026-01-01',effective_to:null,status:'active'}];
+    }
+    throw Error('Unexpected query: '+sql);
+  };
+  const validate=createMachineLineValidator({query});
+  const input={processId:3,workDate:'2026-08-10',operationMode:'MACHINE',machineLines:[{machine_code:'DO-M1',product_code:'DO-P1',machine_time_hours:1,ok_quantity:50,ng_quantity:0,defects:[],deductions:[]}]};
+  const first=await validate(input);
+  assert.equal(first.valid,true,JSON.stringify(first.errors));
+  assert.equal(first.lines[0].standard_output,100);
+  assert.equal(first.lines[0].standard_version_id,501);
+  // Simulate a committed correction of the effective master interval: the
+  // previous row is no longer effective and a new version is authoritative.
+  rate=125;version=502;
+  const second=await validate(input);
+  assert.equal(second.valid,true,JSON.stringify(second.errors));
+  assert.equal(second.lines[0].standard_output,125);
+  assert.equal(second.lines[0].standard_version_id,502);
+  assert.equal(warmReads,2);
+  assert.equal(first.lines[0].standard_output,100,'prior result stays immutable');
+});
+
+
+test('CAN rejects invalid deduction and actual hours before querying master data', async () => {
+ const validateCan = createMachineLineValidator({query:async()=>{throw Error('invalid input must not query DB')}});
+ const base={machine_code:'CAN-01',product_code:'P1',actual_time_hours:2,machine_time_hours:2,ok_quantity:12.35,ng_quantity:0,defects:[],deductions:[]};
+ for(const [patch,field] of [
+  [{deductions:[{hours:-1}]},'deductions'],
+  [{deductions:[{hours:'invalid'}]},'deductions'],
+  [{actual_time_hours:'invalid'},'actual_time_hours'],
+  [{actual_time_hours:null,machine_time_hours:'invalid'},'actual_time_hours']
+ ]) {
+  const result=await validateCan({processId:8,machineLines:[{...base,...patch}]});
+  assert.equal(result.valid,false);
+  assert.ok(result.errors['machine_lines.0.'+field]);
+ }
+});
+
+
+test('CAN rejects corrupted stored deductions and nondecimal hour strings before DB access',async()=>{
+ const validateCan=createMachineLineValidator({query:async()=>{throw Error('must not query DB')}});
+ const base={machine_code:'CAN-01',product_code:'P1',actual_time_hours:2,machine_time_hours:2,ok_quantity:12.35,ng_quantity:0,defects:[]};
+ for(const patch of [{deductions_json:'{broken'},{deductions_json:'{}'},{deductions_json:'[{"hours":-1}]'},{deductions:[{hours:'0x10'}]},{actual_time_hours:'0x2'},{actual_time_hours:true}]){
+  const result=await validateCan({processId:8,machineLines:[{...base,...patch}]});assert.equal(result.valid,false);
+ }
+});

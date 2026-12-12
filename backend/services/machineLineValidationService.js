@@ -19,11 +19,14 @@ const { validateEncodedGcMachineProduct } = require("../utils/productMachineElig
 const { queryWithOptionalGcWorkType } = require("../utils/gcMachineWorkType");
 const { createStandardResolver } = require("./standardResolutionService");
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
+const { shortageHours, validateK2Hours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
+const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
+const { getProcessMachinePolicy } = require("../domain/processMachinePolicy");
 
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
-    const standardResolver = injectedStandardResolver || createStandardResolver({ query });
-
-    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false }) => {
+    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null, storedCanReport = null }) => {
+        // Never share resolved standards or warm maps between worker requests.
+        const standardResolver = injectedStandardResolver || createStandardResolver({ query });
         // An empty machine-line list is valid when there is no machine data to
         // validate. The caller decides whether a process requires a machine.
         // This is important for edit flows: the update model may pass an empty
@@ -34,8 +37,16 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         }
 
         const errors = {};
-        if (machineLines.length > maxMachines) {
-            errors.machine_lines = `Chỉ được chọn tối đa ${maxMachines} máy`;
+        const quantityProcess = getProcessMachinePolicy(processId).code;
+        const k2 = getProcessMachinePolicy(processId).code === 'K2' && report
+            ? shortageHours(report.extra_data) : { present: false, valid: true };
+        if (!k2.valid || (k2.present && (!validateK2Hours(report).valid || machineLines.length !== 1))) {
+            return { valid: false, lines: [], totals: null, errors: { machine_lines: 'Hợp đồng giờ Kiểm 2 không hợp lệ' } };
+        }
+        // DO is single-machine even when an edit caller supplies a generic limit.
+        const effectiveMaxMachines = ['CAN','EP'].includes(quantityProcess) ? 1 : ['XLBV','SX3'].includes(quantityProcess) ? 0 : ['DO','K1','K2'].includes(quantityProcess) ? 1 : maxMachines;
+        if (machineLines.length > effectiveMaxMachines) {
+            errors.machine_lines = `Chỉ được chọn tối đa ${effectiveMaxMachines} máy`;
             return { valid: false, lines: [], totals: null, errors };
         }
 
@@ -55,15 +66,37 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         for (let index = 0; index < machineLines.length; index += 1) {
             const line = machineLines[index] || {};
             const validQuantity = (value) => {
-                if (value == null || (typeof value === "string" && !value.trim())) return true;
+                if (value == null || (typeof value === "string" && !value.trim())) return quantityProcess !== 'EP';
                 if (typeof value !== "number" && typeof value !== "string") return false;
-                return Number.isSafeInteger(Number(value)) && Number(value) >= 0;
+                return validProcessQuantity(value,quantityProcess);
             };
+            if (quantityProcess === "CAN") {
+                const validHours = value => (typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()))) && Number.isFinite(Number(value)) && Number(value) >= 0;
+                const missingActual = line.actual_time_hours == null || (typeof line.actual_time_hours === "string" && line.actual_time_hours.trim() === "");
+                if (missingActual ? !validHours(line.machine_time_hours) : !validHours(line.actual_time_hours)) {
+                    errors[`machine_lines.${index}.actual_time_hours`] = "Giờ thực tế Cán không hợp lệ";
+                }
+                let details = line.deductions;
+                if (details == null) {
+                    try {
+                        const stored = line.deductions_json;
+                        details = stored == null || stored === "" ? [] : typeof stored === "string" ? JSON.parse(stored) : stored;
+                    } catch {
+                        details = null;
+                    }
+                }
+                if (!Array.isArray(details) || details.some(item => !validHours(item?.hours))) {
+                    errors[`machine_lines.${index}.deductions`] = "Chi tiết khấu trừ Cán phải là số giờ không âm hợp lệ";
+                }
+            }
             if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
-                errors[`machine_lines.${index}.quantity`] = "OK và NG phải là số nguyên không âm";
+                errors[`machine_lines.${index}.quantity`] = quantityProcess === "CAN" ? "OK và NG phải là kg không âm, tối đa hai chữ số thập phân" : "OK và NG phải là số nguyên không âm";
+            }
+            if (quantityProcess === 'EP' && Object.prototype.hasOwnProperty.call(line,'actual_quantity') && (!validQuantity(line.actual_quantity) || Number(line.actual_quantity) !== Number(line.ok_quantity) + Number(line.ng_quantity))) {
+                errors[`machine_lines.${index}.actual_quantity`] = 'KQSX Ép phải bằng OK + NG';
             }
             if (Array.isArray(line.defects) && line.defects.some(item => !validQuantity(item?.quantity))) {
-                errors[`machine_lines.${index}.defects`] = "Số lượng từng lỗi NG phải là số nguyên không âm";
+                errors[`machine_lines.${index}.defects`] = quantityProcess === "CAN" ? "Số lượng từng lỗi NG phải là kg không âm, tối đa hai chữ số thập phân" : "Số lượng từng lỗi NG phải là số nguyên không âm";
             }
         }
         if (Object.keys(errors).length) return { valid: false, lines: [], totals: null, errors };
@@ -207,7 +240,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         // below Cloudflare's subrequest ceiling.
         const machineRows = await queryWithOptionalGcWorkType(
             query,
-            (withType) => `SELECT m.id, m.machine_code${withType ? ', m.gc_work_type' : ''}, COALESCE(m.is_automatic,0) AS is_automatic, p.process_code
+            (withType) => `SELECT m.id, m.machine_code${withType ? ', m.gc_work_type' : ''}, COALESCE(m.is_automatic,0) AS is_automatic, COALESCE(m.max_workers_per_machine,1) AS max_workers_per_machine, p.process_code
                FROM machines m
                JOIN processes p ON p.id=m.process_id
               WHERE m.process_id=? AND m.status='active'`,
@@ -271,10 +304,22 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             // ngược chỉ áp dụng khi client cũ không gửi actual_time_hours.
             const deductionTimeHours = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
             const rawActualTimeHours = Number(line.actual_time_hours);
-            const actualTimeHours = Number.isFinite(rawActualTimeHours) && line.actual_time_hours !== undefined && line.actual_time_hours !== null
+            const actualTimeHours = Number.isFinite(rawActualTimeHours) && line.actual_time_hours !== undefined && line.actual_time_hours !== null && (quantityProcess !== "CAN" || String(line.actual_time_hours).trim() !== "")
                 ? Math.max(0, rawActualTimeHours)
                 : Math.max(0, (Number(line.machine_time_hours) || 0) - deductionTimeHours);
-            const machineTimeHours = actualTimeHours + deductionTimeHours;
+            const machineTimeHours = actualTimeHours + (k2.present ? k2.value : deductionTimeHours);
+            if (k2.present) {
+                const same = (value, expected) => value !== null && value !== undefined && value !== '' &&
+                    Number.isFinite(Number(value)) && Math.abs(Number(value) - Number(expected)) <= .02;
+                if (!same(line.actual_time_hours, report.actual_time) ||
+                    !same(line.machine_time_hours, report.total_time) ||
+                    !same(machineTimeHours, report.total_time) ||
+                    !same(line.deduction_time_hours, report.deduction_time) ||
+                    !same(deductionTimeHours, report.deduction_time)) {
+                    errors[`machine_lines.${index}.actual_time_hours`] = 'Giờ Kiểm 2 phải khớp V=W+F và chi tiết E';
+                    continue;
+                }
+            }
 
             for (const item of rawDefects) {
                 const match = resolveDefect(item);
@@ -292,7 +337,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
 
             if (normalizedDefects.length !== rawDefects.length) continue;
-            const calculatedNgQuantity = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+            const calculatedNgQuantity = k2.present ? countedNg(normalizedDefects) : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
 
             if (!machineCode || !productCode) {
                 errors[`machine_lines.${index}`] = `Dòng máy ${index + 1} thiếu máy hoặc sản phẩm`;
@@ -311,11 +356,11 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 continue;
             }
 
-            if (!Number.isInteger(okQuantity) || okQuantity < 0 || !Number.isInteger(ngQuantity) || ngQuantity < 0) {
-                errors[`machine_lines.${index}.quantity`] = `OK và NG của máy ${index + 1} phải là số nguyên không âm`;
+            if (!validProcessQuantity(okQuantity,quantityProcess) || !validProcessQuantity(ngQuantity,quantityProcess)) {
+                errors[`machine_lines.${index}.quantity`] = `OK và NG của máy ${index + 1} phải là ${quantityProcess === "CAN" ? "kg không âm, tối đa hai chữ số thập phân" : "số nguyên không âm"}`;
                 continue;
             }
-            if (ngQuantity !== calculatedNgQuantity) {
+            if (quantityProcess === 'CAN' ? quantityUnits(ngQuantity,quantityProcess) !== normalizedDefects.reduce((sum,item)=>sum+quantityUnits(item.quantity,quantityProcess),0) : ngQuantity !== calculatedNgQuantity) {
                 errors[`machine_lines.${index}.defects`] = `NG máy ${index + 1} phải bằng tổng chi tiết lỗi NG (${calculatedNgQuantity})`;
                 continue;
             }
@@ -324,6 +369,22 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             if (!machine) {
                 errors[`machine_lines.${index}.machine_code`] = `Máy ${machineCode} không thuộc công đoạn`;
                 continue;
+            }
+            let participationStartAt = null;
+            let participationEndAt = null;
+            if (String(machine.process_code || '').trim().toUpperCase() === 'GC') {
+                const start = String(line.participation_start_at || '').trim().replace('T', ' ').replace(/Z$/, '');
+                const end = String(line.participation_end_at || '').trim().replace('T', ' ').replace(/Z$/, '');
+                const startMs = Date.parse(`${start}Z`);
+                const endMs = Date.parse(`${end}Z`);
+                if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(start)
+                    || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(end)
+                    || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs || endMs - startMs > 24 * 60 * 60 * 1000) {
+                    errors[`machine_lines.${index}.participation_interval`] = 'Gia công cần giờ bắt đầu và kết thúc hợp lệ (tối đa 24 giờ) để kiểm tra bàn giao/chồng lấn';
+                    continue;
+                }
+                participationStartAt = start;
+                participationEndAt = end;
             }
 
             // Mài form displays KQSX explicitly and requires KQSX = OK + NG.
@@ -338,9 +399,31 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 }
             }
 
+            if (quantityProcess === "CAN" && line.actual_quantity != null && line.actual_quantity !== "") {
+                if (!validProcessQuantity(line.actual_quantity, "CAN") || quantityUnits(line.actual_quantity, "CAN") !== quantityUnits(okQuantity, "CAN") + quantityUnits(ngQuantity, "CAN")) {
+                    errors[`machine_lines.${index}.actual_quantity`] = "KQSX Cán phải là kg không âm, tối đa hai chữ số thập phân và bằng OK + NG";
+                    continue;
+                }
+            }
+
             let resolvedStandard;
             try {
-                resolvedStandard = await standardResolver.resolveStandard({
+                // Only server-loaded, unchanged CAN authority may retain its saved rate.
+                // Never trust standard identifiers or rates from the request body.
+                const dateKey = value => value instanceof Date ? value.toISOString().slice(0,10) : String(value || '').slice(0,10);
+                const stored = quantityProcess === 'CAN' && storedCanReport
+                    && dateKey(storedCanReport.work_date) === dateKey(workDate)
+                    && Array.isArray(storedCanReport.machine_lines)
+                    ? storedCanReport.machine_lines.find(item =>
+                        Number(item.machine_id) === Number(machine.id)
+                        && normalizeCode(item.product_code).toUpperCase() === productCode.toUpperCase())
+                    : null;
+                resolvedStandard = stored && Number(stored.standard_output)>0 ? {
+                    productCode: stored.product_code, productStandardId: stored.product_standard_id,
+                    standardVersionId: stored.standard_version_id, machineStandardId: stored.machine_standard_id,
+                    standardOutput: stored.standard_output, standardTimeSeconds: stored.standard_time_seconds,
+                    source: stored.standard_source
+                } : await standardResolver.resolveStandard({
                     processId,
                     productCode,
                     machineId: machine.id,
@@ -379,9 +462,10 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             const maximumOkOutput = maximumOutput * 2;
             const outputMetrics = calculateProductionOutput({
                 ok: okQuantity,
-                defects: normalizedDefects
+                defects: normalizedDefects,
+                processCode: quantityProcess
             });
-            const countedOutput = outputMetrics.actualOutput;
+            const countedOutput = quantityProcess === 'CAN' ? (quantityUnits(okQuantity,'CAN') + quantityUnits(ngQuantity,'CAN')) / 100 : k2.present ? okQuantity + calculatedNgQuantity : outputMetrics.actualOutput;
             const earnedStandardHours = standardOutput > 0 ? countedOutput / standardOutput : 0;
             if (okQuantity > maximumOkOutput + 0.0001) {
                 errors[`machine_lines.${index}.output`] =
@@ -393,6 +477,8 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             normalized.push({
                 machine_id: machine.id,
                 machine_code: machine.machine_code,
+                participation_start_at: participationStartAt,
+                participation_end_at: participationEndAt,
                 product_standard_id: resolvedStandard.productStandardId,
                 standard_version_id: resolvedStandard.standardVersionId,
                 machine_standard_id: resolvedStandard.machineStandardId,

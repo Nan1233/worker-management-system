@@ -6,6 +6,8 @@ import { validateWorkerWorkDate } from "./processWorkDateLogic";
 import { validateMachineLines, validateSharedReportNumbers } from "./processPageValidation";
 import { parseFlexibleTime, MAX_TOTAL_WORK_MINUTES } from "./processFormUtils";
 import { calculateNgTotal } from "./processQualityLogic";
+import { projectK2SingleMachine } from "./k2FormContract";
+import { createEmptyMachineLine } from "./processPageConfig";
 import { filterProductsForSelection, getFullProductCode } from "./productSuggestionRules";
 
 type ValidationInput = {
@@ -14,7 +16,7 @@ type ValidationInput = {
     worker: unknown;
     form: FormState;
     deductions: DeductionState;
-    activeNgOptions: Array<{key:string;code?:string|null}>;
+    activeNgOptions: Array<{key:string;code?:string|null;label?:string}>;
     selectedNg: string[];
     selectedDeduction: string[];
     usesMachineLineAccounting: boolean;
@@ -70,6 +72,7 @@ export function validateProcessForm(input: ValidationInput): string {
         return "Ca làm việc phải thuộc A, B, C hoặc D";
     }
     const sharedError = validateSharedReportNumbers({
+        processCode,
         form,
         deductions,
         activeNgOptions,
@@ -107,6 +110,8 @@ export function validateProcessForm(input: ValidationInput): string {
     if (usesMultiMachineLines) {
         const machineLinesError = validateMachineLines({
             processCode,
+            k2ShortageHours: processCode === "K2" ? form.k2ShortageHours : undefined,
+            activeNgOptions,
             machineLines,
             maxMachines: maxMachineCount,
             allowZeroQuantity: isCvkMode,
@@ -126,6 +131,11 @@ export function validateProcessForm(input: ValidationInput): string {
             (item) => item.machine_code.trim().toLowerCase() === form.machineNo.trim().toLowerCase()
         );
         if (form.machineNo.trim() && !matchedMachine) return "Máy không có trong danh mục. Vui lòng chọn lại từ danh sách gợi ý";
+        if (processCode === "K2" && form.k2WorkbookMode === "K2") {
+            const line = projectK2SingleMachine(form, createEmptyMachineLine(), deductions, selectedDeduction, activeNgOptions);
+            const error = validateMachineLines({ processCode, k2ShortageHours: form.k2ShortageHours, activeNgOptions, machineLines: [line], maxMachines: maxMachineCount });
+            if (error) return error;
+        }
     }
 
     if (isManualOnlyProcess && (form.machineNo.trim() || machineLines.some((line) => line.machineCode.trim()))) {
@@ -147,7 +157,9 @@ export function validateProcessForm(input: ValidationInput): string {
         if (!Number.isFinite(deductionMinutes) || deductionMinutes < 0) {
             return "Thời gian trừ không hợp lệ";
         }
-        if (actualMinutes + deductionMinutes > MAX_TOTAL_WORK_MINUTES) {
+        const explicitK2 = processCode === "K2" && String(form.k2ShortageHours ?? "").trim() !== "";
+        if (explicitK2 && (!Number.isFinite(Number(form.k2ShortageHours)) || Number(form.k2ShortageHours) < 0 || actualMinutes + Number(form.k2ShortageHours) * 60 > MAX_TOTAL_WORK_MINUTES)) return "Thiếu sản lượng Kiểm 2 hoặc tổng giờ không hợp lệ";
+        if (!explicitK2 && actualMinutes + deductionMinutes > MAX_TOTAL_WORK_MINUTES) {
             return "Thời gian thực tế + thời gian trừ không được vượt quá 12 giờ";
         }
         if (!Number.isFinite(parseFlexibleTime(form.totalTime)) || parseFlexibleTime(form.totalTime) < 0 || parseFlexibleTime(form.totalTime) > 12) {

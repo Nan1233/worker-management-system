@@ -70,8 +70,10 @@ test('rejection maintains guarded update, snapshot, audit, commit, notification 
     'recordRejectedTempVersion(row, cleanReason, reviewerId, connection)',
     'AuditService.logActivity(buildRejectedReportActivity(',
     'await commit(connection)',
+    'result = buildRejectionBatchResult(rows)',
+    'connection.release()',
     'await deliverRejectedPostCommitNotifications(postCommitNotifications)',
-    'return buildRejectionBatchResult(rows)',
+    'return result;',
   ].map(x=>flow.indexOf(x));
   assert.ok(markers.every(x=>x>=0));
   assert.ok(markers.every((x,i)=>i===0||markers[i-1]<x));

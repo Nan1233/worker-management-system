@@ -1,3 +1,4 @@
+import { FrontendVersionLabel } from "../components/ui/FrontendVersionLabel";
 import { useEffect, useState } from "react";
 import { BarChart3, Boxes, ClipboardCheck, Cog, Download, Factory, FileWarning, History, LayoutDashboard, Menu, MoreHorizontal, ShieldCheck, Timer, UserRound, Users, Bell, X, Layers3, CircleGauge } from "lucide-react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -48,7 +49,7 @@ export default function AdminLayout(){
  },[mobileMoreOpen,mobileSidebarOpen]);
  return <div className="admin-layout">
   <aside className={`admin-sidebar${mobileSidebarOpen?" open":""}`}>
-   <button className="admin-brand" type="button" onClick={()=>go("")}><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" className="admin-brand-logo"/><span><strong>KTC (HANOI) CO., LTD</strong><small>Trung tâm quản trị hệ thống</small></span></button>
+   <button className="admin-brand" type="button" onClick={()=>go("")}><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" className="admin-brand-logo"/><span><strong>KTC (HANOI) CO., LTD</strong><small>Trung tâm quản trị hệ thống</small><FrontendVersionLabel /></span></button>
    <div className="admin-sidebar-heading">QUẢN TRỊ HỆ THỐNG</div>
    <nav className="admin-menu" aria-label="Điều hướng quản trị viên">
     {visible.map(item=>{const Icon=item.icon;return <button key={item.path||"home"} type="button" className={active(item.path)?"active":""} onClick={()=>go(item.path)}><Icon size={18}/><span>{item.label}</span></button>;})}
@@ -61,7 +62,7 @@ export default function AdminLayout(){
   {mobileSidebarOpen&&<button className="admin-sidebar-backdrop" aria-label="Đóng menu" type="button" onClick={()=>setMobileSidebarOpen(false)}/>} 
   <section className="admin-main">
    <header className="admin-header">
-    <div className="admin-header-left"><button className="admin-mobile-menu" type="button" aria-label="Mở menu" onClick={()=>setMobileSidebarOpen(true)}><Menu size={20}/></button><div className="admin-header-title"><strong>KTC Production Control</strong><span>ADMIN CONSOLE</span></div></div>
+    <div className="admin-header-left"><button className="admin-mobile-menu" type="button" aria-label="Mở menu" onClick={()=>setMobileSidebarOpen(true)}><Menu size={20}/></button><div className="admin-header-title"><strong>KTC Production Control</strong><span>ADMIN CONSOLE</span><FrontendVersionLabel mobileOnly /></div></div>
     <div className="admin-header-actions">{can("NOTIFICATION_VIEW")&&<button className="admin-notification" type="button" aria-label="Thông báo" onClick={()=>go("notifications")}><Bell size={19}/>{unreadCount>0&&<b>{unreadCount>9?"9+":unreadCount}</b>}</button>}<button className="admin-user" type="button" onClick={()=>go("profile")}><span className="admin-user-avatar">{avatarText}</span><span className="admin-user-copy"><strong>{displayName}</strong><small>{roleLabel}</small></span></button></div>
    </header>
    <main className="admin-content"><Outlet/></main>

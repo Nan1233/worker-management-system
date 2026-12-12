@@ -1,3 +1,4 @@
+import FirstKqdSummary from "../../components/common/FirstKqdSummary";
 import ReportFilterFields from "./ReportFilterFields";
 import { ReportPagination, ReportTableState } from "./ReportListComponents";
 import { useListMachineHourWarnings, loadListMachineHourContext } from "./reportMachineHoursLogic";
@@ -401,7 +402,7 @@ export default function Reports() {
                                         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetail(r); }
                                     }} style={{ cursor: "pointer" }}>
                                         <td className="select-col"><input type="checkbox" aria-label={`Chọn báo cáo ${r.id}`} checked={selectedIdSet.has(Number(r.id))} disabled={loading || approving || bulkApproving || rejecting} onChange={() => toggleSelected(Number(r.id))} onClick={e => e.stopPropagation()} /></td><td className="report-worker-cell"><strong>{text(r.full_name || r.worker_name)}</strong><small>{text(r.worker_code)}</small></td><td>{processLabel(r)}</td><td className="report-code-cell">{reportCodes(r, "machine")}</td><td className="report-code-cell">{reportCodes(r, "product")}</td><td><span className="shift-chip">{text(r.shift)}</span></td><td>{dateText(r.work_date)}</td><td title={machineWarnings.get(r)} className={machineWarnings.has(r) ? "report-machine-hour-shorter" : undefined}>{machineWarnings.has(r) ? <span>{fmt(r.total_time || r.actual_time)}</span> : fmt(r.total_time || r.actual_time)}</td><td>{fmt(x.ok)}</td><td>{fmt(x.ng)}</td>
-                                        <td className={`report-productivity-cell ${x.nangSuat <= 75 || x.nangSuat > 100 ? "is-low" : "is-normal"}`} title={x.standardMissing ? "Máy chưa có định mức hợp lệ trong báo cáo này" : undefined}><span>{x.standardMissing ? "Thiếu định mức" : pct(x.nangSuat)}</span></td><td className={`report-pp-cell ${x.pp === 0 ? "is-zero" : x.pp >= 1 ? "is-elevated" : "is-normal"}`}><span>{pct(x.pp)}</span></td>
+                                        <td className={`report-productivity-cell ${x.nangSuat === null ? "" : x.nangSuat <= 75 || x.nangSuat > 100 ? "is-low" : "is-normal"}`} title={x.standardMissing ? "Máy chưa có định mức hợp lệ trong báo cáo này" : undefined}><span>{x.standardMissing ? "Thiếu định mức" : pct(x.nangSuat)}</span></td><td className={`report-pp-cell ${x.pp === 0 ? "is-zero" : x.pp != null && x.pp >= 1 ? "is-elevated" : "is-normal"}`}><span>{pct(x.pp)}</span></td>
                                     </tr>;
                                 })}
                             </tbody>
@@ -434,7 +435,7 @@ export default function Reports() {
                         <section className="pending-detail-section"><h3>Kết quả sản xuất</h3><div className="pending-result-grid">
                             <div className="pending-result-item"><span>Sản lượng OK</span><strong>{fmt(detailKpi.ok)}</strong></div>
                             <div className="pending-result-item ng"><span>Sản lượng NG</span><strong>{fmt(detailKpi.ng)}</strong></div>
-                            <div className="pending-result-item total"><span>Tổng sản lượng</span><strong>{fmt(detailKpi.actual)}</strong></div>
+                            <div className="pending-result-item total"><span>Tổng sản lượng</span><strong>{detailKpi.actual == null ? "—" : fmt(detailKpi.actual)}</strong></div>
                             <div className="pending-result-item rate"><span>% đạt</span><strong>{pct(detailKpi.dat)}</strong></div>
                         </div></section>
                         <section className="pending-detail-section"><h3>Chỉ số KPI</h3><div className="pending-detail-info-grid">
@@ -444,6 +445,7 @@ export default function Reports() {
                             <div className="pending-detail-field" style={metricStyle("pp", detailKpi.pp, detailKpi.ngTypeCount)}><span>% PP (NG)</span><strong>{pct(detailKpi.pp)}{detailKpi.pp === 0 || detailKpi.ngTypeCount === 1 ? "" : ""}</strong></div>
                         </div></section>
                         <section className="pending-detail-section"><h3>Chi tiết thời gian trừ</h3>{detailDeductions.length ? <div className="pending-defect-list">{detailDeductions.map((x: any, i: number) => <span className="pending-defect" key={i}>{text(x.deduction_name, x.deduction_code)}: {fmt(num(x.hours) * 60)} phút</span>)}</div> : <div className="pending-history-empty">Không có thời gian trừ.</div>}</section>
+                        <FirstKqdSummary report={detail} />
                         <section className="pending-detail-section"><h3>Chi tiết lỗi NG</h3>{detailDefects.length ? <div className="pending-defect-list">{detailDefects.map((x: any, i: number) => <span className="pending-defect" key={i}>{text(x.defect_name, x.defect_code)}: {fmt(x.quantity)} sản phẩm</span>)}</div> : detailKpi.ng > 0 ? <div className="pending-history-empty" style={{ background: "#fff8e1", border: "1px solid #f0c36d", color: "#7a5b00" }}>NG {fmt(detailKpi.ng)} sản phẩm — chưa phân loại lỗi.</div> : <div className="pending-history-empty">Không có lỗi NG.</div>}</section>
                         <section className="pending-detail-section"><h3>Ghi chú</h3><div className="pending-detail-field"><span>Ghi chú</span><strong>{text(detail.note || (detail as any).notes, "Không có ghi chú")}</strong></div></section>
                     </div>}

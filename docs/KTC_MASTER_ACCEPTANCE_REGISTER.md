@@ -1,0 +1,32 @@
+# KTC master acceptance register — Task 08 continuation
+Evidence baseline: c0189cfe15a7bcab205ce2558ea3009dfd50658b; subsequent correction in this commit. Master denominator remains 20. Task 01–06 historically source complete and officially accepted per RC release notes; no new official acceptance. Static/targeted/functional task counts not independently established.
+Task 08 uses the same 17 criterion categories as Task 07 checkpoint, adapted to EP; this is an operational evidence index, not a replacement for locked requirements. All final-head static and targeted checks NOT RUN, functional PENDING.
+| # | Criterion | SOURCE | Evidence / remaining source gap |
+|---|---|---|---|
+|1|Input|PARTIAL|processPageValidation.ts exactly one machine; actual form wiring not fully traced|
+|2|FE validation|PARTIAL|whole-piece rule and manager epQuantity; submit payload parity pending|
+|3|BE validation|PARTIAL|processMachinePolicy min/max one; strict quantity helper; all entry paths pending|
+|4|Standard|SOURCE PASS|saved net hours × saved hourly rate, no training; manager, engines and dashboard plan independent of missing output, this commit|
+|5|Actual|PARTIAL|strictProcessQuantity in engines, legacy ID recognition 279a23b6; persistence parity pending|
+|6|OK/NG|PARTIAL|manager and dashboard null/zero patches; submission/persistence parity pending|
+|7|NG detail|PARTIAL|validateChildTotals strict integer and sum comparison; approval/restore roundtrip pending|
+|8|Worker hours|PARTIAL|saved net hours in common monthly and export; cross-report concurrency pending|
+|9|Machine hours|PARTIAL|single-machine policy; physical metrics remain separate; occupancy validation pending|
+|10|Deductions|PARTIAL|saved deduction snapshot in commonProcessExportTimes; detail parity pending|
+|11|Pending|PARTIAL|shared transactional submission and optimistic edit evidence retained; EP-specific path pending|
+|12|Approval/rejection|PARTIAL|historical disposable HTTP lifecycle and shared transaction source; final integration pending|
+|13|Approved edit|PARTIAL|prior EP note-only policy retained; scope and restore parity pending|
+|14|Daily/monthly aggregate|PARTIAL|approved-only monthly distinct report IDs; daily/shift and physical scope pending|
+|15|Score H6|SOURCE PASS|Owner workbook E/F SUMIF, ratio of totals and tiers in buildCommonProcessMonthlySummaries; zero denominator null|
+|16|Dashboard|PARTIAL|ccdb5282/c0189cfe and this commit; other consumers and physical units pending|
+|17|Excel/Electron|PARTIAL|saved net and legacy identity engine/export; sync quantity validation and workbook mapping parity pending|
+Task 08: 2/17 source pass, 15 partial; all five task-level gates remain open. No owner formula blocker for H6.
+
+P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual projection restored; plan independent. Criterion 16 remains PARTIAL; criterion 4 scoped formula evidence retained. Behavioral regression pending execution.
+
+### Group A — EP write boundary (continuation)
+- Inherited P0 evidence at ebdb0088be5fd23367637ddd3b1c95e00bd87cc2, supplied by Owner in this session: source integrity PASS; syntax PASS; targeted 1 PASS / 0 FAIL / 0 SKIP (five assertions), exit 0, 57.75 ms. Not independently rerun here. SQLite expression test does not establish TiDB full-query or functional acceptance.
+- Criteria 3/5/6/7: scoped source correction in reportValidation.js and productionTempChildTotals.js. Canonical/legacy policy and EP code-only fallback; missing required EP numbers rejected without normalizing to zero, explicit zero retained, strict whole quantities, parent TT=OK+NG, resolved defect totals checked without missing-NG fallback. New write regression source added. Pending controller validates merged stored report + patch; historical read normalization unchanged. Direct model update still has rounding/defaulting paths and historical incomplete note-only updates need a dedicated lifecycle decision/path; no criterion promoted prematurely. FE wiring, machine-line authority and persistence evidence remain open. Group A 0 new full criterion passes; 2/17 overall. New regression NOT RUN.
+
+### Batch 2 — EP raw machine quantities and direct update
+- FE machine validation and payload guards reject blank OK/NG and missing selected NG; EP single-defect auto-fill disabled. Machine validator rejects raw invalid quantities and contradictory supplied KQSX. Pending model checks explicit raw quantities, requires authoritative machine line for quantity changes, verifies normalized machine TT/OK/NG/details before writes; no EP truncation. Regression source added, NOT RUN. Full criteria remain 2/17: controller note-only bypass, exact child persistence, FE wiring and runtime parity remain open. No promotion based solely on partial path evidence.

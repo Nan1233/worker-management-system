@@ -190,3 +190,30 @@ test('Cloudflare Worker CORS does not include the opposite environment or legacy
   assert.equal(server.includes('worker-management-system-3-dzox.onrender.com'), false);
   assert.match(server, /const defaults = isProduction/);
 });
+
+test('production database identity is checked symmetrically for URL and split credentials',()=>{
+ const base={KTC_ENVIRONMENT:'production',JWT_SECRET:'x'.repeat(40)};
+ const url='mysql://synthetic:synthetic-password@tidb.example:4000/';
+ assert.deepEqual(validateCloudflareRuntimeSecrets({...base,TIDB_DATABASE_URL:url+'worker_management'}),{valid:true});
+ assert.deepEqual(validateCloudflareRuntimeSecrets({...base,DB_HOST:'tidb.example',DB_USER:'synthetic',DB_PASSWORD:'synthetic-password',DB_NAME:'worker_management'}),{valid:true});
+ for(const override of [
+  {TIDB_DATABASE_URL:url+'worker_management_test'},
+  {TIDB_DATABASE_URL:url+'other'},
+  {TIDB_DATABASE_URL:url},
+  {TIDB_DATABASE_URL:url+'worker_management',TIDB_DATABASE:'worker_management_test'},
+  {DB_HOST:'tidb.example',DB_USER:'synthetic',DB_PASSWORD:'synthetic-password',DB_NAME:'worker_management_test'},
+  {TIDB_DATABASE_URL:url+'worker_management%20'}
+ ]){
+  assert.throws(()=>validateCloudflareRuntimeSecrets({...base,...override}),error=>{
+   assert.equal(error.code,'CLOUDFLARE_RUNTIME_SECRET_MISSING');
+   assert.doesNotMatch(error.message,/synthetic-password|mysql:\/\/synthetic|tidb\.example/);
+   return true;
+  });
+ }
+});
+test('explicit invalid environment cannot bypass identity checks; local profiles retain existing generic credential validation',()=>{
+ const base={JWT_SECRET:'x'.repeat(40),TIDB_DATABASE_URL:'mysql://synthetic:synthetic-password@localhost:4000/local_fixture'};
+ for(const environment of ['development','local','']) assert.deepEqual(validateCloudflareRuntimeSecrets({...base,KTC_ENVIRONMENT:environment}),{valid:true});
+ assert.throws(()=>validateCloudflareRuntimeSecrets({...base,KTC_ENVIRONMENT:'prod'}),{code:'CLOUDFLARE_RUNTIME_SECRET_MISSING'});
+ assert.throws(()=>validateCloudflareRuntimeSecrets({...base,KTC_ENVIRONMENT:'test',DB_NAME:'worker_management_test'}),{code:'CLOUDFLARE_RUNTIME_SECRET_MISSING'});
+});

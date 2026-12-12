@@ -35,7 +35,7 @@ test('empty notification batch is forwarded exactly once',async()=>{
 });
 test('approval commits before notification and still returns batch result',()=>{
  const flow=source.slice(source.indexOf('async approveSelected('),source.indexOf('async rejectSelected('));
- const markers=['await AuditService.logActivities(postCommitActivities, connection)','await commit(connection)','await deliverApprovedPostCommitNotifications(postCommitNotifications)','return buildApprovalBatchResult(rows, approvedIds, dates)'];
+ const markers=['await AuditService.logActivities(postCommitActivities, connection)','await commit(connection)','result = buildApprovalBatchResult(rows, approvedIds, dates)','if (ownsTransaction) connection.release()','if (ownsTransaction) await deliverApprovedPostCommitNotifications(postCommitNotifications)','return result;'];
  const positions=markers.map(x=>flow.indexOf(x));
  assert.ok(positions.every(x=>x>=0),JSON.stringify(positions));
  assert.ok(positions.every((x,i)=>i===0||positions[i-1]<x));

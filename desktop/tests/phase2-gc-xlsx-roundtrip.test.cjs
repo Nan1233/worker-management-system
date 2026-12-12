@@ -77,7 +77,7 @@ function workerReport(id, code, hours, ok) {
 
 const reports = [
   workerReport(1101, 'W001', 3, 60),
-  workerReport(1102, 'W002', 4, 80)
+  { ...workerReport(1102, 'W002', 4, 80), training_percent_snapshot: 50, training_percent: 100 }
 ];
 
 const payload = {
@@ -144,7 +144,8 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
     assert.equal(sheet.getCell(row, header.get('Thời gian thực tế')).value, snapshot.workingTime);
     assert.equal(sheet.getColumn(header.get('Thời gian thực tế')).hidden, true);
     assert.equal(sheet.getCell(row, header.get('Tổng thời gian trừ')).value, snapshot.deductionTime);
-    assert.equal(sheet.getCell(row, header.get('OK')).value, snapshot.ok);
+    assert.equal(sheet.getCell(row, header.get('OK')).value, report.worker_code === 'W001' ? 60 : 80);
+    assert.equal(snapshot.standard, report.worker_code === 'W001' ? 100 : 50, 'training snapshot weights worker standard, not physical standard');
     assert.equal(sheet.getCell(row, header.get('Tổng NG')).value, snapshot.ng);
     assert.notEqual(snapshot.workingTime, 8, 'worker participation must not inherit shared machine hours');
   }
@@ -166,6 +167,8 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   assert.equal(metadata.getCell('A2').value, physicalEvent.id);
   assert.equal(metadata.getCell('K2').value, 8);
   assert.equal(metadata.getCell('G2').value, 140);
+  assert.equal(metadata.getCell('I2').value, 145, 'physical counted output recorded exactly once');
+  assert.equal(reports.reduce((sum, report) => sum + _private.reportSnapshot(report).deductionTime, 0), 1, 'worker deductions remain independent of one physical deduction');
   assert.equal(metadata.getCell('O2').value, 0.5, 'shared machine deduction recorded once');
   assert.equal(metadata.getCell('Q2').value, 'RECORDED_ONCE');
   assert.equal(
@@ -183,4 +186,39 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   const syncIds = [];
   for (let r = 3; r <= sync.rowCount; r += 1) syncIds.push(Number(sync.getCell(r, 1).value));
   assert.deepEqual(syncIds.sort((a, b) => a - b), [1101, 1102]);
+});
+
+
+test('GC PRODUCT oracle matches Desktop metrics and serialized company XLSX formula cache', async () => {
+  const { _private: company } = require('../electron/companyExcelLocal.cjs');
+  const { calculateProductionMetrics } = require('../electron/productionCalculationEngine.cjs');
+  const { calculateMaiDoMonthlyScore } = require('../../shared/productionMetricPrimitives.cjs');
+  const report = {
+    id: 1201, process_code: 'GC', operation_mode: 'PRODUCT', status: 'approved',
+    worker_code: 'SYNTH-ORACLE', full_name: 'Synthetic oracle', shift: 'A',
+    work_date: '2026-10-30', product_name: 'SYNTH-X',
+    total_time: 5, actual_time: 4, deduction_time: 1, standard_output: 100,
+    training_percent_snapshot: 50, training_percent: 100,
+    actual_output: 200, tt_ok: 185, tt_ng: 15,
+    deductions: [{ deduction_code: 'NGHI_GIAI_LAO', hours: 1 }],
+    defects: [{ defect_code: 'KQD', quantity: 5 }, { defect_code: 'BAVIA', quantity: 10 }]
+  };
+  const m = company.getMetrics(report);
+  assert.deepEqual([m.totalTime,m.deductionTotal,m.actualTime,m.standardOutput,m.trainingPercent,m.plannedOutput,m.actualOutput,m.ok,m.totalNg,m.achievement],
+    [5,1,4,100,50,200,200,185,15,1]);
+  const desktop = calculateProductionMetrics(report);
+  assert.deepEqual([desktop.workingTime,desktop.deductionTime,desktop.actualTime,desktop.standard,desktop.trainingPercent,desktop.plannedOutput,desktop.adjustedOutput,desktop.ok,desktop.allNg,desktop.achievement],
+    [5,1,4,100,50,200,200,185,15,1]);
+  const monthly = calculateMaiDoMonthlyScore([{ output:desktop.adjustedOutput,plannedOutput:desktop.plannedOutput }]);
+  assert.equal(monthly.score,25);
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Cắt lồng');
+  company.writeRow(sheet,327,report,company.LAYOUTS.GIA_CONG,[],[],1);
+  const opened = new ExcelJS.Workbook();
+  await opened.xlsx.load(await workbook.xlsx.writeBuffer());
+  const row = opened.getWorksheet('Cắt lồng');
+  const value = address => { const v=row.getCell(address).value; return v && typeof v==='object' && 'formula' in v ? v.result : v; };
+  assert.deepEqual(['G327','J327','H327','F327','AB327','AC327','AG327','AH327','AD327'].map(value),
+    [5,1,4,0.5,200,200,185,15,1]);
+  assert.equal(row.getCell('AD327').value.formula,'IFERROR(AC327/AB327,0)');
 });

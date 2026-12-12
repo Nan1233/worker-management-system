@@ -129,17 +129,38 @@ function validateCloudflareRuntimeSecrets(env = {}) {
     }
   }
 
-  if (String(env.KTC_ENVIRONMENT || '').trim().toLowerCase() === 'test'
-    && String(env.DB_NAME || env.TIDB_DATABASE || '').trim() !== 'worker_management_test') {
-    missing.push('TEST Worker must use DB_NAME=worker_management_test');
-  }
-  if (databaseUrl && String(env.KTC_ENVIRONMENT || '').trim().toLowerCase() === 'test') {
-    try {
-      const urlDatabase = decodeURIComponent(String(new URL(databaseUrl).pathname || '').replace(/^\/+/, '')).trim();
-      if (urlDatabase && urlDatabase !== 'worker_management_test') {
-        missing.push('TEST TiDB URL must target worker_management_test');
+  // Validate the effective database identity using the same URL precedence
+  // as the driver. Production and test must never use each other's schema.
+  const environment = String(env.KTC_ENVIRONMENT || '').trim().toLowerCase();
+  if (environment === 'test' || environment === 'production') {
+    const expectedDatabase = environment === 'test' ? 'worker_management_test' : 'worker_management';
+    const configuredDatabase = String(env.DB_NAME || env.TIDB_DATABASE || '').trim();
+    let urlDatabase = '';
+    if (databaseUrl) {
+      try {
+        urlDatabase = decodeURIComponent(String(new URL(databaseUrl).pathname || '').replace(/^\/+/, ''));
+      } catch {
+        // The malformed URL is rejected above; never include credentials in errors.
       }
-    } catch {}
+    }
+    if ((urlDatabase || configuredDatabase) !== expectedDatabase ||
+        (configuredDatabase && configuredDatabase !== expectedDatabase) ||
+        (urlDatabase && urlDatabase !== expectedDatabase)) {
+      missing.push(environment === 'test'
+        ? 'TEST Worker must use worker_management_test'
+        : 'PRODUCTION Worker must use worker_management');
+    }
+    // Preserve the explicit TEST binding contract in addition to the URL guard.
+    if (environment === 'test' && configuredDatabase !== expectedDatabase) {
+      missing.push('TEST Worker must use DB_NAME=worker_management_test');
+    }
+    for (const key of ['DB_NAME', 'TIDB_DATABASE']) {
+      if (String(env[key] || '').trim() && String(env[key]).trim() !== expectedDatabase) {
+        missing.push(key + ' does not match deployment database identity');
+      }
+    }
+  } else if (environment && environment !== 'development' && environment !== 'local') {
+    missing.push('KTC_ENVIRONMENT is invalid');
   }
 
   const ttl = Number(env.REFRESH_TOKEN_TTL_DAYS || 90);

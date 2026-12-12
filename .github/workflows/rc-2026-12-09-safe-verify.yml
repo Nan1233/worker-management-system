@@ -1,0 +1,189 @@
+name: RC 2026-12-09 Safe Source Verification (no deploy)
+on:
+  push:
+    branches: [fix/release-candidate-2026-12-09]
+  pull_request:
+    branches: [test]
+    paths:
+      - '.github/workflows/rc-2026-12-09-safe-verify.yml'
+      - 'scripts/zero-cost/**'
+      - 'tests/rc-load-fixture-contract.test.cjs'
+      - 'tests/rc-disposable-notification-schema.test.cjs'
+      - 'frontend/src/pages/worker/WorkerHome.tsx'
+      - 'frontend/tests/worker-home-stats.test.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktc-rc-safe-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-fixture-contract:
+    name: Synthetic load contract (no DB, no network)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/zero-cost/extract-synthetic-schema.cjs
+      - run: node --check scripts/zero-cost/seed-load-fixture.cjs
+      - run: node --check scripts/zero-cost/worker-write-burst.cjs
+      - run: node --test tests/rc-load-fixture-contract.test.cjs tests/rc-disposable-notification-schema.test.cjs
+
+  frontend-worker:
+    name: Worker frontend regression and build (no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - run: node --test tests/worker-home-stats.test.cjs
+      - run: npm run typecheck
+      - run: npm run build
+
+  backend-regression:
+    name: Backend unit and authorization regression (no DB writes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - run: npm run check
+      - run: node scripts/runFlowTests.cjs --flow gc-machine
+      - run: node --test tests/test-worker-load.test.js tests/auth-login-controller.behavior.test.js tests/worker-schema-batch.test.js tests/auth-error-handling.test.js tests/submit-profiler.test.js tests/mai-do-monthly-summary.test.js tests/common-process-code-grouping.test.js tests/rc-production-accounting-contract.test.js
+
+  desktop-source:
+    name: Electron static and export contracts (no publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - run: npm run test:deployment-profile
+      - run: npm run test:machine-time
+      - run: npm run test:cvk-export
+      - run: node --test tests/mai-do-december-formula-golden.test.cjs
+      - name: Six process Workbook1 export mapping and formatting
+        run: node --test tests/workbook1-process-export.test.cjs
+      - name: MAI DO actual workbook round-trip and detail mapping
+        run: node --test tests/mai-do-export-parity.test.cjs
+      - name: GC actual workbook worker credit and physical event parity
+        run: node --test tests/phase2-gc-xlsx-roundtrip.test.cjs
+
+  excel-inventory:
+    name: Excel inventory synthetic fixture (no real workbook)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s scripts/zero-cost -p 'test_ktcExcelSheetInventory.py' -v
+
+  process-http-shard:
+    name: HTTP lifecycle (${{ matrix.suite.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - {name: GC, file: gc-task02.http.test.js, pattern: '.*'}
+          - {name: MAI-DO, file: mai-do-calculation.http.test.js, pattern: '.*'}
+          - {name: K1-K2, file: inspection-processes.http.test.js, pattern: '.*'}
+          - {name: CAN, file: manual-process-lifecycle.http.test.js, pattern: '^CAN'}
+          - {name: EP, file: manual-process-lifecycle.http.test.js, pattern: '^EP|^quantity precision boundary'}
+          - {name: XLBV, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
+          - {name: SX3, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: ktc_it_gc02
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Run selected integration against the local service only
+        env:
+          SUITE_FILE: ${{ matrix.suite.file }}
+          SUITE_PATTERN: ${{ matrix.suite.pattern }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_IT_DB_HOST=127.0.0.1 KTC_IT_DB_PORT=3306 KTC_IT_DB_NAME=ktc_it_gc02 KTC_IT_DB_USER=gc_fixture
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 48)" JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          # Local disposable MySQL only: permit the fixture user to create rollback fault triggers, without SUPER grants.
+          mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
+          mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
+          # Every matrix job gets its own MySQL service, schema and credentials.
+          node --test --test-name-pattern="$SUITE_PATTERN" "tests/integration/$SUITE_FILE"
+
+  gc-http-integration:
+    name: Production process HTTP lifecycle (disposable MySQL)
+    runs-on: ubuntu-latest
+    needs: process-http-shard
+    if: ${{ always() }}
+    steps:
+      - name: Require all isolated HTTP suites to succeed
+        env:
+          SHARD_RESULT: ${{ needs.process-http-shard.result }}
+        run: test "$SHARD_RESULT" = success

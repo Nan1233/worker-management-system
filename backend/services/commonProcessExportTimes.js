@@ -79,6 +79,16 @@ function legacyMachineExportTimes(lines) {
 }
 
 function resolveReportExportTimes(report) {
+  // Explicit K2 stores W independently of E; never derive W as V minus E.
+  if ((Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present) {
+    return { ...workerExportTimes(report), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
+  }
+  // CAN/EP approved exports must preserve missing worker-time snapshots.
+  if (['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(report.process_id))) {
+    const { asNumber } = require('../../shared/productionMetricPrimitives.cjs');
+    const hours = value => { const n = asNumber(value); return n !== null && n >= 0 ? n : null; };
+    return { ...workerExportTimes(report), totalHours: hours(report.total_time), actualHours: hours(report.actual_time), deductionHours: hours(report.deduction_time), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
+  }
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
   if (!hasMachineReference(report, lines)) return workerExportTimes(report);
 

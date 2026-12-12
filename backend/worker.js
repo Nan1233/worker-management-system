@@ -33,20 +33,23 @@ async function main() {
   }
 }
 
-async function shutdown(signal) {
+function requestStop(signal) {
   if (stopping) return;
   stopping = true;
-  console.log(`${signal} received; stopping sync worker`);
-  await db.closePool().catch((error) => console.error('WORKER POOL CLOSE FAILED:', error.message));
+  console.log(`${signal} received; stopping sync worker after active work completes`);
 }
 
-process.once('SIGTERM', () => void shutdown('SIGTERM'));
-process.once('SIGINT', () => void shutdown('SIGINT'));
+process.once('SIGTERM', () => requestStop('SIGTERM'));
+process.once('SIGINT', () => requestStop('SIGINT'));
 
 main()
-  .then(() => shutdown('WORKER_COMPLETE'))
-  .catch(async (error) => {
+  .catch((error) => {
     console.error('SYNC WORKER FATAL:', error?.message || error);
-    await db.closePool().catch(() => undefined);
     process.exitCode = 1;
+  })
+  .finally(async () => {
+    await db.closePool().catch((error) => {
+      console.error('WORKER POOL CLOSE FAILED:', error.message);
+      process.exitCode = 1;
+    });
   });

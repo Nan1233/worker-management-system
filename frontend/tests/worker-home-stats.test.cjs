@@ -48,3 +48,17 @@ test("worker home limits only the visible list, not the daily aggregation input"
   assert.match(component, /calculateWorkerHomeTodayStats\(todayReports, getReportActualHours\)/);
   assert.doesNotMatch(component, /\.sort\(\(a, b\) => String\(b\.entry_date \|\| b\.work_date\)\.localeCompare\(String\(a\.entry_date \|\| a\.work_date\)\)\)\s*\.slice\(0, 4\)/);
 });
+
+test("worker home distinguishes network failure from an empty report list", () => {
+  const component = fs.readFileSync(
+    path.resolve(__dirname, "../src/pages/worker/WorkerHome.tsx"),
+    "utf8",
+  );
+  assert.match(component, /const \[reportsLoading, setReportsLoading\]/);
+  assert.match(component, /const \[reportsError, setReportsError\]/);
+  assert.match(component, /setReportsError\(true\)/);
+  assert.match(component, /setReportsLoading\(false\)/);
+  assert.match(component, /role="alert"/);
+  assert.match(component, /role="status"/);
+  assert.match(component, /Mở lịch sử để thử lại/);
+});

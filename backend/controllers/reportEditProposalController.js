@@ -81,6 +81,8 @@ exports.reviewProposal = async (req,res)=>{
             if (Number(updated.affectedRows) !== 1) throw Object.assign(new Error("Đề xuất đã được xử lý"), {status:409});
             await commitTransaction(connection);
             committed = true;
+            connection.release();
+            connection = null;
             try { invalidateManagerReportLists(); } catch (cacheError) { console.error("PROPOSAL REJECTION POST-COMMIT CACHE ERROR:",cacheError); }
             let rejectedProposal = {id,report_id:current.report_id,status:"rejected"};
             try { rejectedProposal = await proposalDetail(id) || rejectedProposal; }
@@ -153,6 +155,8 @@ exports.reviewProposal = async (req,res)=>{
 
         await commitTransaction(connection);
         committed = true;
+        connection.release();
+        connection = null;
         try { invalidateManagerReportLists(); } catch (cacheError) { console.error("PROPOSAL REVIEW POST-COMMIT CACHE ERROR:",cacheError); }
         for (const callback of postCommitCallbacks) {
             try { await callback(); } catch (notificationError) {

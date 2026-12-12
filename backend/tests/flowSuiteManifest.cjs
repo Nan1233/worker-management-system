@@ -59,7 +59,10 @@ const FLOW_SUITES = Object.freeze({
       'gc-machine-time-accounting.test.js',
       'gc-machine-source.test.js',
       'gc-machine-work-type-standard-resolution.test.js',
-      'gc-product-standard-work-type-match.test.js'
+      'gc-product-standard-work-type-match.test.js',
+      'gc-task02-accounting.test.js',
+      'gc-event-concurrency.test.js',
+      'approved-edit-preserves-machine-data.test.js'
     ],
     status: 'PARTIAL_MOCK_COVERAGE_SHARED_WORKER_ACCOUNTING_DEFERRED'
   },

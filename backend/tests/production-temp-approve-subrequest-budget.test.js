@@ -28,6 +28,7 @@ function build({ lines = 4, withEvents = true, failOn = null, existingApproved =
   };
   const tempLines = machineCodes.map((code, i) => ({
     id: 100 + i, temp_report_id: 900001, machine_event_id: withEvents ? 300 + i : null, machine_id: 10 + i, machine_code: code,
+    participation_start_at: '2026-10-19 08:00:00', participation_end_at: '2026-10-19 10:00:00',
     product_code: productOf(i), standard_version_id: 9, machine_standard_id: null, product_standard_id: 1, standard_output: lineStandardOutput,
     standard_source: 'PRODUCT_VERSION_MACHINE_FALLBACK', exclude_kqd_from_tt: 0, machine_time_hours: 2, ok_quantity: 10, ng_quantity: 1,
     maximum_output: 1000, deduction_time_hours: 0, deductions_json: '[]', counted_output: 10, earned_standard_hours: 0.02, defects_json: '[]', sort_order: i + 1,
@@ -36,7 +37,7 @@ function build({ lines = 4, withEvents = true, failOn = null, existingApproved =
     id: 300 + i, process_id: 1, machine_id: 10 + i, machine_code: code, product_code: productOf(i),
     work_date: '2026-10-19', shift: 'DAY', status: 'approved',
   }));
-  const machineRows = machineCodes.map((code, i) => ({ id: 10 + i, machine_code: code, gc_work_type: 'CUT', process_code: 'GC' }));
+  const machineRows = machineCodes.map((code, i) => ({ id: 10 + i, machine_code: code, gc_work_type: 'CUT', max_workers_per_machine: 2, process_code: 'GC' }));
 
   const answer = (rawSql, params = []) => {
     const sql = String(rawSql).replace(/\s+/g, ' ');
@@ -46,6 +47,7 @@ function build({ lines = 4, withEvents = true, failOn = null, existingApproved =
     if (/SELECT DISTINCT temp\.\*/.test(sql)) return sharedApprovalState?.approved ? [] : (reportRows || [report]);
     if (/SELECT \* FROM production_reports_temp WHERE id=\? LIMIT 1 FOR UPDATE/.test(sql)) return [report];
     if (/FROM production_temp_machine_lines ml JOIN production_reports_temp r/.test(sql)) return tempLines.map((l) => ({ ...l, process_id: 1, work_date: report.work_date, shift: 'DAY', machine_no: report.machine_no, product_name: report.product_name, process_code: 'GC' }));
+    if (/FROM production_temp_machine_lines ml LEFT JOIN machines m/.test(sql)) return tempLines.map((l) => ({ ...l, max_workers_per_machine: 2 }));
     if (/FROM production_temp_machine_lines WHERE temp_report_id=\?/.test(sql)) return tempLines.map((l) => ({ ...l }));
     if (/FROM production_temp_machine_defects/.test(sql)) return tempLines.flatMap((l) => (defectsByLine[l.id] || []).map((d, k) => ({ id: l.id * 10 + k, machine_line_id: l.id, ...d })));
     if (/SELECT process_code FROM processes/.test(sql)) return [{ process_code: 'GC' }];
@@ -191,12 +193,12 @@ test('machine lines are copied with one multi-row INSERT carrying every line in 
   const inserts = calls.filter((c) => /^INSERT INTO production_report_machine_lines/.test(c.sql));
   assert.equal(inserts.length, 1);
   const params = inserts[0].params;
-  // 21 columns per approved machine line (legacy exclude_kqd_from_tt is no longer copied).
+  // 23 columns per approved machine line, including participation interval (legacy exclude_kqd_from_tt is not copied).
   assert.doesNotMatch(inserts[0].sql, /exclude_kqd/);
-  assert.equal(params.length, 4 * 21);
-  const codes = [0, 1, 2, 3].map((i) => params[i * 21 + 3]);
+  assert.equal(params.length, 4 * 23);
+  const codes = [0, 1, 2, 3].map((i) => params[i * 23 + 3]);
   assert.deepEqual(codes, ['M05', 'M06', 'M07', 'M11']);
-  assert.deepEqual([0, 1, 2, 3].map((i) => params[i * 21 + 7]), ['CGYX-AUTO', 'C5770-AUTO', 'CGYX-AUTO', 'C5770-AUTO']);
+  assert.deepEqual([0, 1, 2, 3].map((i) => params[i * 23 + 9]), ['CGYX-AUTO', 'C5770-AUTO', 'CGYX-AUTO', 'C5770-AUTO']);
 });
 
 test('machine defects are attached to the approved line that matches their temp line', async () => {
@@ -222,17 +224,21 @@ test('copied lines that do not match the source fail closed (rollback, no commit
   assert.equal(log.filter((s) => s === 'ROLLBACK').length, 1);
 });
 
-test('lines without a linked event are linked with one candidate SELECT and one UPDATE for the whole batch', async () => {
+test('legacy event matching and links stay inside the approval transaction and the subrequest cap', async () => {
   const { error, calls } = await approve({ lines: 4, withEvents: false });
   assert.ifError(error);
-  const preTransaction = calls.slice(0, calls.findIndex((c) => c.sql === 'BEGIN'));
-  assert.equal(preTransaction.filter((c) => /FROM machine_production_events/.test(c.sql)).length, 1);
-  const updates = preTransaction.filter((c) => /^UPDATE production_temp_machine_lines\s+SET machine_id=COALESCE\(CASE id/.test(c.sql));
-  assert.equal(updates.length, 1);
-  assert.match(updates[0].sql, /WHERE id IN \(\?,\?,\?,\?\) AND machine_event_id IS NULL/);
-  // event ids (4 x [lineId, eventId]) are the last CASE block before the IN list
-  const p = updates[0].params;
-  assert.deepEqual(p.slice(-4), [100, 101, 102, 103]);
+  const begin = calls.findIndex((entry) => entry.sql === 'BEGIN');
+  const commit = calls.findIndex((entry) => entry.sql === 'COMMIT');
+  assert.ok(begin >= 0 && commit > begin);
+  assert.ok(calls.length + CONTROLLER_ALLOWANCE <= WORKER_FREE_LIMIT, `legacy approval statements=${calls.length}`);
+  assert.equal(calls.slice(0, begin).filter((entry) => /FROM machine_production_events/.test(entry.sql)).length, 0);
+  const transaction = calls.slice(begin, commit);
+  const candidateReads = transaction.filter((entry) => /FROM machine_production_events e WHERE status='approved'/.test(entry.sql));
+  assert.equal(candidateReads.length, 1);
+  const claims = transaction.filter((entry) => /FROM machine_production_events e WHERE e.id=\? AND e.status='approved' FOR UPDATE/.test(entry.sql));
+  assert.deepEqual(claims.map(entry => entry.params), [[300], [301], [302], [303]]);
+  const links = transaction.filter((entry) => /^UPDATE production_temp_machine_lines SET machine_event_id=/.test(entry.sql));
+  assert.deepEqual(links.map(entry => entry.params), [[300, 100, 900001], [301, 101, 900001], [302, 102, 900001], [303, 103, 900001]]);
 });
 
 test('failed final approval transition rolls back inserted approved report and machine lines', async () => {

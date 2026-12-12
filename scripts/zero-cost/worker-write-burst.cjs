@@ -31,16 +31,18 @@ async function main(){
   const [[marker]]=await db.query("SELECT DATABASE() AS db, (SELECT purpose FROM ktc_integration_marker WHERE id=1) AS purpose");
   if(marker.db!=='worker_management_staging_local'||marker.purpose!=='DISPOSABLE_SYNTHETIC_TEST_ONLY')throw Error('Isolation marker missing');
   const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='DO'");
-  if(Number(proc?.id)!==3)throw Error('Canonical DO fixture missing');
+  if(!Number.isInteger(Number(proc?.id))||Number(proc.id)<=0)throw Error('Synthetic DO fixture missing');
+  const doProcessId=Number(proc.id);
   const [identities]=await db.query("SELECT w.id,w.user_id,w.worker_code FROM workers w JOIN users u ON u.id=w.user_id WHERE u.username LIKE 'synthetic_load_%' AND u.role='worker'");
   const byId=new Map(identities.map(w=>[Number(w.id),w]));
   for(let i=0;i<400;i++){const w=workers[i],identity=byId.get(Number(w.workerId)),jwt=JSON.parse(Buffer.from(tokens[i].split('.')[1],'base64url').toString('utf8'));if(!identity||Number(jwt.id)!==Number(identity.user_id)||String(identity.worker_code)!==String(w.username))throw Error('Synthetic token identity mismatch');}
   const product='SYNTHETIC_WRITE_DO';
-  await db.execute("INSERT INTO product_standards(process_id,work_type,product_code,standard_output) VALUES(3,'',?,100)",[product]);
-  for(const w of workers)await db.execute('INSERT IGNORE INTO worker_processes(worker_id,process_id) VALUES(?,3)',[w.workerId]);
+  await db.execute("INSERT INTO product_standards(process_id,work_type,product_code,standard_output) VALUES(?,'',?,100)",[doProcessId,product]);
+  for(const w of workers)await db.execute('INSERT IGNORE INTO worker_processes(worker_id,process_id) VALUES(?,?)',[w.workerId,doProcessId]);
   const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const tag='KTC_WRITE_'+crypto.randomUUID();
-  function payload(shift){return {process_id:3,work_date:date,shift,operation_type:'NORMAL',operation_mode:'MANUAL',machine_no:'',product_name:product,training_percent:100,total_time:1,deduction_time:0,actual_time:1,standard_output:100,actual_output:10,tt_ok:10,tt_ng:0,defects:[],deductions:[],client_request_id:crypto.randomUUID(),note:tag};}
+  function payload(shift){return {process_id:doProcessId,work_date:date,shift,operation_type:'NORMAL',operation_mode:'MANUAL',machine_no:'',product_name:product,training_percent:100,total_time:1,deduction_time:0,actual_time:1,standard_output:100,actual_output:10,tt_ok:10,tt_ng:0,defects:[],deductions:[],client_request_id:crypto.randomUUID(),note:tag};}
+  // Preflight validates the whole authenticated submission path before any parallel load.
   const pre=await submit(tokens[0],payload('D'));evidence.preflight={status:pre.status,code:pre.code,ms:pre.ms};save();
   if(!pre.id)throw Error('Valid submission preflight failed; burst not executed');
   const payloads=workers.map(()=>payload('C'));
@@ -58,7 +60,7 @@ async function main(){
   const expected=new Set(payloads.map(p=>p.client_request_id));
   evidence.persisted=rows.length;evidence.missing=payloads.filter(p=>!counts.has(p.client_request_id)).length;evidence.duplicates=rows.length-counts.size;evidence.unexpected=rows.filter(r=>!expected.has(r.client_request_id)).length;
   const byRequest=new Map(rows.map(r=>[r.client_request_id,r]));
-  evidence.mismatches=payloads.filter((p,i)=>{const r=byRequest.get(p.client_request_id);return !r||Number(r.worker_id)!==Number(workers[i].workerId)||Number(r.id)!==results[i].id||Number(r.tt_ok)!==10||Number(r.tt_ng)!==0||Number(r.process_id)!==3||r.status!=='pending';}).length;
+  evidence.mismatches=payloads.filter((p,i)=>{const r=byRequest.get(p.client_request_id);return !r||Number(r.worker_id)!==Number(workers[i].workerId)||Number(r.id)!==results[i].id||Number(r.tt_ok)!==10||Number(r.tt_ng)!==0||Number(r.process_id)!==doProcessId||r.status!=='pending';}).length;
   evidence.pass=evidence.successes===400&&evidence.persisted===400&&evidence.missing===0&&evidence.duplicates===0&&evidence.unexpected===0&&evidence.mismatches===0&&evidence.timeouts===0&&evidence.maxMs<=evidence.maxBudgetMs;
  }finally{await db.end();}
 }

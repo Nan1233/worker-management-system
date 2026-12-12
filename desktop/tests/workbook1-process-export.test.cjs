@@ -184,11 +184,11 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
     // The company's data presentation rule keeps fractions only for hours.
     const outputCol=Object.entries(form.fields).find(([,key])=>key==='output')?.[0];
     const hourlyCol=Object.entries(form.fields).find(([,key])=>key==='outputPerHour')?.[0];
-    if(stdCol) assert.equal(sheet.getCell(stdCol+dataRow).numFmt,'#,##0',
+    if(stdCol) assert.equal(sheet.getCell(stdCol+dataRow).numFmt,code==='CAN'?'#,##0.##':'#,##0',
       code+' total standard is whole pieces, never decimal SP/h');
-    if(outputCol) assert.equal(sheet.getCell(outputCol+dataRow).numFmt,'#,##0',
+    if(outputCol) assert.equal(sheet.getCell(outputCol+dataRow).numFmt,code==='CAN'?'#,##0.##':'#,##0',
       code+' output quantity is a whole number');
-    if(hourlyCol) assert.equal(sheet.getCell(hourlyCol+dataRow).numFmt,'#,##0',
+    if(hourlyCol) assert.equal(sheet.getCell(hourlyCol+dataRow).numFmt,code==='CAN'?'#,##0.##':'#,##0',
       code+' output/hour displays without decimal digits');
     const timeFields=Object.entries(form.fields).filter(([,key])=>/(?:time|hours|minutes|duration)/i.test(key));
     assert.ok(timeFields.length,code+' has time columns');
@@ -376,4 +376,151 @@ test('All six Workbook1 forms use Gia công percentage bands at thresholds',asyn
       }
     }
   }
+});
+
+
+for(const code of ['K1','K2']){
+ test(code+' owner resolved-hours historical target and corrected quantities survive XLSX round-trip',async()=>{
+  const {FORMS}=require('../electron/originalProcessExcelTemplate.cjs');
+  const {calculateProductionMetrics}=require('../electron/productionCalculationEngine.cjs');
+  const form=FORMS[code];
+  for(const [ok,ng] of [[185,15],[190,10]]){
+   const report={id:9001,process_code:code,operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',worker_code:'SYNTH-INSPECT',full_name:'Synthetic inspection',product_name:'SYNTH-X',shift:'A',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:ok,tt_ng:ng,actual_output:200,defects:[],deductions:[],dataSource:'production_reports',isApprovedDatabaseRecord:true};
+   const m=calculateProductionMetrics(report);
+   assert.deepEqual([m.workingTime,m.actualTime,m.deductionTime,m.plannedOutput,m.adjustedOutput,m.ok,m.allNg,m.achievement],[5,4,2,200,200,ok,ng,1]);
+   const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:code,payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{[code]:{reports:[report]}}}});
+   const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);
+   const sheet=book.getWorksheet(form.sheet);assert.ok(sheet);
+   const col=key=>Object.entries(form.fields).find(([,v])=>v===key)?.[0];
+   // Legacy K1/K2 templates begin with a date separator at form.first.
+   // Locate the exported record by the real hidden sync ID, not by layout offset.
+   const sync=book.getWorksheet('_KTC_SYNC');assert.ok(sync);
+   const meta=JSON.parse(String(sync.getCell('A1').value));
+   assert.equal(meta.sheetName,form.sheet);assert.equal(meta.processCode,code);
+   const idColumn=meta.columns.find(field=>field.key==='id');assert.ok(idColumn);
+   const matched=[];sheet.eachRow(row=>{if(row.getCell(idColumn.index).value===report.id)matched.push(row.number);});
+   assert.equal(matched.length,1,'exactly one report row for the exported ID');
+   assert.equal(matched[0],form.first+1,'date separator precedes report row');
+   assert.equal(sheet.getCell(form.first,1).value,'01/12/2026');
+   assert.equal(sync.getCell('A3').value,report.id);
+   const get=key=>{const cell=sheet.getCell(col(key)+matched[0]);return cell.type===ExcelJS.ValueType.Formula?cell.result:cell.value;};
+   assert.equal(get('actualTime'),4);assert.equal(get('output'),200);assert.equal(get('ok'),ok);assert.equal(get('ng'),ng);
+   assert.equal(get(code==='K1'?'expectedOutput':'standard'),200);assert.equal(get('achievement'),1);
+   if(code==='K2'){assert.equal(get('workingTime'),5);assert.equal(get('training'),.5);}
+  }
+ });
+}
+
+test('K2 export preserves explicit F zero or one independently of E and leaves legacy F missing',async()=>{
+ const {FORMS}=require('../electron/originalProcessExcelTemplate.cjs');
+ for(const f of [undefined,0,1]){
+  const report={id:9002,process_code:'K2',operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',worker_code:'SYNTH-K2',full_name:'Synthetic',product_name:'SYNTH-X',shift:'A',total_time:5,actual_time:f===0?5:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,tt_ok:185,tt_ng:15,actual_output:200,defects:[],deductions:[],extra_data:f===undefined?{}:{k2_shortage_hours:f},dataSource:'production_reports',isApprovedDatabaseRecord:true};
+  const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'K2',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{K2:{reports:[report]}}}});
+  const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);
+  const sheet=book.getWorksheet(FORMS.K2.sheet),meta=JSON.parse(book.getWorksheet('_KTC_SYNC').getCell('A1').value),id=meta.columns.find(c=>c.key==='id').index;
+  const rows=[];sheet.eachRow(row=>{if(row.getCell(id).value===report.id)rows.push(row);});
+  assert.equal(rows.length,1);const row=rows[0];
+  assert.equal(row.getCell('F').value,f===undefined?null:f);
+  assert.equal(row.getCell('E').value,2);assert.equal(row.getCell('V').value,5);
+  if(f===undefined) assert.equal(row.getCell('W').value,report.actual_time);
+  else assert.deepEqual(row.getCell('W').value,{formula:'V'+row.number+'-F'+row.number,result:report.actual_time});
+  assert.equal(row.getCell('Y').result,report.actual_time*50);
+ }
+});
+
+test('K2 explicit XLSX round trip retains excluded details and native cached formulas',async()=>{
+ const report={id:901,dataSource:'production_reports',isApprovedDatabaseRecord:true,process_code:'K2',work_date:'2026-11-10',worker_code:'SYNTH',full_name:'Synthetic',product_name:'P1',status:'approved',operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,tt_ok:185,tt_ng:15,actual_output:200,extra_data:{k2_shortage_hours:1},defects:[{defect_name:'Tái đi CVN',quantity:8},{defect_name:'KQD',quantity:4},{defect_name:'THIẾU LIỆU',quantity:5},{defect_name:'CHỜ XLBV',quantity:10}],deductions:[{deduction_name:'Synthetic E',hours:2}]};
+ const built=await buildProcessWorkbookLocal({date:'2026-11-01',processCode:'K2',payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',processes:{K2:{reports:[report]}}}});
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);const sheet=wb.getWorksheet('KIỂM 2');
+ let r;sheet.eachRow((row,i)=>{if(row.getCell('B').value==='SYNTH')r=i;});assert.ok(r);
+ const val=c=>sheet.getCell(c+r).value;
+ assert.equal(val('F'),1);assert.equal(val('V'),5);assert.deepEqual(val('W'),{formula:'V'+r+'-F'+r,result:4});
+ assert.equal(val('E').result,2);assert.equal(val('Y').result,200);assert.equal(val('AA').result,1);assert.equal(val('AD').result,185);assert.equal(val('AE').result,15);
+ assert.deepEqual(['CE','CF','CG','CH'].map(val),[8,5,10,4]);
+ assert.match(val('AE').formula,/CF\d+:CG\d+/);assert.doesNotMatch(val('AE').formula,/CE\d+|CH\d+/);
+});
+
+test('K1 actual template keeps R independent of S; metadata and historical target survive export',async()=>{
+ const {FORMS}=require('../electron/originalProcessExcelTemplate.cjs');
+ const template=new ExcelJS.Workbook();await template.xlsx.readFile(path.resolve(__dirname,'../../backend/templates/03_MAU_KIEM_1.xlsx'));
+ const original=template.getWorksheet(FORMS.K1.sheet);
+ assert.equal(original.getCell('R4').isMerged,false);assert.equal(original.getCell('S4').isMerged,false);assert.equal(original.getCell('S4').value,'NS/H');
+ const report={id:9011,dataSource:'production_reports',isApprovedDatabaseRecord:true,process_code:'K1',operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',worker_code:'SYNTH-K1',full_name:'Synthetic',product_name:'P1',total_time:6,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:173,tt_ng:27,actual_output:200,extra_data:{press_date:'2026-11-30',press_box_shift:'B / 01',k1_deduction_work:'Synthetic deduction'},defects:[],deductions:[]};
+ const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'K1',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{K1:{reports:[report]}}}});
+ const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);const sheet=book.getWorksheet(FORMS.K1.sheet);let row;sheet.eachRow(r=>{if(r.getCell('B').value===report.worker_code)row=r;});assert.ok(row);
+ assert.equal(row.getCell('F').value,'2026-11-30');assert.equal(row.getCell('H').value,'B / 01');assert.equal(row.getCell('J').value,'Synthetic deduction');
+ assert.equal(row.getCell('N').value,4);assert.equal(row.getCell('O').result,200);assert.equal(row.getCell('Q').result,1);assert.equal(row.getCell('S').result,50);assert.equal(row.getCell('U').value,27);assert.equal(row.getCell('R').isMerged,false);
+});
+
+test('mixed K2 workbook preserves legacy, explicit zero and explicit one independently',async()=>{const defects=[{defect_name:'Tái đi CVN',quantity:8},{defect_name:'KQD',quantity:4},{defect_name:'THIẾU LIỆU',quantity:5},{defect_name:'CHỜ XLBV',quantity:10}];const reports=[undefined,0,1].map((f,i)=>({id:9100+i,dataSource:'production_reports',isApprovedDatabaseRecord:true,process_code:'K2',work_date:'2026-11-10',worker_code:'SYNTH-'+i,full_name:'Synthetic',product_name:'P1',status:'approved',operation_mode:'MANUAL',total_time:f===undefined?6:4+f,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,tt_ok:f===undefined?173:185,tt_ng:f===undefined?27:15,actual_output:200,extra_data:f===undefined?{}:{k2_shortage_hours:f},defects,deductions:[{deduction_name:'Synthetic E',hours:2}]}));const built=await buildProcessWorkbookLocal({date:'2026-11-01',processCode:'K2',payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',processes:{K2:{reports}}}});const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);const sheet=wb.getWorksheet('KIỂM 2');for(const [i,report] of reports.entries()){let row;sheet.eachRow(r=>{if(r.getCell('B').value===report.worker_code)row=r;});assert.ok(row);const value=c=>{const v=row.getCell(c).value;return v&&typeof v==='object'&&'formula' in v?v.result:v;};assert.equal(value('F'),i===0?null:i-1);assert.equal(value('W'),4);assert.equal(value('E'),2);assert.equal(value('Y'),200);assert.equal(value('AE'),report.tt_ng);assert.deepEqual(['CE','CF','CG','CH'].map(value),[8,5,10,4]);if(i>0){assert.equal(row.getCell('W').formula,'V'+row.number+'-F'+row.number);assert.match(row.getCell('AE').formula,/CF\d+:CG\d+/);}}});
+
+test('K2 empty workbook registers F in the sync contract',async()=>{const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'K2',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{}}});const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);const meta=JSON.parse(String(wb.getWorksheet('_KTC_SYNC').getCell('A1').value));assert.equal(meta.columns.filter(c=>c.key==='extra:k2_shortage_hours').length,1);assert.equal(meta.columns.find(c=>c.key==='extra:k2_shortage_hours').index,6);assert.equal(built.columnContract.cols['extra:k2_shortage_hours'],6);});
+
+test('CAN approved kg round-trip preserves decimal output, NG details and format',async()=>{const report={id:9123,process_code:'CAN',operation_mode:'MACHINE',status:'approved',dataSource:'production_reports',isApprovedDatabaseRecord:true,work_date:'2026-12-01',worker_code:'SYNTH-CAN',full_name:'Synthetic CAN',product_name:'P1',machine_no:'M1',shift:'A',total_time:2,actual_time:2,deduction_time:0,standard_output:10,training_percent_snapshot:100,tt_ok:'12.35',tt_ng:'0.15',actual_output:'12.50',defects:[{defect_type_code:'CAN01',defect_type_name:'CAN01',defect_quantity:.15}],deductions:[]};const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'CAN',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{CAN:{reports:[report]}}}});const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);const sheet=wb.getWorksheet(WORKBOOK1_FORMS.CAN.sheet);let row;sheet.eachRow(r=>{if(r.getCell('C').value===report.worker_code)row=r;});assert.ok(row);assert.equal(row.getCell('K').value,12.5);assert.equal(row.getCell('O').value,.15);assert.equal(row.getCell('Q').value,.15);assert.equal(row.getCell('K').numFmt,'#,##0.##');});
+
+
+test('EP workbook sync metadata keeps historical training, integer quantities and worker net hours',async()=>{
+ const report={id:9321,process_id:7,process_code:'EP',operation_mode:'MACHINE',status:'approved',dataSource:'production_reports',isApprovedDatabaseRecord:true,work_date:'2026-12-01',updated_at:'2026-12-02T00:00:00Z',worker_code:'SYNTH-EP',full_name:'Synthetic EP',product_name:'P1',machine_no:'M1',shift:'A',total_time:3,actual_time:2,deduction_time:1,standard_output:10,training_percent_snapshot:50,training_percent:100,tt_ok:14,tt_ng:1,actual_output:15,defects:[{defect_type_id:12,defect_code:'EP01',quantity:1}],deductions:[]};
+ const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'EP',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{EP:{reports:[report]}}}});
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
+ const sync=wb.getWorksheet('_KTC_SYNC');assert.equal(sync.getCell('A3').value,report.id);const original=JSON.parse(String(sync.getCell('D3').value));
+ assert.equal(original.training_percent,50);assert.equal(original.actual_time,2);assert.equal(original.tt_ok,14);assert.deepEqual(original.defects,[{defect_type_id:12,quantity:1}]);
+});
+
+
+test('CAN Excel sync normalization preserves kg edits, hidden details and metadata comparison',()=>{
+ const {normalizeEditable,fieldValue,mergeEditableDetails}=require('../electron/excelDbSync.cjs')._private;
+ const columns=[{key:'ok',index:1},{key:'defect:11',index:2,typeId:11}];
+ const original={tt_ok:12.35,defects:[{defect_type_id:11,quantity:.15},{defect_type_id:12,quantity:.2}]};
+ const current={ok:12.35,'defect:11':.15};
+ const unchanged=normalizeEditable(current,columns,'MACHINE',original,'CAN');
+ assert.equal(unchanged.tt_ok,12.35);
+ assert.deepEqual(unchanged.defects,original.defects);
+ assert.deepEqual(fieldValue('defects',unchanged.defects,'CAN'),fieldValue('defects',original.defects,'CAN'));
+ const edited=normalizeEditable({ok:'12,45','defect:11':{formula:'0.10',result:.1}},columns,'MACHINE',original,'CAN');
+ assert.equal(edited.tt_ok,12.45);
+ assert.deepEqual(edited.defects,[{defect_type_id:11,quantity:.1},{defect_type_id:12,quantity:.2}]);
+ assert.equal(fieldValue('tt_ok','12.35','CAN'),12.35);
+ assert.throws(()=>normalizeEditable({ok:12.351},columns,'MACHINE',original,'CAN'),/hai chữ số/);
+ assert.throws(()=>normalizeEditable({ok:12.35,'defect:11':.151},columns,'MACHINE',original,'CAN'),/hai chữ số/);
+ assert.equal(normalizeEditable({ok:12,'defect:11':1},columns,'MACHINE',{},'EP').tt_ok,12);
+ assert.deepEqual(mergeEditableDetails({'defect:11':1},columns,'defect:',[],'defect_type_id','quantity',true),[{defect_type_id:11,quantity:1}]);
+});
+
+
+test('XLBV Excel sync keeps whole quantities and rejects fractional input without rounding',()=>{
+ const {normalizeEditable,fieldValue}=require('../electron/excelDbSync.cjs')._private;
+ const columns=[{key:'ok'},{key:'defect:12',typeId:12}];
+ const original={tt_ok:14,defects:[{defect_type_id:12,quantity:1}]};
+ const valid=normalizeEditable({ok:14,'defect:12':1},columns,'MANUAL',original,'XLBV');
+ assert.equal(valid.tt_ok,14);assert.deepEqual(valid.defects,original.defects);
+ assert.equal(normalizeEditable({ok:'14.00','defect:12':0},columns,'MANUAL',original,'XLBV').tt_ok,14);
+ for(const value of [12.5,-1,'invalid',true,Number.MAX_SAFE_INTEGER+1]){
+  assert.throws(()=>normalizeEditable({ok:value,'defect:12':1},columns,'MANUAL',original,'XLBV'),/số nguyên/);
+  assert.throws(()=>normalizeEditable({ok:14,'defect:12':value},columns,'MANUAL',original,'XLBV'),/số nguyên/);
+ }
+ assert.deepEqual(fieldValue('defects',original.defects,'XLBV'),original.defects);
+});
+
+
+test('SX3 Excel sync preserves integer OK/NG and rejects fractional or invalid input',()=>{
+ const {normalizeEditable,fieldValue}=require('../electron/excelDbSync.cjs')._private;
+ const columns=[{key:'ok'},{key:'defect:12',typeId:12}],original={tt_ok:14,defects:[{defect_type_id:12,quantity:1}]};
+ const valid=normalizeEditable({ok:'14.00','defect:12':1},columns,'MANUAL',original,'SX3');assert.equal(valid.tt_ok,14);assert.deepEqual(valid.defects,original.defects);
+ for(const value of [12.5,-1,'invalid',true,Number.MAX_SAFE_INTEGER+1]){
+  assert.throws(()=>normalizeEditable({ok:value,'defect:12':1},columns,'MANUAL',original,'SX3'),/số nguyên/);
+  assert.throws(()=>normalizeEditable({ok:14,'defect:12':value},columns,'MANUAL',original,'SX3'),/số nguyên/);
+ }
+ assert.deepEqual(fieldValue('defects',original.defects,'SX3'),original.defects);
+});
+
+
+test('CAN EP workbook targets reference net worker hours rather than gross time',async()=>{
+ for(const code of ['CAN','EP']){
+  const report={id:9701,process_code:code,operation_mode:'MACHINE',status:'approved',dataSource:'production_reports',isApprovedDatabaseRecord:true,work_date:'2026-12-01',worker_code:'SYNTH-NET',full_name:'Synthetic',product_name:'P1',machine_no:'M1',shift:'A',total_time:3,actual_time:2,deduction_time:1,standard_output:10,training_percent_snapshot:50,tt_ok:code==='CAN'?12.35:14,tt_ng:code==='CAN'?.15:1,actual_output:code==='CAN'?12.5:15,defects:[],deductions:[]};
+  const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:code,payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{[code]:{reports:[report]}}}});
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);const sheet=wb.getWorksheet(WORKBOOK1_FORMS[code].sheet);let row;sheet.eachRow(r=>{if(r.getCell('C').value===report.worker_code)row=r;});assert.ok(row);
+  const [net,gross,target]=code==='CAN'?['G','AA','J']:['H','AG','K'];
+  assert.equal(row.getCell(net).value,2);assert.equal(row.getCell(gross).value,3);assert.equal(row.getCell(target).result,20);assert.ok(row.getCell(target).formula.includes(net+row.number));
+ }
 });

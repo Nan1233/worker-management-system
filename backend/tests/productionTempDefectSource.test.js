@@ -52,3 +52,15 @@ test("deduction guard and split-child validation remain unchanged",()=>{
     assert.match(source,/selectReportDefects\(machineLines, defectsInput\)/);
     assert.match(source,/resolveMasterDetails\(data.process_id, reportDefects, deductionsInput, db\)/);
 });
+
+test("K2 explicit machine E uses line detail, legacy keeps parent deduction input",async()=>{
+ const start=source.indexOf("const resolved = k2.present && machineLines.length");
+ assert.ok(start>=0);
+ const end=source.indexOf(";",start);
+ const expression=source.slice(start,end).replace("const resolved = ","return ");
+ const run=Object.getPrototypeOf(async function(){}).constructor("k2","machineLines","data","reportDefects","deductionsInput","db","resolveMasterDetails",expression);
+ const parent=[{hours:1}], line=[{hours:2}], spy=async(p,d,e)=>e;
+ assert.deepEqual(await run({present:true},[{deductions:line}],{process_id:5},[],parent,null,spy),line);
+ assert.deepEqual(await run({present:false},[{deductions:line}],{process_id:4},[],parent,null,spy),parent);
+ assert.deepEqual(await run({present:false},[{deductions:line}],{process_id:5},[],parent,null,spy),parent);
+});

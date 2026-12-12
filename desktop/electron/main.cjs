@@ -209,7 +209,7 @@ async function downloadProcessExcel(token, date, rawProcessInfo, attempt = 1) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const { compactCompletedBackupMonths, pruneExcelBackupRetention } = createExcelBackupRetention({ writeLog });
+const { compactCompletedBackupMonths, pruneExcelBackupRetention, resolveBackupFolderName } = createExcelBackupRetention({ writeLog });
 
 async function backupExistingExcel(filePath, syncDate, exportRoot) {
   let sourceFound = false;
@@ -221,8 +221,7 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
     assertDate(syncDate);
     const [year, month] = syncDate.split('-');
     const relative = path.relative(exportRoot || getExportRoot(), filePath);
-    const relativeParts = relative.split(path.sep);
-    const processName = safeFolderName(relativeParts.length >= 2 ? relativeParts[1] : 'Tong hop');
+    const processName = safeFolderName(resolveBackupFolderName({ relativePath: relative, filePath }));
     const processBackupRoot = path.join(
       getDocumentsRoot(),
       'KTC',
@@ -272,7 +271,59 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
 
 
 
-async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}) {
+async function backupIncompatibleExcel(filePath, syncDate, exportRoot, {
+  backupCategory = 'layout-incompatible',
+  backupEvent = 'EXCEL_LEGACY_LAYOUT_BACKUP_CREATED',
+  failureEvent = 'EXCEL_LEGACY_LAYOUT_BACKUP_FAILED'
+} = {}) {
+  assertDate(syncDate);
+  const [year, month] = syncDate.split('-');
+  const relative = path.relative(exportRoot || getExportRoot(), filePath);
+  const processName = safeFolderName(resolveBackupFolderName({ relativePath: relative, filePath }));
+  const backupRoot = path.join(
+    getDocumentsRoot(), 'KTC', 'Backup', 'Excel', processName, backupCategory, year, month
+  );
+  await fs.mkdir(backupRoot, { recursive: true });
+
+  const suffix = String(Date.now()) + '_' + randomUUID();
+  const backupPath = path.join(
+    backupRoot,
+    path.basename(filePath, '.xlsx') + '_' + syncDate + '_' + suffix + '.xlsx'
+  );
+  const stagedPath = backupPath + '.tmp';
+  let originalStat;
+  try {
+    originalStat = await fs.stat(filePath);
+    if (!originalStat.isFile()) throw new Error('Workbook đích không phải file thường');
+    await fs.copyFile(filePath, stagedPath, fsSync.constants.COPYFILE_EXCL);
+    const [source, staged, afterCopyStat] = await Promise.all([
+      fs.readFile(filePath), fs.readFile(stagedPath), fs.stat(filePath)
+    ]);
+    if (source.length !== originalStat.size || !source.equals(staged) || staged.length === 0 ||
+        afterCopyStat.mtimeMs !== originalStat.mtimeMs || afterCopyStat.size !== originalStat.size ||
+        afterCopyStat.ctimeMs !== originalStat.ctimeMs) {
+      throw new Error('Workbook thay đổi hoặc bản sao lưu không khớp');
+    }
+    await fs.rename(stagedPath, backupPath);
+    const verifiedBackup = await fs.readFile(backupPath);
+    if (!verifiedBackup.equals(source)) throw new Error('Xác minh file sao lưu workbook không thành công');
+    await writeLog('WARN', backupEvent, { filePath, backupPath, syncDate });
+    return backupPath;
+  } catch (error) {
+    await fs.rm(backupPath, { force: true }).catch(() => {});
+    await writeLog('ERROR', failureEvent, {
+      filePath, backupPath, syncDate, ...normalizeError(error)
+    });
+    throw new Error('Không thể sao lưu workbook mẫu cũ trước khi thay: ' + error.message);
+  } finally {
+    await fs.rm(stagedPath, { force: true }).catch(() => {});
+  }
+}
+
+async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeReplace = async () => {}, {
+  allowIncompatibleLayoutMigration = false,
+  allowUnimportedChangesMigration = false
+} = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
     throw Object.assign(new Error('Workbook buffer is empty or not an XLSX ZIP archive'), { code: 'INVALID_XLSX_BUFFER' });
   }
@@ -284,8 +335,27 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
   let existingStat;
   try { existingStat = await fs.stat(filePath); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
+  let legacyLayoutBackupPath = null;
+  let unimportedChangesBackupPath = null;
   if (existingStat) {
-    const parsed = await readExcelChanges(filePath, { readOnly: true });
+    let parsed;
+    try {
+      parsed = await readExcelChanges(filePath, { readOnly: true });
+    } catch (error) {
+      if (error.code !== 'EXCEL_SYNC_LAYOUT_INCOMPATIBLE' || !allowIncompatibleLayoutMigration) {
+        if (error.code !== 'EXCEL_SYNC_LAYOUT_INCOMPATIBLE') throw error;
+        throw Object.assign(new Error(
+          `${error.message}. File hiện tại được giữ lại. Hãy sao lưu và đối chiếu dữ liệu trước khi chuyển sang mẫu mới.`,
+          { cause: error }
+        ), { code: error.code });
+      }
+      legacyLayoutBackupPath = await backupIncompatibleExcel(filePath, syncDate, exportRoot);
+      parsed = { managed: false, changes: [] };
+      await writeLog('WARN', 'EXCEL_LEGACY_LAYOUT_REBUILT_FROM_APPROVED_DB', {
+        filePath, backupPath: legacyLayoutBackupPath, syncDate,
+        message: 'Tạo workbook mới từ dữ liệu đã duyệt; workbook mẫu cũ được giữ trong backup.'
+      });
+    }
     const after = await fs.stat(filePath);
     if (after.mtimeMs !== existingStat.mtimeMs || after.size !== existingStat.size) {
       throw Object.assign(new Error('Excel đang thay đổi, hãy thử lại.'), { code: 'EXCEL_CHANGED_DURING_CHECK' });
@@ -293,7 +363,19 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
     const applied = excelDbSyncState.get(filePath);
     const existingHash = parsed.managed && parsed.changes.length ? createHash('sha256').update(await fs.readFile(filePath)).digest('hex') : null;
     if (existingHash && applied?.appliedHash !== existingHash && !(await hasImportReceipt(filePath, existingHash))) {
-      throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
+      if (!allowUnimportedChangesMigration) {
+        throw Object.assign(new Error('Excel còn chỉnh sửa chưa nhập TiDB. Hãy xử lý trước khi cập nhật.'), { code: 'EXCEL_UNIMPORTED_CHANGES' });
+      }
+      unimportedChangesBackupPath = await backupIncompatibleExcel(filePath, syncDate, exportRoot, {
+        backupCategory: 'unimported-changes',
+        backupEvent: 'EXCEL_UNIMPORTED_CHANGES_BACKUP_CREATED',
+        failureEvent: 'EXCEL_UNIMPORTED_CHANGES_BACKUP_FAILED'
+      });
+      await writeLog('WARN', 'EXCEL_UNIMPORTED_CHANGES_REBUILT_FROM_APPROVED_DB', {
+        filePath, backupPath: unimportedChangesBackupPath, syncDate,
+        changeCount: parsed.changes.length,
+        message: 'Workbook có chỉnh sửa chưa nhập được sao lưu; tạo lại từ dữ liệu approved trong DB.'
+      });
     }
   }
   async function assertTargetUnchanged() {
@@ -306,7 +388,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       throw Object.assign(new Error('Workbook đã thay đổi sau khi kiểm tra. Hãy đồng bộ lại.'), { code: 'EXCEL_TARGET_CHANGED' });
     }
   }
-  const backupPath = await backupExistingExcel(filePath, syncDate, exportRoot);
+  const backupPath = unimportedChangesBackupPath || legacyLayoutBackupPath || await backupExistingExcel(filePath, syncDate, exportRoot);
   try {
     const handle = await fs.open(temporaryPath, 'wx');
     try {
@@ -316,8 +398,7 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       await handle.close();
     }
     const staged = await fs.readFile(temporaryPath);
-    if (staged.length !== buffer.length ||
-        createHash('sha256').update(staged).digest('hex') !== expectedHash) {
+    if (!staged.equals(buffer)) {
       throw Object.assign(new Error('Workbook tạm không khớp dữ liệu xuất. Giữ nguyên file Excel hiện tại.'), { code: 'EXCEL_STAGE_VERIFY_FAILED' });
     }
   } catch (error) {
@@ -335,11 +416,21 @@ async function atomicOverwrite(filePath, buffer, syncDate, exportRoot, beforeRep
       await assertTargetUnchanged();
       await fs.rename(temporaryPath, filePath);
       excelDbSyncState.delete(filePath);
-      await fs.rm(importReceiptPath(filePath), { force: true }).catch(error => writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_REMOVE_FAILED', { filePath, ...normalizeError(error) }));
+      await fs.rm(importReceiptPath(filePath), { force: true }).catch(async error => {
+        // The workbook is already committed by rename. Diagnostics must not
+        // convert a successful write into a retry of a missing temporary file.
+        try { await writeLog('WARN', 'EXCEL_IMPORT_RECEIPT_REMOVE_FAILED', { filePath, ...normalizeError(error) }); } catch {}
+      });
       // Pending chỉ là bản chờ khi file đang khóa. Khi lần đồng bộ mới đã ghi
       // thành công từ dữ liệu DB mới nhất, xóa pending cũ để tránh áp dụng dữ liệu cũ.
       await fs.rm(`${filePath}.pending.xlsx`, { force: true }).catch(() => {});
-      return { saved: true, pendingPath: null, backupPath };
+      return {
+        saved: true,
+        pendingPath: null,
+        backupPath,
+        legacyLayoutReplaced: Boolean(legacyLayoutBackupPath),
+        unimportedChangesReplaced: Boolean(unimportedChangesBackupPath)
+      };
     } catch (error) {
       lastError = error;
       if (['EXCEL_TARGET_CHANGED', 'NAS_LOCK_UNAVAILABLE'].includes(error.code)) {
@@ -896,7 +987,10 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
           if (error.code !== 'ENOENT') throw error;
         }
       }
-      return atomicOverwrite(target, buffer, date, targetRoot, () => assertNasWriteAllowed(targetRoot));
+      return atomicOverwrite(target, buffer, date, targetRoot, () => assertNasWriteAllowed(targetRoot), {
+        allowIncompatibleLayoutMigration: !partial && source === 'manual:yearly',
+        allowUnimportedChangesMigration: !partial && source === 'manual:yearly'
+      });
     }
     let primary;
     try {
@@ -1180,6 +1274,8 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
         saved: writeResult.saved,
         pendingPath: writeResult.pendingPath,
         backupPath: writeResult.backupPath,
+        legacyLayoutReplaced: writeResult.legacyLayoutReplaced === true,
+        unimportedChangesReplaced: writeResult.unimportedChangesReplaced === true,
         success: writeResult.saved === true,
         source: 'desktop-local',
         sheetResult: processBuilt.result,
@@ -1325,18 +1421,20 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
   });
   return result;
 }
-async function performSync({ date, source }) {
+async function performSync({ date, source, months = null, expectedRoot = null }) {
   const startedAt = Date.now();
   assertDate(date);
   const [year] = date.split('-');
   const root = getExportRoot();
+  if (expectedRoot && root !== expectedRoot) throw new Error('Thư mục xuất Excel đã thay đổi. Hãy khôi phục thư mục cũ trước khi xuất lại.');
+  const requestedMonths = months || Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const monthResults = [];
   await writeLog('INFO', 'YEARLY_APPROVED_EXPORT_START', {
-    year, source, monthsRequested: 12, policy: 'ALL_APPROVED_REPORTS_BY_MONTH'
+    year, source, monthsRequested: requestedMonths.length, policy: 'ALL_APPROVED_REPORTS_BY_MONTH'
   });
 
-  for (let month = 1; month <= 12; month += 1) {
-    const monthText = String(month).padStart(2, '0');
+  for (const yearMonth of requestedMonths) {
+    const monthText = yearMonth.slice(5);
     const monthDate = `${year}-${monthText}-01`;
     try {
       const result = await performSyncSingleMonth({ date: monthDate, source: `${source}:yearly` });
@@ -1358,7 +1456,9 @@ async function performSync({ date, source }) {
         yearMonth: `${year}-${monthText}`,
         success: false,
         skipped: false,
-        error: error.message,
+        code: error?.code || null,
+        message: error?.message || 'Lỗi xuất Excel không xác định',
+        error: error?.message || 'Lỗi xuất Excel không xác định',
         files: []
       });
       await writeLog('ERROR', 'YEARLY_APPROVED_EXPORT_MONTH_FAILED', {
@@ -1376,7 +1476,15 @@ async function performSync({ date, source }) {
   const hasExportedData = exportedMonths.some(item => item.primarySavedCount > 0 || item.mirrorSavedCount > 0);
   const success = hasExportedData && failedMonths.length === 0 &&
     exportedMonths.every((item) => item.success);
+  const describeMonth = item => `${item.yearMonth}: ${item.code ? '[' + item.code + '] ' : ''}${item.message || item.error || 'Không có chi tiết lỗi'}`;
+  const detail = [`Tháng thành công: ${monthResults.filter(item => item.success && !item.skipped).map(item => item.yearMonth).join(', ') || 'Không có'}`, `Tháng trống: ${skippedMonths.map(item => item.yearMonth).join(', ') || 'Không có'}`, ...failedMonths.map(describeMonth)].join('\n');
   const result = {
+    monthsRequested: monthResults.length,
+    successfulMonthCount: monthResults.filter(item => item.success && !item.skipped).length,
+    failedMonthCount: failedMonths.length,
+    skippedMonthCount: skippedMonths.length,
+    failedMonths: failedMonths.map(item => item.yearMonth),
+    detail,
     success,
     partialSuccess: hasExportedData && failedMonths.length > 0,
     skipped: !hasExportedData && failedMonths.length === 0,
@@ -1384,9 +1492,9 @@ async function performSync({ date, source }) {
     message: success
       ? `Đã cập nhật báo cáo approved năm ${year}: ${exportedMonths.length} tháng có dữ liệu; bỏ qua ${skippedMonths.length} tháng trống.`
       : hasExportedData
-        ? `Đã xuất một phần báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi. Kiểm tra desktop.log.`
+        ? `Đã xuất một phần báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}).\n${detail}`
         : failedMonths.length
-          ? `Không thể xuất báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi.`
+          ? `Không thể xuất báo cáo năm ${year}; có ${failedMonths.length} tháng lỗi (${failedMonths.map(item => item.yearMonth).join(', ')}).\n${detail}`
           : `Năm ${year} chưa có báo cáo approved để xuất.`,
     date,
     year,
@@ -1406,7 +1514,7 @@ async function performSync({ date, source }) {
   return result;
 }
 
-async function syncAllProcessExcel({ date, source = 'manual', token: requestedToken = '', scope = 'year', processCodes = null } = {}) {
+async function syncAllProcessExcel({ date, source = 'manual', token: requestedToken = '', scope = 'year', processCodes = null, months = null, expectedRoot = null } = {}) {
   assertDate(date);
   const token = await waitForUsableRendererToken(requestedToken, 8_000);
   if (!token) throw new Error('Chưa đăng nhập hoặc thiếu token.');
@@ -1425,7 +1533,7 @@ async function syncAllProcessExcel({ date, source = 'manual', token: requestedTo
   currentToken = token;
   try {
     await writeLog('INFO', 'EXCEL_SYNC_LOCK_ACQUIRED', { date, source, queuedManualSyncCount });
-    return await (scope === 'month' ? performSyncSingleMonth({ date, source, processCodes }) : performSync({ date, source }));
+    return await (scope === 'month' ? performSyncSingleMonth({ date, source, processCodes }) : performSync({ date, source, months, expectedRoot }));
   } finally {
     syncRunning = false;
     await writeLog('INFO', 'EXCEL_SYNC_LOCK_RELEASED', { date, source, queuedManualSyncCount });
@@ -1483,7 +1591,7 @@ async function runAutomaticSync() {
     if (retryMonth) lastRetryMonth = retryMonth;
     const result = await syncAllProcessExcel(retryMonth
       ? { date: retryMonth + '-01', source: 'automatic-retry', scope: 'month' }
-      : { date: getDateParts().date, source: 'automatic' });
+      : { date: getDateParts().date, source: 'automatic', scope: 'month' });
     if (result?.success) lastSuccessfulSyncAt = Date.now();
     sendRenderer('ktc-excel-sync-result', result);
   } catch (error) {
@@ -1788,7 +1896,11 @@ function createWindow() {
   mainWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
     void writeLog(level >= 3 ? 'ERROR' : 'INFO', 'RENDERER', { message, line, sourceId });
   });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    if (tokenDiscoveryTimer) clearInterval(tokenDiscoveryTimer);
+    tokenDiscoveryTimer = null;
+    mainWindow = null;
+  });
 
   void mainWindow.loadFile(FRONTEND_INDEX).catch(async (error) => {
     await writeLog('ERROR', 'LOAD_FILE_FAILED', { frontendIndex: FRONTEND_INDEX, ...normalizeError(error) });
@@ -1802,7 +1914,11 @@ ipcMain.on('ktc-network-online', (event) => {
 });
 
 async function handleManualExcelSync(payload) {
+  if (payload != null && (typeof payload !== 'object' || Array.isArray(payload))) throw new Error('Yêu cầu đồng bộ Excel không hợp lệ.');
   const request = payload || {};
+  if (request.scope != null && !['month', 'year'].includes(request.scope)) throw new Error('Phạm vi đồng bộ Excel không hợp lệ.');
+  if (request.date != null && typeof request.date !== 'string') throw new Error('Ngày đồng bộ Excel không hợp lệ.');
+  if (request.token != null && typeof request.token !== 'string') throw new Error('Phiên đăng nhập không hợp lệ.');
   const date = request.date || getDateParts().date;
   const validCodes = Object.keys(getProcessSheets());
   const requested = request.processCodes;
@@ -1810,6 +1926,10 @@ async function handleManualExcelSync(payload) {
   const selected = requested == null ? null : [...new Set(requested)];
   const processCodes = selected && selected.length < validCodes.length ? selected : null;
   const scope = processCodes || request.scope === 'month' ? 'month' : 'year';
+  assertDate(date);
+  const months = request.months == null ? null : request.months;
+  if (months !== null && (scope !== 'year' || !Array.isArray(months) || !months.length || months.length > 12 || months.some(month => typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.slice(0,4) !== date.slice(0,4)) || new Set(months).size !== months.length || typeof request.expectedRoot !== 'string' || !request.expectedRoot)) throw new Error('Danh sách tháng xuất lại không hợp lệ.');
+  const expectedRoot = months ? request.expectedRoot : null;
   const startedAt = Date.now();
   const requestId = randomUUID();
   const measurement = { requestId, date, scope, processCodes: processCodes || null };
@@ -1820,7 +1940,7 @@ async function handleManualExcelSync(payload) {
       throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng xuất, đăng nhập lại rồi thử cập nhật Excel.');
     }
     await writeLog('INFO', 'MANUAL_EXCEL_TOKEN_RESOLVED', { date });
-    const result = await enqueueManualExcelSync({ date, source: 'manual', token, scope, processCodes });
+    const result = await enqueueManualExcelSync({ date, source: 'manual', token, scope, processCodes, months, expectedRoot });
     await writeLog(result?.success ? 'INFO' : 'WARN', 'MANUAL_EXCEL_SYNC_FINISHED', {
       ...measurement,
       success: Boolean(result?.success),
@@ -2093,7 +2213,21 @@ app.on('activate', () => {
   if (!hasSingleInstanceLock || quitting) return;
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  // Do not terminate while a workbook or import transaction is in flight.
+  if (syncRunning || excelDbSyncRunning || automaticSyncRunning) {
+    event.preventDefault();
+    if (!quitting) {
+      quitting = true;
+      stopAutomaticSync();
+      const drain = setInterval(() => {
+        if (syncRunning || excelDbSyncRunning || automaticSyncRunning) return;
+        clearInterval(drain);
+        app.quit();
+      }, 250);
+    }
+    return;
+  }
   quitting = true;
   if (tokenDiscoveryTimer) clearInterval(tokenDiscoveryTimer);
   if (excelDbSyncTimer) clearInterval(excelDbSyncTimer);

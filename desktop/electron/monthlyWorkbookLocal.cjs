@@ -82,6 +82,7 @@ const PROCESS_TEMPLATE_SCHEMAS = Object.freeze({
     defects: ['Dị vật do NVL','Tạp chất do NVL','DV dính via','DV do SX1','Bẩn do NVL','Bẩn (đen, trắng,vàng)','Bẩn khuôn','Bẩn chờ giặt','Biến dạng','Cách bậc','Thiếu NL','Bít lỗ','NG kích thước','Tắc vòi','NG KT','Lỗi khuôn','Hằn','Rách ĐPK','Rách','Rách lỗ rót','Xước sơn','Hở sắt','Rách do XLBV','Dính bavia','Bavia lòng trong','Chờ XLBV','Khác màu','Loang màu','Lẫn khuôn','Không khí - sống','Lỗi khác']
   },
   K2: {
+    extras: [{ key: 'k2_shortage_hours', header: 'Thiếu sản lượng (F, giờ)', kind: 'decimal' }],
     deductions: ['Thiếu sản lượng','Nghỉ giải lao','5S','Chuyển mã','Lau ố, lau gót chống','Lăn mốc','Hỗ trợ','Lau khay, lọc khay','Quét hàng, thổi bụi','Giao ca','Học kiểm, đào tạo','Check hàng','Xem MGH, mất điện','Lấy hàng và cất hàng','Đi muộn về sớm'],
     defects: ['Nứt vỡ, CSN, KĐĐ','Cắt lẹm, CP, 502','CS bẩn (hủy)','Bavia do cắt, không chân số','Lõm csu','Đảo, BD, HV','Mặt mài','Lẫn csu, thiếu cs','Không ĐT','Lồng- mài ngược','Coleet, K gót','K rãnh','K do gia lưu','K do gá','K va vào đá','Trục xước, bv trục','Dập trục','Bẩn Trục','Trục sét, lớp mạ','KNCC','BV đầu vào','Rỗ khí','Lỗ rách','Rách lòng trong','Rách cs non','Dị vật','Mài sót','MM Loang- sần, lõm','Mẻ cạnh, mẻ bánh răng','Nứt đường phân khuôn','Lẫn NVL','Bẩn NCC','Mốc cs','Chân bánh răng ngắn-dài, Cao su ngắn','Cao su dài','CHÂN BV SÂU, thiếu gate, chân gate cao','MM thô','NDPK','Hằn cs, nhăn','LBM','Rách ngang','CS BÓNG','NG-bàn đá','CS móp','Bavia bánh răng','KHOẢNG SÁNG','Lỗi rót','Khác','Tên lỗi khác(KĐTâm)','HCKT','Tái đi CVN','THIẾU LIỆU','CHỜ XLBV']
   },
@@ -288,7 +289,10 @@ function excelOperationModeLabel(value) {
 }
 
 function reportSnapshot(report, settings = {}) {
-  const metrics = report.calculationSnapshot || calculateProductionMetrics(report, settings);
+  const inspection = ['K1','K2'].includes(normalize(report.process_code));
+  const can = normalize(report.process_code) === 'CAN' || Number(report.process_id) === 8;
+  const ep = normalize(report.process_code) === 'EP' || Number(report.process_id) === 7;
+  const metrics = inspection || can || ep ? calculateProductionMetrics(report, settings) : (report.calculationSnapshot || calculateProductionMetrics(report, settings));
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
   // unchanged, but make the exported total agree with those detail columns.
@@ -299,7 +303,7 @@ function reportSnapshot(report, settings = {}) {
   const detailDeductionHours = isGcMachine ? 0 : reportDetailItems(report, report.process_code, 'deduction')
     .reduce((sum, item) => sum + Math.max(0, detailValue(item, 'deduction') || 0), 0);
   const reportedDeductionHours = asNumber(metrics.deductionTime);
-  const exportDeductionHours = !isGcMachine && detailDeductionHours > 0
+  const exportDeductionHours = !can && !ep && !isGcMachine && detailDeductionHours > 0
     && (reportedDeductionHours === null || Math.abs(reportedDeductionHours) < 0.000001)
     ? detailDeductionHours : reportedDeductionHours;
   // Source-of-truth rule: effective work time, output, and the hourly
@@ -391,13 +395,21 @@ function reportDetailItems(report, processCode, kind) {
   const reportItems = Array.isArray(report?.[reportKey]) ? report[reportKey] : [];
   const isGcMachine = normalize(processCode) === 'GC'
     && normalize(report?.operation_mode) === 'MACHINE';
-  const lines = Array.isArray(report?.machineLines) ? report.machineLines : [];
-  if (!isGcMachine || !lines.length) return reportItems;
+  const lines = Array.isArray(report?.machineLines) ? report.machineLines : Array.isArray(report?.machine_lines) ? report.machine_lines : [];
+  const explicitK2Machine = normalize(processCode) === 'K2' && normalize(report?.operation_mode) === 'MACHINE' && Object.prototype.hasOwnProperty.call(parseExtraData(report),'k2_shortage_hours');
+  const canDefects = (normalize(processCode) === 'CAN' || Number(report?.process_id) === 8) && kind === 'defect';
+  if ((!isGcMachine && !explicitK2Machine && !canDefects) || !lines.length) return reportItems;
 
   const lineItems = lines.flatMap((line) => {
-    const direct = parseDetailArray(line?.[kind]);
+    const direct = parseDetailArray(line?.[kind] ?? line?.[reportKey]);
     if (direct.length) return direct;
-    return parseDetailArray(line?.[kind === 'deduction' ? 'deductions_json' : 'defects_json']);
+    const raw = line?.[kind === 'deduction' ? 'deductions_json' : 'defects_json'];
+    if (canDefects) {
+      let parsed = raw;
+      if (typeof raw === 'string') { try { parsed = JSON.parse(raw); } catch { return []; } }
+      return parseDetailArray(Array.isArray(parsed?.defects) ? parsed.defects : parsed);
+    }
+    return parseDetailArray(raw);
   });
 
   if (kind === 'defect') return reportItems.length ? reportItems : lineItems;
@@ -457,17 +469,17 @@ function processDetailTypes(processCode, processData, masterKey, reportKey, kind
   return result.map((item) => ({ key: item.key, code: item.code, label: item.label, aliases: [...item.aliases] }));
 }
 
-function detailValue(item, kind) {
+function detailValue(item, kind, processCode) {
   const value = asNumber(kind === 'deduction'
     ? item?.deduction_hours ?? item?.duration_hours ?? item?.time_hours ?? item?.hours ?? item?.value
     : item?.defect_quantity ?? item?.ng_quantity ?? item?.quantity ?? item?.qty ?? item?.value);
-  return kind === 'defect' && value !== null ? Math.round(value) : value;
+  return kind === 'defect' && value !== null && normalize(processCode)!=='CAN' ? Math.round(value) : value;
 }
 
-function detailMap(items, kind) {
+function detailMap(items, kind, processCode) {
   const map = new Map();
   for (const item of items || []) {
-    const value = detailValue(item, kind) || 0;
+    const value = detailValue(item, kind, processCode) || 0;
     for (const alias of detailAliases(item, kind)) map.set(alias, (map.get(alias) || 0) + value);
   }
   return map;
@@ -652,7 +664,7 @@ function makeColumns(processCode, deductionTypes, defectTypes) {
       headers: { product: 'MÃ SẢN PHẨM', machine: 'Máy/vị trí Kiểm 1', output: 'TT Kiểm 1', outputPerHour: 'NS/H Kiểm 1', achievement: '% năng suất', ng: 'Tổng NG Kiểm 1' }
     },
     K2: {
-      fields: ['stt','workerCode','workerName','shift','training','deductionTime','@deduction','workingTime','actualTime','product','machine','standard','enteredOutput','output','achievement','outputPerHour','ok','ng','ngRate','@defect'],
+      fields: ['stt','workerCode','workerName','shift','training','deductionTime','extra:k2_shortage_hours','@deduction','workingTime','actualTime','product','machine','standard','enteredOutput','output','achievement','outputPerHour','ok','ng','ngRate','@defect'],
       headers: { product: 'Mã SP Kiểm 2', machine: 'Máy/vị trí Kiểm 2', output: 'TT Kiểm 2', outputPerHour: 'Năng suất/giờ', achievement: '% năng suất', ng: 'Tổng NG Kiểm 2' }
     },
     CAN: {
@@ -756,7 +768,7 @@ function parseExtraData(report) {
 function rowValues(processCode, report, deductionTypes, defectTypes, settings) {
   const snapshot = reportSnapshot(report, settings);
   const deductions = detailMap(reportDetailItems(report, processCode, 'deduction'), 'deduction');
-  const defects = detailMap(reportDetailItems(report, processCode, 'defect'), 'defect');
+  const defects = detailMap(reportDetailItems(report, processCode, 'defect'), 'defect', processCode);
   const extra = parseExtraData(report);
   const values = {
     ...snapshot,
@@ -764,6 +776,10 @@ function rowValues(processCode, report, deductionTypes, defectTypes, settings) {
   };
   for (const field of PROCESS_TEMPLATE_SCHEMAS[processCode]?.extras || []) {
     const raw = extra[field.key];
+    if (processCode === 'K2' && field.key === 'k2_shortage_hours') {
+      values[`extra:${field.key}`] = Object.prototype.hasOwnProperty.call(extra,field.key) ? asNumber(raw) : null;
+      continue;
+    }
     values[`extra:${field.key}`] = field.kind === 'integer' ? asInteger(raw) : field.kind === 'decimal' ? asNumber(raw) : field.kind === 'date' ? asDate(raw) : asText(raw);
   }
   deductionTypes.forEach((type) => {
@@ -890,7 +906,8 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
   const workingColumnIndex = columns.findIndex(column => column.key === 'workingTime');
   const actualColumnIndex = columns.findIndex(column => column.key === 'actualTime');
   const outputColumnIndex = columns.findIndex(column => column.key === 'output');
-  const mirrorTime = workingColumnIndex >= 0 && actualColumnIndex >= 0
+  const workerHourlyPlan = ['CAN','EP'].includes(code);
+  const mirrorTime = !workerHourlyPlan && workingColumnIndex >= 0 && actualColumnIndex >= 0
     && workingColumnIndex !== actualColumnIndex;
   if (mirrorTime) sheet.getColumn(actualColumnIndex + 1).hidden = true;
 
@@ -952,10 +969,11 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     const values = rowValues(code, report, deductionTypes, defectTypes, reportSettings);
     values.stt = sequenceInDate;
     if (mirrorTime) values.actualTime = values.workingTime;
-    const visibleHours = Number(workingColumnIndex >= 0 ? values.workingTime : values.actualTime);
+    const planHoursIndex = workerHourlyPlan ? actualColumnIndex : (workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex);
+    const visibleHours = asNumber(planHoursIndex === workingColumnIndex ? values.workingTime : values.actualTime);
     const hourlyStandard = Number(values.standard);
     const expectedQuantity = values.standard != null && Number.isFinite(hourlyStandard)
-      && Number.isFinite(visibleHours) && visibleHours >= 0
+      && visibleHours !== null && Number.isFinite(visibleHours) && visibleHours >= 0
       ? hourlyStandard * visibleHours : null;
     if (expectedQuantity !== null) values.standard = expectedQuantity;
     if (expectedQuantity !== null && expectedQuantity > 0 && values.output != null
@@ -966,7 +984,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
       const cell = sheet.getCell(rowNumber, columnIndex + 1);
       const value = values[column.key];
       if (column.key === 'standard' && expectedQuantity !== null) {
-        const hoursIndex = workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex;
+        const hoursIndex = planHoursIndex;
         if (hoursIndex >= 0) {
           const hoursRef = sheet.getColumn(hoursIndex + 1).letter + rowNumber;
           cell.value = {
@@ -986,8 +1004,8 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
         };
       } else if (column.key === 'outputPerHour' && outputColumnIndex >= 0
         && (workingColumnIndex >= 0 || actualColumnIndex >= 0)) {
-        const hoursIndex = workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex;
-        const hours = Number(workingColumnIndex >= 0 ? values.workingTime : values.actualTime);
+        const hoursIndex = planHoursIndex;
+        const hours = asNumber(planHoursIndex === workingColumnIndex ? values.workingTime : values.actualTime);
         const output = Number(values.output);
         const preview = Number.isFinite(hours) && hours > 0 && Number.isFinite(output)
           ? output / hours : '';
@@ -1010,7 +1028,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
       if (isPercent) cell.numFmt = '0%';
       else if (isDuration) cell.numFmt = '#,##0.00';
       else if (column.format === NUMBER_FORMATS.DATE) cell.numFmt = NUMBER_FORMATS.DATE;
-      else if (typeof value === 'number' || cell.value?.formula) cell.numFmt = '#,##0';
+      else if (typeof value === 'number' || cell.value?.formula) cell.numFmt = code === 'CAN' && column.key !== 'stt' && column.key !== 'id' ? '#,##0.##' : '#,##0';
       else if (column.format) cell.numFmt = resolvedNumberFormat(value, column.format);
       const numericValue = typeof value === 'number' && Number.isFinite(value) ? value : null;
       // Rule tháng 07/2026: nền dữ liệu mặc định trắng, không zebra/rainbow.
@@ -1196,7 +1214,7 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       const detailDeduction = reportDetailItems(report, code, 'deduction')
         .reduce((sum, value) => sum + (detailValue(value, 'deduction') || 0), 0);
       const detailNg = reportDetailItems(report, code, 'defect')
-        .reduce((sum, value) => sum + (detailValue(value, 'defect') || 0), 0);
+        .reduce((sum, value) => sum + (detailValue(value, 'defect', code) || 0), 0);
       // The reconciliation sheet audits approved DB snapshots, not the
       // corrected display total in the process sheet. Surface legacy
       // inconsistencies so they can be repaired at their source.
@@ -1210,7 +1228,7 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
         const cell = sheet.getCell(rowNumber, index + 1);
         cell.value = value;
         let numFmt;
-        if (index === 1 || [8,9,10].includes(index)) numFmt = NUMBER_FORMATS.INTEGER;
+        if (index === 1 || [8,9,10].includes(index)) numFmt = code === 'CAN' && index !== 1 ? NUMBER_FORMATS.DECIMAL : NUMBER_FORMATS.INTEGER;
         if (index === 2) numFmt = NUMBER_FORMATS.DATE;
         if ([5,6,7].includes(index)) numFmt = resolvedNumberFormat(value, NUMBER_FORMATS.DECIMAL);
         const fill = ok ? COLORS.white : COLORS.warning;
@@ -1327,7 +1345,11 @@ function typeIdFromSyncKey(key) {
 }
 
 function syncOriginalPatch(report) {
+  const extra = parseExtraData(report);
+  const processCode = normalize(report.process_code) || (Number(report.process_id) === 8 ? 'CAN' : '');
+  const explicitK2 = normalize(report.process_code) === 'K2' && Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours');
   return {
+    ...(explicitK2 ? {extra_data:{k2_shortage_hours:extra.k2_shortage_hours}} : {}),
     work_date: dateKey(report.work_date),
     worker_code: asText(report.worker_code),
     shift: asText(report.shift),
@@ -1335,17 +1357,17 @@ function syncOriginalPatch(report) {
     operation_mode: asText(report.operation_mode),
     machine_no: asText(report.machine_no),
     product_name: asText(report.product_name),
-    training_percent: Number.isFinite(Number(report.training_percent)) ? Number(report.training_percent) : 100,
+    training_percent: Number.isFinite(Number(report.training_percent_snapshot ?? report.training_percent ?? 100)) ? Number(report.training_percent_snapshot ?? report.training_percent ?? 100) : 100,
     actual_time: asNumber(report.actual_time),
-    tt_ok: asInteger(report.tt_ok),
+    tt_ok: processCode === 'CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
     note: asText(report.note),
     deductions: (report.deductions || []).map((item) => ({
       deduction_type_id: detailId(item, 'deduction'),
       hours: detailValue(item, 'deduction') || 0
     })).filter((item) => item.deduction_type_id),
-    defects: (report.defects || []).map((item) => ({
+    defects: (processCode === 'CAN' ? reportDetailItems(report,'CAN','defect') : (report.defects || [])).map((item) => ({
       defect_type_id: detailId(item, 'defect'),
-      quantity: detailValue(item, 'defect') || 0
+      quantity: detailValue(item, 'defect', processCode) || 0
     })).filter((item) => item.defect_type_id)
   };
 }

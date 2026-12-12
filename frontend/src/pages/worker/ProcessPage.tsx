@@ -70,6 +70,7 @@ import ProcessExtraFieldsSection from "./components/ProcessExtraFieldsSection";
 import ProcessTimeDeductionSection from "./components/ProcessTimeDeductionSection";
 import ProcessWorkerHeader from "./components/ProcessWorkerHeader";
 import ProcessQualitySection from "./components/ProcessQualitySection";
+import { isFirstKqdEnabled } from "./components/FirstKqdField";
 import ProcessBasicInfoSection from "./components/ProcessBasicInfoSection";
 import ProcessSubmitActions from "./components/ProcessSubmitActions";
 import {
@@ -218,7 +219,10 @@ const machineAutocompleteOptions =
                         machine.machine_code,
 
                     workType:
-                        machine.gc_work_type
+                        machine.gc_work_type,
+
+                    maxWorkersPerMachine:
+                        machine.max_workers_per_machine
 
                 })
             ),
@@ -333,21 +337,21 @@ const machineAutocompleteOptions =
 
 
     const toggleMachineDefect = (lineIndex: number, key: string) => {
-        setMachineLines((current) => toggleMachineLineDefect(current, lineIndex, key));
+        setMachineLines((current) => toggleMachineLineDefect(current, lineIndex, key, processCode));
     };
 
     const updateMachineDefectValue = (lineIndex: number, key: string, value: string) => {
-        setMachineLines((current) => updateMachineLineDefectValue(current, lineIndex, key, value));
+        setMachineLines((current) => updateMachineLineDefectValue(current, lineIndex, key, value, processCode));
     };
 
     useEffect(() => {
         if (!usesMultiMachineLines) return;
 
-        const aggregate = aggregateMachineLines(machineLines, activeNgOptions);
+        const aggregate = aggregateMachineLines(machineLines, activeNgOptions, processCode);
 
         setSelectedNg(aggregate.selectedNg);
         setForm((current) => applyMachineAggregateToForm(current, aggregate, machineLines.length, activeNgOptions));
-    }, [usesMultiMachineLines, machineLines, activeNgOptions]);
+    }, [usesMultiMachineLines, machineLines, activeNgOptions, processCode]);
 
     useEffect(() => {
         let active = true;
@@ -372,6 +376,10 @@ const machineAutocompleteOptions =
     }, [processInfo.id, form.machineNo, form.productName, form.workDate]);
 
     // KQD is an ordinary NG defect: actual output is always TT OK + every NG.
+    useEffect(() => {
+        if (!isRestoringDraftRef.current) setForm(current => processCode === "K2" ? (current.k2WorkbookMode === "K2" && current.k2ShortageHours !== "" ? current : { ...current, k2WorkbookMode: "K2", k2ShortageHours: "0" }) : (current.k2WorkbookMode ? { ...current, k2WorkbookMode: "", k2ShortageHours: "" } : current));
+    }, [processCode, form.k2ShortageHours, form.k2WorkbookMode]);
+
     const calculateActualOutput = (values: FormState): number =>
         calculateActualOutputValue(values, activeNgOptions);
 
@@ -1016,6 +1024,9 @@ const machineAutocompleteOptions =
 
                 {!isCvkMode && (
                 <ProcessQualitySection
+                    gcOperationType={processCode === "GC" ? operationType : undefined}
+                    showFirstKqd={processCode === "GC" && operationType === "LONG" && !isCvkMode && !usesMultiMachineLines && isFirstKqdEnabled(form.productName, scopedProductOptions)}
+                    onFirstKqdChange={value => setForm(prev => ({ ...prev, kqdFirst: value }))}
                     form={form}
                     activeNgOptions={activeNgOptions}
                     selectedNg={selectedNg}

@@ -57,7 +57,7 @@ test('F07 stale expected_updated_at rejects with zero write/version/audit side e
     release: () => { released = true; },
     query: async (sql) => {
       const normalized = String(sql).replace(/\s+/g, ' ').trim();
-      if (/SELECT \* FROM production_reports WHERE id=\? FOR UPDATE/i.test(normalized)) return [[row], []];
+      if (/SELECT \* FROM production_reports WHERE id=\?(?: FOR UPDATE)?$/i.test(normalized)) return [[row], []];
       if (/SELECT \* FROM production_reports WHERE id=\? LIMIT 1/i.test(normalized)) return [[row], []];
       if (/SELECT \* FROM production_report_defects/i.test(normalized)) return [[], []];
       if (/SELECT \* FROM production_report_deductions/i.test(normalized)) return [[], []];
@@ -150,7 +150,7 @@ test('F07 matching expected_updated_at succeeds and returns a fresh updated_at b
     release: () => {},
     query: async (sql) => {
       const normalized = String(sql).replace(/\s+/g, ' ').trim();
-      if (/SELECT \* FROM production_reports WHERE id=\? FOR UPDATE/i.test(normalized)) return [[{ ...currentRow }], []];
+      if (/SELECT \* FROM production_reports WHERE id=\?(?: FOR UPDATE)?$/i.test(normalized)) return [[{ ...currentRow }], []];
       if (/SELECT \* FROM production_reports WHERE id=\? LIMIT 1/i.test(normalized)) return [[{ ...currentRow }], []];
       if (/SELECT \* FROM production_report_defects/i.test(normalized)) return [[], []];
       if (/SELECT \* FROM production_report_deductions/i.test(normalized)) return [[], []];
@@ -258,7 +258,7 @@ test('HT02 unchanged full-form authority fields preserve historical standard sna
     release: () => {},
     query: async (sql, params) => {
       const normalized = String(sql).replace(/\s+/g, ' ').trim();
-      if (/SELECT \* FROM production_reports WHERE id=\? FOR UPDATE/i.test(normalized)) return [[{ ...currentRow }], []];
+      if (/SELECT \* FROM production_reports WHERE id=\?(?: FOR UPDATE)?$/i.test(normalized)) return [[{ ...currentRow }], []];
       if (/SELECT \* FROM production_reports WHERE id=\? LIMIT 1/i.test(normalized)) return [[{ ...currentRow }], []];
       if (/SELECT \* FROM production_report_defects/i.test(normalized)) return [[], []];
       if (/SELECT \* FROM production_report_deductions/i.test(normalized)) return [[], []];

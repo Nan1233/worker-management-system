@@ -28,9 +28,29 @@ test('GC multi-machine: parent time is 0 only when processCode GC is passed (cre
   assert.notEqual(Number(withoutCode.actual_time), 0, 'documents the bug: edit without processCode wrote parent time');
 });
 
-test('WorkerReportEditV2 passes processCode and isCvkMode like ProcessPage', () => {
+test('WorkerReportEditV2 passes processCode and isCvkMode and uses the controlled form as payload input', () => {
   const edit = read('pages/worker/WorkerReportEditV2.tsx');
+  const quality = read('pages/worker/components/ProcessQualitySection.tsx');
   assert.match(edit, /processCode: capabilities\.processCode, isCvkMode,/);
+  assert.match(edit, /<ProcessQualitySection[^>]*controlledTtOk/);
+  assert.match(quality, /controlledTtOk \? \{ value: form\.ttOk \}/);
+  assert.match(edit, /form: \{ \.\.\.currentForm,/);
+  assert.doesNotMatch(edit, /payload\.tt_ok\s*=|document\.querySelector<HTMLInputElement>\("#ttOk/);
+});
+
+test('manual edit payload uses current OK (90, 35, zero) and preserves NG and process contract', () => {
+  for (const [original, changed] of [[100,90],[40,35],[100,0]]) {
+    const args = base();
+    const originalForm = { ...args.form, ttOk: String(original), ttNg: '2', actualOutput: String(original+2), productName: '0603', standardOutput: '80', x:'2' };
+    const currentForm = { ...originalForm, ttOk: String(changed), actualOutput: String(changed+2) };
+    const result = build({ ...args, processId:6, processCode:'XLBV', isCvkMode:false, isCutLongProcess:false, usesAnyMachine:false, usesMultiMachineLines:false, usesSingleMachine:false, machineLines:[], form:currentForm });
+    assert.equal(result.tt_ok, changed);
+    assert.equal(result.tt_ng, 2);
+    assert.equal(result.actual_output, changed+2);
+    assert.equal(result.process_code, 'XLBV');
+    assert.equal(result.operation_mode, 'MANUAL');
+    assert.equal(Number(originalForm.ttOk), original);
+  }
 });
 
 test('approved multi-machine patch only carries permitted fields', () => {
@@ -51,5 +71,77 @@ test('edit form: no silent returns, no extra status card, shared sections only',
   assert.match(edit, /TEMP_REPORT_VERSION_CONFLICT/);
   assert.match(edit, /\{!usesMultiMachineLines && <ProcessTimeDeductionSection/);
   assert.match(edit, /if \(approvedMachineNoteOnly\)/);
-  assert.match(edit, /<fieldset disabled=\{approvedMachineNoteOnly\}/);
+  assert.match(edit, /approvedGcIntervalOnly && <section[^>]*data-testid="approved-gc-interval-editor"/);
+  assert.match(edit, /<fieldset disabled=\{readOnly \|\| approvedMachineNoteOnly \|\| approvedGcIntervalOnly \|\| approvedMaiDoQuantity\}/);
+  assert.match(edit, /machine_lines: intervalLines/);
+  assert.match(edit, /Array\.isArray\(payload\.machine_lines\) && payload\.machine_lines\.length === 0\) delete payload\.machine_lines/);
+});
+
+test('worker detail is read-only before edit route mounts', () => {
+  const edit = read('pages/worker/WorkerReportEditV2.tsx');
+  assert.match(edit, /const readOnly = !pathname\.endsWith\("\/edit"\)/);
+  assert.match(edit, /qualityLocked=\{readOnly \|\| usesMultiMachineLines\}/);
+  assert.match(edit, /if \(!report \|\| readOnly \|\| savingRef.current\) return/);
+});
+
+
+test('active Worker history detail route renders approved GC PRODUCT historical KPI values', () => {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const Module = require('node:module');
+  const file = path.join(src,'pages/worker/ProductionDetail.tsx');
+  const loaded = new Module(file,module);
+  loaded.filename=file;
+  loaded.paths=Module._nodeModulePaths(path.dirname(file));
+  let report={status:'approved',process_code:'GC',operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:1,
+    standard_output:100,training_percent_snapshot:50,training_percent:100,actual_output:200,tt_ok:185,tt_ng:15,kqd_tuot:5};
+  const originalRequire=loaded.require.bind(loaded);
+  // Exercise the actual route wrapper with the same read-only supplement
+  // callback contract as WorkerReportEditV2, without mounting its network effects.
+  loaded.require=id=>id==='./WorkerReportEditV2' ? {__esModule:true,default:({reportSupplement})=>React.createElement('main',null,reportSupplement(report))}
+    : id==='./WorkerReportEditCallout' ? {__esModule:true,default:()=>null} : originalRequire(id);
+  loaded._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,file);
+  const html=renderToStaticMarkup(React.createElement(loaded.exports.default));
+  assert.match(html,/data-testid="worker-approved-gc-kpi"/);
+  for(const [label,value] of [['TT định mức','200'],['Tổng sản lượng','200'],['Sản lượng OK','185'],['Sản lượng NG','15'],['% năng suất','100%'],['Học việc','50%']]){
+    assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' must display '+value);
+  }
+  const render = () => renderToStaticMarkup(React.createElement(loaded.exports.default));
+  const original=report;
+  for(const patch of [{process_code:'MAI'},{operation_mode:'MACHINE'},{status:'pending'}]){
+    report={...original,...patch};
+    assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-gc-kpi"/);
+  }
+  // Same four runs as the disposable HTTP and real workbook fixture.
+  for(const [net,cut,rate,ok,ng] of [[2,.25,100,90,10],[1,.25,120,50,5],[1,.25,100,40,5],[2,.5,120,100,10]]){
+    report={...original,process_code:'MAI',operation_mode:'MACHINE',total_time:net+cut,actual_time:net,deduction_time:cut,standard_output:rate,tt_ok:ok,tt_ng:ng,actual_output:ok+ng,machine_lines:[{machine_time_hours:net+cut,deduction_time_hours:cut,standard_output:rate}]};
+    const mai=render(),plan=net*rate*.5;
+    assert.match(mai,/<section[^>]*data-testid="worker-approved-mai-kpi"/);
+    const format=v=>Number(v).toLocaleString('vi-VN',{maximumFractionDigits:2});
+    for(const [label,value] of [['TT định mức',format(plan)],['Tổng sản lượng',format(ok+ng)],['Sản lượng OK',format(ok)],['Sản lượng NG',format(ng)],['% năng suất',format((ok+ng)/plan*100)+'%'],['Học việc','50%']])assert.ok(mai.includes(label+'</span><strong>'+value+'</strong>'),label+' '+value);
+  }
+  report={...report,status:'pending'};
+  assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-mai-kpi"/);
+  // DO MACHINE: same approved correction/restore oracle as the HTTP and XLSX suites.
+  for(const [ok,ng] of [[90,10],[91,9],[93,7],[91,9]]){
+    report={...original,process_code:'DO',operation_mode:'MACHINE',total_time:2.25,actual_time:2,deduction_time:.25,standard_output:100,tt_ok:ok,tt_ng:ng,actual_output:100,machine_lines:[{machine_time_hours:2.25,deduction_time_hours:.25,standard_output:100}]};
+    const html=render();
+    assert.match(html,/<section[^>]*data-testid="worker-approved-do-kpi"/);
+    for(const [label,value] of [['TT định mức','100'],['Tổng sản lượng','100'],['Sản lượng OK',String(ok)],['Sản lượng NG',String(ng)],['% năng suất','100%'],['Học việc','50%']])
+      assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' '+value);
+  }
+  const doReport=report;
+  for(const patch of [{status:'pending'},{operation_mode:'MANUAL'},{process_code:'EP'}]){
+    report={...doReport,...patch};
+    assert.doesNotMatch(render(),/<section[^>]*data-testid="worker-approved-do-kpi"/);
+  }
+  // Owner TT Kiểm: W=4 already resolved, E differs from V-W.
+  for(const code of ['K1','K2']){
+    report={...original,process_code:code,operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:185,tt_ng:15,actual_output:200};
+    const html=render();
+    assert.ok(html.includes('data-testid="worker-approved-'+code.toLowerCase()+'-kpi"'));
+    for(const [label,value] of [['TT định mức','200'],['Tổng sản lượng','200'],['Sản lượng OK','185'],['Sản lượng NG','15'],['% năng suất','100%'],['Học việc','50%']])assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),code+' '+label);
+  }
+  assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
+  assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
 });

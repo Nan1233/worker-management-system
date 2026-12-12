@@ -13,8 +13,10 @@ const DEFAULT_SETTINGS = Object.freeze({
 });
 
 function asNumber(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const number = Number(String(value).replace(/,/g, '').trim());
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const text = String(value).replace(/,/g, '').trim();
+  if (!text) return null;
+  const number = Number(text);
   return Number.isFinite(number) ? number : null;
 }
 
@@ -23,6 +25,38 @@ function asInteger(value) {
   return number === null ? null : Math.round(number);
 }
 
+// CAN quantities are kilograms; preserve their decimal value. All other
+// processes retain their existing whole-piece calculation.
+function asProcessQuantity(value, processCode) {
+  return String(processCode ?? '').trim().toUpperCase() === 'CAN' ? asNumber(value) : asInteger(value);
+}
+
+// Validate before converting to hundredths; no rounding of invalid input.
+function validProcessQuantity(value, processCode) {
+  if (typeof value !== 'number' && typeof value !== 'string') return false;
+  const raw=String(value).trim();
+  const can=String(processCode??'').trim().toUpperCase()==='CAN';
+  return (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw)
+    && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1))) && Number(raw)>=0;
+}
+// Approved CAN/EP snapshots must not turn invalid or missing quantities into zero.
+function strictProcessQuantity(value, processCode) {
+  return validProcessQuantity(value,processCode) ? Number(value) : null;
+}
+function commonHourlyNg(report, code) {
+  const details = Array.isArray(report.defects) ? report.defects : [];
+  const scale = code === 'CAN' ? 100 : 1;
+  const units = details.every(item => validProcessQuantity(item?.quantity,code))
+    ? details.reduce((sum,item)=>sum+quantityUnits(item.quantity,code),0) : NaN;
+  const detailNg = Number.isSafeInteger(units) ? units/scale : null;
+  const stored = report.tt_ng;
+  const total = stored == null ? (details.length ? detailNg : null) : strictProcessQuantity(stored,code);
+  return {allNg:total,countedNg:total,...(details.length ? {detailNg} : {})};
+}
+function quantityUnits(value, processCode) {
+  if (!validProcessQuantity(value,processCode)) throw new RangeError('Invalid production quantity');
+  return Math.round(Number(value)*(String(processCode??'').trim().toUpperCase()==='CAN'?100:1));
+}
 function normalizeTrainingPercent(value, defaultPercent = 100) {
   if (value === null || value === undefined) return defaultPercent;
   if (typeof value === 'string' && value.trim() === '') return defaultPercent;
@@ -35,8 +69,8 @@ function trainingFactor(value, defaultPercent = 100) {
   return normalizeTrainingPercent(value, defaultPercent) / 100;
 }
 
-function defectQuantity(item) {
-  return asInteger(item?.quantity) || 0;
+function defectQuantity(item, processCode) {
+  return asProcessQuantity(item?.quantity, processCode) || 0;
 }
 
 function machineLineHours(report = {}) {
@@ -69,16 +103,17 @@ function hasMachineReference(report, lines) {
       .some((value) => String(value ?? '').trim() !== ''));
 }
 
-function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {} }) {
+function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, settings = {}, processCode }) {
+  const quantity = value => asProcessQuantity(value, processCode);
   const resolved = resolveSettings(settings);
   const { output_formula: formula, apply_training_percent: applyTrainingPercent } = resolved;
 
   if (formula === 'ENTERED_OUTPUT') {
-    return enteredOutput === null ? null : Math.round(enteredOutput);
+    return enteredOutput === null ? null : quantity(enteredOutput);
   }
 
   if (formula === 'OK_PLUS_NG') {
-    return ok === null || countedNg === null ? null : Math.round(ok + countedNg);
+    return ok === null || countedNg === null ? null : quantity(ok + countedNg);
   }
 
   const baseOutput = formula === 'OK_X_TRAINING' ? ok : enteredOutput;
@@ -87,7 +122,7 @@ function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, setting
   }
 
   const trainingMultiplier = applyTrainingPercent ? factor : 1;
-  return Math.round(baseOutput * trainingMultiplier);
+  return quantity(baseOutput * trainingMultiplier);
 }
 
 // Preserve read-only object identity for exports; validators request a shallow copy.
@@ -117,10 +152,45 @@ function appendDeductionEntry(target, id, code, name, hours) {
   });
 }
 
+// MAI/DO December 2026 TT Mài AG/AI and TT Đo AC/AE.
+// Callers supply the already-resolved productivity hours; do not infer deductions here.
+// Training is a DB percentage converted once at the boundary.
+function calculateMaiDoTarget({ hours, hourlyStandard, factor, output }) {
+  const valid = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const plannedOutput = valid(hours) && valid(hourlyStandard) && valid(factor) && factor <= 1
+    ? hours * hourlyStandard * factor : null;
+  return { plannedOutput, achievement: plannedOutput > 0 && valid(output) ? output / plannedOutput : null };
+}
+
+// TỔNG ĐIỂM!I6/R6. Caller supplies one employee/process/month's
+// approved rows only. Missing inputs are not silently counted as zero.
+function calculateMaiDoMonthlyScore(rows) {
+  const invalid = {output:null,plannedOutput:null,achievement:null,score:null};
+  if (!Array.isArray(rows) || !rows.length) return invalid;
+  let output=0, plannedOutput=0;
+  for (const row of rows) {
+    if (![row?.output,row?.plannedOutput].every(v=>typeof v==='number' && Number.isFinite(v) && v>=0)) return invalid;
+    output += row.output;
+    plannedOutput += row.plannedOutput;
+  }
+  if (!Number.isFinite(output) || !Number.isFinite(plannedOutput)) return invalid;
+  if (plannedOutput===0) return {output,plannedOutput,achievement:null,score:null};
+  const achievement=output/plannedOutput;
+  const score=achievement>=1.01?30:achievement>.95?25:achievement>.9?20:achievement>.85?15:achievement>=.8?10:0;
+  return {output,plannedOutput,achievement,score};
+}
+
 module.exports = {
+  calculateMaiDoMonthlyScore,
+  calculateMaiDoTarget,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
+  validProcessQuantity,
+  strictProcessQuantity,
+  commonHourlyNg,
+  quantityUnits,
+  asProcessQuantity,
   normalizeTrainingPercent,
   trainingFactor,
   defectQuantity,

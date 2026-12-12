@@ -1,3 +1,4 @@
+import { monthlyProcessBreakdowns } from "./monthlyProcessBreakdowns";
 import { statusText, processIds } from "../../utils/personnelDisplay";
 import { PersonnelSearch, PersonnelLoadState, PersonnelDialog } from "../../components/common/PersonnelLayout";
 import { PersonnelInput, PersonnelStatus } from "../../components/common/PersonnelFields";
@@ -36,7 +37,7 @@ type Person = {
   process_names?: string | null;
 };
 
-type MonthlyTT = { percent: number | null; hours: number };
+type MonthlyTT = { percent: number | null; hours: number; processBreakdown?: string };
 
 type Process = { id: number; process_name: string; process_code?: string };
 
@@ -146,8 +147,9 @@ export default function Workers() {
 
   useEffect(() => { void load(); return () => { personnelRequestSeqRef.current += 1; activityRequestSeqRef.current += 1; }; }, [load]);
 
-  // % TT tháng chỉ áp dụng cho công nhân: trung bình gia quyền theo giờ
-  // của các báo cáo đã duyệt từ ngày đầu tháng đến hôm nay.
+  // Use process-scoped monthly ratios (total actual / total plan) where the
+  // approved-report API provides them. Keep the legacy overall productivity
+  // value only as a fallback for processes without an approved score policy.
   useEffect(() => {
     let alive = true;
     let monthlyRequestRunning = false;
@@ -170,6 +172,10 @@ export default function Workers() {
           if (code && Number.isFinite(hours) && hours > 0 && Number.isFinite(percent) && percent >= 0) {
             result[code] = { percent, hours };
           }
+        }
+        const breakdowns = monthlyProcessBreakdowns(response.data);
+        for (const [code, parts] of breakdowns) {
+          result[code] = { percent: result[code]?.percent ?? null, hours: result[code]?.hours ?? 0, processBreakdown: parts.join(" · ") };
         }
         if (alive) setMonthlyTTByWorkerCode(result);
       } catch {
@@ -493,7 +499,7 @@ function PersonTable({ rows, monthlyTTByWorkerCode, canEdit, canPromote, onEdit,
       <td><span className={`role-pill ${person.role}`}>{roleText(person.role)}</span></td>
       <td className="process-cell">{person.process_names || "Chưa phân công"}</td>
       <td>{person.role === "worker" ? <span className={`training-pill ${Number(person.training_percent ?? 100) >= 100 ? "complete" : "learning"}`}>{Number(person.training_percent ?? 100)}%</span> : "—"}</td>
-      <td>{person.role === "worker" ? (monthlyTTByWorkerCode[String(person.worker_code || "").trim()]?.percent == null ? "—" : `${monthlyTTByWorkerCode[String(person.worker_code || "").trim()].percent!.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`) : "—"}</td>
+      <td>{person.role === "worker" ? (() => { const monthly = monthlyTTByWorkerCode[String(person.worker_code || "").trim()]; return monthly?.processBreakdown || (monthly?.percent == null ? "—" : `${monthly.percent.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`); })() : "—"}</td>
       <td>{person.phone || "—"}</td>
       <td><span className={`person-status ${person.status}`}>{statusText(person.status)}</span></td>
       <td><div className="row-actions">{canEdit && <><button type="button" title="Sửa" onClick={() => onEdit(person)} disabled={promotingId !== null}><Pencil size={14} /></button>{canPromote && person.role === "worker" && <button type="button" title="Nâng lên Tổ trưởng" onClick={() => void onPromote(person)} disabled={promotingId !== null}><ShieldCheck size={14} /></button>}<button type="button" className="danger" title="Xóa" onClick={() => void onDelete(person)} disabled={promotingId !== null}><Trash2 size={14} /></button></>}</div></td>

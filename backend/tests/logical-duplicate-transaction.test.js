@@ -42,6 +42,9 @@ function loadCreateModelHarness() {
         return requestRows.has(key) ? [requestRows.get(key)] : [];
       }
       if (/JSON_UNQUOTE\(JSON_EXTRACT\(extra_data, '\$\.gc_group_request_id'\)\)=\?/i.test(normalized)) return [];
+      if (/SELECT t\.\*,.*_ktc_audit_max_version FROM production_reports_temp t WHERE t\.id IN/i.test(normalized)) {
+        return rows.filter(row => params.includes(row.id)).map(row => ({...row,_ktc_audit_max_version:0}));
+      }
       if (/SELECT process_code FROM processes/i.test(normalized)) return [{ process_code: 'EP' }];
       if (/SUM\(group_hours\)/i.test(normalized)) return [{ counted_hours: 0 }];
       return [];

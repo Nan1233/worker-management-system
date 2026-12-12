@@ -15,7 +15,7 @@ test('create path declares AuditService before using it', () => {
   // Creation writes immutable snapshots via the batched audit transaction.
   assert.match(auditWriter, /const createAuditAfterChildrenBatch = async/);
   assert.match(auditWriter, /INSERT INTO report_versions \(report_type,report_id,version_no,snapshot_json,change_reason,created_by\)/);
-  assert.match(service, /await createAuditAfterChildrenBatch\(/);
+  assert.match(service, /await profile\.measure\('audit',\s*\(\)\s*=>\s*createAuditAfterChildrenBatch\(/);
 
   const createModel = read('models/productionTempCreateModel.js');
   if (/AuditService\./.test(createModel)) {

@@ -28,7 +28,17 @@ function compareReportsForExport(left, right) {
 }
 
 function prepareCommonProcessExcelReports(reports) {
-  const reportList = expandGiaCongMachineLines(reports).sort(compareReportsForExport);
+  // Deduplicate parent identities BEFORE expanding GC worker-machine pairs.
+  // Legacy callers without a report ID retain their original rows.
+  const seenIds = new Set();
+  const uniqueReports = (reports || []).filter(report => {
+    const id = Number(report.id);
+    if (!Number.isSafeInteger(id) || id <= 0) return true;
+    if (seenIds.has(id)) return false;
+    seenIds.add(id);
+    return true;
+  });
+  const reportList = expandGiaCongMachineLines(uniqueReports).sort(compareReportsForExport);
 
   for (const report of reportList) {
     if (!report.excelExportTimes) {

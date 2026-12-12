@@ -1,4 +1,5 @@
 const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
+const { shortageHours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 const { omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
 const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
 const ProductionTemp = require("../models/productionTempModel");
@@ -6,10 +7,11 @@ const ReviewService = require("../services/productionTempReviewService");
 const { publicMessage } = require("../utils/httpError");
 const { hasPermission } = require("../services/permissionService");
 const { assertProcessesScope } = require("../services/processAuthorizationService");
-const { validateMachineLines } = require("../services/machineLineValidationService");
+const { validateMachineLines, createMachineLineValidator } = require("../services/machineLineValidationService");
+const { query: transactionQuery } = require("../models/productionTempModelShared");
 const { validateFactoryMachineRules } = require("../services/factoryMachineRuleService");
 const { getProcessMachinePolicy } = require("../services/processMachinePolicy");
-const { validateProcessExtraData } = require("../services/processExtraDataValidationService");
+const { validateProcessExtraData, createProcessExtraDataValidator } = require("../services/processExtraDataValidationService");
 const { envEnabled } = require("../utils/featureFlags");
 const {
     toPositiveInteger,
@@ -248,19 +250,23 @@ exports.rejectSelectedReports = async (req, res) => {
 
 exports.updateTempReport = async (req, res) => {
     try {
+        const connection = req.transactionConnection;
+        const query = connection ? (sql, params) => transactionQuery(connection, sql, params) : null;
+        const machineValidator = query ? createMachineLineValidator({ query }) : validateMachineLines;
+        const extraDataValidator = query ? createProcessExtraDataValidator({ query }) : validateProcessExtraData;
         const reportId = toPositiveInteger(req.params.id);
         const changedBy = toPositiveInteger(req.user?.id);
         if (!reportId) return res.status(400).json({ success: false, message: "ID báo cáo không hợp lệ" });
 
         // The payload below takes `defects`/`deductions` from the request body when it sends both arrays, so the two
         // child lists are not read in that case.
-        const current = await ProductionTemp.getDetail(reportId, { skipChildRows: Array.isArray(req.body?.defects) && Array.isArray(req.body?.deductions) });
+        const current = await ProductionTemp.getDetail(reportId, { skipChildRows: Array.isArray(req.body?.defects) && Array.isArray(req.body?.deductions), ...(connection ? { executor: connection } : {}) });
         if (!current) return res.status(404).json({ success: false, message: "Không tìm thấy báo cáo" });
 
         const requiredPermission = String(req.user?.role || "").toLowerCase() === "worker"
             ? "WORKER_ENTRY"
             : "REPORT_PENDING_EDIT";
-        if (!(await hasPermission(req.user, requiredPermission))) {
+        if (!(await hasPermission(req.user, requiredPermission, query ? { query } : undefined))) {
             return res.status(403).json({ success:false, code:"PERMISSION_DENIED", message:"Bạn không có quyền sửa báo cáo chờ duyệt" });
         }
         if (String(req.user?.role || "").toLowerCase() === "worker") {
@@ -268,13 +274,13 @@ exports.updateTempReport = async (req, res) => {
                 return res.status(403).json({ success:false, code:"WORKER_OWNERSHIP_FORBIDDEN", message:"Bạn không có quyền sửa báo cáo của công nhân khác" });
             }
         } else {
-            await assertProcessesScope(req.user, [current.process_id], { action:"REPORT_PENDING_EDIT" });
+            await assertProcessesScope(req.user, [current.process_id], { action:"REPORT_PENDING_EDIT", ...(connection ? { executor: connection } : {}) });
         }
 
         const payload = { ...current, ...(req.body || {}), defects: req.body?.defects ?? current.defects, deductions: req.body?.deductions ?? current.deductions };
         const hasExtraDataUpdate = Object.prototype.hasOwnProperty.call(req.body || {}, "extra_data");
         if (hasExtraDataUpdate) {
-            const extraDataValidation = await validateProcessExtraData({
+            const extraDataValidation = await extraDataValidator({
                 processCode: current.process_code || getProcessMachinePolicy(current.process_id).code,
                 extraData: payload.extra_data
             });
@@ -291,6 +297,8 @@ exports.updateTempReport = async (req, res) => {
             }
         }
 
+        const explicitK2 = Number(current.process_id) === 5 && (shortageHours(payload.extra_data).present || shortageHours(current.extra_data).present);
+        if (explicitK2 && !shortageHours(payload.extra_data).present) payload.extra_data = current.extra_data;
         const validation = validateProductionReport(payload, { enforceBackDate: false });
         if (!validation.valid) return sendValidationError(res, "Dữ liệu báo cáo không hợp lệ", validation.errors);
         const operationType = String(req.body?.operation_type || payload?.operation_type || "").trim().toUpperCase() || null;
@@ -306,13 +314,15 @@ exports.updateTempReport = async (req, res) => {
         const modeError = machineModeError({ machinePolicy, operationMode, rawMachineLines, normalizedMachineNo });
         if (modeError) return sendValidationError(res, modeError.message, modeError.errors);
 
-        const machineValidation = await validateMachineLines({
+        const machineValidation = await machineValidator({
             processId: current.process_id,
             machineLines: rawMachineLines,
             operationType,
             operationMode: operationMode || (rawMachineLines.length ? "MACHINE" : "MANUAL"),
             maxMachines: machinePolicy.maxMachines || 4,
-            workDate: payload.work_date
+            workDate: payload.work_date,
+            report: payload,
+            storedCanReport: machinePolicy.code === 'CAN' ? current : null
         });
         if (!machineValidation.valid) {
             return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
@@ -351,6 +361,7 @@ exports.updateTempReport = async (req, res) => {
             deductions: validation.normalized.deductions,
             ttOk: operationMode === "MANUAL" ? validation.normalized.tt_ok : undefined,
             actualOutput: operationMode === "MANUAL" ? validation.normalized.actual_output : undefined,
+            ttNg: validation.normalized.tt_ng, extraData: payload.extra_data,
             allowEmptyMachine: operationMode === "MANUAL" || machinePolicy.mode === "MANUAL_ONLY" || (["MAI", "DO"].includes(machinePolicy.code) && rawMachineLines.length === 0 && !normalizedMachineNo),
             operationType: validation.normalized.operation_type ?? payload.operation_type,
             workDate: payload.work_date,
@@ -359,13 +370,14 @@ exports.updateTempReport = async (req, res) => {
             // Existing manager-scoped reports remain editable even if the worker's assignment
             // changed after submission; report ownership and manager process scope were checked above.
             skipWorkerProcessAssignment: String(req.user?.role || "").toLowerCase() !== "worker"
-        });
+        }, query ? { query } : undefined);
         if (!master.valid) return res.status(422).json({ success: false, message: "Dữ liệu danh mục không hợp lệ", errors: master.errors });
 
         const hasMachineLines = machineValidation.lines.length > 0;
         const totalMachineHours = Number(machineValidation.totals?.totalMachineHours || 0);
-        const manualOutput = hasMachineLines ? null : calculateProductionOutput({
+        const manualOutput = hasMachineLines ? null : explicitK2 ? {actualOutput:Number(validation.normalized.tt_ok)+countedNg(master.authoritativeDefects)} : calculateProductionOutput({
             ok: validation.normalized.tt_ok,
+            processCode: machinePolicy.code === 'CAN' ? 'CAN' : undefined,
             defects: master.authoritativeDefects
         });
         const normalizedUpdate = {

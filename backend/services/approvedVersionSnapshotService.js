@@ -1,4 +1,5 @@
 const APPROVED_SNAPSHOT_SCHEMA_VERSION = 2;
+const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 
 const REPORT_FIELDS = [
   'id','source_temp_id','worker_id','process_id',
@@ -20,7 +21,7 @@ const MACHINE_LINE_FIELDS = [
   'machine_time_hours','standard_output','maximum_output','standard_time_seconds','standard_source',
   'deduction_time_hours','deductions_json','counted_output','earned_standard_hours',
   'ok_quantity','ng_quantity','exclude_kqd_from_tt',
-  'defects_json','sort_order'
+  'defects_json','sort_order','participation_start_at','participation_end_at'
 ];
 
 function query(executor, sql, params = []) {
@@ -229,6 +230,74 @@ function validateApprovedVersionSnapshot(value) {
     });
   });
 
+  // XLBV and SX3 are manual-only and uses whole-piece quantities. Restore must not
+  // bypass the same process policy applied at the submission boundary.
+  if ([6,9].includes(Number(report.process_id))) {
+    const code = Number(report.process_id) === 6 ? 'XLBV' : 'SX3';
+    if (isMachineMode(report) || snapshot.machineLines.length !== 0) {
+      pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines',`${code}: không được khôi phục báo cáo máy`);
+    }
+    for (const field of ['tt_ok','tt_ng','actual_output']) {
+      if (!validProcessQuantity(report[field],code)) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`report.${field}`,`${code}: sản lượng phải là số nguyên không âm`);
+    }
+    for (const [index,item] of snapshot.defects.entries()) {
+      if (!validProcessQuantity(item?.quantity,code)) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`defects[${index}].quantity`,`${code}: sản lượng phải là số nguyên không âm`);
+    }
+  }
+
+  // EP restores must not bypass the integer quantity contract.
+  if (Number(report.process_id) === 7) {
+    const check = (value, path) => {
+      if (!validProcessQuantity(value,'EP')) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',path,'Ép: sản lượng phải là số nguyên không âm');
+    };
+    for (const field of ['tt_ok','tt_ng','actual_output']) check(report[field],`report.${field}`);
+    for (const [index,item] of snapshot.defects.entries()) check(item?.quantity,`defects[${index}].quantity`);
+    for (const [index,entry] of snapshot.machineLines.entries()) {
+      if (!entry?.line || !Array.isArray(entry.defects)) continue;
+      for (const field of ['ok_quantity','ng_quantity','counted_output']) check(entry.line[field],`machineLines[${index}].line.${field}`);
+      for (const [j,item] of entry.defects.entries()) check(item?.quantity,`machineLines[${index}].defects[${j}].quantity`);
+      const json = parseSnapshotJson(entry.line.defects_json);
+      const legacy = Array.isArray(json) ? json : Array.isArray(json?.defects) ? json.defects : [];
+      for (const [j,item] of legacy.entries()) check(item?.quantity,`machineLines[${index}].line.defects_json[${j}].quantity`);
+    }
+    if (snapshot.machineLines.length > 1 || (isMachineMode(report) && snapshot.machineLines.length !== 1)) pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','Ép: báo cáo máy phải có đúng một dòng máy');
+  }
+
+  // CAN restore must reject an invalid kg snapshot before any DELETE/INSERT.
+  // Other processes retain their existing snapshot validation contract.
+  if (Number(report.process_id) === 8) {
+    if (snapshot.machineLines.length > 1 || (isMachineMode(report) && snapshot.machineLines.length !== 1)) {
+      pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID','machineLines','Cán: báo cáo máy phải có đúng một dòng máy');
+    }
+    const check = (ok,ng,tt,defects,path) => {
+      const values = [ok,ng,tt,...defects.map(item=>item?.quantity)];
+      if (!values.every(value=>validProcessQuantity(value,'CAN'))) {
+        pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',path,'Cán: sản lượng phải là kg không âm tối đa 2 chữ số thập phân');
+        return;
+      }
+      const units = value=>quantityUnits(value,'CAN');
+      if (units(ok)+units(ng)!==units(tt) || defects.reduce((sum,item)=>sum+units(item.quantity),0)!==units(ng)) {
+        pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',path,'Cán: OK + NG phải bằng TT và chi tiết lỗi phải bằng NG');
+      }
+    };
+    // Older machine snapshots may store NG details only on machine lines.
+    // Preserve the exact graph rather than requiring a redundant parent copy.
+    const lineDetails = [];
+    for (const [index,entry] of snapshot.machineLines.entries()) {
+      if (!entry?.line || !Array.isArray(entry.defects)) continue;
+      const json = parseSnapshotJson(entry.line.defects_json);
+      const legacy = Array.isArray(json) ? json : Array.isArray(json?.defects) ? json.defects : [];
+      const details = entry.defects.length ? entry.defects : legacy;
+      if (details.some(item=>!item || !(Number(item.defect_type_id || item.defect_id)>0 || String(item.defect_code || '').trim()))) {
+        pushIssue(issues,'ROLLBACK_SNAPSHOT_INVALID',`machineLines[${index}]`,'Cán: thiếu định danh lỗi lịch sử');
+      }
+      check(entry.line.ok_quantity,entry.line.ng_quantity,entry.line.counted_output,details,`machineLines[${index}]`);
+      // If both representations contain data, neither may silently lose kg.
+      if (entry.defects.length && legacy.length) check(entry.line.ok_quantity,entry.line.ng_quantity,entry.line.counted_output,legacy,`machineLines[${index}].line.defects_json`);
+      lineDetails.push(...details);
+    }
+    check(report.tt_ok,report.tt_ng,report.actual_output,snapshot.defects.length ? snapshot.defects : lineDetails,'report');
+  }
   return { valid: issues.length === 0, schemaVersion, issues };
 }
 
@@ -307,13 +376,28 @@ function normalizeComparableNumber(value) {
 }
 
 function stableComparable(value, key = null) {
+  if (key === 'participation_start_at' || key === 'participation_end_at') {
+    if (value == null || value === '') return null;
+    const raw = value instanceof Date ? value.toISOString() : String(value).trim().replace(' ', 'T');
+    const ms = Date.parse(raw.endsWith('Z') ? raw : raw + 'Z');
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : raw;
+  }
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (key && SNAPSHOT_DATE_COMPARE_FIELDS.has(key)) return normalizeDateForComparison(value);
   if (key && SNAPSHOT_NUMERIC_COMPARE_FIELDS.has(key)) return normalizeComparableNumber(value);
   if (Array.isArray(value)) return value.map((item) => stableComparable(item));
   if (value && typeof value === 'object') {
     const out = {};
-    for (const childKey of Object.keys(value).sort()) {
+    // Older v2 snapshots omit nullable participation columns. Treat only
+    // those absent columns as NULL; still compare all actual interval values.
+    const isMachineLine = Object.prototype.hasOwnProperty.call(value,'machine_code') &&
+      Object.prototype.hasOwnProperty.call(value,'sort_order');
+    const keys = new Set(Object.keys(value));
+    if (isMachineLine) {
+      keys.add('participation_start_at');
+      keys.add('participation_end_at');
+    }
+    for (const childKey of [...keys].sort()) {
       // Ignore retired KQD policy fields when comparing legacy snapshots.
       if (childKey === 'exclude_kqd_from_tt' || childKey === 'exclude_kqd_from_tt_snapshot') continue;
       out[childKey] = stableComparable(value[childKey], childKey);
@@ -353,7 +437,7 @@ function assertApprovedVersionSnapshotSafe(snapshot) {
   return snapshot;
 }
 
-async function createApprovedReportVersion({ reportId, reason, userId, preloaded = null }, executor = null) {
+async function createApprovedReportVersion({ reportId, reason, userId, preloaded = null, returnVersionNo = true }, executor = null) {
   const activeExecutor = executor || require('../config/db');
   const snapshot = await loadApprovedAggregateSnapshot({ reportId, executor: activeExecutor, preloaded });
   if (!snapshot) throw rollbackSnapshotError('ROLLBACK_SNAPSHOT_INVALID', 'Không tìm thấy báo cáo đã duyệt để tạo phiên bản');
@@ -368,7 +452,7 @@ async function createApprovedReportVersion({ reportId, reason, userId, preloaded
   // never hydrate them from current masters here.
   const AuditService = require('./auditService');
   return AuditService.createReportVersion({
-    reportType: 'approved', reportId: Number(reportId), snapshot, reason, userId
+    reportType: 'approved', reportId: Number(reportId), snapshot, reason, userId, returnVersionNo
   }, activeExecutor);
 }
 

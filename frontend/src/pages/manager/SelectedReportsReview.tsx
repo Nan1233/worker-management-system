@@ -64,6 +64,7 @@ function SelectedReportsReview() {
     const actionLockRef = useRef(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
     const [error, setError] = useState("");
+    const [completeSelection, setCompleteSelection] = useState(false);
     const [rejectOpen, setRejectOpen] = useState(false);
     const [rejectReason, setRejectReason] = useState(REJECT_REASONS[0]);
     const [rejectDetail, setRejectDetail] = useState("");
@@ -79,6 +80,9 @@ function SelectedReportsReview() {
         : "selectedPendingReportIds";
 
     useEffect(() => {
+        let active = true;
+        setReports([]);
+        setCompleteSelection(false);
         const loadReports = async () => {
             try {
                 setLoading(true);
@@ -86,12 +90,13 @@ function SelectedReportsReview() {
 
                 const stored = sessionStorage.getItem(storageKey);
                 const parsed: unknown = stored ? JSON.parse(stored) : [];
-                const ids = Array.isArray(parsed)
+                const rawIds = Array.isArray(parsed)
                     ? parsed
                         .map((value: unknown) => Number(value))
                         .filter((value: number) => Number.isInteger(value) && value > 0)
                     : [];
 
+                const ids = [...new Set(rawIds)];
                 if (ids.length === 0) {
                     setReports([]);
                     return;
@@ -105,6 +110,7 @@ function SelectedReportsReview() {
                     )
                 );
 
+                if (!active) return;
                 const data = results
                     .filter(
                         (result): result is PromiseFulfilledResult<ProductionReport> =>
@@ -118,15 +124,17 @@ function SelectedReportsReview() {
                     );
                 }
                 setReports(data);
+                setCompleteSelection(data.length === ids.length);
             } catch (err) {
                 console.error("LOAD SELECTED REPORTS ERROR:", err);
-                setError("Không thể tải chi tiết các báo cáo đã chọn.");
+                if (active) setError("Không thể tải chi tiết các báo cáo đã chọn.");
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         };
 
         void loadReports();
+        return () => { active = false; };
     }, [source, storageKey, loadAttempt]);
 
     const reportIds = useMemo(
@@ -147,7 +155,7 @@ function SelectedReportsReview() {
     );
 
     const handleApprove = async () => {
-        if (source !== "pending" || reportIds.length === 0 || submitting || actionLockRef.current) return;
+        if (!canReview || loading || !completeSelection || source !== "pending" || reportIds.length === 0 || submitting || actionLockRef.current) return;
 
         actionLockRef.current = true;
         try {
@@ -167,7 +175,7 @@ function SelectedReportsReview() {
     };
 
     const handleReject = async () => {
-        if (source !== "pending" || reportIds.length === 0 || submitting || actionLockRef.current) return;
+        if (!canReview || loading || !completeSelection || source !== "pending" || reportIds.length === 0 || submitting || actionLockRef.current) return;
 
         const reason = rejectReason === "Lý do khác"
             ? rejectDetail.trim()
@@ -212,13 +220,13 @@ function SelectedReportsReview() {
                     <p>{reports.length} báo cáo</p>
                 </div>
                 <div className="selected-reports-review__actions">
-                    {canEdit && reports.length === 1 && (
+                    {canEdit && !loading && completeSelection && reports.length === 1 && (
                         <button type="button" onClick={() => navigate(`${basePath}/report/${reportIds[0]}/edit?source=${source}`)}>
                             ✎ Sửa báo cáo
                         </button>
                     )}
-                    {canReview && source === "pending" && <button type="button" disabled={submitting || reportIds.length === 0} onClick={() => setRejectOpen(true)}>Từ chối</button>}
-                    {canReview && source === "pending" && <button type="button" disabled={submitting || reportIds.length === 0} onClick={() => void handleApprove()}>✓ Duyệt</button>}
+                    {canReview && source === "pending" && <button type="button" disabled={loading || !completeSelection || submitting || reportIds.length === 0} onClick={() => setRejectOpen(true)}>Từ chối</button>}
+                    {canReview && source === "pending" && <button type="button" disabled={loading || !completeSelection || submitting || reportIds.length === 0} onClick={() => void handleApprove()}>✓ Duyệt</button>}
                 </div>
             </header>
             <section className="selected-reports-review__body">

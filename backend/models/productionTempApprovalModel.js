@@ -1,3 +1,4 @@
+const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { verifyApprovedMachineLineCopy } = require("../domain/approvedMachineLineIntegrity");
 const AuditService = require("../services/auditService");
 const { buildRejectedReportActivity, buildApprovedPostCommitActivities } = require("../domain/reviewAuditPayload");
@@ -23,8 +24,7 @@ const { validateApprovalSnapshot } = createApprovalSnapshotValidator({ getTempMa
 const { serializeExtraData: serializeExtraDataValue } = require("../utils/serializeReportExtraData");
 
 function serializeExtraData(value) {
-  const serialized = JSON.stringify(value);
-  return serialized === undefined ? serializeExtraDataValue(value) : serialized;
+  return serializeExtraDataValue(value);
 }
 const { createApprovedReportVersion } = require("../services/approvedVersionSnapshotService");
 const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
@@ -79,10 +79,11 @@ function attachMachineLineDefects(lines, defects) {
 
 function buildTempMachineLinesRead(tempReportId) {
   return {
-    sql: `SELECT *
-       FROM production_temp_machine_lines
-      WHERE temp_report_id=?
-      ORDER BY sort_order ASC, id ASC`,
+    sql: `SELECT ml.*, m.max_workers_per_machine
+       FROM production_temp_machine_lines ml
+       LEFT JOIN machines m ON m.id=ml.machine_id
+      WHERE ml.temp_report_id=?
+      ORDER BY ml.sort_order ASC, ml.id ASC`,
     params: [Number(tempReportId)],
   };
 }
@@ -123,6 +124,8 @@ function buildApprovedMachineLineValues(tempLines, approvedReportId) {
     line.machine_event_id || null,
     line.machine_id || null,
     line.machine_code,
+    line.participation_start_at || null,
+    line.participation_end_at || null,
     line.product_standard_id || null,
     line.standard_version_id || null,
     line.machine_standard_id || null,
@@ -244,10 +247,10 @@ function buildApprovedReportInsertValues(item, reviewerId) {
 function buildRejectedReportUpdate(row, expected, cleanReason, reviewerId) {
   const sql = expected
     ? `UPDATE production_reports_temp
-                SET status='rejected',review_note=?,reviewed_by=?,updated_at=NOW()
+                SET status='rejected',review_note=?,reviewed_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND))
               WHERE id=? AND status IN ('pending','need_fix') AND updated_at=?`
     : `UPDATE production_reports_temp
-                SET status='rejected',review_note=?,reviewed_by=?,updated_at=NOW()
+                SET status='rejected',review_note=?,reviewed_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND))
               WHERE id=? AND status IN ('pending','need_fix')`;
   const params = expected
     ? [cleanReason,reviewerId,row.id,expected]
@@ -280,15 +283,30 @@ function buildApprovedVersionPreloaded(machineLines, defects, deductions) {
   };
 }
 
+async function releaseReviewConnection(connection) {
+  if (connection.__ktcReviewUnsafe) { await discardConnection(connection); return; }
+  try { await connection.release(); }
+  catch (releaseError) {
+    console.error('[KTC][REVIEW_RELEASE_FAILED]', releaseError?.code || releaseError?.name);
+    if (typeof connection.destroy === 'function') {
+      await discardConnection(connection);
+    }
+  }
+}
+
 async function rollbackReviewTransaction(connection, error) {
   try {
     const rollbackResult = await rollback(connection);
     if (rollbackResult?.ok === false) {
+      connection.__ktcReviewUnsafe = true;
+      error.rollbackFailed = true;
       error.rollbackError = rollbackResult.error;
       console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackResult.error?.message || rollbackResult.error}`);
     }
   } catch (rollbackError) {
     // Never replace the original approval/rejection failure with a rollback failure.
+    connection.__ktcReviewUnsafe = true;
+    error.rollbackFailed = true;
     error.rollbackError = rollbackError;
     console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackError?.message || rollbackError}`);
   }
@@ -427,10 +445,10 @@ function buildApprovedMachineDefectsInsert(pendingDefects) {
 }
 
 function buildApprovedMachineLinesInsert(tempLines, approvedReportId) {
-  const columns = `report_id,machine_event_id,machine_id,machine_code,product_standard_id,standard_version_id,machine_standard_id,product_code,
+  const columns = `report_id,machine_event_id,machine_id,machine_code,participation_start_at,participation_end_at,product_standard_id,standard_version_id,machine_standard_id,product_code,
         machine_time_hours,standard_output,standard_time_seconds,standard_source,ok_quantity,ng_quantity,
         maximum_output,deduction_time_hours,deductions_json,counted_output,earned_standard_hours,defects_json,sort_order`;
-  const rowPlaceholder = `(${new Array(21).fill("?").join(",")})`;
+  const rowPlaceholder = `(${new Array(23).fill("?").join(",")})`;
   return {
     sql: `INSERT INTO production_report_machine_lines (${columns}) VALUES ${tempLines.map(() => rowPlaceholder).join(",")}`,
     params: buildApprovedMachineLineValues(tempLines, approvedReportId),
@@ -509,7 +527,7 @@ function buildApprovedParentInsertQuery(item, reviewerId) {
 function buildApprovedTempTransitionQuery(item, reviewerId) {
   return {
     sql: `UPDATE production_reports_temp
-              SET status='approved',reviewed_by=?,approved_at=NOW(),updated_at=NOW()
+              SET status='approved',reviewed_by=?,approved_at=NOW(),updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND))
             WHERE id=? AND status IN ('pending','need_fix') AND updated_at=?`,
     params: [reviewerId, item.id, item.updated_at],
   };
@@ -556,6 +574,7 @@ module.exports = {
     const postCommitActivities = [];
     const approvedIds = [];
     const dates = new Set();
+    let result;
 
     try {
       if (ownsTransaction) await beginTransaction(connection);
@@ -597,7 +616,7 @@ module.exports = {
           deductions: approvedDeductions,
         });
         await createApprovedReportVersion(
-          buildApprovedVersionRequest(item, approvedReportId, reviewerId, approvedMachineLines, approvedDefects, approvedDeductions),
+          { ...buildApprovedVersionRequest(item, approvedReportId, reviewerId, approvedMachineLines, approvedDefects, approvedDeductions), returnVersionNo: false },
           connection,
         );
 
@@ -620,19 +639,22 @@ module.exports = {
       await AuditService.logActivities(postCommitActivities, connection);
       if (ownsTransaction) {
         await commit(connection);
-        await deliverApprovedPostCommitNotifications(postCommitNotifications);
       } else if (Array.isArray(options.postCommitCallbacks)) {
         options.postCommitCallbacks.push(() => deliverApprovedPostCommitNotifications(postCommitNotifications));
       } else {
         throw new Error('Shared approval transaction requires postCommitCallbacks');
       }
-      return buildApprovalBatchResult(rows, approvedIds, dates);
+      result = buildApprovalBatchResult(rows, approvedIds, dates);
     } catch (error) {
       if (ownsTransaction) await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      if (ownsTransaction) connection.release();
+      if (ownsTransaction) await releaseReviewConnection(connection);
     }
+    // Notification delivery uses the pool, not the committed transaction.
+    // Return its connection first to avoid pool starvation under concurrent review.
+    if (ownsTransaction) await deliverApprovedPostCommitNotifications(postCommitNotifications);
+    return result;
   },
 
   async rejectSelected(targets, reviewerId, reason, isAdmin = false) {
@@ -643,6 +665,7 @@ module.exports = {
 
     const connection = await getConnection();
     const postCommitNotifications = [];
+    let result;
     try {
       await beginTransaction(connection);
       const { sql: selectionSql, params: selectionParams } = buildRejectionScopeQuery(reportIds, reviewerId, isAdmin);
@@ -659,13 +682,14 @@ module.exports = {
         postCommitNotifications.push(buildRejectedReportNotification(row, cleanReason));
       }
       await commit(connection);
-      await deliverRejectedPostCommitNotifications(postCommitNotifications);
-      return buildRejectionBatchResult(rows);
+      result = buildRejectionBatchResult(rows);
     } catch (error) {
       await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      connection.release();
+      await releaseReviewConnection(connection);
     }
+    await deliverRejectedPostCommitNotifications(postCommitNotifications);
+    return result;
   },
 };

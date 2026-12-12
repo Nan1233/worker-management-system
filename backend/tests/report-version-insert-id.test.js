@@ -77,21 +77,22 @@ const withRuntime = async (cloudflare, fn) => {
 
 const create = (executor, reportId = 7) => createReportVersion({ reportType: 'approved', reportId, snapshot: { a: 1 }, reason: 'r', userId: 3 }, executor);
 
-test('MySQL path: insertId present is the per-report version_no, not the global id', async () => {
+test('MySQL path returns version_no across reports, independent of global PK metadata', async () => {
   await withRuntime(false, async () => {
-    const ex = fakeExecutor({ insertIdMode: 'ok' });
-    assert.equal(await create(ex), 1);
-    assert.equal(await create(ex), 2);
-    assert.equal(ex.rows[1].id > 1000 && ex.rows[1].versionNo, 2);
+    const ex = fakeExecutor({ insertIdMode: 'wrong-global-id' });
+    assert.equal(await create(ex, 7), 1);
+    assert.equal(await create(ex, 8), 1);
+    assert.equal(await create(ex, 7), 2);
+    assert.deepEqual(ex.rows.map(r=>r.versionNo), [1,1,2]);
+    assert.ok(ex.rows.every(r=>r.id!==r.versionNo));
+    assert.ok(!ex.log.some(sql=>/LAST_INSERT_ID/i.test(sql)));
   });
 });
-
-test('MySQL path: missing insertId fails loudly and never guesses from the latest row', async () => {
+test('MySQL path retries a competing allocation without returning another writer version', async () => {
   await withRuntime(false, async () => {
-    const ex = fakeExecutor({ insertIdMode: 'missing' });
-    await assert.rejects(create(ex), /version_no/);
-    assert.equal(ex.log.length, 1, 'no read-back query may be issued');
-    assert.ok(!ex.log.some((sql) => /LAST_INSERT_ID\(\) AS|ORDER BY version_no DESC/i.test(sql)));
+    const ex = fakeExecutor({beforeExplicitInsert: executor=>{if(!executor.stolen){executor.stolen=true;executor.insertRow('approved',7,1);}}});
+    assert.equal(await create(ex),2);
+    assert.deepEqual(ex.rows.map(r=>r.versionNo),[1,2]);
   });
 });
 

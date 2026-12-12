@@ -121,7 +121,7 @@ function createFakeDb(initial, options = {}) {
       const q = String(sql).replace(/\s+/g, ' ').trim();
       if (/INFORMATION_SCHEMA\.COLUMNS/i.test(q)) return [[], []];
       if (/^CREATE TABLE/i.test(q)) return [[], []];
-      if (/^SELECT \* FROM production_reports WHERE id=\? FOR UPDATE/i.test(q)) return [[deep(state.report)], []];
+      if (/^SELECT \* FROM production_reports WHERE id=\?(?: FOR UPDATE)?$/i.test(q)) return [[deep(state.report)], []];
       if (/^SELECT \* FROM production_reports WHERE id=\? LIMIT 1/i.test(q)) return [[deep(state.report)], []];
       if (/^DELETE FROM production_report_defects/i.test(q)) { state.defects = []; return [{ affectedRows: 1 }, []]; }
       if (/^DELETE FROM production_report_deductions/i.test(q)) { state.deductions = []; return [{ affectedRows: 1 }, []]; }
@@ -152,15 +152,12 @@ function createFakeDb(initial, options = {}) {
         return [event ? [deep(event)] : [], []];
       }
       if (/^INSERT INTO report_versions/i.test(q)) {
-        // Real production SQL is a single INSERT...SELECT statement whose SELECT
-        // clause contains "COALESCE(MAX(version_no), 0) + 1" — this check must run
-        // before the generic COALESCE(MAX(version_no)) branch below, or that branch
-        // intercepts the INSERT and returns a bare SELECT-shaped row instead of a
-        // ResultSetHeader, silently hiding whether callers read back insertId.
-        const max = state.versions.filter((x) => Number(x.report_id) === Number(params[6])).reduce((m, x) => Math.max(m, Number(x.version_no)), 0);
-        const versionNo = max + 1;
-        state.versions.push({ report_id: Number(params[1]), version_no: versionNo, snapshot_json: String(params[2]), change_reason: params[3] });
-        return [{ insertId: versionNo }, []];
+        const explicit = /VALUES\s*\(/i.test(q);
+        const max = state.versions.filter(x=>Number(x.report_id)===Number(params[1])).reduce((m,x)=>Math.max(m,Number(x.version_no)),0);
+        const versionNo = explicit ? Number(params[2]) : max+1;
+        assert.equal(versionNo,max+1);
+        state.versions.push({report_id:Number(params[1]),version_no:versionNo,snapshot_json:String(params[explicit?3:2]),change_reason:params[explicit?4:3]});
+        return [{insertId:1000+state.versions.length,affectedRows:1},[]];
       }
       if (/COALESCE\(MAX\(version_no\)/i.test(q)) {
         const max = state.versions.filter((x) => Number(x.report_id) === Number(params[1])).reduce((m, x) => Math.max(m, Number(x.version_no)), 0);
@@ -376,7 +373,7 @@ test('restore API forwards expected_updated_at and frontend sends current report
 test('restore parent update includes complete F01 F03 F04 fields while preserving report id and runtime timestamps', () => {
   const source = fs.readFileSync(path.join(ROOT, 'services/approvedReportRestoreService.js'), 'utf8');
   assert.match(source, /REPORT_FIELDS\.filter\(\(field\) => !\['id'\]\.includes\(field\)\)/);
-  assert.match(source, /updated_at=NOW\(\) WHERE id=\?/);
+  assert.match(source, /updated_at=GREATEST\(NOW\(\), updated_at \+ INTERVAL 1 SECOND\) WHERE id=\?/);
   assert.doesNotMatch(require('../services/approvedVersionSnapshotService').REPORT_FIELDS.join(','), /updated_at|created_at|updated_by/);
 });
 

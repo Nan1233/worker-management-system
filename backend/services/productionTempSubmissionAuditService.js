@@ -1,16 +1,20 @@
 const { query, getConnection, beginTransaction, commit } = require("../models/productionTempModelShared");
 
 function createSubmissionAuditWriter(rollbackOrThrow) {
-const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey }) => {
+const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey, connection: callerConnection }) => {
     const ids = [...new Set((tempIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
     if (!ids.length) return;
-    const connection = await getConnection();
+    const ownsConnection = !callerConnection;
+    const connection = callerConnection || await getConnection();
     try {
-        await beginTransaction(connection);
+        if (ownsConnection) await beginTransaction(connection);
         const marks = ids.map(() => "?").join(",");
         // Read all snapshot components in a fixed number of TiDB HTTP requests,
         // rather than opening a transaction and issuing 5+ statements per report.
-        const reports = await query(connection, `SELECT * FROM production_reports_temp WHERE id IN (${marks}) ORDER BY id`, ids);
+        const reports = await query(connection, `SELECT t.*, (SELECT COALESCE(MAX(v.version_no),0) FROM report_versions v WHERE v.report_type='temp' AND v.report_id=t.id) AS _ktc_audit_max_version FROM production_reports_temp t WHERE t.id IN (${marks}) ORDER BY t.id`, ids);
+        if (callerConnection && (reports.length !== ids.length || ids.some(id => !reports.some(row => Number(row.id) === id)) || reports.some(row => Number(row._ktc_audit_max_version) !== 0))) {
+            throw new Error('CREATE audit requires every new report and no prior version');
+        }
         const defects = await query(connection,
             `SELECT d.temp_report_id,d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity
                FROM production_temp_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id
@@ -25,9 +29,13 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         const machineDefects = machineIds.length
             ? await query(connection, `SELECT * FROM production_temp_machine_defects WHERE machine_line_id IN (${machineIds.map(() => "?").join(",")}) ORDER BY machine_line_id,id`, machineIds)
             : [];
-        const byReport = new Map(reports.map((report) => [Number(report.id), {
-            ...report, defects: [], deductions: [], machine_lines: []
-        }]));
+        // The version high-water mark is read in the same transaction snapshot
+        // as the parent. Never include the synthetic alias in a restore snapshot.
+        const maxById = new Map();
+        const byReport = new Map(reports.map(({ _ktc_audit_max_version, ...report }) => {
+            maxById.set(Number(report.id), Number(_ktc_audit_max_version) || 0);
+            return [Number(report.id), { ...report, defects: [], deductions: [], machine_lines: [] }];
+        }));
         for (const item of defects) byReport.get(Number(item.temp_report_id))?.defects.push(item);
         for (const item of deductions) byReport.get(Number(item.temp_report_id))?.deductions.push(item);
         const lineDefects = new Map();
@@ -41,11 +49,6 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
             if (report) report.machine_lines.push({ ...line, defects: lineDefects.get(Number(line.id)) || [] });
         }
 
-        const versionRows = await query(connection,
-            `SELECT report_id, COALESCE(MAX(version_no),0) AS max_version
-               FROM report_versions WHERE report_type='temp' AND report_id IN (${marks})
-              GROUP BY report_id`, ids);
-        const maxById = new Map(versionRows.map((row) => [Number(row.report_id), Number(row.max_version) || 0]));
         const versionValues = [];
         const actionValues = [];
         const activityValues = [];
@@ -75,12 +78,12 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
                 `INSERT INTO activity_logs (user_id,action,entity_type,entity_id,description,metadata_json,ip_address,user_agent) VALUES ${activityValues.map(() => "(?,?,?,?,?,?,?,?)").join(",")}`,
                 activityValues.flat());
         }
-        await commit(connection);
+        if (ownsConnection) await commit(connection);
     } catch (error) {
-        await rollbackOrThrow(connection, error);
+        if (ownsConnection) await rollbackOrThrow(connection, error);
         throw error;
     } finally {
-        connection.release();
+        if (ownsConnection) connection.release();
     }
 };
 

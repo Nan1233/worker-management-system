@@ -95,7 +95,7 @@ test('monthly process columns are generated from process-specific master types',
   assert.match(source, /deductionTypes\.forEach/);
   assert.match(source, /defectTypes\.forEach/);
   assert.match(source, /detailMap\(reportDetailItems\(report, processCode, 'deduction'\), 'deduction'\)/);
-  assert.match(source, /detailMap\(reportDetailItems\(report, processCode, 'defect'\), 'defect'\)/);
+  assert.match(source, /detailMap\(reportDetailItems\(report, processCode, 'defect'\), 'defect', processCode\)/);
 });
 
 test('monthly workbook keeps time details beside time and NG beside result', () => {
@@ -143,24 +143,25 @@ test('monthly workbook uses database snapshots and report_id details', () => {
   assert.match(service, /report\.defects = defects\.get\(id\) \|\| \[\]/);
   assert.match(
     engine,
-    /const enteredOutput = asInteger\(report\.actual_output \?\? fallbackEnteredOutput\)/,
-    'SP nhập phải được chuẩn hóa thành số nguyên'
+    /const enteredOutput = can \? asProcessQuantity\([\s\S]+?\) : asInteger\(report\.actual_output \?\? fallbackEnteredOutput\)/,
+    'SP nhập giữ kg CAN, các công đoạn khác là số nguyên'
   );
   assert.match(
     engine,
-    /const ok = asInteger\(report\.tt_ok\)/,
-    'OK phải được chuẩn hóa thành số nguyên'
+    /const ok = can \? asProcessQuantity\(report\.tt_ok, 'CAN'\) : asInteger\(report\.tt_ok\)/,
+    'OK giữ kg CAN, các công đoạn khác là số nguyên'
   );
   assert.match(
     engine,
     /const total = asInteger\(report\.tt_ng\)/,
     'Tổng NG phải được chuẩn hóa thành số nguyên'
   );
-  assert.match(
-    read('../shared/productionMetricPrimitives.cjs'),
-    /return Math\.round\(baseOutput \* trainingMultiplier\)/,
-    'SP quy đổi phải được làm tròn thành số nguyên'
-  );
+  const { calculateAdjustedOutput } = require('../../shared/productionMetricPrimitives.cjs');
+  for (const processCode of ['GC','MAI','DO','K1','K2','EP','XLBV','SX3']) {
+    assert.equal(calculateAdjustedOutput({enteredOutput:5,ok:5,countedNg:0,factor:0.5,processCode}),3,
+      processCode+' SP quy đổi phải được làm tròn thành số nguyên');
+  }
+  assert.equal(calculateAdjustedOutput({enteredOutput:5,ok:5,countedNg:0,factor:0.5,processCode:'CAN'}),2.5);
   assert.match(source, /INTEGER:\s*'#,##0;-#,##0;0'/);
   assert.match(source, /DECIMAL:\s*'#,##0\.##;-#,##0\.##;0'/);
   assert.match(source, /RATE:\s*'#,##0\.##;-#,##0\.##;0'/);

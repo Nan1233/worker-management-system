@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { ACCOUNTS, API, apiToken, hashPath, loginManagement, route } from './helpers';
+import { ACCOUNTS, API, apiToken, currentUiToken, hashPath, loginManagement, route } from './helpers';
 
 // Navigation contract per role against the real app (HashRouter URLs).
 
 test.describe('Role navigation (real browser)', () => {
   test('lead: master data opens inside /lead, without the defect catalogue', async ({ page }) => {
     await loginManagement(page, ACCOUNTS.lead, /^\/lead/);
-    const menu = page.getByRole('navigation', { name: 'Management navigation' });
+    const menu = page.getByRole('navigation', { name: 'Điều hướng quản lý' });
     await expect(menu.getByRole('button', { name: 'Lỗi NG' })).toHaveCount(0);
 
     await menu.getByRole('button', { name: 'Máy móc' }).click();
@@ -24,7 +24,7 @@ test.describe('Role navigation (real browser)', () => {
 
   test('lead: Excel page and approved page explain the Desktop requirement', async ({ page }) => {
     await loginManagement(page, ACCOUNTS.lead, /^\/lead/);
-    await page.getByRole('navigation', { name: 'Management navigation' }).getByRole('button', { name: 'Xuất Excel' }).click();
+    await page.getByRole('navigation', { name: 'Điều hướng quản lý' }).getByRole('button', { name: 'Xuất báo cáo Excel' }).click();
     await expect.poll(() => hashPath(page)).toBe('/lead/export');
     await expect(page.getByTestId('desktop-excel-notice')).toBeVisible();
     await page.goto(route('/lead/approved'));
@@ -33,12 +33,12 @@ test.describe('Role navigation (real browser)', () => {
 
   test('manager: master data tabs include defects and stay under /manager', async ({ page }) => {
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
-    await page.getByRole('navigation', { name: 'Management navigation' }).getByRole('button', { name: 'Lỗi NG' }).click();
+    await page.getByRole('navigation', { name: 'Điều hướng quản lý' }).getByRole('button', { name: 'Danh mục lỗi NG' }).click();
     await expect.poll(() => hashPath(page)).toBe('/manager/master/defects');
     await expect(page.getByRole('tab')).toHaveText(['Máy', 'Sản phẩm & định mức', 'Lỗi NG', 'Trừ giờ']);
 
     // The "Thống kê" menu item opens the statistics page (it used to bounce back to the dashboard).
-    await page.getByRole('navigation', { name: 'Management navigation' }).getByRole('button', { name: 'Thống kê' }).click();
+    await page.getByRole('navigation', { name: 'Điều hướng quản lý' }).getByRole('button', { name: 'Thống kê sản xuất' }).click();
     await expect.poll(() => hashPath(page)).toBe('/manager/statistics');
     await page.waitForTimeout(500);
     expect(hashPath(page)).toBe('/manager/statistics');
@@ -59,32 +59,39 @@ test.describe('Role navigation (real browser)', () => {
 
     await page.getByRole('tab', { name: 'Công đoạn' }).click();
     await expect.poll(() => hashPath(page)).toBe('/admin/master/processes');
-    await page.getByRole('button', { name: 'Thêm mới' }).click();
+    await expect(page.getByRole('heading', { name: 'Công đoạn', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: /Bảng dữ liệu máy móc/ })).toHaveAttribute('aria-busy', 'false');
+    await page.getByRole('button', { name: 'Thêm mới', exact: true }).click();
     const code = `E2E${Date.now().toString().slice(-6)}`;
-    const inputs = page.locator('.modal-card input');
-    await inputs.nth(0).fill(code);
-    await inputs.nth(1).fill('Công đoạn kiểm thử E2E');
+    const dialog = page.getByRole('dialog', { name: 'Thêm Công đoạn' });
+    await dialog.getByLabel('Mã công đoạn').fill(code);
+    await dialog.getByLabel('Tên công đoạn').fill('Công đoạn kiểm thử E2E');
     const created = page.waitForResponse((r) => r.url().endsWith('/api/admin/master/processes') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: /Lưu|Cập nhật|Tạo/ }).last().click();
+    await dialog.getByRole('button', { name: 'Lưu', exact: true }).click();
     expect((await created).status()).toBe(201);
     await expect(page.locator('table')).toContainText(code);
   });
 
-  test('lead: edits an approved report through the UI (route, save, new version)', async ({ page, request }) => {
+  test('lead: edits an approved report through the UI (route, save, new version)', async ({ page, playwright }) => {
+    const request = await playwright.request.newContext();
+    const managerRequest = await playwright.request.newContext();
+    try {
     // Setup through the real API: a worker report approved by the manager.
+    const oldWorkerToken = await apiToken(request, { username: ACCOUNTS.worker.code, access_type: 'worker' });
     const workerToken = await apiToken(request, { username: ACCOUNTS.worker.code, access_type: 'worker' });
-    const managerToken = await apiToken(request, { username: ACCOUNTS.manager.code, password: ACCOUNTS.manager.password, access_type: 'management' });
+    const managerToken = await apiToken(managerRequest, { username: ACCOUNTS.manager.code, password: ACCOUNTS.manager.password, access_type: 'management' });
     // A fresh (date, shift) per run keeps duplicate detection (409) out of the way on a reused database.
     const n = Math.floor(Date.now() / 1000);
     const shift = ['A', 'B', 'C', 'D'][n % 4];
     const day = new Date(Date.now() + 7 * 3600_000 - (2 + (Math.floor(n / 4) % 9)) * 86400_000).toISOString().slice(0, 10); // VN today-2 .. today-10
-    const created = await request.post(`${API}/api/production-temp`, {
-      headers: { Authorization: `Bearer ${workerToken}` },
-      data: { process_id: 6, work_date: day, shift, operation_mode: 'MANUAL', product_name: '0603', total_time: 2, actual_time: 2, deduction_time: 0, standard_output: 80, tt_ok: 40, tt_ng: 0, actual_output: 40, defects: [], deductions: [], client_request_id: `e2e-lead-${Date.now()}` }
-    });
+    const body = { process_id: 6, work_date: day, shift, operation_mode: 'MANUAL', product_name: '0603', total_time: 2, actual_time: 2, deduction_time: 0, standard_output: 80, tt_ok: 40, tt_ng: 0, actual_output: 40, defects: [], deductions: [], client_request_id: `e2e-lead-${Date.now()}` };
+    const stale = await request.post(`${API}/api/production-temp`, { headers: { Authorization: `Bearer ${oldWorkerToken}` }, data: body });
+    expect(stale.status()).toBe(401);
+    expect((await stale.json()).code).toBe('SESSION_REPLACED');
+    const created = await request.post(`${API}/api/production-temp`, { headers: { Authorization: `Bearer ${workerToken}` }, data: body });
     expect(created.status(), await created.text()).toBe(201);
     const tempId = (await created.json()).id;
-    const approved = await request.post(`${API}/api/production-temp/approve-selected`, { headers: { Authorization: `Bearer ${managerToken}` }, data: { ids: [tempId] } });
+    const approved = await managerRequest.post(`${API}/api/production-temp/approve-selected`, { headers: { Authorization: `Bearer ${managerToken}` }, data: { ids: [tempId] } });
     expect(approved.status(), await approved.text()).toBe(200);
     const approvedId = (await approved.json()).data.approved_ids[0];
 
@@ -95,14 +102,43 @@ test.describe('Role navigation (real browser)', () => {
     await edit.click();
     await expect.poll(() => hashPath(page)).toBe(`/lead/report/${approvedId}/edit`);
 
-    await page.locator('#ttOk').fill('35');
+    const quantityTrace: unknown[] = [];
+    await page.exposeFunction('ktcCaptureEditQuantity', (detail: unknown) => { quantityTrace.push(detail); });
+    await page.evaluate(() => window.addEventListener('ktc:edit-quantity-trace', event => {
+      void (window as unknown as {ktcCaptureEditQuantity:(detail:unknown)=>Promise<void>}).ktcCaptureEditQuantity((event as CustomEvent).detail);
+    }));
+    page.on('request', req => {
+      if (req.method() === 'PUT' && /\/api\/production(?:-temp)?\/\d+$/.test(new URL(req.url()).pathname)) {
+        quantityTrace.push({stage:'http',ttOk:req.postDataJSON()?.tt_ok});
+        console.log('EDIT_QUANTITY_TRACE', JSON.stringify(quantityTrace));
+      }
+    });
+    const okInput = page.locator('#ttOk');
+    await okInput.fill('35');
+    await expect(okInput).toHaveValue('35');
+    await okInput.blur();
+    console.log('LEAD_EDIT_QUANTITY_TRACE', JSON.stringify(quantityTrace));
+    await expect(okInput).toHaveValue('35');
+    await page.getByLabel('Lý do chỉnh sửa').fill('Sửa theo đối chiếu E2E tổng hợp');
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/production/${approvedId}` && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
-    expect((await saved).status()).toBe(200);
+    const response = await saved;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON().tt_ok).toBe(35);
+    expect(response.request().postDataJSON().expected_updated_at).toBeTruthy();
     await expect.poll(() => hashPath(page)).toBe(`/lead/report/${approvedId}`);
 
-    const leadToken = await apiToken(request, { username: ACCOUNTS.lead.code, password: ACCOUNTS.lead.password, access_type: 'management' });
+    const leadToken = await currentUiToken(page);
     const detail = await request.get(`${API}/api/production/${approvedId}`, { headers: { Authorization: `Bearer ${leadToken}` } });
-    expect(Number((await detail.json()).data.tt_ok)).toBe(35);
+    expect(detail.status()).toBe(200);
+    const persisted = (await detail.json()).data;
+    expect(Number(persisted.id)).toBe(Number(approvedId));
+    expect(persisted.updated_at).toBeTruthy();
+    expect(Number(persisted.tt_ok)).toBe(35);
+    await page.goto(route(`/lead/report/${approvedId}/edit?source=approved`));
+    await expect(page.locator('#ttOk')).toHaveValue('35');
+    await page.reload();
+    await expect(page.locator('#ttOk')).toHaveValue('35');
+    } finally { await request.dispose(); await managerRequest.dispose(); }
   });
 });

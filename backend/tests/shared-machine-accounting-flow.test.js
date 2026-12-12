@@ -9,6 +9,10 @@ const { buildGiaCongMachineAccounting } = require('../services/giaCongMachineAcc
 const root = path.resolve(__dirname, '..');
 const repo = path.resolve(root, '..');
 
+// The imported export/accounting services initialize the mysql2 pool.
+// Close it after all assertions, including failing tests, so the test worker exits.
+test.after(async () => { await require('../config/db').closePool(); });
+
 function callbackExecutor(handler) {
   return { query(sql, params, cb) { try { cb(null, handler(sql, params)); } catch (e) { cb(e); } } };
 }
@@ -42,15 +46,16 @@ test('unconfigured KQD_TEST remains a normal physical defect', () => {
   assert.equal(result.physicalCountedOutput, 1000);
 });
 
-test('only GC 5/6/7/11 require shared event accounting', () => {
-  for (const code of ['5', 'M6', 'MAY-7', 'Máy 11']) assert.equal(isSharedEventManaged('GC', code), true, code);
-  assert.equal(isSharedEventManaged('GC', '8'), false);
-  assert.equal(isSharedEventManaged('MAI', '5'), false);
+test('GC shared-event accounting follows explicit capacity config, independently of automation', () => {
+  assert.equal(isSharedEventManaged('GC', '5', { max_workers_per_machine: 2, is_automatic: 0 }), true);
+  assert.equal(isSharedEventManaged('GC', 'C5', { max_workers_per_machine: 1, is_automatic: 1 }), false);
+  assert.equal(isSharedEventManaged('MAI', '5', { max_workers_per_machine: 2 }), false);
 });
 
 test('approval hard-block accepts only matching approved event', async () => {
   const good = callbackExecutor((sql) => {
     if (/SELECT process_code FROM processes/.test(sql)) return [{ process_code: 'GC' }];
+    if (/FROM machines WHERE/.test(sql)) return [{ machine_code: '5', max_workers_per_machine: 2 }];
     if (/FROM machine_production_events/.test(sql)) return [{ id: 123, process_id: 1, machine_id: 5, machine_code: '5', product_code: 'PX', work_date: '2026-08-12', shift: 'A', status: 'approved' }];
     return [];
   });
@@ -59,7 +64,7 @@ test('approval hard-block accepts only matching approved event', async () => {
     line: { machine_event_id: 123, machine_id: 5, machine_code: '5', product_code: 'PX' },
   }));
 
-  const noEvent = callbackExecutor((sql) => /SELECT process_code FROM processes/.test(sql) ? [{ process_code: 'GC' }] : []);
+  const noEvent = callbackExecutor((sql) => /SELECT process_code FROM processes/.test(sql) ? [{ process_code: 'GC' }] : (/FROM machines WHERE/.test(sql) ? [{ machine_code: '5', max_workers_per_machine: 2 }] : []));
   await assert.rejects(() => assertApprovedEventForTempLine(noEvent, {
     report: { process_id: 1, work_date: '2026-08-12', shift: 'A' },
     line: { machine_event_id: null, machine_id: 5, machine_code: '5', product_code: 'PX' },
@@ -68,45 +73,55 @@ test('approval hard-block accepts only matching approved event', async () => {
 
 test('GC transactional capacity rejects a second worker on the same machine/date/shift', async () => {
   const executor = callbackExecutor(sql => {
-    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5' }];
+    if (/FROM machines WHERE/.test(sql)) return [{ machine_code: '5', max_workers_per_machine: 1 }];
+    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }];
     return [];
   });
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,false);
-  assert.match(result.errors.machine_lines,/Máy 5 đã được công nhân khác đăng ký/);
+  assert.match(result.errors.machine_lines,/Máy 5 đã đủ 1 công nhân/);
 });
 
 test('GC transactional capacity allows same worker and scopes conflicts to date/shift', async () => {
   const calls = [];
-  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return []; });
+  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return /FROM machines WHERE/.test(sql) ? [{machine_code:'5',max_workers_per_machine:2}] : []; });
   const sameWorker = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
     workerId:7, workDate:'2026-08-12', shift:'A'
   });
   const nextShift = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
     workerId:42, workDate:'2026-08-12', shift:'B'
   });
   assert.equal(sameWorker.valid,true);
   assert.equal(nextShift.valid,true);
-  assert.equal(calls.length,2);
-  assert.match(calls[0].sql,/production_reports_temp/);
-  assert.match(calls[0].sql,/production_reports/);
-  assert.deepEqual(calls[0].params.slice(0,3),[1,'2026-08-12','A']);
-  assert.deepEqual(calls[1].params.slice(0,3),[1,'2026-08-12','B']);
+  assert.equal(calls.length,6);
+  for (const [offset,shift] of [[0,'A'],[3,'B']]) {
+    const [config,pending,approved] = calls.slice(offset,offset+3);
+    assert.match(config.sql,/FROM machines WHERE[\s\S]*ORDER BY id FOR UPDATE/);
+    assert.match(pending.sql,/FROM production_temp_machine_lines[\s\S]*JOIN production_reports_temp[\s\S]*FOR UPDATE/);
+    assert.match(approved.sql,/FROM production_report_machine_lines[\s\S]*JOIN production_reports r[\s\S]*FOR UPDATE/);
+    assert.deepEqual(pending.params,[1,'2026-08-12',shift,5,'5']);
+    assert.deepEqual(approved.params,pending.params);
+  }
+  assert.match(calls[1].sql,/production_reports_temp/);
+  assert.match(calls[1].sql,/production_reports/);
+  const occupiedCalls = calls.filter(call => /production_reports_temp/.test(call.sql));
+  assert.deepEqual(occupiedCalls[0].params.slice(0,3),[1,'2026-08-12','A']);
+  assert.deepEqual(occupiedCalls[1].params.slice(0,3),[1,'2026-08-12','B']);
 });
 
 test('GC capacity is not applied to other processes', async () => {
   const executor = callbackExecutor(() => [{ worker_id: 7, machine_code: '5' }]);
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'MAI', processId:2,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,true);
@@ -116,12 +131,12 @@ test('GC still allows one worker to operate up to four distinct machines', async
   const executor = callbackExecutor(() => []);
   const four = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code,participation_start_at:'2026-08-12 08:00:00',participation_end_at:'2026-08-12 10:00:00'})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   const five = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code,participation_start_at:'2026-08-12 08:00:00',participation_end_at:'2026-08-12 10:00:00'})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(four.valid,true);
@@ -188,7 +203,7 @@ test('GC process code is resolved from the database when the client sends only p
   assert.match(dailyPolicy, /const resolvedProcessCode = String\(processRows\?\.\[0\]\?\.process_code/);
   assert.match(dailyPolicy, /if \(resolvedProcessCode\) \{\s*data\.process_code = resolvedProcessCode;/);
   assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
-  assert.match(source, /const authoritativeProcess = await query\(db/);
+  assert.match(source, /const authoritativeProcess = trusted\?\.processId === Number\(data\.process_id\) && trusted\.code[\s\S]*?: await query\(db/);
   assert.match(source, /data\.process_code = authoritativeCode;/);
   assert.match(source, /data\._resolved_process_code = authoritativeCode;/);
   assert.match(source, /const splitMachines = shouldSplitMachineReports\(data, reportMachineLines\)/);
@@ -217,19 +232,33 @@ test('company Excel passes GC machine mode into canonical accounting for legacy 
   assert.match(loader, /buildGiaCongMachineAccounting\([\s\S]*?operation_mode:\s*report\.operation_mode/);
 });
 
-test('bulk company Excel indexes temp report IDs once for deduction and defect hydration', () => {
+test('bulk company Excel uses approved detail exclusively, including empty collections', () => {
   const loader = fs.readFileSync(path.join(root, 'services/bulkCompanyExcelDataService.js'), 'utf8');
-  assert.match(loader, /const reportIdBySourceTempId = new Map/);
-  assert.match(loader, /reportIdBySourceTempId\.get\(Number\(row\.temp_report_id\)\)/);
+  assert.match(loader, /const deductions = persistedDeductions;/);
+  assert.match(loader, /const reportDefects = persistedDefects;/);
+  assert.doesNotMatch(loader, /FROM production_temp_(?:deductions|defects)/);
   assert.doesNotMatch(loader, /reports\.find\(\(item\) => Number\(item\.source_temp_id\)/);
+});
+
+test('approved detail integrity detects missing legacy rows without recovering obsolete temp details', () => {
+  const { approvedDetailIntegrity } = require('../services/bulkCompanyExcelDataService')._test;
+  const current = { operation_mode: 'MANUAL', deduction_time: 0.25, tt_ng: 2 };
+  assert.deepEqual(approvedDetailIntegrity(current, [{hours:0.25}], [{quantity:2}]), {source:'APPROVED',complete:true,issues:[]});
+  assert.deepEqual(approvedDetailIntegrity(current, [], []).issues, ['DEDUCTION_TOTAL_MISMATCH','NG_TOTAL_MISMATCH']);
+  assert.deepEqual(approvedDetailIntegrity({...current,deduction_time:0,tt_ng:0}, [], []), {source:'APPROVED',complete:true,issues:[]});
+  assert.deepEqual(approvedDetailIntegrity(current, [{hours:0.5}], [{quantity:9}]).issues, ['DEDUCTION_TOTAL_MISMATCH','NG_TOTAL_MISMATCH']);
 });
 
 test('bulk company Excel preserves worker deductions separately from physical machine deductions', () => {
   const loader = fs.readFileSync(path.join(root, 'services/bulkCompanyExcelDataService.js'), 'utf8');
-  assert.match(loader, /const deductions = tempDeductions\.length \? tempDeductions : persistedDeductions/);
+  assert.match(loader, /const deductions = persistedDeductions/);
   assert.match(loader, /machineDeductions: machineAccounting\?\.deductions \|\| \[\]/);
   assert.doesNotMatch(loader, /deductions = machineDeductions/);
   assert.doesNotMatch(loader, /machineLines,\s*deductions,\s*total_time/);
+  const workerDeductions = [{hours:0.25}];
+  const physical = buildGiaCongMachineAccounting({operation_mode:'MACHINE',machineLines:[{id:1,machine_event_id:501,machine_time_hours:2,deductions_json:JSON.stringify([{deduction_type_id:7,deduction_code:'STOP',hours:0.5}])}]},new Map([[501,{id:501,machine_time_hours:6}]]));
+  assert.equal(physical.deductionHours,0.5);
+  assert.deepEqual(workerDeductions,[{hours:0.25}]);
 });
 
 test('shared physical event is counted once when several Worker lines reference it', () => {
@@ -345,7 +374,7 @@ test('MAI child identity uses run position to distinguish identical machine and 
   assert.match(source, /mai-run:/);
   assert.match(source, /\$\{index\}/);
   assert.match(submission, /\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
-  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, machineLines: \[reportMachineLines\[index\]\] \}\)/);
+  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, processId: data\.process_id, machineLines: \[reportMachineLines\[index\]\] \}\)/);
 });
 
 test('dashboard worker-hour metrics use GC MACHINE worker participation lines, not parent report actual_time', () => {

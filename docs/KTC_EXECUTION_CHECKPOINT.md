@@ -1,0 +1,72 @@
+# KTC execution checkpoint
+
+- Parent: 4cdbf5fce5ce539ff4ac2a16276efb04ff826658
+- Current HEAD: commit containing this checkpoint.
+- 07.01: committed at 4cdbf5fce5ce539ff4ac2a16276efb04ff826658, runtime NOT RUN.
+- 07.02: requested three corrections implemented: CAN exactly one machine with nonblank code in frontend; CAN kg validation messages; calendar date round-trip validation in backend (all processes).
+- Source review: scoped changes only; runtime NOT RUN; no official acceptance change.
+- Next: 07.03 OK/NG and defect detail, then 07.04–07.08.
+- Remaining: targeted tests and full Task 07 lifecycle acceptance.
+- Draft PR #396 and release gates unchanged.
+
+- 07.03: source patch for exact centi-kg parent and machine KQSX/NG comparisons and CAN messages; MAI integer KQSX branch verified separate and unchanged. Added parent regression. Runtime NOT RUN. Remaining full verification; next 07.04 hours/deductions.
+- Source parent for this batch: 4ee6a82a3a9c8379877a575f1ba1e022dd7b9c4a.
+
+- 07.04 partial: CAN rejects invalid/negative deduction details and malformed explicit actual hours before master queries; blank actual hours use existing legacy gross-minus-deduction fallback. Added targeted mock regression, NOT RUN. Parent/machine transfer and overlap rules BLOCKED pending owner evidence; Excel missing-hour fallback still open. Next: finish 07.04 and then 07.05. Parent ad2524b2f83e7b2bf57af911256d81dc9ee990e5.
+
+- 07.04 continuation: reject malformed stored CAN deduction JSON and nondecimal hour strings; CAN export time resolver preserves missing parent snapshots instead of using gross/machine hours. Two regression cases added, NOT RUN. Transfer/overlap remains BLOCKED; lifecycle and consumer review pending. Parent de1e6cfa5921800dbbb72167b5209d1965ab80fc.
+
+## 07.05 lifecycle checkpoint
+- Source parent: 9a08ae901e3ec998d8d9b91e821620a8cff7cedb; HEAD is the commit containing this checkpoint.
+- Prior 8/15 scoped lifecycle source checks retained, not a full Task acceptance.
+- A03: inspected create/createMany SQL: pending status, persisted decimal numeric values and historical IDs; transaction and schema verification remain open.
+- C04: temp soft delete uses transaction, process scope, snapshot, conditional status/version update, audit log. Await release and handle cleanup failure without masking commit result. Approved deletion and consumer invalidation remain open.
+- A04/B03/D02/D03/D04 still require tracing. Runtime NOT RUN.
+- B-CAN-01 OWNER DECISION REQUIRED (business): machine transfer scope; locked GC interval policy does not establish CAN policy. Options: retain one-machine reports with no new transfer logic (recommended until decision), or owner-defined interval handoff; latter affects persistence and Excel. Owner decision: may CAN transfer during same shift, and how attribute worker vs physical hours?
+- B-CAN-02 OWNER DECISION REQUIRED (business): cross-report overlap for CAN; no confirmed interval contract. Retain existing restrictions, avoid speculative rejection; owner must specify whether same worker or machine overlapping intervals are permitted, and interval data requirements. Affects entry, edits and historical data.
+- Next: finish C04 approved deletion and A03/A04/B03/D02/D03/D04, then 07.06. No new functional acceptance.
+
+## 07.05 cleanup and immutable request identity
+- Parent 5abdf695eb30d542aa4cc5c8a9873b20ea2dd6a8; HEAD is commit containing this checkpoint.
+- Pending update preserves original server fingerprint at final editable-field boundary, strips injected fingerprint on legacy reports; awaits release, skips pool release on uncertain rollback/COMMIT where destroy exists. Approved transaction attempts destroy after release failure without masking result.
+- Added regression for fingerprint and release/destroy failure; NOT RUN. Full pending-edit integration and adapter-specific discard behavior still require verification.
+- B-CAN-01/02: migration 062 adds nullable interval columns to both machine-line tables; CAN interval behavior not authorized. No migration or business change. Existing eight scoped lifecycle passes retained, no full requirement promoted.
+- Next: C04 approved delete, A03/A04/B03/D02/D03/D04 then 07.06–07.08.
+
+## 07.05 approval persistence continuation
+- Parent ba8a3d73b499861ca2cfc4e94661284ffc631d0c; HEAD is commit containing this checkpoint.
+- A03: submission service transaction covers parent, defects, deductions, machine lines and audit before COMMIT; SQL schema and all child writers still need end-to-end verification.
+- B03: approval copies parent/children, snapshots, versions and status transition in same transaction; rejection writes status and audit before COMMIT. Patched both review paths to await release, attempt discard on release failure, mark rollback failure and avoid releasing unsafe destroy-capable sessions. Regression source added; runtime NOT RUN.
+- Remaining A04/C04/D02/D03/D04 and full A03/B03 evidence; existing 8/15 scoped checks unchanged. Next 07.05 then 07.06. Business blockers unchanged.
+
+## Lifecycle integration deferral
+- Parent 6417a85593a97d05589dff9b3181e4793d5892a5. Shared rollback/review/pending cleanup uses one discard attempt per unsafe connection; never release unsafe sessions to a reusable pool. HTTP adapter db.js exposes destroy delegating to release; approved transaction already has single-attempt guard. Regression checks actual destroy and repeated failure. NOT RUN.
+- Retain 8/15 scoped SOURCE PASS; A03/A04/B03/C04/D02/D03/D04 deferred to final integration, not business blockers. Next 07.06 immediately; B-CAN-01/02 unchanged.
+
+## 07.06–07.07 worker totals and export identity
+- Parent eea196c7d78eb644ba539b520ad4aa1bd152ff7f. CAN/EP monthly summary adds approved worker net/gross/deduction totals, strict OK/NG, NG ratio and output per net hour; canonical and legacy IDs. Existing score rules retained. Worker Statistics approved-only dedup, kg units, null display and net hours; mixed units not added. Excel row builder canonicalizes CAN/EP legacy IDs without changing column layout. Synthetic two-report regression uses hourly rate 5 (plans 10/15). Runtime NOT RUN; frontend typecheck and full consumer tracing pending. Next 07.08 and Task 08; lifecycle deferred, business blockers unchanged.
+
+## 07.08 / Task 08 continuation
+- Parent 70eaf3064ec0b285b9f760ef9a2dee0e6cdabcc0; 17-criterion source checkpoint recorded in docs/KTC_TASK07_SOURCE_ACCEPTANCE.md (1 scoped formula PASS, 14 PARTIAL, 2 owner decisions); all final-head runtime NOT RUN. Integration risks and seven deferred lifecycle conditions retained. No official acceptance change.
+- Task 08: EP exact-one-machine frontend guard, legacy 60003 manager pending/approved KPI recognition, null-aware saved net-rate plan, EP export saved hours without gross fallback. Regression added, NOT RUN. Existing backend processMachinePolicy min/max=1 and shared integer validator remain. Next Task 08 remaining dashboard/Electron and input/persistence integration, then Task 09–12. No new business rules.
+
+## 08.01 EP null versus zero
+- Parent 21062a810d175c8ede7a5901d9e0be1ab36964bb. Scoped EP manager pending/approved presentation preserves missing OK/NG and approved hours, rejects fractional pieces, derives ratios only from available positive denominators; existing plan formula retained. Both engines recognize legacy 60003. Regression source added; runtime NOT RUN. Dashboard and actual UI consumers remain to verify before full 08.01 acceptance; next 08.02 after those checks.
+
+## 08.01 dashboard and approved render continuation
+- Parent 279a23b693362b2535bda009d4ab1250bafeee37. EP approved time render retains saved zero/null; NG missing/zero/positive branches distinct. Dashboard canonical/legacy hourly IDs, scoped strict parent quantity aggregates, mixed CAN/piece totals suppressed, nullable API mappings and no fabricated daily bars. Other production quantity formulas retained. Product and physical machine aggregate mixed-unit handling and other dashboard consumers still require verification. Static regression added; runtime NOT RUN. 08.01 partial integration, next 08.02 independent validation.
+
+## 08.05 product aggregate continuation
+- Parent ccdb52824c951b354a1a960c7b4f174b4c18084d. Dashboard product aggregation now rejects missing/invalid CAN/EP parent TT, OK and NG independently, suppresses mixed kg/piece aggregates and keeps null in product quantity and plan mapping. Worker plan is unavailable when actual output is unavailable. No physical-event formula changed. Regression source added, runtime pending. Terminal git ls-remote failed DNS (exit 128); GitHub Git Tree API alternative used. Task 08 remains open; lifecycle, FE consumer typecheck and physical machine scope still pending.
+
+## 08.06 acceptance index and independent plan correction
+- Parent c0189cfe15a7bcab205ce2558ea3009dfd50658b. Created docs/KTC_MASTER_ACCEPTANCE_REGISTER.md with 17 scoped EP criteria, 2 SOURCE PASS and 15 PARTIAL; independent task-level gates unchanged. Dashboard product/worker plan availability no longer depends on actual output; worker mixed-unit plan remains unavailable. Regression execution pending. No official acceptance change.
+
+## P0 worker dashboard SQL repair
+- Restored entire parent worker SELECT and actual_output projection, replaced only exact unknown-plan expression; independent plan and mixed-unit guard retained. SQLite expression behavior regression added; execution pending. No new task acceptance.
+
+## 08 Group A — EP write validation
+- Parent ebdb0088be5fd23367637ddd3b1c95e00bd87cc2. reportValidation.js and productionTempChildTotals.js reject missing required EP quantities/number fields instead of inventing zero; canonical/legacy IDs and code fallback; TT=OK+NG and resolved NG details. Existing non-EP quantity and formula behavior retained. Pending controller merges current + patch before validation; incomplete historical writes may be rejected rather than silently normalized. Direct pending model rounding and machine-authoritative input paths remain to be corrected separately. Inherited P0 evidence recorded as Owner supplied, no rerun; new regression source NOT RUN. No acceptance promotion. Continue Group A persistence/FE and Group B.
+
+## Batch 2 EP raw quantities
+- FE validation/payload, machine validator and pending model guards patched. Direct model retains transaction/version/fingerprint paths. Historical controller note-only path and child synchronization remain open. Regression added NOT RUN. No full criterion promotion.

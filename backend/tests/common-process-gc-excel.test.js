@@ -8,6 +8,13 @@ const ExcelJS = require('exceljs');
 const { __test, buildCommonProcessMonthlyWorkbook } = require('../services/commonProcessMonthlyExcelService');
 const { resolveReportDefects } = require('../domain/gcWorkerDefectResolver.cjs');
 
+// These serializer tests do not need a live DB, but importing the shared
+// formula-settings service creates the mysql2 pool. Close the idle pool so
+// node:test workers can exit cleanly in the CI timeout budget.
+test.after(async () => {
+  await require('../config/db').closePool();
+});
+
 const line = (id, machine, product, hours, ok, ng, deductions = [], defects = []) => ({
   id, sort_order: id, machine_code: machine, product_code: product, machine_time_hours: hours,
   standard_output: 100, ok_quantity: ok, ng_quantity: ng,
@@ -136,6 +143,26 @@ test('non-GC reports are not expanded or rewritten', () => {
 });
 
 test('real monthly workbook serializes distinct GC rows with correct per-line metrics and styles', async (t) => {
+  // This serialization test uses an isolated in-memory formula policy. Do not
+  // let the exporter open the test or production DB through formulaSettingsService.
+  const db = require('../config/db');
+  const originalPromise = db.promise;
+  db.promise = () => ({
+    query: async (sql) => {
+      if (/FROM processes/.test(sql)) return [[{ id: 1, process_code: 'GC', process_name: 'Gia công' }], []];
+      if (/FROM production_formula_settings/.test(sql)) return [[{
+        scope_code: 'PROCESS:GC', process_id: 1, effective_from: null, effective_to: null,
+        apply_training_percent: 1, output_formula: 'ENTERED_OUTPUT',
+        output_per_hour_formula: 'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME',
+        achievement_formula: 'OUTPUT_DIV_PLANNED_OUTPUT', ng_rate_formula: 'NG_DIV_OK_PLUS_NG',
+        actual_time_formula: 'DATABASE_SNAPSHOT', threshold_red: 80, threshold_orange: 95,
+        threshold_yellow: 100, threshold_green: 110, version_no: 1
+      }], []];
+      if (/FROM production_formula_setting_versions/.test(sql)) return [[], []];
+      throw new Error(`Unexpected formula settings query: ${sql}`);
+    }
+  });
+  t.after(() => { db.promise = originalPromise; });
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ktc-gc-monthly-excel-'));
   const oldRoot = process.env.EXCEL_EXPORT_ROOT;
   process.env.EXCEL_EXPORT_ROOT = root;

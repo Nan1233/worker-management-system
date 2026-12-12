@@ -122,7 +122,7 @@ module.exports = {
         if (!workerId || !clientRequestId) return null;
         const rows = await query(
             executor,
-            `SELECT id, status FROM production_reports_temp
+            `SELECT id, status, JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint FROM production_reports_temp
              WHERE worker_id = ? AND client_request_id = ? LIMIT 1`,
             [workerId, clientRequestId]
         );
@@ -292,6 +292,17 @@ module.exports = {
         const process = Number(processId);
         if (!Number.isInteger(process) || process <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !shiftKey || !machines.length) return;
 
+        // GC master configuration and report writes must serialize on the
+        // same machine rows, before the date/shift-specific capacity locks.
+        // Read with a locking current read, not the transaction's old snapshot.
+        const ids = [...new Set((Array.isArray(machineLines) ? machineLines : []).map(line => Number(line.machine_id)).filter(id => Number.isSafeInteger(id) && id > 0))].sort((a,b)=>a-b);
+        if (process === 1) {
+            const idClause = ids.length ? `id IN (${ids.map(()=>"?").join(",")}) OR ` : "";
+            await query(executor,
+                `SELECT id FROM machines WHERE process_id=? AND (${idClause}UPPER(TRIM(machine_code)) IN (${machines.map(()=>"?").join(",")})) ORDER BY id FOR UPDATE`,
+                [process,...ids,...machines]);
+        }
+
         // Batch the deterministic machine keys into one INSERT + one ordered locking SELECT.
         // Sorting the hashed keys gives every concurrent submission the same lock acquisition order,
         // while keeping the Cloudflare Worker statement budget independent of machine count.
@@ -405,6 +416,8 @@ module.exports = {
                 preservedEventId,
                 Number(line.machine_id) || null,
                 String(line.machine_code || "").trim(),
+                line.participation_start_at || null,
+                line.participation_end_at || null,
                 Number(line.product_standard_id) || null,
                 Number(line.standard_version_id) || null,
                 Number(line.machine_standard_id) || null,
@@ -413,8 +426,8 @@ module.exports = {
                 Number(line.standard_output) || 0,
                 Number(line.standard_time_seconds) || null,
                 storedStandardSource(line.standard_source),
-                Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
-                Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
+                Math.max(0, (Number(options.processId) === 8 ? Number(line.ok_quantity) || 0 : Math.trunc(Number(line.ok_quantity) || 0))),
+                Math.max(0, (Number(options.processId) === 8 ? Number(line.ng_quantity) || 0 : Math.trunc(Number(line.ng_quantity) || 0))),
                 Number(line.maximum_output) || 0,
                 Number(line.deduction_time_hours) || 0,
                 JSON.stringify(Array.isArray(line.deductions) ? line.deductions : []),
@@ -424,7 +437,7 @@ module.exports = {
                 index + 1
             ]);
             for (const item of (Array.isArray(line.defects) ? line.defects : [])) {
-                const quantity = Math.trunc(Number(item?.quantity) || 0);
+                const quantity = Number(options.processId) === 8 ? Number(item?.quantity) || 0 : Math.trunc(Number(item?.quantity) || 0);
                 if (quantity <= 0) continue;
                 defectRows.push([
                     index + 1,
@@ -437,11 +450,11 @@ module.exports = {
         }
 
         await query(executor, `INSERT INTO production_temp_machine_lines
-            (temp_report_id, machine_event_id, machine_id, machine_code, product_standard_id, standard_version_id, machine_standard_id, product_code,
+            (temp_report_id, machine_event_id, machine_id, machine_code, participation_start_at, participation_end_at, product_standard_id, standard_version_id, machine_standard_id, product_code,
              machine_time_hours, standard_output, standard_time_seconds, standard_source,
              ok_quantity, ng_quantity, maximum_output, deduction_time_hours, deductions_json, counted_output, earned_standard_hours,
              defects_json, sort_order)
-            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
+            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
 
         if (!defectRows.length) return;
         await query(executor,
@@ -469,20 +482,21 @@ module.exports = {
                 const line = machineLines[index] || {};
                 lineRows.push([
                     reportId, Number(line.machine_event_id) || null, Number(line.machine_id) || null,
-                    String(line.machine_code || "").trim(), Number(line.product_standard_id) || null,
+                    String(line.machine_code || "").trim(), line.participation_start_at || null, line.participation_end_at || null,
+                    Number(line.product_standard_id) || null,
                     Number(line.standard_version_id) || null, Number(line.machine_standard_id) || null,
                     String(line.product_code || "").trim(), Number(line.machine_time_hours) || 0,
                     Number(line.standard_output) || 0, Number(line.standard_time_seconds) || null,
                     storedStandardSource(line.standard_source),
-                    Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
-                    Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
+                    Math.max(0, (Number(group.processId) === 8 ? Math.round((Number(line.ok_quantity) || 0) * 100) / 100 : Math.trunc(Number(line.ok_quantity) || 0))),
+                    Math.max(0, (Number(group.processId) === 8 ? Math.round((Number(line.ng_quantity) || 0) * 100) / 100 : Math.trunc(Number(line.ng_quantity) || 0))),
                     Number(line.maximum_output) || 0, Number(line.deduction_time_hours) || 0,
                     JSON.stringify(Array.isArray(line.deductions) ? line.deductions : []),
                     Number(line.counted_output) || 0, Number(line.earned_standard_hours) || 0,
                     JSON.stringify(Array.isArray(line.defects) ? line.defects : []), index + 1
                 ]);
                 for (const item of (Array.isArray(line.defects) ? line.defects : [])) {
-                    const quantity = Math.trunc(Number(item?.quantity) || 0);
+                    const quantity = Number(group.processId) === 8 ? Math.round((Number(item?.quantity) || 0) * 100) / 100 : Math.trunc(Number(item?.quantity) || 0);
                     if (quantity <= 0) continue;
                     defectRows.push([
                         reportId, index + 1, Number(item?.defect_type_id) || null,
@@ -494,11 +508,11 @@ module.exports = {
         }
         if (!lineRows.length) return;
         await query(executor, `INSERT INTO production_temp_machine_lines
-            (temp_report_id, machine_event_id, machine_id, machine_code, product_standard_id, standard_version_id, machine_standard_id, product_code,
+            (temp_report_id, machine_event_id, machine_id, machine_code, participation_start_at, participation_end_at, product_standard_id, standard_version_id, machine_standard_id, product_code,
              machine_time_hours, standard_output, standard_time_seconds, standard_source,
              ok_quantity, ng_quantity, maximum_output, deduction_time_hours, deductions_json, counted_output, earned_standard_hours,
              defects_json, sort_order)
-            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
+            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
         if (!defectRows.length) return;
         await query(executor,
             `INSERT INTO production_temp_machine_defects

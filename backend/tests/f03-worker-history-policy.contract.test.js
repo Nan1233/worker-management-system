@@ -9,7 +9,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 test('F03 temporarily disables the edit expiry in both backend guards, not authorization', () => {
   const policy = require('../utils/workerEditWindowPolicy');
   assert.equal(policy.WORKER_EDIT_TIME_LIMIT_ENABLED, false);
-  assert.deepEqual([...policy.WORKER_EDITABLE_STATUSES], ['pending']);
+  assert.deepEqual([...policy.WORKER_EDITABLE_STATUSES], ['pending', 'rejected']);
   const middleware = read('backend/middleware/notifyWorkerOnTempEdit.js');
   const model = read('backend/models/productionTempUpdateModel.js');
   assert.match(middleware, /WORKER_EDIT_TIME_LIMIT_ENABLED/);

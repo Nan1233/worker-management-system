@@ -1,3 +1,4 @@
+const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { normalizeIds } = require("../domain/productionTempIdNormalization");
 const db = require("../config/db");
 
@@ -22,13 +23,22 @@ const isRetryableLockTimeout = (error) =>
     || String(error?.message || "").includes("Lock wait timeout exceeded")
     || String(error?.message || "").includes("Deadlock found when trying to get lock");
 
-const executeRaw = (executor, sql, params = []) =>
-    new Promise((resolve, reject) => {
+const executeRaw = (executor, sql, params = []) => {
+    // mysql2 callback connections expose `.promise()`; promise connections
+    // returned by `pool.promise().getConnection()` do not. Approved-report
+    // transactions use the latter, so never pass a callback to their query().
+    if (typeof executor?.promise !== "function" && Number(executor?.query?.length || 0) < 3) {
+        return Promise.resolve(executor.query(sql, params)).then((result) =>
+            Array.isArray(result) && result.length === 2 ? result[0] : result
+        );
+    }
+    return new Promise((resolve, reject) => {
         executor.query(sql, params, (error, result) => {
             if (error) return reject(error);
             resolve(result);
         });
     });
+};
 
 const isTempReportApprovalSelect = (sql) => {
     const text = String(sql || "");
@@ -57,7 +67,11 @@ const queryWithLockRetry = async (executor, sql, params = []) => {
             return await executeRaw(executor, effectiveSql, params);
         } catch (error) {
             lastError = error;
-            if (!isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
+            // A deadlock can roll back the entire server-side transaction.
+            // Replaying one statement would then execute outside the original
+            // atomic unit (or against an invalid transaction). Let its owner
+            // roll back and recover at the whole-request boundary instead.
+            if (executor?.__ktcTransactionActive || !isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
             // 250, 500, 1000, 1500, 2000, 2500 ms. Keep the final retry bounded.
             await sleep(Math.min(250 * (attempt + 1), 2500));
         }
@@ -148,8 +162,8 @@ const beginTransaction = (connection) =>
 // lookup), i.e. BEFORE the lock wait ends - so after waiting for a concurrent submission to commit,
 // the SUM still could not see that submission and every parallel request passed (4 x 4 h = 16 h
 // accepted). READ COMMITTED makes each statement see the latest committed rows. The statement affects
-// only the next transaction on this connection (no leakage into the pool); if a server rejects it we
-// fall back to the default level rather than failing the request.
+// only the next transaction on this connection (no leakage into the pool). Fail closed
+// if the server rejects it: the default snapshot cannot enforce the daily limit safely.
 const beginReadCommittedTransaction = async (connection) => {
     // Cloudflare/TiDB HTTP driver: a separate SET TRANSACTION statement runs in its own stateless HTTP
     // session, so it never reaches the transaction that BEGIN opens later (and costs one extra subrequest).
@@ -159,11 +173,7 @@ const beginReadCommittedTransaction = async (connection) => {
         connection.__ktcTransactionActive = true;
         return;
     }
-    try {
-        await new Promise((resolve, reject) => connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", (error) => (error ? reject(error) : resolve())));
-    } catch (error) {
-        console.warn(`[KTC] READ COMMITTED not applied for daily-hours transaction: ${error.code || error.message}`);
-    }
+    await new Promise((resolve, reject) => connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", (error) => (error ? reject(error) : resolve())));
     return beginTransaction(connection);
 };
 
@@ -177,7 +187,12 @@ const commit = async (connection) => {
     await flushTransactionQueries(connection);
     return new Promise((resolve, reject) => {
         connection.commit((error) => {
-            if (error) return reject(error);
+            if (error) {
+                // A failed response does not establish whether COMMIT persisted.
+                error.commitOutcomeUnknown = true;
+                connection.__ktcCommitOutcomeUnknown = true;
+                return reject(error);
+            }
             connection.__ktcTransactionActive = false;
             transactionQueues.delete(connection);
             resolve();
@@ -193,10 +208,20 @@ const rollback = async (connection) => {
     } catch (error) {
         // The original SQL error is already observed by its caller; rollback must still be attempted.
     }
-    return new Promise((resolve) => connection.rollback((error) => {
+    return new Promise((resolve) => connection.rollback(async (error) => {
         connection.__ktcTransactionActive = false;
         transactionQueues.delete(connection);
-        resolve(error ? { ok: false, error } : { ok: true });
+        const unknownCommit = connection.__ktcCommitOutcomeUnknown === true;
+        if ((error || unknownCommit) && typeof connection.destroy === "function") {
+            // mysql2 must never return a session with an unknown transaction
+            // outcome to the pool. Destroy removes it from the pool; subsequent
+            // caller release is harmless on the detached PoolConnection.
+            await discardConnection(connection);
+        }
+        if (unknownCommit) {
+            const outcomeError = error || Object.assign(new Error("COMMIT outcome is unknown; rollback cannot establish the outcome"), { commitOutcomeUnknown: true });
+            resolve({ ok: false, error: outcomeError });
+        } else resolve(error ? { ok: false, error } : { ok: true });
     }));
 };
 

@@ -1,3 +1,4 @@
+import { FrontendVersionLabel } from "../components/ui/FrontendVersionLabel";
 import { useEffect, useState, type FormEvent } from "react";
 import { Bell, ChevronRight, CircleGauge, LogOut, Menu, Search, X } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -60,7 +61,7 @@ export default function MasterControlLayout() {
         <aside id="mcc-mobile-sidebar" className={`mcc-sidebar${mobileOpen ? " open" : ""}`} aria-label="Master Control Center">
             <div className="mcc-brand">
                 <span className="mcc-brand-mark" aria-hidden="true"><CircleGauge size={18} /></span>
-                <span><strong>Master Control</strong><small>KTC Worker Management</small></span>
+                <span><strong>Master Control</strong><small>KTC Worker Management</small><FrontendVersionLabel /></span>
                 <button type="button" className="mcc-icon-btn mcc-only-mobile" aria-label="Đóng menu" onClick={() => setMobileOpen(false)}><X size={18} /></button>
             </div>
             <nav className="mcc-nav">

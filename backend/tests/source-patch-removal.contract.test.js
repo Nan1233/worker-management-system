@@ -39,7 +39,9 @@ test('approved-report concurrency is implemented in the service, not a startup p
   const transaction = read('backend/services/approvedReportTransaction.js');
   assert.match(service, /withApprovedReportTransaction\(db, reportId,/);
   assert.match(transaction, /await connection\.rollback\(\)/);
-  assert.match(transaction, /finally \{\s*connection\.release\(\)/);
+  assert.match(transaction, /finally \{\s*if \(!discard \|\| typeof connection\.destroy !== 'function'\) \{\s*try \{ connection\.release\(\)/);
+  assert.match(transaction, /discard = true;/);
+  assert.match(transaction, /connection\.destroy\(\)/);
 });
 
 test('runtime does not carry a source-rewriting approved-report preload', () => {

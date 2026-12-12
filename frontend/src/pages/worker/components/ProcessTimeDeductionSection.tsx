@@ -22,6 +22,8 @@ interface Props {
 }
 
 export default function ProcessTimeDeductionSection({ processCode = "", form, setForm, deductions, activeDeductionOptions, selectedDeduction, showDeduction, setShowDeduction, onToggleDeduction, onUpdateDeduction, onNormalizeDeduction, onWarning, onOtherDeductionName }: Props) {
+    const explicitK2 = processCode.toUpperCase() === "K2" && String(form.k2ShortageHours ?? "").trim() !== "";
+    const grossAdditionMinutes = explicitK2 ? Number(form.k2ShortageHours) * 60 : getDeductionMinutes(deductions);
     const displayCode = (item: DeductionOption) => String(item.label || "").trim();
     const formatHours = (value: string): string => {
         const number = Number(String(value ?? "").replace(",", "."));
@@ -32,14 +34,14 @@ export default function ProcessTimeDeductionSection({ processCode = "", form, se
         const value = rawValue.replace(/\D/g, "");
         if (value !== "" && Number(value) > 12) { onWarning("Thời gian tối đa là 12 giờ"); return; }
         const hours = Number(value) || 0;
-        const deductionMinutes = getDeductionMinutes(deductions);
+        const deductionMinutes = grossAdditionMinutes;
         const currentMinutes = hours === 12 ? 0 : Math.min(59, Number(form.actualMinutes) || 0);
         if (hours * 60 + currentMinutes + deductionMinutes > MAX_TOTAL_WORK_MINUTES) { onWarning("Không thể chọn số giờ này vì tổng thời gian sẽ vượt quá 12 giờ"); return; }
         setForm((prev) => {
             const minutes = hours === 12 ? 0 : Math.min(59, Number(prev.actualMinutes) || 0);
             const actualTime = hours + minutes / 60;
             const deductionTime = parseFlexibleTime(prev.deductionTime);
-            return { ...prev, actualHours: value, actualMinutes: hours === 12 ? "0" : prev.actualMinutes, actualTime: String(actualTime), totalTime: String(actualTime + (Number.isFinite(deductionTime) ? deductionTime : 0)) };
+            return { ...prev, actualHours: value, actualMinutes: hours === 12 ? "0" : prev.actualMinutes, actualTime: String(actualTime), totalTime: String(actualTime + (explicitK2 ? Number(prev.k2ShortageHours) : Number.isFinite(deductionTime) ? deductionTime : 0)) };
         });
     };
 
@@ -48,13 +50,13 @@ export default function ProcessTimeDeductionSection({ processCode = "", form, se
         if (value !== "" && Number(value) > 59) return;
         const hours = Number(form.actualHours) || 0;
         const minutes = Number(value) || 0;
-        const deductionMinutes = getDeductionMinutes(deductions);
+        const deductionMinutes = grossAdditionMinutes;
         if (hours === 12 && minutes > 0) { onWarning("Đã đủ 12 giờ nên số phút phải bằng 0"); return; }
         if (hours * 60 + minutes + deductionMinutes > MAX_TOTAL_WORK_MINUTES) { onWarning("Không thể tăng số phút vì tổng thời gian sẽ vượt quá 12 giờ"); return; }
         setForm((prev) => {
             const actualTime = hours + minutes / 60;
             const deductionTime = parseFlexibleTime(prev.deductionTime);
-            return { ...prev, actualMinutes: value, actualTime: String(actualTime), totalTime: String(actualTime + (Number.isFinite(deductionTime) ? deductionTime : 0)) };
+            return { ...prev, actualMinutes: value, actualTime: String(actualTime), totalTime: String(actualTime + (explicitK2 ? Number(prev.k2ShortageHours) : Number.isFinite(deductionTime) ? deductionTime : 0)) };
         });
     };
 
@@ -62,10 +64,11 @@ export default function ProcessTimeDeductionSection({ processCode = "", form, se
         <section className="worker-form-card">
             <style>{".worker-time-grid,.machine-worker-time-grid{display:grid!important;grid-template-columns:minmax(0,1.7fr) repeat(2,minmax(0,1fr))!important;gap:10px!important;align-items:stretch!important}.worker-time-grid>.worker-time-item,.machine-worker-time-grid>.worker-time-item{min-width:0!important;width:auto!important;grid-column:auto!important}@media(max-width:700px){.worker-time-grid,.machine-worker-time-grid{grid-template-columns:minmax(0,1fr)!important}}"}</style>
             <h2 className="worker-card-title"><span><AppIcon name="clock" size={15} /></span> Hiệu suất &amp; Thời gian</h2>
+            {explicitK2 && <div className="worker-field-block"><label htmlFor="k2-shortage-hours">Thiếu sản lượng (F, giờ)</label><input id="k2-shortage-hours" className="worker-text-input" type="number" min="0" max="12" step="any" value={form.k2ShortageHours} onChange={event => { const raw = event.target.value; const f = Number(raw); const w = Number(form.actualHours || 0) + Number(form.actualMinutes || 0) / 60; if (raw === "" || !Number.isFinite(f) || f < 0 || f + w > 12) return; setForm(current => ({ ...current, k2ShortageHours: raw, totalTime: String(w + f) })); }} /></div>}
             <div className="worker-time-grid">
                 <div className="worker-time-item" data-worker-time="actual">
                     <label>Thời gian làm việc thực tế <span className="worker-time-required">*</span></label>
-                    <WorkerTimeInput hours={form.actualHours} minutes={form.actualMinutes} minutesDisabled={Number(form.actualHours) >= 12 || (Number(form.actualHours) || 0) * 60 + getDeductionMinutes(deductions) >= MAX_TOTAL_WORK_MINUTES} onHoursChange={handleHoursChange} onMinutesChange={handleMinutesChange} />
+                    <WorkerTimeInput hours={form.actualHours} minutes={form.actualMinutes} minutesDisabled={Number(form.actualHours) >= 12 || (Number(form.actualHours) || 0) * 60 + grossAdditionMinutes >= MAX_TOTAL_WORK_MINUTES} onHoursChange={handleHoursChange} onMinutesChange={handleMinutesChange} />
                     
                 </div>
                 <div className="worker-time-item worker-time-computed" data-worker-time="deduction">

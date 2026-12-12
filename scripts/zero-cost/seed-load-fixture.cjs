@@ -14,6 +14,7 @@ async function main(){
  await db.beginTransaction();
  for(const code of codes)await db.execute("INSERT INTO processes(process_code,process_name) VALUES(?,?)",[code,'Synthetic '+code]);
  const [processes]=await db.query('SELECT id,process_code FROM processes ORDER BY id');
+ if(processes.length!==codes.length||codes.some(code=>!processes.some(p=>p.process_code===code)))throw Error('Incomplete synthetic process master');
  const workers=[],admins=[];
  for(let i=1;i<=420;i++){
  const role=i<=400?'worker':'admin',username='synthetic_load_'+i;
@@ -23,7 +24,8 @@ async function main(){
  const [w]=await db.execute('INSERT INTO workers(user_id,worker_code) VALUES(?,?)',[u.insertId,code]);
  const proc=processes[(i-1)%processes.length];
  await db.execute('INSERT INTO worker_processes(worker_id,process_id) VALUES(?,?)',[w.insertId,proc.id]);
- workers.push({username:code,workerId:w.insertId,processId:proc.id});
+ // Worker login resolves worker_code; username is the users table identity.
+ workers.push({username:code,workerId:w.insertId,processId:proc.id,userId:u.insertId});
  }
  const profile=process.env.KTC_FIXTURE_PROFILE||'baseline';
  if(!['baseline','heavy-year'].includes(profile))throw Error('Unknown fixture profile');

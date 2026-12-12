@@ -47,12 +47,24 @@ const resolveSubmittedProductCode = (
 };
 
 export function buildProductionReportPayload(args: {
+  previousFirstKqdRows?: Array<{machine_code:string;product_code:string;quantity:number}>;
   clientRequestId: string|null; processId: number; form: FormState; extraData: Record<string,string>; operationType: OperationType;
   isCutLongProcess: boolean; isCvkMode?: boolean; processCode?: string; usesAnyMachine: boolean; usesMultiMachineLines: boolean; usesSingleMachine: boolean;
   machineLines: MachineLineState[]; machineOptions: MachineOption[]; productOptions: ProductStandardOption[];
   activeNgOptions: Option[]; deductions: DeductionState; activeDeductionOptions: Option[];
 }): ProductionReport {
   const num=(v:unknown)=>Number(v)||0;
+  const ep = [7,60003].includes(Number(args.processId)) || String(args.processCode || '').trim().toUpperCase() === 'EP';
+  const requiredEpQuantity = (v:unknown):number => {
+    const raw = String(v ?? '').trim();
+    if (!/^\d+(?:\.0+)?$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new Error('Ép: phải nhập sản lượng nguyên không âm, nhập 0 nếu không có.');
+    return Number(raw);
+  };
+  const lineQuantity = (v:unknown) => ep ? requiredEpQuantity(v) : num(v);
+  const explicitK2 = String(args.processCode || (Number(args.processId) === 5 ? "K2" : "")).trim().toUpperCase() === "K2" && String(args.form.k2ShortageHours ?? "").trim() !== "";
+  const k2F = explicitK2 ? Number(args.form.k2ShortageHours) : 0;
+  if (explicitK2 && (!Number.isFinite(k2F) || k2F < 0 || k2F > 12)) throw new Error("Thiếu sản lượng Kiểm 2 không hợp lệ");
+  const k2Ng = (items: Array<{defect_name?: string; quantity: number}>) => items.reduce((sum, item) => sum + (["TÁI ĐI CVN", "KQD"].includes(String(item.defect_name || "").normalize("NFC").trim().toUpperCase()) ? 0 : item.quantity), 0);
   const noStandardLongWork = args.isCutLongProcess && args.operationType === "LONG" && !args.usesAnyMachine && isNoStandardLongWork(args.form.productName);
 
   const resolvePositiveStandardOutput = (productCode: string, currentValue: unknown): number => {
@@ -92,6 +104,7 @@ export function buildProductionReportPayload(args: {
 
   const lines=args.machineLines.filter(l=>l.machineCode.trim()||l.productCode.trim()||(String(args.processCode || "").trim().toUpperCase() === "CAN" && String(l.materialCode || "").trim())).map(l=>{
     const defectKeys = new Set<string>([...(l.selectedDefects || []).map(String), ...Object.keys(l.defects || {}).filter((key) => num(l.defects[key]) > 0)]);
+    if (ep) for (const key of defectKeys) requiredEpQuantity(l.defects[key]);
     const lineDefects = [...defectKeys].map((key) => {
       const option = args.activeNgOptions.find(o => String(o.key) === key || String(o.code || o.defect_code || "").trim().toUpperCase() === key.trim().toUpperCase() || String(o.id || o.defect_type_id || "") === key);
       return key === "__otherNg" ? { defect_type_id: undefined, defect_code: "", defect_name: String(l.otherNgName || "").trim(), custom_other: true, quantity:num(l.defects[key]) } : defectForOption(option, num(l.defects[key]));
@@ -105,11 +118,24 @@ export function buildProductionReportPayload(args: {
     // Backend tính lại machine_time_hours từ actual_time_hours + deduction_time_hours,
     // không tin tưởng giá trị client gửi lên.
     const lineActualTimeHours = num(l.hours)+num(l.minutes)/60;
+    const isGc = String(args.processCode || '').trim().toUpperCase() === 'GC';
+    const shiftDate = String(args.form.workDate || '').slice(0, 10);
+    const toStamp = (time: string, nextDay = false) => {
+      if (!isGc || !/^\d{4}-\d{2}-\d{2}$/.test(shiftDate) || !/^\d{2}:\d{2}$/.test(time || '')) return null;
+      const [year, month, day] = shiftDate.split('-').map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day + (nextDay ? 1 : 0)));
+      const dayKey = `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`;
+      return `${dayKey} ${time}:00`;
+    };
+    const endNextDay = isGc && l.participationEnd <= l.participationStart;
     return {
+      ...(explicitK2 && l.id != null ? { id: l.id } : {}),
+      ...(explicitK2 && l.machineEventId != null ? { machine_event_id: l.machineEventId } : {}),
       machine_code:l.machineCode.trim(), product_code:fullProductCode,
+      participation_start_at: toStamp(l.participationStart), participation_end_at: toStamp(l.participationEnd, endNextDay),
       actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+lineDeductionHours, adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
       deduction_time_hours:lineDeductionHours, deductions:lineDeductions,
-      ok_quantity:num(l.okQuantity), ng_quantity:num(l.ngQuantity),
+      ok_quantity:lineQuantity(l.okQuantity), ng_quantity:lineQuantity(l.ngQuantity),
             ...(String(args.processCode || "").trim().toUpperCase() === "MAI" ? { actual_quantity: num(l.okQuantity) + num(l.ngQuantity) } : {}),
       standard_output:resolvePositiveStandardOutput(l.productCode, l.standardOutputPerHour),
       standard_time_seconds:l.standardTimeSeconds, standard_source:l.standardSource, defects:lineDefects
@@ -121,9 +147,10 @@ export function buildProductionReportPayload(args: {
   // not the aggregate form shared by all runs.
   const isDoRun = String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() === "DO" && lines.length === 1;
 
-  const workerNg = Math.max(0, Math.trunc(num(args.form.ttNg)));
-  const formDefectTotal = formDefects.reduce((sum, item) => sum + Math.max(0, Math.trunc(num(item.quantity))), 0);
-  if (!isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
+  const canQuantity = String(args.processCode || '').trim().toUpperCase() === 'CAN';
+  const workerNg = Math.max(0, canQuantity ? num(args.form.ttNg) : Math.trunc(num(args.form.ttNg)));
+  const formDefectTotal = formDefects.reduce((sum, item) => sum + Math.max(0, canQuantity ? num(item.quantity) : Math.trunc(num(item.quantity))), 0);
+  if (!ep && !explicitK2 && !isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
     defects = [{ ...formDefects[0], quantity: workerNg }];
   }
 
@@ -138,15 +165,19 @@ export function buildProductionReportPayload(args: {
     })) : defects.map((item) => ({
       defect_type_id:item.defect_type_id, defect_code:item.defect_code, defect_name:item.defect_name, custom_other:(item as { custom_other?: boolean }).custom_other === true, quantity:item.quantity
     }));
+    if (explicitK2 && selectedMachineLine) {
+      lines.splice(0, lines.length, selectedMachineLine);
+    } else {
     const fullProductCode = resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "");
     // For machine reports, the selected machine line is the source of truth.
     lines.splice(0, lines.length, {
-      machine_code:args.form.machineNo.trim(), product_code:fullProductCode, actual_time_hours:parseHours(args.form.actualTime), machine_time_hours:parseHours(args.form.actualTime), adjustment_minutes:0,
+      machine_code:args.form.machineNo.trim(), product_code:fullProductCode, participation_start_at:null, participation_end_at:null, actual_time_hours:parseHours(args.form.actualTime), machine_time_hours:parseHours(args.form.actualTime), adjustment_minutes:0,
       adjustment_count:num(args.form.adjustmentCount), deduction_time_hours:0, deductions:[],
-      ok_quantity:selectedMachineLine ? num(selectedMachineLine.ok_quantity) : num(args.form.ttOk),
-      ng_quantity:selectedMachineLine ? num(selectedMachineLine.ng_quantity) : num(args.form.ttNg),
+      ok_quantity:selectedMachineLine ? lineQuantity(selectedMachineLine.ok_quantity) : lineQuantity(args.form.ttOk),
+      ng_quantity:selectedMachineLine ? lineQuantity(selectedMachineLine.ng_quantity) : lineQuantity(args.form.ttNg),
       standard_output:resolvePositiveStandardOutput(args.form.productName,args.form.standardOutput), standard_time_seconds:null, standard_source:"DEFAULT", defects:singleLineDefects,
     });
+    }
   }
 
   if (isDoRun) {
@@ -166,6 +197,11 @@ export function buildProductionReportPayload(args: {
   const hasActualMachineLine=(args.usesMultiMachineLines||args.usesSingleMachine)&&lines.some((line)=>!!line.machine_code);
   const useMachineLinesPayload=(args.usesMultiMachineLines||args.usesSingleMachine)&&hasActualMachineLine;
   const isMachineLineAccounting = useMachineLinesPayload;
+  if (ep && isMachineLineAccounting) {
+    if (lines.length !== 1) throw new Error('Ép yêu cầu đúng một máy.');
+    const line = lines[0];
+    if (line.defects.reduce((sum,item)=>sum+item.quantity,0) !== line.ng_quantity) throw new Error('Ép: tổng chi tiết NG phải bằng NG.');
+  }
   // GC machine-line reports intentionally keep parent time fields at zero; their
   // machine time is validated and persisted per line. Other machine workflows
   // still need worker-level actual_time for the daily-hours cap.
@@ -182,12 +218,15 @@ export function buildProductionReportPayload(args: {
       lines[0] = {
         ...lines[0],
         actual_time_hours: lineActualHours,
-        machine_time_hours: lineActualHours + machineDeductionHours,
+        machine_time_hours: lineActualHours + (explicitK2 ? k2F : machineDeductionHours),
         deduction_time_hours: machineDeductionHours,
         deductions: deductions.map((item) => ({ ...item })),
         adjustment_minutes: machineDeductionHours * 60
       };
     }
+  }
+  if (explicitK2 && isMachineLineAccounting && lines.length === 1) {
+    lines[0] = { ...lines[0], machine_time_hours: lines[0].actual_time_hours + k2F, ng_quantity: k2Ng(lines[0].defects) };
   }
   const maiNoMachineOk = isMaiWithoutMachine ? lines.reduce((sum, line) => sum + num(line.ok_quantity), 0) : 0;
   const maiNoMachineNg = isMaiWithoutMachine ? lines.reduce((sum, line) => sum + num(line.ng_quantity), 0) : 0;
@@ -197,7 +236,7 @@ export function buildProductionReportPayload(args: {
   const maiNoMachineStandard = isMaiWithoutMachine ? lines.reduce((sum, line) => sum + num(line.standard_output), 0) : 0;
   const maiNoMachineDefects = isMaiWithoutMachine ? lines.flatMap((line) => Array.isArray(line.defects) ? line.defects : []) : [];
   const maiNoMachineDeductions = isMaiWithoutMachine ? lines.flatMap((line) => Array.isArray(line.deductions) ? line.deductions : []) : [];
-  const actualOutput=noStandardLongWork ? 0 : (isMaiWithoutMachine ? maiNoMachineOk + maiNoMachineNg : num(args.form.actualOutput));
+  const actualOutput=noStandardLongWork ? 0 : (isMaiWithoutMachine ? (canQuantity ? (Math.round(maiNoMachineOk*100)+Math.round(maiNoMachineNg*100))/100 : maiNoMachineOk + maiNoMachineNg) : num(args.form.actualOutput));
   // Multi-machine forms do not expose a separate worker-time field. Use the
   // longest machine run as the worker's elapsed shift time (parallel machines
   // must not be added together). GC retains its dedicated machine-line-only
@@ -210,7 +249,7 @@ export function buildProductionReportPayload(args: {
   // assigning a parent-level deduction to an arbitrary machine line. GC continues
   // to zero these parent fields in the final payload below.
   const workerDeductionTime = parseHours(args.form.deductionTime);
-  const actualTime=derivedWorkerActualTime, deductionTime=workerDeductionTime, totalTime=args.usesMultiMachineLines ? derivedWorkerActualTime + workerDeductionTime : parseHours(args.form.totalTime);
+  const actualTime=explicitK2 && isMachineLineAccounting ? lines[0].actual_time_hours : derivedWorkerActualTime, deductionTime=explicitK2 && isMachineLineAccounting ? lines[0].deduction_time_hours : workerDeductionTime, totalTime=explicitK2 ? actualTime + k2F : args.usesMultiMachineLines ? derivedWorkerActualTime + workerDeductionTime : parseHours(args.form.totalTime);
   const normalizedMachine = String(args.form.machineNo || lines[0]?.machine_code || "").trim().toUpperCase();
   const automaticCutMachines = new Set<string>(["C5", "C6", "C7", "C11"]);
   const executionMethod = String(args.processCode || "").trim().toUpperCase() === "DO" ? (isMaiWithoutMachine ? "MANUAL" : (useMachineLinesPayload ? "MACHINE" : "MANUAL")) : args.operationType === "CUT" ? (automaticCutMachines.has(normalizedMachine) ? "AUTO" : "NON_AUTO") : ((args.form.executionMethod === "MANUAL" || args.form.executionMethod === "MACHINE") ? args.form.executionMethod : (args.usesAnyMachine ? "MACHINE" : "MANUAL"));
@@ -228,6 +267,33 @@ export function buildProductionReportPayload(args: {
   const submittedProductName = isCvk || isNonProductWorkWithinProcess ? "" : (isMaiWithoutMachine ? maiNoMachineProducts : (useMachineLinesPayload ? [...new Set(lines.map(l=>l.product_code).filter(Boolean))].join(", ") : resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "")));
   const submittedOperationMode = isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine ? "MANUAL" : (useMachineLinesPayload ? "MACHINE" : (args.usesAnyMachine&&!args.isCutLongProcess ? "MACHINE" : "MANUAL"));
 
+  // First-pass KQD is an observation, never a defect or an addition to final OK.
+  const firstKqdRows: Array<{machine_code:string; product_code:string; quantity:number}> = [];
+  const addFirstKqd = (value: string | undefined, machine: string, product: string) => {
+    const enabled = args.productOptions.some(row => String(row.product_code).trim().toUpperCase() === product.trim().toUpperCase() && Number(row.gc_kqd_first_enabled) === 1);
+    if (!enabled) {
+      const old = args.previousFirstKqdRows?.find(row => row.machine_code.trim().toUpperCase() === machine.trim().toUpperCase() && row.product_code.trim().toUpperCase() === product.trim().toUpperCase());
+      if (old) firstKqdRows.push(old);
+      return;
+    }
+    if (value == null || value.trim() === "") return;
+    const quantity = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(quantity) || quantity > 100000000 || !product.trim()) {
+      throw new Error("KQD lần 1 phải là số nguyên không âm và có mã sản phẩm");
+    }
+    firstKqdRows.push({ machine_code: machine.trim(), product_code: product.trim(), quantity });
+  };
+  if (String(args.processCode || "").trim().toUpperCase() === "GC" && args.operationType === "LONG" && !isCvk && !isNonProductWorkWithinProcess && !noStandardLongWork) {
+    if (useMachineLinesPayload) {
+      for (const line of args.machineLines) {
+        if (!line.machineCode.trim() && !line.productCode.trim()) continue;
+        addFirstKqd(line.kqdFirst, line.machineCode, resolveSubmittedProductCode(line.productCode, line.machineCode, args.operationType, args.productOptions, args.processCode || ""));
+      }
+    } else {
+      addFirstKqd(args.form.kqdFirst, "", submittedProductName);
+    }
+  }
+
   return {
     process_id: effectiveProcessId, process_code: isDedicatedCvkProcess ? "CVK" : args.processCode, work_date:args.form.workDate, shift:args.form.shift,
     machine_no:submittedMachineNo,
@@ -240,9 +306,9 @@ export function buildProductionReportPayload(args: {
     actual_time:isGcMachineLineAccounting ? 0 : (isMaiWithoutMachine ? maiNoMachineActual : actualTime),
     deduction_time:isGcMachineLineAccounting ? 0 : (isMaiWithoutMachine ? maiNoMachineDeduction : deductionTime),
     standard_output:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? 0 : (isMaiWithoutMachine ? maiNoMachineStandard : (useMachineLinesPayload?lines.reduce((sum,l)=>sum+num(l.standard_output),0):resolvePositiveStandardOutput(args.form.productName,args.form.standardOutput))),
-    actual_output:(isCvk || isNonProductWorkWithinProcess || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : actualOutput, tt_ok:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineOk : num(args.form.ttOk)), tt_ng:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineNg : num(args.form.ttNg)),
+    actual_output:(isCvk || isNonProductWorkWithinProcess || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (explicitK2 ? num(args.form.ttOk) + k2Ng(defects) : actualOutput), tt_ok:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineOk : num(args.form.ttOk)), tt_ng:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork || (isMachineLineAccounting && !isMaiWithoutMachine)) ? 0 : (isMaiWithoutMachine ? maiNoMachineNg : explicitK2 ? k2Ng(defects) : num(args.form.ttNg)),
     kqd_dap_lai:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.kqdDapLai), kqd_tuot:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.kqdTuot), vo_do_long:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.voDoLong), xuoc_do_long:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.xuocDoLong), cong_gay:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.congGay), xoay:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.xoay), khong_dut:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.khongDut), bavia_hut:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.baviaHut), ppcm:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.ppcm), loi_cao_su:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.loiCaoSu), ng_kich_thuoc:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.ngKichThuoc), cat_lem:(isCvk || isNonProductWorkWithinProcess) ? 0 : num(args.form.catLem),
-    note:args.form.note||"", extra_data:{...args.extraData, ...(isCvk && cvkWorkType ? { work_type: cvkWorkType, non_product_work: true, process_code: "CVK" } : {}), ...(isNonProductWorkWithinProcess ? { work_type: cvkWorkType || "CÔNG VIỆC KHÁC", non_product_work: true, parent_process_id: effectiveProcessId, process_code: args.processCode || args.extraData?.process_code } : {}), ...(Number(args.processId) === 4 ? { k1_deduction_work: String(args.form.k1DeductionWork || "").trim(), deduction_work: String(args.form.k1DeductionWork || "").trim() } : {}), adjustment_count:num(args.form.adjustmentCount), execution_method:executionMethod}, defects:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? [] : (isMaiWithoutMachine ? maiNoMachineDefects : defects), deductions:isMachineLineAccounting && !isMaiWithoutMachine ? [] : (isMaiWithoutMachine ? maiNoMachineDeductions : deductions), machine_lines:(isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine) ? [] : (useMachineLinesPayload?lines:[]), client_request_id:args.clientRequestId||undefined
+    note:args.form.note||"", extra_data:{...args.extraData, ...(firstKqdRows.length || args.previousFirstKqdRows?.length ? { gc_kqd_first_v1: firstKqdRows } : {}), ...(explicitK2 ? { k2_shortage_hours: k2F } : {}), ...(isCvk && cvkWorkType ? { work_type: cvkWorkType, non_product_work: true, process_code: "CVK" } : {}), ...(isNonProductWorkWithinProcess ? { work_type: cvkWorkType || "CÔNG VIỆC KHÁC", non_product_work: true, parent_process_id: effectiveProcessId, process_code: args.processCode || args.extraData?.process_code } : {}), ...(Number(args.processId) === 4 ? { k1_deduction_work: String(args.form.k1DeductionWork || "").trim(), deduction_work: String(args.form.k1DeductionWork || "").trim() } : {}), adjustment_count:num(args.form.adjustmentCount), execution_method:executionMethod}, defects:(isCvk || isNonProductWorkWithinProcess || noStandardLongWork) ? [] : (isMaiWithoutMachine ? maiNoMachineDefects : defects), deductions:isMachineLineAccounting && !isMaiWithoutMachine ? [] : (isMaiWithoutMachine ? maiNoMachineDeductions : deductions), machine_lines:(isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine) ? [] : (useMachineLinesPayload?lines:[]), client_request_id:args.clientRequestId||undefined
   } as ProductionReport;
 }
 
@@ -290,7 +356,7 @@ export function buildProductionReportPayloads(args: Parameters<typeof buildProdu
   const manualLines = completedLines.filter((line) => !line.machineCode.trim() && Boolean(line.productCode.trim()));
 
   if (!isMai && !isDo) return [buildProductionReportPayload(args)];
-  if (isMai && (machineLines.length === 0 || manualLines.length === 0)) {
+  if (isMai && manualLines.length === 0) {
     return [buildProductionReportPayload(args)];
   }
   // DO: a blank machine is valid. Never collapse multiple product-only lines
@@ -316,14 +382,17 @@ export function buildProductionReportPayloads(args: Parameters<typeof buildProdu
       }));
     });
   } else if (manualLines.length) {
-    payloads.push(buildProductionReportPayload({
-      ...args,
-      clientRequestId: baseRequestId ? `${baseRequestId}-H` : null,
-      machineLines: manualLines,
-      usesAnyMachine: false,
-      usesMultiMachineLines: false,
-      usesSingleMachine: false,
-    }));
+    // Preserve one product, hourly standard and time snapshot per manual MAI run.
+    manualLines.forEach((line, index) => {
+      payloads.push(buildProductionReportPayload({
+        ...args,
+        clientRequestId: baseRequestId ? `${baseRequestId}-H${index + 1}` : null,
+        machineLines: [line],
+        usesAnyMachine: false,
+        usesMultiMachineLines: false,
+        usesSingleMachine: false,
+      }));
+    });
   }
   return payloads.length ? payloads : [buildProductionReportPayload(args)];
 }

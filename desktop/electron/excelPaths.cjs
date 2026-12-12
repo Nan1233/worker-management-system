@@ -1,5 +1,13 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+
+async function fileDigest(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
 const { findExistingProcessReportFile } = require('./existingProcessWorkbook.cjs');
 const {
   getProcessMonthTarget,
@@ -63,7 +71,7 @@ async function getProcessExportPath(date, processInfo, serverFileName) {
     processCode: processInfo.processCode,
     processName: processInfo.processName
   });
-  const folder = path.join(root, year, processFolder);
+  const folder = path.join(root, year, month, processFolder);
   await fs.mkdir(folder, { recursive: true });
 
   const existingFileName = await findExistingProcessReportFile(folder, processInfo, month, year);
@@ -107,8 +115,15 @@ async function cleanupMisplacedCompanyFiles(root, date, writeLog = async () => {
       const correctPath = path.join(monthFolder, entry.name);
       try {
         await fs.access(correctPath);
-        await fs.rm(misplacedPath, { force: true });
-        await writeLog('INFO', 'MISPLACED_AB_REMOVED', { misplacedPath, correctPath });
+        const [sourceHash, targetHash] = await Promise.all([fileDigest(misplacedPath), fileDigest(correctPath)]);
+        if (sourceHash !== targetHash) {
+          await writeLog('WARN', 'MISPLACED_AB_KEPT_CONTENT_DIFFERS', { misplacedPath, correctPath });
+          continue;
+        }
+        // A matching digest is only a point-in-time observation. Another NAS
+        // client may replace either file immediately afterward. Without an
+        // exclusive cross-client lock, never remove the original workbook.
+        await writeLog('INFO', 'MISPLACED_AB_KEPT_IDENTICAL_COPY', { misplacedPath, correctPath });
       } catch {
         await writeLog('WARN', 'MISPLACED_AB_KEPT_NO_MONTH_COPY', { misplacedPath, correctPath });
       }

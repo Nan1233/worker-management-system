@@ -1,3 +1,4 @@
+const profile = require('../utils/submitProfiler');
 const ProductionTemp = require("../models/productionTempModel");
 const submissionService = require("../services/productionTempSubmissionService");
 const { publicMessage } = require("../utils/httpError");
@@ -228,10 +229,10 @@ exports.createTempReport = async (req, res) => {
         // =================================================
 
         const validation =
-            validateProductionReport(
+            profile.measure('business_validation', () => validateProductionReport(
                 req.body,
                 { skipActualOutputFormula: true }
-            );
+            ));
 
 
         if (!validation.valid) {
@@ -290,7 +291,8 @@ exports.createTempReport = async (req, res) => {
                 operationMode: "MACHINE",
                 maxMachines: machinePolicy.maxMachines || 4,
                 allowZeroQuantity: isNonProductWorkWithinProcess || machinePolicy.code === "CVK",
-                workDate: req.body.work_date
+                workDate: req.body.work_date,
+                report: { ...validation.normalized, extra_data: extraDataInput }
             });
             if (!machineValidation.valid) {
                 return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
@@ -337,6 +339,8 @@ exports.createTempReport = async (req, res) => {
                 defects,
                 deductions,
                 ttOk: validation.normalized.tt_ok,
+                ttNg: validation.normalized.tt_ng,
+                extraData: extraDataInput,
                 actualOutput: validation.normalized.actual_output,
                 // Machine-line reports validate each line's OK/NG/output in validateMachineLines.
                 // Do not compare aggregate output against only the first machine's defects.
@@ -346,6 +350,7 @@ exports.createTempReport = async (req, res) => {
                 operationType: validation.normalized.operation_type ?? req.body.operation_type,
                 workDate: req.body.work_date,
                 workType: req.body.work_type || extraDataInput.work_type,
+                resolvedStandardSnapshot: req._manual_output_standard_snapshot || null,
                 nonProductWork: isNonProductWorkWithinProcess
             });
 
@@ -377,7 +382,7 @@ exports.createTempReport = async (req, res) => {
             ? await require("../services/cloudflareTempReportNormalization").normalizeTempChildRows(defects, deductions, data.process_id)
             : { defects, deductions };
         const result =
-            await submissionService.createCompleteReport({
+            await profile.measure('persistence', () => submissionService.createValidatedReport({
                     data,
                     ...submissionDetails,
                     machineLines: machineValidation.lines,
@@ -387,7 +392,7 @@ exports.createTempReport = async (req, res) => {
                         description: "Công nhân tạo báo cáo sản xuất chờ duyệt",
                         ...requestMeta(req)
                     }
-                });
+                }, masterValidation.processCode));
 
 
         queuePostCreateSideEffects({

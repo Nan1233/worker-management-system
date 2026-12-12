@@ -58,8 +58,9 @@ async function enqueueMonthlyDates(dates, requestedBy) {
   const values = Array.isArray(dates) ? dates : [dates];
   const months = new Set();
   for (const value of values) {
-    const month = String(value || '').slice(0, 7);
-    if (/^\d{4}-\d{2}$/.test(month)) months.add(month);
+    const month = value instanceof Date && Number.isFinite(value.getTime()) ? value.toISOString().slice(0, 7) : String(value || '').slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Invalid approved report export month');
+    months.add(month);
   }
   const jobs = [];
   for (const yearMonth of months) jobs.push(await enqueue('monthly', { yearMonth }, { requestedBy }));

@@ -1,6 +1,8 @@
+const profile = require('../utils/submitProfiler');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
-const { resolveMasterDetails } = require("./productionTempMasterDetailsService");
+const { resolveMasterDetails, resolveMasterDetailsBatch } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
+const { shortageHours, validateK2Hours } = require("../../shared/inspectionK2Workbook.cjs");
 // Coordinates production-report submission. Data access remains in the focused model modules.
 const db = require("../config/db");
 const createModel = require("../models/productionTempCreateModel");
@@ -22,6 +24,9 @@ const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService"
 
 const { submissionQueueKey, runSerializedSubmission } = require('./productionSubmissionQueue');
 const { selectReportDefects } = require("./productionTempDefectSource");
+const { normalizeFirstObservations, validateFirstObservationEligibility } = require("../domain/gcKqdObservations");
+const {KEY: FINGERPRINT_KEY, fingerprint, assertFingerprint} = require("./submissionRequestFingerprint");
+const {parseExtraData} = require("../../shared/productionMetricPrimitives.cjs");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rollbackOrThrow = async (connection, originalError) => {
@@ -64,6 +69,7 @@ const findExistingClientRequest = async (data, executor = db) => {
     // Exact child request IDs take precedence; a group retry returns every child report.
     const matches = await query(executor,
         `SELECT id, status, client_request_id,
+                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')) AS gc_group_request_id,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')) AS machine_group_request_id
            FROM production_reports_temp
@@ -74,14 +80,16 @@ const findExistingClientRequest = async (data, executor = db) => {
           ORDER BY id ASC`,
         [workerId, requestId, requestId, requestId]);
     const exact = matches.find((row) => String(row.client_request_id || "") === requestId);
-    if (exact) return exact;
+    if (exact) { assertFingerprint([exact], data.extra_data?.[FINGERPRINT_KEY]); const {request_fingerprint,...publicRow}=exact; return publicRow; }
     if (!matches.length) return null;
     const grouped = matches.filter((row) =>
         String(row.gc_group_request_id || "") === requestId
         || String(row.machine_group_request_id || "") === requestId
     );
     if (!grouped.length) return null;
-    return { ...grouped[0], machine_group_ids: grouped.map((row) => Number(row.id)) };
+    assertFingerprint(grouped, data.extra_data?.[FINGERPRINT_KEY]);
+    const {request_fingerprint,...publicRow}=grouped[0];
+    return { ...publicRow, machine_group_ids: grouped.map((row) => Number(row.id)) };
 };
 
 const idempotent = (row) => ({
@@ -124,8 +132,25 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
         error.status = 409; error.code = "DUPLICATE_CONFIRMATION_REQUIRED"; error.isPublic = true; throw error;
     }
 };
+const persistenceError = (error) => {
+    // Only explicitly public domain errors may expose their message and details.
+    // SQL/driver errors can contain bound values, schema names and query text.
+    const publicError = error?.isPublic === true && Number(error.status) >= 400 && Number(error.status) < 500;
+    const e = new Error(publicError ? String(error.message) : "Không thể lưu báo cáo. Vui lòng thử lại.");
+    e.status = publicError ? Number(error.status) : 500;
+    e.code = publicError ? (error.code || "REPORT_PERSIST_FAILED") : "REPORT_PERSIST_FAILED";
+    e.isPublic = true;
+    if (publicError && error.details != null) e.details = error.details;
+    return e;
+};
+
 const is1205 = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
 
+const is1213 = (error) => Number(error?.errno) === 1213 || error?.code === "ER_LOCK_DEADLOCK";
+const isSubmissionLockConflict = (error) => is1205(error) || is1213(error);
+
+// Reconcile only; do not replay a transaction or infer successful commit from
+// a driver error. The client can retry using the same idempotency key.
 const recoverAfter1205 = async (data) => {
     for (const delay of [0, 150, 500, 1000]) {
         if (delay) await sleep(delay);
@@ -139,10 +164,20 @@ const recoverAfter1205 = async (data) => {
 
 
 
+const validatedProcessCodes = new WeakMap();
+// Only the server controller calls this entry point after master validation.
+// A JSON property on the request cannot populate the private WeakMap.
+const createValidatedReport = (payload, processCode) => {
+    validatedProcessCodes.set(payload, { processId: Number(payload.data.process_id), code: String(processCode || '').trim().toUpperCase() });
+    return createCompleteReport(payload);
+};
 const createCompleteReport = async (payload = {}, legacyDefects, legacyDeductions, legacyMachineLines, legacyAudit) => {
     const wrapped = payload && typeof payload === "object" && payload.data && typeof payload.data === "object";
     const raw = wrapped ? payload.data : payload;
     const data = { ...(raw || {}), worker_id: raw?.worker_id ?? raw?.workerId ?? null };
+    // All underscore-prefixed persistence controls are server-owned, including
+    // daily-hours skip flags. Never forward caller-supplied internal metadata.
+    for (const key of Object.keys(data)) if (key.startsWith('_')) delete data[key];
     const defectsInput = wrapped ? (Array.isArray(payload.defects) ? payload.defects : []) : (Array.isArray(legacyDefects) ? legacyDefects : []);
     const deductionsInput = wrapped ? (Array.isArray(payload.deductions) ? payload.deductions : []) : (Array.isArray(legacyDeductions) ? legacyDeductions : []);
     const machineLines = wrapped ? (Array.isArray(payload.machineLines) ? payload.machineLines : []) : (Array.isArray(legacyMachineLines) ? legacyMachineLines : []);
@@ -150,26 +185,19 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const workerId = Number(data.worker_id);
     if (!Number.isInteger(workerId) || workerId <= 0) { const e = new Error("Không xác định được nhân viên để tạo báo cáo"); e.status = 422; e.code = "TRAINING_SNAPSHOT_WORKER_REQUIRED"; e.isPublic = true; throw e; }
     const requestId = String(data.client_request_id || "").trim();
+    data.client_request_id = requestId;
     if (!requestId) { const e = new Error("Thiếu mã yêu cầu gửi báo cáo"); e.status = 400; e.code = "CLIENT_REQUEST_ID_REQUIRED"; e.isPublic = true; throw e; }
 
+    const requestFingerprint = fingerprint(data, defectsInput, deductionsInput, machineLines);
+    data.extra_data = {...parseExtraData(data.extra_data,true),[FINGERPRINT_KEY]:requestFingerprint};
     const existingRequest = await findExistingClientRequest(data);
     if (existingRequest) return idempotent(existingRequest);
 
-    const processCode = String(data.process_code || data.extra_data?.process_code || "").trim().toUpperCase();
-    if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || processCode === "CVK") {
-        data.process_id = 30002; data.process_code = "CVK";
-        await enforceDailyWorkerHours(data);
-        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
-    }
-
-    await enforceDailyWorkerHours(data, db, machineLines);
-    data._daily_hours_machine_lines = machineLines;
-    // Resolve process BEFORE deciding whether to split. The daily-hours guard can
-    // be disabled, and clients commonly send process_id without process_code.
-    // Resolving only later in the transaction silently saved all MAI lines under
-    // one parent. Reuse this lookup in the existing transaction preflight.
-    const authoritativeProcess = await query(db,
-        `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
+    const trusted = validatedProcessCodes.get(payload);
+    validatedProcessCodes.delete(payload);
+    const authoritativeProcess = trusted?.processId === Number(data.process_id) && trusted.code
+        ? [{ process_code: trusted.code }]
+        : await query(db, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
     const authoritativeCode = String(authoritativeProcess?.[0]?.process_code || "").trim().toUpperCase();
     if (!authoritativeCode) {
         const error = new Error("Không xác định được công đoạn báo cáo");
@@ -178,6 +206,27 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
+    data.extra_data = normalizeFirstObservations(data.extra_data, authoritativeCode, data.operation_type ?? data.operationType, machineLines, data.product_name);
+    await validateFirstObservationEligibility(data.extra_data, data.process_id, (sql, params) => query(db, sql, params));
+    if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || authoritativeCode === "CVK") {
+        data.process_id = 30002; data.process_code = "CVK";
+        await enforceDailyWorkerHours(data, db, [], "CVK");
+        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, requestFingerprint);
+    }
+    const k2 = authoritativeCode === 'K2' ? shortageHours(data.extra_data) : { present: false, valid: true };
+    if (!k2.valid || (k2.present && !validateK2Hours(data).valid)) {
+        const e = new Error('Hợp đồng giờ Kiểm 2 không hợp lệ'); e.status = 422; e.isPublic = true; throw e;
+    }
+    if (k2.present && machineLines.length) {
+        const line = machineLines[0];
+        const same = (a, b) => a != null && b != null && Math.abs(Number(a) - Number(b)) <= .02;
+        if (machineLines.length !== 1 || !same(line.machine_time_hours, data.total_time) ||
+            !same(line.actual_time_hours, data.actual_time) || !same(line.deduction_time_hours, data.deduction_time)) {
+            const e = new Error('Giờ máy Kiểm 2 không khớp báo cáo'); e.status = 422; e.isPublic = true; throw e;
+        }
+    }
+    await enforceDailyWorkerHours(data, db, machineLines, authoritativeCode);
+    data._daily_hours_machine_lines = machineLines;
     // MAI records each entered production run as its own pending report, even when
     // machine and product repeat. DO/CAN/EP retain their existing grouping rules;
     // GC retains its shared-machine accounting and per-line split behavior.
@@ -194,12 +243,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         data.logical_duplicate_key = buildLogicalDuplicateKey({ workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, shift: data.shift, operationMode: data.operation_mode ?? data.operationMode, machineNo: data.machine_no, productName: data.product_name, workType: data.work_type || data.extra_data?.work_type, machineLines });
 
 
-        const resolvedProcessCode = String(data._resolved_process_code || "").trim().toUpperCase();
-        const processRows = resolvedProcessCode
-            ? [{ process_code: resolvedProcessCode }]
-            : await query(db, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
-        data.process_code = processRows[0]?.process_code || data.process_code || null;
-        if (processRows[0]?.process_code) data._resolved_process_code = String(processRows[0].process_code).trim().toUpperCase();
+        // Only use the immutable, request-local code established above.
+        data.process_code = authoritativeCode;
+        data._resolved_process_code = authoritativeCode;
 
         const training = await resolveInitialTrainingSnapshot({ executor: db, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
         data.training_percent_snapshot = Number(training);
@@ -220,11 +266,14 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         // write path below revalidates under its own transaction before inserting rows.
         const preResolvedChildren = [];
         if (splitMachines) {
-            for (const [index, line] of reportMachineLines.entries()) {
-                const childData = splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length);
-                const resolved = await resolveMasterDetails(data.process_id, childData.defects, childData.deductions, db);
+            const children = reportMachineLines.map((line, index) =>
+                splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length));
+            const resolvedChildren = await resolveMasterDetailsBatch(data.process_id, children, db);
+            for (const [index, childData] of children.entries()) {
+                const resolved = resolvedChildren[index];
                 validateChildTotals(childData, resolved.defects, resolved.deductions);
-                preResolvedChildren.push(resolved);
+                childData._skip_daily_hours_enforcement = index > 0;
+                preResolvedChildren.push({ childData, resolved });
             }
             defects = [];
             deductions = [];
@@ -233,31 +282,42 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             // there is only one line and no split. Resolve the matching line
             // breakdown instead of the possibly empty/stale legacy parent array.
             const reportDefects = selectReportDefects(machineLines, defectsInput);
-            const resolved = await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
+            const resolved = k2.present && machineLines.length
+                ? await resolveMasterDetails(data.process_id, reportDefects, machineLines[0].deductions, db)
+                : await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
             defects = resolved.defects;
             deductions = resolved.deductions;
             validateChildTotals(data, defects, deductions);
         }
 
         let tempId;
+        let recoveryError = null;
         const createdIds = [];
         const parentConnection = await getConnection();
+        const endHold = profile.start('connection_hold');
+        let endTransaction = () => {};
         try {
             // Keep the report parent and every child row in ONE transaction.
             // Committing the parent first allowed a detail-write failure to leave
             // a partial report marked need_fix; a retry with the same request ID
             // then incorrectly returned that incomplete row as a successful duplicate.
+            endTransaction = profile.start('transaction');
             await beginReadCommittedTransaction(parentConnection);
             await createModel.lockClientRequestId(workerId, requestId, parentConnection);
             const race = await findExistingClientRequest(data, parentConnection);
-            if (race) { await commit(parentConnection); return idempotent(race); }
+            if (race) {
+                // This branch is read-only apart from the admission lock. No report
+                // was inserted, so a failed COMMIT must not be treated as a new write.
+                await rollbackOrThrow(parentConnection);
+                return idempotent(race);
+            }
             await createModel.lockLogicalDuplicateKey(data.logical_duplicate_key, parentConnection);
             await assertNoLogicalDuplicate(data, parentConnection);
             if (machineLines.length) {
                 await createModel.lockMachineCapacityKeys(data.process_id, data.work_date, data.shift, machineLines, parentConnection);
                 const capacity = await validateMachineWorkerCapacityLocked({
                     executor: parentConnection,
-                    processCode: processRows[0]?.process_code,
+                    processCode: authoritativeCode,
                     processId: data.process_id,
                     machineLines,
                     workerId: data.worker_id,
@@ -277,12 +337,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 if (splitMachines) {
                     // Keep each production run as its own report (including repeated machine/product), but batch all
                     // parent INSERTs and ID resolution into two SQL statements.
-                    const groupedChildren = reportMachineLines.map((line, index) => {
-                        const childLines = line._source_machine_lines || [line];
-                        const childData = splitMachineLinePayload(data, childLines, requestId, index, reportMachineLines.length);
-                        childData._skip_daily_hours_enforcement = index > 0;
-                        return { childLines, childData };
-                    });
+                    // Reuse the validated child payload; no second hashing, grouping or
+                    // quantity calculation while the transaction holds locks.
+                    const groupedChildren = preResolvedChildren;
                     const groupedIds = await createModel.createMany(
                         groupedChildren.map((item) => item.childData),
                         parentConnection
@@ -291,18 +348,17 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     const defectGroups = [];
                     const deductionGroups = [];
                     for (let index = 0; index < groupedChildren.length; index += 1) {
-                        const { childLines } = groupedChildren[index];
                         tempId = groupedIds[index];
                         createdIds.push(Number(tempId));
                         // Reuse the exact master-data resolution and total validation completed
                         // in preflight. Re-querying defect_types/deduction_types for every child
                         // exhausted Cloudflare's 50-subrequest budget on four-line MAI reports.
-                        const resolved = preResolvedChildren[index];
-                        defectGroups.push({ tempReportId: tempId, items: resolved.defects });
+                        const { resolved } = preResolvedChildren[index];
+                        defectGroups.push({ tempReportId: tempId, processId: data.process_id, items: resolved.defects });
                         deductionGroups.push({ tempReportId: tempId, items: resolved.deductions });
                         // Persist the original line for each MAI run. Other supported
                         // processes may still provide grouped machine/product rows.
-                        machineLineGroups.push({ tempReportId: tempId, machineLines: [reportMachineLines[index]] });
+                        machineLineGroups.push({ tempReportId: tempId, processId: data.process_id, machineLines: [reportMachineLines[index]] });
                     }
                     await createModel.createDefectsBatch(defectGroups, parentConnection);
                     await createModel.createDeductionsBatch(deductionGroups, parentConnection);
@@ -314,40 +370,76 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     createdIds.push(Number(tempId));
                     await createModel.createDefects(tempId, data.process_id, defects, parentConnection);
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
-                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true }); // inserted in this transaction: no old lines to read/delete
+                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
+                const auditRequestIds = createdIds.map((_, index) => splitMachines
+                    ? childRequestId(requestId, reportMachineLines[index]?._source_machine_lines || [reportMachineLines[index]], index)
+                    : requestId);
+                await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key, connection: parentConnection }));
                 await commit(parentConnection);
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
-                if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data); if (existing) return idempotent(existing); }
-                if (is1205(error)) return recoverAfter1205(data);
-                const e = new Error(`Không thể lưu báo cáo: ${String(error?.message || error)}`);
-                e.status = Number(error?.status) >= 400 ? Number(error.status) : 422;
-                e.code = error?.code || "REPORT_PERSIST_FAILED";
-                e.isPublic = true; e.details = error?.details || { temp_report_id: tempId || null }; throw e;
+                // Recovery reads use the pool. Never acquire another connection
+                // while this failed write still owns its transaction connection.
+                // At pool saturation that creates a circular wait across requests.
+                if (error?.commitOutcomeUnknown || error?.code === "ER_DUP_ENTRY" || isSubmissionLockConflict(error)) {
+                    recoveryError = error;
+                } else {
+                    throw persistenceError(error);
+                }
             }
-        } finally { parentConnection.release(); }
-
-        // Audit/version work stays separate so an audit failure cannot undo an
-        // already committed, complete report and its NG/trừ giờ/machine details.
-        let auditWarning = null;
-        try {
-            const auditRequestIds = createdIds.map((_, index) => splitMachines
-                ? childRequestId(requestId, reportMachineLines[index]?._source_machine_lines || [reportMachineLines[index]], index)
-                : requestId);
-            await createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key });
         } catch (error) {
-            auditWarning = String(error?.message || error).slice(0,450);
-            try {
-                const marks = createdIds.map(() => "?").join(",");
-                await query(db, `UPDATE production_reports_temp SET review_note=? WHERE id IN (${marks})`,
-                    [`Audit chưa hoàn tất: ${auditWarning}`, ...createdIds]);
-            } catch {}
+            // Admission checks also hold row locks. Resolve the transaction before
+            // returning a rejected submission's connection to the pool.
+            if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);
+            // Lock acquisition itself can time out before the first INSERT.
+            // Recover at the same released-connection boundary as write errors.
+            if (error?.commitOutcomeUnknown || isSubmissionLockConflict(error)) recoveryError = error;
+            else throw error;
+        } finally {
+            endTransaction();
+            try { await parentConnection.release(); }
+            catch (releaseError) {
+                // Cleanup failure must not mask a confirmed commit or the original error.
+                console.error("[KTC][REPORT] connection release failed", releaseError?.code || releaseError?.name);
+                if (typeof parentConnection.destroy === "function") {
+                    try { await parentConnection.destroy(); }
+                    catch (discardError) { console.error("[KTC][REPORT] connection discard failed", discardError?.code || discardError?.name); }
+                }
+            } finally { endHold(); }
         }
 
-        return { id: Number(createdIds[0] || tempId), ids: createdIds, reports: createdIds.map((id, index) => ({ id, machine_code: splitMachines ? reportMachineLines[index]?.machine_code || null : null })), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: data.logical_duplicate_key, audit_warning: auditWarning };
+        // The transaction connection has been released by finally before any
+        // pool-backed recovery query or retry delay. A recovered duplicate
+        // must not create a second set of audit/version rows.
+        if (recoveryError) {
+            if (recoveryError.commitOutcomeUnknown) {
+                // Only a fresh committed read can establish success. For a grouped
+                // submission, require every expected child identity, not a partial match.
+                for (const delay of [0, 150, 500, 1000]) {
+                    if (delay) await sleep(delay);
+                    const existing = await findExistingClientRequest(data);
+                    if (!existing) continue;
+                    const recovered = idempotent(existing);
+                    const expected = splitMachines ? reportMachineLines.length : 1;
+                    if (recovered.ids.length !== expected || new Set(recovered.ids).size !== expected) continue;
+                    if (createdIds.length && (createdIds.length !== expected || createdIds.some(id => !recovered.ids.includes(id)))) continue;
+                    return recovered;
+                }
+                const uncertain = Object.assign(new Error("Chưa xác định được kết quả lưu báo cáo. Vui lòng gửi lại cùng mã yêu cầu."), {status:409,code:"PRODUCTION_SUBMISSION_COMMIT_UNKNOWN",isPublic:true,commitOutcomeUnknown:true});
+                throw uncertain;
+            }
+            if (recoveryError.code === "ER_DUP_ENTRY") {
+                const existing = await findExistingClientRequest(data);
+                if (existing) return idempotent(existing);
+                if (!isSubmissionLockConflict(recoveryError)) throw persistenceError(recoveryError);
+            }
+            return recoverAfter1205(data);
+        }
+
+        return { id: Number(createdIds[0] || tempId), ids: createdIds, reports: createdIds.map((id, index) => ({ id, machine_code: splitMachines ? reportMachineLines[index]?.machine_code || null : null })), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: data.logical_duplicate_key, audit_warning: null };
     });
 };
 
 
-module.exports = { createCompleteReport, enforceDailyWorkerHours };
+module.exports = { createCompleteReport, createValidatedReport, enforceDailyWorkerHours };

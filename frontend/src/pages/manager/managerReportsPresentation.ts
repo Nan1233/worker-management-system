@@ -30,8 +30,15 @@ const processLabel = (report: ProductionReport) => {
         : text(x.process_name || x.process_code);
 };
 const reportNumberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
-const fmt = (v: unknown) => reportNumberFormat.format(num(v));
-const pct = (v: unknown) => `${fmt(v)}%`;
+const fmt = (v: unknown) => v == null || v === "" ? "—" : reportNumberFormat.format(num(v));
+const isEpReport = (r: Record<string, unknown>) => [7,60003].includes(Number(r.process_id)) || String(r.process_code ?? "").trim().toUpperCase() === "EP";
+const nullableHours = (v: unknown): number | null => (typeof v === "number" || typeof v === "string" && v.trim() !== "") && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+const epQuantity = (v: unknown): number | null => (typeof v === "number" || typeof v === "string" && /^\d+(?:\.0+)?$/.test(v.trim())) && Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+const canPlan = (rate: unknown, hours: unknown): number | null => {
+    const valid = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v)) && Number(v) >= 0;
+    return valid(rate) && valid(hours) ? Number(rate) * Number(hours) : null;
+};
+const pct = (v: unknown) => v === null || v === undefined ? "—" : `${fmt(v)}%`;
 const dateText = (v: unknown) => { const s = String(v || "").slice(0, 10); const [y, m, d] = s.split("-"); return y && m && d ? `${d}/${m}/${y}` : s || "—"; };
 const dateValue = (v: Date) => `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
 const rangeFor = (value: string, type: "day" | "week" | "month" | "year") => {
@@ -103,11 +110,16 @@ function positiveSnapshot(value: unknown) {
 
 const kpi = (report: ProductionReport) => {
     const fields = report as ReportFields;
-    const ok = num(fields.tt_ok);
-    const ng = num(fields.tt_ng);
-    const actual = num(fields.actual_output) || ok + ng;
+    const ep = isEpReport(fields);
+    const ok = ep ? epQuantity(fields.tt_ok) : num(fields.tt_ok);
+    const ng = ep ? epQuantity(fields.tt_ng) : num(fields.tt_ng);
+    const commonHourly = ['CAN','EP'].includes(String(fields.process_code ?? '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(fields.process_id));
+    const storedActual: unknown = fields.actual_output;
+    const actual = ep ? epQuantity(storedActual) : commonHourly
+        ? ((typeof storedActual === "number" || (typeof storedActual === "string" && storedActual.trim() !== "")) && Number.isFinite(Number(storedActual)) ? Number(storedActual) : null)
+        : num(fields.actual_output) || (ok ?? 0) + (ng ?? 0);
     const extra = getStoredExtraData(fields.extra_data);
-    const standard = resolveReportStandard(fields, extra);
+    const standard = commonHourly ? num(fields.standard_output) : resolveReportStandard(fields, extra);
     const machineLines = Array.isArray(fields.machine_lines)
         ? fields.machine_lines as Array<Record<string, unknown>>
         : [];
@@ -121,7 +133,7 @@ const kpi = (report: ProductionReport) => {
         ?? fields.standard_time_total
         ?? fields.standardTimeTotal;
     const standardSnapshot = positiveSnapshot(storedStandard);
-    const ttDinhMuc = standardSnapshot > 0
+    const ttDinhMuc = commonHourly ? canPlan(fields.standard_output, fields.actual_time) : standardSnapshot > 0
         ? standardSnapshot
         : (machineStandardTime > 0
             ? machineStandardTime
@@ -131,14 +143,16 @@ const kpi = (report: ProductionReport) => {
         ?? fields.nang_suat_percent_snapshot
         ?? fields.productivity_percent;
     const productivitySnapshot = positiveSnapshot(storedProductivity);
-    const nangSuat = productivitySnapshot > 0
+    const nangSuat = !commonHourly && productivitySnapshot > 0
         ? productivitySnapshot
-        : (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0);
+        : (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0);
 
-    const dat = actual > 0 ? ok / actual * 100 : 0;
-    const pp = num(fields.pp_percent) || (actual > 0 ? ng / actual * 100 : 0);
-    const hv = fields.training_percent
-        ?? fields.training_percent_snapshot
+    const dat = ep ? (actual !== null && actual > 0 && ok !== null ? ok / actual * 100 : null) : actual === null ? null : actual > 0 ? (ok ?? 0) / actual * 100 : 0;
+    const pp = ep ? (actual !== null && actual > 0 && ng !== null ? ng / actual * 100 : null) : actual === null
+        ? (fields.pp_percent == null || String(fields.pp_percent).trim() === "" ? null : num(fields.pp_percent))
+        : num(fields.pp_percent) || (actual > 0 ? (ng ?? 0) / actual * 100 : 0);
+    const hv = (commonHourly ? fields.training_percent_snapshot : fields.training_percent)
+        ?? (commonHourly ? fields.training_percent : fields.training_percent_snapshot)
         ?? fields.worker_training_percent
         ?? fields.hv_percent
         ?? fields.learning_percent
@@ -149,12 +163,13 @@ const kpi = (report: ProductionReport) => {
         num(fields.worker_ng_type_count),
         num(fields.machine_ng_type_count),
     );
-    const standardMissing = ttDinhMuc <= 0 && num(fields.standard_missing_lines) > 0;
+    const standardMissing = ttDinhMuc === null || (ttDinhMuc <= 0 && num(fields.standard_missing_lines) > 0);
 
     return { ok, ng, actual, ttDinhMuc, nangSuat, dat, pp, hv, ngTypeCount, standardMissing };
 };
 
-const metricStyle = (type: "productivity" | "pp", value: number, ngTypeCount = 0): CSSProperties => {
+const metricStyle = (type: "productivity" | "pp", value: number | null, ngTypeCount = 0): CSSProperties => {
+    if (value === null) return {};
     if (type === "productivity" && (value <= 75 || value > 100)) return { backgroundColor: "#ffd6e7", color: "#9b123f", fontWeight: 800, border: "1px solid #ff9fbe" };
     if (type === "pp" && (value === 0 || ngTypeCount === 1)) return { backgroundColor: "#fff0b8", color: "#795600", fontWeight: 800, border: "1px solid #e3ad20" };
     return {};
@@ -176,6 +191,10 @@ export {
     getStoredExtraData,
     processLabel,
     fmt,
+    canPlan,
+    isEpReport,
+    nullableHours,
+    epQuantity,
     pct,
     dateText,
     dateValue,

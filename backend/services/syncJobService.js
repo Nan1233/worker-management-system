@@ -46,8 +46,8 @@ const processReadyJobs = async (limit = 5) => {
             } else {
                 throw new Error(`Loại job không hỗ trợ: ${job.job_type}`);
             }
-            await SyncJob.markSuccess(job.id, output?.url || null);
-            result.push({ id: job.id, success: true });
+            const completed = await SyncJob.markSuccess(job.id, output?.url || null, job.attempts);
+            result.push({ id: job.id, success: Number(completed?.affectedRows) === 1 });
         } catch (error) {
             await SyncJob.markFailed(job.id, job.attempts, error);
             result.push({ id: job.id, success: false, error: error.message });

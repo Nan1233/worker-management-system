@@ -147,54 +147,6 @@ async function repairMachineLineReferences(targets) {
   await ReviewModel.repairMachineLineReferences(ids);
 }
 
-async function linkMatchingApprovedMachineEvents(targets) {
-  const ids = (Array.isArray(targets) ? targets : [])
-    .map((item) => typeof item === "object" ? item?.id : item).map(Number)
-    .filter((id) => Number.isInteger(id) && id > 0);
-  if (!ids.length) return;
-  const [lines] = await ReviewModel.findMachineLines(ids);
-  // Every statement is one Worker subrequest, so candidate events are read once for the whole batch and
-  // matched in memory (same rules as the former per-line queries: exact match first, then normalised
-  // UPPER(TRIM()) match; exactly one match links, more than one is ambiguous), and all links are written
-  // with a single UPDATE.
-  const pending = [];
-  for (const line of lines || []) {
-    if (line.machine_event_id) continue;
-    if (String(line.process_code || '').trim().toUpperCase() !== 'GC') continue;
-    const machineCode = String(line.machine_code || line.machine_no || '').split(',')[0].trim();
-    const productCode = String(line.product_code || line.product_name || '').split(",")[0].trim();
-    if (!machineCode || !productCode) continue;
-    pending.push({ line, machineCode, productCode, workDate: String(line.work_date).slice(0, 10), shift: String(line.shift || '').trim() });
-  }
-  if (!pending.length) return;
-
-  const processIds = [...new Set(pending.map((p) => Number(p.line.process_id)))];
-  const workDates = [...new Set(pending.map((p) => p.workDate))];
-  const [candidateEvents] = await ReviewModel.findApprovedEvents(processIds, workDates);
-  const dateKey = (value) => value instanceof Date
-    ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
-    : String(value || "").slice(0, 10);
-  const norm = (value) => String(value ?? "").trim().toUpperCase();
-  const links = [];
-  for (const { line, machineCode, productCode, workDate, shift } of pending) {
-    const sameSlot = (candidateEvents || []).filter((event) => Number(event.process_id) === Number(line.process_id) && dateKey(event.work_date) === workDate);
-    let events = sameSlot.filter((event) => event.machine_code === machineCode && event.product_code === productCode && event.shift === shift).slice(0, 2);
-    if (!events.length) {
-      events = sameSlot.filter((event) => norm(event.machine_code) === norm(machineCode) && norm(event.product_code) === norm(productCode) && norm(event.shift) === norm(shift)).slice(0, 2);
-    }
-    if (events.length === 1) {
-      links.push({ lineId: Number(line.id), eventId: Number(events[0].id), machineId: Number(events[0].machine_id) || null, machineCode, productCode });
-    } else if (events.length > 1) {
-      const error = new Error(`Có nhiều production event đã duyệt trùng máy ${machineCode}, sản phẩm ${productCode}, ngày ${workDate}, ca ${shift}; không thể tự xác định event`);
-      error.status = 409; error.code = 'AMBIGUOUS_MACHINE_EVENT'; error.isPublic = true; throw error;
-    }
-  }
-  if (!links.length) return;
-  // One UPDATE for all links; per-line values are picked with CASE on the line id.
-  await ReviewModel.linkMachineEvents(links);
-  console.log(`[KTC] Auto-linked ${links.length} approved machine event(s) to temp machine lines`);
-}
-
 const approvalQueues = new Map();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const isLockWaitTimeout = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
@@ -208,10 +160,10 @@ function approvalQueueKey(targets) {
     .join(",");
 }
 
-async function loadAlreadyApproved(reportIds) {
+async function loadAlreadyApproved(reportIds, reviewerId, isAdmin) {
   const ids = [...new Set((Array.isArray(reportIds) ? reportIds : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   if (!ids.length) return null;
-  const [rows] = await ReviewModel.findAlreadyApproved(ids);
+  const [rows] = await ReviewModel.findAlreadyApproved(ids, reviewerId, isAdmin);
   const byTemp = new Map();
   for (const row of rows || []) {
     const key = Number(row.source_temp_id);
@@ -241,7 +193,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       .map(Number)
       .filter((id) => Number.isInteger(id) && id > 0))];
 
-    const alreadyApproved = await loadAlreadyApproved(reportIds);
+    const alreadyApproved = await loadAlreadyApproved(reportIds, reviewerId, isAdmin);
     if (alreadyApproved) return alreadyApproved;
 
     for (const delay of [0, 250, 750]) {
@@ -250,7 +202,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         return await approvalModel.approveSelected(targets, reviewerId, isAdmin);
       } catch (error) {
         if (!isLockWaitTimeout(error)) throw error;
-        const recovered = await loadAlreadyApproved(reportIds);
+        const recovered = await loadAlreadyApproved(reportIds, reviewerId, isAdmin);
         if (recovered) return recovered;
       }
     }
@@ -270,7 +222,6 @@ module.exports = {
   async approveSelected(targets, reviewerId, isAdmin = false) {
     await approvalStage("ensureLegacyMachineLines", () => ensureLegacyMachineLines(targets));
     await approvalStage("repairMachineLineReferences", () => repairMachineLineReferences(targets));
-    await approvalStage("linkMatchingApprovedMachineEvents", () => linkMatchingApprovedMachineEvents(targets));
     return approvalStage("approveSelectedSerialized", () => approveSelectedSerialized(targets, reviewerId, isAdmin));
   },
 };

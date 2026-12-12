@@ -3,6 +3,7 @@ import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED, formatRemaining } 
 import { getWorkerDeclaredDefects } from "../../utils/workerDeclaredDefects";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById } from "../../services/productionService";
+import { kpi as approvedReportKpi } from "../manager/approvedReportsPresentation";
 
 const num = (v: any) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const fmt = (v: any, digits = 0) => num(v).toLocaleString("vi-VN", { maximumFractionDigits: digits });
@@ -28,10 +29,10 @@ function parseArray(value: any): any[] {
   return [];
 }
 
-function DefectRows({ defects }: { defects: any[] }) {
+function DefectRows({ defects, quantityDigits = 0 }: { defects: any[]; quantityDigits?: number }) {
   const rows = (Array.isArray(defects) ? defects : []).filter((d) => num(d?.quantity) > 0);
   if (!rows.length) return <div className="rod-empty">Không có chi tiết lỗi được lưu ở cấp này.</div>;
-  return <div className="rod-defect-list">{rows.map((d, i) => <div className="rod-defect-row" key={`${d.defect_type_id || d.defect_code || i}-${i}`}><span><b>{d.defect_code || "NG"}</b> — {d.defect_name || "Chưa phân loại"}</span><strong>{fmt(d.quantity)}</strong></div>)}</div>;
+  return <div className="rod-defect-list">{rows.map((d, i) => <div className="rod-defect-row" key={`${d.defect_type_id || d.defect_code || i}-${i}`}><span><b>{d.defect_code || "NG"}</b> — {d.defect_name || "Chưa phân loại"}</span><strong>{fmt(d.quantity, quantityDigits)}</strong></div>)}</div>;
 }
 
 export default function ProductionReadonlyDetail() {
@@ -39,13 +40,19 @@ export default function ProductionReadonlyDetail() {
   const [searchParams] = useSearchParams();
   const source = String(searchParams.get("source") || "pending").toLowerCase() === "approved" ? "approved" : "pending";
   const navigate = useNavigate();
-  const [report, setReport] = useState<any>(null);
+  const [loaded, setLoaded] = useState<{key:string;report:any} | null>(null);
+  const requestKey = `${source}:${id}`;
+  const report = loaded?.key === requestKey ? loaded.report : null;
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{key:string;message:string} | null>(null);
+  const [retry, setRetry] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
+    setError(null);
+    setLoaded(null);
     (async () => {
       try {
         const reportId = Number(id);
@@ -53,34 +60,43 @@ export default function ProductionReadonlyDetail() {
         const raw: any = await getReportById(reportId, source);
         const data = raw?.report || raw?.data || raw;
         if (!data) throw new Error("Không tìm thấy báo cáo.");
-        if (alive) setReport(data);
+        if (alive) setLoaded({key:requestKey,report:data});
       } catch (e: any) {
-        if (alive) setError(e?.response?.data?.message || e?.message || "Không thể tải chi tiết báo cáo.");
+        if (alive) setError({key:requestKey,message:e?.response?.data?.message || e?.message || "Không thể tải chi tiết báo cáo."});
       } finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [id, source]);
+  }, [id, source, requestKey, retry]);
 
   useEffect(() => { setNow(Date.now()); const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
 
   const editWindow = getWorkerEditWindow(report, now);
   const remainingText = WORKER_EDIT_TIME_LIMIT_ENABLED ? formatRemaining(editWindow.remainingMs) : "";
 
-  if (loading) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card">Đang tải chi tiết báo cáo...</div></div></main>;
-  if (error) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card rod-error">{error}</div></div></main>;
+  if (loading || (!report && error?.key !== requestKey)) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card">Đang tải chi tiết báo cáo...</div></div></main>;
+  if (error?.key === requestKey) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card rod-error" role="alert">{error.message}<button type="button" onClick={() => { setLoading(true); setError(null); setRetry(value => value + 1); }}>Thử lại</button></div></div></main>;
 
   const r = report || {};
+  const isCan = String(r.process_code || "").trim().toUpperCase() === "CAN" || Number(r.process_id) === 8;
+  const quantityDigits = isCan ? 2 : 0;
+  const fmtQuantity = (value: any) => value == null || value === "" ? "—" : fmt(value, quantityDigits);
   const machineLines = Array.isArray(r.machine_lines) ? r.machine_lines : [];
   const isGcMachineReport = String(r.process_code || "").trim().toUpperCase() === "GC" && machineLines.length > 0;
   const workerDefects = getWorkerDeclaredDefects<any>(r);
   const deductions = Array.isArray(r.deductions) ? r.deductions : [];
   // GC machine-line reports intentionally keep parent-level totals at zero; render the persisted line totals instead.
-  const totalOk = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ok_quantity ?? line.tt_ok), 0) : num(r.tt_ok ?? r.ok_quantity ?? r.total_ok);
-  const totalNg = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ng_quantity ?? line.tt_ng), 0) : num(r.tt_ng ?? r.ng_quantity ?? r.total_ng);
-  const totalOutput = isGcMachineReport ? totalOk + totalNg : num(r.actual_output ?? r.tt_sl ?? r.total_output);
+  const totalOk = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ok_quantity ?? line.tt_ok), 0) : (r.tt_ok ?? r.ok_quantity ?? r.total_ok ?? null);
+  const totalNg = isGcMachineReport ? machineLines.reduce((sum: number, line: any) => sum + num(line.ng_quantity ?? line.tt_ng), 0) : (r.tt_ng ?? r.ng_quantity ?? r.total_ng ?? null);
+  const totalOutput = isGcMachineReport ? num(totalOk) + num(totalNg) : (r.actual_output ?? r.tt_sl ?? r.total_output ?? null);
   const lineDeductionHours = (line: any) => Math.max(0, num(line.deduction_time_hours));
-  const achievementStored = r.achievement_percent ?? r.attainment_percent ?? r.percent_achieved;
-  const performanceStored = r.performance_percent ?? r.productivity_percent ?? r.percent_performance;
+  const commonHourly = isCan || String(r.process_code || "").trim().toUpperCase() === "EP" || Number(r.process_id) === 7;
+  const isApprovedGcProduct = source === "approved" && String(r.process_code || "").trim().toUpperCase() === "GC" && String(r.operation_mode || "").trim().toUpperCase() !== "MACHINE" && machineLines.length === 0;
+  const gcKpi = isApprovedGcProduct ? approvedReportKpi(r) : null;
+  const historicalKpi = commonHourly ? approvedReportKpi(r) : gcKpi;
+  const hasHistoricalPlan = r.standard_output != null && r.standard_output !== "" && r.actual_time != null && r.actual_time !== "" && Number.isFinite(Number(r.standard_output)) && Number.isFinite(Number(r.actual_time)) && Number(r.standard_output) >= 0 && Number(r.actual_time) >= 0;
+  const hasHistoricalOutput = r.actual_output != null && r.actual_output !== "" && Number.isFinite(Number(r.actual_output)) && Number(r.actual_output) >= 0;
+  const performanceStored = commonHourly ? (hasHistoricalPlan && hasHistoricalOutput ? historicalKpi?.nangSuat ?? null : null) : gcKpi ? (gcKpi.ttDinhMuc > 0 ? gcKpi.nangSuat : null) : (r.performance_percent ?? r.productivity_percent ?? r.percent_performance);
+  const achievementStored = commonHourly ? historicalKpi && hasHistoricalOutput && Number(totalOutput) > 0 && totalOk != null ? historicalKpi.dat : null : (r.achievement_percent ?? r.attainment_percent ?? r.percent_achieved);
   const ppStored = r.pp_percent ?? r.pp;
   const canEdit = source !== "approved" && editWindow.editable;
 
@@ -93,28 +109,28 @@ export default function ProductionReadonlyDetail() {
 
     <section className="rod-card"><div className="rod-heading"><b>{r.full_name || r.worker_name || "Công nhân"}</b><span>{r.worker_code || ""}</span></div><div className="rod-grid">
       <div><label>Công đoạn</label><b>{r.process_name || r.process_code || "—"}</b></div><div><label>Ngày báo cáo</label><b>{r.work_date ? new Date(r.work_date).toLocaleDateString("vi-VN") : "—"}</b></div><div><label>Ca làm việc</label><b>{r.shift || "—"}</b></div>
-      <div><label>Học việc</label><b>{pct(r.training_percent ?? r.training_percent_snapshot ?? 100)}</b></div><div><label>Hình thức</label><b>{r.operation_mode || r.execution_mode || "—"}</b></div><div><label>Loại gia công</label><b>{r.work_type || r.process_type || "—"}</b></div>
-      <div><label>Sản phẩm</label><b>{r.product_name || r.product_code || "—"}</b></div><div><label>Máy</label><b>{r.machine_no || (machineLines.length ? machineLines.map((x: any) => x.machine_code).join(", ") : "—")}</b></div><div><label>Thời gian</label><b>{fmt(r.total_time ?? r.actual_time, 2)} giờ</b></div>
+      <div><label>Học việc</label><b>{commonHourly ? (r.training_percent_snapshot == null || r.training_percent_snapshot === "" ? "—" : pct(r.training_percent_snapshot)) : pct(isApprovedGcProduct ? (r.training_percent_snapshot ?? 0) : (r.training_percent ?? r.training_percent_snapshot ?? 100))}</b></div><div><label>Hình thức</label><b>{r.operation_mode || r.execution_mode || "—"}</b></div><div><label>Loại gia công</label><b>{r.work_type || r.process_type || "—"}</b></div>
+      <div><label>Sản phẩm</label><b>{r.product_name || r.product_code || "—"}</b></div><div><label>Máy</label><b>{r.machine_no || (machineLines.length ? machineLines.map((x: any) => x.machine_code).join(", ") : "—")}</b></div><div><label>Thời gian</label><b>{fmt(r.total_time ?? r.actual_time, 2)} giờ</b></div>{commonHourly && <><div><label>Giờ người thực tế</label><b>{r.actual_time == null || r.actual_time === "" ? "—" : `${fmt(r.actual_time, 2)} giờ`}</b></div><div><label>Định mức lịch sử</label><b>{r.standard_output == null || r.standard_output === "" ? "—" : fmt(r.standard_output, 2)}</b></div></>}
     </div></section>
 
     <section className="rod-card"><h3>Kết quả sản xuất</h3><div className="rod-kpi-grid">
-      <div><label>Sản lượng OK</label><strong className="ok">{fmt(totalOk)}</strong></div><div><label>Sản lượng NG</label><strong className="ng">{fmt(totalNg)}</strong></div><div><label>Tổng sản lượng</label><strong>{fmt(totalOutput)}</strong></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "warn" : ""}><label>% đạt</label><strong>{achievementStored != null ? pct(achievementStored) : "—"}</strong></div>
+      <div><label>Sản lượng OK</label><strong className="ok">{fmtQuantity(totalOk)}</strong></div><div><label>Sản lượng NG</label><strong className="ng">{fmtQuantity(totalNg)}</strong></div><div><label>Tổng sản lượng</label><strong>{fmtQuantity(totalOutput)}</strong></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "warn" : ""}><label>% đạt</label><strong>{achievementStored != null ? pct(achievementStored) : "—"}</strong></div>
     </div></section>
 
     <section className="rod-card"><h3>Chỉ số KPI</h3><div className="rod-grid rod-kpi-detail">
-      <div><label>TT định mức</label><b>{fmt(r.standard_time ?? r.tt_dinh_muc, 2)}</b></div><div className={performanceStored != null && num(performanceStored) <= 75 ? "metric-warn" : ""}><label>% năng suất</label><b>{performanceStored != null ? pct(performanceStored) : "—"}</b></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "metric-warn" : ""}><label>% đạt</label><b>{achievementStored != null ? pct(achievementStored) : "—"}</b></div><div><label>% PP (NG)</label><b>{ppStored != null ? pct(ppStored) : "—"}</b></div>
+      <div><label>TT định mức</label><b>{commonHourly && !hasHistoricalPlan ? "—" : fmt(historicalKpi ? historicalKpi.ttDinhMuc : (r.standard_time ?? r.tt_dinh_muc), 2)}</b></div><div className={performanceStored != null && num(performanceStored) <= 75 ? "metric-warn" : ""}><label>% năng suất</label><b>{performanceStored != null ? pct(performanceStored) : "—"}</b></div><div className={achievementStored != null && num(achievementStored) <= 75 ? "metric-warn" : ""}><label>% đạt</label><b>{achievementStored != null ? pct(achievementStored) : "—"}</b></div><div><label>% PP (NG)</label><b>{ppStored != null ? pct(ppStored) : "—"}</b></div>
     </div></section>
 
     <section className="rod-card"><h3>Chi tiết máy & sản phẩm</h3>{machineLines.length ? machineLines.map((line: any, index: number) => {
       const defects = parseDefects(line.defects ?? line.defects_json);
-      const ok = num(line.ok_quantity ?? line.tt_ok); const ng = num(line.ng_quantity ?? line.tt_ng);
+      const ok = line.ok_quantity ?? line.tt_ok ?? null; const ng = line.ng_quantity ?? line.tt_ng ?? null;
       const lineDeductions = parseArray(line.deductions_json ?? line.deductions);
       return <div className="rod-machine" key={line.id || index}><div className="rod-machine-head"><b>Máy {index + 1} · {line.machine_code || line.machine_no || "—"}</b><span>{line.product_code || line.product_name || "—"}</span></div><div className="rod-grid">
-        <div><label>Thời gian máy</label><b>{fmt(line.machine_time_hours ?? line.time_hours, 2)} giờ</b></div><div><label>Giờ trừ</label><b>{fmt(lineDeductionHours(line), 2)} giờ</b></div><div><label>Sản lượng OK</label><b className="ok">{fmt(ok)}</b></div><div><label>Sản lượng NG</label><b className="ng">{fmt(ng)}</b></div><div><label>Tổng máy</label><b>{fmt(ok + ng)}</b></div>
-      </div>{lineDeductions.length > 0 && <div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết thời gian trừ</div>{lineDeductions.map((d: any, i: number) => <div className="rod-defect-row" key={d.deduction_type_id || d.deduction_code || i}><span>{d.deduction_code || "TRỪ GIỜ"} — {d.deduction_name || d.name || "Chưa phân loại"}</span><strong>{fmt(d.hours ?? (num(d.minutes ?? d.deduction_minutes) / 60), 2)} giờ</strong></div>)}</div>}<div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết lỗi NG máy · {fmt(defects.reduce((sum, d) => sum + num(d.quantity), 0))} sản phẩm</div><DefectRows defects={defects}/></div></div>;
+        <div><label>Thời gian máy</label><b>{fmt(line.machine_time_hours ?? line.time_hours, 2)} giờ</b></div><div><label>Giờ trừ</label><b>{fmt(lineDeductionHours(line), 2)} giờ</b></div><div><label>Sản lượng OK</label><b className="ok">{fmtQuantity(ok)}</b></div><div><label>Sản lượng NG</label><b className="ng">{fmtQuantity(ng)}</b></div><div><label>Tổng máy</label><b>{fmtQuantity(ok == null || ng == null ? null : num(ok) + num(ng))}</b></div>
+      </div>{lineDeductions.length > 0 && <div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết thời gian trừ</div>{lineDeductions.map((d: any, i: number) => <div className="rod-defect-row" key={d.deduction_type_id || d.deduction_code || i}><span>{d.deduction_code || "TRỪ GIỜ"} — {d.deduction_name || d.name || "Chưa phân loại"}</span><strong>{fmt(d.hours ?? (num(d.minutes ?? d.deduction_minutes) / 60), 2)} giờ</strong></div>)}</div>}<div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết lỗi NG máy · {fmtQuantity(defects.reduce((sum, d) => sum + num(d.quantity), 0))} sản phẩm</div><DefectRows defects={defects} quantityDigits={quantityDigits}/></div></div>;
     }) : <div className={r.machine_lines_load_failed ? "rod-error" : "rod-empty"}>{r.machine_lines_load_failed ? "Không tải được danh sách máy của báo cáo này. Vui lòng tải lại trang; chưa thể kết luận báo cáo không có máy." : "Không có dữ liệu máy."}</div>}</section>
 
-    {!isGcMachineReport && <section className="rod-card"><h3>Chi tiết lỗi NG của người</h3><div className="rod-section-total">Tổng NG của người: <b>{fmt(totalNg)}</b></div><DefectRows defects={workerDefects}/>{totalNg > 0 && workerDefects.length === 0 && <div className="rod-unclassified">Có {fmt(totalNg)} NG nhưng báo cáo không có dòng phân loại lỗi người được lưu. Không lấy lỗi máy để thay thế.</div>}</section>}
+    {!isGcMachineReport && <section className="rod-card"><h3>Chi tiết lỗi NG của người</h3><div className="rod-section-total">Tổng NG của người: <b>{fmtQuantity(totalNg)}</b></div><DefectRows defects={workerDefects} quantityDigits={quantityDigits}/>{num(totalNg) > 0 && workerDefects.length === 0 && <div className="rod-unclassified">Có {fmtQuantity(totalNg)} NG nhưng báo cáo không có dòng phân loại lỗi người được lưu. Không lấy lỗi máy để thay thế.</div>}</section>}
 
     <section className="rod-card"><h3>Chi tiết thời gian trừ</h3>{deductions.length ? deductions.map((d: any, i: number) => <div className="rod-defect-row" key={`${d.deduction_type_id || d.deduction_code || i}`}><span>{d.deduction_code || "TRỪ GIỜ"} — {d.deduction_name || "Chưa phân loại"}</span><strong>{fmt(d.hours, 2)} giờ</strong></div>) : isGcMachineReport ? <div className="rod-empty">Thời gian trừ được lưu theo từng máy ở mục “Chi tiết máy & sản phẩm” phía trên.</div> : <div className="rod-empty">Không có thời gian trừ.</div>}</section>
   </div><style>{`

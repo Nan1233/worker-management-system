@@ -20,6 +20,10 @@ function createFakeDb({ users = { 7: 'lead', 8: 'worker', 9: 'manager', 10: 'adm
     const s = String(sql).replace(/\s+/g, ' ').trim();
     state.log.push(s);
     if (/information_schema\.tables/i.test(s)) return [[{ total: 2 }], []];
+    if (/UNION ALL/i.test(s) && /override_scope/i.test(s)) return [[
+      ...[...state.role].map(([k, v]) => ({ role_key: k.split(':')[0], permission_code: k.split(':')[1], allowed: v, override_scope: 'role' })),
+      ...[...state.user].map(([k, v]) => ({ user_key: Number(k.split(':')[0]), permission_code: k.split(':')[1], allowed: v, override_scope: 'user' })),
+    ].filter((row) => row.override_scope === 'role' ? row.role_key === params[0] : row.user_key === Number(params[1])), []];
     if (/^SELECT id,role FROM users/i.test(s)) { const role = users[params[0]]; return [role ? [{ id: params[0], role }] : [], []]; }
     if (/^SELECT allowed FROM role_permission_overrides/i.test(s)) { const v = state.role.get(`${params[0]}:${params[1]}`); return [v === undefined ? [] : [{ allowed: v }], []]; }
     if (/^SELECT allowed FROM user_permission_overrides/i.test(s)) { const v = state.user.get(`${params[0]}:${params[1]}`); return [v === undefined ? [] : [{ allowed: v }], []]; }
@@ -161,4 +165,48 @@ test('an audit failure rolls the permission change back (no unaudited change)', 
   assert.equal(fake.state.role.size, 0);
   assert.ok(fake.state.log.includes('ROLLBACK'));
   assert.ok(!fake.state.log.includes('COMMIT'));
+});
+
+
+test('conflicting role and user overrides preserve per-user precedence and invalidate cached grants', async () => {
+  const fake = createFakeDb({ users: { 7: 'lead', 11: 'lead' } });
+  const { service } = load(fake);
+  const target = { id: 7, role: 'lead' };
+  const peer = { id: 11, role: 'lead' };
+  const code = 'REPORT_EXPORT';
+  assert.equal(await service.hasPermission(target, code), true);
+  assert.equal(await service.hasPermission(peer, code), true);
+  await service.setRolePermission('lead', code, true);
+  await service.setUserPermission(7, code, false);
+  assert.equal(await service.hasPermission(target, code), false);
+  assert.equal(await service.hasPermission(peer, code), true);
+  await service.setRolePermission('lead', code, false);
+  await service.setUserPermission(7, code, true);
+  assert.equal(await service.hasPermission(target, code), true);
+  assert.equal(await service.hasPermission(peer, code), false);
+  await service.setUserPermission(7, code, null);
+  assert.equal(await service.hasPermission(target, code), false);
+  await service.setRolePermission('lead', code, null);
+  assert.equal(await service.hasPermission(target, code), true);
+  assert.equal(await service.hasPermission(peer, code), true);
+});
+
+test('legacy deny rows cannot revoke mandatory lead permissions', async () => {
+  const fake = createFakeDb();
+  fake.state.role.set('lead:REPORT_APPROVED_EDIT', 0);
+  fake.state.user.set('7:REPORT_APPROVED_EDIT', 0);
+  const { service } = load(fake);
+  assert.equal(await service.hasPermission({ id: 7, role: 'lead' }, 'REPORT_APPROVED_EDIT'), true);
+});
+
+test('persisted grants cannot exceed the current role ceiling after a role change', async () => {
+ const fake=createFakeDb();
+ fake.state.user.set('8:REPORT_APPROVE',1);
+ fake.state.user.set('8:PERMISSION_MANAGE',1);
+ fake.state.role.set('lead:REPORT_DELETE',1);
+ fake.state.user.set('9:PERMISSION_MANAGE',1);
+ const {service}=load(fake);
+ for(const [id,role,code] of [[8,'worker','REPORT_APPROVE'],[8,'worker','PERMISSION_MANAGE'],[7,'lead','REPORT_DELETE'],[9,'manager','PERMISSION_MANAGE']]) assert.equal(await service.hasPermission({id,role},code),false);
+ assert.equal(await service.hasPermission({id:8,role:'worker'},'WORKER_ENTRY'),true);
+ assert.equal(await service.hasPermission({id:7,role:'lead'},'REPORT_APPROVED_EDIT'),true);
 });

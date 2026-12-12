@@ -193,7 +193,7 @@ exports.createUser = async (req, res) => {
     const existingUser = await validateUniqueUser(connection, username, role, workerCode);
     mark('duplicate_validation_ms');
     // An orphan has no worker_processes scope to prove ownership.
-    if (existingUser && req.user?.role === 'lead') return res.status(409).json({ success:false, message:'Tài khoản đã tồn tại. Liên hệ quản lý để khôi phục hồ sơ công nhân.' });
+    if (existingUser && req.user?.role !== 'admin') return res.status(409).json({ success:false, message:'Tài khoản đã tồn tại. Liên hệ quản lý để khôi phục hồ sơ công nhân.' });
 
     // Repair an orphaned worker account instead of inserting a second users row.
     if (existingUser?.role === 'worker' && role === 'worker' && !existingUser.worker_id) {
@@ -282,6 +282,6 @@ exports.createUser = async (req, res) => {
     }
     if (error?.status) return res.status(error.status).json({ success: false, code: error.code, message: error.message });
     console.error('CREATE USER ERROR:', error);
-    return res.status(500).json({ success: false, message: message || 'Không thể tạo người dùng' });
+    return res.status(500).json({ success: false, message: 'Không thể tạo người dùng' });
   } finally { if (connection) await connection.release(); }
 };

@@ -66,7 +66,7 @@ async function getCompanyMonthTarget({ root, date, fileName, groupCode, groupTit
       .replace(/[\u0300-\u036f]/g, '')
       .toUpperCase();
     if (compact.includes('GIA CONG')) processFolder = 'Gia công';
-    else if (compact.includes('MAI - DO') || compact.includes('MAI - DO')) processFolder = 'Mài - Đo';
+    else if (compact.includes('MAI - DO')) processFolder = 'Mài - Đo';
   }
 
   const folder = path.join(root, year, month, processFolder);

@@ -209,6 +209,7 @@ function generateAccessToken(user, familyId) {
         process.env.JWT_SECRET,
         {
             algorithm: 'HS256',
+            ...(['test','production'].includes(String(process.env.KTC_ENVIRONMENT || '').trim().toLowerCase()) ? { audience: `ktc-wms:${String(process.env.KTC_ENVIRONMENT).trim().toLowerCase()}` } : {}),
             expiresIn: ACCESS_TOKEN_EXPIRES_IN
         }
     );
@@ -406,7 +407,7 @@ exports.login = async (req, res) => {
                 });
             }
 
-            return issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
+            return await issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
         }
 
         if (accessType === "management") {
@@ -449,7 +450,7 @@ exports.login = async (req, res) => {
             });
         }
 
-        return issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
+        return await issueLoginSession(req, res, user, (nextStage) => { stage = nextStage; });
     } catch (error) {
         console.error("AUTH_LOGIN_ERROR", safeAuthErrorDiagnostics(error, stage));
 
@@ -571,7 +572,7 @@ exports.logout = async (req, res) => {
         } catch (auditError) {
             console.error(
                 "Không thể ghi nhật ký đăng xuất:",
-                auditError
+                { code: auditError?.code || "AUDIT_FAILED", name: auditError?.name || "Error" }
             );
         }
 

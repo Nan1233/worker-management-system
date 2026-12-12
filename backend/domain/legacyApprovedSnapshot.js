@@ -33,6 +33,7 @@ function buildLegacyApprovedSnapshotPayload(item, approvedReportId, snapshotDefe
       standard_version_id: item.standard_version_id || null,
       machine_standard_id: item.machine_standard_id || null,
       training_percent_snapshot: item.training_percent_snapshot ?? null,
+      extra_data: require('../../shared/productionMetricPrimitives.cjs').parseExtraData(item.extra_data,true),
     },
     defects: snapshotDefects,
     deductions: snapshotDeductions,
