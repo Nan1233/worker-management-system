@@ -70,7 +70,9 @@ const childRequestId = (groupRequestId, lines, index) => {
         String(line.product_code || "").trim().toUpperCase(),
         String(index)
     ].join("|");
-    const digest = require("node:crypto").createHash("sha256").update(identity).digest("hex").slice(0, 20);
+    // Preserve existing IDs for short keys; bind the full key for long ones.
+    const fullKey = String(groupRequestId);
+    const digest = require("node:crypto").createHash("sha256").update(fullKey.length > 80 ? JSON.stringify([fullKey, identity]) : identity).digest("hex").slice(0, 20);
     return `${String(groupRequestId).slice(0, 80)}:line:${digest}`;
 };
 
