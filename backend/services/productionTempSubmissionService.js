@@ -128,11 +128,14 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
     }
 };
 const persistenceError = (error, tempId) => {
-    const e = new Error(`Không thể lưu báo cáo: ${String(error?.message || error)}`);
-    e.status = Number(error?.status) >= 400 ? Number(error.status) : 422;
-    e.code = error?.code || "REPORT_PERSIST_FAILED";
+    // Only explicitly public domain errors may expose their message and details.
+    // SQL/driver errors can contain bound values, schema names and query text.
+    const publicError = error?.isPublic === true && Number(error.status) >= 400 && Number(error.status) < 500;
+    const e = new Error(publicError ? String(error.message) : "Không thể lưu báo cáo. Vui lòng thử lại.");
+    e.status = publicError ? Number(error.status) : 500;
+    e.code = publicError ? (error.code || "REPORT_PERSIST_FAILED") : "REPORT_PERSIST_FAILED";
     e.isPublic = true;
-    e.details = error?.details || { temp_report_id: tempId || null };
+    if (publicError && error.details != null) e.details = error.details;
     return e;
 };
 
