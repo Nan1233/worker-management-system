@@ -161,8 +161,8 @@ const beginTransaction = (connection) =>
 // lookup), i.e. BEFORE the lock wait ends - so after waiting for a concurrent submission to commit,
 // the SUM still could not see that submission and every parallel request passed (4 x 4 h = 16 h
 // accepted). READ COMMITTED makes each statement see the latest committed rows. The statement affects
-// only the next transaction on this connection (no leakage into the pool); if a server rejects it we
-// fall back to the default level rather than failing the request.
+// only the next transaction on this connection (no leakage into the pool). Fail closed
+// if the server rejects it: the default snapshot cannot enforce the daily limit safely.
 const beginReadCommittedTransaction = async (connection) => {
     // Cloudflare/TiDB HTTP driver: a separate SET TRANSACTION statement runs in its own stateless HTTP
     // session, so it never reaches the transaction that BEGIN opens later (and costs one extra subrequest).
@@ -172,11 +172,7 @@ const beginReadCommittedTransaction = async (connection) => {
         connection.__ktcTransactionActive = true;
         return;
     }
-    try {
-        await new Promise((resolve, reject) => connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", (error) => (error ? reject(error) : resolve())));
-    } catch (error) {
-        console.warn(`[KTC] READ COMMITTED not applied for daily-hours transaction: ${error.code || error.message}`);
-    }
+    await new Promise((resolve, reject) => connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", (error) => (error ? reject(error) : resolve())));
     return beginTransaction(connection);
 };
 
