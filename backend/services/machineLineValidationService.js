@@ -71,13 +71,21 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 return validProcessQuantity(value,quantityProcess);
             };
             if (quantityProcess === "CAN") {
-                const validHours = value => (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) && Number.isFinite(Number(value)) && Number(value) >= 0;
+                const validHours = value => (typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()))) && Number.isFinite(Number(value)) && Number(value) >= 0;
                 const missingActual = line.actual_time_hours == null || (typeof line.actual_time_hours === "string" && line.actual_time_hours.trim() === "");
                 if (missingActual ? !validHours(line.machine_time_hours) : !validHours(line.actual_time_hours)) {
                     errors[`machine_lines.${index}.actual_time_hours`] = "Giờ thực tế Cán không hợp lệ";
                 }
-                const details = Array.isArray(line.deductions) ? line.deductions : parseStoredDeductions(line.deductions_json);
-                if ((line.deductions != null && !Array.isArray(line.deductions)) || details.some(item => !validHours(item?.hours))) {
+                let details = line.deductions;
+                if (details == null) {
+                    try {
+                        const stored = line.deductions_json;
+                        details = stored == null || stored === "" ? [] : typeof stored === "string" ? JSON.parse(stored) : stored;
+                    } catch {
+                        details = null;
+                    }
+                }
+                if (!Array.isArray(details) || details.some(item => !validHours(item?.hours))) {
                     errors[`machine_lines.${index}.deductions`] = "Chi tiết khấu trừ Cán phải là số giờ không âm hợp lệ";
                 }
             }

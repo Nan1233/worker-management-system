@@ -152,3 +152,12 @@ test('CAN parent validation rejects one-cent discrepancies and invalid raw preci
  assert.ok(check({tt_ng:.31}).tt_ng);assert.ok(check({actual_output:12.66}).actual_output);
  for(const quantity of [-.01,.001])assert.ok(check({defects:[{defect_type_id:11,quantity} ]})['defects.0.quantity']);
 });
+
+
+test('CAN Excel time resolution never invents missing worker hours',()=>{
+ const {resolveReportExportTimes}=require('../services/commonProcessExportTimes');
+ const base={process_id:8,total_time:3,actual_time:null,deduction_time:1,machineLines:[{machine_time_hours:8}]};
+ assert.deepEqual([resolveReportExportTimes(base).totalHours,resolveReportExportTimes(base).actualHours,resolveReportExportTimes(base).deductionHours],[3,null,1]);
+ assert.equal(resolveReportExportTimes({...base,actual_time:0}).actualHours,0);
+ assert.equal(resolveReportExportTimes({...base,actual_time:2}).actualHours,2);
+});

@@ -257,3 +257,12 @@ test('CAN rejects invalid deduction and actual hours before querying master data
   assert.ok(result.errors['machine_lines.0.'+field]);
  }
 });
+
+
+test('CAN rejects corrupted stored deductions and nondecimal hour strings before DB access',async()=>{
+ const validateCan=createMachineLineValidator({query:async()=>{throw Error('must not query DB')}});
+ const base={machine_code:'CAN-01',product_code:'P1',actual_time_hours:2,machine_time_hours:2,ok_quantity:12.35,ng_quantity:0,defects:[]};
+ for(const patch of [{deductions_json:'{broken'},{deductions_json:'{}'},{deductions_json:'[{"hours":-1}]'},{deductions:[{hours:'0x10'}]},{actual_time_hours:'0x2'},{actual_time_hours:true}]){
+  const result=await validateCan({processId:8,machineLines:[{...base,...patch}]});assert.equal(result.valid,false);
+ }
+});
