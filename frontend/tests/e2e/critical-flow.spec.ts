@@ -382,7 +382,15 @@ test.describe('Production process browser lifecycle', () => {
       expect(k.deduction_hours).not.toBeNull();
       expect(k.machine_performance.maximum_output).toBeGreaterThan(0);
       const expected=[['KQSX',fmt(Number(k.total_ok)+Number(k.total_ng))+' kg'],['OK / NG',fmt(k.total_ok)+' / '+fmt(k.total_ng)+' kg'],['Định mức kế hoạch',fmt(k.plan_summary.find((x:any)=>Number(x.process_id)===processId).planned_quantity)+' kg'],['Hiệu suất máy',fmt(k.machine_performance.counted_output/k.machine_performance.maximum_output*100)+'%'],['Giờ máy',fmt(k.machine_performance.total_machine_hours)+' giờ'],['Giờ công',fmt(k.worker_performance.actual_worker_hours)+' giờ'],['Khấu trừ',fmt(k.deduction_hours)+' giờ']];
-      for(const [label,value] of expected)await expect(group.locator('article').filter({has:group.getByText(label,{exact:true})}).locator('strong')).toHaveText(value);
+      await expect(group).toBeVisible();
+      await expect(group.locator('article')).toHaveCount(expected.length);
+      // Playwright filter.has is evaluated relative to each article.
+      // A region-prefixed inner locator searches for a nested region that does not exist.
+      for(const [label,value] of expected){
+        const card=group.locator('article').filter({has:manager.getByText(label,{exact:true})});
+        await expect(card).toHaveCount(1);
+        await expect(card.locator('strong')).toHaveText(value);
+      }
 
     });
    }finally{await mobile.close();await desktop.close();}
