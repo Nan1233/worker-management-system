@@ -20,7 +20,7 @@ const http = require('node:http');
 const env = process.env;
 const BACKEND_DIR = path.resolve(__dirname, '..', '..');
 const TEST_DB = String(env.KTC_IT_DB_NAME || '').trim();
-const { validateTarget, verifyIdentity } = require('./disposableGuard.cjs');
+const { validateTarget, verifyIdentity, assertRuntime, runInitializer } = require('./disposableGuard.cjs');
 const configured = Boolean(env.KTC_IT_DB_HOST || env.KTC_IT_DB_USER || env.KTC_IT_DB_NAME);
 const target = configured ? validateTarget(env) : null;
 const enabled = Boolean(target);
@@ -36,6 +36,9 @@ if (enabled) {
   env.DB_PASSWORD = env.KTC_IT_DB_PASSWORD || '';
   env.DB_NAME = TEST_DB;
   env.DB_SSL = 'false';
+  // Set even empty values so dotenv's default non-overriding load cannot select a remote adapter.
+  env.KTC_CLOUDFLARE_WORKER = 'false';
+  for (const key of ['TIDB_DATABASE_URL','TIDB_URL','DATABASE_URL','DB_URL']) env[key] = '';
   env.NODE_ENV = 'test';
   env.PORT = '0';
   env.JWT_SECRET = env.JWT_SECRET || 'integration-test-secret-integration-test-secret';
@@ -61,15 +64,8 @@ async function applyMigration(connection, file, sql) {
   return connection.query(sql);
 }
 
-async function buildDatabase() {
-  if (!enabled) throw new Error('Disposable database configuration required');
-  const mysql = require('mysql2/promise');
-  const connection = await mysql.createConnection({
-    ...validateTarget(env), multipleStatements: true
-  });
-  try {
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${TEST_DB}\` CHARACTER SET utf8mb4`);
-    await connection.query(`USE \`${TEST_DB}\``);
+async function buildDatabase(connection) {
+  {
     // Drop tables instead of the database so a restricted DB user is enough.
     const existing = await verifyIdentity(connection, TEST_DB, true);
     if (existing.length) {
@@ -165,8 +161,6 @@ async function buildDatabase() {
     for (const table of resetTables) {
       await connection.query(`TRUNCATE TABLE \`${table}\``);
     }
-  } finally {
-    await connection.end();
   }
 }
 
@@ -176,10 +170,15 @@ let dbModule = null;
 
 async function start({ port = 0, host = '127.0.0.1', initializeDatabase = buildDatabase } = {}) {
   if (!enabled) throw new Error('Disposable database configuration required');
-  const current = validateTarget(env);
-  for (const key of ['host','database','port','user','password']) if (current[key] !== target[key]) throw new Error('Disposable target changed');
-  if (env.DB_HOST !== target.host || env.DB_NAME !== target.database || Number(env.DB_PORT) !== target.port || env.DB_USER !== target.user || env.DB_PASSWORD !== target.password) throw new Error('Database environment changed');
-  await initializeDatabase();
+  assertRuntime(env, target, globalThis);
+  const mysql = require('mysql2/promise');
+  await runInitializer({ env, target, runtime: globalThis, connect: options => mysql.createConnection(options), initialize: initializeDatabase });
+  // dotenv.config() in the backend uses existing environment values by default.
+  // Pin adapter selection before loading any production module.
+  assertRuntime(env, target, globalThis);
+  if (require.cache[require.resolve(path.join(BACKEND_DIR, 'config', 'db'))] || require.cache[require.resolve(path.join(BACKEND_DIR, 'server.js'))]) {
+    throw new Error('Backend loaded before disposable runtime validation');
+  }
   const app = require(path.join(BACKEND_DIR, 'server.js')).app;
   dbModule = require(path.join(BACKEND_DIR, 'config', 'db'));
   server = http.createServer(app);

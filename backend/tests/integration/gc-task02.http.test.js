@@ -17,24 +17,20 @@ const products = ['SYNTH-X', 'SYNTH-Y', 'SYNTH-X'];
 const workDate = h.vnDate(-1);
 const historicalDate = h.vnDate(-2);
 
-async function initializeSyntheticDatabase() {
+async function initializeSyntheticDatabase(connection) {
   const env = process.env;
   assert.equal(env.KTC_IT_DB_HOST, '127.0.0.1');
   assert.match(env.KTC_IT_DB_NAME, /^ktc_it_gc02(?:_[A-Za-z0-9]+)?$/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-gc02-'));
   const schema = path.join(dir, 'schema.sql');
-  const connection = await mysql.createConnection({
-    host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
-    user: env.KTC_IT_DB_USER, password: env.KTC_IT_DB_PASSWORD || '', multipleStatements: true
-  });
+  // The harness owns and verifies the very connection used for all fixture SQL.
   try {
     execFileSync(process.execPath, [
       path.resolve(__dirname, '../../../scripts/zero-cost/extract-synthetic-schema.cjs'), schema
     ]);
-    await connection.query('CREATE DATABASE IF NOT EXISTS ?? CHARACTER SET utf8mb4', [env.KTC_IT_DB_NAME]);
-    await connection.query('USE ??', [env.KTC_IT_DB_NAME]);
-    const [tables] = await connection.query('SHOW TABLES');
-    assert.equal(tables.length, 0, 'GC integration requires a fresh empty database');
+    const { verifyIdentity } = require('./disposableGuard.cjs');
+    const tables = await verifyIdentity(connection, env.KTC_IT_DB_NAME);
+    assert.equal(tables.length, 0, 'GC integration requires a fresh empty database apart from its disposable marker');
     await connection.query(fs.readFileSync(schema, 'utf8'));
     await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
     await connection.query("ALTER TABLE production_temp_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
@@ -51,7 +47,6 @@ async function initializeSyntheticDatabase() {
     // Real historical versions, effective before every fixture work date.
     await connection.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (1,'SYNTH-X',100,0,1,?,NULL,'active'),(1,'SYNTH-Y',100,0,1,?,NULL,'active')",[h.vnDate(-30),h.vnDate(-30)]);
   } finally {
-    await connection.end();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
