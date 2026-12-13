@@ -682,6 +682,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
           ? JSON.parse(JSON.stringify(original.fill))
           : { type:'pattern', pattern:'none' };
         cell.style = independentStyle;
+        // Restore training percentage format after replacing the template style.
+        if (Object.entries(config.fields).some(([letter, field]) => field === "training" && toNumber(letter) === col)) cell.numFmt = "0%";
       }
     }
     // Apply separator fills LAST. ExcelJS imported cells can share an
