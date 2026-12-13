@@ -35,11 +35,14 @@ test("update and approval models must not commit or release a caller-owned trans
   assert.match(update, /const rolledBack = ownsTransaction \? await rollback\(connection\) : \{ ok: true \}/);
   assert.equal([...update.matchAll(/await commit\(connection\)/g)].length, 1, "exactly one guarded commit");
   assert.equal([...update.matchAll(/invalidateManagerReportLists\(\)/g)].length, 1, "invalidate only after the guarded commit");
-  assert.match(update, /if \(ownsTransaction\) connection\.release\(\)/);
+  assert.match(update, /finally\s*\{\s*if \(ownsTransaction && unsafeConnection\) await discardConnection\(connection\);\s*else if \(ownsTransaction\) \{\s*try \{ await connection\.release\(\); \}/);
+  assert.equal([...update.matchAll(/connection\.release\(\)/g)].length, 1, "only the guarded release may return a session to the pool");
   assert.match(approval, /const ownsTransaction = !options\.connection/);
   assert.match(approval, /if \(ownsTransaction\) await beginTransaction\(connection\)/);
   assert.match(approval, /if \(ownsTransaction\) await rollbackReviewTransaction\(connection, error\)/);
-  assert.match(approval, /if \(ownsTransaction\) connection\.release\(\)/);
+  assert.match(approval, /finally\s*\{\s*if \(ownsTransaction\) await releaseReviewConnection\(connection\);\s*\}/);
+  assert.match(approval, /async function releaseReviewConnection\(connection\) \{\s*if \(connection\.__ktcReviewUnsafe\) \{ await discardConnection\(connection\); return; \}\s*try \{ await connection\.release\(\); \}/);
+  assert.match(approval, /if \(ownsTransaction\) \{\s*await commit\(connection\);\s*\} else if \(Array\.isArray\(options\.postCommitCallbacks\)\)/);
   assert.match(approval, /options\.postCommitCallbacks\.push\(/);
 });
 

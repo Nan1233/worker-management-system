@@ -95,7 +95,7 @@ export default function ProductionReadonlyDetail() {
   const historicalKpi = commonHourly ? approvedReportKpi(r) : gcKpi;
   const hasHistoricalPlan = r.standard_output != null && r.standard_output !== "" && r.actual_time != null && r.actual_time !== "" && Number.isFinite(Number(r.standard_output)) && Number.isFinite(Number(r.actual_time)) && Number(r.standard_output) >= 0 && Number(r.actual_time) >= 0;
   const hasHistoricalOutput = r.actual_output != null && r.actual_output !== "" && Number.isFinite(Number(r.actual_output)) && Number(r.actual_output) >= 0;
-  const performanceStored = commonHourly ? (hasHistoricalPlan && hasHistoricalOutput ? historicalKpi?.nangSuat ?? null : null) : gcKpi ? (gcKpi.ttDinhMuc > 0 ? gcKpi.nangSuat : null) : (r.performance_percent ?? r.productivity_percent ?? r.percent_performance);
+  const performanceStored = commonHourly ? (hasHistoricalPlan && hasHistoricalOutput ? historicalKpi?.nangSuat ?? null : null) : gcKpi ? (gcKpi.ttDinhMuc !== null && gcKpi.ttDinhMuc > 0 ? gcKpi.nangSuat : null) : (r.performance_percent ?? r.productivity_percent ?? r.percent_performance);
   const achievementStored = commonHourly ? historicalKpi && hasHistoricalOutput && Number(totalOutput) > 0 && totalOk != null ? historicalKpi.dat : null : (r.achievement_percent ?? r.attainment_percent ?? r.percent_achieved);
   const ppStored = r.pp_percent ?? r.pp;
   const canEdit = source !== "approved" && editWindow.editable;

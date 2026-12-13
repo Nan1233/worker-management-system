@@ -18,7 +18,7 @@ function approvedGcProductSupplement(report: ProductionReport) {
         ["Tổng sản lượng", fmt(metrics.actual)],
         ["Sản lượng OK", fmt(metrics.ok)],
         ["Sản lượng NG", fmt(metrics.ng)],
-        ["% năng suất", metrics.ttDinhMuc > 0 ? pct(metrics.nangSuat) : "—"],
+        ["% năng suất", metrics.ttDinhMuc !== null && metrics.ttDinhMuc > 0 ? pct(metrics.nangSuat) : "—"],
         ["Học việc", pct(metrics.hv)]
       ].map(([label,value]) => <div className="worker-field-block" key={label}><span className="worker-field-label">{label}</span><strong>{value}</strong></div>)}
     </div>
@@ -47,7 +47,7 @@ function approvedWorkerSupplement(report: ProductionReport) {
           ["Tổng sản lượng", fmt(metrics.actual)],
           ["Sản lượng OK", fmt(metrics.ok)],
           ["Sản lượng NG", fmt(metrics.ng)],
-          ["% năng suất", metrics.ttDinhMuc > 0 ? pct(metrics.nangSuat) : "—"],
+          ["% năng suất", metrics.ttDinhMuc !== null && metrics.ttDinhMuc > 0 ? pct(metrics.nangSuat) : "—"],
           ["Học việc", pct(metrics.hv)]
         ].map(([label,value]) => <div className="worker-field-block" key={label}><span className="worker-field-label">{label}</span><strong>{value}</strong></div>)}
       </div>

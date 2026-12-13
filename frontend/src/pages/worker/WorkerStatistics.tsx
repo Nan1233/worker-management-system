@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, ChevronLeft, Clock3, RefreshCw, XCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -42,24 +42,24 @@ export default function WorkerStatistics() {
   const can = approvedRows.length > 0 && approvedRows.every(isCan);
   const mixed = approvedRows.some(isCan) && !can;
   const unit = can ? "kg" : "sản phẩm";
-  const sumQuantity = (rows: ProductionReport[], key: "tt_ok"|"tt_ng"): number|null => {
+  const sumQuantity = useCallback((rows: ProductionReport[], key: "tt_ok"|"tt_ng"): number|null => {
     if(mixed || !rows.length)return null;
     const values=rows.map(r=>r[key]);
     if(!values.every(v=> (typeof v==="number"||typeof v==="string") && (can?/^\d+(?:\.\d{1,2})?$/:/^\d+(?:\.0+)?$/).test(String(v).trim()) && Number.isSafeInteger(Math.round(Number(v)*(can?100:1)))))return null;
     const units=values.reduce<number>((sum,v)=>sum+Math.round(Number(v)*(can?100:1)),0);
     return Number.isSafeInteger(units)?units/(can?100:1):null;
-  };
+  }, [can,mixed]);
   const stats = useMemo(() => {
     const ok=sumQuantity(approvedRows,"tt_ok"),ng=sumQuantity(approvedRows,"tt_ng");
     const hours=approvedRows.length && approvedRows.every(r=>r.actual_time!=null && String(r.actual_time).trim()!=="" && Number.isFinite(Number(r.actual_time))&&Number(r.actual_time)>=0)?approvedRows.reduce((s,r)=>s+Number(r.actual_time),0):null;
     const total=ok===null||ng===null?null:can?(Math.round(ok*100)+Math.round(ng*100))/100:ok+ng;
     return {ok,ng,hours,total,okRate:total!==null&&total>0&&ok!==null?ok/total*100:null,approved:approvedRows.length};
-  }, [approvedRows,can,mixed]);
+  }, [approvedRows,can,sumQuantity]);
   const byDay = useMemo(() => {
     const map=new Map<string,ProductionReport[]>();
     approvedRows.forEach(r=>{const key=String(r.work_date||"").slice(0,10);if(key)map.set(key,[...(map.get(key)||[]),r]);});
     return [...map.entries()].sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7).map(([day,rows])=>[day,{ok:sumQuantity(rows,"tt_ok"),ng:sumQuantity(rows,"tt_ng"),reports:rows.length}] as const);
-  }, [approvedRows,can,mixed]);
+  }, [approvedRows,can,sumQuantity]);
 
   return <main className="worker-statistics-page">
     <style>{`\

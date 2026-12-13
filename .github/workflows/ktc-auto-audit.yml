@@ -50,7 +50,7 @@ jobs:
           const {spawnSync} = require('node:child_process');
           const group = process.env.AUDIT_GROUP;
           fs.mkdirSync('audit-output',{recursive:true});
-          const findings=[], checks=[];
+          const findings=[], checks=[], failures=new Map(), installed=new Map();
           const allProcesses=['GC','MAI','DO','K1','K2','CAN','EP','XLBV','SX3'];
           function finding(id,severity,file,position,evidence,cause,processes,tasks,status,regression){
             findings.push({id,severity,file,position,evidence,cause,processes,tasks,status,regression});
@@ -63,11 +63,31 @@ jobs:
             const log='audit-output/'+id+'.log';
             fs.writeFileSync(log,(r.stdout||'')+'\n'+(r.stderr||''));
             const status=r.status===0?'PASS':'FAIL';
+            const output=(r.stdout||'')+'\n'+(r.stderr||'');
+            const lines=output.split(/\r?\n/);
+            const failedTests=[];
+            for(let i=0;i<lines.length;i++){
+              if(!/^not ok\s+\d+\s+-\s+/.test(lines[i]))continue;
+              const name=lines[i].replace(/^not ok\s+\d+\s+-\s+/,'');
+              const end=lines.findIndex((v,j)=>j>i&&(/^\s*\.\.\.$/.test(v)||/^# Subtest:/.test(v)));
+              const block=lines.slice(i+1,end<0?lines.length:end);
+              const location=block.find(v=>/^\s*location:/.test(v))?.trim()||'location unavailable';
+              const assertion=block.find(v=>/^\s*(?:error:|failureType:|code:)/.test(v))?.trim()||'see artifact';
+              const key=location+' '+name;
+              if(!failures.has(key))failures.set(key,{name,location,assertion,checks:[]});
+              failures.get(key).checks.push(id);
+              failedTests.push(name);
+            }
+            console.log('[KTC CHECK] '+id+' '+status+' exit='+r.status);
+            for(const name of failedTests)console.log('[KTC TEST FAIL] '+name);
+            if(status==='FAIL'&&!failedTests.length){
+              for(const line of lines.filter(v=>/error TS\d+|npm (?:error|ERR!)|^Error:|^\s*\d+:\d+\s+error\s/.test(v)).slice(0,100))console.log('[KTC DIAGNOSTIC] '+line.slice(0,1000));
+            }
             checks.push({id,command:[cmd,...args],cwd,status,exitCode:r.status,signal:r.signal,error:r.error?.code??null,evidence:log});
             if(status==='FAIL') finding(id,'P1',file,null,log+'; exit='+r.status,'Root cause untriaged; command failure is confirmed, product defect is not yet established',allProcesses,tasks,'CHECK_FAILED',id);
             return status==='PASS';
           }
-          function install(pkg){return run('install-'+pkg,'npm',['ci','--ignore-scripts','--no-audit','--no-fund'],pkg,pkg+'/package-lock.json');}
+          function install(pkg){if(!installed.has(pkg))installed.set(pkg,run('install-'+pkg,'npm',['ci','--ignore-scripts','--no-audit','--no-fund'],pkg,pkg+'/package-lock.json'));return installed.get(pkg);}
           function npm(pkg,script,tasks=[]){return run(pkg+'-'+script.replaceAll(':','-'),'npm',['run',script],pkg,pkg+'/package.json',tasks);}
           function tests(id,regex,tasks){
             const files=fs.readdirSync('backend/tests').filter(x=>/\.test\.js$/.test(x)&&regex.test(x)).sort();
@@ -91,8 +111,14 @@ jobs:
           }
           if(group==='business'){
             ready('backend',()=>npm('backend','test',['02','03','04','05','06','07','08','09','10']),['02','03','04','05','06','07','08','09','10']);
-            finding('CAN-ACTIVATION','P1','backend/models/productionTempCreateModel.js','lockCanParticipationKeys','A3 checkpoint: helpers staged, no active invocation; docs/KTC_EXECUTION_CHECKPOINT.md','Coordinated activation across all writers pending',['CAN'],['07:R3/R5; criteria 8/9/11/13'],'SOURCE_GAP','backend/tests/can-approved-capacity-scope.test.js; concurrent lifecycle regression pending');
-            finding('EP-LIFECYCLE','P1','docs/KTC_MASTER_ACCEPTANCE_REGISTER.md','criteria 8–13','EP occupancy, approval/restore and persistence remain partial','Full write-path parity and runtime validation incomplete',['EP'],['08:criteria 8–13'],'SOURCE_GAP','EP occupancy and lifecycle integration pending');
+            // Coverage gaps are derived from the current acceptance registers, not permanent workflow findings.
+            for(const [file,task,process] of [['docs/KTC_TASK07_SOURCE_ACCEPTANCE.md','07','CAN'],['docs/KTC_MASTER_ACCEPTANCE_REGISTER.md','08','EP']]){
+              const rows=fs.readFileSync(file,'utf8').split(/\r?\n/).filter(line=>/^\|\s*\d+\s*\|/.test(line)&&/\bPARTIAL\b|OWNER DECISION REQUIRED/.test(line));
+              for(const row of rows){
+                const criterion=row.split('|')[1].trim();
+                finding('TASK-'+task+'-'+criterion,'P2',file,'criterion '+criterion,row,'Current register records incomplete acceptance; not proof of runtime defect',[process],[task+':'+criterion],'SOURCE_GAP','See criterion evidence; revalidation required');
+              }
+            }
           }
           if(group==='lifecycle') ready('backend',()=>tests('lifecycle-tests',/report|submission|review|approval|restore|reject|pending|transaction/i,['07','08']),['07','08']);
           if(group==='frontend') ready('frontend',()=>{npm('frontend','typecheck');npm('frontend','test');npm('frontend','build:cloudflare:test');},[]);
@@ -108,9 +134,14 @@ jobs:
           }
           const head=spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).stdout.trim();
           const status=checks.some(c=>c.status==='FAIL')?'FAIL':findings.length?'INCOMPLETE':'CHECKS_PASS';
-          const report={schemaVersion:1,head,group,status,acceptance:'REVALIDATION REQUIRED; historical acceptance unchanged',checks,findings};
+          const report={schemaVersion:2,head,group,status,failedTests:[...failures.values()],acceptance:'REVALIDATION REQUIRED; historical acceptance unchanged',checks,findings};
           fs.writeFileSync('audit-output/report.json',JSON.stringify(report,null,2));
           fs.writeFileSync('audit-output/report.md','# KTC Auto Audit — '+group+'\n\nHEAD: '+head+'\n\nStatus: '+status+'\n\n'+report.acceptance+'\n\n## Checks\n'+checks.map(c=>'- '+c.id+': '+c.status+' ('+c.evidence+')').join('\n')+'\n\n## Findings\n'+findings.map(f=>'### '+f.id+' — '+f.severity+' / '+f.status+'\n\n'+Object.entries(f).map(([k,v])=>'- '+k+': '+(v??'Unresolved')).join('\n')).join('\n\n'));
+          const failedSummary=[...failures.values()].map(f=>'- '+f.name+' — '+f.location+' — '+f.assertion).join('\n');
+          const summary=fs.readFileSync('audit-output/report.md','utf8')+'\n\n## Failed tests (deduplicated within group)\n'+(failedSummary||'None reported')+'\n';
+          fs.writeFileSync('audit-output/report.md',summary);
+          if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
+          console.log('[KTC AUDIT RESULT] '+JSON.stringify(report));
           if(status!=='CHECKS_PASS') process.exitCode=1;
           NODE
       - name: Upload audit evidence
