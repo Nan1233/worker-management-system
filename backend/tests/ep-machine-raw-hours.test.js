@@ -15,3 +15,19 @@ test('EP rejects missing or invalid machine hours before querying masters',async
   }
  }
 });
+
+test('stored EP DTO restores net machine hours without changing saved gross, deduction or identity',()=>{
+ const {hydrateStoredEpMachineLines}=require('../utils/editPayload');
+ const stored={id:21,machine_id:9,machine_time_hours:'1.5000',deduction_time_hours:'0.5000',standard_output:'100.000000',deductions_json:'[{"hours":0.5}]'};
+ const [hydrated]=hydrateStoredEpMachineLines([stored]);
+ assert.deepEqual(hydrated,{...stored,actual_time_hours:1});
+ assert.equal(Object.hasOwn(stored,'actual_time_hours'),false);
+ for(const invalid of [null,undefined,'',true,-1]) {
+  const row={...stored,machine_time_hours:invalid};
+  assert.equal(hydrateStoredEpMachineLines([row])[0],row);
+ }
+ const inconsistent={...stored,deduction_time_hours:2};
+ assert.equal(hydrateStoredEpMachineLines([inconsistent])[0],inconsistent);
+ const explicit={...stored,actual_time_hours:-1};
+ assert.equal(hydrateStoredEpMachineLines([explicit])[0],explicit);
+});

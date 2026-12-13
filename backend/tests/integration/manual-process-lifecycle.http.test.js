@@ -1008,7 +1008,14 @@ test('Active EP: transfer, return, retry, contention, review and persistence',{s
   assert.equal(blocked.status,422,JSON.stringify(blocked.body));assert.equal((await detail(id)).status,'rejected');
   const release=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[blocker],reason:'release test reservation'}});
   assert.equal(release.status,200,JSON.stringify(release.body));
+  const invalidExplicit=await edit({...a,machine_lines:[{...a.machine_lines[0],actual_time_hours:null}]});
+  assert.equal(invalidExplicit.status,422,JSON.stringify(invalidExplicit.body));
+  assert.match(JSON.stringify(invalidExplicit.body),/actual_time_hours/);
+  assert.deepEqual(await snapshotStored(),beforeStored,'invalid explicit hours leave stored report unchanged');
   const resubmit=await edit({note:'active EP resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
+  const afterStored=await snapshotStored();
+  assert.deepEqual(afterStored.lines,beforeStored.lines,'stored-line resubmit retains child identity, hours, deductions and historical standard');
+  for(const field of ['total_time','actual_time','deduction_time','standard_output','tt_ok','tt_ng','actual_output']) assert.equal(afterStored.parent[0][field],beforeStored.parent[0][field],field);
   const approval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[id,bId,cId]}});
   assert.equal(approval.status,200,JSON.stringify(approval.body));
   const [[approved]]=await db.query('SELECT id FROM production_reports WHERE source_temp_id=?',[id]);assert.ok(approved);

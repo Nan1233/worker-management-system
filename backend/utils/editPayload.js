@@ -41,4 +41,15 @@ function pendingEditableValueChanged(field, before, after) {
 function pendingEditableSqlValue(field, value) {
   return field === "extra_data" ? serializeExtraData(value) : value;
 }
-module.exports = { omitUnsentCollections, preserveStoredMachineData, pendingEditableValueChanged, pendingEditableSqlValue };
+// Persisted EP lines store gross and deduction hours, not the input DTO's
+// actual_time_hours. Only callers with server-loaded rows may use this adapter.
+function hydrateStoredEpMachineLines(lines) {
+  const valid = value => (typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()))) && Number.isFinite(Number(value)) && Number(value) >= 0;
+  return (lines || []).map(line => {
+    if (line.actual_time_hours != null || !valid(line.machine_time_hours) || !valid(line.deduction_time_hours)) return line;
+    const gross = Number(line.machine_time_hours), deduction = Number(line.deduction_time_hours);
+    if (deduction > gross) return line;
+    return {...line, actual_time_hours: Number((gross - deduction).toFixed(4))};
+  });
+}
+module.exports = { hydrateStoredEpMachineLines, omitUnsentCollections, preserveStoredMachineData, pendingEditableValueChanged, pendingEditableSqlValue };

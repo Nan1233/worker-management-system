@@ -1,6 +1,6 @@
 const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
 const { shortageHours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
-const { omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
+const { hydrateStoredEpMachineLines, omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
 const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
 const ProductionTemp = require("../models/productionTempModel");
 const ReviewService = require("../services/productionTempReviewService");
@@ -322,7 +322,9 @@ exports.updateTempReport = async (req, res) => {
             ? []
             : Array.isArray(req.body?.machine_lines)
                 ? req.body.machine_lines
-                : current.machine_lines || [];
+                : machinePolicy.code === "EP" && !Object.prototype.hasOwnProperty.call(req.body || {}, "machine_lines")
+                    ? hydrateStoredEpMachineLines(current.machine_lines)
+                    : current.machine_lines || [];
         const normalizedMachineNo = String(validation.normalized.machine_no || payload?.machine_no || "").trim();
 
         const modeError = machineModeError({ machinePolicy, operationMode, rawMachineLines, normalizedMachineNo });
