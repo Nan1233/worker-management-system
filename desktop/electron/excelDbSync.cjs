@@ -286,7 +286,7 @@ function comparable(patch, processCode) {
 function fieldValue(key, value, processCode) {
   // Older CAN exports stored an absent operation type as an empty string.
   // Normalize both the serialized baseline and the current candidate.
-  if (key === 'operation_type' && asText(processCode).toUpperCase() === 'CAN') return normalizeOperationType(value);
+  if (key === 'operation_type' && ['CAN','EP'].includes(asText(processCode).toUpperCase())) return normalizeOperationType(value);
   if (key === 'tt_ok' && asText(processCode).toUpperCase() === 'CAN') return asCanQuantity(value);
   if (key === 'deductions') return normalizeDetailList(value, 'deduction_type_id', 'hours', false);
   if (key === 'defects') return normalizeDetailList(value, 'defect_type_id', 'quantity', quantityReader(processCode));

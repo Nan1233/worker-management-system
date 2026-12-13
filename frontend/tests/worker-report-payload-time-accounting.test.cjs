@@ -281,3 +281,16 @@ test('CAN owner-approved selected date, exact 12h and month/year rollover',()=>{
  assert.deepEqual(buildCanParticipationPayload('2026-12-31','23:00','11:00'),{participation_start_at:'2026-12-31 23:00:00',participation_end_at:'2027-01-01 11:00:00'});
  assert.deepEqual(buildCanParticipationPayload('2026-12-31','23:00','11:01'),{participation_start_at:null,participation_end_at:null});
 });
+
+
+test('EP explicit participation uses selected date and preserves integer output',()=>{
+ const {buildProductionReportPayload}=loadSubmissionModule();
+ const a=makeArgs('EP');a.processId=9;
+ Object.assign(a.machineLines[0],{participationStart:'20:00',participationEnd:'05:00',okQuantity:'100',ngQuantity:'0',defects:{},selectedDefects:[]});
+ const p=buildProductionReportPayload(a),l=p.machine_lines[0];
+ assert.equal(l.participation_start_at,'2026-10-14 20:00:00');
+ assert.equal(l.participation_end_at,'2026-10-15 05:00:00');
+ assert.equal(l.ok_quantity,100);assert.equal(l.ng_quantity,0);
+ Object.assign(a.machineLines[0],{participationEnd:'09:00'});
+ assert.throws(()=>buildProductionReportPayload(a),/khoảng tham gia/);
+});

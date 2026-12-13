@@ -393,7 +393,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 }
                 participationStartAt = start;
                 participationEndAt = end;
-            } else if (quantityProcess === 'CAN') {
+            } else if (['CAN','EP'].includes(quantityProcess)) {
                 // During staged rollout, absent legacy intervals remain unknown.
                 // A supplied interval must be complete and valid; never infer
                 // a timestamp from hours or from the production date.
@@ -404,7 +404,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                     const duration = interval ? (interval.end-interval.start)/3600000 : 0;
                     if (!normalizedInterval || !canProductionInterval(line,workDate ?? report?.work_date,report ? report.shift : 'A') ||
                         machineTimeHours>duration+1e-9 || deductionTimeHours>duration+1e-9) {
-                        errors[`machine_lines.${index}.participation_interval`] = 'Cán: khoảng tham gia, ngày/ca hoặc tổng giờ máy và khấu trừ không hợp lệ';
+                        errors[`machine_lines.${index}.participation_interval`] = `${quantityProcess === 'EP' ? 'Ép' : 'Cán'}: khoảng tham gia, ngày/ca hoặc tổng giờ máy và khấu trừ không hợp lệ`;
                         continue;
                     }
                     participationStartAt = normalizedInterval.participation_start_at;

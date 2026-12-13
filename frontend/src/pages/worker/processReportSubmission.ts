@@ -125,7 +125,7 @@ export function buildProductionReportPayload(args: {
     // không tin tưởng giá trị client gửi lên.
     const lineActualTimeHours = num(l.hours)+num(l.minutes)/60;
     const isGc = String(args.processCode || '').trim().toUpperCase() === 'GC';
-    const isCan = String(args.processCode || '').trim().toUpperCase() === 'CAN';
+    const isCan = ['CAN','EP'].includes(String(args.processCode || '').trim().toUpperCase());
     const shiftDate = String(args.form.workDate || '').slice(0, 10);
     const toStamp = (time: string, nextDay = false) => {
       if ((!isGc && !isCan) || !/^\d{4}-\d{2}-\d{2}$/.test(shiftDate) || !/^\d{2}:\d{2}$/.test(time || '')) return null;
