@@ -1,0 +1,39 @@
+name: Task09 presentation and Excel 2016 fixture kit
+on:
+  push:
+    branches: ['validation/task09-final-0c7bcacd']
+    paths: ['.github/workflows/task09-presentation-validation.yml']
+permissions:
+  contents: read
+jobs:
+  presentation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
+      - run: mkdir -p "$RUNNER_TEMP/xlbv-kit"
+      - run: sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test KTC_XLBV_KIT_DIR="$RUNNER_TEMP/xlbv-kit" node --test tests/task09-native-recalc.validation.cjs
+      - run: node --test --test-name-pattern='XLBV v1 workbook|XLBV actual approved workbook' tests/workbook1-process-export.test.cjs
+      - run: |
+          cp tests/task09-excel2016.ps1 "$RUNNER_TEMP/xlbv-kit/"
+          cd "$RUNNER_TEMP/xlbv-kit"
+          sha256sum *.xlsx > SHA256SUMS.txt
+          printf '%s\n' 'Giải nén ZIP trên máy Windows có Excel 2016 được cấp phép. Mở PowerShell trong thư mục giải nén.' 'Chạy: powershell -NoProfile -ExecutionPolicy Bypass -File .\task09-excel2016.ps1' 'Không chấp nhận hộp thoại Repair nếu xuất hiện. Gửi results/excel2016-results.json; không gửi dữ liệu thật.' > README.txt
+          mkdir -p results
+          touch results/.gitkeep
+      - uses: actions/upload-artifact@v4
+        with:
+          name: task09-excel2016-acceptance-kit
+          path: ${{ runner.temp }}/xlbv-kit
+          include-hidden-files: true
+          if-no-files-found: error
