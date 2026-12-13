@@ -58,6 +58,7 @@ jobs:
         run: |
           node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs
           npm run typecheck
+          npm run lint
       - name: Focused Desktop
         if: matrix.area == 'desktop' && needs.scope.outputs.desktop == 'true'
         working-directory: desktop

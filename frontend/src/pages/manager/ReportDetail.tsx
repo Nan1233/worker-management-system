@@ -12,7 +12,7 @@ import {
 import { getStoredUser } from "../../utils/authStorage";
 import { usePermissions } from "../../hooks/usePermissions";
 import WorkerReportEditV2 from "../worker/WorkerReportEditV2";
-import { xlbvSavedSupplement } from "../worker/ProductionDetail";
+import XlbvSavedSupplement from "../worker/XlbvSavedSupplement";
 import MachineEventPanel from "./MachineEventPanel";
 import { describeApprovalError } from "../../utils/approvalError";
 import "./ReportDetail.css";
@@ -112,7 +112,7 @@ export default function ReportDetail() {
         </div>
       </div>
       {error && <div className="detail-inline-error" style={{ margin: "10px 16px" }}>{error}</div>}
-      <WorkerReportEditV2 reportSupplement={xlbvSavedSupplement} />
+      <WorkerReportEditV2 reportSupplement={report => <XlbvSavedSupplement report={report} />} />
       {source === "pending" && Array.isArray(report?.machine_lines) && report.machine_lines.length > 0 && <details className="detail-collapsible manager-worker-log" open data-testid="machine-event-panels"><summary>Production event máy dùng chung ({report.machine_lines.length} dòng máy)</summary><div className="machine-event-panels">{report.machine_lines.map((line: any, index: number) => <MachineEventPanel key={line.id ?? `${line.machine_code}-${index}`} report={report} line={line} source={source} onChanged={() => loadReport()} />)}</div></details>}
       {source === "pending" && logs.length > 0 && <details className="detail-collapsible manager-worker-log"><summary>Lịch sử xử lý ({logs.length})</summary><div className="detail-timeline">{logs.map((log) => <div className="detail-timeline-item" key={log.id}><span className="detail-timeline-dot"/><div><strong>{log.action}</strong><p>{log.full_name || log.username || "Hệ thống"}{log.note ? ` · ${log.note}` : ""}</p></div></div>)}</div></details>}
       {rejectOpen && <ReportRejectDialog reason={rejectReason} detail={rejectDetail} onReasonChange={setRejectReason} onDetailChange={setRejectDetail} busy={submitting} onClose={() => setRejectOpen(false)} onConfirm={() => void reject()} />}
