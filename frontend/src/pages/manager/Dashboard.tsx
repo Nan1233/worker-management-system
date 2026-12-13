@@ -16,7 +16,7 @@ type DashboardSummary = {
 };
 type PendingReport = {
   id: number; work_date?: string; worker_name?: string; full_name?: string;
-  worker_code?: string; process_name?: string; process_code?: string;
+  worker_code?: string; process_name?: string; process_code?: string; process_id?: number;
   actual_output?: number | string | null; tt_ok?: number | string | null; tt_ng?: number | string | null;
 };
 const PERIOD_LABELS: Record<PeriodKey, string> = {

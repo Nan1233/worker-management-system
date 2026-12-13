@@ -11,3 +11,5 @@ test('pending saved quantity distinguishes unavailable, invalid and zero without
  }
  assert.equal(reportTotal({process_code:'CAN',actual_output:1.234}),null);
 });
+
+test('CAN canonical and legacy IDs preserve kg without code',()=>{for(const process_id of [8,60002,'60002'])assert.equal(reportTotal({process_id,actual_output:'1.25'}),1.25);const source=fs.readFileSync(path.join(__dirname,'../src/pages/manager/Dashboard.tsx'),'utf8');assert.match(source,/fmt\(reportTotal\(report\)\)/);assert.match(source,/n===null \? "—"/);});

@@ -1,7 +1,7 @@
 name: RC FAST CI (development feedback only)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09]
+    branches: [fix/release-candidate-2026-12-09, 'parallel/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
         run: node scripts/ci/rc-fast-scope.cjs
   focused:
     needs: scope
-    if: needs.scope.outputs.backend == 'true' || needs.scope.outputs.frontend == 'true' || needs.scope.outputs.desktop == 'true'
+    if: startsWith(github.ref, 'refs/heads/parallel/') || needs.scope.outputs.backend == 'true' || needs.scope.outputs.frontend == 'true' || needs.scope.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -35,32 +35,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        if: needs.scope.outputs[matrix.area] == 'true'
+        if: startsWith(github.ref, 'refs/heads/parallel/') || needs.scope.outputs[matrix.area] == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
-        if: needs.scope.outputs[matrix.area] == 'true'
+        if: startsWith(github.ref, 'refs/heads/parallel/') || needs.scope.outputs[matrix.area] == 'true'
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: ${{ matrix.area }}/package-lock.json
       - name: Install locked dependencies
-        if: needs.scope.outputs[matrix.area] == 'true'
+        if: startsWith(github.ref, 'refs/heads/parallel/') || needs.scope.outputs[matrix.area] == 'true'
         working-directory: ${{ matrix.area }}
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Focused backend
-        if: matrix.area == 'backend' && needs.scope.outputs.backend == 'true'
+        if: matrix.area == 'backend' && (startsWith(github.ref, 'refs/heads/parallel/') || needs.scope.outputs.backend == 'true')
         working-directory: backend
         run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/xlbv-workbook-arithmetic.test.js
       - name: Focused frontend
-        if: matrix.area == 'frontend' && needs.scope.outputs.frontend == 'true'
+        if: matrix.area == 'frontend' && (startsWith(github.ref, 'refs/heads/parallel/') || needs.scope.outputs.frontend == 'true')
         working-directory: frontend
         run: |
-          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs
+          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/dashboard-pending-quantity.test.cjs
           npm run typecheck
           npm run lint
       - name: Focused Desktop
-        if: matrix.area == 'desktop' && needs.scope.outputs.desktop == 'true'
+        if: matrix.area == 'desktop' && (startsWith(github.ref, 'refs/heads/parallel/') || needs.scope.outputs.desktop == 'true')
         working-directory: desktop
         run: node --test tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs
   feedback:
