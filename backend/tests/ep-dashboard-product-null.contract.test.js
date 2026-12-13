@@ -11,11 +11,16 @@ test('manual XLBV/SX3 product dashboard uses approved parent quantities and leav
  const db=new DatabaseSync(':memory:');
  try{
   db.function('FLOOR',Math.floor);
+  // SQLite JSON_EXTRACT already returns unquoted scalar values; preserve MySQL string comparison semantics.
+  db.function('JSON_UNQUOTE', value=>value==null?null:String(value));
   db.exec("CREATE TABLE processes(id INTEGER,process_code TEXT); INSERT INTO processes VALUES(91,'XLBV'),(92,'SX3'); CREATE TABLE production_reports(id INTEGER,process_id INTEGER,product_name TEXT,actual_output REAL,tt_ok REAL,tt_ng REAL,standard_output REAL,actual_time REAL,status TEXT,work_date TEXT,extra_data TEXT); CREATE TABLE production_report_machine_lines(report_id INTEGER,product_code TEXT,counted_output REAL,maximum_output REAL,ok_quantity REAL,ng_quantity REAL);");
   const insert=db.prepare("INSERT INTO production_reports VALUES(?,?,?,?,?,?,100,2,?,'2026-12-01','{}')");
   insert.run(1,91,'X',12,10,2,'approved');insert.run(2,91,'X',8,7,1,'approved');insert.run(3,92,'S',0,0,0,'approved');insert.run(4,91,'X',999,999,0,'pending');insert.run(5,91,'X',999,999,0,'deleted');
+  insert.run(7,91,'X',999,999,0,'approved');
+  db.exec(`UPDATE production_reports SET extra_data='{"split_from_report_id":7}' WHERE id=2`);
   db.exec("INSERT INTO production_report_machine_lines VALUES(1,'X',999,999,999,0),(1,'X',999,999,999,0)");
   const run=()=>db.prepare(query).all('2026-12-01','2026-12-31');
+  assert.ok(query.includes('GROUP BY 1'), 'group by exact selected product expression under ONLY_FULL_GROUP_BY');
   const rows=run(),x=rows.find(r=>r.product_code==='X'),s=rows.find(r=>r.product_code==='S');
   assert.deepEqual([x.quantity,x.ok,x.ng,x.report_count,x.unknown_worker_plan_count],[20,17,3,2,2]);
   assert.deepEqual([s.quantity,s.ok,s.ng,s.report_count,s.unknown_worker_plan_count],[0,0,0,1,1]);
