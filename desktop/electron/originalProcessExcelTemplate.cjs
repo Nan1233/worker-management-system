@@ -1,5 +1,6 @@
 const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
 const {project}=require('../../shared/xlbvMappingCandidate.cjs');
+const {addXlbvSnapshotSheets}=require('../../shared/xlbvWorkbookSheets.cjs');
 "use strict";
 // KTC process-specific original workbook adapter. Never substitute a GC layout for another process.
 const fs = require("fs");
@@ -167,9 +168,9 @@ function masterAliases(item) {
   }
   return [...new Set(keys)];
 }
-async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded}) {
-  let config = WORKBOOK1_FORMS[code] || FORMS[code];
-  const workbook1 = Boolean(WORKBOOK1_FORMS[code]);
+async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded, xlbvOriginalLayout=false}) {
+  let config = code==="XLBV" && xlbvOriginalLayout ? FORMS[code] : WORKBOOK1_FORMS[code] || FORMS[code];
+  const workbook1 = Boolean(WORKBOOK1_FORMS[code]) && !(code==="XLBV" && xlbvOriginalLayout);
   if (!config) return null;
   const filename = path.join(TEMPLATE_ROOT, config.file);
   if (!fs.existsSync(filename)) {
@@ -201,6 +202,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const sourceReports = processData?.reports ?? [];
   if (!Array.isArray(sourceReports)) throw new Error("Dữ liệu báo cáo "+code+" không phải danh sách.");
   const reports = helpers.sortReports(sourceReports);
+  const xlbvInputs = code==="XLBV" && reports.some(savedMapping) ? workbook.addWorksheet("_KTC_XLBV_INPUTS",{state:"veryHidden"}) : null;
+  if(xlbvInputs){xlbvInputs.getRow(1).values=["Classification","Eligible hours","Historical rate","Training factor","Max hours","Worker hours"];workbook.calcProperties.fullCalcOnLoad=true;}
   const hasExplicitK2 = code==="K2" && reports.some(report=>Object.prototype.hasOwnProperty.call(helpers.parseExtraData(report),"k2_shortage_hours"));
   // Excel has a hard worksheet row limit. Reserve one separator per report
   // as a conservative bound; fail before mutating report rows.
@@ -557,7 +560,16 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;
-      if(code==='XLBV'){cell.value=xlbvProjection?.plannedOutput==null?null:{formula:'IFERROR('+xlbvMapping.hourlyRate+'*'+xlbvMapping.eligibleHours+'*'+xlbvMapping.trainingFactor+',"")',result:xlbvProjection.plannedOutput};}
+      if(code==='XLBV'){
+        cell.value=null;
+        if(xlbvMapping && xlbvInputs){
+          xlbvInputs.getRow(r).values=[xlbvMapping.classification,xlbvMapping.eligibleHours,xlbvMapping.hourlyRate,xlbvMapping.trainingFactor,xlbvMapping.maxReportHours,xlbvMapping.workerHours];
+          const ref=c=>"'_KTC_XLBV_INPUTS'!"+c+r;
+          const training=workbook1?'J'+r:ref('D');
+          const hours=visibleHoursColumn+r;
+          if(xlbvMapping.classification==='DIRECT')cell.value={formula:`IF(AND(${ref('A')}="DIRECT",ISNUMBER(${training}),${training}>=0,${training}<=1,ISNUMBER(${hours}),${hours}>=0,${hours}<=${ref('E')},ISNUMBER(${ref('B')}),${ref('B')}>=0,${ref('B')}<=${hours},ISNUMBER(${ref('C')}),${ref('C')}>=0),${training}*${ref('B')}*${ref('C')},"")`,result:xlbvProjection.plannedOutput??''};
+        }
+      }
       else if (standardRate !== null && factor !== null) {
         const trainingColumn = inspection ? Object.entries(config.fields).find(([,key])=>key==='training')?.[0] : null;
         const multiplier = inspection ? '*' + (trainingColumn ? trainingColumn+r : String(factor)) : '';
@@ -576,7 +588,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const output = asNumeric(values.output);
       const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null
         ? output / expectedQuantity : null;
-      cell.value = code === 'XLBV' ? (xlbvProjection?.achievement==null?null:{formula:'IFERROR(IF('+targetColumn+r+'>0,'+outputColumn+r+'/'+targetColumn+r+',""),"")',result:xlbvProjection.achievement}) : {
+      cell.value = code === 'XLBV' ? (xlbvMapping?.classification!=='DIRECT'?null:{formula:'IF(AND(ISNUMBER('+targetColumn+r+'),'+targetColumn+r+'>0,ISNUMBER('+outputColumn+r+'),'+outputColumn+r+'>=0,INT('+outputColumn+r+')='+outputColumn+r+'),'+outputColumn+r+'/'+targetColumn+r+',"")',result:xlbvProjection.achievement??''}) : {
         formula: 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
         result: ratio ?? ''
@@ -1096,6 +1108,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   // Freeze through the employee name column in the actual template layout.
   const workerNameColumn = mapping.find(field => field.key === "workerName")?.index;
   sheet.views=[{state:"frozen",ySplit:config.header,xSplit:Number.isSafeInteger(workerNameColumn) && workerNameColumn > 0 ? workerNameColumn : 3,showGridLines:false}];
+  if(xlbvInputs){
+    addXlbvSnapshotSheets(workbook,reports,yearMonth,{hidden:true,sourceSheet:sheet,sourceRows:syncReportRows,trainingColumn:workbook1?'J':null,hoursColumn:actualTimeColumn,outputColumn});
+  }
   workbook.creator="KTC Production Control";
   workbook.modified=new Date();
   return {workbook,sheet,result:{processCode:code,reportCount:reports.length,templateKind:"original-company",templatePath:filename},mapping,maiOriginalFormulas};

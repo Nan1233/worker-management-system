@@ -3,11 +3,13 @@ const {savedMapping,summarizeSaved}=require('./xlbvSavedSummary.cjs');
 const {project}=require('./xlbvMappingCandidate.cjs');
 // Supplemental read-only snapshot sheets; the managed worksheet and sync IDs
 // stay intact. H4 is per worker/month, never a cross-worker score.
-function addXlbvSnapshotSheets(workbook,reports,yearMonth){
+function addXlbvSnapshotSheets(workbook,reports,yearMonth,options={}){
+ const names=options.hidden?{'tt':'_KTC_XLBV_TT','BÊN NGOÀI':'_KTC_XLBV_OUTSIDE','TỔNG ĐIỂM':'_KTC_XLBV_SCORE'}:{};
+ const sourceRows=new Map((options.sourceRows||[]).map(r=>[String(r.id),r.row]));
  const sheets={};
  for(const name of ['tt','BÊN NGOÀI','TỔNG ĐIỂM']){
-  if(workbook.getWorksheet(name))throw new Error('XLBV snapshot sheet name conflict: '+name);
-  sheets[name]=workbook.addWorksheet(name);
+  if(workbook.getWorksheet(names[name]||name))throw new Error('XLBV snapshot sheet name conflict: '+name);
+  sheets[name]=workbook.addWorksheet(names[name]||name,options.hidden?{state:'veryHidden'}:{});
  }
  const headers=['ID','Mã NV','Tên NV','Ngày','Ca','Mã SP','Phân loại','Nội dung','I - Hệ số','Giới hạn giờ','Định mức/h','K - Giờ công','L - Giờ KH','OK','O - Kế hoạch','P - Sản lượng','Q - Năng suất','NG'];
  for(const name of ['tt','BÊN NGOÀI']){const sh=sheets[name];sh.addRow(headers);sh.getColumn(9).numFmt='0.00%';sh.getColumn(17).numFmt='0.00%';sh.views=[{state:'frozen',ySplit:1}];}
@@ -23,6 +25,12 @@ function addXlbvSnapshotSheets(workbook,reports,yearMonth){
   const row=sh.addRow([report.id??null,report.worker_code??null,report.full_name??report.worker_name??null,date,report.shift??null,report.product_name??null,m?.classification??null,m?.description??null,m?.trainingFactor??null,m?.maxReportHours??null,m?.hourlyRate??null,report.actual_time==null?null:Number(report.actual_time),m?.eligibleHours??null,report.tt_ok==null?null:Number(report.tt_ok),p?.plannedOutput??null,report.actual_output==null?null:Number(report.actual_output),p?.achievement??null,report.tt_ng==null?null:Number(report.tt_ng)]);
   if(m?.classification==='DIRECT'){
    const n=row.number;
+   const sourceRow=sourceRows.get(String(report.id));
+   if(options.sourceSheet&&sourceRow){
+    const source="'"+options.sourceSheet.name.replace(/'/g,"''")+"'!";
+    const inputs="'_KTC_XLBV_INPUTS'!";
+    for(const [col,formula,result] of [[9,(options.trainingColumn?source+options.trainingColumn:inputs+'D')+sourceRow,m.trainingFactor],[11,inputs+'C'+sourceRow,m.hourlyRate],[12,source+options.hoursColumn+sourceRow,m.workerHours],[13,inputs+'B'+sourceRow,m.eligibleHours],[16,source+options.outputColumn+sourceRow,m.output]])row.getCell(col).value={formula,result};
+   }
    const valid=`AND(G${n}="DIRECT",COUNT(I${n}:M${n})=5,I${n}>=0,I${n}<=1,J${n}>0,K${n}>=0,L${n}>=0,L${n}<=J${n},M${n}>=0,M${n}<=L${n})`;
    row.getCell(15).value={formula:`IF(${valid},I${n}*M${n}*K${n},"")`,result:p.plannedOutput??''};
    row.getCell(17).value={formula:`IF(AND(ISNUMBER(O${n}),O${n}>0,ISNUMBER(P${n}),P${n}>=0,INT(P${n})=P${n}),P${n}/O${n},"")`,result:p.achievement??''};
@@ -39,7 +47,7 @@ function addXlbvSnapshotSheets(workbook,reports,yearMonth){
   // Explicit saved direct row identities: never aggregate outside, indirect, legacy or another worker.
   // Use contiguous ranges where possible to limit formula length without adding visible columns.
   const ranges=[];for(const x of g.directRows){const last=ranges.at(-1);if(last&&last[1]+1===x)last[1]=x;else ranges.push([x,x]);}
-  const refs=col=>ranges.map(([a,b])=>`'tt'!${col}${a}:${col}${b}`).join(',');
+  const refs=col=>ranges.map(([a,b])=>`'${names.tt||'tt'}'!${col}${a}:${col}${b}`).join(',');
   const available=g.directRows.length>0;
   const plan=available?`IF(AND(K${n}=0,COUNT(${refs('O')})=${g.directRows.length}),SUM(${refs('O')}),"")`:'""';
   const output=available?`IF(AND(ISNUMBER(E${n}),COUNT(${refs('P')})=${g.directRows.length}),SUM(${refs('P')}),"")`:'""';

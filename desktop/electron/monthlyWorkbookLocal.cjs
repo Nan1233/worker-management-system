@@ -1452,7 +1452,7 @@ async function buildMonthlyWorkbookLocal({ date, payload }) {
  * Tạo một workbook chỉ chứa đúng một sheet công đoạn.
  * Dùng cho Desktop để mỗi công đoạn là một file Excel độc lập, nhẹ và dễ mở/chỉnh.
  */
-async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded, beforeSerialize }) {
+async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded, beforeSerialize, xlbvOriginalLayout=false }) {
   assertApprovedDatabasePayload(payload);
   const code = String(processCode || '').trim().toUpperCase();
   const config = PROCESS_SHEETS[code];
@@ -1464,7 +1464,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     const original = await renderOriginalProcessTemplate({
       ExcelJS, code, processData, yearMonth, settings: formulaSettingsFor(payload,code),
       helpers: { sortReports, dateKey, processDetailTypes, reportSnapshot, settingsForReport,
-        parseExtraData, detailMap, reportDetailItems }, onTemplateLoaded
+        parseExtraData, detailMap, reportDetailItems }, onTemplateLoaded, xlbvOriginalLayout
     });
     if (code === 'GC' && WORKBOOK1_FORMS[code]) {
       // Preserve the machine/manual editing helper for the new GC worksheet.
@@ -1493,7 +1493,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     const buffer = Buffer.isBuffer(serializedWorkbook) ? serializedWorkbook : Buffer.from(serializedWorkbook);
     return {buffer, preSerialized, result:original.result, processCode:code, processName:config.title,
       fileName:processWorkbookFileName(code,date,payload), formulaReplacementCount:0,
-      templateKind:WORKBOOK1_FORMS[code] ? "workbook1-sheet" : "original-company", columnContract:{cols:originalCols}, maiOriginalFormulas:original.maiOriginalFormulas || {}};
+      templateKind:WORKBOOK1_FORMS[code] && !(code==="XLBV" && xlbvOriginalLayout) ? "workbook1-sheet" : "original-company", columnContract:{cols:originalCols}, maiOriginalFormulas:original.maiOriginalFormulas || {}};
   }
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KTC Production Control';
