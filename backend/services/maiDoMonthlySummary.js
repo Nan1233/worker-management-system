@@ -8,7 +8,7 @@ function buildMonthlySummaries(rows,processes){
  const groups=new Map();
  const seenReportIds=new Set();
  for(const row of rows||[]){
-  const code=[8,60002].includes(Number(row.process_id))?'CAN':[7,60003].includes(Number(row.process_id))?'EP':String(row.process_code||'').trim().toUpperCase();
+  const code=[8,60002].includes(Number(row.process_id))?'CAN':[7,60003].includes(Number(row.process_id))?'EP':[9].includes(Number(row.process_id))?'SX3':String(row.process_code||'').trim().toUpperCase();
   if(!processes.includes(code)||String(row.status||'').trim().toLowerCase()!=='approved')continue;
   const worker=Number(row.worker_id), month=normalizeDateKey(row.work_date).slice(0,7);
   if(!Number.isSafeInteger(worker)||worker<=0||!/^\d{4}-\d{2}$/.test(month))continue;
@@ -35,6 +35,11 @@ function buildMonthlySummaries(rows,processes){
   if(identity.process_code==='XLBV'){
    const units=rows.every(row=>validProcessQuantity(row.output,'XLBV'))?rows.reduce((sum,row)=>sum+quantityUnits(row.output,'XLBV'),0):NaN;
    score={output:Number.isSafeInteger(units)?units:null,plannedOutput:null,achievement:null,score:null};
+  }
+  if(identity.process_code==='SX3'){
+   // Saved whole-piece output is independent of an unavailable target.
+   const units=rows.every(row=>validProcessQuantity(row.output,'SX3'))?rows.reduce((sum,row)=>sum+quantityUnits(row.output,'SX3'),0):NaN;
+   score={...score,output:Number.isSafeInteger(units)?units:null,score:null};
   }
   if(identity.process_code==='CAN' && score.output!==null){
    // CAN I/J aggregate: add exact hundredths of kg before deriving the

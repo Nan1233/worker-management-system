@@ -212,3 +212,8 @@ test('XLBV pending and approved KPI resolve only consistent saved v1 metadata',(
  const outside=fn({...report,extra_data:{xlbv_mapping_v1:{...snapshot,classification:'OUTSIDE',eligibleHours:0,description:'outside'}}});assert.deepEqual([outside.ttDinhMuc,outside.nangSuat,outside.hv,outside.classification],[null,null,50,'OUTSIDE']);
  }
 });
+
+test('SX3 pending and approved KPI preserve saved whole pieces and never replace zero or missing output with OK plus NG',()=>{
+ const af=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');const a=new Module(af,module);a.filename=af;a.paths=Module._nodeModulePaths(path.dirname(af));const orig=a.require.bind(a);a.require=id=>id==='./managerReportsPresentation'?loaded.exports:orig(id);a._compile(ts.transpileModule(fs.readFileSync(af,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,af);
+ for(const fn of [kpi,a.exports.kpi])for(const identity of [{process_code:'SX3'},{process_id:9}])for(const [value,expected] of [[null,null],['',null],[1.5,null],[-1,null],[0,0],['12.00',12]]){const m=fn({...identity,actual_output:value,tt_ok:10,tt_ng:2,actual_time:2,standard_output:100});assert.equal(m.actual,expected);assert.equal(m.ok,10);assert.equal(m.ng,2);assert.equal(m.pp,expected>0?2/expected*100:null);}
+});

@@ -7,11 +7,12 @@ const kpi = (r: ProductionReport) => {
         const ok=epQuantity(x.tt_ok),ng=epQuantity(x.tt_ng),actual=epQuantity(x.actual_output);
         return {ok,ng,actual,actualTime:nullableHours(x.actual_time),totalTime:nullableHours(x.total_time),...xlbvSavedKpi(x),dat:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,ngTypeCount:Math.max(num(x.ng_defect_type_count),num(x.worker_ng_type_count))};
     }
+    const sx3 = Number(x.process_id)===9 || String(x.process_code ?? "").trim().toUpperCase()==="SX3";
     const ep = isEpReport(x);
-    const ok = ep ? epQuantity(x.tt_ok) : num(x.tt_ok); const ng = ep ? epQuantity(x.tt_ng) : num(x.tt_ng);
+    const ok = ep || sx3 ? epQuantity(x.tt_ok) : num(x.tt_ok); const ng = ep || sx3 ? epQuantity(x.tt_ng) : num(x.tt_ng);
     const commonHourly = ['CAN','EP'].includes(String(x.process_code ?? '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(x.process_id));
     const storedActual: unknown = x.actual_output;
-    const actual = ep ? epQuantity(storedActual) : commonHourly
+    const actual = ep || sx3 ? epQuantity(storedActual) : commonHourly
         ? ((typeof storedActual === "number" || (typeof storedActual === "string" && storedActual.trim() !== "")) && Number.isFinite(Number(storedActual)) ? Number(storedActual) : null)
         : num(x.actual_output) || (ok ?? 0) + (ng ?? 0);
     const machineLines = Array.isArray(x.machine_lines) ? x.machine_lines as Record<string, unknown>[] : [];
@@ -27,8 +28,8 @@ const kpi = (r: ProductionReport) => {
     }, 0);
     const standard = commonHourly ? num(x.standard_output) : num(x.standard_output) || num(x.target_output);
     // KPI uses net productive hours; the visible "Thời gian" field uses gross machine time.
-    const actualTime = ep ? nullableHours(x.actual_time) : commonHourly ? num(x.actual_time) : num(x.actual_time) || machineNetTime;
-    const totalTime = ep ? nullableHours(x.total_time) : commonHourly ? num(x.total_time) : num(x.total_time) || machineGrossTime;
+    const actualTime = ep || sx3 ? nullableHours(x.actual_time) : commonHourly ? num(x.actual_time) : num(x.actual_time) || machineNetTime;
+    const totalTime = ep || sx3 ? nullableHours(x.total_time) : commonHourly ? num(x.total_time) : num(x.total_time) || machineGrossTime;
     const isMaiDo = ['MAI','DO'].includes(String(x.process_code ?? '').trim().toUpperCase());
     const isGcProduct = String(x.process_code ?? '').trim().toUpperCase() === 'GC' && String(x.operation_mode ?? '').trim().toUpperCase() !== 'MACHINE' && machineLines.length === 0;
     const isInspection = ['K1','K2'].includes(String(x.process_code ?? '').trim().toUpperCase());
@@ -40,8 +41,8 @@ const kpi = (r: ProductionReport) => {
     const netCapacity = machineLines.length && !isInspection ? machineStandardTime : standard * (actualTime ?? 0);
     const ttDinhMuc = commonHourly ? canPlan(x.standard_output, x.actual_time) : useTrainingPlan ? (factor === null ? 0 : netCapacity * factor) : (num(x.tt_dinh_muc) || machineStandardTime || (standard > 0 && (actualTime ?? 0) > 0 ? standard * (actualTime ?? 0) : 0));
     const nangSuat = (commonHourly || useTrainingPlan) ? (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0) : (num(x.nang_suat_percent) || (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : 0));
-    const dat = ep ? (actual !== null && actual > 0 && ok !== null ? ok / actual * 100 : null) : actual === null ? null : actual > 0 ? (ok ?? 0) / actual * 100 : 0;
-    const pp = ep ? (actual !== null && actual > 0 && ng !== null ? ng / actual * 100 : null) : actual === null
+    const dat = ep || sx3 ? (actual !== null && actual > 0 && ok !== null ? ok / actual * 100 : null) : actual === null ? null : actual > 0 ? (ok ?? 0) / actual * 100 : 0;
+    const pp = ep || sx3 ? (actual !== null && actual > 0 && ng !== null ? ng / actual * 100 : null) : actual === null
         ? (x.pp_percent == null || String(x.pp_percent).trim() === "" ? null : num(x.pp_percent))
         : num(x.pp_percent) || (actual > 0 ? (ng ?? 0) / actual * 100 : 0);
     const ngTypeCount = Math.max(num(x.ng_defect_type_count), num(x.worker_ng_type_count), num(x.machine_ng_type_count));

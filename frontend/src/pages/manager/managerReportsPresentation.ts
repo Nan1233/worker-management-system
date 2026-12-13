@@ -144,12 +144,13 @@ const kpi = (report: ProductionReport) => {
         const saved=xlbvSavedKpi(fields);
         return {ok,ng,actual,...saved,dat:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,ngTypeCount:Math.max(num(fields.ng_defect_type_count),num(fields.worker_ng_type_count)),standardMissing:saved.ttDinhMuc===null};
     }
+    const sx3 = Number(fields.process_id)===9 || String(fields.process_code ?? "").trim().toUpperCase()==="SX3";
     const ep = isEpReport(fields);
-    const ok = ep ? epQuantity(fields.tt_ok) : num(fields.tt_ok);
-    const ng = ep ? epQuantity(fields.tt_ng) : num(fields.tt_ng);
+    const ok = ep || sx3 ? epQuantity(fields.tt_ok) : num(fields.tt_ok);
+    const ng = ep || sx3 ? epQuantity(fields.tt_ng) : num(fields.tt_ng);
     const commonHourly = ['CAN','EP'].includes(String(fields.process_code ?? '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(fields.process_id));
     const storedActual: unknown = fields.actual_output;
-    const actual = ep ? epQuantity(storedActual) : commonHourly
+    const actual = ep || sx3 ? epQuantity(storedActual) : commonHourly
         ? ((typeof storedActual === "number" || (typeof storedActual === "string" && storedActual.trim() !== "")) && Number.isFinite(Number(storedActual)) ? Number(storedActual) : null)
         : num(fields.actual_output) || (ok ?? 0) + (ng ?? 0);
     const extra = getStoredExtraData(fields.extra_data);
@@ -181,8 +182,8 @@ const kpi = (report: ProductionReport) => {
         ? productivitySnapshot
         : (ttDinhMuc !== null && ttDinhMuc > 0 && actual !== null ? actual / ttDinhMuc * 100 : commonHourly ? null : 0);
 
-    const dat = ep ? (actual !== null && actual > 0 && ok !== null ? ok / actual * 100 : null) : actual === null ? null : actual > 0 ? (ok ?? 0) / actual * 100 : 0;
-    const pp = ep ? (actual !== null && actual > 0 && ng !== null ? ng / actual * 100 : null) : actual === null
+    const dat = ep || sx3 ? (actual !== null && actual > 0 && ok !== null ? ok / actual * 100 : null) : actual === null ? null : actual > 0 ? (ok ?? 0) / actual * 100 : 0;
+    const pp = ep || sx3 ? (actual !== null && actual > 0 && ng !== null ? ng / actual * 100 : null) : actual === null
         ? (fields.pp_percent == null || String(fields.pp_percent).trim() === "" ? null : num(fields.pp_percent))
         : num(fields.pp_percent) || (actual > 0 ? (ng ?? 0) / actual * 100 : 0);
     const hv = (commonHourly ? fields.training_percent_snapshot : fields.training_percent)

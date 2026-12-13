@@ -144,3 +144,10 @@ test('XLBV saved output does not depend on unresolved workbook plan inputs',()=>
  const [m]=buildCommonProcessMonthlySummaries([a,{...a,id:2002,actual_output:0,tt_ok:0,tt_ng:0},a,{...a,id:2003,status:'pending'}]);
  assert.deepEqual([m.report_count,m.actual_output,m.tt_ok,m.tt_ng,m.actual_time,m.total_time,m.deduction_time,m.planned_output,m.percent,m.score],[2,12,10,2,4,5,1,null,null,null]);
 });
+
+test('SX3 saved operational output survives missing historical target and canonical process identity',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ const a={...base,process_code:undefined,process_id:9,id:3001,actual_output:12,tt_ok:10,tt_ng:2,actual_time:2,total_time:2.5,deduction_time:.5,standard_output:null,training_percent_snapshot:null};
+ const [m]=buildCommonProcessMonthlySummaries([a,{...a,id:3002,actual_output:0,tt_ok:0,tt_ng:0},a,{...a,id:3003,status:'pending'}]);
+ assert.deepEqual([m.report_count,m.actual_output,m.tt_ok,m.tt_ng,m.actual_time,m.planned_output,m.percent,m.score,m.output_per_hour],[2,12,10,2,4,null,null,null,3]);
+});
