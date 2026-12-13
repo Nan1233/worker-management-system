@@ -42,7 +42,7 @@ async function initializeCanonicalDisposableDb() {
     const migrations = fs.readdirSync(migrationDir)
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && Number(file.slice(0, 3)) >= 26 && !file.startsWith('062_'))
       .sort();
-    for (const file of migrations) await connection.query(fs.readFileSync(path.join(migrationDir, file), 'utf8'));
+    for (const file of migrations) await h.applyMigration(connection, file, fs.readFileSync(path.join(migrationDir, file), 'utf8'));
     await ensureNotificationFixtureSchema(connection,env.KTC_IT_DB_NAME);
     for (const table of [
       'users', 'workers', 'worker_processes', 'manager_processes', 'user_sessions',

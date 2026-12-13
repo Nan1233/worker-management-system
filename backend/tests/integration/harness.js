@@ -45,6 +45,19 @@ if (enabled) {
 
 const migrationNumber = (file) => Number(String(file).split('_')[0]);
 
+async function applyMigration(connection, file, sql) {
+  // MySQL disposable CI lacks TiDB's ADD COLUMN IF NOT EXISTS syntax.
+  if (file === '064_gc_kqd_first_enabled.sql') {
+    const statement = 'ALTER TABLE product_standards ADD COLUMN IF NOT EXISTS gc_kqd_first_enabled TINYINT NOT NULL DEFAULT 0;';
+    if (!sql.includes(statement)) throw new Error('Migration 064 compatibility statement changed');
+    const [columns] = await connection.query(
+      "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='product_standards' AND COLUMN_NAME='gc_kqd_first_enabled'"
+    );
+    sql = sql.replace(statement, columns.length ? '' : statement.replace(' IF NOT EXISTS', ''));
+  }
+  return connection.query(sql);
+}
+
 async function buildDatabase() {
   const mysql = require('mysql2/promise');
   const connection = await mysql.createConnection({
@@ -90,20 +103,7 @@ async function buildDatabase() {
           }
         }
       }
-      let sql = fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8');
-      // TiDB accepts ADD COLUMN IF NOT EXISTS; MySQL CI does not.
-      // Preserve the migration's UPDATE and idempotent column semantics on
-      // the disposable schema; do not rewrite the deployed migration.
-      if (file === '064_gc_kqd_first_enabled.sql') {
-        const statement = 'ALTER TABLE product_standards ADD COLUMN IF NOT EXISTS gc_kqd_first_enabled TINYINT NOT NULL DEFAULT 0;';
-        if (!sql.includes(statement)) throw new Error('Migration 064 compatibility statement changed');
-        const [columns] = await connection.query(
-          "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema=? AND table_name='product_standards' AND COLUMN_NAME='gc_kqd_first_enabled'",
-          [TEST_DB]
-        );
-        sql = sql.replace(statement, columns.length ? '' : statement.replace(' IF NOT EXISTS', ''));
-      }
-      await connection.query(sql);
+      await applyMigration(connection, file, fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'));
     }
 
     // Schema gaps that used to be patched here (product_standards.encoding_code, production_reports.updated_by,
@@ -286,4 +286,4 @@ async function submitReport(token, body) {
   return request('POST', '/api/production-temp', { token, body });
 }
 
-module.exports = { enabled, skipReason, start, stop, request, createUser, loginWorker, loginManagement, vnDate, manualReportBody, submitReport };
+module.exports = { applyMigration, enabled, skipReason, start, stop, request, createUser, loginWorker, loginManagement, vnDate, manualReportBody, submitReport };

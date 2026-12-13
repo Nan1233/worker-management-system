@@ -102,7 +102,7 @@ async function initializeManualProcessDatabase() {
     for (const file of migrations) {
       const sql = fs.readFileSync(path.join(backend, 'migrations', file), 'utf8');
       if (file === '063_can_kg_quantity_precision.sql') await verifyCanMigration(connection,dbName,sql);
-      else await connection.query(sql);
+      else await h.applyMigration(connection, file, sql);
     }
     assert.equal(state.canMigrationVerified,true,'migration 063 actually exercised');
     // The canonical schema already contains the approved nullable interval
