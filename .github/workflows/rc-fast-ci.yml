@@ -1,7 +1,7 @@
 name: RC FAST CI (development feedback only)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09]
+    branches: [fix/release-candidate-2026-12-09, 'parallel/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,17 @@ jobs:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
         run: node scripts/ci/rc-fast-scope.cjs
+  release-contract:
+    if: startsWith(github.ref, 'refs/heads/parallel/task18-20-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/releaseGateContract.cjs
   focused:
     needs: scope
     if: needs.scope.outputs.backend == 'true' || needs.scope.outputs.frontend == 'true' || needs.scope.outputs.desktop == 'true'
@@ -65,13 +76,15 @@ jobs:
         run: node --test tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs
   feedback:
     if: always()
-    needs: [scope, focused]
+    needs: [scope, focused, release-contract]
     runs-on: ubuntu-latest
     steps:
       - env:
           SCOPE: ${{ needs.scope.result }}
           FOCUSED: ${{ needs.focused.result }}
+          RELEASE: ${{ needs.release-contract.result }}
         run: |
+          test "$RELEASE" = success -o "$RELEASE" = skipped
           test "$SCOPE" = success
           test "$FOCUSED" = success -o "$FOCUSED" = skipped
           if [ "$FOCUSED" = skipped ]; then

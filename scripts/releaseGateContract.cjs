@@ -33,8 +33,15 @@ for (const script of [
   assert.equal(typeof packageJson.scripts?.[script], 'string', `Root package phải có script ${script}`);
 }
 
-// KTC intentionally has GitHub Actions disabled. Local release contracts are the source of truth.
-assert.ok(!fs.existsSync(path.join(root, '.github', 'workflows')), 'GitHub Actions must remain disabled');
+// RC verification workflows are allowed, but cannot substitute for release gates.
+for (const name of ['rc-fast-ci.yml','rc-2026-12-09-safe-verify.yml','rc-2026-12-09-browser-e2e.yml','rc-2026-12-09-disposable-write-burst.yml','rc-2026-12-09-windows-verify.yml']) {
+  const workflow=read('.github/workflows/'+name);
+  assert.match(workflow,/permissions:\s*\n\s*contents: read/);
+  assert.doesNotMatch(workflow,/\b(?:wrangler deploy|npm publish|electron-builder --publish always)\b/);
+}
+const fast=read('.github/workflows/rc-fast-ci.yml');
+assert.match(fast,/FULL acceptance remains mandatory/);
+
 for (const script of ['quality:all', 'audit:final', 'audit:performance', 'audit:excel:roundtrip']) {
   assert.equal(typeof packageJson.scripts?.[script], 'string', `Root package phải có script ${script}`);
 }
