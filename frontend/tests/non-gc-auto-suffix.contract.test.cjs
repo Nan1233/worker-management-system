@@ -14,7 +14,7 @@ test('AUTO product suffix is limited to GC for machine reports', () => {
   assert.match(resolver, /processCode\s*\|\|\s*""/);
   assert.match(resolver, /!==\s*"GC"/);
   const calls = source.match(/resolveSubmittedProductCode\(/g) || [];
-  assert.equal(calls.length, 3, 'all three report serialization paths must use scoped resolver');
+  assert.equal(calls.length, 4, 'all four report and first-pass observation serialization paths must use scoped resolver');
   const scopedCalls = source.match(/args\.operationType, args\.productOptions, args\.processCode \|\| ""\)/g) || [];
-  assert.equal(scopedCalls.length, 3, 'each report product code must carry process code to the resolver');
+  assert.equal(scopedCalls.length, 4, 'each report product code must carry process code to the resolver');
 });

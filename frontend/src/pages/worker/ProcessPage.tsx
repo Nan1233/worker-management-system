@@ -70,7 +70,7 @@ import ProcessExtraFieldsSection from "./components/ProcessExtraFieldsSection";
 import ProcessTimeDeductionSection from "./components/ProcessTimeDeductionSection";
 import ProcessWorkerHeader from "./components/ProcessWorkerHeader";
 import ProcessQualitySection from "./components/ProcessQualitySection";
-import { isFirstKqdEnabled } from "./components/FirstKqdField";
+import { isFirstKqdEnabled } from "./components/firstKqdEligibility";
 import ProcessBasicInfoSection from "./components/ProcessBasicInfoSection";
 import ProcessSubmitActions from "./components/ProcessSubmitActions";
 import {

@@ -24,5 +24,5 @@ test("single-machine mode exposes OK/NG at machine level", () => {
 
 test("create and edit forms both pass operation mode to quality section", () => {
   assert.match(read("src/pages/worker/ProcessPage.tsx"), /<ProcessQualitySection[\s\S]*?operationMode=\{operationMode\}/);
-  assert.match(read("src/pages/worker/WorkerReportEditV2.tsx"), /<ProcessQualitySection[^>]*operationMode=\{operationMode\}/);
+  assert.match(read("src/pages/worker/WorkerReportEditV2.tsx"), /<ProcessQualitySection(?:(?!\/>)[\s\S])*?operationMode=\{operationMode\}/);
 });

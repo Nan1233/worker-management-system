@@ -27,7 +27,7 @@ import { getMachineNgTotal, getMaxMachineCount, toggleMachineDefectLine, updateM
 import ProcessWorkerHeader from "./components/ProcessWorkerHeader";
 import ProcessBasicInfoSection from "./components/ProcessBasicInfoSection";
 import ProcessQualitySection from "./components/ProcessQualitySection";
-import { isFirstKqdEnabled } from "./components/FirstKqdField";
+import { isFirstKqdEnabled } from "./components/firstKqdEligibility";
 import ProcessTimeDeductionSection from "./components/ProcessTimeDeductionSection";
 
 const n = (v: unknown) => Number(v || 0);

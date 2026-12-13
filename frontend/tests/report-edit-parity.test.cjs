@@ -32,7 +32,7 @@ test('WorkerReportEditV2 passes processCode and isCvkMode and uses the controlle
   const edit = read('pages/worker/WorkerReportEditV2.tsx');
   const quality = read('pages/worker/components/ProcessQualitySection.tsx');
   assert.match(edit, /processCode: capabilities\.processCode, isCvkMode,/);
-  assert.match(edit, /<ProcessQualitySection[^>]*controlledTtOk/);
+  assert.match(edit, /<ProcessQualitySection(?:(?!\/>)[\s\S])*?controlledTtOk/);
   assert.match(quality, /controlledTtOk \? \{ value: form\.ttOk \}/);
   assert.match(edit, /form: \{ \.\.\.currentForm,/);
   assert.doesNotMatch(edit, /payload\.tt_ok\s*=|document\.querySelector<HTMLInputElement>\("#ttOk/);

@@ -13,7 +13,8 @@ test('machine report payload preserves each machine line OK quantity', () => {
   assert.match(basicInfo, /ok=\{line\.okQuantity\}/);
   assert.match(basicInfo, /<MachineQuantitySection decimal=\{isCanProcess\} ok=\{line\.okQuantity\}/);
   assert.match(basicInfo, /updateMachineLine\(index, \{ okQuantity: isCanProcess \? event\.target\.value : event\.target\.value\.replace\(\/\\D\/g, ""\) \}\)/);
-  assert.match(submission, /ok_quantity:num\(l\.okQuantity\)/);
+  assert.match(submission, /ok_quantity:lineQuantity\(l\.okQuantity\)/);
+  assert.match(submission, /const lineQuantity = \(v:unknown\) => ep \? requiredEpQuantity\(v\) : num\(v\)/);
   assert.match(submission, /tt_ok:\(isCvk \|\| isNonProductWorkWithinProcess \|\| noStandardLongWork \|\| \(isMachineLineAccounting && !isMaiWithoutMachine\)\) \? 0/);
 });
 
@@ -21,8 +22,8 @@ test('single-machine payload does not overwrite line OK/NG with stale parent tot
   const submission = read('src/pages/worker/processReportSubmission.ts');
 
   assert.match(submission, /const selectedMachineLine = lines\.find/);
-  assert.match(submission, /ok_quantity:selectedMachineLine \? num\(selectedMachineLine\.ok_quantity\) : num\(args\.form\.ttOk\)/);
-  assert.match(submission, /ng_quantity:selectedMachineLine \? num\(selectedMachineLine\.ng_quantity\) : num\(args\.form\.ttNg\)/);
+  assert.match(submission, /ok_quantity:selectedMachineLine \? lineQuantity\(selectedMachineLine\.ok_quantity\) : lineQuantity\(args\.form\.ttOk\)/);
+  assert.match(submission, /ng_quantity:selectedMachineLine \? lineQuantity\(selectedMachineLine\.ng_quantity\) : lineQuantity\(args\.form\.ttNg\)/);
 });
 
 test('backend accepts camelCase machine quantities without defaulting submitted OK to zero', () => {

@@ -1,7 +1,8 @@
 import { MachineDeductionSection, MachineDefectSection } from "./MachineDetailSections";
 import MachineQuantitySection from "./MachineQuantitySection";
 import { gcDefectOptions, gcDefectLabel } from "../gcDefectCatalogue";
-import FirstKqdField, { isFirstKqdEnabled } from "./FirstKqdField";
+import FirstKqdField from "./FirstKqdField";
+import { isFirstKqdEnabled } from "./firstKqdEligibility";
 import { MachineProductSelector, SingleMachineProductSelector } from "./MachineProductSelector";
 import MachineReportCard from "./MachineReportCard";
 import { WorkerOptionDropdown, WorkerTimeInput } from "./WorkerFormControls";

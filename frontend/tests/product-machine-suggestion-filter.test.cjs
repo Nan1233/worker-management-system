@@ -77,12 +77,12 @@ test('worker process crash regression: accounting identifiers stay declared and 
 
 test('worker quality section runs hooks before mode-dependent early returns', () => {
   const quality = fs.readFileSync(path.join(root, 'src/pages/worker/components/ProcessQualitySection.tsx'), 'utf8');
-  const stateHook = quality.indexOf('useState<');
-  const layoutEffectHook = quality.indexOf('useLayoutEffect(');
-  const effectHook = quality.indexOf('useEffect(');
   const hiddenReturn = quality.indexOf('if (shouldHide) return null;');
-  assert.ok(stateHook >= 0 && layoutEffectHook > stateHook && effectHook > layoutEffectHook);
-  assert.ok(hiddenReturn > effectHook);
+  assert.ok(hiddenReturn >= 0);
+  // A stateless component is safe too; any future hook must precede the mode return.
+  for (const hook of quality.matchAll(/\buse[A-Z]\w*\s*(?:<[^>]+>)?\s*\(/g)) {
+    assert.ok(hook.index < hiddenReturn, 'hook must precede conditional return: '+hook[0]);
+  }
   assert.ok(!quality.includes('if (usesMultiMachineLines) return null;'));
 });
 

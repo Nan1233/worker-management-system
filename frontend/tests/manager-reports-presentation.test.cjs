@@ -81,7 +81,8 @@ test('approved GC PRODUCT presentation uses historical training plan, not physic
   assert.equal(machine.ttDinhMuc,400,'GC MACHINE presentation unchanged');
   const worker=fs.readFileSync(path.join(__dirname,'../src/pages/worker/ProductionReadonlyDetail.tsx'),'utf8');
   assert.match(worker,/gcKpi = isApprovedGcProduct \? approvedReportKpi\(r\)/);
-  assert.match(worker,/gcKpi \? gcKpi.ttDinhMuc/);
+  assert.match(worker,/const historicalKpi = commonHourly \? approvedReportKpi\(r\) : gcKpi/);
+  assert.match(worker,/historicalKpi \? historicalKpi\.ttDinhMuc/);
   assert.match(worker,/gcKpi.nangSuat/);
 });
 

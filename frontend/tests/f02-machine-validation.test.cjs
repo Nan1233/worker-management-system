@@ -89,7 +89,8 @@ test('backend validator independently enforces the same numeric invariants', () 
   assert.match(backend,/!validProcessQuantity\(okQuantity,quantityProcess\)/);
   assert.match(backend, /!Number\.isFinite\(machineTimeHours\) \|\| machineTimeHours > 12/);
   assert.match(backend, /ngQuantity !== calculatedNgQuantity/);
-  assert.match(backend, /machineLines\.length > maxMachines/);
+  assert.match(backend, /machineLines\.length > effectiveMaxMachines/);
+  assert.match(backend, /\['CAN','EP'\]\.includes\(quantityProcess\) \? 1/);
 });
 
 test('CAN machine accepts hundredths and refuses invalid precision or NG mismatch',()=>{const good={okQuantity:'12.35',ngQuantity:'0.15',defects:{crack:'0.15'}};assert.equal(validate(good,'CAN'),null);assert.notEqual(validate({...good,okQuantity:'12.351'},'CAN'),null);assert.notEqual(validate({...good,defects:{crack:'0.14'}},'CAN'),null);assert.notEqual(validate(good,'EP'),null);assert.equal(validate({okQuantity:'12.00',ngQuantity:'2.00',defects:{crack:'2.00'}},'EP'),null);});
