@@ -171,9 +171,14 @@ exports.reviewProposal = async (req,res)=>{
         if (connection && !committed) {
             try {
                 const rolledBack = await rollbackTransaction(connection);
-                if (rolledBack?.ok === false) console.error("PROPOSAL REVIEW ROLLBACK ERROR:",rolledBack.error);
+                if (rolledBack?.ok === false) {
+                    console.error("PROPOSAL REVIEW ROLLBACK ERROR:",rolledBack.error);
+                    await require("../services/unsafeConnectionDiscard").discardConnection(connection);
+                    connection = null;
+                }
             } catch (rollbackError) {
                 console.error("PROPOSAL REVIEW ROLLBACK THREW:",rollbackError);
+                if (connection) { await require("../services/unsafeConnectionDiscard").discardConnection(connection); connection = null; }
             }
         }
         console.error("REVIEW EDIT PROPOSAL ERROR:",error);

@@ -653,8 +653,41 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const unchangedNeedFix=await detail(recovered);
   assert.equal(unchangedNeedFix.updated_at,needFix.updated_at);
   assert.equal(unchangedNeedFix.status,'need_fix');
-  const nonzeroApproval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[recovered]}});
+  const proposalPath='/api/production-temp/edit-proposals';
+  const createProposal=await h.request('POST',proposalPath,{token:state.managerToken,body:{report_id:recovered,reason:'CAN synthetic proposal',proposed_data:overlapPatch}});
+  assert.equal(createProposal.status,201,JSON.stringify(createProposal.body));
+  const proposalId=createProposal.body.data.id;
+  const review=token=>h.request('POST',proposalPath+'/'+proposalId+'/review',{token,body:{decision:'approve',status_after:'approved'}});
+  const auditSnapshot=async()=>Promise.all([
+    db.query('SELECT status,updated_at,note FROM production_reports_temp WHERE id=?',[recovered]),
+    db.query('SELECT status FROM report_edit_proposals WHERE id=?',[proposalId]),
+    db.query('SELECT COUNT(*) n FROM production_reports WHERE source_temp_id=?',[recovered]),
+    db.query("SELECT COUNT(*) n FROM report_edit_logs WHERE report_type='temp' AND report_id=?",[recovered]),
+    db.query("SELECT COUNT(*) n FROM report_versions WHERE report_type='temp' AND report_id=?",[recovered])
+  ]);
+  await h.createUser(db,{username:'can-proposal-outsider',role:'manager',processCodes:['EP']});
+  const outsider=(await h.loginManagement('can-proposal-outsider','Passw0rd!x')).token;
+  const initialProposalState=await auditSnapshot();
+  const forbidden=await review(outsider);
+  assert.equal(forbidden.status,403,JSON.stringify(forbidden.body));
+  const overlapReview=await review(state.managerToken);
+  assert.equal(overlapReview.status,422,JSON.stringify(overlapReview.body));
+  assert.deepEqual(await auditSnapshot(),initialProposalState);
+  const revise=proposed_data=>h.request('PUT',proposalPath+'/'+proposalId,{token:state.managerToken,body:{reason:'CAN proposal correction',proposed_data}});
+  const validProposal={...fault,note:'CAN approved through proposal',expected_updated_at:unchangedNeedFix.updated_at};
+  assert.equal((await revise({...validProposal,expected_updated_at:'2000-01-01 00:00:00'})).status,200);
+  assert.equal((await review(state.managerToken)).status,409);
+  assert.deepEqual(await auditSnapshot(),initialProposalState);
+  assert.equal((await revise(validProposal)).status,200);
+  await db.query("CREATE TRIGGER can_proposal_transition_failure BEFORE UPDATE ON report_edit_proposals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='CAN synthetic proposal transition failure'");
+  let failedProposal;
+  try{failedProposal=await review(state.managerToken);}finally{await db.query('DROP TRIGGER can_proposal_transition_failure');}
+  assert.equal(failedProposal.status,500,JSON.stringify(failedProposal.body));
+  assert.deepEqual(await auditSnapshot(),initialProposalState,'edit, approval, version and proposal transition roll back together');
+  const nonzeroApproval=await review(state.managerToken);
   assert.equal(nonzeroApproval.status,200,JSON.stringify(nonzeroApproval.body));
+  assert.equal(nonzeroApproval.body.data.status,'approved');
+  assert.equal((await review(state.managerToken)).status,409);
   const [[nonzero]]=await db.query('SELECT * FROM production_reports WHERE source_temp_id=?',[recovered]);
   assert.ok(nonzero);
   assert.deepEqual([Number(nonzero.total_time),Number(nonzero.actual_time),Number(nonzero.deduction_time),Number(nonzero.actual_output),Number(nonzero.tt_ok),Number(nonzero.tt_ng),Number(nonzero.standard_output)],[1.5,1,.5,12.5,12.35,.15,100]);
