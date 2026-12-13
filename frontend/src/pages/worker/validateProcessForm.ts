@@ -79,6 +79,7 @@ export function validateProcessForm(input: ValidationInput): string {
             Number(line.hours || 0) + Number(line.minutes || 0) / 60 <= 0);
         if (invalidTime) return "Thời gian thực tế phải lớn hơn 0 và không quá 12 giờ";
     }
+    if (processCode === 'XLBV' && !isCvkMode && !form.productName.trim()) return "Vui lòng chọn sản phẩm";
     const sharedError = validateSharedReportNumbers({
         processCode,
         form,

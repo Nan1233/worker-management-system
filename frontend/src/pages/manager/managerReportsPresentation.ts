@@ -110,6 +110,10 @@ function positiveSnapshot(value: unknown) {
 
 const kpi = (report: ProductionReport) => {
     const fields = report as ReportFields;
+    if ([6,60004].includes(Number(fields.process_id)) || String(fields.process_code ?? "").trim().toUpperCase() === "XLBV") {
+        const ok=epQuantity(fields.tt_ok),ng=epQuantity(fields.tt_ng),actual=epQuantity(fields.actual_output);
+        return {ok,ng,actual,ttDinhMuc:null,nangSuat:null,dat:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,hv:null,ngTypeCount:Math.max(num(fields.ng_defect_type_count),num(fields.worker_ng_type_count)),standardMissing:true};
+    }
     const ep = isEpReport(fields);
     const ok = ep ? epQuantity(fields.tt_ok) : num(fields.tt_ok);
     const ng = ep ? epQuantity(fields.tt_ng) : num(fields.tt_ng);

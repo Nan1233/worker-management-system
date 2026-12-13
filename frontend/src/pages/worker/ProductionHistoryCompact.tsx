@@ -11,7 +11,11 @@ const fmtDate = (v?: string) => {
   const [y, m, d] = v.split("T")[0].split("-");
   return y && m && d ? `${d}/${m}/${y}` : v;
 };
-const fmt = (v?: number | null) => new Intl.NumberFormat("vi-VN").format(Number(v ?? 0));
+const fmt = (v?: number | null, r?: ProductionReport) => {
+  const xlbv = String(r?.process_code ?? "").toUpperCase() === "XLBV" || [6,60004].includes(Number(r?.process_id));
+  if (xlbv && (v == null || String(v).trim() === "" || !Number.isSafeInteger(Number(v)) || Number(v)<0)) return "—";
+  return new Intl.NumberFormat("vi-VN").format(Number(v ?? 0));
+};
 const norm = (v?: string) => String(v ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 const status = (v?: string) => v === "approved" ? ["Đã duyệt", "approved"] : v === "need_fix" ? ["Trạng thái cũ", "need-fix"] : v === "rejected" ? ["Từ chối", "rejected"] : ["Chờ duyệt", "pending"];
 
@@ -79,7 +83,7 @@ export default function ProductionHistoryCompact() {
       <table><thead><tr><th>Ngày</th><th>Ca</th><th>Máy</th><th>Sản phẩm</th><th className="num ok">OK</th><th className="num ng">NG</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>{rows.length ? rows.map((r, i) => { const [label, cls] = status(r.status); return <tr key={`${r.source || (r.status === "approved" ? "approved" : "temp")}:${r.id ?? `${r.work_date}-${i}`}`}>
           <td>{fmtDate(r.work_date)}</td><td>{r.shift || "—"}</td><td title={r.machine_no}>{r.machine_no || "—"}</td><td title={r.product_name}>{r.product_name || "—"}</td>
-          <td className="num ok">{fmt(r.tt_ok)}</td><td className="num ng">{fmt(r.tt_ng)}</td><td><span className={`whc-status ${cls}`}>{label}</span></td><td><button type="button" className="whc-detail" onClick={() => open(r)}>Chi tiết</button></td>
+          <td className="num ok">{fmt(r.tt_ok,r)}</td><td className="num ng">{fmt(r.tt_ng,r)}</td><td><span className={`whc-status ${cls}`}>{label}</span></td><td><button type="button" className="whc-detail" onClick={() => open(r)}>Chi tiết</button></td>
         </tr>; }) : <tr><td colSpan={8} className="whc-empty">Không có báo cáo phù hợp.</td></tr>}</tbody>
       </table>
       <footer className="whc-footer"><span>{filtered.length ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, filtered.length)} / ${filtered.length}` : "0 báo cáo"}</span>{pages > 1 && <div><button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>‹</button><span>{page}/{pages}</span><button disabled={page >= pages} onClick={() => setPage(p => p + 1)}>›</button></div>}</footer>

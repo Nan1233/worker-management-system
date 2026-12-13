@@ -7,8 +7,8 @@ const n = (v: unknown) => {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
 };
-const f = (v: unknown) => n(v).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
-const pct = (v: unknown) => `${f(v)}%`;
+const f = (v: unknown) => v == null ? "—" : n(v).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+const pct = (v: unknown) => v == null ? "—" : `${f(v)}%`;
 const dateText = (v: unknown) => {
   const s = String(v || "").slice(0, 10);
   const [y, m, d] = s.split("-");
@@ -25,6 +25,11 @@ const rangeFor = (value: string, type: "day" | "week" | "month" | "year") => {
 };
 
 function kpi(report: any) {
+  if ([6,60004].includes(Number(report?.process_id)) || String(report?.process_code ?? "").trim().toUpperCase()==="XLBV") {
+    const qty=(v:unknown)=>v==null||String(v).trim()===""||!Number.isSafeInteger(Number(v))||Number(v)<0?null:Number(v);
+    const ok=qty(report.tt_ok),ng=qty(report.tt_ng),actual=qty(report.actual_output);
+    return {ok,ng,actual,productivity:null,achieved:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,hv:null,ngTypes:Math.max(n(report.ng_defect_type_count),n(report.worker_ng_type_count))};
+  }
   const ok = n(report?.tt_ok);
   const ng = n(report?.tt_ng);
   const actual = n(report?.actual_output) || ok + ng;
@@ -141,10 +146,10 @@ function installPendingTableFix(navigate: (to: string) => void) {
       add(f(x.ok), "pending-full-metric");
       add(f(x.ng), "pending-full-metric");
       const productivity = add(pct(x.productivity), "pending-full-metric");
-      if (x.productivity <= 75 || x.productivity > 100) productivity.classList.add("pending-full-productivity");
+      if (x.productivity !== null && (x.productivity <= 75 || x.productivity > 100)) productivity.classList.add("pending-full-productivity");
       add(pct(x.achieved), "pending-full-metric");
       const pp = add(pct(x.pp), "pending-full-metric");
-      if (x.pp === 0 || x.ngTypes === 1) pp.classList.add("pending-full-pp");
+      if (x.pp !== null && (x.pp === 0 || x.ngTypes === 1)) pp.classList.add("pending-full-pp");
       add("Chờ duyệt");
       fragment.appendChild(tr);
     });

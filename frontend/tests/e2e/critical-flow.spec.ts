@@ -772,3 +772,14 @@ test('Dashboard shared renderer retains CAN EP SX3 saved quantities and plan con
   }
  }finally{await context.close();}
 });
+
+
+test('XLBV historical quantities render distinctly in worker history',async({browser})=>{
+ const context=await phoneContext(browser);
+ try{
+  const page=await context.newPage();await loginWorker(page,'E2E-DASH');await page.goto(route('/worker/history'));
+  for(const [product,expected] of [['UI-ZERO','0'],['UI-VALID','90'],['UI-INVALID','—']]){
+   const row=page.getByRole('row').filter({hasText:product});await expect(row).toHaveCount(1);await expect(row.locator('td.ok')).toHaveText(expected);
+  }
+ }finally{await context.close();}
+});
