@@ -254,15 +254,22 @@ for (const processCode of ['CAN', 'EP']) {
       deductions: deduction ? [{ deduction_type_id: deduction.id, hours: 0.5 }] : [],
       machine_lines: [makeLine(machines[0])], client_request_id: `task-${processCode.toLowerCase()}-${Date.now()}`
     };
+    let epDefect=null;
+    if(processCode==='EP'){
+      const [[defect]]=await state.db.query("SELECT id,defect_code FROM defect_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[processRow.id]);
+      assert.ok(defect&&deduction);epDefect={defect_type_id:defect.id,defect_code:defect.defect_code,quantity:3};
+      Object.assign(validBody,{tt_ok:97,tt_ng:3,defects:[epDefect]});
+      Object.assign(validBody.machine_lines[0],{ok_quantity:97,ng_quantity:3,defects:[epDefect],machine_time_hours:3,deduction_time_hours:.5,deductions:validBody.deductions});
+    }
     const created = await h.submitReport(state.workerToken, validBody);
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const [[line]] = await state.db.query(
       'SELECT machine_time_hours,ok_quantity,ng_quantity,counted_output FROM production_temp_machine_lines WHERE temp_report_id=?',
       [created.body.id]
     );
-    assert.deepEqual([Number(line.machine_time_hours), Number(line.ok_quantity), Number(line.ng_quantity), Number(line.counted_output)], [2.5, 100, 0, 100]);
+    assert.deepEqual([Number(line.machine_time_hours), Number(line.ok_quantity), Number(line.ng_quantity), Number(line.counted_output)], processCode==='EP'?[3,97,3,100]:[2.5,100,0,100]);
 
-    const twoMachineBody = { ...validBody, client_request_id: `task-${processCode.toLowerCase()}-two-${Date.now()}`, machine_lines: machines.map(makeLine) };
+    const twoMachineBody = { ...validBody, client_request_id: `task-${processCode.toLowerCase()}-two-${Date.now()}`, machine_lines: machines.map(machine=>({...validBody.machine_lines[0],machine_id:machine.id,machine_code:machine.machine_code})) };
     const rejected = await h.submitReport(state.workerToken, twoMachineBody);
     assert.equal(rejected.status, 422, JSON.stringify(rejected.body));
     assert.match(JSON.stringify(rejected.body), /machine|máy/i);
@@ -282,10 +289,29 @@ for (const processCode of ['CAN', 'EP']) {
       const dashboard=await h.request('GET','/api/dashboard/summary?from='+workDate+'&to='+workDate+'&process_id='+processRow.id,{token});
       assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
       const data=dashboard.body.data;
-      assert.deepEqual([data.approved_count,data.total_ok,data.total_ng],[1,100,0]);
-      assert.deepEqual([data.machine_performance.machine_count,data.machine_performance.machine_line_count,data.machine_performance.total_machine_hours,data.machine_performance.counted_output,data.machine_performance.total_ok,data.machine_performance.total_ng],[1,1,2.5,100,100,0]);
+      assert.deepEqual([data.approved_count,data.total_ok,data.total_ng],[1,97,3]);
+      assert.deepEqual([data.machine_performance.machine_count,data.machine_performance.machine_line_count,data.machine_performance.total_machine_hours,data.machine_performance.counted_output,data.machine_performance.total_ok,data.machine_performance.total_ng],[1,1,3,100,97,3]);
       assert.deepEqual([data.worker_summary[0].worker_hours,data.worker_summary[0].actual_output,data.worker_summary[0].planned_output],[2.5,100,250]);
       assert.equal(data.worker_summary[0].completion_percent,40);
+      const [[parent]]=await state.db.query('SELECT * FROM production_reports WHERE source_temp_id=?',[created.body.id]);
+      const [[child]]=await state.db.query('SELECT * FROM production_report_machine_lines WHERE report_id=?',[parent.id]);
+      assert.deepEqual([Number(parent.tt_ok),Number(parent.tt_ng),Number(child.ok_quantity),Number(child.ng_quantity),Number(child.counted_output),Number(child.machine_time_hours),Number(child.deduction_time_hours)],[97,3,97,3,100,3,.5]);
+      const [ng]=await state.db.query('SELECT defect_type_id,quantity FROM production_report_defects WHERE report_id=?',[parent.id]);
+      assert.deepEqual(ng.map(x=>[Number(x.defect_type_id),Number(x.quantity)]),[[Number(epDefect.defect_type_id),3]]);
+      const [ded]=await state.db.query('SELECT deduction_type_id,hours FROM production_report_deductions WHERE report_id=?',[parent.id]);
+      assert.deepEqual(ded.map(x=>[Number(x.deduction_type_id),Number(x.hours)]),[[Number(deduction.id),.5]]);
+      const {buildCommonProcessMonthlySummaries}=require('../../services/maiDoMonthlySummary');
+      const [monthly]=buildCommonProcessMonthlySummaries([parent,parent]);
+      assert.deepEqual([monthly.report_count,monthly.actual_output,monthly.tt_ok,monthly.tt_ng,monthly.actual_time,monthly.total_time,monthly.deduction_time,monthly.planned_output,monthly.percent,monthly.score],[1,100,97,3,2.5,3,.5,250,40,0]);
+      const exp=await h.request('GET','/api/reports/export-excel/company-data?date='+workDate+'&process_codes=EP&fresh=1',{token});
+      assert.equal(exp.status,200,JSON.stringify(exp.body));
+      const payload=exp.body.data, reports=payload.processes.EP.reports.filter(x=>Number(x.id)===Number(parent.id));
+      assert.equal(reports.length,1);
+      assert.deepEqual([Number(reports[0].actual_output),Number(reports[0].tt_ok),Number(reports[0].tt_ng),Number(reports[0].actual_time),Number(reports[0].total_time),Number(reports[0].deduction_time)],[100,97,3,2.5,3,.5]);
+      if(process.env.KTC_EP_WORKBOOK_FIXTURE){
+        assert.equal(process.env.NODE_ENV,'test');assert.match(process.env.KTC_IT_DB_NAME,/^ktc_it_/);
+        fs.writeFileSync(process.env.KTC_EP_WORKBOOK_FIXTURE,JSON.stringify({payload:{...payload,processes:{EP:{...payload.processes.EP,reports}}},reportIds:[Number(parent.id)],date:workDate}));
+      }
     }
   });
 }

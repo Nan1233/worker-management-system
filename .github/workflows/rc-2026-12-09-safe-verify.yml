@@ -159,8 +159,8 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
-      - name: Install Electron renderer dependencies for CAN parity
-        if: matrix.suite.name == 'CAN-policy'
+      - name: Install Electron renderer dependencies for CAN and EP parity
+        if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP'
         working-directory: desktop
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Run selected integration against the local service only
@@ -185,7 +185,14 @@ jobs:
           if [ "$KTC_TEST_CAN_PARTICIPATION" = 1 ]; then
             export KTC_CAN_WORKBOOK_FIXTURE="$RUNNER_TEMP/ktc-can-approved-fixture.json"
           fi
+          if [ "${SUITE_PATTERN}" = '^EP|^quantity precision boundary' ]; then
+            export KTC_EP_WORKBOOK_FIXTURE="$RUNNER_TEMP/ktc-ep-approved-fixture.json"
+          fi
           node --test --test-name-pattern="$SUITE_PATTERN" "tests/integration/$SUITE_FILE"
+          if [ -n "${KTC_EP_WORKBOOK_FIXTURE:-}" ]; then
+            test -s "$KTC_EP_WORKBOOK_FIXTURE"
+            (cd ../desktop && node --test --test-name-pattern='EP disposable database workbook' tests/workbook1-process-export.test.cjs)
+          fi
           if [ "$KTC_TEST_CAN_PARTICIPATION" = 1 ]; then
             test -s "$KTC_CAN_WORKBOOK_FIXTURE"
             cd ../desktop

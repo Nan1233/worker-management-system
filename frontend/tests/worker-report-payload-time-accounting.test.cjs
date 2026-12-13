@@ -253,3 +253,24 @@ test('CAN report payload rejects supplied malformed intervals instead of convert
   assert.throws(()=>buildProductionReportPayload(a),/khoảng tham gia/);
  }
 });
+
+
+test('EP canonical and legacy payloads preserve selected machine detail and reject invalid hidden quantities',()=>{
+ const {buildProductionReportPayload}=loadSubmissionModule();
+ for(const id of [7,60003]){
+  const a=makeArgs('EP');a.processId=id;
+  a.usesMultiMachineLines=false;a.usesSingleMachine=true;
+  a.activeNgOptions=[{key:'d',id:1,code:'EP01',label:'EP01'}];
+  Object.assign(a.machineLines[0],{okQuantity:'10',ngQuantity:'2',actualQuantity:'12',selectedDefects:['d'],defects:{d:'2'}});
+  const p=buildProductionReportPayload(a),l=p.machine_lines[0];
+  assert.deepEqual([l.actual_time_hours,l.machine_time_hours,l.deduction_time_hours,l.ok_quantity,l.ng_quantity,l.defects[0].quantity],[8,9,1,10,2,2]);
+  for(const invalid of ['-1','abc','1.5']){
+   a.machineLines[0].defects.hidden=invalid;
+   assert.throws(()=>buildProductionReportPayload(a),/sản lượng nguyên/);
+  }
+  delete a.machineLines[0].defects.hidden;
+  a.machineLines[0].actualQuantity='13';assert.throws(()=>buildProductionReportPayload(a),/KQSX/);
+  a.machineLines[0].actualQuantity='12';a.machineLines=[];a.form.machineNo='';
+  assert.throws(()=>buildProductionReportPayload(a),/đúng một máy/);
+ }
+});

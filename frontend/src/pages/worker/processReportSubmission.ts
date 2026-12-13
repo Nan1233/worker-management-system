@@ -104,7 +104,13 @@ export function buildProductionReportPayload(args: {
 
   const lines=args.machineLines.filter(l=>l.machineCode.trim()||l.productCode.trim()||(String(args.processCode || "").trim().toUpperCase() === "CAN" && String(l.materialCode || "").trim())).map(l=>{
     const defectKeys = new Set<string>([...(l.selectedDefects || []).map(String), ...Object.keys(l.defects || {}).filter((key) => num(l.defects[key]) > 0)]);
-    if (ep) for (const key of defectKeys) requiredEpQuantity(l.defects[key]);
+    if (ep) {
+      for (const [key,value] of Object.entries(l.defects || {})) {
+        if (String(value ?? '').trim() !== '' || defectKeys.has(key)) requiredEpQuantity(value);
+      }
+      for (const key of defectKeys) requiredEpQuantity(l.defects[key]);
+    }
+    if (ep && String(l.actualQuantity ?? '').trim() !== '' && requiredEpQuantity(l.actualQuantity) !== requiredEpQuantity(l.okQuantity)+requiredEpQuantity(l.ngQuantity)) throw new Error('Ép: KQSX phải bằng OK + NG.');
     const lineDefects = [...defectKeys].map((key) => {
       const option = args.activeNgOptions.find(o => String(o.key) === key || String(o.code || o.defect_code || "").trim().toUpperCase() === key.trim().toUpperCase() || String(o.id || o.defect_type_id || "") === key);
       return key === "__otherNg" ? { defect_type_id: undefined, defect_code: "", defect_name: String(l.otherNgName || "").trim(), custom_other: true, quantity:num(l.defects[key]) } : defectForOption(option, num(l.defects[key]));
@@ -170,7 +176,7 @@ export function buildProductionReportPayload(args: {
     })) : defects.map((item) => ({
       defect_type_id:item.defect_type_id, defect_code:item.defect_code, defect_name:item.defect_name, custom_other:(item as { custom_other?: boolean }).custom_other === true, quantity:item.quantity
     }));
-    if ((explicitK2 || canQuantity) && selectedMachineLine) {
+    if ((explicitK2 || canQuantity || ep) && selectedMachineLine) {
       lines.splice(0, lines.length, selectedMachineLine);
     } else {
     const fullProductCode = resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "");
@@ -202,6 +208,7 @@ export function buildProductionReportPayload(args: {
   const hasActualMachineLine=(args.usesMultiMachineLines||args.usesSingleMachine)&&lines.some((line)=>!!line.machine_code);
   const useMachineLinesPayload=(args.usesMultiMachineLines||args.usesSingleMachine)&&hasActualMachineLine;
   const isMachineLineAccounting = useMachineLinesPayload;
+  if (ep && !args.isCvkMode && !isMachineLineAccounting) throw new Error('Ép yêu cầu đúng một máy.');
   if (ep && isMachineLineAccounting) {
     if (lines.length !== 1) throw new Error('Ép yêu cầu đúng một máy.');
     const line = lines[0];

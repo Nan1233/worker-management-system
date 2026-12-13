@@ -574,3 +574,27 @@ test('CAN disposable database workbook preserves approved accounting',{skip:!pro
  assert.ok(originalMetaRows.some(x=>x.defects.some(d=>Number(d.quantity)===.15)),'fractional NG retained in sync snapshot');
  console.log('CAN DB/API/XLSX parity: 4 approved rows, 50.45 kg, NG 0.15 kg, net 4h, gross 4.5h, plan 400 kg');
 });
+
+
+test('EP disposable database workbook preserves approved accounting',{skip:!process.env.KTC_EP_WORKBOOK_FIXTURE},async()=>{
+ const {payload,reportIds,date}=JSON.parse(fs.readFileSync(process.env.KTC_EP_WORKBOOK_FIXTURE,'utf8'));
+ for(const legacy of [false,true]){
+  const sourcePayload=structuredClone(payload);
+  if(legacy)for(const report of sourcePayload.processes.EP.reports){delete report.process_code;report.process_id=60003;}
+  const built=await buildProcessWorkbookLocal({date,payload:sourcePayload,processCode:'EP'});
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
+  const sheet=wb.getWorksheet(WORKBOOK1_FORMS.EP.sheet),sync=wb.getWorksheet('_KTC_SYNC');
+  const meta=JSON.parse(String(sync.getCell('A1').value)),idCol=meta.columns.find(x=>x.key==='id').index;
+  const rows=[];sheet.eachRow(row=>{if(reportIds.includes(Number(row.getCell(idCol).value)))rows.push(row);});
+  assert.equal(rows.length,1);
+  const r=rows[0];
+  assert.deepEqual(['G','H','L','P','AG'].map(col=>r.getCell(col).value),[.5,2.5,100,3,3]);
+  assert.equal(r.getCell('K').result,250);assert.ok(r.getCell('K').formula.includes('100*H'+r.number));
+  assert.equal(r.getCell('M').result,.4);assert.ok(r.getCell('M').formula.includes('L'+r.number+'/K'+r.number));
+  for(const col of ['K','L','P'])assert.equal(r.getCell(col).numFmt,'#,##0');
+  const original=JSON.parse(String(sync.getCell('D3').value));
+  assert.equal(original.tt_ok,97);assert.equal(original.defects.reduce((n,x)=>n+Number(x.quantity),0),3);
+  assert.equal(original.deductions.reduce((n,x)=>n+Number(x.hours),0),.5);
+ }
+ console.log('EP DB/API/XLSX parity: 100 pieces, OK 97, NG 3, net 2.5h, gross 3h, plan 250, legacy 60003');
+});
