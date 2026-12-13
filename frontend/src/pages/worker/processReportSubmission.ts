@@ -129,11 +129,12 @@ export function buildProductionReportPayload(args: {
       return `${dayKey} ${time}:00`;
     };
     const endNextDay = (isGc || isCan) && l.participationEnd <= l.participationStart;
+    const canInterval = isCan ? buildCanParticipationPayload(shiftDate,l.participationStart,l.participationEnd) : null;
     return {
       ...(explicitK2 && l.id != null ? { id: l.id } : {}),
       ...(explicitK2 && l.machineEventId != null ? { machine_event_id: l.machineEventId } : {}),
       machine_code:l.machineCode.trim(), product_code:fullProductCode,
-      participation_start_at: toStamp(l.participationStart), participation_end_at: toStamp(l.participationEnd, endNextDay),
+      participation_start_at: canInterval ? canInterval.participation_start_at : toStamp(l.participationStart), participation_end_at: canInterval ? canInterval.participation_end_at : toStamp(l.participationEnd, endNextDay),
       actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+lineDeductionHours, adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
       deduction_time_hours:lineDeductionHours, deductions:lineDeductions,
       ok_quantity:lineQuantity(l.okQuantity), ng_quantity:lineQuantity(l.ngQuantity),
@@ -396,4 +397,22 @@ export function buildProductionReportPayloads(args: Parameters<typeof buildProdu
     });
   }
   return payloads.length ? payloads : [buildProductionReportPayload(args)];
+}
+
+
+// DATETIME wall-clock values must not be converted through the browser timezone.
+export function restoreCanParticipationTime(value: unknown): string {
+  const match = typeof value === 'string' ? /^\d{4}-\d{2}-\d{2}[ T]((?:[01]\d|2[0-3]):[0-5]\d):[0-5]\d(?:\.\d{1,3})?Z?$/.exec(value.trim()) : null;
+  return match ? match[1] : '';
+}
+export function buildCanParticipationPayload(workDate: string, start: string, end: string) {
+  const empty = {participation_start_at:null,participation_end_at:null};
+  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate) || !clock.test(start || '') || !clock.test(end || '') || start === end) return empty;
+  const day = Date.parse(workDate+'T00:00:00Z');
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0,10)!==workDate) return empty;
+  const startMs=Date.parse(workDate+'T'+start+':00Z');
+  const endMs=Date.parse(workDate+'T'+end+':00Z')+(end<start?86400000:0);
+  if (endMs-startMs>43200000 || endMs<=startMs) return empty;
+  return {participation_start_at:workDate+' '+start+':00',participation_end_at:new Date(endMs).toISOString().slice(0,19).replace('T',' ')};
 }

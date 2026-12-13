@@ -231,3 +231,16 @@ test('CAN payload preserves explicit overnight participation independently of ma
  Object.assign(a.machineLines[0],{participationStart:'',participationEnd:''});
  const old=buildProductionReportPayload(a).machine_lines[0];assert.equal(old.participation_start_at,null);assert.equal(old.participation_end_at,null);
 });
+
+
+test('CAN edit hydration and payload round-trip overnight timestamps without timezone conversion',()=>{
+ const {restoreCanParticipationTime,buildCanParticipationPayload,buildProductionReportPayload}=loadSubmissionModule();
+ const a=makeArgs('CAN');a.processId=8;
+ const start=restoreCanParticipationTime('2026-10-14 20:00:00.000');
+ const end=restoreCanParticipationTime('2026-10-15T05:00:00.000Z');
+ Object.assign(a.machineLines[0],{participationStart:start,participationEnd:end});
+ const line=buildProductionReportPayload(a).machine_lines[0];
+ assert.equal(line.participation_start_at,'2026-10-14 20:00:00');assert.equal(line.participation_end_at,'2026-10-15 05:00:00');
+ for(const value of [null,undefined,'','invalid'])assert.equal(restoreCanParticipationTime(value),'');
+ for(const args of [['2026-02-30','08:00','09:00'],['2026-10-14','25:00','09:00'],['2026-10-14','08:00','08:00'],['2026-10-14','08:00','21:00']])assert.deepEqual(buildCanParticipationPayload(...args),{participation_start_at:null,participation_end_at:null});
+});
