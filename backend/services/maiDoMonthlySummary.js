@@ -49,7 +49,7 @@ function buildMonthlySummaries(rows,processes){
    };
    const hoursTotal=key=>rows.every(row=>Number.isFinite(row[key])&&row[key]>=0)?rows.reduce((sum,row)=>sum+row[key],0):null;
    const ok=quantityTotal('ok'),ng=quantityTotal('ng'),net=hoursTotal('net');
-   Object.assign(result,{tt_ok:ok,tt_ng:ng,actual_time:net,total_time:hoursTotal('gross'),deduction_time:hoursTotal('deduction'),ng_rate:score.output>0&&ng!==null?ng/score.output:null,output_per_hour:net>0&&score.output!==null?score.output/net:null});
+   Object.assign(result,{tt_ok:ok,tt_ng:ng,actual_time:net,total_time:hoursTotal('gross'),deduction_time:hoursTotal('deduction'),ng_rate:score.output>0&&ng!==null?(code==='CAN'?quantityUnits(ng,code)/quantityUnits(score.output,code):ng/score.output):null,output_per_hour:net>0&&score.output!==null?score.output/net:null});
   }
   return result;
  });

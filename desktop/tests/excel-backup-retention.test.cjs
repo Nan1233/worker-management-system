@@ -12,22 +12,25 @@ async function withTempDir(task) {
   try { await task(dir); } finally { await fs.rm(dir, { recursive: true, force: true }); }
 }
 
-test("completed months compact to last named workbook and current month stays untouched", async () => {
+test("completed months keep newest backup per workbook series and current month stays untouched", async () => {
   await withTempDir(async (dir) => {
     const previous = path.join(dir, "2026", "10");
     const current = path.join(dir, "2026", "11");
     await fs.mkdir(previous, { recursive: true });
     await fs.mkdir(current, { recursive: true });
-    for (const file of ["a.xlsx", "b.xlsx"]) {
+    for (const file of ["a_2026-10-01.xlsx", "a_2026-10-02.xlsx", "b_2026-10-01.xlsx", "b_2026-10-03.xlsx", "unknown.xlsx"]) {
       await fs.writeFile(path.join(previous, file), file);
       await fs.writeFile(path.join(current, file), file);
     }
     const events = [];
     const { compactCompletedBackupMonths } = createExcelBackupRetention({ writeLog: async (...args) => events.push(args) });
     await compactCompletedBackupMonths(dir, "2026", "11");
-    assert.deepEqual(await fs.readdir(previous), ["b.xlsx"]);
-    assert.deepEqual((await fs.readdir(current)).sort(), ["a.xlsx", "b.xlsx"]);
+    assert.deepEqual((await fs.readdir(previous)).sort(), ["a_2026-10-02.xlsx", "b_2026-10-03.xlsx", "unknown.xlsx"]);
+    assert.deepEqual((await fs.readdir(current)).sort(), ["a_2026-10-01.xlsx", "a_2026-10-02.xlsx", "b_2026-10-01.xlsx", "b_2026-10-03.xlsx", "unknown.xlsx"]);
     assert.equal(events[0][1], "EXCEL_BACKUP_MONTH_COMPACTED");
+    assert.equal(events[0][2].removedCount, 2);
+    assert.equal(await fs.readFile(path.join(previous, "a_2026-10-02.xlsx"), "utf8"), "a_2026-10-02.xlsx");
+    assert.equal(await fs.readFile(path.join(previous, "b_2026-10-03.xlsx"), "utf8"), "b_2026-10-03.xlsx");
   });
 });
 

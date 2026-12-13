@@ -3,15 +3,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
 const { selectReportDefects } = require("../services/productionTempDefectSource");
 const source = fs.readFileSync(path.join(__dirname, "../services/productionTempSubmissionService.js"), "utf8");
-// Exercise the actual service guard without a DB connection or a report write.
-const guardSource = fs.readFileSync(path.join(__dirname, "../domain/productionTempChildTotals.js"), "utf8");
-const start = guardSource.indexOf("const validateChildTotals = ");
-const end = guardSource.indexOf("\n};", start);
-assert.ok(start >= 0 && end > start);
-const validate = vm.runInNewContext(guardSource.slice(start, end + 3) + "\nvalidateChildTotals;", { console: { warn() {} } });
+// Invoke the real exported guard with its policy and quantity dependencies.
+const { validateChildTotals: validate } = require("../domain/productionTempChildTotals");
 const defect = (id, quantity) => ({ defect_type_id: id, quantity });
 const line = (ng, defects) => ({ ng_quantity: ng, defects });
 const total = (rows) => rows.reduce((sum, row) => sum + row.quantity, 0);
@@ -63,4 +58,10 @@ test("K2 explicit machine E uses line detail, legacy keeps parent deduction inpu
  assert.deepEqual(await run({present:true},[{deductions:line}],{process_id:5},[],parent,null,spy),line);
  assert.deepEqual(await run({present:false},[{deductions:line}],{process_id:4},[],parent,null,spy),parent);
  assert.deepEqual(await run({present:false},[{deductions:line}],{process_id:5},[],parent,null,spy),parent);
+});
+
+test("EP rejects absent NG and fractional details, CAN preserves exact hundredths",()=>{
+    assert.throws(()=>validate({process_id:7,deduction_time:0},[],[]),{code:"NG_DETAIL_QUANTITY_INVALID"});
+    assert.throws(()=>validate({process_id:7,tt_ng:1,deduction_time:0},[defect(1,.5)],[]),{code:"NG_DETAIL_QUANTITY_INVALID"});
+    assert.doesNotThrow(()=>validate({process_id:60002,tt_ng:.3,deduction_time:0},[defect(1,.1),defect(2,.2)],[]));
 });

@@ -30,3 +30,12 @@ test('lockfiles carry the patched uuid version contract', () => {
     );
   }
 });
+
+test('backend and desktop resolve only patched unzipper versions',()=>{
+ for(const pkg of ['backend','desktop']){
+  assert.equal(readJson(pkg+'/package.json').overrides.unzipper,'0.12.5');
+  const entries=Object.entries(readJson(pkg+'/package-lock.json').packages).filter(([key])=>key.endsWith('/unzipper'));
+  assert.ok(entries.length>0);
+  for(const [key,value] of entries)assert.equal(value.version,'0.12.5',pkg+': '+key);
+ }
+});
