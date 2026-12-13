@@ -4,7 +4,7 @@
 -- Before running, create/select the intended target database with utf8mb4.
 -- This file intentionally does NOT CREATE, DROP, or USE a database.
 -- No migrations are executed or required by this file.
--- It creates the 50 canonical tables and seeds process, machine, product-standard,
+-- It creates the 51 canonical tables and seeds process, machine, product-standard,
 -- defect, deduction, machine-standard and global formula master data.
 -- Bootstrap the first administrator separately with backend/scripts/createSuperAdmin.js.
 -- REQUIRED after SQL initialization: run backend/scripts/syncKtcTemplateMasterData.js
@@ -875,6 +875,23 @@ CREATE TABLE product_standard_variants (
   UNIQUE KEY uq_standard_variant (process_id, work_type, product_code),
   KEY idx_standard_variant_product (process_id, product_code)
 );
+
+-- Report edit proposals: lead/manager can create and maintain proposals without directly changing the pending report.
+CREATE TABLE report_edit_proposals (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    report_id BIGINT NOT NULL,
+    proposer_user_id BIGINT NOT NULL,
+    proposer_role VARCHAR(20) NOT NULL,
+    reason VARCHAR(1000) NOT NULL,
+    proposed_data JSON NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_rep_edit_proposals_report (report_id),
+    KEY idx_rep_edit_proposals_user (proposer_user_id),
+    KEY idx_rep_edit_proposals_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ==================== MASTER DATA SNAPSHOT ====================
 -- ============================================================================
@@ -12923,7 +12940,7 @@ WHERE source_name = 'Book2(3).xlsx';
 
 -- ============================================================================
 -- POST-INITIALIZATION READ-ONLY CHECKS
--- Expected: table_count=50; processes=9; report rows=0; users/workers=0.
+-- Expected: table_count=51; processes=9; report rows=0; users/workers=0.
 -- All orphan counts and retired MAI standard counts should be 0.
 -- ============================================================================
 SELECT DATABASE() AS selected_database;
