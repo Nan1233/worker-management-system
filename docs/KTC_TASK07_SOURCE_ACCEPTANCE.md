@@ -137,3 +137,7 @@ Evidence source SHA 0ac1db0c594f76665270460ced560fc7be560531. Scope CAN only; Ta
 
 ## CAN browser negative-input candidate
 Parent 69db6b44d6b2e309e8514eede42f5c1521e9af5c. Added actual CAN form interaction within existing Playwright lifecycle: equal endpoints, >12h, missing end, gross hours exceeding interval, negative and excess-precision OK. Checks visible validation message and zero observed create POST; restores valid fixture and retains all existing lifecycle assertions. Runtime pending; no promotion yet. Prior active HTTP five invalid intervals PASS (49096722618 job 151025329544). No shift schedule inferred or policy activation. Dashboard UI and full-month import/recalculation remain open. 15/17 scoped, official NO; Tasks 08–20 paused.
+
+
+## CAN negative browser and dashboard continuation
+Parent 24e1ef68c2b6203d1a4ee02a1e5ee6abb3cc5931. Browser 49098234652 job 151030107413 CAN lifecycle PASS 15.5s including six negative cases, CAN assigned form PASS 1.9s. Overall 26 PASS/1 MAI failure outside current scope. Candidate extends same lifecycle with NG mismatch, deduction exceeding participation, actual overnight submit and Dashboard API-to-visible-KPI assertions. No official promotion until runtime; dashboard test is aggregate UI, not independent full CAN-specific dashboard parity. Shift schedule not inferred. Policy OFF. 15/17 scoped, official NO.

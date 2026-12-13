@@ -262,6 +262,25 @@ test.describe('Production process browser lifecycle', () => {
         await reject(/hai chữ số thập phân/);
         await ok.fill(String(initialOk));
         await ok.blur();
+        const ng=worker.locator('.machine-quantity-ng input');
+        await ng.fill('0.15');
+        await ng.blur();
+        await reject(/tổng chi tiết lỗi/);
+        await ng.fill('0');
+        await ng.blur();
+        const deductions=worker.locator('.machine-worker-deduction-box');
+        await deductions.locator('button.worker-dropdown-title').click();
+        const option=deductions.locator('input[type=checkbox]').first();
+        await option.check();
+        const minutes=worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first();
+        await minutes.fill('30');
+        await reject(/vượt khoảng tham gia/);
+        await option.uncheck();
+        await deductions.locator('button.worker-dropdown-title').click();
+        // The existing overnight rule accepts 23:00 to 01:00 as two hours.
+        // Submit this actual interval in the original lifecycle below.
+        await start.fill('23:00');
+        await end.fill('01:00');
         expect(posts).toBe(0);
       }finally{worker.off('request',observe);}
     });
@@ -277,6 +296,13 @@ test.describe('Production process browser lifecycle', () => {
       }
     });
     expect(created.status(),await created.text()).toBe(201);
+    if(code==='CAN'){
+      const line=created.request().postDataJSON().machine_lines[0];
+      const start=String(line.participation_start_at),end=String(line.participation_end_at);
+      expect(start.slice(11,16)).toBe('23:00');
+      expect(end.slice(11,16)).toBe('01:00');
+      expect(Date.parse(end.replace(' ','T')+'Z')-Date.parse(start.replace(' ','T')+'Z')).toBe(7200000);
+    }
     const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
     const wh={Authorization:'Bearer '+await currentUiToken(worker)};
     const read=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return (await res.json()).data;};
@@ -316,6 +342,25 @@ test.describe('Production process browser lifecycle', () => {
     const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
     const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
     await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
+    if(code==='CAN') await test.step('Dashboard renders actual API accounting',async()=>{
+      const isSummary=(r:import('@playwright/test').Response)=>new URL(r.url()).pathname==='/api/dashboard/summary'&&r.request().method()==='GET';
+      const first=manager.waitForResponse(isSummary);
+      await manager.goto(route('/manager'));
+      expect((await first).status()).toBe(200);
+      await expect(manager.getByLabel('Chọn khoảng thời gian')).toBeVisible();
+      const summary=manager.waitForResponse(r=>isSummary(r)&&new URL(r.url()).searchParams.get('from')?.endsWith('-01')===true);
+      await manager.getByLabel('Chọn khoảng thời gian').selectOption('thisMonth');
+      const response=await summary;
+      expect(response.status()).toBe(200);
+      const data=(await response.json()).data;
+      const fmt=(n:number)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(n);
+      const cards=manager.locator('.dashboard-kpi-card');
+      for(const [label,value] of [['Sản lượng OK',data.total_ok],['Sản lượng NG',data.total_ng],['Tổng giờ công',data.worker_performance.actual_worker_hours]] as const){
+        expect(value).not.toBeNull();
+        await expect(cards.filter({hasText:label}).locator('strong')).toContainText(fmt(Number(value)));
+      }
+      await expect(manager.locator('.dashboard-daily-summary')).toContainText('Tổng sản lượng: '+fmt(Number(data.total_ok)+Number(data.total_ng)));
+    });
    }finally{await mobile.close();await desktop.close();}
   });
  }
