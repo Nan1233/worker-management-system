@@ -701,7 +701,7 @@ test('MAI: repeated machine/product runs retain child identity through browser l
 test('XLBV dashboard actual API renders unavailable and zero distinctly',async({browser})=>{
  const context=await browser.newContext(),page=await context.newPage();
  try{
-  await loginManagement(page,{code:'e2e-dashboard-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  await loginManagement(page,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);
   const token=await currentUiToken(page);
   const header={Authorization:'Bearer '+token};
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
@@ -748,7 +748,7 @@ test('XLBV dashboard worker statistics preserve historical unavailable values',a
 test('Dashboard shared renderer retains CAN EP SX3 saved quantities and plan contract',async({browser})=>{
  const context=await browser.newContext();
  try{
-  const page=await context.newPage();await loginManagement(page,{code:'e2e-dashboard-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  const page=await context.newPage();await loginManagement(page,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);
   const headers={Authorization:'Bearer '+await currentUiToken(page)};
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
   const response=await page.request.get(API+'/api/dashboard/summary?from='+today+'&to='+today,{headers});

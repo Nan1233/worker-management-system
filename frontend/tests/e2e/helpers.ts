@@ -31,6 +31,7 @@ export async function loginWorker(page: Page, code = ACCOUNTS.worker.code) {
 export async function loginManagement(page: Page, account: { code: string; password: string }, home: RegExp) {
   await page.goto(route('/login'));
   await page.getByPlaceholder('Nhập mã nhân viên').fill(account.code);
+  await expect(page.getByPlaceholder('Nhập mã nhân viên')).toHaveValue(account.code);
   await page.getByRole('button', { name: /Tiếp tục/ }).click();
   await page.getByTestId('login-role-management').click();
   await page.locator('input[type=password]').fill(account.password);
