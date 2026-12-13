@@ -387,7 +387,7 @@ const updateModel = {
                     throw Object.assign(new Error('Cán: gửi lại cần khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
                 }
                 if ((current.status !== 'rejected' || resubmittingRejected) && machineLines.length === 1 && canInterval(machineLines[0])) {
-                    const lockedCapacity = await lockAndCheckCanPendingScope(connection,{workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id});
+                    const lockedCapacity = await lockAndCheckCanPendingScope(connection,{processId:current.process_id,workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id});
                     if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
                 }
             }

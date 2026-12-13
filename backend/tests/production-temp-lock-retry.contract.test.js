@@ -64,7 +64,7 @@ test('CAN create stages capacity admission inside the actual submission transact
   assert.match(serviceSource, /const \{ CAN_PARTICIPATION_WRITERS_READY \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
   const begin = serviceSource.indexOf('await beginReadCommittedTransaction(parentConnection)');
   const logical = serviceSource.indexOf('await assertNoLogicalDuplicate(data, parentConnection)', begin);
-  const gate = serviceSource.indexOf('if (CAN_PARTICIPATION_WRITERS_READY && (authoritativeCode === "CAN" || [8,60002].includes(Number(data.process_id))))', logical);
+  const gate = serviceSource.indexOf('if (participationReady(data.process_id,authoritativeCode))', logical);
   const admission = serviceSource.indexOf('await lockAndCheckCanSubmissionScope(parentConnection, {', gate);
   const write = serviceSource.indexOf('await createModel.createMany(', admission);
   const single = serviceSource.indexOf('await createModel.create(data, parentConnection)', admission);
@@ -116,7 +116,7 @@ test('CAN resubmit stages identity locks for rejected edits but only workers rea
   const check=source.indexOf('await lockAndCheckCanPendingScope(connection,scope)',explicit);
   const stored=source.indexOf('if (resubmittingRejected && (machineLines.length !== 1 || !canInterval(machineLines[0])))',check);
   assert.match(source,/if \(\(current.status !== 'rejected' \|\| resubmittingRejected\) && machineLines.length === 1 && canInterval\(machineLines\[0\]\)\)/);
-  const storedCheck=source.indexOf('await lockAndCheckCanPendingScope(connection,{workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id})',stored);
+  const storedCheck=source.indexOf('await lockAndCheckCanPendingScope(connection,{processId:current.process_id,workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id})',stored);
   const write=source.indexOf('UPDATE production_reports_temp SET',storedCheck);
   assert.ok(union>=0 && parent>union && version>parent && explicit>version && check>explicit && stored>check && storedCheck>stored && write>storedCheck);
   assert.match(source,/if \(!canPendingAdmission && resubmittingRejected && !hasMachineLines/);
