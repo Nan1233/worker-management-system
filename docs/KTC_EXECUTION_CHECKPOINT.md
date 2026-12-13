@@ -85,3 +85,7 @@
 
 ## Task 07 A3 staged approved capacity adapters
 - Old/new scope union lock and approved transaction adapters added; not yet invoked. Activation across all writers pending. Regression NOT RUN, no source criterion promotion.
+
+
+## CAN accounting continuation (parent `21b8937a3d50f0f976f9cf50e54d8f0596948099`)
+- GitHub API execution available; RC 49058588334 CAN-policy 150904623031 SUCCESS, EP 150904623141 SUCCESS, backend RC and frontend SUCCESS. Extend nonzero deduction and NG lifecycle, SQL child parity, day/shift/worker/machine totals in same fixture. New tests NOT RUN. CAN 8/17, EP 2/17 SOURCE PASS; activation OFF, official 6/20. Electron conclusion not available at check. Owner shift schedule remains separate blocker.

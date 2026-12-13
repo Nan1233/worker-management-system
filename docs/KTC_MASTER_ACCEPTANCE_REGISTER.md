@@ -61,3 +61,7 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 ### CAN consumer checkpoint (parent `3cd25ce9a59512b422d5ab551512b23636ac0a44`)
 - RC 49058225534 active CAN 150903450874, legacy CAN 150903450735, EP 150903450764, frontend 150903450790, backend RC 150903450429 and aggregate HTTP 150904062066 SUCCESS. CAN consumer evidence recorded per criterion in task register. 8/17 scoped SOURCE PASS; 9 PARTIAL. Task 08 remains 2/17; EP HTTP evidence retained, not full acceptance.
 - Standalone backend 49058225513 append-only failure fixed by appending synthetic conflict snapshot instead of overwriting history; original snapshot equality asserted. Direct impact Task 07 criterion 13 test fixture only, no production history mutation. Targeted revalidation required; historical 6/20 official acceptance unchanged.
+
+
+### Accounting continuation (parent `21b8937a3d50f0f976f9cf50e54d8f0596948099`)
+- CAN criteria 9,10,12,14,16: extend existing active HTTP test to follow recovered nonzero deduction/NG through pending edit, approval, persisted parent/children and daily/shift/machine/worker dashboard. New assertions NOT RUN. RC 49058588334 CAN-policy and EP lifecycle SUCCESS; append-only fixture correction revalidated. 8/17 CAN and 2/17 EP scoped SOURCE PASS retained; 6/20 historical official acceptance unchanged. No production policy change.

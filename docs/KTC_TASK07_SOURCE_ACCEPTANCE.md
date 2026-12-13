@@ -74,3 +74,7 @@ Evidence HEAD `3cd25ce9a59512b422d5ab551512b23636ac0a44`, RC 49058225534: CAN-po
 |17 Excel/Electron|PARTIAL|Active HTTP export PASS|Three approved records, output 37.95 kg, net 3h; actual Electron workbook verdict pending|
 
 Criteria 4–7 and 15 retain prior SOURCE PASS. Eight scoped SOURCE PASS / nine PARTIAL; no official acceptance, default activation OFF. Shift schedule remains isolated owner blocker. Electron not concluded; no PASS/FAIL assigned. New test changes not yet executed.
+
+
+## Accounting continuation — parent `21b8937a3d50f0f976f9cf50e54d8f0596948099`
+RC 49058588334 CAN-policy 150904623031, CAN legacy 150904623329, EP 150904623141, backend RC 150904623076 and frontend 150904623019 SUCCESS. Append-only fixture correction revalidated. Nonzero deduction/NG pending edit, approval, child persistence and daily/shift/machine dashboard assertions extended in this batch; NOT RUN at commit time. Criteria 9,10,12,14,16 remain PARTIAL until new evidence. 8/17 scoped SOURCE PASS retained; activation OFF; owner shift window blocker isolated.
