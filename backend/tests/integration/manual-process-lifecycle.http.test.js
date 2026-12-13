@@ -527,5 +527,25 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const [[qtyLine]]=await db.query('SELECT ok_quantity,ng_quantity,counted_output,CAST(participation_start_at AS CHAR) start_at,CAST(participation_end_at AS CHAR) end_at FROM production_report_machine_lines WHERE report_id=?',[approved.id]);
   assert.deepEqual([Number(qtyParent.actual_output),Number(qtyParent.tt_ok),Number(qtyParent.tt_ng),Number(qtyLine.ok_quantity),Number(qtyLine.ng_quantity),Number(qtyLine.counted_output)],[13.25,13.25,0,13.25,0,13.25]);
   assert.equal(String(qtyLine.start_at).slice(0,19),a.machine_lines[0].participation_start_at);assert.equal(String(qtyLine.end_at).slice(0,19),a.machine_lines[0].participation_end_at);
-  console.log('CAN active policy: all three approved intervals, totals, rejected resubmit overlap and approved quantity persistence verified against SQL');
+  // Fail at the audit INSERT, after parent and detail persistence in the same transaction.
+  const rollbackDate=h.vnDate(-3);
+  const fault=make(0,rollbackDate+' 08:00:00',rollbackDate+' 10:00:00','audit-fault',rollbackDate);
+  const [[deduction]]=await db.query("SELECT id FROM deduction_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[proc.id]);
+  const [[defect]]=await db.query("SELECT id,defect_code FROM defect_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[proc.id]);
+  assert.ok(deduction&&defect);
+  const deductions=[{deduction_type_id:deduction.id,hours:.5}],defects=[{defect_type_id:defect.id,defect_code:defect.defect_code,quantity:.15}];
+  Object.assign(fault,{total_time:1.5,deduction_time:.5,tt_ng:.15,actual_output:12.5,deductions,defects});
+  Object.assign(fault.machine_lines[0],{machine_time_hours:1.5,deduction_time_hours:.5,ng_quantity:.15,actual_quantity:12.5,deductions,defects});
+  const tables=['production_reports_temp','production_temp_machine_lines','production_temp_deductions','production_temp_defects','production_temp_machine_defects','activity_logs'];
+  const counts=async()=>Promise.all(tables.map(async table=>Number((await db.query('SELECT COUNT(*) n FROM ??',[table]))[0][0].n)));
+  const beforeFault=await counts();
+  await db.query("CREATE TRIGGER can_runtime_audit_failure BEFORE INSERT ON activity_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='CAN runtime injected audit failure'");
+  let failed;
+  try {failed=await submit(fault);}finally{await db.query('DROP TRIGGER can_runtime_audit_failure');}
+  assert.equal(failed.status,500,JSON.stringify(failed.body));
+  assert.deepEqual(await counts(),beforeFault,'all parent, machine, deduction, defect and audit writes roll back');
+  const recovered=await success(fault);
+  const [[recoveredLine]]=await db.query('SELECT machine_time_hours,deduction_time_hours,ng_quantity FROM production_temp_machine_lines WHERE temp_report_id=?',[recovered]);
+  assert.deepEqual([Number(recoveredLine.machine_time_hours),Number(recoveredLine.deduction_time_hours),Number(recoveredLine.ng_quantity)],[1.5,.5,.15]);
+  console.log('CAN active policy: all approved intervals, resubmit overlap, quantity persistence and audit-fault rollback verified against SQL');
 });
