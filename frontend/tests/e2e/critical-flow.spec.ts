@@ -289,6 +289,49 @@ test.describe('Production process browser lifecycle', () => {
         expect(posts).toBe(0);
       }finally{worker.off('request',observe);}
     });
+    if(code==='EP') await test.step('EP rejects invalid input without creating a report',async()=>{
+      const interval=worker.locator('[data-ep-participation-interval="0"]');
+      const start=interval.locator('input[type=time]').nth(0),end=interval.locator('input[type=time]').nth(1);
+      const ok=worker.locator(quantitySelector),ng=worker.locator('.machine-quantity-ng input');
+      const hours=worker.locator('[data-machine-time-part="hours"]').first();
+      const error=worker.locator('.worker-submit-validation-error');
+      let posts=0;
+      const observe=(r:import('@playwright/test').Request)=>{if(/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.method()==='POST')posts++;};
+      worker.on('request',observe);
+      const reject=async(pattern:RegExp)=>{
+        const before=posts;
+        await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        await expect(error).toBeVisible();
+        await expect(error).toContainText(pattern);
+        expect(posts).toBe(before);
+      };
+      try{
+        await end.fill('23:00');await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('12:00');await reject(/tối đa 12 giờ/);
+        await end.fill('');await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('00:00');await reject(/vượt khoảng tham gia/);
+        await end.fill('01:00');
+        await hours.fill('0');await reject(/thời gian thực tế phải lớn hơn 0|thời gian thực tế/i);
+        await hours.fill('2');
+        // Integer input must never retain a decimal value. The UI rejects
+        // non-digit characters before the production validator sees them.
+        await ok.fill('12.5');
+        await expect(ok).not.toHaveValue('12.5');
+        expect(posts).toBe(0);
+        await ok.fill(String(initialOk));await ok.blur();
+        await ng.fill('1');await ng.blur();await reject(/tổng chi tiết lỗi/);
+        await ng.fill('0');await ng.blur();
+        const deductions=worker.locator('.machine-worker-deduction-box');
+        await deductions.locator('button.worker-dropdown-title').click();
+        const option=deductions.locator('input[type=checkbox]').first();
+        await option.check();
+        await worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first().fill('30');
+        await reject(/vượt khoảng tham gia/);
+        await option.uncheck();await deductions.locator('button.worker-dropdown-title').click();
+        await start.fill('23:00');await end.fill('01:00');
+        expect(posts).toBe(0);
+      }finally{worker.off('request',observe);}
+    });
     const created=await test.step('Submit valid report and verify HTTP response', async () => {
       const submit=worker.waitForResponse(r=>['/api/production-temp','/api/production-temp/'].includes(new URL(r.url()).pathname)&&r.request().method()==='POST',{timeout:20000});
       try {
@@ -301,7 +344,7 @@ test.describe('Production process browser lifecycle', () => {
       }
     });
     expect(created.status(),await created.text()).toBe(201);
-    if(code==='CAN'){
+    if(code==='CAN'||code==='EP'){
       const sent=created.request().postDataJSON();
       const line=sent.machine_lines[0];
       expect(String(line.participation_start_at).slice(0,10)).toBe(sent.work_date);
@@ -317,6 +360,11 @@ test.describe('Production process browser lifecycle', () => {
     const temp='/api/production-temp/'+id;
     const initial=await read(temp,wh);expect(initial.status).toBe('pending');expect(Number(initial.tt_ok)).toBe(initialOk);if(machine){expect(initial.machine_lines).toHaveLength(1);expect(Number(initial.machine_lines[0].ok_quantity)).toBe(initialOk);expect(initial.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(initial.standard_output)).toBe(100);
     await worker.goto(route('/worker/history/'+id+'/edit'));
+    if(code==='EP'){
+      const interval=worker.locator('[data-ep-participation-interval="0"]');
+      await expect(interval.locator('input[type=time]').nth(0)).toHaveValue('23:00');
+      await expect(interval.locator('input[type=time]').nth(1)).toHaveValue('01:00');
+    }
     const quantity=worker.locator(quantitySelector);await expect(quantity).toHaveValue(String(initialOk));await quantity.fill(String(editedOk));await quantity.blur();
     const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
     const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
@@ -350,7 +398,7 @@ test.describe('Production process browser lifecycle', () => {
     const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
     const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
     await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
-    if(code==='CAN') await test.step('Dashboard renders actual API accounting',async()=>{
+    if(code==='CAN'||code==='EP') await test.step('Dashboard renders actual API accounting',async()=>{
       const isSummary=(r:import('@playwright/test').Response)=>new URL(r.url()).pathname==='/api/dashboard/summary'&&r.request().method()==='GET';
       const first=manager.waitForResponse(isSummary);
       await manager.goto(route('/manager'));
@@ -386,10 +434,11 @@ test.describe('Production process browser lifecycle', () => {
       await manager.goto(route('/manager/processes/'+processId));
       const detail=await detailResponse;expect(detail.status()).toBe(200);
       const k=(await detail.json()).data;
-      const group=manager.getByRole('region',{name:'KPI Cán'});
+      const unit=code==='CAN'?'kg':'sp';
+      const group=manager.getByRole('region',{name:code==='CAN'?'KPI Cán':'KPI Ép'});
       expect(k.deduction_hours).not.toBeNull();
       expect(k.machine_performance.maximum_output).toBeGreaterThan(0);
-      const expected=[['KQSX',fmt(Number(k.total_ok)+Number(k.total_ng))+' kg'],['OK / NG',fmt(k.total_ok)+' / '+fmt(k.total_ng)+' kg'],['Định mức kế hoạch',fmt(k.plan_summary.find((x:any)=>Number(x.process_id)===processId).planned_quantity)+' kg'],['Hiệu suất máy',fmt(k.machine_performance.counted_output/k.machine_performance.maximum_output*100)+'%'],['Giờ máy',fmt(k.machine_performance.total_machine_hours)+' giờ'],['Giờ công',fmt(k.worker_performance.actual_worker_hours)+' giờ'],['Khấu trừ',fmt(k.deduction_hours)+' giờ']];
+      const expected=[['KQSX',fmt(Number(k.total_ok)+Number(k.total_ng))+' '+unit],['OK / NG',fmt(k.total_ok)+' / '+fmt(k.total_ng)+' '+unit],['Định mức kế hoạch',fmt(k.plan_summary.find((x:any)=>Number(x.process_id)===processId).planned_quantity)+' '+unit],['Hiệu suất máy',fmt(k.machine_performance.counted_output/k.machine_performance.maximum_output*100)+'%'],['Giờ máy',fmt(k.machine_performance.total_machine_hours)+' giờ'],['Giờ công',fmt(k.worker_performance.actual_worker_hours)+' giờ'],['Khấu trừ',fmt(k.deduction_hours)+' giờ']];
       await expect(group).toBeVisible();
       await expect(group.locator('article')).toHaveCount(expected.length);
       // Playwright filter.has is evaluated relative to each article.
