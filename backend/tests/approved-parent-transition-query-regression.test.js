@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '../models/productionTempApp
 const start = source.indexOf('function buildApprovedParentInsertQuery(');
 const end = source.indexOf('async function copyApprovedReportDetails(', start);
 assert.ok(start >= 0 && end > start, 'approval parent and transition builders must exist');
-const context = { buildApprovedReportInsertValues: (item, reviewerId) => [item.id, reviewerId] };
+const context = { xlbv: require('../services/xlbvPersistence'), buildApprovedReportInsertValues: (item, reviewerId) => [item.id, reviewerId] };
 vm.runInNewContext(source.slice(start, end), context);
 const parent = vm.runInNewContext('buildApprovedParentInsertQuery', context);
 const transition = vm.runInNewContext('buildApprovedTempTransitionQuery', context);

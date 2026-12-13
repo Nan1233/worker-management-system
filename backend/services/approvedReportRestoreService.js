@@ -104,10 +104,10 @@ function createApprovedReportRestoreService({
       if (!versionRows[0]) throw httpError(404, 'REPORT_VERSION_NOT_FOUND', 'Không tìm thấy phiên bản cần khôi phục');
 
       const target = parseSnapshotJson(versionRows[0].snapshot_json);
-      xlbv.validateStored(target.report);
       const validation = validateApprovedVersionSnapshot(target);
       if (!validation.valid) throw unsafeSnapshotError(validation);
       assertApprovedVersionSnapshotSafe(target);
+      xlbv.validateStored(target.report);
 
 
       if (Number(target.report.id) !== id || Number(target.report.process_id) !== Number(observed.process_id)) {

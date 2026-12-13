@@ -9,7 +9,7 @@ const start=source.indexOf('function buildApprovedParentInsertQuery(');
 const end=source.indexOf('module.exports = {',start);
 assert.ok(start>=0&&end>start);
 const calls=[];
-const ctx={buildApprovedReportInsertValues:(item,reviewerId)=>{calls.push([item,reviewerId]);return ['existing-37-values'];}};
+const ctx={xlbv:require('../services/xlbvPersistence'),buildApprovedReportInsertValues:(item,reviewerId)=>{calls.push([item,reviewerId]);return ['existing-37-values'];}};
 vm.runInNewContext(source.slice(start,end),ctx);
 const parent=vm.runInNewContext('buildApprovedParentInsertQuery',ctx);
 const transition=vm.runInNewContext('buildApprovedTempTransitionQuery',ctx);
