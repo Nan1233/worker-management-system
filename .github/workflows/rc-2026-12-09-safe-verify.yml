@@ -132,6 +132,7 @@ jobs:
           - {name: CAN, file: manual-process-lifecycle.http.test.js, pattern: '^CAN'}
           - {name: CAN-policy, file: manual-process-lifecycle.http.test.js, pattern: '^Active CAN'}
           - {name: EP, file: manual-process-lifecycle.http.test.js, pattern: '^EP|^quantity precision boundary'}
+          - {name: EP-policy, file: manual-process-lifecycle.http.test.js, pattern: '^Active EP'}
           - {name: XLBV, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
           - {name: SX3, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
     runs-on: ubuntu-latest
@@ -174,6 +175,7 @@ jobs:
           SUITE_FILE: ${{ matrix.suite.file }}
           SUITE_PATTERN: ${{ matrix.suite.pattern }}
           NODE_ENV: test
+          KTC_TEST_EP_PARTICIPATION: ${{ matrix.suite.name == 'EP-policy' && '1' || '0' }}
           KTC_TEST_CAN_PARTICIPATION: ${{ matrix.suite.name == 'CAN-policy' && '1' || '0' }}
         shell: bash
         run: |

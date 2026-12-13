@@ -914,3 +914,121 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   console.log('CAN owner rule: exact 12h overnight, cross-shift handoff and selected production date SQL/API/XLSX parity verified');
     console.log('CAN active policy: nonzero deduction and NG approval parity, daily/shift/worker/machine totals verified against SQL and dashboard');
 });
+
+test('Active EP: transfer, return, retry, contention, review and persistence',{skip:h.skipReason || (process.env.KTC_TEST_EP_PARTICIPATION!=='1' ? 'Dedicated EP-policy CI shard only' : false)},async()=>{
+  assert.equal(process.env.NODE_ENV,'test');
+  assert.equal(process.env.KTC_TEST_EP_PARTICIPATION,'1');
+  assert.equal(require('../../domain/canParticipationActivation').EP_PARTICIPATION_WRITERS_READY,true);
+  assert.equal(require('../../domain/canParticipationActivation').CAN_PARTICIPATION_WRITERS_READY,false);
+  const db=state.db, date=h.vnDate(-2);
+  const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='EP'");
+  const [machines]=await db.query("SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code LIKE 'SYNTH-EP-M%' ORDER BY machine_code",[proc.id]);
+  assert.equal(machines.length,2);
+  await h.createUser(db,{username:'ep-capacity-peer',role:'worker',workerCode:'EPPEER',processCodes:['EP']});
+  const peer=(await h.loginWorker('EPPEER')).token;
+  const make=(index,start,end,key,day=date,shift='A')=>{
+    const machine=machines[index];
+    const line={machine_id:machine.id,machine_code:machine.machine_code,product_code:'SYNTH-EP',
+      participation_start_at:start,participation_end_at:end,machine_time_hours:1,actual_time_hours:1,deduction_time_hours:0,
+      ok_quantity:12,ng_quantity:0,actual_quantity:12,defects:[],deductions:[],standard_output:100};
+    return {process_id:proc.id,work_date:day,shift,operation_mode:'MACHINE',machine_no:machine.machine_code,product_name:'SYNTH-EP',
+      total_time:1,actual_time:1,deduction_time:0,standard_output:100,tt_ok:12,tt_ng:0,actual_output:12,
+      defects:[],deductions:[],machine_lines:[line],client_request_id:'ep-active-'+key};
+  };
+  const at=t=>date+' '+t+':00';
+  const submit=(body,token=state.workerToken)=>h.submitReport(token,body);
+  const success=async(body,token)=>{const r=await submit(body,token);assert.equal(r.status,201,JSON.stringify(r.body));return Number(r.body.id);};
+  const detail=async(id,approved=false)=>{
+    const r=await h.request('GET',(approved?'/api/production/':'/api/production-temp/')+id,{token:approved?state.managerToken:state.workerToken});
+    assert.equal(r.status,200,JSON.stringify(r.body));return r.body.data;
+  };
+  const verify=async(id,body,approved=false)=>{
+    const table=approved?'production_reports':'production_reports_temp',child=approved?'production_report_machine_lines':'production_temp_machine_lines',fk=approved?'report_id':'temp_report_id';
+    const [[parent]]=await db.query('SELECT * FROM ?? WHERE id=?',[table,id]);
+    const [lines]=await db.query('SELECT *,CAST(participation_start_at AS CHAR) AS start_at,CAST(participation_end_at AS CHAR) AS end_at FROM ?? WHERE ??=?',[child,fk,id]);
+    assert.equal(lines.length,1);const line=lines[0],expected=body.machine_lines[0];
+    assert.equal(String(line.start_at).slice(0,19),expected.participation_start_at);assert.equal(String(line.end_at).slice(0,19),expected.participation_end_at);
+    assert.deepEqual([Number(parent.total_time),Number(parent.actual_time),Number(parent.deduction_time),Number(parent.actual_output),Number(line.machine_time_hours),Number(line.deduction_time_hours),Number(line.ok_quantity)],[1,1,0,12,1,0,12]);
+    const api=await detail(id,approved);assert.equal(api.machine_lines.length,1);assert.ok(api.machine_lines[0].participation_start_at);assert.ok(api.machine_lines[0].participation_end_at);
+    return {parent,line,api};
+  };
+  // A new active EP report must have a genuine bounded interval. Check
+  // the HTTP boundary and absence of writes, not only the pure interval helper.
+  const invalidIntervals=[
+    make(0,at('08:00'),at('08:00'),'invalid-empty'),
+    make(0,at('11:00'),at('08:00'),'invalid-reversed'),
+    make(0,at('01:00'),at('14:00'),'invalid-too-long'),
+    make(0,'not-a-date',at('10:00'),'invalid-malformed'),
+    make(0,null,at('10:00'),'invalid-missing'),
+    make(0,at('08:00'),at('10:00'),'invalid-selected-day',h.vnDate(-3))
+  ];
+  for(const invalid of invalidIntervals){
+    const response=await submit(invalid);
+    assert.equal(response.status,422,JSON.stringify(response.body));
+    const [[count]]=await db.query('SELECT COUNT(*) n FROM production_reports_temp WHERE client_request_id=?',[invalid.client_request_id]);
+    assert.equal(Number(count.n),0,'invalid EP interval must not persist a parent');
+  }
+  const a=make(0,at('08:00'),at('11:00'),'a'),b=make(1,at('11:00'),at('14:00'),'b'),c=make(0,at('14:00'),at('16:00'),'c');
+  const id=await success(a);const bId=await success(b);const cId=await success(c);
+  assert.equal(new Set([id,bId,cId]).size,3);
+  const retry=await submit(a);assert.ok([200,201].includes(retry.status),JSON.stringify(retry.body));assert.equal(Number(retry.body.id),id);
+  const changedRetry=await submit({...a,note:'different payload'});assert.equal(changedRetry.status,409,JSON.stringify(changedRetry.body));
+  await verify(id,a);await verify(bId,b);await verify(cId,c);
+  const denied=async(body,token)=>{const r=await submit(body,token);assert.equal(r.status,422,JSON.stringify(r.body));};
+  await denied(make(1,at('09:00'),at('10:00'),'worker-overlap'));
+  await denied(make(0,at('09:00'),at('10:00'),'machine-overlap'),peer);
+  const race=await Promise.all([submit(make(0,at('16:00'),at('18:00'),'race-a')),submit(make(0,at('16:00'),at('18:00'),'race-b'),peer)]);
+  assert.deepEqual(race.map(r=>r.status).sort((a,b)=>a-b),[201,422],JSON.stringify(race));
+  const [raceRows]=await db.query("SELECT id FROM production_reports_temp WHERE client_request_id IN ('ep-active-race-a','ep-active-race-b')");
+  assert.equal(raceRows.length,1,'losing admission leaves no parent');
+  const edit=async(body)=>h.request('PUT','/api/production-temp/'+id,{token:state.workerToken,body:{...body,expected_updated_at:(await detail(id)).updated_at}});
+  const conflicting=await edit({...a,machine_no:machines[1].machine_code,machine_lines:[{...b.machine_lines[0]}]});
+  assert.equal(conflicting.status,422,JSON.stringify(conflicting.body));await verify(id,a);
+  const edited=await edit({...a,note:'active EP edit'});assert.equal(edited.status,200,JSON.stringify(edited.body));await verify(id,a);
+  const reject=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[id],reason:'EP runtime reject'}});
+  assert.equal(reject.status,200,JSON.stringify(reject.body));assert.equal((await detail(id)).status,'rejected');
+  const blocker=await success(make(0,at('08:00'),at('10:00'),'resubmit-blocker'),peer);
+  const blocked=await edit({...a,note:'must remain rejected'});
+  assert.equal(blocked.status,422,JSON.stringify(blocked.body));assert.equal((await detail(id)).status,'rejected');
+  const release=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[blocker],reason:'release test reservation'}});
+  assert.equal(release.status,200,JSON.stringify(release.body));
+  const resubmit=await edit({...a,note:'active EP resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
+  const approval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[id,bId,cId]}});
+  assert.equal(approval.status,200,JSON.stringify(approval.body));
+  const [[approved]]=await db.query('SELECT id FROM production_reports WHERE source_temp_id=?',[id]);assert.ok(approved);
+  const saved=await verify(approved.id,a,true);
+  for(const [tempId,expected] of [[bId,b],[cId,c]]){
+    const [[row]]=await db.query('SELECT id FROM production_reports WHERE source_temp_id=?',[tempId]);
+    assert.ok(row);await verify(row.id,expected,true);
+  }
+  const [[sum]]=await db.query('SELECT COUNT(*) n,SUM(actual_time) worker_hours,SUM(deduction_time) deductions,SUM(actual_output) output FROM production_reports WHERE source_temp_id IN (?,?,?)',[id,bId,cId]);
+  assert.deepEqual([Number(sum.n),Number(sum.worker_hours),Number(sum.deductions),Number(sum.output)],[3,3,0,36]);
+  const [[machineSum]]=await db.query('SELECT SUM(l.machine_time_hours) hours,SUM(l.counted_output) output FROM production_report_machine_lines l JOIN production_reports r ON r.id=l.report_id WHERE r.source_temp_id IN (?,?,?)',[id,bId,cId]);
+  assert.deepEqual([Number(machineSum.hours),Number(machineSum.output)],[3,36]);
+  await denied(make(0,at('09:00'),at('10:00'),'approved-overlap'),peer);
+  const update=await h.request('PUT','/api/production/'+approved.id,{token:state.managerToken,body:{note:'active approved edit',reason:'EP runtime edit',expected_updated_at:saved.api.updated_at}});
+  assert.equal(update.status,200,JSON.stringify(update.body));const after=await verify(approved.id,a,true);
+  const restore=await h.request('POST','/api/production/'+approved.id+'/versions/'+update.body.version+'/restore',{token:state.managerToken,body:{reason:'EP runtime restore',expected_updated_at:after.api.updated_at}});
+  assert.equal(restore.status,200,JSON.stringify(restore.body));await verify(approved.id,a,true);
+  const nightDate=h.vnDate(-5),nextDate=h.vnDate(-4);
+  const night=make(1,nightDate+' 23:00:00',nextDate+' 11:00:00','night',nightDate,'B');
+  const nightId=await success(night);await verify(nightId,night);
+  await denied(make(1,nextDate+' 00:00:00',nextDate+' 01:00:00','night-overlap',nextDate,'D'),peer);
+  const handoff=make(1,nextDate+' 11:00:00',nextDate+' 12:00:00','handoff',nextDate,'D');
+  const handoffId=await success(handoff,peer);
+  const accepted=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[nightId,handoffId]}});
+  assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+  const [rows]=await db.query('SELECT * FROM production_reports WHERE source_temp_id IN (?,?)',[nightId,handoffId]);
+  assert.equal(rows.length,2);
+  const day=v=>v instanceof Date?v.toISOString().slice(0,10):String(v).slice(0,10);
+  assert.equal(day(rows.find(r=>Number(r.source_temp_id)===nightId).work_date),nightDate);
+  assert.equal(day(rows.find(r=>Number(r.source_temp_id)===handoffId).work_date),nextDate);
+  const {buildCommonProcessMonthlySummaries}=require('../../services/maiDoMonthlySummary');
+  const monthly=buildCommonProcessMonthlySummaries(rows);
+  assert.equal(monthly.reduce((n,r)=>n+r.report_count,0),2);
+  assert.equal(monthly.reduce((n,r)=>n+r.actual_output,0),24);
+  const activation=require('../../domain/canParticipationActivation');
+  assert.equal(activation.participationReady(7),true);assert.equal(activation.participationReady(60003),true);
+  assert.equal(activation.participationReady(9),false);assert.equal(activation.participationReady(60005),false);
+  console.log('EP active lifecycle, exact 12h overnight and cross-shift handoff verified');
+});

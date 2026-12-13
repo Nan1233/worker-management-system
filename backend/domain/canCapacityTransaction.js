@@ -1,6 +1,7 @@
 'use strict';
 const {validateCanParticipation}=require('./factoryMachineRuleService');
 const {canInterval}=require('./canParticipationPolicy');
+const {PROCESS_IDS,normalizeProcessId}=require('./processMachinePolicy');
 // These primitives require the caller to own the transaction and acquire
 // all canonical worker/machine keys before reading occupancy.
 function canCapacityScopes({workerId,machineLines,workDate,shift}) {
@@ -40,7 +41,7 @@ async function checkCanCapacity({query,machineLines,workerId,excludeTempReportId
   return query(`SELECT r.worker_id,r.work_date,COALESCE(l.machine_code,r.machine_no) machine_code,l.machine_id,
  CAST(l.participation_start_at AS CHAR) participation_start_at,CAST(l.participation_end_at AS CHAR) participation_end_at
  FROM ${table} r LEFT JOIN ${child} l ON l.${fk}=r.id
- WHERE r.process_id IN (${[7,60003].includes(Number(processId))?'7,60003':'8,60002'}) AND ${status}
+ WHERE r.process_id IN (${normalizeProcessId(processId)===PROCESS_IDS.EP?'7,60003':'8,60002'}) AND ${status}
  AND (r.worker_id=? OR (l.machine_id=? AND ?>0) OR UPPER(TRIM(COALESCE(l.machine_code,r.machine_no)))=?)
  ${exclude?'AND r.id<>?':''} FOR UPDATE`,
  [Number(workerId),machineId,machineId,machine,...(exclude?[Number(exclude)]:[])]);

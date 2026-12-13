@@ -7,7 +7,7 @@ const approvedReportData = require('../models/approvedReportSnapshotDataModel');
 const AuditService = require('./auditService');
 const { normalizeApprovedReportPatch, getApprovedReportChangedFields } = require('../utils/approvedReportEditData');
 const { validateProductionReport } = require('../utils/reportValidation');
-const { PROCESS_IDS } = require('../domain/processMachinePolicy');
+const { PROCESS_IDS, normalizeProcessId } = require('../domain/processMachinePolicy');
 const { mergeFirstObservationEdit } = require('../domain/gcKqdObservations');
 const { validateMasterData } = require('./reportBusinessValidationService');
 const { recalculateReportOutput } = require('./productionOutputCalculationService');
@@ -420,8 +420,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // A CAN/EP note-only edit is not an accounting mutation. Keep the existing
     // report/child identities and historical values, while still passing through
     // authorization, capacity validation, version locking, transaction and audit.
-    const canEpNoteOnly = [8,60002,7,60003].includes(Number(before.process_id)) &&
-      Object.keys(inputPatch).length === 1 &&
+    const canEpNoteOnly = [PROCESS_IDS.CAN,PROCESS_IDS.EP].includes(normalizeProcessId(before.process_id)) &&
+      Object.keys(inputPatch).every(key=>key==='note'||key==='reason'||key==='expected_updated_at'||key==='process_id') &&
       Object.prototype.hasOwnProperty.call(inputPatch, 'note');
     const allowed = canEpNoteOnly ? ['note'] : ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];
     await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
