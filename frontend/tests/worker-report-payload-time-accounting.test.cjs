@@ -20,6 +20,19 @@ function loadSubmissionModule() {
   compiledModule.paths = Module._nodeModulePaths(path.dirname(submissionPath));
   const originalLoad = Module._load;
   Module._load = function (request, parent, isMain) {
+    if (parent?.filename === submissionPath && request === './xlbvFormContract') {
+      // Exercise the real XLBV contract, not a stub. The test loader transpiles
+      // TypeScript explicitly because Node's CommonJS resolver cannot find .ts
+      // dependencies through an extensionless require.
+      const contractPath = path.join(path.dirname(submissionPath), 'xlbvFormContract.ts');
+      const contract = new Module(contractPath, compiledModule);
+      contract.filename = contractPath;
+      contract.paths = Module._nodeModulePaths(path.dirname(contractPath));
+      contract._compile(ts.transpileModule(fs.readFileSync(contractPath, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+      }).outputText, contractPath);
+      return contract.exports;
+    }
     if (parent?.filename === submissionPath && request === './productSuggestionRules') {
       return {
         getFullProductCode: (alias) => alias,
