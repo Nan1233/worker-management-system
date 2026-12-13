@@ -3,7 +3,7 @@ import { num, text, canPlan, isEpReport, nullableHours, epQuantity } from "./man
 
 const kpi = (r: ProductionReport) => {
     const x = r as ProductionReport & Record<string, unknown>;
-    if ([6,60004].includes(Number(x.process_id)) || String(x.process_code ?? "").trim().toUpperCase() === "XLBV") {
+    if ([6,60004].includes(Number(x.process_id)) || ["XLBV","SX3"].includes(String(x.process_code ?? "").trim().toUpperCase())) {
         const ok=epQuantity(x.tt_ok),ng=epQuantity(x.tt_ng),actual=epQuantity(x.actual_output);
         return {ok,ng,actual,actualTime:nullableHours(x.actual_time),totalTime:nullableHours(x.total_time),ttDinhMuc:null,nangSuat:null,dat:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,hv:null,ngTypeCount:Math.max(num(x.ng_defect_type_count),num(x.worker_ng_type_count))};
     }

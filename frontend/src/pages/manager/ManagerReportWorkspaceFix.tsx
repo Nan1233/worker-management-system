@@ -25,8 +25,8 @@ const rangeFor = (value: string, type: "day" | "week" | "month" | "year") => {
 };
 
 function kpi(report: any) {
-  if ([6,60004].includes(Number(report?.process_id)) || String(report?.process_code ?? "").trim().toUpperCase()==="XLBV") {
-    const qty=(v:unknown)=>v==null||String(v).trim()===""||!Number.isSafeInteger(Number(v))||Number(v)<0?null:Number(v);
+  if ([6,60004].includes(Number(report?.process_id)) || ["XLBV","SX3"].includes(String(report?.process_code ?? "").trim().toUpperCase())) {
+    const qty=(v:unknown)=> (typeof v === "number" || typeof v === "string" && /^\d+(?:\.0+)?$/.test(v.trim())) && Number.isSafeInteger(Number(v)) && Number(v)>=0 ? Number(v) : null;
     const ok=qty(report.tt_ok),ng=qty(report.tt_ng),actual=qty(report.actual_output);
     return {ok,ng,actual,productivity:null,achieved:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,hv:null,ngTypes:Math.max(n(report.ng_defect_type_count),n(report.worker_ng_type_count))};
   }
