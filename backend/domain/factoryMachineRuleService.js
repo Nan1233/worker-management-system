@@ -121,6 +121,9 @@ const queryRows = async (executor, sql, params = []) => {
 };
 
 const normalizeMachineCode = (value) => String(value || "").trim().toUpperCase();
+// Staged CAN policy: do not call from live write paths until all callers
+// acquire the same capacity locks and preserve intervals.
+const {canInterval,canConflicts}=require('./canParticipationPolicy');
 
 // SQL DATETIME is a wall-clock interval. Snapshot JSON can serialize the
 // same value as ISO with a trailing Z; never append a second timezone suffix.
@@ -239,7 +242,13 @@ const validateMachineWorkerCapacityLocked = async ({
   return { valid: true, errors: {} };
 };
 
+// Export a pure occupancy decision for the subsequent transactional integration.
+const validateCanParticipation = ({machineLines,workerId,occupied=[]}) => {
+  if (!Array.isArray(machineLines)||machineLines.length!==1||!canInterval(machineLines[0])||!(Number(workerId)>0)||!String(machineLines[0]?.machine_code??'').trim()) return {valid:false,errors:{machine_lines:'Cán yêu cầu một máy và khoảng tham gia hợp lệ.'}};
+  return canConflicts(machineLines[0],workerId,occupied) ? {valid:false,errors:{machine_lines:'Cán: công nhân hoặc máy có khoảng tham gia chồng lấn.'}} : {valid:true,errors:{}};
+};
 module.exports = {
+  validateCanParticipation,
   GC_AUTOMATIC_MACHINE_NUMBERS,
   GC_SHARED_MACHINE_NUMBERS: Object.freeze([]),
   GC_EVENT_MANAGED_MACHINE_NUMBERS: Object.freeze([]),

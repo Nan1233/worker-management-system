@@ -76,3 +76,6 @@
 
 ## Batch 4 — EP pending historical note-only
 - Parent a9c3fcfd828c2b295dc2ffc0e4d02bfa8bdffc07. Scoped controller route after permissions/scope/date and model daily-hours bypass only for pending note-only update; existing lock/version/audit/status rules retained. Impact recorded. No full criterion promotion; regression source NOT RUN.
+
+## Task 07 A1
+- Staged CAN participation policy and normalization helper, with regression; no live caller changes. Owner decision resolved; 1/17 source pass, 16 partial. A2/A3/A4 integration required before activation. NOT RUN.

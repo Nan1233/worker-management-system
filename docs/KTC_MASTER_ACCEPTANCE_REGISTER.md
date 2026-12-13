@@ -42,3 +42,6 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 
 ### Batch 4 — pending EP historical note-only path
 - Parent a9c3fcfd828c2b295dc2ffc0e4d02bfa8bdffc07. R5 / Task 08 criteria 11,13 (pending note path only, not approved edit): controller after authorization and worker date checks permits pending note-only update, passes only note to existing locked/versioned/audited model; model skips unrelated daily-hours recomputation for this exact mutation. Rejected resubmission remains full validation. No historical quantities or child collections rewritten. Indirect scope Task 02–07/09–10 shared pending controller/model; EP-only predicates, unaffected acceptance inherited; shared authorization/concurrency compatibility queued Task 17. New source contract test NOT RUN; no full criterion promotion. Remaining approval/restore, child synchronization, occupancy and aggregate/export gaps open.
+
+### Task 07 A1 (parent 2c098726cdc9749ecc37c1862653bc38b49c8be6)
+- R3/R5, criteria 8/9: pure CAN half-open interval and conflict policy, normalization helper, behavioral regression. Not activated in any writer pending A2–A4. Prior Owner decision blockers resolved; implementation partial. Task 07 1/17 source pass. Indirect Task 02–06 shared module imports only; inherited historical evidence, compatibility regression queued Task 17. NOT RUN.

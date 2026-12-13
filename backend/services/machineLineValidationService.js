@@ -22,6 +22,7 @@ const { calculateProductionOutput } = require("../../shared/productionOutput.cjs
 const { shortageHours, validateK2Hours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 const { getProcessMachinePolicy } = require("../domain/processMachinePolicy");
+const {canInterval}=require('../domain/canParticipationPolicy');
 
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
     return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null, storedCanReport = null }) => {
@@ -529,7 +530,15 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
 
 const validateMachineLines = createMachineLineValidator();
 
+// Staged helper for CAN writers; the active validator remains unchanged.
+function normalizeCanParticipation(line) {
+    const interval=canInterval(line);
+    if (!interval) return null;
+    const stamp=ms=>new Date(ms).toISOString().replace("T"," ").replace(/Z$/,"");
+    return {participation_start_at:stamp(interval.start),participation_end_at:stamp(interval.end)};
+}
 module.exports = {
+    normalizeCanParticipation,
     createMachineLineValidator,
     validateMachineLines
 };
