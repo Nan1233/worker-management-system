@@ -1,4 +1,3 @@
-const {addXlbvSnapshotSheets}=require('../../shared/xlbvWorkbookSheets.cjs');
 const ExcelJS = require('exceljs');
 const { createPhysicalMachineMetadata } = require('./monthlyWorkbookPhysicalEvents.cjs');
 const { FORMS: ORIGINAL_KTC_FORMS, WORKBOOK1_FORMS, renderOriginalProcessTemplate } = require('./originalProcessExcelTemplate.cjs');
@@ -1480,7 +1479,6 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
         (_, index) => ({ key: mappingByIndex.get(index + 1)?.key || '' }));
       addGcModeHelperSheet(original.workbook, original.sheet, processData, mappedColumns, WORKBOOK1_FORMS[code].first);
     }
-    if(code==='XLBV')addXlbvSnapshotSheets(original.workbook,processData.reports||[],yearMonth);
     addExcelDbSyncMetadata(original.workbook, code, { ...config, sheet: original.sheet.name }, processData, yearMonth, original.mapping);
     addPhysicalMachineEventsMetadata(original.workbook, processData);
     const originalCols = {};
@@ -1514,7 +1512,6 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     const defectTypes = processDetailTypes(code, processData, 'defectTypes', 'defects', 'defect');
     addGcModeHelperSheet(workbook, workbook.getWorksheet(config.sheet), processData, makeColumns(code, deductionTypes, defectTypes));
   }
-  if(code==='XLBV')addXlbvSnapshotSheets(workbook,processData.reports||[],yearMonth);
   addExcelDbSyncMetadata(workbook, code, config, processData, yearMonth);
   addPhysicalMachineEventsMetadata(workbook, processData);
   const serializedWorkbook = await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions());

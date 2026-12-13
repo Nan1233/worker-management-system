@@ -1,3 +1,5 @@
+const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
+const {project}=require('../../shared/xlbvMappingCandidate.cjs');
 "use strict";
 // KTC process-specific original workbook adapter. Never substitute a GC layout for another process.
 const fs = require("fs");
@@ -494,6 +496,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     const snapshot=helpers.reportSnapshot(report,helpers.settingsForReport(report,settings,processData?.settingsByDate||{}));
     const extra=helpers.parseExtraData(report);
+    const xlbvMapping=code==='XLBV'?savedMapping(report):null;
+    const xlbvProjection=xlbvMapping?project(xlbvMapping,{maxReportHours:xlbvMapping.maxReportHours}):null;
     // K2 explicit shortage is optional for legacy exports. Never infer it from E.
     if(code==="K2" && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")){
       const shortage=extra.k2_shortage_hours;
@@ -510,6 +514,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       expectedOutput:asNumeric(snapshot.standard) !== null
         && asNumeric(snapshot.actualTime) !== null
         ? asNumeric(snapshot.standard) * asNumeric(snapshot.actualTime) : null};
+    if(code==='XLBV'&&xlbvMapping){values.training=xlbvMapping.trainingFactor;values.expectedOutput=xlbvProjection.plannedOutput;values.achievement=xlbvProjection.achievement;}
     if (unifiedTimeColumns) {
       // Export presentation only: J=K in MAI, H=I in GC, I=J in DO,
       // V=W in K2, etc. Do not modify approved records in TiDB.
@@ -551,7 +556,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;
-      if (standardRate !== null && factor !== null) {
+      if(code==='XLBV'){cell.value=xlbvProjection?.plannedOutput??null;}
+      else if (standardRate !== null && factor !== null) {
         const trainingColumn = inspection ? Object.entries(config.fields).find(([,key])=>key==='training')?.[0] : null;
         const multiplier = inspection ? '*' + (trainingColumn ? trainingColumn+r : String(factor)) : '';
         cell.value = {
@@ -569,7 +575,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const output = asNumeric(values.output);
       const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null
         ? output / expectedQuantity : null;
-      cell.value = code === 'XLBV' ? null : {
+      cell.value = code === 'XLBV' ? (xlbvProjection?.achievement??null) : {
         formula: 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
         result: ratio ?? ''

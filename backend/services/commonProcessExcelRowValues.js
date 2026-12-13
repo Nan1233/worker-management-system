@@ -1,4 +1,6 @@
 'use strict';
+const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
+const {project}=require('../../shared/xlbvMappingCandidate.cjs');
 const { resolveReportExportTimes } = require('./commonProcessExportTimes');
 const { detailValue } = require('./commonProcessExcelDetailValue');
 const { dateKey } = require('./commonProcessExcelReportPreparation');
@@ -9,6 +11,8 @@ function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? 
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
   const processCode = [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : String(report.process_code || '').trim().toUpperCase();
   const unresolvedXlbv = processCode === 'XLBV' || Number(report.process_id) === 6;
+  const mapping=unresolvedXlbv?savedMapping(report):null;
+  const projection=mapping?project(mapping,{maxReportHours:mapping.maxReportHours}):null;
   const workerPlan = ['CAN','EP'].includes(processCode);
   const explicitK2 = (Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
   const exportTimes = workerPlan || explicitK2 ? resolveReportExportTimes({...report,process_code:processCode}) : report.excelExportTimes || resolveReportExportTimes(report);
@@ -33,8 +37,8 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const target = workerPlan
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
-  const standard = unresolvedXlbv ? null : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = unresolvedXlbv ? null : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const standard = unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const achievement = unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
   const ok = unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
   const ng = unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
   const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv ? null : 0;
@@ -51,7 +55,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const workDate = dateKey(report.work_date);
   const values = [
     index + 1, report.worker_code ?? '', report.full_name ?? report.worker_name ?? '', report.machine_no ?? '', report.shift ?? '',
-    trainingFactor, totalTime, actualTime,
+    unresolvedXlbv ? (mapping?.trainingFactor??null) : trainingFactor, totalTime, actualTime,
     detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, (workerPlan || unresolvedXlbv) && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
     ...deductionValues,
     report.product_name ?? '', standard, actual, achievement,

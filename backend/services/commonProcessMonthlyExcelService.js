@@ -1,7 +1,6 @@
 'use strict';
 
 const ExcelJS = require('exceljs');
-const {addXlbvSnapshotSheets}=require('../../shared/xlbvWorkbookSheets.cjs');
 const { resolveTemplatePath } = require('./excelTemplateContractService');
 const { saveCommonProcessMonthlyWorkbook } = require('./commonProcessExcelPersistence');
 const { dateKey, prepareCommonProcessExcelReports } = require('./commonProcessExcelReportPreparation');
@@ -135,8 +134,6 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth);
   }
 
-  const xlbv=reportList.filter(r=>String(r.process_code||'').toUpperCase()==='XLBV'||[6,60004].includes(Number(r.process_id)));
-  if(xlbv.length)addXlbvSnapshotSheets(workbook,xlbv,String(yearMonth).slice(0,7));
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   return saveCommonProcessMonthlyWorkbook(workbook, yearMonth, templatePath, reportList.length);
 }
