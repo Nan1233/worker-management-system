@@ -3,7 +3,7 @@
 // Dependencies are supplied by the edit facade to preserve one concurrency
 // guard and avoid capturing a second pool or stale test doubles.
 // Staged CAN-06: activate only with all CAN writers.
-const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
 async function lockCanApprovedScopes(connection, scopes) {
   await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
 }
@@ -112,7 +112,7 @@ function createApprovedReportRestoreService({
         throw httpError(422, 'ROLLBACK_SNAPSHOT_INVALID', 'Snapshot không thuộc phạm vi báo cáo hiện tại');
       }
       let canRestoreKeys = null;
-      if (CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(observed.process_id))) {
+      if (participationReady(observed.process_id)) {
         const [currentLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id',[id]);
         const targetLines = target.machineLines.map(entry=>entry.line);
         const {canIdentityKeys} = require('../domain/canCapacityTransaction');
@@ -170,7 +170,7 @@ function createApprovedReportRestoreService({
         const {canProductionInterval} = require('../domain/canParticipationPolicy');
         const currentLines = current.machineLines.map(entry=>entry.line);
         const machineLines = target.machineLines.map(entry=>entry.line);
-        const scope = {workerId:target.report.worker_id,machineLines,excludeApprovedReportId:id,excludeTempReportId:currentRow.source_temp_id};
+        const scope = {processId:target.report.process_id,workerId:target.report.worker_id,machineLines,excludeApprovedReportId:id,excludeTempReportId:currentRow.source_temp_id};
         const currentScope = {workerId:currentRow.worker_id,machineLines:currentLines};
         if (currentRow.status!=='approved' || target.report.status!=='approved' ||
             String(target.report.source_temp_id)!==String(currentRow.source_temp_id) ||

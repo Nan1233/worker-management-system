@@ -31,7 +31,7 @@ function machineIntervalTimestamp(value) {
 }
 
 // CAN-02 stays disabled until the six writers share one activation gate.
-const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
 const {canIdentityKeys}=require('../domain/canCapacityTransaction');
 const {canInterval}=require('../domain/canParticipationPolicy');
 async function lockAndCheckCanPendingScope(connection, scope) {
@@ -60,12 +60,12 @@ const updateModel = {
             const scopeJoin = isAdmin || isWorkerEdit ? "" : "JOIN manager_processes mp ON mp.process_id = pr.process_id";
             const scopeWhere = isAdmin ? "" : isWorkerEdit ? "AND pr.worker_id = ?" : "AND mp.manager_id = ?";
             let canPendingAdmission = null;
-            if (CAN_PARTICIPATION_WRITERS_READY) {
+            if (CAN_PARTICIPATION_WRITERS_READY || EP_PARTICIPATION_WRITERS_READY) {
                 // Discover under the same authorization predicate, before locking
                 // the parent or worker row. Acquire the union once, in A3 order.
                 const observedRows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere}`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
                 const observed = observedRows[0];
-                if (observed && getProcessMachinePolicy(observed.process_id).code === 'CAN' && (observed.status === 'pending' || (!isWorkerEdit && observed.status === 'need_fix') || observed.status === 'rejected')) {
+                if (observed && participationReady(observed.process_id) && (observed.status === 'pending' || (!isWorkerEdit && observed.status === 'need_fix') || observed.status === 'rejected')) {
                     const stored = await query(connection, 'SELECT * FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY sort_order,id', [id]);
                     const previousLines = stored.length ? stored : String(observed.machine_no || '').split(',').map(machine_code => ({machine_code:machine_code.trim()})).filter(line => line.machine_code);
                     const requestedLines = Object.prototype.hasOwnProperty.call(data,'machine_lines') ? data.machine_lines : previousLines;
@@ -92,7 +92,7 @@ const updateModel = {
             const rows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere} FOR UPDATE`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
             const current = rows[0];
             if (!current) throw new Error("Không tìm thấy báo cáo hoặc ngoài phạm vi phụ trách");
-            if (CAN_PARTICIPATION_WRITERS_READY && getProcessMachinePolicy(current.process_id).code === 'CAN' && (current.status === 'pending' || (!isWorkerEdit && current.status === 'need_fix') || current.status === 'rejected')) {
+            if (participationReady(current.process_id) && (current.status === 'pending' || (!isWorkerEdit && current.status === 'need_fix') || current.status === 'rejected')) {
                 const observed = canPendingAdmission?.observed;
                 if (!observed || Number(observed.worker_id)!==Number(current.worker_id) ||
                     Number(observed.process_id)!==Number(current.process_id) ||
@@ -332,7 +332,7 @@ const updateModel = {
                     if (Object.prototype.hasOwnProperty.call(data,'machine_no') && String(data.machine_no??'').trim().toUpperCase()!==String(normalizedMachineLines[0]?.machine_code??'').trim().toUpperCase()) {
                         throw Object.assign(new Error('Cán: máy trên báo cáo không khớp dòng máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
                     }
-                    const scope = {workerId:current.worker_id,machineLines:normalizedMachineLines,workDate:nextWorkDate,shift:nextShift,excludeTempReportId:id};
+                    const scope = {processId:current.process_id,workerId:current.worker_id,machineLines:normalizedMachineLines,workDate:nextWorkDate,shift:nextShift,excludeTempReportId:id};
                     if (normalizedMachineLines.length !== 1 || nextWorkerId !== Number(current.worker_id) ||
                         canIdentityKeys(scope).some(key => !canPendingAdmission.keys.has(key))) {
                         throw Object.assign(new Error('Cán: phạm vi khóa đã thay đổi'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});

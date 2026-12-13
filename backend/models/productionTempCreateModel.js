@@ -5,7 +5,7 @@ const db = require("../config/db");
 
 const { query } = require("./productionTempModelShared");
 const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
-const {CAN_PARTICIPATION_WRITERS_READY}=require("../domain/canParticipationActivation");
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady }=require("../domain/canParticipationActivation");
 
 const { storedStandardSource } = require('../utils/standardSourceCode');
 const getStoredWorkType = (value) => {
@@ -133,7 +133,7 @@ module.exports = {
     async findSimilarTempReport({ workerId, processId, workDate, shift, machineNo, productName, logicalDuplicateKey = null }, executor = db) {
         const params = [workerId, processId, workDate, shift];
         let identitySql;
-        if (logicalDuplicateKey && CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(processId))) {
+        if (logicalDuplicateKey && participationReady(processId)) {
             // Legacy identity has no interval. Occupancy admission handles it
             // conservatively; do not equate distinct CAN runs by machine alone.
             identitySql = 't.logical_duplicate_key = ?';

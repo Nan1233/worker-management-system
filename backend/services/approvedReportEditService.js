@@ -66,7 +66,7 @@ function validateGcIntervalPair(startValue, endValue) {
 }
 
 // Staged CAN-05: activate only with all CAN writers.
-const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
 async function lockCanApprovedScopes(connection, scopes) {
   await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
 }
@@ -102,7 +102,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       await productionTempCreateModel.lockMachineCapacityKeys(observed.process_id, workDate, observed.shift, scopeLines, connection);
     }
     let canEditScope = null;
-    if (CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(observed.process_id))) {
+    if (participationReady(observed.process_id)) {
       await assertProcessScope(actor, observed.process_id, {executor:connection,action:'REPORT_APPROVED_EDIT'});
       const [machineLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id', [Number(reportId)]);
       canEditScope = {workerId:observed.worker_id,machineLines,identityOnly:true};
@@ -143,7 +143,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     const isMaiDo = [PROCESS_IDS.MAI, PROCESS_IDS.DO].includes(Number(before.process_id));
     const isExplicitK2Machine = isMachineReport && Number(before.process_id)===5 && shortageHours(before.extra_data).present;
     const isCan = Number(before.process_id)===8;
-    if (CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(before.process_id))) {
+    if (participationReady(before.process_id)) {
       if (!canEditScope || String(before.status)!=='approved') throw httpError(409,'REPORT_VERSION_CONFLICT','Cán: trạng thái báo cáo đã thay đổi');
       // Existing approved quantity/note edits do not authorize machine, date,
       // shift, worker or interval reassignment. Restore is a distinct writer.
@@ -157,7 +157,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       const [machineLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE',[Number(reportId)]);
       const {canIdentityKeys} = require('../domain/canCapacityTransaction');
       const {canInterval,parseCanTime} = require('../domain/canParticipationPolicy');
-      const scope = {workerId:before.worker_id,machineLines,excludeApprovedReportId:Number(reportId),excludeTempReportId:lockedRows[0].source_temp_id};
+      const scope = {processId:before.process_id,workerId:before.worker_id,machineLines,excludeApprovedReportId:Number(reportId),excludeTempReportId:lockedRows[0].source_temp_id};
       const lockedKeys = canIdentityKeys(canEditScope);
       const signature = lines => lines.map(line=>JSON.stringify([Number(line.id),Number(line.machine_id)||0,String(line.machine_code),String(parseCanTime(line.participation_start_at)),String(parseCanTime(line.participation_end_at))])).sort().join('|');
       if (machineLines.length!==1 || canIdentityKeys(scope).some(key=>!lockedKeys.includes(key)) || signature(machineLines)!==signature(canEditScope.machineLines)) {
@@ -420,7 +420,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // A CAN/EP note-only edit is not an accounting mutation. Keep the existing
     // report/child identities and historical values, while still passing through
     // authorization, capacity validation, version locking, transaction and audit.
-    const canEpNoteOnly = [8,60002,9,60003].includes(Number(before.process_id)) &&
+    const canEpNoteOnly = [8,60002,7,60003].includes(Number(before.process_id)) &&
       Object.keys(inputPatch).length === 1 &&
       Object.prototype.hasOwnProperty.call(inputPatch, 'note');
     const allowed = canEpNoteOnly ? ['note'] : ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];

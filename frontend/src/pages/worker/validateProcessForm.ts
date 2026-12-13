@@ -110,7 +110,7 @@ export function validateProcessForm(input: ValidationInput): string {
     if (usesMultiMachineLines) {
         const machineLinesError = validateMachineLines({
             processCode,
-            canParticipationRequired: processCode === 'CAN',
+            canParticipationRequired: ['CAN','EP'].includes(processCode),
             k2ShortageHours: processCode === "K2" ? form.k2ShortageHours : undefined,
             activeNgOptions,
             machineLines,

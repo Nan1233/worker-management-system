@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const {CAN_PARTICIPATION_WRITERS_READY}=require('../domain/canParticipationActivation');
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady }=require('../domain/canParticipationActivation');
 const {canInterval}=require('../domain/canParticipationPolicy');
 
 function cleanText(value, { upper = false } = {}) {
@@ -62,7 +62,7 @@ function buildCanonicalLogicalDuplicateIdentity(input = {}) {
   const processCode = cleanText(input.processCode ?? input.process_code, { upper: true });
   const workType = normalizeNonProductWorkType(input.workType ?? input.work_type);
 
-  const canRun = CAN_PARTICIPATION_WRITERS_READY && (processCode==='CAN' || [8,60002].includes(processId))
+  const canRun = participationReady(processId,processCode)
     ? canInterval((input.machineLines ?? input.machine_lines ?? [])[0]) : null;
   return [
     `w=${workerId}`,

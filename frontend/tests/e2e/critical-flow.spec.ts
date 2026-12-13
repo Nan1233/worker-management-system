@@ -228,7 +228,12 @@ test.describe('Production process browser lifecycle', () => {
         await interval.locator('input[type=time]').nth(0).fill('08:00');
         await interval.locator('input[type=time]').nth(1).fill('10:00');
       }
-      if(code==='EP') await worker.locator('.machine-quantity-ng input').fill('0');
+      if(code==='EP') {
+        await worker.locator('.machine-quantity-ng input').fill('0');
+        const interval=worker.locator('[data-ep-participation-interval="0"]');
+        await interval.locator('input[type=time]').nth(0).fill('23:00');
+        await interval.locator('input[type=time]').nth(1).fill('01:00');
+      }
       await worker.locator(quantitySelector).fill(String(initialOk));
       await worker.locator(quantitySelector).blur();
     });

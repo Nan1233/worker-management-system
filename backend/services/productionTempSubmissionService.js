@@ -12,7 +12,7 @@ const { query, getConnection, beginReadCommittedTransaction, commit, rollback } 
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { validateMachineWorkerCapacityLocked } = require("./factoryMachineRuleService");
 // Source-only activation gate; not configurable by request or environment.
-const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
 async function lockAndCheckCanSubmissionScope(connection, scope) {
     await createModel.lockCanParticipationKeys(scope,connection);
     return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
@@ -119,7 +119,7 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
     // logical key is not authoritative for occupancy after those mutations.
     // The transaction's capacity admission rejects exact and partial overlap,
     // including legacy rows; the request fingerprint still guards retries.
-    if (CAN_PARTICIPATION_WRITERS_READY && (data.process_code === 'CAN' || [8,60002].includes(Number(data.process_id)))) return;
+    if (participationReady(data.process_id,data.process_code)) return;
     const tempDuplicate = await createModel.findSimilarTempReport(input, executor);
     const approvedDuplicate = tempDuplicate ? null : await createModel.findSimilarApprovedReportWithoutRowLock(input, executor);
     const existing = tempDuplicate || approvedDuplicate;
@@ -215,7 +215,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         error.status = 422; error.code = "PROCESS_CODE_NOT_FOUND"; error.isPublic = true;
         throw error;
     }
-    if (CAN_PARTICIPATION_WRITERS_READY && (authoritativeCode === 'CAN' || [8,60002].includes(Number(data.process_id)))) {
+    if (participationReady(data.process_id,authoritativeCode)) {
         const {canInterval}=require('../domain/canParticipationPolicy');
         if (machineLines.length!==1 || !canInterval(machineLines[0]) || String(data.operation_mode || data.operationMode || '').toUpperCase()!=='MACHINE') {
             throw Object.assign(new Error('Cán: báo cáo mới cần đúng một máy và khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
@@ -332,9 +332,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             await assertNoLogicalDuplicate(data, parentConnection);
             // CAN-01: staged caller integration. Keep disabled until every CAN
             // writer shares the same lock order and interval contract.
-            if (CAN_PARTICIPATION_WRITERS_READY && (authoritativeCode === "CAN" || [8,60002].includes(Number(data.process_id)))) {
+            if (participationReady(data.process_id,authoritativeCode)) {
                 const capacity = await lockAndCheckCanSubmissionScope(parentConnection, {
-                    machineLines, workerId, workDate: data.work_date, shift: data.shift
+                    processId:data.process_id,machineLines, workerId, workDate: data.work_date, shift: data.shift
                 });
                 if (!capacity.valid) {
                     throw Object.assign(new Error("Cán: khoảng tham gia của công nhân hoặc máy bị chồng lấn"), {
