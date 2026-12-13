@@ -12,7 +12,7 @@ const { query, getConnection, beginReadCommittedTransaction, commit, rollback } 
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { validateMachineWorkerCapacityLocked } = require("./factoryMachineRuleService");
 // Source-only activation gate; not configurable by request or environment.
-const CAN_PARTICIPATION_WRITERS_READY = false;
+const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
 async function lockAndCheckCanSubmissionScope(connection, scope) {
     await createModel.lockCanParticipationKeys(scope,connection);
     return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
@@ -209,6 +209,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         const error = new Error("Không xác định được công đoạn báo cáo");
         error.status = 422; error.code = "PROCESS_CODE_NOT_FOUND"; error.isPublic = true;
         throw error;
+    }
+    if (CAN_PARTICIPATION_WRITERS_READY && (authoritativeCode === 'CAN' || [8,60002].includes(Number(data.process_id)))) {
+        const {canInterval}=require('../domain/canParticipationPolicy');
+        if (machineLines.length!==1 || !canInterval(machineLines[0]) || String(data.operation_mode || data.operationMode || '').toUpperCase()!=='MACHINE') {
+            throw Object.assign(new Error('Cán: báo cáo mới cần đúng một máy và khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+        }
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;

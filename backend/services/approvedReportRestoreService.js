@@ -3,7 +3,7 @@
 // Dependencies are supplied by the edit facade to preserve one concurrency
 // guard and avoid capturing a second pool or stale test doubles.
 // Staged CAN-06: activate only with all CAN writers.
-const CAN_PARTICIPATION_WRITERS_READY = false;
+const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
 async function lockCanApprovedScopes(connection, scopes) {
   await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
 }

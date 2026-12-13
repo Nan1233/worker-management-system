@@ -61,7 +61,7 @@ test('pending edit fallback machine validation reuses the active transaction con
 
 
 test('CAN create stages capacity admission inside the actual submission transaction before any report write', () => {
-  assert.match(serviceSource, /const CAN_PARTICIPATION_WRITERS_READY = false;/);
+  assert.match(serviceSource, /const \{ CAN_PARTICIPATION_WRITERS_READY \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
   const begin = serviceSource.indexOf('await beginReadCommittedTransaction(parentConnection)');
   const logical = serviceSource.indexOf('await assertNoLogicalDuplicate(data, parentConnection)', begin);
   const gate = serviceSource.indexOf('if (CAN_PARTICIPATION_WRITERS_READY && authoritativeCode === "CAN")', logical);
@@ -80,7 +80,7 @@ test('CAN create stages capacity admission inside the actual submission transact
 
 test('CAN pending edit stages union locks before parent row and validates occupancy before writes', () => {
   const source = fs.readFileSync(path.join(__dirname,'../models/productionTempUpdateModel.js'),'utf8');
-  assert.match(source,/const CAN_PARTICIPATION_WRITERS_READY = false;/);
+  assert.match(source,/const \{ CAN_PARTICIPATION_WRITERS_READY \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
   const begin = source.indexOf('if (ownsTransaction) await beginReadCommittedTransaction(connection)');
   const discover = source.indexOf('const observedRows = await query(connection',begin);
   const union = source.indexOf('await createModel.lockCanParticipationKeys([oldScope,nextScope],connection)',discover);
@@ -103,7 +103,7 @@ test('CAN pending edit stages union locks before parent row and validates occupa
 
 test('CAN resubmit stages worker-only rejected admission before row lock and status transition', () => {
   const source = fs.readFileSync(path.join(__dirname,'../models/productionTempUpdateModel.js'),'utf8');
-  assert.match(source,/const CAN_PARTICIPATION_WRITERS_READY = false;/);
+  assert.match(source,/const \{ CAN_PARTICIPATION_WRITERS_READY \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
   assert.match(source,/observed.status === 'pending' \|\| \(isWorkerEdit && observed.status === 'rejected'\)/);
   assert.match(source,/current.status === 'pending' \|\| \(isWorkerEdit && current.status === 'rejected'\)/);
   assert.match(source,/String\(observed.status\)!==String\(current.status\)/);

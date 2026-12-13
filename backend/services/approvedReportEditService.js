@@ -66,7 +66,7 @@ function validateGcIntervalPair(startValue, endValue) {
 }
 
 // Staged CAN-05: activate only with all CAN writers.
-const CAN_PARTICIPATION_WRITERS_READY = false;
+const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
 async function lockCanApprovedScopes(connection, scopes) {
   await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
 }

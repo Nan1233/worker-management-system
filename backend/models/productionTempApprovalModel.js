@@ -34,7 +34,7 @@ const { storedStandardSource } = require('../utils/standardSourceCode');
 
 const APPROVAL_SLOW_QUERY_MS = 750;
 // Staged until all CAN writers and the frontend interval contract are ready.
-const CAN_PARTICIPATION_WRITERS_READY = false;
+const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
 
 function sqlForApprovalLog(sql) {
   return String(sql).replace(/\s+/g, " ").slice(0, 260);

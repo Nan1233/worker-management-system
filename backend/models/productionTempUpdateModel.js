@@ -31,7 +31,7 @@ function machineIntervalTimestamp(value) {
 }
 
 // CAN-02 stays disabled until the six writers share one activation gate.
-const CAN_PARTICIPATION_WRITERS_READY = false;
+const { CAN_PARTICIPATION_WRITERS_READY } = require('../domain/canParticipationActivation');
 const {canIdentityKeys}=require('../domain/canCapacityTransaction');
 const {canInterval}=require('../domain/canParticipationPolicy');
 async function lockAndCheckCanPendingScope(connection, scope) {
@@ -286,7 +286,7 @@ const updateModel = {
                 // The controller validated these exact lines moments ago in the same request (options.machineLinesValidated);
                 // repeating the master-data reads here only burns Worker subrequests. The locked capacity check below
                 // still runs inside the transaction. Direct callers keep the full validation.
-                const validation = options.machineLinesValidated === true && Array.isArray(data.machine_lines)
+                const validation = !canPendingAdmission && options.machineLinesValidated === true && Array.isArray(data.machine_lines)
                     ? { valid: true, lines: data.machine_lines, errors: {} }
                     : await createMachineLineValidator({ query: (sql, params) => query(connection, sql, params) })({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: {...current,...data}, storedCanReport: Number(current.process_id) === 8 ? {...current,machine_lines:oldSnapshot?.machine_lines} : null });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
@@ -326,6 +326,12 @@ const updateModel = {
                 // reports release capacity until resubmitted, so both must be checked
                 // against current rows while holding the machine-capacity locks.
                 if (canPendingAdmission) {
+                    if (Object.prototype.hasOwnProperty.call(data,'operation_mode') && String(data.operation_mode).toUpperCase()!=='MACHINE') {
+                        throw Object.assign(new Error('Cán: không chuyển sang báo cáo làm tay'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    }
+                    if (Object.prototype.hasOwnProperty.call(data,'machine_no') && String(data.machine_no??'').trim().toUpperCase()!==String(normalizedMachineLines[0]?.machine_code??'').trim().toUpperCase()) {
+                        throw Object.assign(new Error('Cán: máy trên báo cáo không khớp dòng máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    }
                     const scope = {workerId:current.worker_id,machineLines:normalizedMachineLines,workDate:nextWorkDate,shift:nextShift,excludeTempReportId:id};
                     if (normalizedMachineLines.length !== 1 || nextWorkerId !== Number(current.worker_id) ||
                         canIdentityKeys(scope).some(key => !canPendingAdmission.keys.has(key))) {
