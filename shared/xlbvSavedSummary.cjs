@@ -7,7 +7,7 @@ function savedMapping(report){
  const m=e?.xlbv_mapping_v1;
  if(!m||!validate(m,{maxReportHours:m.maxReportHours})||!Number.isFinite(m.maxReportHours))return null;
  const fields={workerHours:'actual_time',hourlyRate:'standard_output',output:'actual_output',ok:'tt_ok',ng:'tt_ng'};
- for(const [k,f] of Object.entries(fields)){const v=report[f];if(v===null||v===undefined||String(v).trim()===''||Number(v)!==m[k])return null;}
+ for(const [k,f] of Object.entries(fields)){const v=report[f];if(v==null){if(m[k]!==null)return null;}else if(String(v).trim()===''||Number(v)!==m[k])return null;}
  const t=report.training_percent_snapshot;
  if(t==null||String(t).trim()===''||Number(t)/100!==m.trainingFactor)return null;
  return m;
@@ -24,6 +24,6 @@ function summarizeSaved(rows){
  if(m.classification==='DIRECT')direct.push({sheet:'tt',...project(m,{maxReportHours:m.maxReportHours}).cells});
  }
  const metrics=calculateMonthly(direct);
- return {hours,quantities,unresolvedCount,directCount:direct.length,...metrics,...(unresolvedCount?{O:null,P:null,G4:null,H4:null}: {})};
+ return {hours,quantities,unresolvedCount,directCount:direct.length,...metrics,...(unresolvedCount?{E4:null,F4:null,G4:null,H4:null}: {})};
 }
 module.exports={savedMapping,summarizeSaved};
