@@ -11,7 +11,8 @@ const { createSubmissionAuditWriter } = require("./productionTempSubmissionAudit
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { validateMachineWorkerCapacityLocked } = require("./factoryMachineRuleService");
-// Staged create helper: no active invocation before all writers are integrated.
+// Source-only activation gate; not configurable by request or environment.
+const CAN_PARTICIPATION_WRITERS_READY = false;
 async function lockAndCheckCanSubmissionScope(connection, scope) {
     await createModel.lockCanParticipationKeys(scope,connection);
     return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
@@ -318,7 +319,19 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             }
             await createModel.lockLogicalDuplicateKey(data.logical_duplicate_key, parentConnection);
             await assertNoLogicalDuplicate(data, parentConnection);
-            if (machineLines.length) {
+            // CAN-01: staged caller integration. Keep disabled until every CAN
+            // writer shares the same lock order and interval contract.
+            if (CAN_PARTICIPATION_WRITERS_READY && authoritativeCode === "CAN") {
+                const capacity = await lockAndCheckCanSubmissionScope(parentConnection, {
+                    machineLines, workerId, workDate: data.work_date, shift: data.shift
+                });
+                if (!capacity.valid) {
+                    throw Object.assign(new Error("Cán: khoảng tham gia của công nhân hoặc máy bị chồng lấn"), {
+                        status: 422, code: "MACHINE_WORKER_LIMIT_EXCEEDED",
+                        isPublic: true, details: capacity.errors
+                    });
+                }
+            } else if (machineLines.length) {
                 await createModel.lockMachineCapacityKeys(data.process_id, data.work_date, data.shift, machineLines, parentConnection);
                 const capacity = await validateMachineWorkerCapacityLocked({
                     executor: parentConnection,

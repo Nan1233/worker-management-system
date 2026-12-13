@@ -58,3 +58,21 @@ test('pending edit fallback machine validation reuses the active transaction con
   assert.doesNotMatch(updateSource, /await validateMachineLines\(/);
   assert.match(updateSource, /const connection = options\.connection \|\| await getConnection\(\)/);
 });
+
+
+test('CAN create stages capacity admission inside the actual submission transaction before any report write', () => {
+  assert.match(serviceSource, /const CAN_PARTICIPATION_WRITERS_READY = false;/);
+  const begin = serviceSource.indexOf('await beginReadCommittedTransaction(parentConnection)');
+  const logical = serviceSource.indexOf('await assertNoLogicalDuplicate(data, parentConnection)', begin);
+  const gate = serviceSource.indexOf('if (CAN_PARTICIPATION_WRITERS_READY && authoritativeCode === "CAN")', logical);
+  const admission = serviceSource.indexOf('await lockAndCheckCanSubmissionScope(parentConnection, {', gate);
+  const write = serviceSource.indexOf('await createModel.createMany(', admission);
+  const single = serviceSource.indexOf('await createModel.create(data, parentConnection)', admission);
+  assert.ok(begin >= 0 && logical > begin && gate > logical && admission > gate && write > admission && single > admission);
+  const branch = serviceSource.slice(gate, serviceSource.indexOf('await createModel.lockMachineCapacityKeys', admission));
+  assert.match(branch, /machineLines, workerId, workDate: data\.work_date, shift: data\.shift/);
+  assert.match(branch, /if \(!capacity\.valid\)/);
+  assert.match(branch, /status: 422, code: "MACHINE_WORKER_LIMIT_EXCEEDED"/);
+  assert.match(branch, /else if \(machineLines\.length\)/);
+  assert.match(serviceSource, /await createModel\.lockCanParticipationKeys\(scope,connection\);\s*return require\('\.\.\/domain\/canCapacityTransaction'\)\.checkCanCapacity\(\{\.\.\.scope,query:\(sql,params\)=>query\(connection,sql,params\)\}\)/);
+});
