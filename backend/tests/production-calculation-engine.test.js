@@ -122,3 +122,13 @@ test('machine performance snapshot remains authoritative for multi-machine repor
   assert.equal(metrics.plannedOutput, 250);
   assert.equal(metrics.achievement, 0.92);
 });
+
+test('XLBV backend and desktop saved operational metrics preserve unavailable plan',()=>{
+ const desktop=require('../../desktop/electron/productionCalculationEngine.cjs');
+ for(const engine of [calculateProductionMetrics,desktop.calculateProductionMetrics])for(const identity of [{process_code:'XLBV'},{process_id:6},{process_id:60004}]){
+ const row={...identity,total_time:3,actual_time:2,deduction_time:1,tt_ok:10,tt_ng:2,actual_output:12,standard_output:100,training_percent_snapshot:50,machinePerformance:{machine_count:1,counted_output:999,maximum_output:999}};
+ const m=engine(row);assert.deepEqual([m.workingTime,m.actualTime,m.deductionTime,m.ok,m.allNg,m.adjustedOutput,m.plannedOutput,m.achievement,m.outputPerHour,m.ngRate],[3,2,1,10,2,12,null,null,6,2/12]);
+ assert.equal(engine({...row,actual_output:0,tt_ok:0,tt_ng:0}).adjustedOutput,0);
+ const invalid=engine({...row,actual_output:null,tt_ok:1.25,tt_ng:null,actual_time:null});assert.deepEqual([invalid.adjustedOutput,invalid.ok,invalid.allNg,invalid.actualTime,invalid.outputPerHour],[null,null,null,null,null]);
+ }
+});

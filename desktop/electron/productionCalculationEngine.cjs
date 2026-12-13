@@ -2,6 +2,8 @@
 
 const {
   calculateMaiDoTarget,
+  isXlbvReport,
+  xlbvOperationalMetrics,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
@@ -185,6 +187,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
+  if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
   const processCode = resolveHourlyProcessCode(report);
   const resolved = resolveSettings(settings);
 

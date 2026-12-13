@@ -4,6 +4,8 @@ const { calculateProductionNgRate } = require('./productionNgRate.cjs');
 const { calculateProductionRates } = require('./productionRates.cjs');
 
 const {
+  isXlbvReport,
+  xlbvOperationalMetrics,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
@@ -50,6 +52,7 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
+  if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
   const inspection = ['K1','K2'].includes(String(report.process_code || '').trim().toUpperCase()) || [4,5].includes(Number(report.process_id));
   // Owner TT Kiểm: use the persisted productive hours, not total deductions.
   // F/CE category mapping is intentionally not inferred from legacy data.

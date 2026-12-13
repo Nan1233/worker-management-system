@@ -180,7 +180,19 @@ function calculateMaiDoMonthlyScore(rows) {
   return {output,plannedOutput,achievement,score};
 }
 
+function isXlbvReport(report) {
+  return [6,60004].includes(Number(report?.process_id)) || String(report?.process_code??'').trim().toUpperCase()==='XLBV';
+}
+// Workbook I/K/L mappings are unresolved; preserve saved operational snapshots.
+function xlbvOperationalMetrics(report) {
+  const hours=value=>{const n=asNumber(value);return n!==null&&n>=0?n:null;};
+  const actualTime=hours(report.actual_time), enteredOutput=strictProcessQuantity(report.actual_output,'XLBV');
+  const ok=strictProcessQuantity(report.tt_ok,'XLBV'), ng=strictProcessQuantity(report.tt_ng,'XLBV');
+  return {workingTime:hours(report.total_time),deductionTime:hours(report.deduction_time),actualTime,ok,allNg:ng,countedNg:ng,enteredOutput,adjustedOutput:enteredOutput,standard:hours(report.standard_output),plannedOutput:null,achievement:null,score:null,outputPerHour:actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null,ngRate:enteredOutput>0&&ng!==null?ng/enteredOutput:null,hasMachinePerformance:false,physicalOutput:null,physicalCapacity:null,trainingPercent:null,trainingFactor:null,trainingSnapshotAvailable:false};
+}
 module.exports = {
+  isXlbvReport,
+  xlbvOperationalMetrics,
   calculateMaiDoMonthlyScore,
   calculateMaiDoTarget,
   DEFAULT_SETTINGS,
