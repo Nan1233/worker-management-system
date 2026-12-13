@@ -181,6 +181,7 @@ for (const processCode of ['XLBV', 'SX3']) {
       standardOutput: 100
     });
     body.client_request_id = `task-${processCode.toLowerCase()}-${Date.now()}`;
+    if(processCode==='XLBV')body.extra_data={...body.extra_data,xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',eligibleHours:4,maxReportHours:999,trainingFactor:0}};
 
     const created = await h.submitReport(state.workerToken, body);
     assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -382,6 +383,7 @@ for(const code of ['XLBV','SX3','CAN','EP']){
  test(code+': review transitions, stale edits and approved snapshot integrity',opts,async()=>{
   const body=await h.manualReportBody(state.db,{processCode:code,workDate:h.vnDate(-7),shift:'B',ok:90,actualHours:2,deductionHours:0.5,productCode:'SYNTH-'+code,standardOutput:80});
   if(code==='XLBV'){
+   body.extra_data={...body.extra_data,xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',eligibleHours:2}};
    const [[defect]]=await state.db.query("SELECT id,defect_code FROM defect_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[body.process_id]);
    assert.ok(defect);assert.equal(body.deductions.length,1);
    Object.assign(body,{tt_ng:3,actual_output:93,defects:[{defect_type_id:defect.id,defect_code:defect.defect_code,quantity:3}]});
@@ -531,6 +533,7 @@ test('quantity precision boundary rejects fractions outside CAN, including real 
 test('XLBV HTTP rejects fractional production before persistence',opts,async()=>{
  const body=await h.manualReportBody(state.db,{processCode:'XLBV',workDate:h.vnDate(-1),shift:'C',actualHours:2,deductionHours:0,ok:12,ng:0,productCode:'SYNTH-XLBV',standardOutput:100});
  body.tt_ok=12.5;body.actual_output=12.5;
+ if(Number(body.process_id)===6||Number(body.process_id)===60004)body.extra_data={...body.extra_data,xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',eligibleHours:2}};
  const rejected=await h.submitReport(state.workerToken,body);assert.equal(rejected.status,422,JSON.stringify(rejected.body));
  body.tt_ok=12;body.actual_output=12;body.client_request_id+='-integer';
  const accepted=await h.submitReport(state.workerToken,body);assert.equal(accepted.status,201,JSON.stringify(accepted.body));
@@ -1251,4 +1254,17 @@ test('XLBV mixed dashboard preserves zero and unavailable plan across approved s
   const only=await get(date,xlbv.id);assert.deepEqual([only.total_ok,only.total_ng,only.worker_summary[0].actual_output],[0,0,0]);
   const invalid=await get(missingDate,xlbv.id);assert.deepEqual([invalid.total_ok,invalid.worker_summary[0].actual_output,invalid.product_summary[0].quantity],[null,null,null]);
   console.log('XLBV_MIXED_DASHBOARD_PASS');
+});
+
+test('XLBV v1 new submission rejects missing or invalid mapping and stores server snapshot',opts,async()=>{
+ const body=await h.manualReportBody(state.db,{processCode:'XLBV',workDate:h.vnDate(-5),shift:'D',actualHours:3,deductionHours:0,ok:10,ng:0,productCode:'SYNTH-XLBV',standardOutput:100});
+ const [[before]]=await state.db.query('SELECT COUNT(*) n FROM production_reports_temp');
+ for(const extra of [{},{xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',eligibleHours:4}}]){
+  const result=await h.submitReport(state.workerToken,{...body,extra_data:extra});assert.equal(result.status,422,JSON.stringify(result.body));
+ }
+ const [[after]]=await state.db.query('SELECT COUNT(*) n FROM production_reports_temp');assert.equal(Number(after.n),Number(before.n));
+ const result=await h.submitReport(state.workerToken,{...body,extra_data:{xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',eligibleHours:2,maxReportHours:999,trainingFactor:0,hourlyRate:999}}});assert.equal(result.status,201,JSON.stringify(result.body));
+ const [[row]]=await state.db.query('SELECT * FROM production_reports_temp WHERE id=?',[result.body.id]);
+ const m=(typeof row.extra_data==='string'?JSON.parse(row.extra_data):row.extra_data).xlbv_mapping_v1;
+ assert.equal(m.maxReportHours,12);assert.equal(m.trainingFactor,Number(row.training_percent_snapshot)/100);assert.equal(m.hourlyRate,Number(row.standard_output));assert.equal(m.eligibleHours,2);
 });

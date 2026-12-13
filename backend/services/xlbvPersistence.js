@@ -10,6 +10,10 @@ function configuredLimit(env=process.env){
  const n=env.KTC_XLBV_MAX_REPORT_HOURS===undefined?DEFAULT_MAX_REPORT_HOURS:number(env.KTC_XLBV_MAX_REPORT_HOURS);
  if(!Number.isFinite(n)||n<=0)fail();return n;
 }
+function prepareNew(report){
+ if(isXlbv(report)&&!own(parse(report.extra_data),KEY))fail();
+ return prepare(report);
+}
 function validateStored(report){
  if(!isXlbv(report))return;
  const extra=parse(report.extra_data);if(!own(extra,KEY))return;
@@ -32,4 +36,4 @@ function prepare(report,previous=null,incoming=report.extra_data,env=process.env
  if(!validate(m,{maxReportHours}))fail();
  return {...old,...next,[KEY]:m};
 }
-module.exports={KEY,prepare,validateStored,configuredLimit};
+module.exports={KEY,prepare,prepareNew,validateStored,configuredLimit};
