@@ -167,7 +167,7 @@ function createApprovedReportRestoreService({
 
       if (canRestoreKeys) {
         const {canIdentityKeys} = require('../domain/canCapacityTransaction');
-        const {canInterval} = require('../domain/canParticipationPolicy');
+        const {canProductionInterval} = require('../domain/canParticipationPolicy');
         const currentLines = current.machineLines.map(entry=>entry.line);
         const machineLines = target.machineLines.map(entry=>entry.line);
         const scope = {workerId:target.report.worker_id,machineLines,excludeApprovedReportId:id,excludeTempReportId:currentRow.source_temp_id};
@@ -179,7 +179,7 @@ function createApprovedReportRestoreService({
         }
         // A restore is a new occupancy decision. Unknown historical
         // intervals cannot be promoted to an invented reservation.
-        if (machineLines.length!==1 || !canInterval(machineLines[0])) throw httpError(422,'CAN_CAPACITY_SCOPE_INVALID','Cán: phiên bản khôi phục thiếu khoảng tham gia hợp lệ');
+        if (machineLines.length!==1 || !canProductionInterval(machineLines[0],target.report.work_date,target.report.shift)) throw httpError(422,'CAN_CAPACITY_SCOPE_INVALID','Cán: phiên bản khôi phục có khoảng tham gia, ngày sản xuất hoặc ca không hợp lệ');
         const capacity = await checkCanApprovedScope(connection,scope);
         if (!capacity.valid) throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Cán: phiên bản khôi phục bị chồng lấn',capacity.errors);
       }

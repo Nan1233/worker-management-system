@@ -26,4 +26,16 @@ function canConflicts(incoming, workerId, rows) {
     return !previous || previous.start<interval.end&&interval.start<previous.end;
   });
 }
-module.exports={parseCanTime,canInterval,canConflicts};
+// Owner-approved CAN rule: the selected production date anchors the
+// interval's start; crossing midnight never changes report attribution.
+// Shift is a classification, not a fixed clock window.
+function canProductionInterval(line,workDate,shift){
+ const interval=canInterval(line);
+ const day=workDate instanceof Date?workDate.toISOString().slice(0,10):String(workDate??'').slice(0,10);
+ const start=Date.parse(day+'T00:00:00Z');
+ if(!interval||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(start)||new Date(start).toISOString().slice(0,10)!==day||
+    interval.start<start||interval.start>=start+86400000||
+    !['A','B','C','D'].includes(String(shift??'').trim().toUpperCase()))return null;
+ return interval;
+}
+module.exports={parseCanTime,canInterval,canConflicts,canProductionInterval};

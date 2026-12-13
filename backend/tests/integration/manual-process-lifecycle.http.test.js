@@ -522,7 +522,8 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
     make(0,at('11:00'),at('08:00'),'invalid-reversed'),
     make(0,at('01:00'),at('14:00'),'invalid-too-long'),
     make(0,'not-a-date',at('10:00'),'invalid-malformed'),
-    make(0,null,at('10:00'),'invalid-missing')
+    make(0,null,at('10:00'),'invalid-missing'),
+    make(0,at('08:00'),at('10:00'),'invalid-selected-day',h.vnDate(-3))
   ];
   for(const invalid of invalidIntervals){
     const response=await submit(invalid);
@@ -628,9 +629,10 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   assert.equal(exported.length,3);
   assert.equal(Math.round(exported.reduce((sum,row)=>sum+Number(row.actual_output),0)*100),3795);
   assert.equal(exported.reduce((sum,row)=>sum+Number(row.actual_time),0),3);
-  // Independent overnight fixture, not a claim about configured shift windows.
+  // Owner-approved actual intervals: shift labels have no fixed clock window;
+  // the selected production date owns the complete overnight report.
   const nightDate=h.vnDate(-5),nextDate=h.vnDate(-4);
-  const night=make(1,nightDate+' 23:00:00',nextDate+' 01:00:00','overnight',nightDate,'B');
+  const night=make(1,nightDate+' 23:00:00',nextDate+' 11:00:00','overnight',nightDate,'B');
   const nightId=await success(night);await verify(nightId,night);
   await denied(make(1,nextDate+' 00:00:00',nextDate+' 01:00:00','overnight-overlap',nextDate,'A'),peer);
   // Fail at the audit INSERT, after parent and detail persistence in the same transaction.
@@ -801,5 +803,55 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
     assert.equal(monthlySummaries.reduce((n,x)=>n+x.report_count,0),reportIds.length);
     fs.writeFileSync(process.env.KTC_CAN_WORKBOOK_FIXTURE,JSON.stringify({payload:{...payload,processes:{CAN:{...payload.processes.CAN,reports:fullReports}}},reportIds,date,monthlySummaries}));
   }
+  // Separate overnight approval after the original four-row accounting fixture.
+  // A peer may take the same machine at the exact end, even in another shift.
+  const handoff=make(1,nextDate+' 11:00:00',nextDate+' 12:00:00','overnight-adjacent',nextDate,'D');
+  const handoffId=await success(handoff,peer);
+  const nightApproval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[nightId,handoffId]}});
+  assert.equal(nightApproval.status,200,JSON.stringify(nightApproval.body));
+  const [nightRows]=await db.query('SELECT * FROM production_reports WHERE source_temp_id IN (?,?) ORDER BY source_temp_id',[nightId,handoffId]);
+  assert.equal(nightRows.length,2);
+  const savedNight=nightRows.find(r=>Number(r.source_temp_id)===nightId);
+  const savedHandoff=nightRows.find(r=>Number(r.source_temp_id)===handoffId);
+  const dateKey=v=>v instanceof Date?v.toISOString().slice(0,10):String(v).slice(0,10);
+  assert.equal(dateKey(savedNight.work_date),nightDate);
+  assert.equal(dateKey(savedHandoff.work_date),nextDate);
+  assert.equal(savedNight.shift,'B');assert.equal(savedHandoff.shift,'D');
+  await verify(savedNight.id,night,true);await verify(savedHandoff.id,handoff,true);
+  const nightDetail=await detail(savedNight.id,true);
+  assert.equal(dateKey(nightDetail.work_date),nightDate);
+  for(const [day,shift] of [[nightDate,'B'],[nextDate,'D']]){
+   const response=await h.request('GET','/api/dashboard/summary?from='+day+'&to='+day+'&process_id='+proc.id,{token:admin});
+   assert.equal(response.status,200,JSON.stringify(response.body));
+   const d=response.body.data;
+   assert.deepEqual([d.approved_count,d.total_ok,d.total_ng,d.worker_performance.actual_worker_hours,d.machine_performance.total_machine_hours],[1,12.35,0,1,1]);
+   assert.deepEqual(d.shift_summary.map(x=>[x.shift,x.report_count]),[[shift,1]]);
+   assert.equal(dateKey(d.daily_summary[0].work_date),day);
+  }
+  const nightMonths=buildCommonProcessMonthlySummaries(nightRows);
+  assert.equal(nightMonths.length,2);
+  for(const [saved,day] of [[savedNight,nightDate],[savedHandoff,nextDate]]){
+   const m=nightMonths.find(x=>Number(x.worker_id)===Number(saved.worker_id));
+   assert.deepEqual([m.year_month,m.report_count,m.actual_output,m.actual_time,m.total_time,m.planned_output],[day.slice(0,7),1,12.35,1,1,100]);
+   const x=await h.request('GET','/api/reports/export-excel/company-data?date='+day+'&process_codes=CAN&fresh=1',{token:admin});
+   assert.equal(x.status,200,JSON.stringify(x.body));
+   const row=x.body.data.processes.CAN.reports.find(r=>Number(r.id)===Number(saved.id));
+   assert.ok(row);assert.equal(dateKey(row.work_date),day);
+   if(process.env.KTC_CAN_WORKBOOK_FIXTURE){
+    const desktop=path.resolve(__dirname,'../../../desktop');
+    const ExcelJS=require(path.join(desktop,'node_modules/exceljs'));
+    const {buildProcessWorkbookLocal}=require(path.join(desktop,'electron/monthlyWorkbookLocal.cjs'));
+    const {WORKBOOK1_FORMS}=require(path.join(desktop,'electron/originalProcessExcelTemplate.cjs'));
+    const book=new ExcelJS.Workbook();
+    const built=await buildProcessWorkbookLocal({date:day,processCode:'CAN',payload:x.body.data});
+    await book.xlsx.load(built.buffer);
+    const sheet=book.getWorksheet(WORKBOOK1_FORMS.CAN.sheet);
+    const meta=JSON.parse(String(book.getWorksheet('_KTC_SYNC').getCell('A1').value));
+    const idColumn=meta.columns.find(c=>c.key==='id').index;
+    let match;sheet.eachRow(r=>{if(Number(r.getCell(idColumn).value)===Number(saved.id))match=r;});
+    assert.ok(match);assert.equal(dateKey(match.getCell('M').value),day);
+   }
+  }
+  console.log('CAN owner rule: exact 12h overnight, cross-shift handoff and selected production date SQL/API/XLSX parity verified');
     console.log('CAN active policy: nonzero deduction and NG approval parity, daily/shift/worker/machine totals verified against SQL and dashboard');
 });

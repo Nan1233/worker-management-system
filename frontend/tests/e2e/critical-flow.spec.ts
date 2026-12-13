@@ -297,7 +297,10 @@ test.describe('Production process browser lifecycle', () => {
     });
     expect(created.status(),await created.text()).toBe(201);
     if(code==='CAN'){
-      const line=created.request().postDataJSON().machine_lines[0];
+      const sent=created.request().postDataJSON();
+      const line=sent.machine_lines[0];
+      expect(String(line.participation_start_at).slice(0,10)).toBe(sent.work_date);
+      expect(String(line.participation_end_at).slice(0,10)).toBe(new Date(Date.parse(sent.work_date+'T00:00:00Z')+86400000).toISOString().slice(0,10));
       const start=String(line.participation_start_at),end=String(line.participation_end_at);
       expect(start.slice(11,16)).toBe('23:00');
       expect(end.slice(11,16)).toBe('01:00');

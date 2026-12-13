@@ -274,3 +274,10 @@ test('EP canonical and legacy payloads preserve selected machine detail and reje
   assert.throws(()=>buildProductionReportPayload(a),/đúng một máy/);
  }
 });
+
+
+test('CAN owner-approved selected date, exact 12h and month/year rollover',()=>{
+ const {buildCanParticipationPayload}=loadSubmissionModule();
+ assert.deepEqual(buildCanParticipationPayload('2026-12-31','23:00','11:00'),{participation_start_at:'2026-12-31 23:00:00',participation_end_at:'2027-01-01 11:00:00'});
+ assert.deepEqual(buildCanParticipationPayload('2026-12-31','23:00','11:01'),{participation_start_at:null,participation_end_at:null});
+});

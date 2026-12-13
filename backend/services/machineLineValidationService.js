@@ -22,7 +22,7 @@ const { calculateProductionOutput } = require("../../shared/productionOutput.cjs
 const { shortageHours, validateK2Hours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 const { getProcessMachinePolicy } = require("../domain/processMachinePolicy");
-const {canInterval}=require('../domain/canParticipationPolicy');
+const {canInterval,canProductionInterval}=require('../domain/canParticipationPolicy');
 
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
     return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null, storedCanReport = null }) => {
@@ -401,15 +401,8 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 if (supplied) {
                     const interval = canInterval(line);
                     const normalizedInterval = normalizeCanParticipation(line);
-                    const dateKey = value => value instanceof Date ? value.toISOString().slice(0,10) : String(value??'').slice(0,10);
-                    const productionDay = dateKey(workDate ?? report?.work_date);
-                    const productionStart = Date.parse(productionDay+'T00:00:00Z');
-                    const shift = String(report?.shift??'').trim().toUpperCase();
                     const duration = interval ? (interval.end-interval.start)/3600000 : 0;
-                    if (!interval || !normalizedInterval || !/^\d{4}-\d{2}-\d{2}$/.test(productionDay) ||
-                        !Number.isFinite(productionStart) || new Date(productionStart).toISOString().slice(0,10)!==productionDay ||
-                        interval.start<productionStart || interval.start>=productionStart+86400000 ||
-                        (report && !['A','B','C','D'].includes(shift)) ||
+                    if (!normalizedInterval || !canProductionInterval(line,workDate ?? report?.work_date,report ? report.shift : 'A') ||
                         machineTimeHours>duration+1e-9 || deductionTimeHours>duration+1e-9) {
                         errors[`machine_lines.${index}.participation_interval`] = 'Cán: khoảng tham gia, ngày/ca hoặc tổng giờ máy và khấu trừ không hợp lệ';
                         continue;
