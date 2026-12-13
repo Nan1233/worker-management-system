@@ -556,6 +556,22 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const [monthly]=buildCommonProcessMonthlySummaries([...monthlyRows,...monthlyRows]);
   assert.deepEqual([monthly.report_count,monthly.actual_output,monthly.tt_ok,monthly.tt_ng,monthly.actual_time,monthly.total_time,monthly.deduction_time,monthly.planned_output,monthly.score],[3,37.95,37.95,0,3,3,0,300,0]);
   assert.ok(Math.abs(monthly.percent-37.95/300*100)<1e-9);
+  // Read the actual consumer payload, not only the monthly helper.
+  await h.createUser(db,{username:'can-runtime-admin',role:'admin',processCodes:['CAN']});
+  const admin=(await h.loginManagement('can-runtime-admin','Passw0rd!x')).token;
+  const dashboard=await h.request('GET','/api/dashboard/summary?from='+date+'&to='+date+'&process_id='+proc.id,{token:admin});
+  assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+  const dash=dashboard.body.data;
+  const worker=dash.worker_summary.find(row=>Number(row.worker_id)===Number(monthlyRows[0].worker_id));
+  assert.ok(worker,JSON.stringify(dash.worker_summary));
+  assert.equal(Number(worker.actual_output),37.95);
+  assert.equal(Number(worker.worker_hours),3);
+  const exportResult=await h.request('GET','/api/reports/export-excel/company-data?date='+date+'&process_codes=CAN&fresh=1',{token:admin});
+  assert.equal(exportResult.status,200,JSON.stringify(exportResult.body));
+  const exported=exportResult.body.data.processes.CAN.reports.filter(row=>monthlyRows.some(saved=>Number(saved.id)===Number(row.id)));
+  assert.equal(exported.length,3);
+  assert.equal(Math.round(exported.reduce((sum,row)=>sum+Number(row.actual_output),0)*100),3795);
+  assert.equal(exported.reduce((sum,row)=>sum+Number(row.actual_time),0),3);
   // Independent overnight fixture, not a claim about configured shift windows.
   const nightDate=h.vnDate(-5),nextDate=h.vnDate(-4);
   const night=make(1,nightDate+' 23:00:00',nextDate+' 01:00:00','overnight',nightDate,'B');

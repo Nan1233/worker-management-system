@@ -27,3 +27,29 @@ Integration risks: ng_rate is a fraction (0.0125 = 1.25%), UI percent fields may
 
 ## A1 staged CAN policy
 Owner decision resolved: separate reports for adjacent transfers; exclusive worker/machine occupancy; unknown legacy interval conservatively conflicts. Pure policy and normalizer implemented, not connected to active writes. 1/17 SOURCE PASS, 16 PARTIAL; supersedes prior owner-decision count. Targeted NOT RUN.
+
+
+## Runtime checkpoint — 2026-12-13
+Evidence HEAD `53441c008e9a2b486f2d8f179140225d9d243dbb`, RC run 49057716546; CAN-policy job 150901933630: 1 PASS, 0 FAIL, 0 SKIP; CAN legacy HTTP 150901933570 SUCCESS; backend 150901933260 SUCCESS; frontend 150901933576 SUCCESS; Excel inventory 150901933553 SUCCESS. Electron 150901933405: not concluded. Static PASS below denotes scoped backend/frontend suite evidence, not independent whole-task static certification. Functional PASS scoped is not official acceptance. This checkpoint supersedes the older status table, not its historical evidence.
+
+| # | Requirement | Evidence / remaining gap | SOURCE | STATIC | TARGETED | FUNCTIONAL |
+|---|---|---|---|---|---|---|
+|1|Input|CAN time inputs and typed machine state wired in ProcessBasicInfoSection; new report validation and payload exercised; browser interaction not exercised|PARTIAL|PASS|PASS scoped|PENDING|
+|2|FE validation|processPageValidation interval/precision regression, payload round-trip and frontend build; actual browser flow and configured shift boundaries outstanding|PARTIAL|PASS|PASS scoped|PENDING|
+|3|BE validation|quantity/date/interval validation, worker/machine overlap and invalid resubmit exercised; authoritative shift window absent|PARTIAL|PASS|PASS scoped|PENDING|
+|4|Standard|historical version retained in CAN lifecycle and monthly Q6 from approved rows: 100 kg/h x 3 net hours = 300 kg|SOURCE PASS|PASS|PASS|PASS scoped HTTP/SQL|
+|5|Actual|CAN decimal submit/edit/approve/restore and active quantity edit persist exact output; three approved runs total 37.95 kg after edit|SOURCE PASS|PASS|PASS|PASS scoped HTTP/SQL|
+|6|OK/NG|CAN decimal lifecycle verifies parent and child exact hundredths; active quantity edit persists 13.25 kg|SOURCE PASS|PASS|PASS|PASS scoped HTTP/SQL|
+|7|NG detail|CAN decimal lifecycle checks parent, machine and JSON defect details through edit/approval/restore; active fault fixture exercises NG|SOURCE PASS|PASS|PASS|PASS scoped HTTP/SQL|
+|8|Worker hours|active transfer and concurrency SQL totals; approved distinct runs sum 3 net hours; configured shift boundary and daily/shift consumer parity open|PARTIAL|PASS|PASS scoped|PENDING|
+|9|Machine hours|active half-open overlap, return, overnight and persistence PASS; authoritative shift windows and default activation open|PARTIAL|PASS|PASS scoped|PENDING|
+|10|Deductions|strict stored JSON and active rollback fixture with 0.5h deduction verified; full nonzero deduction across all writer paths not established|PARTIAL|PASS|PASS scoped|PENDING|
+|11|Pending|active create/edit/resubmit, retry mismatch, contention, rollback verified; default activation pending|PARTIAL|PASS|PASS|PASS scoped policy ON|
+|12|Approval|active batch approval and all three persisted intervals, legacy lifecycle PASS; external proposal transaction not separately proven with CAN active|PARTIAL|PASS|PASS scoped|PASS scoped policy ON|
+|13|Approved edit|quantity edit and restore overlap rejection with version/audit invariants PASS under policy ON; default activation pending|PARTIAL|PASS|PASS|PASS scoped policy ON|
+|14|Daily/monthly aggregate|persisted approved rows, exact monthly cents and duplicate-ID suppression PASS; day/shift dashboard parity open|PARTIAL|PASS|PASS scoped|PENDING|
+|15|Score formula|Q6 locked ratio of totals, net x saved rate; unit boundaries and actual SQL fixture 37.95/300 = 12.65%, score 0|SOURCE PASS|PASS|PASS|PASS scoped SQL|
+|16|Dashboard|dashboard and export consumer parity not yet established; new HTTP regression committed with this evidence update|PARTIAL|PASS scoped|NOT RUN new test|PENDING|
+|17|Excel/Electron|backend regression and inventory PASS; Electron job not concluded, actual CAN workbook roundtrip not established|PARTIAL|PASS scoped|PENDING|PENDING|
+
+Totals: 5/17 SOURCE PASS, 12 PARTIAL; official Task 07 remains OPEN. Policy default OFF. Shift configuration blocker: canonical schema and relevant formula/master configuration inspected; no authoritative A/B/C/D start/end or production-day rollover schedule identified. Owner must confirm actual windows, rotation/calendar applicability, and overnight attribution before enforcing shift boundaries. No invented schedule. New consumer regression below is NOT RUN at this checkpoint.

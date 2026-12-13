@@ -51,3 +51,8 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 
 ### Task 07 A3 staged approved scope union (parent 23d881fef27f6908c9c6d6eb1a08db13ae41fc6f)
 - R3/R5, criteria 8/9/13: lock helper accepts old/new scope union with deterministic deduplication; identity-only historical scope locks do not invent intervals. Approved edit/restore adapters staged, exclude IDs supported by existing checkCanCapacity. No active caller changes until coordinated activation, including approval. Regression source NOT RUN. Task 02–06 unchanged active behavior; inherited evidence preserved, shared compatibility Task 17. Task 07 remains 1/17.
+
+
+### Task 07 runtime acceptance checkpoint (parent `53441c008e9a2b486f2d8f179140225d9d243dbb`)
+- See `KTC_TASK07_SOURCE_ACCEPTANCE.md` for all 17 criteria. Scoped evidence: RC 49057716546, CAN-policy 150901933630 SUCCESS (1/1, no skip), CAN legacy 150901933570 SUCCESS, backend 150901933260 and frontend 150901933576 SUCCESS. 5/17 SOURCE PASS, 12 PARTIAL; OFFICIAL ACCEPTED remains 6/20 historical. No release gate or requirement change.
+- Direct scope: Task 07 criteria 4–7, 11–15 runtime evidence and 16–17 consumer regression. Indirect Task 08 shared report consumers; unaffected historical acceptance inherited. New regression not run; targeted RC revalidation required. Activation remains OFF pending authoritative shift windows and consumer parity.
