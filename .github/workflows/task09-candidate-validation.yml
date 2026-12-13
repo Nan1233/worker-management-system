@@ -1,0 +1,42 @@
+name: Task09 isolated candidate validation
+on:
+  push:
+    branches: ['validation/task09-regression-65410e89']
+    paths: ['.github/workflows/task09-candidate-validation.yml']
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run isolated frontend regression
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test node --test --test-timeout=60000 tests/worker-report-payload-time-accounting.test.cjs
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run isolated backend regressions
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test node --test --test-timeout=60000 tests/approval-parent-transition-query-refactor.test.js tests/approved-parent-transition-query-regression.test.js tests/rollback-full-restore.test.js
