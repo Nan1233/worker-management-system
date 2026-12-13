@@ -515,6 +515,21 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
     const api=await detail(id,approved);assert.equal(api.machine_lines.length,1);assert.ok(api.machine_lines[0].participation_start_at);assert.ok(api.machine_lines[0].participation_end_at);
     return {parent,line,api};
   };
+  // A new active CAN report must have a genuine bounded interval. Check
+  // the HTTP boundary and absence of writes, not only the pure interval helper.
+  const invalidIntervals=[
+    make(0,at('08:00'),at('08:00'),'invalid-empty'),
+    make(0,at('11:00'),at('08:00'),'invalid-reversed'),
+    make(0,at('01:00'),at('14:00'),'invalid-too-long'),
+    make(0,'not-a-date',at('10:00'),'invalid-malformed'),
+    make(0,null,at('10:00'),'invalid-missing')
+  ];
+  for(const invalid of invalidIntervals){
+    const response=await submit(invalid);
+    assert.equal(response.status,422,JSON.stringify(response.body));
+    const [[count]]=await db.query('SELECT COUNT(*) n FROM production_reports_temp WHERE client_request_id=?',[invalid.client_request_id]);
+    assert.equal(Number(count.n),0,'invalid CAN interval must not persist a parent');
+  }
   const a=make(0,at('08:00'),at('11:00'),'a'),b=make(1,at('11:00'),at('14:00'),'b'),c=make(0,at('14:00'),at('16:00'),'c');
   const id=await success(a);const bId=await success(b);const cId=await success(c);
   assert.equal(new Set([id,bId,cId]).size,3);
