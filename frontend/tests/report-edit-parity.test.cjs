@@ -95,11 +95,16 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
   loaded.paths=Module._nodeModulePaths(path.dirname(file));
   let report={status:'approved',process_code:'GC',operation_mode:'MANUAL',total_time:5,actual_time:4,deduction_time:1,
     standard_output:100,training_percent_snapshot:50,training_percent:100,actual_output:200,tt_ok:185,tt_ng:15,kqd_tuot:5};
+  const componentFile=path.join(path.dirname(file),'XlbvSavedSupplement.tsx');
+  const component=new Module(componentFile,module);
+  component.filename=componentFile;
+  component.paths=Module._nodeModulePaths(path.dirname(componentFile));
+  component._compile(ts.transpileModule(fs.readFileSync(componentFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,componentFile);
   const originalRequire=loaded.require.bind(loaded);
   // Exercise the actual route wrapper with the same read-only supplement
   // callback contract as WorkerReportEditV2, without mounting its network effects.
   loaded.require=id=>id==='./WorkerReportEditV2' ? {__esModule:true,default:({reportSupplement})=>React.createElement('main',null,reportSupplement(report))}
-    : id==='./WorkerReportEditCallout' ? {__esModule:true,default:()=>null} : originalRequire(id);
+    : id==='./XlbvSavedSupplement' ? component.exports : id==='./WorkerReportEditCallout' ? {__esModule:true,default:()=>null} : originalRequire(id);
   loaded._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,file);
   const html=renderToStaticMarkup(React.createElement(loaded.exports.default));
   assert.match(html,/data-testid="worker-approved-gc-kpi"/);
@@ -141,6 +146,14 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
     const html=render();
     assert.ok(html.includes('data-testid="worker-approved-'+code.toLowerCase()+'-kpi"'));
     for(const [label,value] of [['TT định mức','200'],['Tổng sản lượng','200'],['Sản lượng OK','185'],['Sản lượng NG','15'],['% năng suất','100%'],['Học việc','50%']])assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),code+' '+label);
+  }
+  for(const identity of [{process_code:'XLBV',process_id:6},{process_code:'',process_id:60004}]){
+    for(const [quantity,expected] of [[93,'93'],[0,'0'],[null,'—'],[1.5,'—']]){
+      report={...original,...identity,actual_output:quantity,tt_ok:quantity,tt_ng:0,actual_time:2};
+      const html=render();
+      assert.match(html,/data-testid="xlbv-saved-kpi"/);
+      for(const [label,value] of [['Tổng sản lượng',expected],['Sản lượng OK',expected],['Sản lượng NG','0'],['Giờ thực tế','2'],['TT định mức','—'],['% năng suất','—'],['Điểm','—']])assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' '+value);
+    }
   }
   assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
   assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
