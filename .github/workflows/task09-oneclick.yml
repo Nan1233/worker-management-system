@@ -1,0 +1,38 @@
+name: Task09 one-click Windows acceptance kit
+on:
+  push:
+    branches: ['validation/task09-oneclick-0c7bcacd']
+    paths: ['.github/workflows/task09-oneclick.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: task09-excel2016-acceptance-kit
+          run-id: 49147141067
+          github-token: ${{ github.token }}
+          path: kit
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /out:kit/KTC-Task09-Excel2016-Check.exe desktop/tests/task09-oneclick.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
+          if (!(Test-Path kit/KTC-Task09-Excel2016-Check.exe)) { throw 'Missing executable' }
+          foreach ($name in @('XLBV-original.xlsx','XLBV-workbook1.xlsx','XLBV-boundaries.xlsx','expected.json','SHA256SUMS.txt','task09-excel2016.ps1')) { if (!(Test-Path "kit/$name")) { throw "Missing $name" } }
+          New-Item -ItemType Directory -Force kit/results | Out-Null
+          Set-Content kit/results/README.txt 'Kết quả JSON sẽ xuất hiện tại đây.'
+          Set-Content kit/README.txt 'Giải nén toàn bộ ZIP. Mở KTC-Task09-Excel2016-Check.exe, bấm Kiểm tra tự động. Gửi results/excel2016-results.json. Chỉ dùng Excel 2016 được cấp phép. Không tắt bảo vệ Windows. Ứng dụng chưa ký số; nếu bị chính sách máy chặn, liên hệ IT.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KTC-Task09-OneClick-Acceptance
+          path: kit/
+          if-no-files-found: error
