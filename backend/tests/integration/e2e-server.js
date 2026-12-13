@@ -47,5 +47,12 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
   await h.createUser(db, { username: 'e2e-lead', role: 'lead', processCodes: ['XLBV'], fullName: 'Tổ trưởng E2E' });
   await h.createUser(db, { username: 'e2e-admin', role: 'admin', fullName: 'Admin E2E' });
   await h.createUser(db, { username: 'e2e-pw', role: 'manager', processCodes: ['XLBV'], fullName: 'Quản lý đổi mật khẩu E2E' });
+  // Separate dashboard-only actors and approved historical fixtures; no lifecycle account mutations.
+  const dashboardActor=await h.createUser(db,{username:'E2E-DASH',role:'worker',workerCode:'E2E-DASH',processCodes:['XLBV','CAN','EP','SX3']});
+  await h.createUser(db,{username:'e2e-dashboard-manager',role:'manager',processCodes:['XLBV','CAN','EP','SX3']});
+  for(const [code,product,ok,ng,output] of [['XLBV','UI-ZERO',0,0,0],['XLBV','UI-VALID',90,3,93],['XLBV','UI-INVALID',1.5,0,1.5],['CAN','UI-CAN',0,0,0],['EP','UI-EP',80,0,80],['SX3','UI-SX3',20,0,20]]){
+    const [[p]]=await db.query('SELECT id FROM processes WHERE process_code=?',[code]);
+    await db.query("INSERT INTO production_reports (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,status) VALUES (?,?,?,?,?,'MANUAL',?,?,?,2,2,0,80,'approved')",[dashboardActor.workerId,p.id,h.vnDate(0),'A',product,ok,ng,output]);
+  }
   console.log(`KTC_E2E_API_READY http://127.0.0.1:${port}`);
 })().catch((error) => { console.error('E2E server failed', error); process.exit(1); });

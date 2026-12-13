@@ -694,3 +694,39 @@ test('MAI: repeated machine/product runs retain child identity through browser l
     await desktop.close();
   }
 });
+
+
+test('XLBV dashboard actual API renders unavailable and zero distinctly',async({browser})=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ try{
+  await loginManagement(page,{code:'e2e-dashboard-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  const token=await currentUiToken(page);
+  const header={Authorization:'Bearer '+token};
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
+  const summary=await page.request.get(API+'/api/dashboard/summary?from='+today+'&to='+today,{headers:header});
+  expect(summary.status()).toBe(200);
+  const data=(await summary.json()).data;
+  expect(data.worker_performance.efficiency_percent).toBeNull();
+  const process=data.processes.find((p:{process_code:string})=>p.process_code==='XLBV');expect(process).toBeTruthy();
+  const loaded=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/dashboard/summary')&&new URL(r.url()).searchParams.get('process_id')===String(process.id));
+  await page.goto(route('/manager/processes/'+process.id));
+  const response=await loaded;expect(response.status()).toBe(200);
+  const d=(await response.json()).data;
+  expect(d.total_ok).toBeNull();
+  await expect(page.locator('.ptd-kpis').first().locator('article').nth(0).locator('strong')).toContainText('—');
+  await expect(page.locator('.ptd-kpis').first().locator('article').nth(1).locator('strong')).toContainText('—');
+  await expect(page.locator('.ptd-kpis').first().locator('article').nth(2).locator('strong')).toHaveText('—');
+  await expect(page.locator('.ptd-donut')).toHaveCSS('background-color','rgb(229, 231, 235)');
+  await page.getByRole('tab',{name:'Sản phẩm'}).click();
+  const table=page.locator('.ptd-table tbody');
+  await expect(table.getByRole('row').filter({hasText:'UI-ZERO'}).locator('td').nth(3)).toHaveText('0');
+  await expect(table.getByRole('row').filter({hasText:'UI-VALID'}).locator('td').nth(3)).toHaveText('93');
+  await expect(table.getByRole('row').filter({hasText:'UI-INVALID'}).locator('td').nth(3)).toHaveText('—');
+  await page.getByLabel('Sắp xếp').selectOption('actual');
+  await expect(table.getByRole('row').last()).toContainText('UI-INVALID');
+  await page.getByRole('tab',{name:'Công nhân'}).click();
+  const worker=table.getByRole('row').filter({hasText:'E2E-DASH'});
+  await expect(worker.locator('td').nth(3)).toHaveText('—');
+  await expect(worker.locator('td').nth(4)).toHaveText('—');
+ }finally{await context.close();}
+});
