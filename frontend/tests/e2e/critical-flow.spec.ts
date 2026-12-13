@@ -353,13 +353,27 @@ test.describe('Production process browser lifecycle', () => {
       const response=await summary;
       expect(response.status()).toBe(200);
       const data=(await response.json()).data;
-      const fmt=(n:number)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(n);
+      // Mixed-process summary deliberately returns null for unavailable totals.
+      // Assert the actual UI null contract, then check CAN alone independently.
+      const fmt=(n:unknown)=>n==null?'—':new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(Number(n));
       const cards=manager.locator('.dashboard-kpi-card');
       for(const [label,value] of [['Sản lượng OK',data.total_ok],['Sản lượng NG',data.total_ng],['Tổng giờ công',data.worker_performance.actual_worker_hours]] as const){
-        expect(value).not.toBeNull();
-        await expect(cards.filter({hasText:label}).locator('strong')).toContainText(fmt(Number(value)));
+        await expect(cards.filter({hasText:label}).locator('strong')).toContainText(fmt(value));
       }
-      await expect(manager.locator('.dashboard-daily-summary')).toContainText('Tổng sản lượng: '+fmt(Number(data.total_ok)+Number(data.total_ng)));
+      const total=data.total_ok==null||data.total_ng==null?null:Number(data.total_ok)+Number(data.total_ng);
+      await expect(manager.locator('.dashboard-daily-summary')).toContainText('Tổng sản lượng: '+fmt(total));
+      const processId=Number(final.process_id);expect(processId).toBeGreaterThan(0);
+      const day=String(final.work_date).slice(0,10);
+      const scoped=await request.get(API+'/api/dashboard/summary',{headers:mh,params:{from:day,to:day,process_id:processId}});
+      expect(scoped.status()).toBe(200);
+      const can=(await scoped.json()).data;
+      const workerRow=can.worker_summary.find((x:any)=>Number(x.worker_id)===Number(final.worker_id));
+      expect(workerRow).toBeTruthy();
+      expect(Number(workerRow.actual_output)).toBe(editedOk);
+      expect(Number(workerRow.planned_output)).toBe(Number(final.standard_output)*Number(final.actual_time));
+      expect(Number(workerRow.worker_hours)).toBe(Number(final.actual_time));
+      expect(Number(can.total_ok)).toBeGreaterThanOrEqual(editedOk);
+      expect(Number(can.machine_performance.total_machine_hours)).toBeGreaterThanOrEqual(Number(final.machine_lines[0].machine_time_hours));
     });
    }finally{await mobile.close();await desktop.close();}
   });

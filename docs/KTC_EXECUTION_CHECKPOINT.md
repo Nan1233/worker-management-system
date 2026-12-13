@@ -174,3 +174,7 @@ Parent 24e1ef68c2b6203d1a4ee02a1e5ee6abb3cc5931. Browser 49098234652 job 1510301
 
 ## CAN Excel mutation candidate
 Parent 5379bdec51859168a77cdc80c447569b653a88b9. Existing active disposable CAN HTTP test now serializes actual API workbook, reads unchanged export with production readExcelChanges, changes permitted note only, submits actual /api/production/excel-sync, asserts stale retry conflict, immutable identities/standard/time/quantity/children and four-row monthly Q6 (50.45/400). No permission expansion: machine aggregate Excel edits remain read-only by existing contract. Runtime pending. No full criterion promotion or policy activation. Scope CAN only.
+
+
+## CAN Excel/Dashboard failure correction
+Parent f362edb5ce44273e46dd1875a13e35553dfb219c. Excel missing note mapping is a real renderer omission: original CAN layout has no note column; append visible permitted note after original layout, before hidden identity, preserving all original column positions and existing import whitelist. Dashboard mixed-process null is a supported unavailable value, not zero; regression now verifies em dash and independently requires numeric CAN-only worker output/plan/hours and machine accounting using approved API fixture. New runtime pending. No policy activation, no new criterion promotion. CAN 15/17 scoped; official NO.

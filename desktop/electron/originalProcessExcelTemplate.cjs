@@ -1037,6 +1037,19 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   }
   // Append sync identity only after all layout/print-area calculations.
   // Never insert a column into the user-approved visible template.
+  // CAN's approved template has no note column. Append a permitted note
+  // field after the original layout, without shifting any existing columns.
+  if (code === "CAN" && !mapping.some(field => field.key === "note")) {
+    const noteColumn = Math.max(sheet.columnCount, ...mapping.map(field => field.index)) + 1;
+    if (noteColumn >= 16384) throw new Error("Không còn cột Excel để lưu ghi chú và ID đồng bộ");
+    sheet.getCell(config.header, noteColumn).value = "Ghi chú";
+    sheet.getColumn(noteColumn).width = 32;
+    const byId = new Map(reports.map(report => [Number(report.id), report]));
+    for (const entry of syncReportRows) {
+      sheet.getCell(entry.row, noteColumn).value = String(byId.get(Number(entry.id))?.note ?? "");
+    }
+    mapping.push({ index: noteColumn, key: "note", header: "Ghi chú" });
+  }
   const syncIdColumn = Math.max(sheet.columnCount, ...mapping.map(field => field.index)) + 1;
   if (syncIdColumn > 16384) throw new Error("Không còn cột Excel để lưu ID đồng bộ");
   sheet.getCell(config.header, syncIdColumn).value = "_KTC_REPORT_ID";
