@@ -1,0 +1,43 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {execFileSync}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const ExcelJS=require('exceljs');
+const {buildProcessWorkbookLocal}=require('../electron/monthlyWorkbookLocal.cjs');
+const {addXlbvSnapshotSheets}=require('../../shared/xlbvWorkbookSheets.cjs');
+const {summarizeSaved}=require('../../shared/xlbvSavedSummary.cjs');
+const make=(id,output,classification='DIRECT',factor=1,eligible=1)=>({id,worker_id:id,worker_code:'SYNTH-'+id,full_name:'Synthetic',process_code:'XLBV',operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',updated_at:'2026-12-02 10:00:00',product_name:'P1',shift:'A',total_time:2,actual_time:1,deduction_time:1,standard_output:100,training_percent_snapshot:factor*100,tt_ok:output,tt_ng:0,actual_output:output,extra_data:{xlbv_mapping_v1:{version:'xlbv-v1',classification,workerHours:1,eligibleHours:classification==='DIRECT'?eligible:0,trainingFactor:factor,hourlyRate:100,output,ok:output,ng:0,maxReportHours:12,description:'Synthetic'}},dataSource:'production_reports',isApprovedDatabaseRecord:true});
+const read=async b=>{const w=new ExcelJS.Workbook();await w.xlsx.load(b);return w;};
+async function recalc(w,dir,name){
+ const input=path.join(dir,name+'.xlsx'),out=path.join(dir,name+'-out');fs.mkdirSync(out);
+ for(const s of w.worksheets)s.eachRow(r=>r.eachCell(c=>{if(c.formula&&c.value?.formula)c.value={formula:c.formula};}));
+ await w.xlsx.writeFile(input);
+ execFileSync('libreoffice',['-env:UserInstallation='+pathToFileURL(path.join(dir,'profile-'+name)).href,'--headless','--convert-to','xlsx','--outdir',out,input],{stdio:'pipe',timeout:90000});
+ return read(fs.readFileSync(path.join(out,name+'.xlsx')));
+}
+const value=c=>c.formula?c.result:c.value;
+const blank=v=>v===null||v===undefined||v==='';
+test('native H4 boundaries, classifications, zero and legacy; independent recalculation and mutation',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'xlbv-native-'));
+ try{
+ const outputs=[79,80,85,86,90,91,95,96,100,101,102];
+ const reports=outputs.map((p,i)=>make(i+1,p));
+ reports.push({...make(30,999,'OUTSIDE'),worker_id:1},{...make(31,999,'INDIRECT'),worker_id:1},make(40,0,'DIRECT',0),{...make(41,50),extra_data:{}});
+ const w=new ExcelJS.Workbook();addXlbvSnapshotSheets(w,reports,'2026-12');
+ const sheet=w.getWorksheet('TỔNG ĐIỂM');for(let i=0;i<outputs.length;i++)for(const col of ['E','F','G','H'])assert.ok(sheet.getCell(col+(4+i)).formula);
+ const a=await recalc(w,dir,'shared');const sum=a.getWorksheet('TỔNG ĐIỂM');
+ for(let i=0;i<outputs.length;i++){const expected=summarizeSaved(reports.filter(r=>r.worker_id===i+1));assert.equal(value(sum.getCell('H'+(4+i))),expected.H4);assert.equal(value(sum.getCell('E'+(4+i))),expected.E4);}
+ assert.ok(blank(value(sum.getCell('H15'))));assert.ok(blank(value(sum.getCell('H16'))));
+ w.getWorksheet('tt').getCell('P2').value=101;
+ const changed=await recalc(w,dir,'changed');assert.equal(value(changed.getWorksheet('TỔNG ĐIỂM').getCell('H4')),30);
+ for(const legacyLayout of [false,true]){
+ const report=make(100,95,'DIRECT',.5,1);
+ const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'XLBV',xlbvOriginalLayout:legacyLayout,payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{XLBV:{reports:[report]}}}});
+ const book=await read(built.buffer),data=book.getWorksheet('XLBV'),row=legacyLayout?5:3,plan=legacyLayout?'O':'P',ratio=legacyLayout?'Q':'R';
+ assert.ok(data.getCell(plan+row).formula);assert.ok(data.getCell(ratio+row).formula);
+ const actual=await recalc(book,dir,'desktop-'+legacyLayout);assert.equal(value(actual.getWorksheet('XLBV').getCell(plan+row)),50);assert.equal(value(actual.getWorksheet('_KTC_XLBV_SCORE').getCell('H4')),30);
+ book.getWorksheet('_KTC_XLBV_INPUTS').getCell('B'+row).value=.5;
+ const second=await recalc(book,dir,'desktop-mutated-'+legacyLayout);assert.equal(value(second.getWorksheet('XLBV').getCell(plan+row)),25);assert.equal(value(second.getWorksheet('_KTC_XLBV_SCORE').getCell('E4')),25);
+ }
+ console.log('XLBV_NATIVE_RECALCULATION_PASS');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
