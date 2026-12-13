@@ -11,19 +11,19 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         const marks = ids.map(() => "?").join(",");
         // Read all snapshot components in a fixed number of TiDB HTTP requests,
         // rather than opening a transaction and issuing 5+ statements per report.
-        const reports = await query(connection, `SELECT t.*, (SELECT COALESCE(MAX(v.version_no),0) FROM report_versions v WHERE v.report_type='temp' AND v.report_id=t.id) AS _ktc_audit_max_version FROM production_reports_temp t WHERE t.id IN (${marks}) ORDER BY t.id`, ids);
+        const reports = await query(connection, `SELECT t.*, (SELECT COALESCE(MAX(v.version_no),0) FROM report_versions v WHERE v.report_type='temp' AND v.report_id=t.id) AS _ktc_audit_max_version, EXISTS (SELECT 1 FROM production_temp_defects d WHERE d.temp_report_id=t.id) AS _ktc_has_defects, EXISTS (SELECT 1 FROM production_temp_deductions d WHERE d.temp_report_id=t.id) AS _ktc_has_deductions, EXISTS (SELECT 1 FROM production_temp_machine_lines l WHERE l.temp_report_id=t.id) AS _ktc_has_machine_lines FROM production_reports_temp t WHERE t.id IN (${marks}) ORDER BY t.id`, ids);
         if (callerConnection && (reports.length !== ids.length || ids.some(id => !reports.some(row => Number(row.id) === id)) || reports.some(row => Number(row._ktc_audit_max_version) !== 0))) {
             throw new Error('CREATE audit requires every new report and no prior version');
         }
-        const defects = await query(connection,
+        const defects = callerConnection && reports.every(row => Number(row._ktc_has_defects) === 0) ? [] : await query(connection,
             `SELECT d.temp_report_id,d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity
                FROM production_temp_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id
               WHERE d.temp_report_id IN (${marks}) ORDER BY d.temp_report_id,d.id`, ids);
-        const deductions = await query(connection,
+        const deductions = callerConnection && reports.every(row => Number(row._ktc_has_deductions) === 0) ? [] : await query(connection,
             `SELECT d.temp_report_id,d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours
                FROM production_temp_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id
               WHERE d.temp_report_id IN (${marks}) ORDER BY d.temp_report_id,d.id`, ids);
-        const machineLines = await query(connection,
+        const machineLines = callerConnection && reports.every(row => Number(row._ktc_has_machine_lines) === 0) ? [] : await query(connection,
             `SELECT * FROM production_temp_machine_lines WHERE temp_report_id IN (${marks}) ORDER BY temp_report_id,sort_order,id`, ids);
         const machineIds = machineLines.map((line) => Number(line.id)).filter(Boolean);
         const machineDefects = machineIds.length
@@ -32,7 +32,7 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         // The version high-water mark is read in the same transaction snapshot
         // as the parent. Never include the synthetic alias in a restore snapshot.
         const maxById = new Map();
-        const byReport = new Map(reports.map(({ _ktc_audit_max_version, ...report }) => {
+        const byReport = new Map(reports.map(({ _ktc_audit_max_version, _ktc_has_defects, _ktc_has_deductions, _ktc_has_machine_lines, ...report }) => {
             maxById.set(Number(report.id), Number(_ktc_audit_max_version) || 0);
             return [Number(report.id), { ...report, defects: [], deductions: [], machine_lines: [] }];
         }));
