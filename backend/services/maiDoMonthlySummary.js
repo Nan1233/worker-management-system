@@ -40,7 +40,8 @@ function buildMonthlySummaries(rows,processes){
     : calculateMaiDoMonthlyScore([]);
   }
   const result={...identity,report_count:rows.length,actual_output:score.output,planned_output:score.plannedOutput,percent:score.achievement===null?null:score.achievement*100,score:score.score};
-  if(['CAN','EP'].includes(identity.process_code)){
+  // Manual common processes also expose saved quantity/time totals; no workbook score mapping is inferred.
+  if(['CAN','EP','XLBV','SX3'].includes(identity.process_code)){
    const code=identity.process_code;
    const quantityTotal=key=>{
     if(!rows.every(row=>validProcessQuantity(row[key],code)))return null;
