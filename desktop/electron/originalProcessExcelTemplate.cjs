@@ -565,9 +565,10 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if(xlbvMapping && xlbvInputs){
           xlbvInputs.getRow(r).values=[xlbvMapping.classification,xlbvMapping.eligibleHours,xlbvMapping.hourlyRate,xlbvMapping.trainingFactor,xlbvMapping.maxReportHours,xlbvMapping.workerHours];
           const ref=c=>"'_KTC_XLBV_INPUTS'!"+c+r;
-          const training=workbook1?'J'+r:ref('D');
+          const training=(workbook1?'J':'I')+r;
+          const eligible=workbook1?ref('B'):'L'+r;
           const hours=visibleHoursColumn+r;
-          if(xlbvMapping.classification==='DIRECT')cell.value={formula:`IF(AND(${ref('A')}="DIRECT",ISNUMBER(${training}),${training}>=0,${training}<=1,ISNUMBER(${hours}),${hours}>=0,${hours}<=${ref('E')},ISNUMBER(${ref('B')}),${ref('B')}>=0,${ref('B')}<=${hours},ISNUMBER(${ref('C')}),${ref('C')}>=0),${training}*${ref('B')}*${ref('C')},"")`,result:xlbvProjection.plannedOutput??''};
+          if(xlbvMapping.classification==='DIRECT')cell.value={formula:`IF(AND(${ref('A')}="DIRECT",ISNUMBER(${training}),${training}>=0,${training}<=1,ISNUMBER(${hours}),${hours}>=0,${hours}<=${ref('E')},ISNUMBER(${eligible}),${eligible}>=0,${eligible}<=${hours},ISNUMBER(${ref('C')}),${ref('C')}>=0),${training}*${eligible}*${ref('C')},"")`,result:xlbvProjection.plannedOutput??''};
         }
       }
       else if (standardRate !== null && factor !== null) {
@@ -1108,8 +1109,22 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   // Freeze through the employee name column in the actual template layout.
   const workerNameColumn = mapping.find(field => field.key === "workerName")?.index;
   sheet.views=[{state:"frozen",ySplit:config.header,xSplit:Number.isSafeInteger(workerNameColumn) && workerNameColumn > 0 ? workerNameColumn : 3,showGridLines:false}];
+  if(code==="XLBV"&&!workbook1){
+    sheet.getColumn("I").hidden=false;
+    sheet.getCell(config.header,"I").value="% học việc";
+    sheet.getCell(config.header,"L").value="Giờ trực tiếp KH";
+    sheet.getColumn("I").width=Math.max(13,sheet.getColumn("I").width||0);
+    sheet.getColumn("L").width=Math.max(20,sheet.getColumn("L").width||0);
+    const byId=new Map(reports.map(report=>[String(report.id),report]));
+    for(const entry of syncReportRows){
+      const m=savedMapping(byId.get(String(entry.id)));
+      const row=sheet.getRow(entry.row);
+      row.getCell("I").value=m?.trainingFactor??null;row.getCell("I").numFmt="0%";
+      row.getCell("L").value=m?.eligibleHours??null;row.getCell("L").numFmt="#,##0.00";
+    }
+  }
   if(xlbvInputs){
-    addXlbvSnapshotSheets(workbook,reports,yearMonth,{hidden:true,sourceSheet:sheet,sourceRows:syncReportRows,trainingColumn:workbook1?'J':null,hoursColumn:actualTimeColumn,outputColumn});
+    addXlbvSnapshotSheets(workbook,reports,yearMonth,{hidden:true,visibleScore:true,sourceSheet:sheet,sourceRows:syncReportRows,trainingColumn:workbook1?'J':'I',eligibleColumn:workbook1?null:'L',hoursColumn:actualTimeColumn,outputColumn});
   }
   workbook.creator="KTC Production Control";
   workbook.modified=new Date();

@@ -4,12 +4,12 @@ const {project}=require('./xlbvMappingCandidate.cjs');
 // Supplemental read-only snapshot sheets; the managed worksheet and sync IDs
 // stay intact. H4 is per worker/month, never a cross-worker score.
 function addXlbvSnapshotSheets(workbook,reports,yearMonth,options={}){
- const names=options.hidden?{'tt':'_KTC_XLBV_TT','BÊN NGOÀI':'_KTC_XLBV_OUTSIDE','TỔNG ĐIỂM':'_KTC_XLBV_SCORE'}:{};
+ const names=options.hidden?{'tt':'_KTC_XLBV_TT','BÊN NGOÀI':'_KTC_XLBV_OUTSIDE','TỔNG ĐIỂM':options.visibleScore?'TỔNG ĐIỂM':'_KTC_XLBV_SCORE'}:{};
  const sourceRows=new Map((options.sourceRows||[]).map(r=>[String(r.id),r.row]));
  const sheets={};
  for(const name of ['tt','BÊN NGOÀI','TỔNG ĐIỂM']){
   if(workbook.getWorksheet(names[name]||name))throw new Error('XLBV snapshot sheet name conflict: '+name);
-  sheets[name]=workbook.addWorksheet(names[name]||name,options.hidden?{state:'veryHidden'}:{});
+  sheets[name]=workbook.addWorksheet(names[name]||name,options.hidden?{state:name==='TỔNG ĐIỂM'&&options.visibleScore?'visible':'veryHidden'}:{});
  }
  const headers=['ID','Mã NV','Tên NV','Ngày','Ca','Mã SP','Phân loại','Nội dung','I - Hệ số','Giới hạn giờ','Định mức/h','K - Giờ công','L - Giờ KH','OK','O - Kế hoạch','P - Sản lượng','Q - Năng suất','NG'];
  for(const name of ['tt','BÊN NGOÀI']){const sh=sheets[name];sh.addRow(headers);sh.getColumn(9).numFmt='0.00%';sh.getColumn(17).numFmt='0.00%';sh.views=[{state:'frozen',ySplit:1}];}
@@ -29,7 +29,7 @@ function addXlbvSnapshotSheets(workbook,reports,yearMonth,options={}){
    if(options.sourceSheet&&sourceRow){
     const source="'"+options.sourceSheet.name.replace(/'/g,"''")+"'!";
     const inputs="'_KTC_XLBV_INPUTS'!";
-    for(const [col,formula,result] of [[9,(options.trainingColumn?source+options.trainingColumn:inputs+'D')+sourceRow,m.trainingFactor],[11,inputs+'C'+sourceRow,m.hourlyRate],[12,source+options.hoursColumn+sourceRow,m.workerHours],[13,inputs+'B'+sourceRow,m.eligibleHours],[16,source+options.outputColumn+sourceRow,m.output]])row.getCell(col).value={formula,result};
+    for(const [col,formula,result] of [[9,(options.trainingColumn?source+options.trainingColumn:inputs+'D')+sourceRow,m.trainingFactor],[11,inputs+'C'+sourceRow,m.hourlyRate],[12,source+options.hoursColumn+sourceRow,m.workerHours],[13,(options.eligibleColumn?source+options.eligibleColumn:inputs+'B')+sourceRow,m.eligibleHours],[16,source+options.outputColumn+sourceRow,m.output]])row.getCell(col).value={formula,result};
    }
    const valid=`AND(G${n}="DIRECT",COUNT(I${n}:M${n})=5,I${n}>=0,I${n}<=1,J${n}>0,K${n}>=0,L${n}>=0,L${n}<=J${n},M${n}>=0,M${n}<=L${n})`;
    row.getCell(15).value={formula:`IF(${valid},I${n}*M${n}*K${n},"")`,result:p.plannedOutput??''};
@@ -51,6 +51,7 @@ function addXlbvSnapshotSheets(workbook,reports,yearMonth,options={}){
   const available=g.directRows.length>0;
   const plan=available?`IF(AND(K${n}=0,COUNT(${refs('O')})=${g.directRows.length}),SUM(${refs('O')}),"")`:'""';
   const output=available?`IF(AND(ISNUMBER(E${n}),COUNT(${refs('P')})=${g.directRows.length}),SUM(${refs('P')}),"")`:'""';
+  if(available)row.getCell(4).value={formula:`SUM(${refs('L')})`,result:m.hours.DIRECT};
   row.getCell(5).value={formula:plan,result:m.E4??''};
   row.getCell(6).value={formula:output,result:m.F4??''};
   row.getCell(7).value={formula:`IF(AND(ISNUMBER(E${n}),E${n}>0,ISNUMBER(F${n})),F${n}/E${n},"")`,result:m.G4??''};

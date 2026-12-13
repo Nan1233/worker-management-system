@@ -798,5 +798,6 @@ test('XLBV v1 workbook preserves native target and achievement formulas independ
  const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'XLBV',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{XLBV:{reports:[report]}}}});
  const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);const row=book.getWorksheet('XLBV').getRow(WORKBOOK1_FORMS.XLBV.first);
  assert.equal(row.getCell('J').value,.5);assert.equal(row.getCell('M').value,5);assert.match(row.getCell('P').formula,/_KTC_XLBV_INPUTS/);assert.equal(book.getWorksheet('_KTC_XLBV_INPUTS').getCell('B'+row.number).value,4);assert.equal(book.getWorksheet('_KTC_XLBV_INPUTS').getCell('C'+row.number).value,100);assert.equal(row.getCell('P').result,200);assert.match(row.getCell('R').formula,/Q\d+\/P\d+/);assert.equal(row.getCell('R').result,.95);
- assert.deepEqual(book.worksheets.filter(s=>!s.name.startsWith('_KTC_')).map(s=>s.name),['XLBV']);
+ assert.deepEqual(book.worksheets.filter(s=>!s.name.startsWith('_KTC_')).map(s=>s.name),['XLBV','TỔNG ĐIỂM']);
+ assert.equal(book.getWorksheet('TỔNG ĐIỂM').state,'visible');
 });
