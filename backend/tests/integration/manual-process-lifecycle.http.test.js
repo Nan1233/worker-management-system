@@ -276,6 +276,17 @@ for (const processCode of ['CAN', 'EP']) {
       [created.body.id]
     );
     assert.deepEqual([Number(stored.total_time), Number(stored.actual_time), Number(stored.deduction_time), Number(stored.actual_output), stored.status], [3, 2.5, 0.5, 100, 'approved']);
+    if(processCode==='EP'){
+      await h.createUser(state.db,{username:'ep-accounting-admin',role:'admin',processCodes:['EP']});
+      const token=(await h.loginManagement('ep-accounting-admin','Passw0rd!x')).token;
+      const dashboard=await h.request('GET','/api/dashboard/summary?from='+workDate+'&to='+workDate+'&process_id='+processRow.id,{token});
+      assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+      const data=dashboard.body.data;
+      assert.deepEqual([data.approved_count,data.total_ok,data.total_ng],[1,100,0]);
+      assert.deepEqual([data.machine_performance.machine_count,data.machine_performance.machine_line_count,data.machine_performance.total_machine_hours,data.machine_performance.counted_output,data.machine_performance.total_ok,data.machine_performance.total_ng],[1,1,2.5,100,100,0]);
+      assert.deepEqual([data.worker_summary[0].worker_hours,data.worker_summary[0].actual_output,data.worker_summary[0].planned_output],[2.5,100,250]);
+      assert.equal(data.worker_summary[0].completion_percent,40);
+    }
   });
 }
 
@@ -624,6 +635,7 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   assert.deepEqual([ds.approved_count,ds.total_ok,ds.total_ng],[4,50.3,.15]);
   assert.equal(ds.daily_summary.length,2);
   assert.deepEqual(ds.shift_summary.map(x=>[x.shift,x.report_count,x.ok,x.ng]),[['A',4,50.3,.15]]);
+  assert.deepEqual([ds.machine_performance.machine_count,ds.machine_performance.machine_line_count,ds.machine_performance.total_machine_hours,Math.round(ds.machine_performance.counted_output*100),Math.round(ds.machine_performance.total_ok*100),Math.round(ds.machine_performance.total_ng*100)],[2,4,4.5,5045,5030,15]);
   const machineTotals=ds.machine_summary.reduce((s,x)=>[s[0]+Number(x.machine_hours),s[1]+Math.round(Number(x.counted_output)*100),s[2]+Math.round(Number(x.ok)*100),s[3]+Math.round(Number(x.ng)*100)],[0,0,0,0]);
   assert.deepEqual(machineTotals,[4.5,5045,5030,15]);
   const workerTotals=ds.worker_summary.find(x=>Number(x.worker_id)===Number(nonzero.worker_id));
