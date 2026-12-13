@@ -195,3 +195,8 @@ test('EP pending and approved KPI distinguish missing, zero and invalid piece qu
  }
  for(const value of [null,0,2]){const result=approved.exports.kpi({process_id:60003,actual_time:value,total_time:value});assert.equal(result.actualTime,value);assert.equal(result.totalTime,value);}
 });
+
+ test('XLBV canonical and legacy pending/approved KPI never infer missing quantities or plans',()=>{
+ const af=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');const a=new Module(af,module);a.filename=af;a.paths=Module._nodeModulePaths(path.dirname(af));const orig=a.require.bind(a);a.require=id=>id==='./managerReportsPresentation'?loaded.exports:orig(id);a._compile(ts.transpileModule(fs.readFileSync(af,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,af);
+ for(const fn of [kpi,a.exports.kpi])for(const identity of [{process_code:'XLBV'},{process_id:6},{process_id:60004}])for(const value of [null,'',1.5,-1,0,93]){const m=fn({...identity,actual_output:value,tt_ok:value,tt_ng:0,standard_output:80,actual_time:2,tt_dinh_muc:160,nang_suat_percent:100,training_percent_snapshot:50});const expected=value===0||value===93?value:null;assert.deepEqual([m.actual,m.ok,m.ng,m.ttDinhMuc,m.nangSuat,m.hv],[expected,expected,0,null,null,null]);}
+});

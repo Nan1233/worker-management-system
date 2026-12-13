@@ -783,3 +783,7 @@ test('XLBV historical quantities render distinctly in worker history',async({bro
   }
  }finally{await context.close();}
 });
+
+ test('XLBV saved detail parity in worker and manager approved views',async({browser})=>{
+ const c=await phoneContext(browser),d=await browser.newContext();try{const w=await c.newPage();await loginWorker(w,'E2E-DASH');await w.goto(route('/worker/history'));const row=w.getByRole('row').filter({hasText:'UI-VALID'});await row.getByRole('button',{name:'Chi tiết'}).click();const card=w.getByTestId('xlbv-saved-kpi');await expect(card).toContainText('93');await expect(card.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');const id=hashPath(w).split('/').pop();expect(Number(id)).toBeGreaterThan(0);const m=await d.newPage();await loginManagement(m,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);await m.goto(route('/manager/report/'+id+'?source=approved'));await expect(m.getByTestId('xlbv-saved-kpi')).toContainText('93');await expect(m.getByTestId('xlbv-saved-kpi').getByText('% năng suất').locator('..').locator('strong')).toHaveText('—');}finally{await c.close();await d.close();}
+});

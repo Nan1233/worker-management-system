@@ -4,7 +4,7 @@ Source baseline 2915ec2077d5e59e00baa3072db5aad0feaae208. Operational categories
 
 | Scope | Requirement / source | Regression and runtime evidence | Status / gap |
 |---|---|---|---|
-| Input and FE validation | Manual XLBV form, processFormSchemas.ts | Browser 49113006130/151076873728 SUCCESS (mobile and lifecycle); invalid input coverage remains open | FAIL; Browser 151095789948 fractional validation; source fix pending runtime |
+| Input and FE validation | Manual XLBV form, processFormSchemas.ts | Browser 49113006130/151076873728 SUCCESS (mobile and lifecycle); invalid input coverage remains open | FULL PASS; 65cd071e Browser 49122714716/151107441966 all five invalid input cases PASS and valid lifecycle retained |
 | BE validation and quantities | Whole pieces, manual submission | 49111987866/151073656482 3/3 per Technical Lead | FULL PASS for integer submission boundary only |
 | Historical standard, OK/NG and defects | Saved standard and child graph | c0198a3a: HTTP Push 151092159099 and PR 151092178832 3/3 PASS; saved rate 80 and nonzero NG details | FULL PASS (locked saved-value scope) |
 | Hours/deductions | Saved operational values | c0198a3a: same HTTP jobs; nonzero deductions and saved hours | FULL PASS (saved hours/deductions; I/K/L separately blocked) |
@@ -45,3 +45,6 @@ f5852703 Browser 49121599738/151103937489 30 PASS/3 FAIL. Dashboard login fixtur
 
 ## Runtime checkpoint 32bc5af6
 Browser 49121998366/151105180437 32 PASS/3 FAIL; XLBV independent OK/NG/deduction/zero hours, valid lifecycle and worker statistics PASS. Missing product correctly blocked but shared standard validator precedes product error; XLBV-specific required product precedence correction added. Dashboard login failures superseded by shorter synthetic account source fix, 49122220685/151105887651 logs 404 at inspection. Actual manager pending/approved KPI and workspace fallback calculations found to infer XLBV target/productivity; XLBV canonical/legacy nullable quantity/plan branches added, worker history formatter and real history Browser regression added. New runtime pending; Manager detail route parity, legacy/missing fixtures and shared renderer verification remain open. 5 FULL PASS/1 SCOPED/1 FAIL/2 BLOCKED; 8/20. No change to owner rules or Task16–20 gates.
+
+## Runtime checkpoint 65cd071e
+Browser 49122220685/151105887651 34 PASS/1 FAIL (missing product), XLBV dashboard actual UI, worker statistics and CAN/EP/SX3 shared renderer PASS. New Browser 49122714716/151107441966 35 PASS/1 FAIL (MAI separate Task17); all five invalid-input cases, Dashboard UI, Worker Statistics, Worker History and shared renderer PASS. FE FULL PASS. Added shared saved XLBV detail supplement for manager/worker and canonical/legacy missing/invalid/zero KPI regression plus actual approved detail Browser test. New tests not yet runtime verified; pending detail coverage remains open. Current 6 FULL PASS/1 SCOPED/0 FAIL/2 BLOCKED; official 8/20. No gate changes.
