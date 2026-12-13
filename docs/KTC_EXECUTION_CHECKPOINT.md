@@ -79,3 +79,6 @@
 
 ## Task 07 A1
 - Staged CAN participation policy and normalization helper, with regression; no live caller changes. Owner decision resolved; 1/17 source pass, 16 partial. A2/A3/A4 integration required before activation. NOT RUN.
+
+## Task 07 A2
+- Added staged lock and occupancy transaction primitives and create/update helper integration points. No live invocation; A3/A4 and atomic activation still required. Regression NOT RUN; 1/17 SOURCE PASS.

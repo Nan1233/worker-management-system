@@ -30,6 +30,13 @@ function machineIntervalTimestamp(value) {
     return Number.isFinite(timestamp) ? timestamp : `invalid:${raw}`;
 }
 
+// Staged update helper for the CAN writer integration. It deliberately
+// does not alter the current live transaction until approved edit/restore
+// and the FE interval contract are ready.
+async function lockAndCheckCanPendingScope(connection, scope) {
+    await createModel.lockCanParticipationKeys(scope,connection);
+    return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
+}
 function machineIntervalSignature(lines) {
     return (Array.isArray(lines) ? lines : []).map((line) => [
         Number(line?.machine_id) || 0,

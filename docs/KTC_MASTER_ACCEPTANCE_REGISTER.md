@@ -45,3 +45,6 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 
 ### Task 07 A1 (parent 2c098726cdc9749ecc37c1862653bc38b49c8be6)
 - R3/R5, criteria 8/9: pure CAN half-open interval and conflict policy, normalization helper, behavioral regression. Not activated in any writer pending A2–A4. Prior Owner decision blockers resolved; implementation partial. Task 07 1/17 source pass. Indirect Task 02–06 shared module imports only; inherited historical evidence, compatibility regression queued Task 17. NOT RUN.
+
+### Task 07 A2 staged capacity transaction (parent 2198315fb69abf2a6b5062813dcb9ce19e33767d)
+- Criteria 8/9/11, R3/R5: canonical worker and machine locks independent of date/shift and daily-hours flag, occupancy reads pending and approved under transaction, legacy dates conservative, helpers staged in create and update. NOT ACTIVE; approved edit/restore, activation and UI still pending. Existing behavior unchanged. Regression source NOT RUN; no criterion promoted. Impact Task 02–06 shared model modules only; unaffected PASS retained, compatibility queued Task 17.

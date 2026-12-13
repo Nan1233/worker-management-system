@@ -283,6 +283,14 @@ module.exports = {
         );
     },
 
+    // Staged CAN lock helper. All writers must adopt it atomically before activation.
+    async lockCanParticipationKeys(scope, executor = db) {
+        const {canCapacityScopes}=require('../domain/canCapacityTransaction');
+        const keys=canCapacityScopes(scope).map(key=>crypto.createHash("sha256").update(key,"utf8").digest("hex")).sort();
+        await query(executor,`INSERT INTO production_report_duplicate_locks (logical_key,last_used_at) VALUES ${keys.map(()=>"(?, NOW())").join(",")} ON DUPLICATE KEY UPDATE last_used_at=last_used_at`,keys);
+        await query(executor,`SELECT logical_key FROM production_report_duplicate_locks WHERE logical_key IN (${keys.map(()=>"?").join(",")}) ORDER BY logical_key FOR UPDATE`,keys);
+    },
+
     async lockMachineCapacityKeys(processId, workDate, shift, machineLines, executor = db) {
         const machines = [...new Set((Array.isArray(machineLines) ? machineLines : [])
             .map((line) => String(line?.machine_code || "").trim().toUpperCase())

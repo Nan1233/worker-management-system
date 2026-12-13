@@ -11,6 +11,11 @@ const { createSubmissionAuditWriter } = require("./productionTempSubmissionAudit
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { validateMachineWorkerCapacityLocked } = require("./factoryMachineRuleService");
+// Staged create helper: no active invocation before all writers are integrated.
+async function lockAndCheckCanSubmissionScope(connection, scope) {
+    await createModel.lockCanParticipationKeys(scope,connection);
+    return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
+}
 const { buildLogicalDuplicateKey } = require("./logicalDuplicateReportService");
 const {
     isMaiProcess,
