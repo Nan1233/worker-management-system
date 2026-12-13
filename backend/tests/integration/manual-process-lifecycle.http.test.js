@@ -381,6 +381,14 @@ const {verifyReviewLifecycle}=require('./reviewLifecycleAssertions');
 for(const code of ['XLBV','SX3','CAN','EP']){
  test(code+': review transitions, stale edits and approved snapshot integrity',opts,async()=>{
   const body=await h.manualReportBody(state.db,{processCode:code,workDate:h.vnDate(-7),shift:'B',ok:90,actualHours:2,deductionHours:0.5,productCode:'SYNTH-'+code,standardOutput:80});
+  if(code==='XLBV'){
+   const [[defect]]=await state.db.query("SELECT id,defect_code FROM defect_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[body.process_id]);
+   assert.ok(defect);assert.equal(body.deductions.length,1);
+   Object.assign(body,{tt_ng:3,actual_output:93,defects:[{defect_type_id:defect.id,defect_code:defect.defect_code,quantity:3}]});
+   await h.createUser(state.db,{username:'xlbv-peer',role:'worker',workerCode:'XLBVPEER',processCodes:['XLBV']});
+   await h.createUser(state.db,{username:'xlbv-outsider',role:'manager',processCodes:['EP']});
+   body.machine_lines=[];
+  }
   const machine=['CAN','EP'].includes(code);
   if(machine){
    const [[row]]=await state.db.query('SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code=?',[body.process_id,'SYNTH-'+code+'-MA']);
@@ -391,7 +399,7 @@ for(const code of ['XLBV','SX3','CAN','EP']){
   assert.equal(Number(versions[0].standard_output),80);
   const historicalVersionId=Number(versions[0].id);
   assert.ok(Number.isSafeInteger(historicalVersionId)&&historicalVersionId>0);
-  await verifyReviewLifecycle({db:state.db,workerToken:state.workerToken,managerToken:state.managerToken,body,code,machine,historicalVersionId});
+  await verifyReviewLifecycle({db:state.db,workerToken:state.workerToken,managerToken:state.managerToken,body,code,machine,historicalVersionId,...(code==='XLBV'?{peerToken:(await h.loginWorker('XLBVPEER')).token,outsiderToken:(await h.loginManagement('xlbv-outsider','Passw0rd!x')).token}:{})});
  });
 }
 

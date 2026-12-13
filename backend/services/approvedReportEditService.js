@@ -417,10 +417,10 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       validation.normalized.actual_output = output.actualOutput;
     }
 
-    // A CAN/EP note-only edit is not an accounting mutation. Keep the existing
+    // A CAN/EP/XLBV note-only edit is not an accounting mutation. Keep the existing
     // report/child identities and historical values, while still passing through
     // authorization, capacity validation, version locking, transaction and audit.
-    const canEpNoteOnly = [PROCESS_IDS.CAN,PROCESS_IDS.EP].includes(normalizeProcessId(before.process_id)) &&
+    const canEpNoteOnly = [PROCESS_IDS.CAN,PROCESS_IDS.EP,PROCESS_IDS.XLBV].includes(normalizeProcessId(before.process_id)) &&
       Object.keys(inputPatch).every(key=>key==='note'||key==='reason'||key==='expected_updated_at'||key==='process_id') &&
       Object.prototype.hasOwnProperty.call(inputPatch, 'note');
     const allowed = canEpNoteOnly ? ['note'] : ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];

@@ -4,7 +4,7 @@ const h = require('./harness');
 
 // Exercise actual review transitions with version checks. Do not assume a
 // process-specific scoring formula or mutate the authoritative machine output.
-async function verifyReviewLifecycle({db, workerToken, managerToken, body, code, machine=false, historicalVersionId=null}) {
+async function verifyReviewLifecycle({db, workerToken, managerToken, body, code, machine=false, historicalVersionId=null,peerToken=null,outsiderToken=null}) {
   const created = await h.submitReport(workerToken, body);
   assert.equal(created.status,201,JSON.stringify(created.body));
   const id=created.body.id;
@@ -33,6 +33,16 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
     assert.ok(row);
     assertHistorical(row,stage);
   };
+  const checkManualChildren=async(pending,reportId)=>{
+    if(code!=='XLBV')return null;
+    const prefix=pending?'production_temp':'production_report',fk=pending?'temp_report_id':'report_id';
+    const read=async suffix=>(await db.query('SELECT * FROM ?? WHERE ??=? ORDER BY id',[prefix+'_'+suffix,fk,reportId]))[0];
+    const defects=await read('defects'),deductions=await read('deductions'),lines=await read('machine_lines');
+    assert.deepEqual(defects.map(r=>[Number(r.defect_type_id),Number(r.quantity)]),body.defects.map(r=>[Number(r.defect_type_id),Number(r.quantity)]));
+    assert.deepEqual(deductions.map(r=>[Number(r.deduction_type_id),Number(r.hours)]),body.deductions.map(r=>[Number(r.deduction_type_id),Number(r.hours)]));
+    assert.deepEqual(lines,[]);return {defects,deductions,lines};
+  };
+  await checkManualChildren(true,id);
   await assertPendingHistorical('submission');
   const detail=async()=>{
     const res=await h.request('GET','/api/production-temp/'+id,{token:workerToken});
@@ -42,6 +52,12 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const initial=await detail();
   assert.equal(initial.status,'pending');
   assert.ok(initial.updated_at);
+  if(code==='XLBV'){
+    const denied=await h.request('PUT','/api/production-temp/'+id,{token:peerToken,body:{note:'unauthorized',expected_updated_at:initial.updated_at}});
+    assert.equal(denied.status,403,JSON.stringify(denied.body));
+    const deniedReview=await h.request('POST','/api/production-temp/approve-selected',{token:outsiderToken,body:{ids:[id]}});
+    assert.equal(deniedReview.status,403,JSON.stringify(deniedReview.body));
+  }
   const patch={...body,note:'Synthetic pending correction',expected_updated_at:initial.updated_at};
   const pending=await h.request('PUT','/api/production-temp/'+id,{token:workerToken,body:patch});
   assert.equal(pending.status,200,JSON.stringify(pending.body));
@@ -77,7 +93,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const resubmitted=await h.request('PUT','/api/production-temp/'+id,{token:workerToken,body:{...body,note:'Synthetic resubmission',expected_updated_at:rejectedRow.updated_at}});
   assert.equal(resubmitted.status,200,JSON.stringify(resubmitted.body));
   const returned=await detail();
-  await assertPendingHistorical('resubmission');
+  await assertPendingHistorical('resubmission');await checkManualChildren(true,id);
   assert.equal(Number(returned.id),Number(id));
   assert.equal(returned.status,'pending');
   assert.equal(returned.review_note??null,null);
@@ -89,7 +105,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const approvedId=approval.body.data.approved_ids[0];
   const [[before]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   assert.ok(before);
-  await assertApprovedHistorical(before,'approval');
+  await assertApprovedHistorical(before,'approval');await checkManualChildren(false,approvedId);
   const update={...(machine?{}:{...body,tt_ok:Number(before.tt_ok)+1,actual_output:Number(before.actual_output)+1}),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
   const changed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:update});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
@@ -105,10 +121,27 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const approvedAudit=async()=>Number((await db.query("SELECT COUNT(*) AS n FROM activity_logs WHERE action='REPORT_UPDATED' AND entity_type='approved_report' AND entity_id=?",[String(approvedId)]))[0][0].n);
   const auditBefore=await approvedAudit();
   const raceVersion=after.updated_at;
+  const beforeNoteChildren=await checkManualChildren(false,approvedId);
+  if(code==='XLBV'){
+    const read=async(table,where,args)=>(await db.query('SELECT * FROM ?? WHERE '+where+' ORDER BY id',[table,...args]))[0];
+    const snapshot=async()=>({
+      parent:await read('production_reports','id=?',[approvedId]),
+      children:await checkManualChildren(false,approvedId),
+      versions:await read('report_versions',"report_type='approved' AND report_id=?",[approvedId]),
+      actions:await read('report_action_logs',"report_type='approved' AND report_id=?",[approvedId]),
+      edits:await read('report_edit_logs',"report_type='approved' AND report_id=?",[approvedId]),
+      semantic:await read('activity_logs',"entity_type='approved_report' AND entity_id=?",[String(approvedId)])
+    });
+    const baseline=await snapshot();
+    await db.query("CREATE TRIGGER xlbv_approved_audit_fault BEFORE INSERT ON activity_logs FOR EACH ROW BEGIN IF NEW.action='REPORT_UPDATED' AND NEW.entity_type='approved_report' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='XLBV injected audit failure'; END IF; END");
+    let failed;try{failed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note:'XLBV rollback probe',reason:'XLBV injected audit failure',expected_updated_at:raceVersion}});}finally{await db.query('DROP TRIGGER xlbv_approved_audit_fault');}
+    assert.equal(failed.status,500,JSON.stringify(failed.body));assert.deepEqual(await snapshot(),baseline,'failed XLBV edit rolls back parent, children and semantic audit graph');
+  }
   const approvedRace=await Promise.all(['Approved concurrent A','Approved concurrent B'].map(note=>h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note,reason:'Synthetic concurrent approved edit',expected_updated_at:raceVersion}})));
   assert.deepEqual(approvedRace.map(result=>result.status).sort((a,b)=>a-b),[200,409],code+' concurrent approved writes');
   const [[winnerRow]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   await assertApprovedHistorical(winnerRow,'concurrent approved edit');
+  if(code==='XLBV')assert.deepEqual(await checkManualChildren(false,approvedId),beforeNoteChildren,'note-only edit preserves child identities');
   assert.equal(winnerRow.note,approvedRace[0].status===200?'Approved concurrent A':'Approved concurrent B');
   assert.ok(new Date(winnerRow.updated_at).getTime()>new Date(raceVersion).getTime());
   assert.equal(await approvedAudit(),auditBefore+1);
@@ -146,7 +179,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   ]);
   assert.deepEqual(mixed.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' edit versus restore');
   const final=await readApproved();
-  await assertApprovedHistorical(final,'edit versus restore');
+  await assertApprovedHistorical(final,'edit versus restore');await checkManualChildren(false,approvedId);
   assert.equal(final.note,mixed[0].status===200?'Mixed race edit winner':winnerRow.note);
   assert.ok(new Date(final.updated_at).getTime()>new Date(restored.updated_at).getTime());
   assert.equal(await approvedAudit(),editAuditBefore+(mixed[0].status===200?1:0));
