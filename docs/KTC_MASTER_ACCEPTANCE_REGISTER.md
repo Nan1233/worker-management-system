@@ -186,3 +186,32 @@ Parent 839bc1a5fd7736e1b0b15933bcead132554c52b9. Safe 49101155936 job 1510393661
 
 ## CAN technical sign-off candidate
 Parent ef971fc12f74ea3f994fca1d7fe608e37923ae42. Safe 49101367853 CAN-policy job 151040089215 reached monthly assertion line786 after successful real note import, full child snapshot equality and stale 409; failed because projected SQL rows lacked status required by monthly summarizer. Fix test to read complete post-import approved rows; keep all expected metrics. CAN legacy 151040089141 success. Add CAN-only dashboard deduction total from scoped approved parents, dedicated kg/hundredths KPI UI for output, OK/NG, plan, machine efficiency, machine/worker hours and deduction, actual process detail browser parity and HTTP deduction assertion. Runtime pending. No activation, no official promotion.
+
+
+## Task 07 independent technical sign-off — 2026-12-13
+
+Evidence code SHA: 75e8cc84135b70c765fab98ee90499aad76da282. This table supersedes earlier CAN status tallies only; it does not waive locked requirements or task-level release gates. FULL PASS below is criterion-level technical acceptance in disposable environment, not production activation or official task acceptance.
+
+Verified Safe Source 49101769284: CAN legacy 151041361250 SUCCESS; CAN-policy 151041361361 SUCCESS, actual HTTP 1/1 and serialized DB/API/XLSX 1/1, zero failures. Log explicitly confirms workbook note import, stale retry, immutable accounting and monthly Q6. Four approved rows: 50.45 kg, OK 50.30, NG .15, net 4h, gross 4.5h, deduction .5h, plan 400, completion 12.6125%, score 0. Aggregate HTTP 151042032570 SUCCESS; backend/frontend SUCCESS. FAST 49101769280 all five jobs SUCCESS. Prior Browser 49100500455/151037261552 27/27 and 49101367861/151040011753 SUCCESS; new detailed CAN KPI Browser 49101769329/151041288873 still running at inspection. Electron 151041361182 and Windows 151041288742 still running. Do not claim their completion.
+
+| # | Locked criterion | Source / evidence | Status | Remaining condition |
+|---|---|---|---|---|
+|01|Input|ProcessBasicInfoSection, ProcessPage; actual CAN browser form/lifecycle 151037261552, current CAN HTTP|FULL PASS|None for input itself|
+|02|FE validation|processPageValidation; actual invalid inputs and overnight browser lifecycle 151037261552|SCOPED PASS|Authoritative shift window validation|
+|03|BE validation|reportValidation, machineLineValidationService, canCapacityTransaction; current CAN HTTP and active policy|BLOCKED|Owner shift windows and production-date attribution; enforce against confirmed schedule|
+|04|Historical standard|approvedReportEditService, maiDoMonthlySummary; historical authority and full post-import SQL parity 151041361361|FULL PASS|None|
+|05|Actual kg|productionMetricPrimitives, decimal HTTP lifecycle and export parity 151041361250/151041361361|FULL PASS|None|
+|06|OK/NG|parent/child exact hundredths, HTTP/SQL/XLSX 151041361361|FULL PASS|None|
+|07|NG detail|machineLineValidationService, approval/edit/restore, child IDs preserved after import 151041361361|FULL PASS|None|
+|08|Worker hours|approved parent net accounting and post-import monthly parity 151041361361|FULL PASS|None for accounting; shift admission separately tracked|
+|09|Machine hours/capacity|migration 062, canCapacityTransaction; active overlap/return/overnight and 4.5h parity 151041361361|SCOPED PASS|Authoritative shift/date boundaries; policy activation is a separate approval|
+|10|Deductions|machineLineValidationService, .5h accounting and unchanged child IDs 151041361361|FULL PASS|None|
+|11|Pending|productionTempSubmissionService/productionTempUpdateModel; retry, contention, edit, resubmit and rollback 151041361361|FULL PASS|None for implemented lifecycle in disposable tests|
+|12|Approval/external proposal|productionTempApprovalModel and active HTTP; authorization, overlap, stale, rollback, approval/repeat 151041361361|FULL PASS|None for implemented lifecycle|
+|13|Approved edit/restore|approvedReportEditService, restore service; concurrency, restore, note-only child identity and stale 409 151041361361|FULL PASS|None for implemented lifecycle|
+|14|Day/shift/month aggregate|maiDoMonthlySummary and scoped dashboard SQL; post-import monthly Q6 and day/shift/worker/machine parity 151041361361|SCOPED PASS|Monthly technical calculation PASS; authoritative overnight production-date attribution still open for day/shift aggregation|
+|15|Q6 formula|calculateMaiDoMonthlyScore, buildCommonProcessMonthlySummaries; ratio of totals and post-import Q6 151041361361|FULL PASS|None for formula|
+|16|Dashboard|dashboardController, ProcessTrackingDetail; SQL/API deduction and accounting 151041361361, frontend build PASS|SCOPED PASS|New detailed seven-KPI Browser runtime not yet concluded|
+|17|Excel/Electron|originalProcessExcelTemplate, excelDbSync, real HTTP import and serialized workbook 151041361361; FAST desktop SUCCESS|SCOPED PASS|Independent Electron gate pending; full-month workbook score-sheet recalculation not demonstrated by four-row fixture|
+
+Totals: 11 FULL PASS, 5 SCOPED PASS, 0 FAIL, 1 BLOCKED. Criterion-level promotion recorded, historical task acceptance 6/20 unchanged. Task 07 OFFICIAL ACCEPTED NO. Owner must supply A/B/C/D start/end, calendar/rotation applicability and overnight production-date attribution; separately approve eventual CAN capacity activation. Policy remains OFF. No merge, deploy, live database changes or gate relaxation. Task 08–20 paused. This documentation-only commit preserves code evidence SHA above.
