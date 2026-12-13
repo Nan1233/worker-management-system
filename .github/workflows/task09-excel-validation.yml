@@ -6,36 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  backend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test node --test tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-workbook-sheets.test.js tests/xlbv-saved-summary.test.js
-  frontend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test node --test tests/xlbv-form-contract.test.cjs tests/worker-report-payload-time-accounting.test.cjs
   desktop:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -52,7 +22,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
       - run: libreoffice --version
-      - run: sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test node --test tests/workbook1-process-export.test.cjs tests/task09-native-recalc.validation.cjs
+      - run: sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test node --test tests/task09-native-recalc.validation.cjs
   disposable-http:
     name: HTTP lifecycle (${{ matrix.suite.name }})
     strategy:

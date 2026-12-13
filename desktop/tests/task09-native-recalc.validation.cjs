@@ -32,7 +32,10 @@ test('native H4 boundaries, classifications, zero and legacy; independent recalc
  for(const legacyLayout of [false,true]){
  const report=make(100,95,'DIRECT',.5,1);
  const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'XLBV',xlbvOriginalLayout:legacyLayout,payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{XLBV:{reports:[report]}}}});
- const book=await read(built.buffer),data=book.getWorksheet('XLBV'),row=legacyLayout?5:3,plan=legacyLayout?'O':'P',ratio=legacyLayout?'Q':'R';
+ const book=await read(built.buffer),data=book.getWorksheet('XLBV'),plan=legacyLayout?'O':'P',ratio=legacyLayout?'Q':'R';
+ const meta=JSON.parse(book.getWorksheet('_KTC_SYNC').getCell('A1').value),idCol=meta.columns.find(c=>c.key==='id').index;
+ let row;data.eachRow(r=>{if(Number(r.getCell(idCol).value)===report.id)row=r.number;});assert.ok(row,'managed report identity '+legacyLayout);
+ console.log('XLBV_LAYOUT',legacyLayout,row,plan,data.getCell(plan+row).value);
  assert.ok(data.getCell(plan+row).formula);assert.ok(data.getCell(ratio+row).formula);
  const actual=await recalc(book,dir,'desktop-'+legacyLayout);assert.equal(value(actual.getWorksheet('XLBV').getCell(plan+row)),50);assert.equal(value(actual.getWorksheet('_KTC_XLBV_SCORE').getCell('H4')),30);
  book.getWorksheet('_KTC_XLBV_INPUTS').getCell('B'+row).value=.5;

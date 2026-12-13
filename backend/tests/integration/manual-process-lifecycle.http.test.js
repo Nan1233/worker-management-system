@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const mysql = require('mysql2/promise');
 const h = require('./harness');
+const {validateTarget,assertRuntime,verifyIdentity}=require('./disposableGuard.cjs');
 const {ensureNotificationFixtureSchema}=require('./notificationFixtureSchema');
 
 
@@ -74,17 +75,13 @@ async function verifyCanMigration(connection, dbName, sql) {
   state.canMigrationVerified = true;
 }
 
-async function initializeManualProcessDatabase() {
+async function initializeManualProcessDatabase(connection) {
   const env = process.env;
-  const connection = await mysql.createConnection({
-    host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
-    user: env.KTC_IT_DB_USER, password: env.KTC_IT_DB_PASSWORD || '', multipleStatements: true
-  });
-  try {
-    const dbName = String(env.KTC_IT_DB_NAME);
-    await connection.query('CREATE DATABASE IF NOT EXISTS ?? CHARACTER SET utf8mb4', [dbName]);
-    await connection.query('USE ??', [dbName]);
-    const [existing] = await connection.query('SELECT table_name AS name FROM information_schema.tables WHERE table_schema=?', [dbName]);
+  const target=validateTarget(env);
+  assertRuntime(env,target,globalThis);
+  const dbName=target.database;
+  {
+    const existing=await verifyIdentity(connection,dbName);
     if (existing.length) {
       await connection.query('SET FOREIGN_KEY_CHECKS=0');
       for (const row of existing) await connection.query(`DROP TABLE IF EXISTS \`${row.name}\``);
@@ -124,8 +121,8 @@ async function initializeManualProcessDatabase() {
     for (const { name } of presentRows) if (resetTables.has(name)) {
       await connection.query(`TRUNCATE TABLE \`${name}\``);
     }
-  } finally {
-    await connection.end();
+    await verifyIdentity(connection,dbName);
+    assertRuntime(env,target,globalThis);
   }
 }
 
