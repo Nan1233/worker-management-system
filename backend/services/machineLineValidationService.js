@@ -70,11 +70,14 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 if (typeof value !== "number" && typeof value !== "string") return false;
                 return validProcessQuantity(value,quantityProcess);
             };
-            if (quantityProcess === "CAN") {
+            if (["CAN","EP"].includes(quantityProcess)) {
                 const validHours = value => (typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()))) && Number.isFinite(Number(value)) && Number(value) >= 0;
                 const missingActual = line.actual_time_hours == null || (typeof line.actual_time_hours === "string" && line.actual_time_hours.trim() === "");
-                if (missingActual ? !validHours(line.machine_time_hours) : !validHours(line.actual_time_hours)) {
-                    errors[`machine_lines.${index}.actual_time_hours`] = "Giờ thực tế Cán không hợp lệ";
+                if (quantityProcess === "EP" ? !validHours(line.actual_time_hours) : (missingActual ? !validHours(line.machine_time_hours) : !validHours(line.actual_time_hours))) {
+                    errors[`machine_lines.${index}.actual_time_hours`] = `Giờ thực tế ${quantityProcess === "EP" ? "Ép" : "Cán"} không hợp lệ`;
+                }
+                if (quantityProcess === "EP" && (!validHours(line.machine_time_hours) || !validHours(line.deduction_time_hours))) {
+                    errors[`machine_lines.${index}.machine_time_hours`] = "Ép: thiếu giờ máy hoặc khấu trừ máy hợp lệ";
                 }
                 let details = line.deductions;
                 if (details == null) {
@@ -86,7 +89,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                     }
                 }
                 if (!Array.isArray(details) || details.some(item => !validHours(item?.hours))) {
-                    errors[`machine_lines.${index}.deductions`] = "Chi tiết khấu trừ Cán phải là số giờ không âm hợp lệ";
+                    errors[`machine_lines.${index}.deductions`] = `Chi tiết khấu trừ ${quantityProcess === "EP" ? "Ép" : "Cán"} phải là số giờ không âm hợp lệ`;
                 }
             }
             if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
@@ -308,6 +311,10 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 ? Math.max(0, rawActualTimeHours)
                 : Math.max(0, (Number(line.machine_time_hours) || 0) - deductionTimeHours);
             const machineTimeHours = actualTimeHours + (k2.present ? k2.value : deductionTimeHours);
+            if (quantityProcess === 'EP' && (Math.abs(Number(line.machine_time_hours)-machineTimeHours) > .02 || Math.abs(Math.round(Number(line.deduction_time_hours)*60)-Math.round(deductionTimeHours*60)) > 1)) {
+                errors[`machine_lines.${index}.deductions`] = 'Ép: giờ máy và chi tiết khấu trừ không khớp';
+                continue;
+            }
             if (k2.present) {
                 const same = (value, expected) => value !== null && value !== undefined && value !== '' &&
                     Number.isFinite(Number(value)) && Math.abs(Number(value) - Number(expected)) <= .02;

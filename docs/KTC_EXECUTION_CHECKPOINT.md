@@ -70,3 +70,6 @@
 
 ## Batch 2 EP raw quantities
 - FE validation/payload, machine validator and pending model guards patched. Direct model retains transaction/version/fingerprint paths. Historical controller note-only path and child synchronization remain open. Regression added NOT RUN. No full criterion promotion.
+
+## Batch 3 — impact-based acceptance and EP machine hours
+- Parent 60ea349e5bf12b0b226200b80945a41b669fc511. Applied scoped raw EP machine net/gross/deduction validation before coercion and reconciliation against resolved machine deduction details. Added behavior regression. Impact register preserves historical 01–06 evidence, tracks affected shared entry/edit paths from Batch 2 separately, queues nonurgent regression in 17 and integration in 20. No full criterion promotion; occupancy and parent/legacy lifecycle remain open. New tests NOT RUN.
