@@ -161,7 +161,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Install Electron renderer dependencies for CAN and EP parity
-        if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy'
+        if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy' || matrix.suite.name == 'XLBV'
         working-directory: desktop
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Install real spreadsheet calculation engine for CAN workbook
@@ -175,6 +175,7 @@ jobs:
           SUITE_FILE: ${{ matrix.suite.file }}
           SUITE_PATTERN: ${{ matrix.suite.pattern }}
           NODE_ENV: test
+          KTC_XLBV_WORKBOOK_ROUNDTRIP: ${{ matrix.suite.name == 'XLBV' && '1' || '0' }}
           KTC_TEST_EP_PARTICIPATION: ${{ matrix.suite.name == 'EP-policy' && '1' || '0' }}
           KTC_TEST_CAN_PARTICIPATION: ${{ matrix.suite.name == 'CAN-policy' && '1' || '0' }}
         shell: bash

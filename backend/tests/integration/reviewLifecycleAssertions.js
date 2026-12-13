@@ -106,6 +106,61 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const [[before]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   assert.ok(before);
   await assertApprovedHistorical(before,'approval');await checkManualChildren(false,approvedId);
+  if(code==='XLBV' && process.env.KTC_XLBV_WORKBOOK_ROUNDTRIP==='1'){
+    assert.equal(process.env.NODE_ENV,'test');assert.match(process.env.KTC_IT_DB_NAME,/^ktc_it_/);
+    const fs=require('node:fs'),path=require('node:path'),desktop=path.resolve(__dirname,'../../../desktop');
+    const ExcelJS=require(path.join(desktop,'node_modules/exceljs'));
+    const {buildProcessWorkbookLocal}=require(path.join(desktop,'electron/monthlyWorkbookLocal.cjs'));
+    const {readExcelChanges}=require(path.join(desktop,'electron/excelDbSync.cjs'));
+    await h.createUser(db,{username:'xlbv-workbook-admin',role:'admin',processCodes:['XLBV']});
+    const token=(await h.loginManagement('xlbv-workbook-admin','Passw0rd!x')).token;
+    const exportReport=async()=>{
+      const exp=await h.request('GET','/api/reports/export-excel/company-data?date='+body.work_date+'&process_codes=XLBV&fresh=1',{token});
+      assert.equal(exp.status,200,JSON.stringify(exp.body));
+      const payload=exp.body.data, reports=payload.processes.XLBV.reports.filter(r=>Number(r.id)===Number(approvedId));
+      assert.equal(reports.length,1);
+      assert.deepEqual(['actual_output','tt_ok','tt_ng','actual_time','deduction_time','total_time','standard_output'].map(k=>Number(reports[0][k])),[93,90,3,2,.5,2.5,80]);
+      return buildProcessWorkbookLocal({date:body.work_date,processCode:'XLBV',payload:{...payload,processes:{XLBV:{...payload.processes.XLBV,reports}}}});
+    };
+    const read=async(table,where,args)=>(await db.query('SELECT * FROM ?? WHERE '+where+' ORDER BY id',[table,...args]))[0];
+    const snapshot=async()=>({
+      parent:(await db.query('SELECT id,worker_id,process_id,source_temp_id,work_date,shift,product_name,standard_output,standard_version_id,total_time,actual_time,deduction_time,actual_output,tt_ok,tt_ng FROM production_reports WHERE id=?',[approvedId]))[0],
+      children:await checkManualChildren(false,approvedId),
+      versions:await read('report_versions',"report_type='approved' AND report_id=?",[approvedId]),
+      semantic:await read('activity_logs',"entity_type='approved_report' AND entity_id=?",[String(approvedId)])
+    });
+    const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ktc-xlbv-sync-')),file=path.join(dir,'XLBV.xlsx');
+    const inspect=async()=>{
+      const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(file);
+      const sync=wb.getWorksheet('_KTC_SYNC');assert.equal(sync.state,'veryHidden');
+      const meta=JSON.parse(sync.getCell('A1').value),sheet=wb.getWorksheet(meta.sheetName);
+      const col=k=>meta.columns.find(c=>c.key===k)?.index;
+      let row;sheet.eachRow(r=>{if(Number(r.getCell(col('id')).value)===Number(approvedId))row=r;});assert.ok(row);
+      assert.equal(Number(sync.getCell('A3').value),Number(approvedId));
+      for(const [key,value] of Object.entries({ok:90,ng:3,output:93,actualTime:2,deductionTime:.5,expectedOutput:null,achievement:null,training:null}))assert.equal(row.getCell(col(key)).value,value,key);
+      return {wb,row,noteCol:col('note')};
+    };
+    try{
+      fs.writeFileSync(file,(await exportReport()).buffer);
+      const baseline=await snapshot();
+      const unchanged=await readExcelChanges(file,{readOnly:true});assert.equal(unchanged.managed,true);assert.deepEqual(unchanged.changes,[]);assert.deepEqual(await snapshot(),baseline);
+      const {wb,row,noteCol}=await inspect();assert.ok(noteCol);
+      const note='XLBV synthetic workbook note';row.getCell(noteCol).value=note;await wb.xlsx.writeFile(file);
+      const parsed=await readExcelChanges(file,{readOnly:true});assert.equal(parsed.changes.length,1);assert.equal(parsed.changes[0].id,Number(approvedId));assert.deepEqual(parsed.changes[0].patch,{note});
+      const send=actor=>h.request('POST','/api/production/excel-sync',{token:actor,body:{changes:parsed.changes}});
+      const denied=await send(outsiderToken);assert.ok(denied.status===403||(denied.status===207&&denied.body.results[0].status===403),JSON.stringify(denied.body));assert.deepEqual(await snapshot(),baseline);
+      const imported=await send(token);assert.equal(imported.status,200,JSON.stringify(imported.body));assert.equal(imported.body.succeeded,1);
+      const after=await snapshot();assert.deepEqual(after.parent,baseline.parent);assert.deepEqual(after.children,baseline.children);
+      assert.deepEqual(after.versions.slice(0,baseline.versions.length),baseline.versions);assert.ok(after.versions.length>baseline.versions.length);
+      assert.deepEqual(after.semantic.slice(0,baseline.semantic.length),baseline.semantic);assert.equal(after.semantic.filter(r=>r.action==='REPORT_UPDATED_FROM_EXCEL').length,baseline.semantic.filter(r=>r.action==='REPORT_UPDATED_FROM_EXCEL').length+1);
+      const replay=await send(token);assert.equal(replay.status,207,JSON.stringify(replay.body));assert.equal(replay.body.results[0].status,409);assert.deepEqual(await snapshot(),after);
+      fs.writeFileSync(file,(await exportReport()).buffer);
+      const rebuilt=await inspect();assert.equal(rebuilt.row.getCell(rebuilt.noteCol).value,note);assert.deepEqual((await readExcelChanges(file,{readOnly:true})).changes,[]);assert.deepEqual(await snapshot(),after);
+      console.log('XLBV_WORKBOOK_ROUNDTRIP_PASS',JSON.stringify({approvedId,versions:after.versions.length,semantic:after.semantic.length}));
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+    // Refresh optimistic timestamp for the existing lifecycle test after sync.
+    const [[fresh]]=await db.query('SELECT updated_at FROM production_reports WHERE id=?',[approvedId]);before.updated_at=fresh.updated_at;
+  }
   const update={...(machine?{}:{...body,tt_ok:Number(before.tt_ok)+1,actual_output:Number(before.actual_output)+1}),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
   const changed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:update});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
