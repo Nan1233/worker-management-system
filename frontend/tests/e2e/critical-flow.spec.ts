@@ -54,7 +54,10 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
       page.on('request',observe);
       const ok=page.locator('#ttOk'),hours=page.locator('.worker-time-part input').first();
       try{
-        await ok.fill('12.5');await expect(ok).not.toHaveValue('12.5');
+        await ok.fill('12.5');await expect(ok).toHaveValue('12.5');
+        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        await expect(page.locator('.worker-submit-validation-error')).toContainText(/số nguyên/i);
+        expect(posts).toBe(0);
         await ok.fill('100');
         await hours.fill('0');
         await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
@@ -75,6 +78,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();
     const response = await created;
     expect(response.status()).toBe(201);
+    expect(Number(response.request().postDataJSON().tt_ok)).toBe(100);
     state.reportId = (await response.json()).id;
     state.workDate = response.request().postDataJSON().work_date;
     expect(state.workDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
