@@ -169,17 +169,16 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       assert.equal(trainingCell.numFmt,'0%',code+' training displays as 100%, not 100.00%');
     }
 
-    const visibleTime = Object.entries(form.fields).find(([,key]) => key === 'workingTime')?.[0]
-      || Object.entries(form.fields).find(([,key]) => key === 'actualTime')?.[0];
+    const visibleTime = ['CAN','EP'].includes(code) ? actualField : (workingField || actualField);
     const stdCol = Object.entries(form.fields).find(([,key]) => key === 'standard')?.[0]
       || Object.entries(form.fields).find(([,key]) => key === 'expectedOutput')?.[0];
     if (visibleTime && stdCol) {
       const standardCell = sheet.getCell(stdCol+dataRow);
       assert.equal(typeof standardCell.value.formula, 'string',code+' target standard is a formula');
       assert.ok(standardCell.value.formula.includes('*'+visibleTime+dataRow),
-        code+' total target standard multiplies hourly DB standard by visible hours');
-      assert.equal(standardCell.value.result, 500*(workingField ? 12 : 10),
-        code+' standard target is 500 SP/h x the visible time');
+        code+' total target standard multiplies hourly DB standard by process-specific productive hours');
+      assert.equal(standardCell.value.result, 500*(['CAN','EP'].includes(code) ? 10 : workingField ? 12 : 10),
+        code+' standard target is 500 SP/h x the required productive time');
     }
     // The company's data presentation rule keeps fractions only for hours.
     const outputCol=Object.entries(form.fields).find(([,key])=>key==='output')?.[0];

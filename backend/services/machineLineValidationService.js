@@ -406,7 +406,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                     const productionStart = Date.parse(productionDay+'T00:00:00Z');
                     const shift = String(report?.shift??'').trim().toUpperCase();
                     const duration = interval ? (interval.end-interval.start)/3600000 : 0;
-                    if (!interval || !normalizedInterval || !/^\\d{4}-\\d{2}-\\d{2}$/.test(productionDay) ||
+                    if (!interval || !normalizedInterval || !/^\d{4}-\d{2}-\d{2}$/.test(productionDay) ||
                         !Number.isFinite(productionStart) || new Date(productionStart).toISOString().slice(0,10)!==productionDay ||
                         interval.start<productionStart || interval.start>=productionStart+86400000 ||
                         (report && !['A','B','C','D'].includes(shift)) ||
