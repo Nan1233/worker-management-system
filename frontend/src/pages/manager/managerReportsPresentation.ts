@@ -108,11 +108,41 @@ function positiveSnapshot(value: unknown) {
     return value !== null && value !== undefined && value !== "" ? num(value) : 0;
 }
 
+
+// Read only persisted, internally consistent v1 snapshots; never infer legacy inputs.
+const xlbvSavedKpi = (r: Record<string, unknown>) => {
+    const unavailable={classification:null,eligibleHours:null,ttDinhMuc:null,nangSuat:null,hv:null,description:null};
+    const raw=getStoredExtraData(r.extra_data).xlbv_mapping_v1;
+    if(!raw||typeof raw!=="object"||Array.isArray(raw))return unavailable;
+    const s=raw as Record<string,unknown>;
+    const valid=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
+    const qty=(v:unknown)=>v===null||(valid(v)&&Number.isSafeInteger(v));
+    const c=s.classification;
+    if(s.version!=="xlbv-v1"||(c!=="DIRECT"&&c!=="INDIRECT"&&c!=="OUTSIDE")||
+        !valid(s.maxReportHours)||s.maxReportHours===0||!valid(s.workerHours)||s.workerHours>s.maxReportHours||
+        !valid(s.eligibleHours)||s.eligibleHours>s.workerHours||!valid(s.trainingFactor)||s.trainingFactor>1||
+        !qty(s.output)||!qty(s.ok)||!qty(s.ng))return unavailable;
+    if(s.output!==null&&s.ok!==null&&s.ng!==null&&Number(s.output)!==Number(s.ok)+Number(s.ng))return unavailable;
+    if(c==="DIRECT"&&(!valid(s.hourlyRate)||s.output===null||s.ok===null||s.ng===null))return unavailable;
+    if(c!=="DIRECT"&&(s.eligibleHours!==0||(s.hourlyRate!==null&&!valid(s.hourlyRate))||typeof s.description!=="string"||!s.description.trim()))return unavailable;
+    for(const [key,field] of Object.entries({workerHours:"actual_time",hourlyRate:"standard_output",output:"actual_output",ok:"tt_ok",ng:"tt_ng"})){
+        const v=r[field];
+        if(v==null ? s[key]!==null : nullableHours(v)===null||Number(v)!==s[key])return unavailable;
+    }
+    const training=nullableHours(r.training_percent_snapshot);
+    if(training===null||training/100!==s.trainingFactor)return unavailable;
+    const plan=c==="DIRECT"?s.trainingFactor*s.eligibleHours*Number(s.hourlyRate):null;
+    const ttDinhMuc=plan!==null&&Number.isFinite(plan)?plan:null;
+    return {classification:c,eligibleHours:s.eligibleHours,ttDinhMuc,nangSuat:ttDinhMuc!==null&&ttDinhMuc>0?Number(s.output)/ttDinhMuc*100:null,hv:training,description:typeof s.description==="string"?s.description:null};
+};
+export { xlbvSavedKpi };
+
 const kpi = (report: ProductionReport) => {
     const fields = report as ReportFields;
     if ([6,60004].includes(Number(fields.process_id)) || String(fields.process_code ?? "").trim().toUpperCase() === "XLBV") {
         const ok=epQuantity(fields.tt_ok),ng=epQuantity(fields.tt_ng),actual=epQuantity(fields.actual_output);
-        return {ok,ng,actual,ttDinhMuc:null,nangSuat:null,dat:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,hv:null,ngTypeCount:Math.max(num(fields.ng_defect_type_count),num(fields.worker_ng_type_count)),standardMissing:true};
+        const saved=xlbvSavedKpi(fields);
+        return {ok,ng,actual,...saved,dat:actual!==null&&actual>0&&ok!==null?ok/actual*100:null,pp:actual!==null&&actual>0&&ng!==null?ng/actual*100:null,ngTypeCount:Math.max(num(fields.ng_defect_type_count),num(fields.worker_ng_type_count)),standardMissing:saved.ttDinhMuc===null};
     }
     const ep = isEpReport(fields);
     const ok = ep ? epQuantity(fields.tt_ok) : num(fields.tt_ok);

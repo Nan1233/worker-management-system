@@ -200,3 +200,15 @@ test('EP pending and approved KPI distinguish missing, zero and invalid piece qu
  const af=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');const a=new Module(af,module);a.filename=af;a.paths=Module._nodeModulePaths(path.dirname(af));const orig=a.require.bind(a);a.require=id=>id==='./managerReportsPresentation'?loaded.exports:orig(id);a._compile(ts.transpileModule(fs.readFileSync(af,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,af);
  for(const fn of [kpi,a.exports.kpi])for(const identity of [{process_code:'XLBV'},{process_id:6},{process_id:60004}])for(const value of [null,'',1.5,-1,0,93]){const m=fn({...identity,actual_output:value,tt_ok:value,tt_ng:0,standard_output:80,actual_time:2,tt_dinh_muc:160,nang_suat_percent:100,training_percent_snapshot:50});const expected=value===0||value===93?value:null;assert.deepEqual([m.actual,m.ok,m.ng,m.ttDinhMuc,m.nangSuat,m.hv],[expected,expected,0,null,null,null]);}
 });
+
+test('XLBV pending and approved KPI resolve only consistent saved v1 metadata',()=>{
+ const approvedFile=path.join(__dirname,'../src/pages/manager/approvedReportsPresentation.ts');
+ const approved=new Module(approvedFile,module);approved.filename=approvedFile;approved.paths=Module._nodeModulePaths(path.dirname(approvedFile));const req=approved.require.bind(approved);approved.require=id=>id==='./managerReportsPresentation'?loaded.exports:req(id);approved._compile(ts.transpileModule(fs.readFileSync(approvedFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,approvedFile);
+ const report={process_code:'XLBV',actual_time:5,total_time:6,standard_output:100,training_percent_snapshot:50,actual_output:190,tt_ok:185,tt_ng:5};
+ const snapshot={version:'xlbv-v1',classification:'DIRECT',workerHours:5,eligibleHours:4,trainingFactor:.5,hourlyRate:100,output:190,ok:185,ng:5,maxReportHours:12};
+ for(const fn of [kpi,approved.exports.kpi]){
+ const mapped=fn({...report,extra_data:{xlbv_mapping_v1:snapshot}});assert.deepEqual([mapped.ttDinhMuc,mapped.nangSuat,mapped.hv,mapped.classification],[200,95,50,'DIRECT']);
+ for(const extra_data of [{},{xlbv_mapping_v1:{...snapshot,eligibleHours:6}},{xlbv_mapping_v1:{...snapshot,output:191}}]){const x=fn({...report,extra_data});assert.deepEqual([x.ttDinhMuc,x.nangSuat,x.hv],[null,null,null]);}
+ const outside=fn({...report,extra_data:{xlbv_mapping_v1:{...snapshot,classification:'OUTSIDE',eligibleHours:0,description:'outside'}}});assert.deepEqual([outside.ttDinhMuc,outside.nangSuat,outside.hv,outside.classification],[null,null,50,'OUTSIDE']);
+ }
+});
