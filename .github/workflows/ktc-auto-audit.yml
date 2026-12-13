@@ -43,6 +43,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-go@v5
+        if: matrix.group == 'security'
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Install pinned Gitleaks scanner
+        if: matrix.group == 'security'
+        run: go install github.com/zricethezav/gitleaks/v8@v8.24.3
       - name: Execute audit and preserve evidence
         run: |
           node <<'NODE'
@@ -103,7 +111,14 @@ jobs:
           if(group==='security'){
             for(const pkg of ['backend','frontend','desktop']) ready(pkg,()=>run('audit-'+pkg,'npm',['audit','--audit-level=high','--json'],pkg,pkg+'/package-lock.json'),[]);
             ready('backend',()=>tests('security-tests',/auth|permission|rbac|security|token|scope/i,[]),[]);
-            gap('secret-scan','Dedicated secret scanner not integrated; dependency audit is not secret detection',[],'secret-scan');
+            // Suppress scanner output entirely: neither raw findings nor secret-bearing
+            // reports enter the Actions log or uploaded audit artifacts.
+            const scan=spawnSync('gitleaks',['dir','--redact=100','--no-banner','--exit-code=1','.'],{stdio:'ignore',timeout:300000});
+            const scanStatus=scan.status===0?'PASS':'FAIL';
+            const scanLog='audit-output/secret-scan.log';
+            fs.writeFileSync(scanLog,'Gitleaks v8.24.3 working tree scan: '+scanStatus+'; exit='+scan.status+'; scanner output suppressed\\n');
+            checks.push({id:'secret-scan',command:['gitleaks','dir','--redact=100','--no-banner','--exit-code=1','.'],cwd:'.',status:scanStatus,exitCode:scan.status,signal:scan.signal,error:scan.error?.code??null,evidence:scanLog});
+            if(scanStatus==='FAIL') finding('secret-scan','P1',null,null,scanLog,'Scanner detected a finding or could not complete; investigate privately without exposing credentials',allProcesses,['15'],'CHECK_FAILED','secret-scan');
           }
           if(group==='database'){
             ready('backend',()=>tests('db-tests',/schema|sql|transaction|rollback|concurren|duplicate|capacity|integrity|phase2-read-only/i,['07','08']),['07','08']);
