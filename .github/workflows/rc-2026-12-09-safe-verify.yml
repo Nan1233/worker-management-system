@@ -1,17 +1,7 @@
 name: RC 2026-12-09 Safe Source Verification (no deploy)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09]
-  pull_request:
-    branches: [test]
-    paths:
-      - '.github/workflows/rc-2026-12-09-safe-verify.yml'
-      - 'scripts/zero-cost/**'
-      - 'tests/rc-load-fixture-contract.test.cjs'
-      - 'tests/rc-disposable-notification-schema.test.cjs'
-      - 'frontend/src/pages/worker/WorkerHome.tsx'
-      - 'frontend/tests/worker-home-stats.test.cjs'
-  workflow_dispatch:
+    branches: ['validation/rc-full-system-20261214']
 
 permissions:
   contents: read

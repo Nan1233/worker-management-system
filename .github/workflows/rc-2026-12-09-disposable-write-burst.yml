@@ -1,12 +1,7 @@
 name: RC 2026-12-09 Disposable 400 Write Burst (no deploy)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09]
-    paths:
-      - '.github/workflows/rc-2026-12-09-disposable-write-burst.yml'
-      - 'scripts/zero-cost/**'
-      - 'backend/**'
-  workflow_dispatch:
+    branches: ['validation/rc-full-system-20261214']
 
 permissions:
   contents: read
@@ -18,7 +13,7 @@ concurrency:
 jobs:
   isolated-mysql-write:
     name: 400 worker submissions on disposable MySQL only
-    if: github.ref == 'refs/heads/fix/release-candidate-2026-12-09'
+    if: github.ref == 'refs/heads/validation/rc-full-system-20261214'
     strategy:
       fail-fast: false
       max-parallel: 1

@@ -1,19 +1,13 @@
 name: RC Windows installer verification (no publish)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09]
-    paths:
-      - '.github/workflows/rc-2026-12-09-windows-verify.yml'
-      - 'desktop/**'
-      - 'frontend/**'
-      - 'shared/**'
-      - 'backend/templates/**'
-  workflow_dispatch:
+    branches: ['validation/rc-full-system-20261214']
+
 permissions:
   contents: read
 jobs:
   windows:
-    if: github.ref == 'refs/heads/fix/release-candidate-2026-12-09'
+    if: github.ref == 'refs/heads/validation/rc-full-system-20261214'
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
