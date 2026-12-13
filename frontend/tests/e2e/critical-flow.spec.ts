@@ -59,7 +59,9 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
         await expect(page.locator('.worker-submit-validation-error')).toContainText(/số nguyên/i);
         expect(posts).toBe(0);
         await ok.fill('100');
-        await page.locator('button[aria-controls="worker-ng-options"]').click();
+        const ngToggle=page.locator('button[aria-controls="worker-ng-options"]');
+        if(await ngToggle.getAttribute('aria-expanded')!=='true')await ngToggle.click();
+        await expect(ngToggle).toHaveAttribute('aria-expanded','true');
         const ngOption=page.locator('#worker-ng-options input[type=checkbox]').first();
         await ngOption.check();
         const ngDetail=page.locator('.worker-ng-grid input.worker-text-input').last();
@@ -68,7 +70,9 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
         await expect(page.locator('.worker-submit-validation-error')).toContainText(/số nguyên/i);
         expect(posts).toBe(0);
         await ngDetail.fill('0');await ngOption.uncheck();
-        await page.locator('button[aria-controls="worker-deduction-options"]').click();
+        const deductionToggle=page.locator('button[aria-controls="worker-deduction-options"]');
+        if(await deductionToggle.getAttribute('aria-expanded')!=='true')await deductionToggle.click();
+        await expect(deductionToggle).toHaveAttribute('aria-expanded','true');
         const deductionOption=page.locator('#worker-deduction-options input[type=checkbox]').first();
         await deductionOption.check();
         const deduction=page.locator('.worker-deduction-detail-grid input.worker-deduction-input').first();
