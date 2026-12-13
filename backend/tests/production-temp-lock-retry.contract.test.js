@@ -64,7 +64,7 @@ test('CAN create stages capacity admission inside the actual submission transact
   assert.match(serviceSource, /const \{ CAN_PARTICIPATION_WRITERS_READY \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
   const begin = serviceSource.indexOf('await beginReadCommittedTransaction(parentConnection)');
   const logical = serviceSource.indexOf('await assertNoLogicalDuplicate(data, parentConnection)', begin);
-  const gate = serviceSource.indexOf('if (CAN_PARTICIPATION_WRITERS_READY && authoritativeCode === "CAN")', logical);
+  const gate = serviceSource.indexOf('if (CAN_PARTICIPATION_WRITERS_READY && (authoritativeCode === "CAN" || [8,60002].includes(Number(data.process_id))))', logical);
   const admission = serviceSource.indexOf('await lockAndCheckCanSubmissionScope(parentConnection, {', gate);
   const write = serviceSource.indexOf('await createModel.createMany(', admission);
   const single = serviceSource.indexOf('await createModel.create(data, parentConnection)', admission);
