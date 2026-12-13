@@ -1111,8 +1111,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   sheet.views=[{state:"frozen",ySplit:config.header,xSplit:Number.isSafeInteger(workerNameColumn) && workerNameColumn > 0 ? workerNameColumn : 3,showGridLines:false}];
   if(code==="XLBV"&&!workbook1){
     sheet.getColumn("I").hidden=false;
-    sheet.getCell(config.header,"I").value="% học việc";
-    sheet.getCell(config.header,"L").value="Giờ trực tiếp KH";
+    sheet.getRow(config.header).getCell("I").value="% học việc";
+    sheet.getRow(config.header).getCell("L").value="Giờ trực tiếp KH";
     sheet.getColumn("I").width=Math.max(13,sheet.getColumn("I").width||0);
     sheet.getColumn("L").width=Math.max(20,sheet.getColumn("L").width||0);
     const byId=new Map(reports.map(report=>[String(report.id),report]));
