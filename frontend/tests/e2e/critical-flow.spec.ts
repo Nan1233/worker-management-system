@@ -110,6 +110,10 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
+    await page.goto(route('/manager/report/'+state.reportId+'?source=pending'));
+    const savedCard=page.getByTestId('xlbv-saved-kpi');
+    await expect(savedCard.getByText('Tổng sản lượng').locator('..').locator('strong')).toHaveText('100');
+    await expect(savedCard.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');
     const panel = await openFirstPendingReport(page);
     await panel.getByRole('button', { name: 'Từ chối báo cáo', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Từ chối báo cáo' });

@@ -134,7 +134,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       try {
         const reportId = Number(id);
         if (!Number.isInteger(reportId) || reportId <= 0) throw new Error("ID báo cáo không hợp lệ.");
-        const raw = await getReportById(reportId, managerRoute ? source : "pending");
+        const raw = await getReportById(reportId, managerRoute || readOnly ? source : "pending");
         const data: any = (raw as any)?.report || (raw as any)?.data || raw;
         if (!data) throw new Error("Không tìm thấy báo cáo.");
         if (!alive) return;
@@ -194,7 +194,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     };
     void load();
     return () => { alive = false; };
-  }, [id, managerRoute, source, writeForm]);
+  }, [id, managerRoute, readOnly, source, writeForm]);
 
   useEffect(() => {
     if (managerRoute) {
