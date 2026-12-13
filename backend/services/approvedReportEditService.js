@@ -417,7 +417,13 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       validation.normalized.actual_output = output.actualOutput;
     }
 
-    const allowed = ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];
+    // A CAN note-only edit is not an accounting mutation. Keep the existing
+    // report/child identities and historical values, while still passing through
+    // authorization, capacity validation, version locking, transaction and audit.
+    const canNoteOnly = [8,60002].includes(Number(before.process_id)) &&
+      Object.keys(inputPatch).length === 1 &&
+      Object.prototype.hasOwnProperty.call(inputPatch, 'note');
+    const allowed = canNoteOnly ? ['note'] : ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];
     await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
     const values = allowed.map((key) => validation.normalized[key]);
     // Production databases may predate production_reports.updated_by. Preserve
@@ -498,13 +504,15 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       }
     }
 
-    await connection.query('DELETE FROM production_report_defects WHERE report_id=?', [Number(reportId)]);
-    for (const item of validation.normalized.defects) {
-      await connection.query('INSERT INTO production_report_defects(report_id,defect_type_id,quantity) VALUES(?,?,?)', [Number(reportId), item.defect_type_id, item.quantity]);
-    }
-    await connection.query('DELETE FROM production_report_deductions WHERE report_id=?', [Number(reportId)]);
-    for (const item of validation.normalized.deductions) {
-      await connection.query('INSERT INTO production_report_deductions(report_id,deduction_type_id,hours) VALUES(?,?,?)', [Number(reportId), item.deduction_type_id, item.hours]);
+    if (!canNoteOnly) {
+      await connection.query('DELETE FROM production_report_defects WHERE report_id=?', [Number(reportId)]);
+      for (const item of validation.normalized.defects) {
+        await connection.query('INSERT INTO production_report_defects(report_id,defect_type_id,quantity) VALUES(?,?,?)', [Number(reportId), item.defect_type_id, item.quantity]);
+      }
+      await connection.query('DELETE FROM production_report_deductions WHERE report_id=?', [Number(reportId)]);
+      for (const item of validation.normalized.deductions) {
+        await connection.query('INSERT INTO production_report_deductions(report_id,deduction_type_id,hours) VALUES(?,?,?)', [Number(reportId), item.deduction_type_id, item.hours]);
+      }
     }
 
     const after = await loadApprovedSnapshot(Number(reportId), connection);
