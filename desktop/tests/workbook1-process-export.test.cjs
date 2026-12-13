@@ -209,7 +209,7 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       const cell=sheet.getCell(column+dataRow);
       assert.equal(cell.numFmt,'0%',code+' '+key+' is displayed as whole percent');
       if (key === 'achievement') {
-        assert.equal(cell.value.result, 100/(500*(workingField ? 12 : 10)),
+        assert.equal(cell.value.result, 100/(500*(['CAN','EP'].includes(code) ? 10 : workingField ? 12 : 10)),
           code+' achievement uses output / total standard');
         assert.match(cell.value.formula,/\//,code+' achievement stays a native Excel formula');
       } else assert.equal(cell.value,0.01,code+' NG percentage remains a numeric ratio');
