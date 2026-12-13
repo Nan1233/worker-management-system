@@ -56,7 +56,7 @@ jobs:
         if: matrix.area == 'frontend' && needs.scope.outputs.frontend == 'true'
         working-directory: frontend
         run: |
-          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs
+          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs
           npm run typecheck
           npm run lint
       - name: Focused Desktop

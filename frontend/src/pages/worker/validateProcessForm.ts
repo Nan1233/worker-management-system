@@ -1,3 +1,4 @@
+import { isXlbv, validateXlbv } from "./xlbvFormContract";
 import type { MachineOption, ProductStandardOption } from "../../services/masterDataService";
 import type { FormState, DeductionState, MachineLineState } from "./processPageConfig";
 import type { ExtraFieldDefinition } from "./processExtraFields";
@@ -37,6 +38,7 @@ type ValidationInput = {
 
 export function validateProcessForm(input: ValidationInput): string {
     const { loadingMasterData, loadingWorker, worker, form, deductions, activeNgOptions, selectedNg, selectedDeduction, usesMachineLineAccounting, isCvkMode, machineLines, usesMultiMachineLines, usesSingleMachine, getMachineProductOptions, scopedProductOptions, machineOptions, processCode, maxMachineCount, isManualOnlyProcess, calculateActualOutput, currentExtraFields, extraData } = input;
+    if(isXlbv(processCode)){const err=validateXlbv(form,Number(form.actualHours||0)+Number(form.actualMinutes||0)/60);if(err)return err;}
     if (loadingMasterData) return "Danh mục sản phẩm, máy hoặc lỗi NG đang tải. Vui lòng chờ hoàn tất.";
     if (
         loadingWorker

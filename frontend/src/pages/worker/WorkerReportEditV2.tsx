@@ -1,3 +1,4 @@
+import { isXlbv, hydrateXlbv, validateXlbv } from "./xlbvFormContract";
 import FirstKqdSummary from "../../components/common/FirstKqdSummary";
 import { getStoredReportDeductions, mergeEditNgOptions, mergeEditDeductionOptions, mergeEditMachineOptions, mergeEditProductOptions } from "./workerReportEditOptions";
 import MachineOutputSummary from "./components/MachineOutputSummary";
@@ -170,6 +171,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         const firstLine = editMachineLines[0];
         const nextForm: FormState = {
           ...initialForm,
+          ...hydrateXlbv(rawExtra),
           kqdFirst: s(kqdFirstRows.find((row: any) => !s(row.machine_code).trim() && s(row.product_code).trim().toUpperCase() === s(data.product_name).trim().toUpperCase())?.quantity),
           k2ShortageHours: k2F === null ? "" : String(k2F),
           k2WorkbookMode: k2F === null ? "" : "K2",
@@ -384,6 +386,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     const currentForm: FormState = (operationMode === "MANUAL" || explicitK2 && usesSingleMachine) && !usesMultiMachineLines ? recalcQuality(form) : form;
     traceEditQuantity("form", { ttOk: form.ttOk, derivedOk: currentForm.ttOk, operationMode, processCode: capabilities.processCode, isCvkMode, lineOk: machineLines.map(line => line.okQuantity) });
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
+    if(isXlbv(capabilities.processCode,report.process_id)){const legacy=!hydrateXlbv(typeof report.extra_data==='string'?JSON.parse(report.extra_data):report.extra_data).xlbvClassification;const error=validateXlbv(form,actualHours,legacy);if(error){setError(error);return;}}
     const deductionHours = parseFlexibleTime(form.deductionTime);
     const totalHours = actualHours + (form.k2ShortageHours !== "" ? Number(form.k2ShortageHours) : (Number.isFinite(deductionHours) ? deductionHours : 0));
     if (totalHours * 60 > MAX_TOTAL_WORK_MINUTES + 0.001) { setError("Tổng thời gian không được vượt quá 12 giờ."); return; }
