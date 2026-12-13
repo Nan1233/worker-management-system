@@ -987,14 +987,28 @@ test('Active EP: transfer, return, retry, contention, review and persistence',{s
   const conflicting=await edit({...a,machine_no:machines[1].machine_code,machine_lines:[{...b.machine_lines[0]}]});
   assert.equal(conflicting.status,422,JSON.stringify(conflicting.body));await verify(id,a);
   const edited=await edit({...a,note:'active EP edit'});assert.equal(edited.status,200,JSON.stringify(edited.body));await verify(id,a);
+  // b starts exactly at a's end: a note-only edit must admit the stored interval.
+  const adjacent=await edit({note:'stored-line adjacent handoff'});
+  assert.equal(adjacent.status,200,JSON.stringify(adjacent.body));await verify(id,a);
   const reject=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[id],reason:'EP runtime reject'}});
   assert.equal(reject.status,200,JSON.stringify(reject.body));assert.equal((await detail(id)).status,'rejected');
   const blocker=await success(make(0,at('08:00'),at('10:00'),'resubmit-blocker'),peer);
-  const blocked=await edit({...a,note:'must remain rejected'});
+  // Exercise the actual stored-line path, not the explicit machine-line validator.
+  const snapshotStored=async()=> {
+    const [parent]=await db.query('SELECT * FROM production_reports_temp WHERE id=?',[id]);
+    const [lines]=await db.query('SELECT * FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY id',[id]);
+    const [versions]=await db.query("SELECT * FROM report_versions WHERE report_type='temp' AND report_id=? ORDER BY version_no",[id]);
+    const [actions]=await db.query("SELECT * FROM report_action_logs WHERE report_type='temp' AND report_id=? ORDER BY id",[id]);
+    return {parent,lines,versions,actions};
+  };
+  const beforeStored=await snapshotStored();
+  const blocked=await edit({note:'must remain rejected'});
+  assert.match(JSON.stringify(blocked.body),/MACHINE_WORKER_LIMIT_EXCEEDED|chồng lấn/i);
+  assert.deepEqual(await snapshotStored(),beforeStored,'stored-line EP rejection leaves parent, lines, versions and actions unchanged');
   assert.equal(blocked.status,422,JSON.stringify(blocked.body));assert.equal((await detail(id)).status,'rejected');
   const release=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[blocker],reason:'release test reservation'}});
   assert.equal(release.status,200,JSON.stringify(release.body));
-  const resubmit=await edit({...a,note:'active EP resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
+  const resubmit=await edit({note:'active EP resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
   const approval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[id,bId,cId]}});
   assert.equal(approval.status,200,JSON.stringify(approval.body));
   const [[approved]]=await db.query('SELECT id FROM production_reports WHERE source_temp_id=?',[id]);assert.ok(approved);
@@ -1038,14 +1052,59 @@ test('Active EP: transfer, return, retry, contention, review and persistence',{s
   const deductions=[{deduction_type_id:deduction.id,hours:.5}],defects=[{defect_type_id:defect.id,defect_code:defect.defect_code,quantity:3}];
   Object.assign(fault,{total_time:1.5,deduction_time:.5,tt_ng:3,actual_output:15,deductions,defects});
   Object.assign(fault.machine_lines[0],{machine_time_hours:1.5,deduction_time_hours:.5,ng_quantity:3,actual_quantity:15,deductions,defects});
-  const tables=['production_reports_temp','production_temp_machine_lines','production_temp_deductions','production_temp_defects','production_temp_machine_defects','activity_logs'];
+  // Keep the real middleware enabled. Hold one successful request's
+  // independent finish audit behind a deterministic promise barrier.
+  const auditService=require('../../services/auditService');
+  const originalLogActivity=auditService.logActivity;
+  let releaseAudit,observedAudit,finishAudit;
+  const gate=new Promise(resolve=>{releaseAudit=resolve;});
+  const observed=new Promise(resolve=>{observedAudit=resolve;});
+  const completed=new Promise(resolve=>{finishAudit=resolve;});
+  const priorNote='EP rollback isolation prior request';
+  const priorPath='/api/production/'+approved.id;
+  auditService.logActivity=async function(entry,...rest){
+    if(entry.metadata?.path!==priorPath || entry.metadata?.body?.note!==priorNote)
+      return originalLogActivity.call(this,entry,...rest);
+    observedAudit({action:entry.action,entityType:entry.entityType,entityId:entry.entityId,
+      requestId:entry.metadata.request_id,userId:entry.userId,transactionOwnership:rest.length?'explicit executor':'independent default executor'});
+    try {await gate;return await originalLogActivity.call(this,entry,...rest);}
+    finally {finishAudit();}
+  };
+  const tables=['production_reports_temp','production_temp_machine_lines','production_temp_deductions','production_temp_defects','production_temp_machine_defects','report_versions','report_action_logs','report_edit_logs'];
   const counts=async()=>Promise.all(tables.map(async table=>Number((await db.query('SELECT COUNT(*) n FROM ??',[table]))[0][0].n)));
-  const beforeFault=await counts();
-  await db.query("CREATE TRIGGER ep_runtime_audit_failure BEFORE INSERT ON activity_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='EP runtime injected audit failure'");
+  const activity=async()=> (await db.query("SELECT id,user_id,action,entity_type,entity_id,JSON_UNQUOTE(JSON_EXTRACT(metadata_json,'$.request_id')) request_id,JSON_UNQUOTE(JSON_EXTRACT(metadata_json,'$.clientRequestId')) client_request_id FROM activity_logs ORDER BY id"))[0];
   let failed;
-  try {failed=await submit(fault);}finally{await db.query('DROP TRIGGER ep_runtime_audit_failure');}
-  assert.equal(failed.status,500,JSON.stringify(failed.body));
-  assert.deepEqual(await counts(),beforeFault,'all parent, machine, deduction, defect and audit writes roll back');
+  try {
+    const priorDetail=await detail(approved.id,true);
+    const prior=await h.request('PUT',priorPath,{token:state.managerToken,body:{note:priorNote,reason:'EP audit isolation fixture',expected_updated_at:priorDetail.updated_at}});
+    assert.equal(prior.status,200,JSON.stringify(prior.body));
+    const priorAudit=await observed;
+    assert.ok(priorAudit.requestId,'prior request correlation');
+    const beforeFault=await counts(),beforeActivity=await activity();
+    // Only the semantic INSERT of this fault request is injected; independent
+    // security/request audit remains enabled and must not be mistaken for it.
+    await db.query("CREATE TRIGGER ep_runtime_audit_failure BEFORE INSERT ON activity_logs FOR EACH ROW BEGIN IF NEW.action='CREATE_REPORT' AND JSON_UNQUOTE(JSON_EXTRACT(NEW.metadata_json,'$.clientRequestId'))='ep-active-audit-fault' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='EP runtime injected audit failure'; END IF; END");
+    try {failed=await submit(fault);}finally{await db.query('DROP TRIGGER ep_runtime_audit_failure');}
+    assert.equal(failed.status,500,JSON.stringify(failed.body));
+    assert.deepEqual(await counts(),beforeFault,'all parent, machine, deduction, defect and semantic audit/version writes roll back');
+    const [[failedParent]]=await db.query('SELECT COUNT(*) n FROM production_reports_temp WHERE client_request_id=?',[fault.client_request_id]);
+    assert.equal(Number(failedParent.n),0);
+    releaseAudit();await completed;
+    const afterActivity=await activity();
+    const beforeIds=new Set(beforeActivity.map(row=>String(row.id)));
+    const added=afterActivity.filter(row=>!beforeIds.has(String(row.id)));
+    const failedRequestId=failed.headers.get('x-request-id');
+    console.log('EP_ROLLBACK_AUDIT_DIAGNOSTIC',JSON.stringify({priorAudit,failedRequestId,added}));
+    assert.equal(afterActivity.filter(row=>row.client_request_id===fault.client_request_id).length,0,'failed semantic activity must not persist');
+    if(failedRequestId) assert.equal(afterActivity.filter(row=>row.request_id===failedRequestId).length,0,'failed HTTP 500 must not produce success activity');
+    const priorRows=added.filter(row=>row.request_id===priorAudit.requestId);
+    assert.equal(priorRows.length,1,'delayed valid prior activity survives rollback');
+    assert.equal(priorRows[0].action,priorAudit.action);
+    assert.equal(String(priorRows[0].entity_id),String(priorAudit.entityId));
+    assert.equal(Number(priorRows[0].user_id),Number(priorAudit.userId));
+    assert.ok(added.every(row=>row.request_id && row.request_id!==failedRequestId && ['CREATE','UPDATE','DELETE'].includes(row.action)),'only independent successful request audits may arrive after baseline');
+    assert.deepEqual(afterActivity.filter(row=>beforeIds.has(String(row.id))),beforeActivity,'existing activity rows remain immutable');
+  } finally {releaseAudit();auditService.logActivity=originalLogActivity;}
   const recovered=await success(fault);
   const [[recoveredLine]]=await db.query('SELECT machine_time_hours,deduction_time_hours,ng_quantity FROM production_temp_machine_lines WHERE temp_report_id=?',[recovered]);
   assert.deepEqual([Number(recoveredLine.machine_time_hours),Number(recoveredLine.deduction_time_hours),Number(recoveredLine.ng_quantity)],[1.5,.5,3]);
