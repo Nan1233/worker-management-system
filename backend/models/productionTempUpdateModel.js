@@ -1,3 +1,4 @@
+const xlbv = require("../services/xlbvPersistence");
 const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
 const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
@@ -409,6 +410,8 @@ const updateModel = {
                     query: (sql,params) => query(connection,sql,params)
                 });
             }
+            const xlbvExtra=xlbv.prepare({...current,...data},current,data.extra_data);
+            if(xlbvExtra)data.extra_data=xlbvExtra;
             if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
                 data.extra_data = preserveFingerprint(current.extra_data,data.extra_data);
             }

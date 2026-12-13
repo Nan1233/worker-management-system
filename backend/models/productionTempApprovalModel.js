@@ -1,3 +1,4 @@
+const xlbv = require("../services/xlbvPersistence");
 const {discardConnection}=require('../services/unsafeConnectionDiscard');
 const { verifyApprovedMachineLineCopy } = require("../domain/approvedMachineLineIntegrity");
 const AuditService = require("../services/auditService");
@@ -514,6 +515,7 @@ function buildApprovedVersionRequest(item, approvedReportId, reviewerId, machine
 }
 
 function buildApprovedParentInsertQuery(item, reviewerId) {
+  xlbv.validateStored(item);
   return {
     sql: `INSERT INTO production_reports
            (source_temp_id,worker_id,process_id,work_date,entry_date,shift,operation_type,operation_mode,machine_no,

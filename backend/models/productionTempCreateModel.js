@@ -1,5 +1,6 @@
 const { enforceDailyHoursLocked } = require("./productionTempDailyHoursPolicy");
 const crypto = require("node:crypto");
+const xlbv = require("../services/xlbvPersistence");
 const db = require("../config/db");
 
 
@@ -32,6 +33,7 @@ module.exports = {
         if (items.some(item => Number(item.worker_id) !== Number(items[0].worker_id))) {
             throw Object.assign(new Error("Báo cáo nhóm không cùng công nhân"), { status: 422, code: "INVALID_GROUP_WORKER", isPublic: true });
         }
+        for (const item of items) { const extra=xlbv.prepare(item); if(extra) item.extra_data=extra; }
         // Daily-hours and worker locking are enforced exactly once for the group.
         await enforceDailyHoursLocked(executor, items[0]);
         const columns = [
@@ -75,6 +77,7 @@ module.exports = {
     },
 
     async create(data, executor = db) {
+        const extra=xlbv.prepare(data); if(extra) data.extra_data=extra;
         await enforceDailyHoursLocked(executor, data);
 
         const sql = `

@@ -1,3 +1,4 @@
+const xlbv = require("./xlbvPersistence");
 const {shortageHours,countedNg}=require('../../shared/inspectionK2Workbook.cjs');
 const {validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const db = require('../config/db');
@@ -440,6 +441,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     const hasUpdatedBy = Array.isArray(updatedByColumn) && updatedByColumn.length > 0;
     const updateColumns = [...allowed.map((key) => `${key}=?`)];
     const updateValues = [...values];
+    const xlbvExtra=xlbv.prepare({...before,...validation.normalized,process_id:before.process_id,training_percent_snapshot:before.training_percent_snapshot},before,inputPatch.extra_data);
+    if(xlbvExtra){updateColumns.push('extra_data=?');updateValues.push(JSON.stringify(xlbvExtra));}
     // K1 form metadata is editable, but never accept arbitrary extra_data keys
     // that could change the process or non-product-work classification.
     if (Number(before.process_id) === 4 && Object.prototype.hasOwnProperty.call(inputPatch, 'extra_data')) {

@@ -1,3 +1,4 @@
+const xlbv = require("./xlbvPersistence");
 'use strict';
 
 // Dependencies are supplied by the edit facade to preserve one concurrency
@@ -103,6 +104,7 @@ function createApprovedReportRestoreService({
       if (!versionRows[0]) throw httpError(404, 'REPORT_VERSION_NOT_FOUND', 'Không tìm thấy phiên bản cần khôi phục');
 
       const target = parseSnapshotJson(versionRows[0].snapshot_json);
+      xlbv.validateStored(target.report);
       const validation = validateApprovedVersionSnapshot(target);
       if (!validation.valid) throw unsafeSnapshotError(validation);
       assertApprovedVersionSnapshotSafe(target);
