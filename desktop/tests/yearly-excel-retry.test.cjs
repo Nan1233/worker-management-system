@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 // Execute the actual main-process orchestration with injected I/O, without
 // starting Electron or touching real workbooks, accounts or network services.
-const source = fs.readFileSync(path.join(__dirname, '../electron/main.cjs'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../electron/main.cjs'), 'utf8').replace(/\r\n/g, '\n');
 const start = source.indexOf('async function performSync({');
 const end = source.indexOf('async function syncAllProcessExcel(', start);
 assert.ok(start >= 0 && end > start, 'yearly orchestration must be available');
