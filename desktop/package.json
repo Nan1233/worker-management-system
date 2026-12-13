@@ -184,6 +184,7 @@
     },
     "@electron/universal": {
       "minimatch": "11.0.10"
-    }
+    },
+    "unzipper": "0.12.5"
   }
 }
