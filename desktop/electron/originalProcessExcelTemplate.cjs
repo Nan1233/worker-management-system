@@ -1044,6 +1044,27 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       column.width=Math.min(80,Math.ceil(width));
     }
   }
+  // Apply semantic formats to every managed report cell, even unavailable
+  // values. Do this after ALL style restoration and width/layout passes.
+  // Null is still null; formatting must not invent a numeric snapshot.
+  const finalRatioKeys=new Set(["training","achievement","ngRate"]);
+  const finalQuantityKeys=new Set(["stt","standard","expectedOutput","enteredOutput","output","outputPerHour","ok","ng","countedNg"]);
+  for(const entry of syncReportRows){
+    const row=sheet.getRow(entry.row);
+    for(const [letter,key] of Object.entries(config.fields)){
+      const cell=row.getCell(toNumber(letter));
+      if(finalRatioKeys.has(key))cell.numFmt="0%";
+      else if(finalQuantityKeys.has(key))cell.numFmt=code==="CAN"&&key!=="stt"?"#,##0.##":"#,##0";
+      else if(/(?:time|hours|minutes|duration)/i.test(key)&&key!=="entryDate")cell.numFmt="#,##0.00";
+    }
+    if(config.deductions)for(let col=toNumber(config.deductions[0]);col<=toNumber(config.deductions[1]);col++){
+      // Explicit mapped fields take precedence over overlapping detail ranges.
+      if(!Object.keys(config.fields).some(letter=>toNumber(letter)===col))row.getCell(col).numFmt="#,##0.00";
+    }
+    if(config.defects)for(let col=toNumber(config.defects[0]);col<=toNumber(config.defects[1]);col++){
+      if(!Object.keys(config.fields).some(letter=>toNumber(letter)===col))row.getCell(col).numFmt=code==="CAN"?"#,##0.##":"#,##0";
+    }
+  }
   // Append sync identity only after all layout/print-area calculations.
   // Never insert a column into the user-approved visible template.
   // CAN/XLBV approved templates have no note column. Append a permitted note
