@@ -232,6 +232,39 @@ test.describe('Production process browser lifecycle', () => {
       await worker.locator(quantitySelector).fill(String(initialOk));
       await worker.locator(quantitySelector).blur();
     });
+    if(code==='CAN') await test.step('CAN rejects invalid browser inputs before any create request',async()=>{
+      const interval=worker.locator('[data-can-participation-interval="0"]');
+      const start=interval.locator('input[type=time]').nth(0), end=interval.locator('input[type=time]').nth(1);
+      const ok=worker.locator(quantitySelector), error=worker.locator('.worker-submit-validation-error');
+      let posts=0;
+      const observe=(r:import('@playwright/test').Request)=>{if(/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.method()==='POST')posts++;};
+      worker.on('request',observe);
+      const reject=async(pattern:RegExp)=>{
+        const before=posts;
+        await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        await expect(error).toBeVisible();
+        await expect(error).toContainText(pattern);
+        expect(posts).toBe(before);
+      };
+      try{
+        await end.fill('08:00');
+        await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('21:00');
+        await reject(/tối đa 12 giờ/);
+        await end.fill('');
+        await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('09:00');
+        await reject(/vượt khoảng tham gia/);
+        await end.fill('10:00');
+        await ok.fill('-1');
+        await reject(/kg không âm/);
+        await ok.fill('12.345');
+        await reject(/hai chữ số thập phân/);
+        await ok.fill(String(initialOk));
+        await ok.blur();
+        expect(posts).toBe(0);
+      }finally{worker.off('request',observe);}
+    });
     const created=await test.step('Submit valid report and verify HTTP response', async () => {
       const submit=worker.waitForResponse(r=>['/api/production-temp','/api/production-temp/'].includes(new URL(r.url()).pathname)&&r.request().method()==='POST',{timeout:20000});
       try {
