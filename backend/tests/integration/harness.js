@@ -20,7 +20,10 @@ const http = require('node:http');
 const env = process.env;
 const BACKEND_DIR = path.resolve(__dirname, '..', '..');
 const TEST_DB = String(env.KTC_IT_DB_NAME || '').trim();
-const enabled = Boolean(env.KTC_IT_DB_HOST && env.KTC_IT_DB_USER && /^ktc_it_[A-Za-z0-9_]+$/.test(TEST_DB));
+const { validateTarget, verifyIdentity } = require('./disposableGuard.cjs');
+const configured = Boolean(env.KTC_IT_DB_HOST || env.KTC_IT_DB_USER || env.KTC_IT_DB_NAME);
+const target = configured ? validateTarget(env) : null;
+const enabled = Boolean(target);
 const skipReason = enabled
   ? false
   : 'Set KTC_IT_DB_HOST/KTC_IT_DB_USER/KTC_IT_DB_PASSWORD and KTC_IT_DB_NAME=ktc_it_* to run real-DB integration tests';
@@ -59,21 +62,23 @@ async function applyMigration(connection, file, sql) {
 }
 
 async function buildDatabase() {
+  if (!enabled) throw new Error('Disposable database configuration required');
   const mysql = require('mysql2/promise');
   const connection = await mysql.createConnection({
-    host: env.DB_HOST, port: Number(env.DB_PORT), user: env.DB_USER, password: env.DB_PASSWORD, multipleStatements: true
+    ...validateTarget(env), multipleStatements: true
   });
   try {
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${TEST_DB}\` CHARACTER SET utf8mb4`);
     await connection.query(`USE \`${TEST_DB}\``);
     // Drop tables instead of the database so a restricted DB user is enough.
-    const [existing] = await connection.query('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = ?', [TEST_DB]);
+    const existing = await verifyIdentity(connection, TEST_DB, true);
     if (existing.length) {
       await connection.query('SET FOREIGN_KEY_CHECKS=0');
       for (const row of existing) await connection.query(`DROP TABLE IF EXISTS \`${row.name}\``);
       await connection.query('SET FOREIGN_KEY_CHECKS=1');
     }
 
+    await verifyIdentity(connection, TEST_DB);
     const canonical = fs.readFileSync(path.join(BACKEND_DIR, 'database', 'KTC_FULL_DATABASE_CANONICAL_20260817.sql'), 'utf8')
       .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
       .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
@@ -87,6 +92,7 @@ async function buildDatabase() {
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && migrationNumber(file) >= 26)
       .sort();
     for (const file of migrations) {
+      await verifyIdentity(connection, TEST_DB);
       // The canonical snapshot already includes the interval columns. Recreate
       // the pre-062 schema only in this disposable harness, then exercise the
       // actual migration (including the shared-capacity data update).
@@ -155,6 +161,7 @@ async function buildDatabase() {
     }
     if (missing.length) throw new Error('Disposable schema preflight failed: ' + missing.join(', '));
     console.log('Disposable schema preflight PASS');
+    await verifyIdentity(connection, TEST_DB);
     for (const table of resetTables) {
       await connection.query(`TRUNCATE TABLE \`${table}\``);
     }
@@ -168,6 +175,10 @@ let baseUrl = '';
 let dbModule = null;
 
 async function start({ port = 0, host = '127.0.0.1', initializeDatabase = buildDatabase } = {}) {
+  if (!enabled) throw new Error('Disposable database configuration required');
+  const current = validateTarget(env);
+  for (const key of ['host','database','port','user','password']) if (current[key] !== target[key]) throw new Error('Disposable target changed');
+  if (env.DB_HOST !== target.host || env.DB_NAME !== target.database || Number(env.DB_PORT) !== target.port || env.DB_USER !== target.user || env.DB_PASSWORD !== target.password) throw new Error('Database environment changed');
   await initializeDatabase();
   const app = require(path.join(BACKEND_DIR, 'server.js')).app;
   dbModule = require(path.join(BACKEND_DIR, 'config', 'db'));
