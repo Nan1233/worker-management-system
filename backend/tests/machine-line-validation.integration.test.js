@@ -266,3 +266,23 @@ test('CAN rejects corrupted stored deductions and nondecimal hour strings before
   const result=await validateCan({processId:8,machineLines:[{...base,...patch}]});assert.equal(result.valid,false);
  }
 });
+
+
+test('CAN validator preserves explicit overnight intervals and rejects invalid occupancy hours',async()=>{
+ const validate=createMachineLineValidator({query:async(sql)=>{
+  if(sql.includes('FROM machines'))return [{id:81,machine_code:'CAN-01',process_code:'CAN'}];
+  if(sql.includes('FROM deduction_types'))return [{id:91,deduction_code:'D1',deduction_name:'D1'}];
+  throw Error('Unexpected SQL: '+sql);
+ },standardResolver:{resolveStandard:async()=>({productCode:'P1',productStandardId:101,standardVersionId:201,standardOutput:100,source:'PRODUCT'})}});
+ const line={machine_code:'CAN-01',product_code:'P1',actual_time_hours:1,machine_time_hours:1.5,deductions:[{deduction_type_id:91,hours:.5}],ok_quantity:12.35,ng_quantity:0,defects:[],participation_start_at:'2026-12-13 23:00:00',participation_end_at:'2026-12-14 01:00:00'};
+ const run=(patch={},report={shift:'B'})=>validate({processId:8,workDate:'2026-12-13',report,operationMode:'MACHINE',machineLines:[{...line,...patch}]});
+ const result=await run();assert.equal(result.valid,true,JSON.stringify(result.errors));
+ assert.equal(result.lines[0].participation_start_at,'2026-12-13 23:00:00.000');
+ assert.equal(result.lines[0].participation_end_at,'2026-12-14 01:00:00.000');
+ assert.equal(result.lines[0].machine_time_hours,1.5);assert.equal(result.lines[0].deduction_time_hours,.5);
+ for(const patch of [{participation_end_at:null},{participation_start_at:'2026-12-12 23:00:00'},{participation_end_at:'2026-12-14 11:01:00'},{participation_end_at:'2026-12-13 23:30:00'},{participation_start_at:'2026-02-30 23:00:00'}]){
+  const invalid=await run(patch);assert.equal(invalid.valid,false);assert.ok(invalid.errors['machine_lines.0.participation_interval']);
+ }
+ assert.equal((await run({}, {shift:'INVALID'})).valid,false);
+ const legacy=await run({participation_start_at:null,participation_end_at:null});assert.equal(legacy.valid,true,JSON.stringify(legacy.errors));assert.equal(legacy.lines[0].participation_start_at,null);assert.equal(legacy.lines[0].participation_end_at,null);
+});

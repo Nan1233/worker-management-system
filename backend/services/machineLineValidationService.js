@@ -393,6 +393,30 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 }
                 participationStartAt = start;
                 participationEndAt = end;
+            } else if (quantityProcess === 'CAN') {
+                // During staged rollout, absent legacy intervals remain unknown.
+                // A supplied interval must be complete and valid; never infer
+                // a timestamp from hours or from the production date.
+                const supplied = [line.participation_start_at,line.participation_end_at].some(value=>value!=null && String(value).trim()!=='');
+                if (supplied) {
+                    const interval = canInterval(line);
+                    const normalizedInterval = normalizeCanParticipation(line);
+                    const dateKey = value => value instanceof Date ? value.toISOString().slice(0,10) : String(value??'').slice(0,10);
+                    const productionDay = dateKey(workDate ?? report?.work_date);
+                    const productionStart = Date.parse(productionDay+'T00:00:00Z');
+                    const shift = String(report?.shift??'').trim().toUpperCase();
+                    const duration = interval ? (interval.end-interval.start)/3600000 : 0;
+                    if (!interval || !normalizedInterval || !/^\\d{4}-\\d{2}-\\d{2}$/.test(productionDay) ||
+                        !Number.isFinite(productionStart) || new Date(productionStart).toISOString().slice(0,10)!==productionDay ||
+                        interval.start<productionStart || interval.start>=productionStart+86400000 ||
+                        (report && !['A','B','C','D'].includes(shift)) ||
+                        machineTimeHours>duration+1e-9 || deductionTimeHours>duration+1e-9) {
+                        errors[`machine_lines.${index}.participation_interval`] = 'Cán: khoảng tham gia, ngày/ca hoặc tổng giờ máy và khấu trừ không hợp lệ';
+                        continue;
+                    }
+                    participationStartAt = normalizedInterval.participation_start_at;
+                    participationEndAt = normalizedInterval.participation_end_at;
+                }
             }
 
             // Mài form displays KQSX explicitly and requires KQSX = OK + NG.
@@ -530,7 +554,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
 
 const validateMachineLines = createMachineLineValidator();
 
-// Staged helper for CAN writers; the active validator remains unchanged.
+// CAN interval normalization shared by the validator and capacity callers.
 function normalizeCanParticipation(line) {
     const interval=canInterval(line);
     if (!interval) return null;
