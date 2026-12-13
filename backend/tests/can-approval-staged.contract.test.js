@@ -6,7 +6,7 @@ const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../models/productionTempApprovalModel.js'),'utf8');
 const flow=source.slice(source.indexOf('async approveSelected('),source.indexOf('async rejectSelected('));
 test('CAN approval stages all batch identity locks before scoped parent selection',()=>{
- assert.match(source,/const \{ CAN_PARTICIPATION_WRITERS_READY \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
+ assert.match(source,/const \{ CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
  const markers=['await beginTransaction(connection)','const observed = await query(connection','for (const item of observed)','lockCanParticipationKeys(scopes,connection)','const rows = await query(connection, selectionSql, selectionParams)','assertApprovalSelectionVersions(rows, expectedById)','for (const item of rows)','await validateApprovalSnapshot(item','await checkCanCapacity','await query(connection, parentInsertSql'];
  let last=-1;for(const marker of markers){const next=flow.indexOf(marker,last+1);assert.ok(next>last,marker);last=next;}
  assert.match(flow,/assertApprovalSelectionVisible\(observed, reportIds\)/);

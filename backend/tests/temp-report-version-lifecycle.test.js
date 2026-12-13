@@ -16,7 +16,7 @@ test('temp report lifecycle creates immutable versions at create/update/reject/a
   // Creation snapshots are written in a single batched audit transaction.
   // The old per-report loadTempReportSnapshot/createReportVersion calls were removed.
   assert.match(auditWriter, /const createAuditAfterChildrenBatch = async/);
-  assert.match(auditWriter, /SELECT t\.\*, \(SELECT COALESCE\(MAX\(v\.version_no\),0\) FROM report_versions v WHERE v\.report_type='temp' AND v\.report_id=t\.id\) AS _ktc_audit_max_version, EXISTS \\(SELECT 1 FROM production_temp_defects d WHERE d\\.temp_report_id=t\\.id\\) AS _ktc_has_defects, EXISTS \\(SELECT 1 FROM production_temp_deductions d WHERE d\\.temp_report_id=t\\.id\\) AS _ktc_has_deductions, EXISTS \\(SELECT 1 FROM production_temp_machine_lines l WHERE l\\.temp_report_id=t\\.id\\) AS _ktc_has_machine_lines FROM production_reports_temp t WHERE t\.id IN/);
+  assert.match(auditWriter, /SELECT t\.\*, \(SELECT COALESCE\(MAX\(v\.version_no\),0\) FROM report_versions v WHERE v\.report_type='temp' AND v\.report_id=t\.id\) AS _ktc_audit_max_version, EXISTS \(SELECT 1 FROM production_temp_defects d WHERE d\.temp_report_id=t\.id\) AS _ktc_has_defects, EXISTS \(SELECT 1 FROM production_temp_deductions d WHERE d\.temp_report_id=t\.id\) AS _ktc_has_deductions, EXISTS \(SELECT 1 FROM production_temp_machine_lines l WHERE l\.temp_report_id=t\.id\) AS _ktc_has_machine_lines FROM production_reports_temp t WHERE t\.id IN/);
   assert.match(auditWriter, /production_temp_machine_defects/);
   assert.match(auditWriter, /INSERT INTO report_versions \(report_type,report_id,version_no,snapshot_json,change_reason,created_by\)/);
   assert.match(auditWriter, /versionValues\.push\(\["temp", id,/);
