@@ -145,8 +145,8 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
     );
     const syncColumns = JSON.parse(String(sync.getCell('A1').value)).columns;
     const idColumn = syncColumns.find(field => field.key === 'id');
-    const appended = code === 'CAN' ? 2 : 1;
-    if (code === 'CAN') {
+    const appended = ['CAN','XLBV'].includes(code) ? 2 : 1;
+    if (['CAN','XLBV'].includes(code)) {
       const note = syncColumns.find(field => field.key === 'note');
       assert.ok(note, 'CAN note is a mapped permitted field');
       assert.equal(note.index, expectedLastCol+1);
@@ -218,6 +218,11 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       if (key !== 'achievement' && key !== 'ngRate') continue;
       const cell=sheet.getCell(column+dataRow);
       assert.equal(cell.numFmt,'0%',code+' '+key+' is displayed as whole percent');
+      if (code==='XLBV' && key==='achievement') {
+        assert.equal(cell.value,null,'unresolved XLBV achievement has no formula');
+        assert.ok(!['FFFF5252','FFC6E0B4','FFFFE699'].includes(cell.fill?.fgColor?.argb),'no inferred achievement band');
+        continue;
+      }
       if (key === 'achievement') {
         assert.equal(cell.value.result, 100/(500*(['CAN','EP'].includes(code) ? 10 : workingField ? 12 : 10)),
           code+' achievement uses output / total standard');
@@ -380,6 +385,9 @@ test('All six Workbook1 forms use Gia công percentage bands at thresholds',asyn
         const row=form.first+index;
         const cell=sheet.getCell(letter+row);
         assert.equal(cell.numFmt,'0%',code+' '+field+' whole percent format');
+        if(code==='XLBV' && field==='achievement'){
+          assert.equal(cell.value,null);assert.ok(!['FFFF5252','FFC6E0B4','FFFFE699'].includes(cell.fill?.fgColor?.argb));continue;
+        }
         assert.equal(cell.fill?.fgColor?.argb,field==='achievement'
           ?scenario.achievementColor:scenario.ngColor,code+' '+field+' color band '+index);
       }
