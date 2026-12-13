@@ -40,7 +40,7 @@ test('deadlock 1213 reconciles after releasing the transaction, without automati
   assert.match(serviceSource, /is1205\(error\) \|\| is1213\(error\)/);
   assert.match(serviceSource, /error\?\.code === "ER_DUP_ENTRY" \|\| isSubmissionLockConflict\(error\)/);
   assert.match(serviceSource, /if \(error\?\.commitOutcomeUnknown \|\| isSubmissionLockConflict\(error\)\) recoveryError = error/);
-  const release = serviceSource.indexOf('parentConnection.release(); endHold();');
+  const release = serviceSource.indexOf('await parentConnection.release();');
   const recovery = serviceSource.indexOf('if (recoveryError) {', release);
   const audit = serviceSource.indexOf("profile.measure('audit'");
   const commit = serviceSource.indexOf('await commit(parentConnection)', audit);

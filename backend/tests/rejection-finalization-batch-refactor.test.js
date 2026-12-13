@@ -71,7 +71,7 @@ test('rejection maintains guarded update, snapshot, audit, commit, notification 
     'AuditService.logActivity(buildRejectedReportActivity(',
     'await commit(connection)',
     'result = buildRejectionBatchResult(rows)',
-    'connection.release()',
+    'await releaseReviewConnection(connection)',
     'await deliverRejectedPostCommitNotifications(postCommitNotifications)',
     'return result;',
   ].map(x=>flow.indexOf(x));

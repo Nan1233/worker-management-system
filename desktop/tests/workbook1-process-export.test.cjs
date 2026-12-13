@@ -119,8 +119,8 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
     const outputField = Object.entries(form.fields).find(([,key]) => key === 'output')?.[0];
     const hourlyField = Object.entries(form.fields).find(([,key]) => key === 'outputPerHour')?.[0];
     if (workingField && actualField) {
-      assert.equal(sheet.getCell(actualField+dataRow).value, 12,
-        code+' duplicate actual time must equal visible working time, not the old approved actual_time');
+      assert.equal(sheet.getCell(actualField+dataRow).value, ['CAN','EP'].includes(code) ? 10 : 12,
+        code+' actual time follows process-specific net/gross contract');
       assert.equal(sheet.getCell(workingField+dataRow).value, 12,
         code+' source working time remains unchanged');
       assert.equal(sheet.getColumn(actualField).hidden, true,
@@ -128,9 +128,9 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       if (hourlyField && outputField) {
         const rate = sheet.getCell(hourlyField+dataRow).value;
         assert.equal(typeof rate.formula, 'string', code+' hourly productivity must be an Excel formula');
-        assert.ok(rate.formula.includes(outputField+dataRow+'/'+workingField+dataRow),
+        assert.ok(rate.formula.includes(outputField+dataRow+'/'+(['CAN','EP'].includes(code)?actualField:workingField)+dataRow),
           code+' productivity uses visible working-time column '+workingField);
-        assert.ok(Math.abs(rate.result - 100/12) < 1e-9,
+        assert.ok(Math.abs(rate.result - 100/(['CAN','EP'].includes(code)?10:12)) < 1e-9,
           code+' cached productivity uses 100 output divided by 12 visible hours');
       }
     }

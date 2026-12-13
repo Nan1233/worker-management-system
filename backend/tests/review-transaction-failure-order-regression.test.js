@@ -51,6 +51,6 @@ test('both review paths use one transaction and preserve rollback on exceptions'
     assert.equal((body.match(/await beginTransaction\(connection\)/g) || []).length, 1);
     assert.equal((body.match(/await commit\(connection\)/g) || []).length, 1);
     assert.match(body, /catch \(error\) \{\s*(?:if \(ownsTransaction\) )?await rollbackReviewTransaction\(connection, error\);\s*throw error;/);
-    assert.match(body, /finally \{\s*(?:if \(ownsTransaction\) )?connection\.release\(\)/);
+    assert.match(body, /finally \{\s*(?:if \(ownsTransaction\) )?await releaseReviewConnection\(connection\)/);
   }
 });

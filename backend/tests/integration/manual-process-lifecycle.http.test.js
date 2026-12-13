@@ -242,7 +242,7 @@ for (const processCode of ['CAN', 'EP']) {
     assert.equal(machines.length, 2);
     const makeLine = (machine) => ({
       machine_id: machine.id, machine_code: machine.machine_code,
-      product_code: `SYNTH-${processCode}`, machine_time_hours: 2.5,
+      product_code: `SYNTH-${processCode}`, machine_time_hours: 2.5, actual_time_hours: 2.5, deduction_time_hours: 0,
       standard_output: 100, ok_quantity: 100, ng_quantity: 0,
       actual_quantity: 100, defects: [], deductions: []
     });
@@ -286,7 +286,7 @@ for(const code of ['XLBV','SX3','CAN','EP']){
   const machine=['CAN','EP'].includes(code);
   if(machine){
    const [[row]]=await state.db.query('SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code=?',[body.process_id,'SYNTH-'+code+'-MA']);
-   Object.assign(body,{operation_mode:'MACHINE',machine_no:row.machine_code,machine_lines:[{machine_id:row.id,machine_code:row.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:80,ok_quantity:90,ng_quantity:0,actual_quantity:90,defects:[],deductions:[]}]});
+   Object.assign(body,{operation_mode:'MACHINE',machine_no:row.machine_code,machine_lines:[{machine_id:row.id,machine_code:row.machine_code,product_code:body.product_name,machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:80,ok_quantity:90,ng_quantity:0,actual_quantity:90,defects:[],deductions:[]}]});
   }
   const [versions]=await state.db.query("SELECT id,standard_output FROM product_standard_versions WHERE process_id=? AND product_code=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",[body.process_id,body.product_name,body.work_date,body.work_date]);
   assert.equal(versions.length,1);
@@ -314,7 +314,7 @@ test('CAN decimal quantities survive submit, pending edit, approval, approved ed
     const defects=details.map((quantity,index)=>({defect_type_id:types[index].id,defect_code:types[index].defect_code,quantity}));
     const ng=details.reduce((sum,value)=>sum+Math.round(value*100),0)/100;
     const actual=(Math.round(ok*100)+Math.round(ng*100))/100;
-    return {tt_ok:ok,tt_ng:ng,actual_output:actual,defects,machine_lines:[{machine_id:machine.id,machine_code:machine.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:100,ok_quantity:ok,ng_quantity:ng,actual_quantity:actual,defects,deductions:[]}]};
+    return {tt_ok:ok,tt_ng:ng,actual_output:actual,defects,machine_lines:[{machine_id:machine.id,machine_code:machine.machine_code,product_code:body.product_name,machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:ok,ng_quantity:ng,actual_quantity:actual,defects,deductions:[]}]};
   };
   Object.assign(body,{operation_mode:'MACHINE',machine_no:machine.machine_code},quantities(12.35,[0.15]));
   const assertTotals=(row,expected,line=false)=>{
@@ -413,7 +413,7 @@ test('quantity precision boundary rejects fractions outside CAN, including real 
   }
   const body=await h.manualReportBody(state.db,{processCode:'EP',workDate:h.vnDate(-1),shift:'D',ok:12.35,actualHours:2,deductionHours:0,productCode:'SYNTH-EP',standardOutput:100});
   const [[machine]]=await state.db.query('SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code=?',[body.process_id,'SYNTH-EP-MA']);
-  Object.assign(body,{operation_mode:'MACHINE',machine_no:machine.machine_code,machine_lines:[{machine_id:machine.id,machine_code:machine.machine_code,product_code:body.product_name,machine_time_hours:2,standard_output:100,ok_quantity:12.35,ng_quantity:0,actual_quantity:12.35,defects:[],deductions:[]}]});
+  Object.assign(body,{operation_mode:'MACHINE',machine_no:machine.machine_code,machine_lines:[{machine_id:machine.id,machine_code:machine.machine_code,product_code:body.product_name,machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:12.35,ng_quantity:0,actual_quantity:12.35,defects:[],deductions:[]}]});
   const rejected=await h.submitReport(state.workerToken,body);
   assert.equal(rejected.status,422,JSON.stringify(rejected.body));
   // Same fixture with integer quantity must succeed: rules out unrelated validation failures.

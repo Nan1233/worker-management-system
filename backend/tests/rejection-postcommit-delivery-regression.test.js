@@ -67,7 +67,7 @@ test('rejection persists audit and commits before any notification delivery', ()
     'AuditService.logActivity(',
     'await commit(connection)',
     'result = buildRejectionBatchResult(rows)',
-    'connection.release()',
+    'await releaseReviewConnection(connection)',
     'await deliverRejectedPostCommitNotifications(postCommitNotifications)',
     'return result;',
   ];

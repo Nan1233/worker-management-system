@@ -143,12 +143,12 @@ test('monthly workbook uses database snapshots and report_id details', () => {
   assert.match(service, /report\.defects = defects\.get\(id\) \|\| \[\]/);
   assert.match(
     engine,
-    /const enteredOutput = can \? asProcessQuantity\([\s\S]+?\) : asInteger\(report\.actual_output \?\? fallbackEnteredOutput\)/,
+    /const enteredOutput = commonHourly\s*\? strictProcessQuantity\(report\.actual_output, can \? 'CAN' : 'EP'\)\s*:\s*asInteger\(report\.actual_output \?\? fallbackEnteredOutput\)/,
     'SP nhập giữ kg CAN, các công đoạn khác là số nguyên'
   );
   assert.match(
     engine,
-    /const ok = can \? asProcessQuantity\(report\.tt_ok, 'CAN'\) : asInteger\(report\.tt_ok\)/,
+    /const ok = commonHourly \? strictProcessQuantity\(report\.tt_ok,can\?'CAN':'EP'\) : asInteger\(report\.tt_ok\)/,
     'OK giữ kg CAN, các công đoạn khác là số nguyên'
   );
   assert.match(

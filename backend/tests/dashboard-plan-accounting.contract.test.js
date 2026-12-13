@@ -29,7 +29,7 @@ test('machine-mode or zero-worker-time reports with valid machine lines use mach
 });
 
 test('CAN EP worker and process plans use stored productive hours and historical rate before machine capacity',()=>{
- const rule="WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('CAN','EP')) THEN CASE WHEN r.standard_output IS NOT NULL AND r.actual_time IS NOT NULL THEN r.standard_output*r.actual_time ELSE 0 END";
+ const rule="WHEN (r.process_id IN (7,8,60002,60003) OR r.process_id IN (SELECT id FROM processes WHERE process_code IN ('CAN','EP'))) THEN CASE WHEN r.standard_output IS NOT NULL AND r.actual_time IS NOT NULL THEN r.standard_output*r.actual_time ELSE 0 END";
  assert.equal(source.split(rule).length-1,2);
 });
 
@@ -49,8 +49,8 @@ test('dashboard uses the same split-parent exclusion as approved report list',()
 
 
 test('CAN EP planned minutes and eligible plan counts use saved worker time rather than machine capacity',()=>{
- assert.ok(source.includes('SUM(CASE WHEN r.process_id IN (7,8) THEN COALESCE(r.actual_time,0)'));
- assert.ok(source.includes('COUNT(CASE WHEN r.process_id IN (7,8) THEN CASE WHEN r.standard_output>0 AND r.actual_time>0 THEN 1 END'));
+ assert.ok(source.includes('SUM(CASE WHEN r.process_id IN (7,8,60002,60003) THEN COALESCE(r.actual_time,0)'));
+ assert.ok(source.includes('COUNT(CASE WHEN r.process_id IN (7,8,60002,60003) THEN CASE WHEN r.standard_output>0 AND r.actual_time>0 THEN 1 END'));
 });
 
 

@@ -71,7 +71,7 @@ test('final transition, snapshot version, notification and commit keep original 
     'await AuditService.logActivities(postCommitActivities, connection)',
     'await commit(connection)',
     'result = buildApprovalBatchResult(rows, approvedIds, dates)',
-    'if (ownsTransaction) connection.release()',
+    'if (ownsTransaction) await releaseReviewConnection(connection)',
     'if (ownsTransaction) await deliverApprovedPostCommitNotifications(postCommitNotifications)',
     'return result;',
   ].map(x=>flow.indexOf(x));
