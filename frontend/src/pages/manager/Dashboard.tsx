@@ -5,6 +5,7 @@ import api from "../../services/api";
 import { getApiError } from "../../utils/apiError";
 import { getStoredUser } from "../../utils/authStorage";
 import "./Dashboard.css";
+import { reportTotal } from "./dashboardPendingQuantity";
 
 type PeriodKey = "today" | "yesterday" | "last7" | "thisMonth" | "lastMonth";
 type DailyReport = { work_date: string; report_count: number; ok: number | null; ng: number | null };
@@ -16,7 +17,7 @@ type DashboardSummary = {
 type PendingReport = {
   id: number; work_date?: string; worker_name?: string; full_name?: string;
   worker_code?: string; process_name?: string; process_code?: string;
-  actual_output?: number; tt_ok?: number; tt_ng?: number;
+  actual_output?: number | string | null; tt_ok?: number | string | null; tt_ng?: number | string | null;
 };
 const PERIOD_LABELS: Record<PeriodKey, string> = {
   today: "Hôm nay", yesterday: "Hôm qua", last7: "7 ngày gần nhất",
@@ -50,11 +51,7 @@ function dateText(value?: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   return match ? `${match[3]}/${match[2]}` : iso || "—";
 }
-const reportTotal = (report: PendingReport) => {
-  const ok = safeNumber(report.tt_ok), ng = safeNumber(report.tt_ng);
-  const actual = report.actual_output == null ? NaN : Number(report.actual_output);
-  return Number.isFinite(actual) && actual >= 0 ? actual : ok + ng;
-};
+
 
 export default function Dashboard() {
   const navigate = useNavigate();
