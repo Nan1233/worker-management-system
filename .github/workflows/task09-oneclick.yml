@@ -24,7 +24,9 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /target:winexe /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /out:kit/KTC-Task09-Excel2016-Check.exe desktop/tests/task09-oneclick.cs
+          $src=(Resolve-Path 'desktop/tests/task09-oneclick.cs').Path
+          $out=Join-Path (Resolve-Path 'kit').Path 'KTC-Task09-Excel2016-Check.exe'
+          & $csc '/nologo' '/target:winexe' '/optimize+' '/reference:System.Windows.Forms.dll' '/reference:System.Drawing.dll' '/reference:System.Web.Extensions.dll' "/out:$out" $src
           if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
           if (!(Test-Path kit/KTC-Task09-Excel2016-Check.exe)) { throw 'Missing executable' }
           foreach ($name in @('XLBV-original.xlsx','XLBV-workbook1.xlsx','XLBV-boundaries.xlsx','expected.json','SHA256SUMS.txt','task09-excel2016.ps1')) { if (!(Test-Path "kit/$name")) { throw "Missing $name" } }
