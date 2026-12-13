@@ -74,3 +74,30 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 ## CAN Excel runtime defect correction (parent `6724661372259084c423d53145b8f892da020d7e`)
 - RC 49059291769 job 150906877823 failed in excelDbSync.normalizeEditable -> mergeEditableDetails -> integer parser, because addExcelDbSyncMetadata omitted processCode. Fix passes the existing trusted workbook code; canonical/legacy CAN and EP IDs recognized consistently in report snapshot, original sync patch and desktop calculation engine. Existing strict integer and CAN quantity readers unchanged. Actual workbook regression retained and extends legacy ID and fractional original NG metadata checks. New regression NOT RUN at commit time.
 - Accounting evidence from RC 49059072459 CAN-policy 150906441498 SUCCESS: criterion 9 scoped machine accounting (4.5h), 10 nonzero deduction persistence (0.5h) and 14 approved day/shift/month totals verified; criteria 12 external proposal scope and 16 broader UI consumers remain partial despite HTTP PASS. Promote 9/10/14 to scoped SOURCE PASS, with shift boundary separately blocked. Task 07 11/17 scoped SOURCE PASS; 6 PARTIAL. Criterion 17 remains functional FAIL at parent, revalidation required. Task 08 remains 2/17; historical official 6/20 unchanged. Activation OFF. Auto Audit business/security/database/performance/e2e report INCOMPLETE with no failed tests, not established independent P0/P1 defects; no gate change.
+
+
+## Verified functional checkpoint — RC 49061829380
+Evidence HEAD `ffa1b762b7bce33999da15ea456af1a565613b69`; 14/14 jobs SUCCESS. CAN-policy 150914999343: HTTP 1/1 and actual DB/API/XLSX 1/1, no failures/skips; Electron 150914999488 SUCCESS; EP 150914999483: 3/3 HTTP, no failures/skips. No production activation or official acceptance change.
+CAN criterion 17: SOURCE PASS, STATIC PASS (scoped), TARGETED PASS, FUNCTIONAL PASS (approved export to serialized Workbook1 and reloaded cells, canonical and legacy 60002, four identities, 50.45 kg output, .15 kg NG, 4h net, 4.5h gross, 400 plan, formulas/caches and sync metadata). Import mutation and whole-month score sheet not claimed by this evidence. 12/17 scoped SOURCE PASS, 5 PARTIAL. Criteria 1/2 browser form end-to-end; 3 authoritative shift window; 12 external proposal transaction; 16 broader dashboard UI remain outstanding. Existing 11 scoped passes retained. Default OFF, owner shift window blocker separate.
+
+### Task 08 — criterion-level runtime checkpoint
+| # | Criterion | SOURCE | STATIC/TARGETED | FUNCTIONAL scope / outstanding |
+|---|---|---|---|---|
+|1|Input|PARTIAL|FE build PASS|HTTP single machine PASS; browser form pending|
+|2|FE validation|PARTIAL|FE build PASS|Browser invalid inputs pending|
+|3|BE validation|PARTIAL|HTTP PASS scoped|Integer rejection and one line proven; cross-report occupancy absent|
+|4|Historical standard|SOURCE PASS|PASS|Historical machine version preserved through edit, approval and restore|
+|5|Actual output|SOURCE PASS scoped|PASS|Integer submit/approve persistence, fractional rejection|
+|6|OK/NG|PARTIAL|PASS scoped|Integer zero NG path; nonzero child parity pending|
+|7|NG detail|PARTIAL|PASS scoped|Nonzero defect persistence/restore pending|
+|8|Worker hours|SOURCE PASS scoped|PASS|Parent 3/2.5/.5h stored; note/restore preserves saved hours; occupancy separate|
+|9|Machine hours|PARTIAL|PASS scoped|2.5h machine line persisted; cross-report exclusivity unresolved|
+|10|Deductions|PARTIAL|PASS scoped|Parent .5h persisted; nonzero child parity pending|
+|11|Pending|SOURCE PASS scoped|PASS|Edit, stale conflict, concurrency, reject/resubmit and cache invalidation; occupancy separate|
+|12|Approval|SOURCE PASS scoped|PASS|HTTP approval, historical version and one approved identity; occupancy separate|
+|13|Approved edit/restore|SOURCE PASS scoped|PASS|Note-only policy, stale/concurrent edit/restore, audit and snapshot integrity|
+|14|Aggregate|PARTIAL|PASS scoped|Monthly helper regression; actual EP consumer parity pending|
+|15|H6|SOURCE PASS|PASS scoped|Locked formula tiers and net-rate target regression|
+|16|Dashboard|PARTIAL|PASS scoped|Actual EP dashboard parity pending|
+|17|Excel/Electron|PARTIAL|Electron PASS scoped|EP workbook fixture PASS; same DB/API/XLSX path pending|
+Task 08: 7/17 scoped SOURCE PASS, 10 PARTIAL; no official acceptance. Occupancy blocker: canonical schema has nullable participation timestamps, but EP frontend emits null and machine validator does not preserve EP intervals. Existing policy documents one worker/machine per report, not a whole-shift reservation. Net/gross hours do not identify start/end. Cannot safely enforce temporal exclusivity or decide whether same-shift transfers are allowed without owner confirmation of EP capture and historical unknown-time policy. No fabricated intervals or whole-shift ban. Preserve existing writes until coordinated policy is defined. Official historical 6/20.
