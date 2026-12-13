@@ -1,0 +1,5 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {summarizeSaved}=require('../../shared/xlbvSavedSummary.cjs');
+const make=(classification='DIRECT',cap=12)=>({actual_time:5,standard_output:100,training_percent_snapshot:50,actual_output:190,tt_ok:185,tt_ng:5,extra_data:{xlbv_mapping_v1:{version:'xlbv-v1',classification,workerHours:5,eligibleHours:classification==='DIRECT'?4:0,trainingFactor:.5,hourlyRate:100,output:190,ok:185,ng:5,description:'work',maxReportHours:cap}}});
+test('saved snapshots preserve separate classifications and historical cap',()=>{const rows=[make(),make('OUTSIDE',6),make('INDIRECT',8)];const s=summarizeSaved(rows);assert.deepEqual(s.hours,{DIRECT:5,INDIRECT:5,OUTSIDE:5});assert.equal(s.directCount,1);assert.equal(s.G4,.95);assert.equal(s.H4,20);assert.equal(s.quantities.OUTSIDE.output,190);});
+test('legacy and inconsistent snapshots never supply inferred mapping',()=>{const s=summarizeSaved([make(),{...make(),extra_data:{}},{...make(),actual_time:4}]);assert.equal(s.unresolvedCount,2);assert.equal(s.G4,null);assert.equal(s.H4,null);});
