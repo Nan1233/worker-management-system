@@ -569,7 +569,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const output = asNumeric(values.output);
       const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null
         ? output / expectedQuantity : null;
-      cell.value = {
+      cell.value = code === 'XLBV' ? null : {
         formula: 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
         result: ratio ?? ''

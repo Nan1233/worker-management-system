@@ -769,3 +769,16 @@ test('EP actual spreadsheet recalculation of monthly owner score',{skip:!process
   console.log('EP actual monthly formula recalculation PASS using '+version+' (test-only owner score sheet; not Microsoft Excel 2016)');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('XLBV actual approved workbook keeps saved output and unresolved target blank',async()=>{
+ const report={id:9109,process_code:'XLBV',operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',updated_at:'2026-12-02 10:00:00',worker_code:'SYNTH-XLBV',full_name:'Synthetic',product_name:'P1',shift:'A',total_time:2.5,actual_time:2,deduction_time:.5,standard_output:80,training_percent_snapshot:50,tt_ok:90,tt_ng:3,actual_output:93,defects:[{defect_type_id:1,defect_code:'XLBV01',quantity:3}],deductions:[{deduction_type_id:1,hours:.5}],dataSource:'production_reports',isApprovedDatabaseRecord:true};
+ const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'XLBV',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{XLBV:{reports:[report]}}}});
+ const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);
+ const form=WORKBOOK1_FORMS.XLBV,sheet=book.getWorksheet(form.sheet),sync=book.getWorksheet('_KTC_SYNC');
+ const meta=JSON.parse(sync.getCell('A1').value),id=meta.columns.find(c=>c.key==='id').index;let row;sheet.eachRow(r=>{if(Number(r.getCell(id).value)===report.id)row=r;});assert.ok(row);
+ for(const [key,value] of Object.entries({ok:90,ng:3,output:93,actualTime:2,deductionTime:.5,expectedOutput:null,achievement:null,training:null})){
+  const col=Object.entries(form.fields).find(([,v])=>v===key)?.[0];assert.ok(col,key);assert.equal(row.getCell(col).value,value,key);
+ }
+ assert.equal(sync.state,'veryHidden');assert.equal(sync.getCell('A3').value,report.id);
+});

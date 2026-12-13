@@ -48,6 +48,28 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.locator('.autocomplete-menu .autocomplete-option-main').filter({ hasText: /^0603$/ }).click();
     await page.locator('.worker-time-part input').nth(0).fill('7');
     await page.locator('#ttOk').fill('100');
+    await test.step('XLBV invalid inputs cannot submit',async()=>{
+      let posts=0;
+      const observe=(r:import('@playwright/test').Request)=>{if(/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.method()==='POST')posts++;};
+      page.on('request',observe);
+      const ok=page.locator('#ttOk'),hours=page.locator('.worker-time-part input').first();
+      try{
+        await ok.fill('12.5');await expect(ok).not.toHaveValue('12.5');
+        await ok.fill('100');
+        await hours.fill('0');
+        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        await expect(page.locator('.worker-submit-validation-error')).toBeVisible();
+        expect(posts).toBe(0);
+        await hours.fill('7');
+        await page.locator('#productName').fill('');
+        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        await expect(page.locator('.worker-submit-validation-error')).toBeVisible();
+        expect(posts).toBe(0);
+        await page.locator('#productName').fill('0603');
+        await page.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:/^0603$/}).click();
+        await ok.fill('100');
+      }finally{page.off('request',observe);}
+    });
 
     const created = page.waitForResponse((r) => new URL(r.url()).pathname.replace(/\/$/, '') === '/api/production-temp' && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();

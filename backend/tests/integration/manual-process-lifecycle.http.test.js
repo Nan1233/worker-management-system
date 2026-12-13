@@ -387,7 +387,6 @@ for(const code of ['XLBV','SX3','CAN','EP']){
    Object.assign(body,{tt_ng:3,actual_output:93,defects:[{defect_type_id:defect.id,defect_code:defect.defect_code,quantity:3}]});
    await h.createUser(state.db,{username:'xlbv-peer',role:'worker',workerCode:'XLBVPEER',processCodes:['XLBV']});
    await h.createUser(state.db,{username:'xlbv-outsider',role:'manager',processCodes:['EP']});
-   body.machine_lines=[];
   }
   const machine=['CAN','EP'].includes(code);
   if(machine){
