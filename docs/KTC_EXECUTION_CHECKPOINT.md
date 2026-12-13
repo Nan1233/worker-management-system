@@ -73,3 +73,6 @@
 
 ## Batch 3 — impact-based acceptance and EP machine hours
 - Parent 60ea349e5bf12b0b226200b80945a41b669fc511. Applied scoped raw EP machine net/gross/deduction validation before coercion and reconciliation against resolved machine deduction details. Added behavior regression. Impact register preserves historical 01–06 evidence, tracks affected shared entry/edit paths from Batch 2 separately, queues nonurgent regression in 17 and integration in 20. No full criterion promotion; occupancy and parent/legacy lifecycle remain open. New tests NOT RUN.
+
+## Batch 4 — EP pending historical note-only
+- Parent a9c3fcfd828c2b295dc2ffc0e4d02bfa8bdffc07. Scoped controller route after permissions/scope/date and model daily-hours bypass only for pending note-only update; existing lock/version/audit/status rules retained. Impact recorded. No full criterion promotion; regression source NOT RUN.

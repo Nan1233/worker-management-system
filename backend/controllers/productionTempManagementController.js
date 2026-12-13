@@ -297,6 +297,20 @@ exports.updateTempReport = async (req, res) => {
             }
         }
 
+        // A pending EP note-only edit must not re-normalize historical production.
+        // Rejected worker resubmissions still require the complete validation path.
+        const noteOnlyEp = getProcessMachinePolicy(current.process_id).code === 'EP'
+            && Object.prototype.hasOwnProperty.call(req.body || {}, 'note')
+            && Object.keys(req.body || {}).every(key => ['note','reason','expected_updated_at'].includes(key))
+            && current.status === 'pending';
+        if (noteOnlyEp) {
+            const result = await ProductionTemp.updateReport(reportId,
+                {note:String(req.body.note ?? '').trim().slice(0,1000)}, changedBy, req.body.reason || null,
+                {isAdmin:req.user?.role === 'admin',workerId:req.user?.role === 'worker' ? req.user?.worker_id : null,
+                 expectedUpdatedAt:req.body.expected_updated_at || null,processCode:current.process_code || undefined,
+                 ...(connection ? {connection} : {})});
+            return res.status(200).json({success:true,message:result.changed ? "Cập nhật báo cáo thành công" : "Không có dữ liệu thay đổi",data:result});
+        }
         const explicitK2 = Number(current.process_id) === 5 && (shortageHours(payload.extra_data).present || shortageHours(current.extra_data).present);
         if (explicitK2 && !shortageHours(payload.extra_data).present) payload.extra_data = current.extra_data;
         const validation = validateProductionReport(payload, { enforceBackDate: false });

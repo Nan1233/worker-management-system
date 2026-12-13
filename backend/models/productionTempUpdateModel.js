@@ -107,6 +107,7 @@ const updateModel = {
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
             const oldSnapshot = await AuditService.loadTempReportSnapshot(id, connection, { report: current });
             const ep=getProcessMachinePolicy(current.process_id).code==='EP';
+            const noteOnlyEp=ep && current.status==='pending' && Object.keys(data).length===1 && Object.prototype.hasOwnProperty.call(data,'note');
             if(ep){
                 const fields=['tt_ok','tt_ng','actual_output'];
                 for(const field of fields) if(Object.prototype.hasOwnProperty.call(data,field)&&!validProcessQuantity(data[field],'EP')) throw epQuantityError();
@@ -308,7 +309,7 @@ const updateModel = {
                     : await query(connection, `SELECT machine_code, machine_time_hours, deduction_time_hours FROM production_temp_machine_lines WHERE temp_report_id=?`, [id]);
                 dailyHoursMachineLines = storedLines.map(line => ({ machine_code: line.machine_code, machine_time_hours: Number(line.machine_time_hours || 0), deduction_time_hours: Number(line.deduction_time_hours || 0) }));
             }
-            await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
+            if (!noteOnlyEp) await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
             const processCode = String(processRows?.[0]?.process_code || "").trim().toUpperCase();
             if (processCode === "GC" && (Object.prototype.hasOwnProperty.call(data,"extra_data") || Object.prototype.hasOwnProperty.call(parseExtraData(current.extra_data,true),"gc_kqd_first_v1"))) {
                 data.extra_data = await mergeFirstObservationEdit({
