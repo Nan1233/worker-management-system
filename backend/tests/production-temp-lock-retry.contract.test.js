@@ -101,20 +101,21 @@ test('CAN pending edit stages union locks before parent row and validates occupa
 });
 
 
-test('CAN resubmit stages worker-only rejected admission before row lock and status transition', () => {
+test('CAN resubmit stages identity locks for rejected edits but only workers reactivate capacity', () => {
   const source = fs.readFileSync(path.join(__dirname,'../models/productionTempUpdateModel.js'),'utf8');
   assert.match(source,/const \{ CAN_PARTICIPATION_WRITERS_READY \} = require\('\.\.\/domain\/canParticipationActivation'\);/);
-  assert.match(source,/observed.status === 'pending' \|\| \(isWorkerEdit && observed.status === 'rejected'\)/);
-  assert.match(source,/current.status === 'pending' \|\| \(isWorkerEdit && current.status === 'rejected'\)/);
+  assert.match(source,/observed.status === 'pending' \|\| \(!isWorkerEdit && observed.status === 'need_fix'\) \|\| observed.status === 'rejected'/);
+  assert.match(source,/current.status === 'pending' \|\| \(!isWorkerEdit && current.status === 'need_fix'\) \|\| current.status === 'rejected'/);
   assert.match(source,/String\(observed.status\)!==String\(current.status\)/);
   assert.match(source,/current.status !== canPendingAdmission.observed.status/);
   assert.match(source,/const resubmittingRejected = isWorkerEdit && current.status === "rejected"/);
   const union=source.indexOf('await createModel.lockCanParticipationKeys([oldScope,nextScope],connection)');
   const parent=source.indexOf('const rows = await query(connection',union);
   const version=source.indexOf('if (!options.expectedUpdatedAt)',parent);
-  const explicit=source.indexOf('if (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0]))',version);
+  const explicit=source.indexOf('if ((current.status !== 'rejected' || resubmittingRejected) && (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0])))',version);
   const check=source.indexOf('await lockAndCheckCanPendingScope(connection,scope)',explicit);
   const stored=source.indexOf('if (resubmittingRejected && (machineLines.length !== 1 || !canInterval(machineLines[0])))',check);
+  assert.match(source,/if \(\(current.status !== 'rejected' \|\| resubmittingRejected\) && machineLines.length === 1 && canInterval\(machineLines\[0\]\)\)/);
   const storedCheck=source.indexOf('await lockAndCheckCanPendingScope(connection,{workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id})',stored);
   const write=source.indexOf('UPDATE production_reports_temp SET',storedCheck);
   assert.ok(union>=0 && parent>union && version>parent && explicit>version && check>explicit && stored>check && storedCheck>stored && write>storedCheck);
