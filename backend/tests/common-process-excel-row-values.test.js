@@ -118,3 +118,12 @@ test('CAN EP zero or missing approved worker plan remains unavailable, never phy
   assert.deepEqual(buildCommonProcessExcelRowValues({...base,actual_time:2,standard_output:null},[],[],0).slice(27,30),[null,12,null]);
  }
 });
+
+test('XLBV generic export retains saved pieces and leaves unverified plan blank',()=>{
+ for(const identity of [{process_code:'XLBV'},{process_id:6}]){
+ const report={...identity,actual_output:12,tt_ok:10,tt_ng:2,standard_output:100,training_percent_snapshot:50,excelExportTimes:{totalHours:3,actualHours:2,deductionHours:1,deductions:[]}};
+ const row=buildCommonProcessExcelRowValues(report,[],[],0);
+ assert.equal(row.length,53);assert.deepEqual(row.slice(27,30),[null,12,null]);assert.deepEqual(row.slice(32,35),[10,2,2/12]);assert.equal(row[10],null);
+ const missing=buildCommonProcessExcelRowValues({...report,actual_output:null,tt_ok:1.25},[],[],0);assert.equal(missing[28],null);assert.equal(missing[32],null);
+ }
+});

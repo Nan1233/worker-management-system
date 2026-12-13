@@ -8,6 +8,7 @@ const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
   const processCode = [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : String(report.process_code || '').trim().toUpperCase();
+  const unresolvedXlbv = processCode === 'XLBV' || Number(report.process_id) === 6;
   const workerPlan = ['CAN','EP'].includes(processCode);
   const explicitK2 = (Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
   const exportTimes = workerPlan || explicitK2 ? resolveReportExportTimes({...report,process_code:processCode}) : report.excelExportTimes || resolveReportExportTimes(report);
@@ -22,7 +23,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const standardRate = workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
   const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';
-  const actual = workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
+  const actual = unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
   const savedTraining = asNumber(report.training_percent_snapshot);
   const trainingPercent = workerPlan ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
@@ -32,11 +33,11 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const target = workerPlan
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
-  const standard = workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
-  const ok = workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
-  const ng = workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
-  const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan ? null : 0;
+  const standard = unresolvedXlbv ? null : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const achievement = unresolvedXlbv ? null : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const ok = unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
+  const ng = unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
+  const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv ? null : 0;
   const deductions = Array.isArray(exportTimes.deductions) ? exportTimes.deductions : [];
   const defects = processCode === 'CAN' ? mergeDefects(report,report.defects,report.machineLines || report.machine_lines) : Array.isArray(report.defects) ? report.defects : [];
 
@@ -51,7 +52,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const values = [
     index + 1, report.worker_code ?? '', report.full_name ?? report.worker_name ?? '', report.machine_no ?? '', report.shift ?? '',
     trainingFactor, totalTime, actualTime,
-    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, workerPlan && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
+    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, (workerPlan || unresolvedXlbv) && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
     ...deductionValues,
     report.product_name ?? '', standard, actual, achievement,
     workDate ? new Date(`${workDate}T00:00:00`) : null,

@@ -30,6 +30,12 @@ function buildMonthlySummaries(rows,processes){
  }
  return [...groups.values()].map(({rows,...identity})=>{
   let score=calculateMaiDoMonthlyScore(rows);
+  // XLBV workbook I/K/L and tt/BÊN NGOÀI scope are unresolved.
+  // Operational output is independent of the unavailable workbook plan.
+  if(identity.process_code==='XLBV'){
+   const units=rows.every(row=>validProcessQuantity(row.output,'XLBV'))?rows.reduce((sum,row)=>sum+quantityUnits(row.output,'XLBV'),0):NaN;
+   score={output:Number.isSafeInteger(units)?units:null,plannedOutput:null,achievement:null,score:null};
+  }
   if(identity.process_code==='CAN' && score.output!==null){
    // CAN I/J aggregate: add exact hundredths of kg before deriving the
    // ratio AND score. Never round an invalid historical quantity into validity.

@@ -43,7 +43,7 @@ test('Owner inspection separate process/month score, net hours independent of to
  }
 });
 
-test('common process monthly summaries separate four process identities and historical targets',()=>{const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');const rows=['CAN','EP','XLBV','SX3'].flatMap(process_code=>[{worker_id:1,process_code,status:'approved',work_date:'2026-12-01',actual_time:2,standard_output:80,training_percent_snapshot:50,actual_output:80},{worker_id:1,process_code,status:'approved',work_date:'2026-12-02',actual_time:1,standard_output:100,training_percent_snapshot:50,actual_output:45}]);const result=buildCommonProcessMonthlySummaries(rows);assert.equal(result.length,4);for(const row of result){const expected=['CAN','EP'].includes(row.process_code)?260:130;assert.equal(row.planned_output,expected);assert.equal(row.actual_output,125);assert.ok(Math.abs(row.percent-125/expected*100)<1e-8);assert.equal(row.score,['CAN','EP'].includes(row.process_code)?0:null);}});
+test('common process monthly summaries separate four process identities and historical targets',()=>{const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');const rows=['CAN','EP','XLBV','SX3'].flatMap(process_code=>[{worker_id:1,process_code,status:'approved',work_date:'2026-12-01',actual_time:2,standard_output:80,training_percent_snapshot:50,actual_output:80},{worker_id:1,process_code,status:'approved',work_date:'2026-12-02',actual_time:1,standard_output:100,training_percent_snapshot:50,actual_output:45}]);const result=buildCommonProcessMonthlySummaries(rows);assert.equal(result.length,4);for(const row of result){const expected=['CAN','EP'].includes(row.process_code)?260:130;assert.equal(row.planned_output,row.process_code==='XLBV'?null:expected);assert.equal(row.actual_output,125);if(row.process_code==='XLBV')assert.equal(row.percent,null);else assert.ok(Math.abs(row.percent-125/expected*100)<1e-8);assert.equal(row.score,['CAN','EP'].includes(row.process_code)?0:null);}});
 
 test('CAN and EP monthly target uses saved productive hours and rate without training multiplier',()=>{
  const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
@@ -136,4 +136,11 @@ test('XLBV and SX3 monthly operational totals preserve saved values without acti
   assert.equal(missing.tt_ok,null);assert.equal(missing.deduction_time,null);
   const [invalid]=buildCommonProcessMonthlySummaries([a,{...b,tt_ng:1.25}]);assert.equal(invalid.tt_ng,null);assert.equal(invalid.ng_rate,null);
  }
+});
+
+test('XLBV saved output does not depend on unresolved workbook plan inputs',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ const a={...base,process_code:'XLBV',id:2001,actual_output:12,tt_ok:10,tt_ng:2,actual_time:2,total_time:2.5,deduction_time:.5,standard_output:null,training_percent_snapshot:null};
+ const [m]=buildCommonProcessMonthlySummaries([a,{...a,id:2002,actual_output:0,tt_ok:0,tt_ng:0},a,{...a,id:2003,status:'pending'}]);
+ assert.deepEqual([m.report_count,m.actual_output,m.tt_ok,m.tt_ng,m.actual_time,m.total_time,m.deduction_time,m.planned_output,m.percent,m.score],[2,12,10,2,4,5,1,null,null,null]);
 });
