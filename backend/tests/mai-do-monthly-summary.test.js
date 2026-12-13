@@ -123,3 +123,17 @@ test('CAN monthly worker totals preserve hundredths, saved hours and legacy iden
  const [missing]=buildCommonProcessMonthlySummaries([{...a,tt_ok:null,deduction_time:null}]);assert.equal(missing.tt_ok,null);assert.equal(missing.deduction_time,null);
  const [zero]=buildCommonProcessMonthlySummaries([{...a,tt_ok:0,tt_ng:0,actual_output:0}]);assert.equal(zero.tt_ok,0);assert.equal(zero.ng_rate,null);
 });
+
+
+test('XLBV and SX3 monthly operational totals preserve saved values without activating workbook scores',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ for(const process_code of ['XLBV','SX3']){
+  const a={...base,process_code,id:1101,actual_output:12,tt_ok:10,tt_ng:2,actual_time:2,total_time:2.5,deduction_time:.5};
+  const b={...a,id:1102,actual_output:8,tt_ok:7,tt_ng:1,actual_time:1,total_time:1.25,deduction_time:.25};
+  const [m]=buildCommonProcessMonthlySummaries([a,b,a,{...b,id:1103,status:'pending'},{...b,id:1104,status:'deleted'}]);
+  assert.deepEqual([m.report_count,m.actual_output,m.tt_ok,m.tt_ng,m.actual_time,m.total_time,m.deduction_time,m.ng_rate,m.output_per_hour,m.score],[2,20,17,3,3,3.75,.75,.15,20/3,null]);
+  const [missing]=buildCommonProcessMonthlySummaries([a,{...b,tt_ok:null,deduction_time:null}]);
+  assert.equal(missing.tt_ok,null);assert.equal(missing.deduction_time,null);
+  const [invalid]=buildCommonProcessMonthlySummaries([a,{...b,tt_ng:1.25}]);assert.equal(invalid.tt_ng,null);assert.equal(invalid.ng_rate,null);
+ }
+});
