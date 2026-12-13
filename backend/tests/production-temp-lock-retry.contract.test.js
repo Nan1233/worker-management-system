@@ -76,3 +76,26 @@ test('CAN create stages capacity admission inside the actual submission transact
   assert.match(branch, /else if \(machineLines\.length\)/);
   assert.match(serviceSource, /await createModel\.lockCanParticipationKeys\(scope,connection\);\s*return require\('\.\.\/domain\/canCapacityTransaction'\)\.checkCanCapacity\(\{\.\.\.scope,query:\(sql,params\)=>query\(connection,sql,params\)\}\)/);
 });
+
+
+test('CAN pending edit stages union locks before parent row and validates occupancy before writes', () => {
+  const source = fs.readFileSync(path.join(__dirname,'../models/productionTempUpdateModel.js'),'utf8');
+  assert.match(source,/const CAN_PARTICIPATION_WRITERS_READY = false;/);
+  const begin = source.indexOf('if (ownsTransaction) await beginReadCommittedTransaction(connection)');
+  const discover = source.indexOf('const observedRows = await query(connection',begin);
+  const union = source.indexOf('await createModel.lockCanParticipationKeys([oldScope,nextScope],connection)',discover);
+  const parent = source.indexOf('const rows = await query(connection',union);
+  const version = source.indexOf('if (!options.expectedUpdatedAt)',parent);
+  const admission = source.indexOf('await lockAndCheckCanPendingScope(connection,scope)',version);
+  const write = source.indexOf('UPDATE production_reports_temp SET',admission);
+  assert.ok(begin>=0 && discover>begin && union>discover && parent>union && version>parent && admission>version && write>admission);
+  assert.match(source,/observed.status === 'pending'/);
+  assert.match(source,/const oldScope = \{workerId:observed.worker_id,machineLines:previousLines,identityOnly:true\}/);
+  assert.match(source,/nextScope.machineLines = resolvedLines/);
+  assert.match(source,/canIdentityKeys\(scope\).some\(key => !canPendingAdmission.keys.has\(key\)\)/);
+  assert.match(source,/excludeTempReportId:id/);
+  assert.match(source,/if \(!lockedCapacity.valid\) throw Object.assign/);
+  assert.match(source,/else if \(assignmentChanged \|\| intervalChanged \|\| resubmittingRejected\)/);
+  assert.match(source,/if \(canPendingAdmission && !hasMachineLines\)/);
+  assert.match(source,/const rolledBack = ownsTransaction \? await rollback\(connection\)/);
+});
