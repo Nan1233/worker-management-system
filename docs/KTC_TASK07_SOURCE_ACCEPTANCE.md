@@ -53,3 +53,24 @@ Evidence HEAD `53441c008e9a2b486f2d8f179140225d9d243dbb`, RC run 49057716546; CA
 |17|Excel/Electron|backend regression and inventory PASS; Electron job not concluded, actual CAN workbook roundtrip not established|PARTIAL|PASS scoped|PENDING|PENDING|
 
 Totals: 5/17 SOURCE PASS, 12 PARTIAL; official Task 07 remains OPEN. Policy default OFF. Shift configuration blocker: canonical schema and relevant formula/master configuration inspected; no authoritative A/B/C/D start/end or production-day rollover schedule identified. Owner must confirm actual windows, rotation/calendar applicability, and overnight attribution before enforcing shift boundaries. No invented schedule. New consumer regression below is NOT RUN at this checkpoint.
+
+
+## Consumer and validation checkpoint — 2026-12-13
+Evidence HEAD `3cd25ce9a59512b422d5ab551512b23636ac0a44`, RC 49058225534: CAN-policy 150903450874 SUCCESS, legacy CAN 150903450735 SUCCESS, frontend 150903450790 SUCCESS, backend RC 150903450429 SUCCESS, HTTP aggregate 150904062066 SUCCESS. Standalone backend 49058225513 failed one append-only source contract because a disposable fixture overwrote a version; this batch replaces that fixture with append-only insertion and explicitly verifies the original snapshot. Existing history protection is unchanged. New fixture requires rerun.
+
+| Criterion | SOURCE | STATIC / TARGETED | FUNCTIONAL scope |
+|---|---|---|---|
+|1 Input|PARTIAL|FE regression PASS|Browser end-to-end and configured shift window pending|
+|2 FE validation|PARTIAL|FE build/regression PASS including malformed interval rejection|Browser flow and shift boundary pending|
+|3 BE validation|PARTIAL|RC backend and active HTTP PASS|Authoritative shift window pending|
+|8 Worker hours|SOURCE PASS scoped accounting|Active HTTP PASS|Three approved reports 3h, dashboard worker hours 3; actual shift scheduling excluded|
+|9 Machine hours|PARTIAL|Active HTTP PASS|3h persisted, overlap and overnight tested; configured shift boundary pending|
+|10 Deductions|PARTIAL|Active HTTP PASS|Rollback and retry nonzero deduction; full lifecycle nonzero parity pending|
+|11 Pending|SOURCE PASS scoped policy ON|Active HTTP PASS|Create/edit/retry/rejected resubmit, overlap and rollback|
+|12 Approval|PARTIAL|Active HTTP PASS|Three reports and intervals persisted; external proposal transaction path pending|
+|13 Approved edit/restore|SOURCE PASS scoped policy ON|Active HTTP PASS|Quantity persistence and conflicting restore rejected; append-only fixture correction pending rerun|
+|14 Day/shift/month aggregate|PARTIAL|Active HTTP PASS|Monthly Q6 and daily dashboard totals verified; shift grouping pending|
+|16 Dashboard|PARTIAL|Active HTTP PASS|Worker output 37.95 kg, worker hours 3; machine totals and broader consumers pending|
+|17 Excel/Electron|PARTIAL|Active HTTP export PASS|Three approved records, output 37.95 kg, net 3h; actual Electron workbook verdict pending|
+
+Criteria 4–7 and 15 retain prior SOURCE PASS. Eight scoped SOURCE PASS / nine PARTIAL; no official acceptance, default activation OFF. Shift schedule remains isolated owner blocker. Electron not concluded; no PASS/FAIL assigned. New test changes not yet executed.

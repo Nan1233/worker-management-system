@@ -536,14 +536,18 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const target=typeof targetVersion.snapshot_json==='string'?JSON.parse(targetVersion.snapshot_json):structuredClone(targetVersion.snapshot_json);
   target.machineLines[0].line.participation_start_at=b.machine_lines[0].participation_start_at;
   target.machineLines[0].line.participation_end_at=b.machine_lines[0].participation_end_at;
-  await db.query("UPDATE report_versions SET snapshot_json=? WHERE report_type='approved' AND report_id=? AND version_no=?",[JSON.stringify(target),approved.id,targetVersion.version_no]);
+  const [[nextVersion]]=await db.query("SELECT COALESCE(MAX(version_no),0)+1 AS n FROM report_versions WHERE report_type='approved' AND report_id=?",[approved.id]);
+  const conflictingVersion=Number(nextVersion.n);
+  await db.query("INSERT INTO report_versions (report_type,report_id,version_no,snapshot_json,change_reason) VALUES ('approved',?,?,?,?)",[approved.id,conflictingVersion,JSON.stringify(target),'Synthetic imported historical conflict']);
+  const [[original]]=await db.query("SELECT snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=?",[approved.id,targetVersion.version_no]);
+  assert.deepEqual(original.snapshot_json,targetVersion.snapshot_json,'historical version remains immutable');
   const beforeConflict=await detail(approved.id,true);
   const versionAuditCounts=async()=>[
     Number((await db.query("SELECT COUNT(*) n FROM report_versions WHERE report_type='approved' AND report_id=?",[approved.id]))[0][0].n),
     Number((await db.query("SELECT COUNT(*) n FROM activity_logs WHERE entity_type='approved_report' AND entity_id=?",[String(approved.id)]))[0][0].n)
   ];
   const beforeCounts=await versionAuditCounts();
-  const refused=await h.request('POST','/api/production/'+approved.id+'/versions/'+targetVersion.version_no+'/restore',{token:state.managerToken,body:{reason:'CAN overlapping historical restore',expected_updated_at:beforeConflict.updated_at}});
+  const refused=await h.request('POST','/api/production/'+approved.id+'/versions/'+conflictingVersion+'/restore',{token:state.managerToken,body:{reason:'CAN overlapping historical restore',expected_updated_at:beforeConflict.updated_at}});
   assert.equal(refused.status,422,JSON.stringify(refused.body));
   assert.match(JSON.stringify(refused.body),/MACHINE_WORKER_LIMIT_EXCEEDED|chồng lấn/i);
   const afterConflict=await detail(approved.id,true);

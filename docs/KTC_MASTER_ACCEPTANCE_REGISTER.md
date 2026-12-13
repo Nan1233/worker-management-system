@@ -56,3 +56,8 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 ### Task 07 runtime acceptance checkpoint (parent `53441c008e9a2b486f2d8f179140225d9d243dbb`)
 - See `KTC_TASK07_SOURCE_ACCEPTANCE.md` for all 17 criteria. Scoped evidence: RC 49057716546, CAN-policy 150901933630 SUCCESS (1/1, no skip), CAN legacy 150901933570 SUCCESS, backend 150901933260 and frontend 150901933576 SUCCESS. 5/17 SOURCE PASS, 12 PARTIAL; OFFICIAL ACCEPTED remains 6/20 historical. No release gate or requirement change.
 - Direct scope: Task 07 criteria 4–7, 11–15 runtime evidence and 16–17 consumer regression. Indirect Task 08 shared report consumers; unaffected historical acceptance inherited. New regression not run; targeted RC revalidation required. Activation remains OFF pending authoritative shift windows and consumer parity.
+
+
+### CAN consumer checkpoint (parent `3cd25ce9a59512b422d5ab551512b23636ac0a44`)
+- RC 49058225534 active CAN 150903450874, legacy CAN 150903450735, EP 150903450764, frontend 150903450790, backend RC 150903450429 and aggregate HTTP 150904062066 SUCCESS. CAN consumer evidence recorded per criterion in task register. 8/17 scoped SOURCE PASS; 9 PARTIAL. Task 08 remains 2/17; EP HTTP evidence retained, not full acceptance.
+- Standalone backend 49058225513 append-only failure fixed by appending synthetic conflict snapshot instead of overwriting history; original snapshot equality asserted. Direct impact Task 07 criterion 13 test fixture only, no production history mutation. Targeted revalidation required; historical 6/20 official acceptance unchanged.
