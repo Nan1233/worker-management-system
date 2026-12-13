@@ -5,6 +5,7 @@ const db = require("../config/db");
 
 const { query } = require("./productionTempModelShared");
 const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
+const {CAN_PARTICIPATION_WRITERS_READY}=require("../domain/canParticipationActivation");
 
 const { storedStandardSource } = require('../utils/standardSourceCode');
 const getStoredWorkType = (value) => {
@@ -132,7 +133,12 @@ module.exports = {
     async findSimilarTempReport({ workerId, processId, workDate, shift, machineNo, productName, logicalDuplicateKey = null }, executor = db) {
         const params = [workerId, processId, workDate, shift];
         let identitySql;
-        if (logicalDuplicateKey) {
+        if (logicalDuplicateKey && CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(processId))) {
+            // Legacy identity has no interval. Occupancy admission handles it
+            // conservatively; do not equate distinct CAN runs by machine alone.
+            identitySql = 't.logical_duplicate_key = ?';
+            params.push(logicalDuplicateKey);
+        } else if (logicalDuplicateKey) {
             identitySql = `((t.logical_duplicate_key = ?) OR (t.logical_duplicate_key IS NULL AND t.machine_no <=> ? AND t.product_name <=> ?))`;
             params.push(logicalDuplicateKey, machineNo, productName);
         } else {
@@ -177,7 +183,7 @@ module.exports = {
         const ids = rows.map((row) => Number(row.id)).filter(Boolean);
         const placeholders = ids.map(() => '?').join(',');
         const machineRows = ids.length ? await query(executor,
-            `SELECT report_id,machine_code,product_code,sort_order,id
+            `SELECT report_id,machine_code,product_code,sort_order,id,CAST(participation_start_at AS CHAR) participation_start_at,CAST(participation_end_at AS CHAR) participation_end_at
              FROM production_report_machine_lines
              WHERE report_id IN (${placeholders})
              ORDER BY report_id,sort_order,id
@@ -214,7 +220,7 @@ module.exports = {
         if (!rows.length) return null;
         const ids = rows.map((r) => Number(r.id)).filter(Boolean);
         const machineRows = await query(executor,
-            `SELECT report_id,machine_code,product_code,sort_order,id FROM production_report_machine_lines
+            `SELECT report_id,machine_code,product_code,sort_order,id,CAST(participation_start_at AS CHAR) participation_start_at,CAST(participation_end_at AS CHAR) participation_end_at FROM production_report_machine_lines
              WHERE report_id IN (${ids.map(() => '?').join(',')}) ORDER BY report_id,sort_order,id`, ids);
         const byReport = new Map();
         for (const line of machineRows) {

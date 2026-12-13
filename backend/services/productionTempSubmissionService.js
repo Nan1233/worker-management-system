@@ -115,6 +115,11 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
         productName: data.product_name,
         logicalDuplicateKey: data.logical_duplicate_key
     };
+    // CAN's final interval is mutable through edit/restore. A historical
+    // logical key is not authoritative for occupancy after those mutations.
+    // The transaction's capacity admission rejects exact and partial overlap,
+    // including legacy rows; the request fingerprint still guards retries.
+    if (CAN_PARTICIPATION_WRITERS_READY && (data.process_code === 'CAN' || [8,60002].includes(Number(data.process_id)))) return;
     const tempDuplicate = await createModel.findSimilarTempReport(input, executor);
     const approvedDuplicate = tempDuplicate ? null : await createModel.findSimilarApprovedReportWithoutRowLock(input, executor);
     const existing = tempDuplicate || approvedDuplicate;
@@ -327,7 +332,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             await assertNoLogicalDuplicate(data, parentConnection);
             // CAN-01: staged caller integration. Keep disabled until every CAN
             // writer shares the same lock order and interval contract.
-            if (CAN_PARTICIPATION_WRITERS_READY && authoritativeCode === "CAN") {
+            if (CAN_PARTICIPATION_WRITERS_READY && (authoritativeCode === "CAN" || [8,60002].includes(Number(data.process_id)))) {
                 const capacity = await lockAndCheckCanSubmissionScope(parentConnection, {
                     machineLines, workerId, workDate: data.work_date, shift: data.shift
                 });

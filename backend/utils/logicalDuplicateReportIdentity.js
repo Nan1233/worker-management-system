@@ -1,4 +1,6 @@
 const crypto = require('crypto');
+const {CAN_PARTICIPATION_WRITERS_READY}=require('../domain/canParticipationActivation');
+const {canInterval}=require('../domain/canParticipationPolicy');
 
 function cleanText(value, { upper = false } = {}) {
   const text = String(value ?? '').trim();
@@ -60,6 +62,8 @@ function buildCanonicalLogicalDuplicateIdentity(input = {}) {
   const processCode = cleanText(input.processCode ?? input.process_code, { upper: true });
   const workType = normalizeNonProductWorkType(input.workType ?? input.work_type);
 
+  const canRun = CAN_PARTICIPATION_WRITERS_READY && (processCode==='CAN' || [8,60002].includes(processId))
+    ? canInterval((input.machineLines ?? input.machine_lines ?? [])[0]) : null;
   return [
     `w=${workerId}`,
     `p=${processId}`,
@@ -67,6 +71,7 @@ function buildCanonicalLogicalDuplicateIdentity(input = {}) {
     `s=${cleanText(input.shift, { upper: true })}`,
     `m=${mode}`,
     `pairs=${pairs.join('\u001e')}`,
+    ...(canRun ? [`can_interval=${canRun.start}:${canRun.end}`] : []),
     ...(processCode === 'CVK' || processId === 60006 ? [`wt=${cleanText(workType, { upper: true })}`] : []),
   ].join('|');
 }
