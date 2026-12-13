@@ -2,7 +2,7 @@
 -- Run after KTC_DATABASE_BASELINE_FINAL.sql, with the same database selected.
 -- Run before administrator bootstrap. After template sync, expected active master counts:
 -- GC 9/16; MAI 7/11; K1 43/3; K2 53/15; DO 5/17; CAN 4/6; EP 7/8; XLBV 14/0.
--- Expected: 50 tables, 9 processes, no seeded users/workers/reports, no retired
+-- Expected: 51 tables, 9 processes, no seeded users/workers/reports, no retired
 -- MAI codes, no K2/MAI code-prefix mismatches, and no orphan master relationships.
 SELECT DATABASE() AS selected_database;
 SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE';
