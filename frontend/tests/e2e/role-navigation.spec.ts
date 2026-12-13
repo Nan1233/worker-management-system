@@ -84,7 +84,7 @@ test.describe('Role navigation (real browser)', () => {
     const n = Math.floor(Date.now() / 1000);
     const shift = ['A', 'B', 'C', 'D'][n % 4];
     const day = new Date(Date.now() + 7 * 3600_000 - (2 + (Math.floor(n / 4) % 9)) * 86400_000).toISOString().slice(0, 10); // VN today-2 .. today-10
-    const body = { process_id: 6, work_date: day, shift, operation_mode: 'MANUAL', product_name: '0603', total_time: 2, actual_time: 2, deduction_time: 0, standard_output: 80, tt_ok: 40, tt_ng: 0, actual_output: 40, defects: [], deductions: [], client_request_id: `e2e-lead-${Date.now()}` };
+    const body = { process_id: 6, work_date: day, shift, operation_mode: 'MANUAL', product_name: '0603', total_time: 2, actual_time: 2, deduction_time: 0, standard_output: 80, tt_ok: 40, tt_ng: 0, actual_output: 40, defects: [], deductions: [], extra_data: { xlbv_mapping_v1: { version: 'xlbv-v1', classification: 'DIRECT', eligibleHours: 2 } }, client_request_id: `e2e-lead-${Date.now()}` };
     const stale = await request.post(`${API}/api/production-temp`, { headers: { Authorization: `Bearer ${oldWorkerToken}` }, data: body });
     expect(stale.status()).toBe(401);
     expect((await stale.json()).code).toBe('SESSION_REPLACED');

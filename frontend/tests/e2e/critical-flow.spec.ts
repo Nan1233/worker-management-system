@@ -47,6 +47,8 @@ for(const scenario of ['fractional OK','fractional NG','negative deduction','zer
         await page.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:/^0603$/}).click();
       }
       await page.locator('.worker-time-part input').first().fill('7');
+    await page.getByTestId('xlbv-mapping-fields').getByLabel('Phân loại công việc').selectOption('DIRECT');
+    await page.getByTestId('xlbv-mapping-fields').getByLabel('Giờ tính kế hoạch L (giờ)').fill('0');
       const ok=page.locator('#ttOk');await ok.fill('100');
       let posts=0;
       page.on('request',r=>{if(new URL(r.url()).pathname.replace(/\/$/,'')==='/api/production-temp'&&r.method()==='POST')posts++;});
@@ -89,11 +91,14 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.locator('#productName').fill('0603');
     await page.locator('.autocomplete-menu .autocomplete-option-main').filter({ hasText: /^0603$/ }).click();
     await page.locator('.worker-time-part input').nth(0).fill('7');
+    await page.getByTestId('xlbv-mapping-fields').getByLabel('Phân loại công việc').selectOption('DIRECT');
+    await page.getByTestId('xlbv-mapping-fields').getByLabel('Giờ tính kế hoạch L (giờ)').fill('0');
     await page.locator('#ttOk').fill('100');
     const created = page.waitForResponse((r) => new URL(r.url()).pathname.replace(/\/$/, '') === '/api/production-temp' && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();
     const response = await created;
     expect(response.status()).toBe(201);
+    expect(response.request().postDataJSON().extra_data.xlbv_mapping_v1).toMatchObject({version:'xlbv-v1',classification:'DIRECT',eligibleHours:0});
     expect(Number(response.request().postDataJSON().tt_ok)).toBe(100);
     state.reportId = (await response.json()).id;
     state.workDate = response.request().postDataJSON().work_date;
