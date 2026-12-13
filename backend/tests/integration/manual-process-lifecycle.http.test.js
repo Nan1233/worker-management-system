@@ -796,7 +796,10 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   if(process.env.KTC_CAN_WORKBOOK_FIXTURE){
     assert.equal(process.env.NODE_ENV,'test');
     assert.match(process.env.KTC_IT_DB_NAME,/^ktc_it_/);
-    fs.writeFileSync(process.env.KTC_CAN_WORKBOOK_FIXTURE,JSON.stringify({payload:{...payload,processes:{CAN:{...payload.processes.CAN,reports:fullReports}}},reportIds,date}));
+    const [scoreRows]=await db.query('SELECT * FROM production_reports WHERE id IN (?) ORDER BY id',[reportIds]);
+    const monthlySummaries=buildCommonProcessMonthlySummaries(scoreRows);
+    assert.equal(monthlySummaries.reduce((n,x)=>n+x.report_count,0),reportIds.length);
+    fs.writeFileSync(process.env.KTC_CAN_WORKBOOK_FIXTURE,JSON.stringify({payload:{...payload,processes:{CAN:{...payload.processes.CAN,reports:fullReports}}},reportIds,date,monthlySummaries}));
   }
     console.log('CAN active policy: nonzero deduction and NG approval parity, daily/shift/worker/machine totals verified against SQL and dashboard');
 });

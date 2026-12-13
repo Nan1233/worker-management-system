@@ -163,6 +163,12 @@ jobs:
         if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP'
         working-directory: desktop
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Install real spreadsheet calculation engine for CAN workbook
+        if: matrix.suite.name == 'CAN-policy'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc
+          libreoffice --version
       - name: Run selected integration against the local service only
         env:
           SUITE_FILE: ${{ matrix.suite.file }}
@@ -197,6 +203,7 @@ jobs:
             test -s "$KTC_CAN_WORKBOOK_FIXTURE"
             cd ../desktop
             node --test --test-name-pattern='CAN disposable database workbook' tests/workbook1-process-export.test.cjs
+            node --test --test-name-pattern='CAN actual spreadsheet recalculation' tests/workbook1-process-export.test.cjs
           fi
 
   gc-http-integration:
