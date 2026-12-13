@@ -1001,18 +1001,23 @@ test('Active EP: transfer, return, retry, contention, review and persistence',{s
     const [actions]=await db.query("SELECT * FROM report_action_logs WHERE report_type='temp' AND report_id=? ORDER BY id",[id]);
     return {parent,lines,versions,actions};
   };
+  // Read the optimistic version BEFORE the snapshot. The detail endpoint
+  // legitimately records VIEW actions; a failed mutation must not be blamed
+  // for the test's own authenticated read.
+  const storedVersion= (await detail(id)).updated_at;
+  const editStored=body=>h.request('PUT','/api/production-temp/'+id,{token:state.workerToken,body:{...body,expected_updated_at:storedVersion}});
   const beforeStored=await snapshotStored();
-  const blocked=await edit({note:'must remain rejected'});
+  const blocked=await editStored({note:'must remain rejected'});
   assert.match(JSON.stringify(blocked.body),/MACHINE_WORKER_LIMIT_EXCEEDED|chồng lấn/i);
   assert.deepEqual(await snapshotStored(),beforeStored,'stored-line EP rejection leaves parent, lines, versions and actions unchanged');
-  assert.equal(blocked.status,422,JSON.stringify(blocked.body));assert.equal((await detail(id)).status,'rejected');
+  assert.equal(blocked.status,422,JSON.stringify(blocked.body));assert.equal(beforeStored.parent[0].status,'rejected');
   const release=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[blocker],reason:'release test reservation'}});
   assert.equal(release.status,200,JSON.stringify(release.body));
-  const invalidExplicit=await edit({...a,machine_lines:[{...a.machine_lines[0],actual_time_hours:null}]});
+  const invalidExplicit=await editStored({...a,machine_lines:[{...a.machine_lines[0],actual_time_hours:null}]});
   assert.equal(invalidExplicit.status,422,JSON.stringify(invalidExplicit.body));
   assert.match(JSON.stringify(invalidExplicit.body),/actual_time_hours/);
   assert.deepEqual(await snapshotStored(),beforeStored,'invalid explicit hours leave stored report unchanged');
-  const resubmit=await edit({note:'active EP resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
+  const resubmit=await editStored({note:'active EP resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
   const afterStored=await snapshotStored();
   assert.deepEqual(afterStored.lines,beforeStored.lines,'stored-line resubmit retains child identity, hours, deductions and historical standard');
   for(const field of ['total_time','actual_time','deduction_time','standard_output','tt_ok','tt_ng','actual_output']) assert.equal(afterStored.parent[0][field],beforeStored.parent[0][field],field);
