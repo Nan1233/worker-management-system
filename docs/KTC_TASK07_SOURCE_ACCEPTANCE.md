@@ -149,3 +149,7 @@ Parent 5379bdec51859168a77cdc80c447569b653a88b9. Existing active disposable CAN 
 
 ## CAN Excel/Dashboard failure correction
 Parent f362edb5ce44273e46dd1875a13e35553dfb219c. Excel missing note mapping is a real renderer omission: original CAN layout has no note column; append visible permitted note after original layout, before hidden identity, preserving all original column positions and existing import whitelist. Dashboard mixed-process null is a supported unavailable value, not zero; regression now verifies em dash and independently requires numeric CAN-only worker output/plan/hours and machine accounting using approved API fixture. New runtime pending. No policy activation, no new criterion promotion. CAN 15/17 scoped; official NO.
+
+
+## CAN Excel no-op and layout correction
+Parent 46d10f060075ee1ffbd55d9e3261b56340ec5117. Safe 49100500429 job 151037335569 failed unchanged XLSX import: four false operation_type patches (serialized empty string vs normalized null). Fix CAN-only comparison canonicalizes absent operation type, preserves nonempty values; covers legacy metadata. FAST 49100500433 job 151037295710 failed original layout expectation 28 vs 29 after permitted note appended. Replace stale layout assumption with explicit CAN note mapping/header/visibility and adjacent hidden ID, no cells beyond edge; other processes unchanged. Original formulas and columns preserved. Existing live disposable export/edit/import/stale/Q6 assertions unchanged. New regression pending. No policy activation or official promotion.

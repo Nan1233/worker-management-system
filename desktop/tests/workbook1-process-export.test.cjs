@@ -143,16 +143,26 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       ...(form.deductions ? [columnNumber(form.deductions[1])] : []),
       ...(code === 'MAI' ? [columnNumber('AW')] : [])
     );
-    const idColumn = JSON.parse(String(sync.getCell('A1').value)).columns.find(field => field.key === 'id');
-    assert.equal(idColumn.index, expectedLastCol+1, code+' only sync ID follows the visible template');
-    assert.equal(sheet.columnCount,expectedLastCol+1,code+' no unused columns beyond sync ID');
+    const syncColumns = JSON.parse(String(sync.getCell('A1').value)).columns;
+    const idColumn = syncColumns.find(field => field.key === 'id');
+    const appended = code === 'CAN' ? 2 : 1;
+    if (code === 'CAN') {
+      const note = syncColumns.find(field => field.key === 'note');
+      assert.ok(note, 'CAN note is a mapped permitted field');
+      assert.equal(note.index, expectedLastCol+1);
+      assert.equal(sheet.getCell(form.header,note.index).value,'Ghi chú');
+      assert.equal(sheet.getColumn(note.index).hidden,false);
+      assert.ok(syncColumns.filter(field=>field.key==='note').length===1);
+    }
+    assert.equal(idColumn.index, expectedLastCol+appended, code+' sync ID follows original layout and permitted CAN note');
+    assert.equal(sheet.columnCount,expectedLastCol+appended,code+' no unused columns beyond sync ID');
     assert.equal(sheet.getColumn(idColumn.index).hidden,true);
     assert.equal(sheet.getCell(dataRow,idColumn.index).value,101);
     assert.equal(sheet.getCell(form.header,idColumn.index).value,'_KTC_REPORT_ID');
     // Inspect row models without creating a cell beyond the table edge.
     // ExcelJS may return undefined for a missing cell's hasStyle.
     for (const rowIndex of [form.first-1,dataRow]) {
-      const outside=sheet.getRow(rowIndex)._cells?.[expectedLastCol+1];
+      const outside=sheet.getRow(rowIndex)._cells?.[expectedLastCol+appended];
       assert.ok(!outside?.hasStyle,code+' no styled cell beyond right edge at row '+rowIndex);
       assert.ok(!outside?.value,code+' no value beyond right edge at row '+rowIndex);
     }
@@ -597,4 +607,15 @@ test('EP disposable database workbook preserves approved accounting',{skip:!proc
   assert.equal(original.deductions.reduce((n,x)=>n+Number(x.hours),0),.5);
  }
  console.log('EP DB/API/XLSX parity: 100 pieces, OK 97, NG 3, net 2.5h, gross 3h, plan 250, legacy 60003');
+});
+
+
+test('CAN legacy empty operation type and null represent the same absent value',()=>{
+ const {fieldValue,normalizeEditable}=require('../electron/excelDbSync.cjs')._private;
+ assert.equal(fieldValue('operation_type','','CAN'),null);
+ assert.equal(fieldValue('operation_type',null,'CAN'),null);
+ assert.equal(fieldValue('operation_type','CUT','CAN'),'CUT');
+ const legacy=normalizeEditable({},[], 'MACHINE',{operation_type:''},'CAN');
+ assert.equal(fieldValue('operation_type',legacy.operation_type,'CAN'),null);
+ assert.notEqual(fieldValue('operation_type','CUT','CAN'),fieldValue('operation_type',null,'CAN'));
 });
