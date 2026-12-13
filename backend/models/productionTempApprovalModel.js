@@ -33,6 +33,8 @@ const { storedStandardSource } = require('../utils/standardSourceCode');
 
 
 const APPROVAL_SLOW_QUERY_MS = 750;
+// Staged until all CAN writers and the frontend interval contract are ready.
+const CAN_PARTICIPATION_WRITERS_READY = false;
 
 function sqlForApprovalLog(sql) {
   return String(sql).replace(/\s+/g, " ").slice(0, 260);
@@ -579,9 +581,36 @@ module.exports = {
     try {
       if (ownsTransaction) await beginTransaction(connection);
       const { sql: selectionSql, params: selectionParams } = buildApprovalScopeQuery(reportIds, reviewerId, isAdmin);
+      const canApprovalScopes = new Map();
+      if (CAN_PARTICIPATION_WRITERS_READY) {
+        const {canIdentityKeys} = require('../domain/canCapacityTransaction');
+        const observed = await query(connection, selectionSql.replace(/\s+FOR UPDATE\s*$/, ''), selectionParams);
+        assertApprovalSelectionVisible(observed, reportIds);
+        assertApprovalSelectionVersions(observed, expectedById);
+        const scopes = [];
+        for (const item of observed) {
+          if (!['8','60002'].includes(String(item.process_id)) && String(item.process_code).toUpperCase() !== 'CAN') continue;
+          const machineLines = await getTempMachineLines(item.id, connection);
+          const scope = {workerId:item.worker_id,machineLines,identityOnly:true};
+          const keys = canIdentityKeys(scope);
+          scopes.push(scope);
+          canApprovalScopes.set(Number(item.id), {item,keys});
+        }
+        if (scopes.length) await require('./productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
+      }
       const rows = await query(connection, selectionSql, selectionParams);
       assertApprovalSelectionVisible(rows, reportIds);
       assertApprovalSelectionVersions(rows, expectedById);
+      if (CAN_PARTICIPATION_WRITERS_READY) {
+        for (const item of rows) {
+          const observed = canApprovalScopes.get(Number(item.id))?.item;
+          if (!observed && !['8','60002'].includes(String(item.process_id)) && String(item.process_code).toUpperCase() !== 'CAN') continue;
+          if (!observed || ['worker_id','process_id','work_date','shift','status','machine_no','operation_mode'].some(key=>String(item[key])!==String(observed[key])) ||
+              new Date(item.updated_at).getTime()!==new Date(observed.updated_at).getTime()) {
+            throw createReviewTransitionConflictError(item.id,'APPROVAL_SELECTION_STALE');
+          }
+        }
+      }
 
       const standardResolver = createStandardResolver({
         query: (sql, params = []) => qRows(connection, sql, params),
@@ -590,6 +619,22 @@ module.exports = {
       const tempLinesCache = new Map();
       for (const item of rows) {
         await validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache);
+        if (CAN_PARTICIPATION_WRITERS_READY && canApprovalScopes.has(Number(item.id))) {
+          const {canIdentityKeys,checkCanCapacity} = require('../domain/canCapacityTransaction');
+          const {canInterval} = require('../domain/canParticipationPolicy');
+          const machineLines = tempLinesCache.get(Number(item.id)) || [];
+          const scope = {workerId:item.worker_id,machineLines,excludeTempReportId:item.id};
+          const keys = canApprovalScopes.get(Number(item.id)).keys;
+          if (machineLines.length !== 1 || canIdentityKeys(scope).some(key=>!keys.includes(key)) || !canInterval(machineLines[0])) {
+            throw Object.assign(new Error('Cán: cần khoảng tham gia hợp lệ trước khi duyệt'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+          }
+          // A pending report with an existing approved counterpart is a
+          // corrupted transition, not an exemption from occupancy checks.
+          const linked = await query(connection,'SELECT id FROM production_reports WHERE source_temp_id=? AND status<>\'deleted\' FOR UPDATE',[item.id]);
+          if (linked.length) throw createReviewTransitionConflictError(item.id,'APPROVAL_SELECTION_STALE');
+          const capacity = await checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
+          if (!capacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:capacity.errors});
+        }
 
         const { sql: parentInsertSql, params: parentInsertParams } = buildApprovedParentInsertQuery(item, reviewerId);
         const insertResult = await query(connection, parentInsertSql, parentInsertParams);
