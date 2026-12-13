@@ -123,8 +123,8 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
         code+' actual time follows process-specific net/gross contract');
       assert.equal(sheet.getCell(workingField+dataRow).value, 12,
         code+' source working time remains unchanged');
-      assert.equal(sheet.getColumn(actualField).hidden, true,
-        code+' secondary time column is hidden');
+      assert.equal(sheet.getColumn(actualField).hidden, !['CAN','EP'].includes(code),
+        code+' distinct productive hours stay visible; mirrored time stays hidden');
       if (hourlyField && outputField) {
         const rate = sheet.getCell(hourlyField+dataRow).value;
         assert.equal(typeof rate.formula, 'string', code+' hourly productivity must be an Excel formula');

@@ -216,7 +216,7 @@ test('duplicate-write recovery reads only after releasing the rolled-back transa
 
 test('duplicate write without a recoverable row still propagates the persistence failure', async () => {
   const { Model, log } = setup({ supportsBeginIsolation: true, writeFailure: { error: { code: 'ER_DUP_ENTRY' }, recover: false } });
-  await assert.rejects(() => run(Model), error => error.code === 'ER_DUP_ENTRY' && error.status === 422);
+  await assert.rejects(() => run(Model), error => error.code === 'REPORT_PERSIST_FAILED' && error.status === 500 && error.isPublic === true && !error.message.includes('ER_DUP_ENTRY'));
   assert.ok(log.includes('ROLLBACK'));
   assert.ok(!log.some(sql => /^INSERT INTO report_versions/i.test(sql)));
 });

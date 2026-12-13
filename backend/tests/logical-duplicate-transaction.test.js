@@ -84,7 +84,7 @@ function loadCreateModelHarness() {
   model.findSimilarApprovedReportWithoutRowLock = async () => null;
   model.create = async (data) => {
     const id = nextId++;
-    const row = { id, status: 'pending', ...data };
+    const row = { ...data, id, status: 'pending' };
     rows.push(row);
     requestRows.set(`${data.worker_id}:${data.client_request_id}`, row);
     return id;
@@ -186,4 +186,6 @@ test('server-issued duplicate challenge allows an explicit separate run while re
   const second = await model.createCompleteReport(payload({ client_request_id: 'B', force_create: true, duplicate_confirmation_token: token }));
   assert.equal(second.duplicate, false);
   assert.equal(rows.length, 2);
+  assert.notEqual(second.id, first.id);
+  assert.equal(rows[1].client_request_id, 'B');
 });

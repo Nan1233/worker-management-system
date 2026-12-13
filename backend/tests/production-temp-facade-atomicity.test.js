@@ -206,7 +206,7 @@ test('child lock/write failure rolls back parent; retry with same request ID cre
 for (const table of ['report_versions', 'report_action_logs', 'activity_logs']) {
   test('atomic rollback and retry when ' + table + ' fails', async () => {
     const { submissionService, persisted, history, connections } = loadSubmissionHarness({ failDetails: false, auditFailure: table });
-    await assert.rejects(() => submissionService.createCompleteReport(payload()), /synthetic audit failure/);
+    await assert.rejects(() => submissionService.createCompleteReport(payload()), error => error.code === 'REPORT_PERSIST_FAILED' && error.status === 500 && error.isPublic === true && !error.message.includes('synthetic audit failure'));
     assert.equal(persisted.length, 0);
     assert.equal(history.length, 0);
     assert.equal(connections.length, 1);
@@ -236,7 +236,8 @@ test('concurrent identical requests create one report and one CREATE history', a
   assert.equal(results.filter(x => x.duplicate).length, 1);
   assert.equal(persisted.length, 1);
   assert.equal(history.length, 3);
-  assert.ok(connections.every(x => x.commits === 1 && x.released));
+  assert.equal(connections.reduce((sum,x) => sum+x.commits,0),1);
+  assert.ok(connections.every(x => x.released && x.commits+x.rollbacks === 1));
 });
 
 test('lost COMMIT acknowledgement reconciles committed report and audit without replay', async () => {
