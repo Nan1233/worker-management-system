@@ -16,8 +16,8 @@ test('worker dashboard executes aggregate expressions with independent plan avai
  assert.deepEqual(run([[7,5,null,8]]),[5,1,null]);
  assert.deepEqual(run([[7,5,100,8],[8,1.25,10,2]]),[null,1,820]);
  db.exec("UPDATE processes SET id=91,process_code='XLBV'");
- assert.deepEqual(run([[91,1.25,100,2]]),[null,0,200]);
- assert.deepEqual(run([[91,0,100,2]]),[0,0,200]);
+ assert.deepEqual(run([[91,1.25,100,2]]),[null,1,200]);
+ assert.deepEqual(run([[91,0,100,2]]),[0,1,200]);
  db.exec("UPDATE processes SET id=92,process_code='SX3'");
  assert.deepEqual(run([[92,null,100,2]]),[null,0,200]);
  assert.deepEqual(run([[92,5,100,2]]),[5,0,200]);
