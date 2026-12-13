@@ -719,6 +719,7 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const ds=scopedDashboard.body.data;
   assert.deepEqual([ds.approved_count,ds.total_ok,ds.total_ng],[4,50.3,.15]);
   assert.equal(ds.daily_summary.length,2);
+  assert.equal(ds.deduction_hours,.5,'CAN dashboard deduction matches approved SQL accounting');
   assert.deepEqual(ds.shift_summary.map(x=>[x.shift,x.report_count,x.ok,x.ng]),[['A',4,50.3,.15]]);
   assert.deepEqual([ds.machine_performance.machine_count,ds.machine_performance.machine_line_count,ds.machine_performance.total_machine_hours,Math.round(ds.machine_performance.counted_output*100),Math.round(ds.machine_performance.total_ok*100),Math.round(ds.machine_performance.total_ng*100)],[2,4,4.5,5045,5030,15]);
   const machineTotals=ds.machine_summary.reduce((s,x)=>[s[0]+Number(x.machine_hours),s[1]+Math.round(Number(x.counted_output)*100),s[2]+Math.round(Number(x.ok)*100),s[3]+Math.round(Number(x.ng)*100)],[0,0,0,0]);
@@ -782,7 +783,9 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
       assert.equal(replay.status,207,JSON.stringify(replay.body));
       assert.equal(replay.body.results[0].status,409);
       assert.deepEqual(await snapshot(),before);
-      const [month]=buildCommonProcessMonthlySummaries(before[0]);
+      const [afterMonthRows]=await db.query('SELECT * FROM production_reports WHERE id IN (?) ORDER BY id',[reportIds]);
+      const [month]=buildCommonProcessMonthlySummaries(afterMonthRows);
+      assert.ok(month,'monthly summary must include approved CAN rows');
       assert.deepEqual([month.report_count,month.actual_output,month.tt_ok,month.tt_ng,month.actual_time,month.total_time,month.deduction_time,month.planned_output,month.score],[4,50.45,50.3,.15,4,4.5,.5,400,0]);
       assert.ok(Math.abs(month.percent-12.6125)<1e-9);
       console.log('CAN workbook import note, stale retry, immutable accounting and monthly Q6 verified');

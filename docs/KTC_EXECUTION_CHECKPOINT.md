@@ -186,3 +186,7 @@ Parent 46d10f060075ee1ffbd55d9e3261b56340ec5117. Safe 49100500429 job 1510373355
 
 ## CAN note-only import child identity correction
 Parent 839bc1a5fd7736e1b0b15933bcead132554c52b9. Safe 49101155936 job 151039366116 reached real Excel note import but failed immutable child identity assertion. Root cause: approvedReportEditService unconditionally deleted/reinserted report-level defect and deduction rows, even for a note-only patch. CAN-only note patch now updates note (plus existing version timestamp/actor) and does not rewrite children; existing authorization, locks, validation, transaction, before/after versions and audit remain intact. Existing full SQL snapshot comparison including IDs remains mandatory. No activation, no criterion promotion before runtime. Tasks 08–20 paused.
+
+
+## CAN technical sign-off candidate
+Parent ef971fc12f74ea3f994fca1d7fe608e37923ae42. Safe 49101367853 CAN-policy job 151040089215 reached monthly assertion line786 after successful real note import, full child snapshot equality and stale 409; failed because projected SQL rows lacked status required by monthly summarizer. Fix test to read complete post-import approved rows; keep all expected metrics. CAN legacy 151040089141 success. Add CAN-only dashboard deduction total from scoped approved parents, dedicated kg/hundredths KPI UI for output, OK/NG, plan, machine efficiency, machine/worker hours and deduction, actual process detail browser parity and HTTP deduction assertion. Runtime pending. No activation, no official promotion.

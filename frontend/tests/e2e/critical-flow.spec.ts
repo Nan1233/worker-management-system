@@ -374,6 +374,16 @@ test.describe('Production process browser lifecycle', () => {
       expect(Number(workerRow.worker_hours)).toBe(Number(final.actual_time));
       expect(Number(can.total_ok)).toBeGreaterThanOrEqual(editedOk);
       expect(Number(can.machine_performance.total_machine_hours)).toBeGreaterThanOrEqual(Number(final.machine_lines[0].machine_time_hours));
+      const detailResponse=manager.waitForResponse(r=>isSummary(r)&&new URL(r.url()).searchParams.get('process_id')===String(processId));
+      await manager.goto(route('/manager/processes/'+processId));
+      const detail=await detailResponse;expect(detail.status()).toBe(200);
+      const k=(await detail.json()).data;
+      const group=manager.getByRole('region',{name:'KPI Cán'});
+      expect(k.deduction_hours).not.toBeNull();
+      expect(k.machine_performance.maximum_output).toBeGreaterThan(0);
+      const expected=[['KQSX',fmt(Number(k.total_ok)+Number(k.total_ng))+' kg'],['OK / NG',fmt(k.total_ok)+' / '+fmt(k.total_ng)+' kg'],['Định mức kế hoạch',fmt(k.plan_summary.find((x:any)=>Number(x.process_id)===processId).planned_quantity)+' kg'],['Hiệu suất máy',fmt(k.machine_performance.counted_output/k.machine_performance.maximum_output*100)+'%'],['Giờ máy',fmt(k.machine_performance.total_machine_hours)+' giờ'],['Giờ công',fmt(k.worker_performance.actual_worker_hours)+' giờ'],['Khấu trừ',fmt(k.deduction_hours)+' giờ']];
+      for(const [label,value] of expected)await expect(group.locator('article').filter({has:group.getByText(label,{exact:true})}).locator('strong')).toHaveText(value);
+
     });
    }finally{await mobile.close();await desktop.close();}
   });
