@@ -130,6 +130,7 @@ jobs:
           - {name: MAI-DO, file: mai-do-calculation.http.test.js, pattern: '.*'}
           - {name: K1-K2, file: inspection-processes.http.test.js, pattern: '.*'}
           - {name: CAN, file: manual-process-lifecycle.http.test.js, pattern: '^CAN'}
+          - {name: CAN-policy, file: manual-process-lifecycle.http.test.js, pattern: '^Active CAN'}
           - {name: EP, file: manual-process-lifecycle.http.test.js, pattern: '^EP|^quantity precision boundary'}
           - {name: XLBV, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
           - {name: SX3, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
@@ -162,6 +163,8 @@ jobs:
         env:
           SUITE_FILE: ${{ matrix.suite.file }}
           SUITE_PATTERN: ${{ matrix.suite.pattern }}
+          NODE_ENV: test
+          KTC_TEST_CAN_PARTICIPATION: ${{ matrix.suite.name == 'CAN-policy' && '1' || '0' }}
         shell: bash
         run: |
           set -euo pipefail

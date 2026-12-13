@@ -439,3 +439,73 @@ test('SX3 HTTP rejects fractional production before persistence',opts,async()=>{
  body.tt_ok=12;body.actual_output=12;body.client_request_id+='-integer';
  const accepted=await h.submitReport(state.workerToken,body);assert.equal(accepted.status,201,JSON.stringify(accepted.body));
 });
+
+
+// Dedicated CI shard enables the shared policy before harness/server load.
+test('Active CAN: transfer, return, retry, contention, review and persistence',{skip:h.skipReason || (process.env.KTC_TEST_CAN_PARTICIPATION!=='1' ? 'Dedicated CAN-policy CI shard only' : false)},async()=>{
+  assert.equal(process.env.NODE_ENV,'test');
+  assert.equal(process.env.KTC_TEST_CAN_PARTICIPATION,'1');
+  assert.equal(require('../../domain/canParticipationActivation').CAN_PARTICIPATION_WRITERS_READY,true);
+  const db=state.db, date=h.vnDate(-2);
+  const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='CAN'");
+  const [machines]=await db.query("SELECT id,machine_code FROM machines WHERE process_id=? AND machine_code LIKE 'SYNTH-CAN-M%' ORDER BY machine_code",[proc.id]);
+  assert.equal(machines.length,2);
+  await h.createUser(db,{username:'can-capacity-peer',role:'worker',workerCode:'CANPEER',processCodes:['CAN']});
+  const peer=(await h.loginWorker('CANPEER')).token;
+  const make=(index,start,end,key,day=date,shift='A')=>{
+    const machine=machines[index];
+    const line={machine_id:machine.id,machine_code:machine.machine_code,product_code:'SYNTH-CAN',
+      participation_start_at:start,participation_end_at:end,machine_time_hours:1,actual_time_hours:1,deduction_time_hours:0,
+      ok_quantity:12.35,ng_quantity:0,actual_quantity:12.35,defects:[],deductions:[],standard_output:100};
+    return {process_id:proc.id,work_date:day,shift,operation_mode:'MACHINE',machine_no:machine.machine_code,product_name:'SYNTH-CAN',
+      total_time:1,actual_time:1,deduction_time:0,standard_output:100,tt_ok:12.35,tt_ng:0,actual_output:12.35,
+      defects:[],deductions:[],machine_lines:[line],client_request_id:'can-active-'+key};
+  };
+  const at=t=>date+' '+t+':00';
+  const submit=(body,token=state.workerToken)=>h.submitReport(token,body);
+  const success=async(body,token)=>{const r=await submit(body,token);assert.equal(r.status,201,JSON.stringify(r.body));return Number(r.body.id);};
+  const detail=async(id,approved=false)=>{
+    const r=await h.request('GET',(approved?'/api/production/':'/api/production-temp/')+id,{token:approved?state.managerToken:state.workerToken});
+    assert.equal(r.status,200,JSON.stringify(r.body));return r.body.data;
+  };
+  const verify=async(id,body,approved=false)=>{
+    const table=approved?'production_reports':'production_reports_temp',child=approved?'production_report_machine_lines':'production_temp_machine_lines',fk=approved?'report_id':'temp_report_id';
+    const [[parent]]=await db.query('SELECT * FROM ?? WHERE id=?',[table,id]);
+    const [lines]=await db.query('SELECT *,CAST(participation_start_at AS CHAR) AS start_at,CAST(participation_end_at AS CHAR) AS end_at FROM ?? WHERE ??=?',[child,fk,id]);
+    assert.equal(lines.length,1);const line=lines[0],expected=body.machine_lines[0];
+    assert.equal(String(line.start_at).slice(0,19),expected.participation_start_at);assert.equal(String(line.end_at).slice(0,19),expected.participation_end_at);
+    assert.deepEqual([Number(parent.total_time),Number(parent.actual_time),Number(parent.deduction_time),Number(parent.actual_output),Number(line.machine_time_hours),Number(line.deduction_time_hours),Number(line.ok_quantity)],[1,1,0,12.35,1,0,12.35]);
+    const api=await detail(id,approved);assert.equal(api.machine_lines.length,1);assert.ok(api.machine_lines[0].participation_start_at);assert.ok(api.machine_lines[0].participation_end_at);
+    return {parent,line,api};
+  };
+  const a=make(0,at('08:00'),at('11:00'),'a'),b=make(1,at('11:00'),at('14:00'),'b'),c=make(0,at('14:00'),at('16:00'),'c');
+  const id=await success(a);const bId=await success(b);const cId=await success(c);
+  assert.equal(new Set([id,bId,cId]).size,3);
+  const retry=await submit(a);assert.ok([200,201].includes(retry.status),JSON.stringify(retry.body));assert.equal(Number(retry.body.id),id);
+  const changedRetry=await submit({...a,note:'different payload'});assert.equal(changedRetry.status,409,JSON.stringify(changedRetry.body));
+  await verify(id,a);await verify(bId,b);await verify(cId,c);
+  const denied=async(body,token)=>{const r=await submit(body,token);assert.equal(r.status,422,JSON.stringify(r.body));};
+  await denied(make(1,at('09:00'),at('10:00'),'worker-overlap'));
+  await denied(make(0,at('09:00'),at('10:00'),'machine-overlap'),peer);
+  const race=await Promise.all([submit(make(0,at('16:00'),at('18:00'),'race-a')),submit(make(0,at('16:00'),at('18:00'),'race-b'),peer)]);
+  assert.deepEqual(race.map(r=>r.status).sort((a,b)=>a-b),[201,422],JSON.stringify(race));
+  const [raceRows]=await db.query("SELECT id FROM production_reports_temp WHERE client_request_id IN ('can-active-race-a','can-active-race-b')");
+  assert.equal(raceRows.length,1,'losing admission leaves no parent');
+  const edit=async(body)=>h.request('PUT','/api/production-temp/'+id,{token:state.workerToken,body:{...body,expected_updated_at:(await detail(id)).updated_at}});
+  const conflicting=await edit({...a,machine_no:machines[1].machine_code,machine_lines:[{...b.machine_lines[0]}]});
+  assert.equal(conflicting.status,422,JSON.stringify(conflicting.body));await verify(id,a);
+  const edited=await edit({...a,note:'active CAN edit'});assert.equal(edited.status,200,JSON.stringify(edited.body));await verify(id,a);
+  const reject=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[id],reason:'CAN runtime reject'}});
+  assert.equal(reject.status,200,JSON.stringify(reject.body));assert.equal((await detail(id)).status,'rejected');
+  const resubmit=await edit({...a,note:'active CAN resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
+  const approval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[id,bId,cId]}});
+  assert.equal(approval.status,200,JSON.stringify(approval.body));
+  const [[approved]]=await db.query('SELECT id FROM production_reports WHERE source_temp_id=?',[id]);assert.ok(approved);
+  const saved=await verify(approved.id,a,true);
+  await denied(make(0,at('09:00'),at('10:00'),'approved-overlap'),peer);
+  const update=await h.request('PUT','/api/production/'+approved.id,{token:state.managerToken,body:{note:'active approved edit',reason:'CAN runtime edit',expected_updated_at:saved.api.updated_at}});
+  assert.equal(update.status,200,JSON.stringify(update.body));const after=await verify(approved.id,a,true);
+  const restore=await h.request('POST','/api/production/'+approved.id+'/versions/'+update.body.version+'/restore',{token:state.managerToken,body:{reason:'CAN runtime restore',expected_updated_at:after.api.updated_at}});
+  assert.equal(restore.status,200,JSON.stringify(restore.body));await verify(approved.id,a,true);
+  console.log('CAN active policy: transfer/return, retry, contention, pending edit, resubmit, batch approval, approved edit and restore verified against SQL');
+});
