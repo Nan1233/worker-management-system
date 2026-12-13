@@ -219,3 +219,15 @@ test('K2 explicit selected machine keeps line OK and counted NG despite stale pa
  const zero=buildProductionReportPayload(a);
  assert.equal(zero.total_time,4);assert.equal(zero.extra_data.k2_shortage_hours,0);
 });
+
+
+test('CAN payload preserves explicit overnight participation independently of machine and worker hours',()=>{
+ const {buildProductionReportPayload}=loadSubmissionModule();
+ const a=makeArgs('CAN');a.processId=8;
+ Object.assign(a.machineLines[0],{participationStart:'20:00',participationEnd:'05:00'});
+ const p=buildProductionReportPayload(a),l=p.machine_lines[0];
+ assert.equal(l.participation_start_at,'2026-10-14 20:00:00');assert.equal(l.participation_end_at,'2026-10-15 05:00:00');
+ assert.equal(l.actual_time_hours,8);assert.equal(l.machine_time_hours,9);
+ Object.assign(a.machineLines[0],{participationStart:'',participationEnd:''});
+ const old=buildProductionReportPayload(a).machine_lines[0];assert.equal(old.participation_start_at,null);assert.equal(old.participation_end_at,null);
+});

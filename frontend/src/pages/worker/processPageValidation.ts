@@ -57,6 +57,7 @@ export function validateSharedReportNumbers(args: {
 export function validateMachineLines(args: {
   processCode?: string;
   k2ShortageHours?: string;
+  canParticipationRequired?: boolean;
   activeNgOptions?: Array<{key:string;label?:string}>;
   machineLines: MachineLineState[];
   isMachineValid?: (code:string)=>boolean;
@@ -75,6 +76,7 @@ export function validateMachineLines(args: {
       hasText(line.machineCode)
       || hasText(line.productCode)
       || (String(args.processCode || "").trim().toUpperCase() === "CAN" && hasText(line.materialCode))
+      || (String(args.processCode || '').toUpperCase() === 'CAN' && (hasText(line.participationStart) || hasText(line.participationEnd)))
       || hasText(line.hours)
       || hasText(line.minutes)
       || hasText(line.actualQuantity)
@@ -144,6 +146,17 @@ export function validateMachineLines(args: {
       }
       if (!Number.isFinite(grossHours) || grossHours > 12) {
         return `${machineLabel}: thời gian thực tế cộng trừ giờ không được quá 12 giờ`;
+      }
+      if (can && (args.canParticipationRequired || line.participationStart || line.participationEnd)) {
+        const toMinutes = (value: string): number => {
+          if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value || '')) return NaN;
+          const [h,m] = value.split(':').map(Number);
+          return h*60+m;
+        };
+        const start=toMinutes(line.participationStart), end=toMinutes(line.participationEnd);
+        const duration=end<start ? end+1440-start : end-start;
+        if (!Number.isFinite(duration) || duration<=0 || duration>720) return `${machineLabel}: Cán cần giờ bắt đầu/kết thúc tham gia hợp lệ (tối đa 12 giờ).`;
+        if (grossHours*60>duration+1e-7) return `${machineLabel}: tổng giờ máy và khấu trừ vượt khoảng tham gia.`;
       }
     }
 

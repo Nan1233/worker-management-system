@@ -119,15 +119,16 @@ export function buildProductionReportPayload(args: {
     // không tin tưởng giá trị client gửi lên.
     const lineActualTimeHours = num(l.hours)+num(l.minutes)/60;
     const isGc = String(args.processCode || '').trim().toUpperCase() === 'GC';
+    const isCan = String(args.processCode || '').trim().toUpperCase() === 'CAN';
     const shiftDate = String(args.form.workDate || '').slice(0, 10);
     const toStamp = (time: string, nextDay = false) => {
-      if (!isGc || !/^\d{4}-\d{2}-\d{2}$/.test(shiftDate) || !/^\d{2}:\d{2}$/.test(time || '')) return null;
+      if ((!isGc && !isCan) || !/^\d{4}-\d{2}-\d{2}$/.test(shiftDate) || !/^\d{2}:\d{2}$/.test(time || '')) return null;
       const [year, month, day] = shiftDate.split('-').map(Number);
       const date = new Date(Date.UTC(year, month - 1, day + (nextDay ? 1 : 0)));
       const dayKey = `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`;
       return `${dayKey} ${time}:00`;
     };
-    const endNextDay = isGc && l.participationEnd <= l.participationStart;
+    const endNextDay = (isGc || isCan) && l.participationEnd <= l.participationStart;
     return {
       ...(explicitK2 && l.id != null ? { id: l.id } : {}),
       ...(explicitK2 && l.machineEventId != null ? { machine_event_id: l.machineEventId } : {}),
@@ -165,7 +166,7 @@ export function buildProductionReportPayload(args: {
     })) : defects.map((item) => ({
       defect_type_id:item.defect_type_id, defect_code:item.defect_code, defect_name:item.defect_name, custom_other:(item as { custom_other?: boolean }).custom_other === true, quantity:item.quantity
     }));
-    if (explicitK2 && selectedMachineLine) {
+    if ((explicitK2 || canQuantity) && selectedMachineLine) {
       lines.splice(0, lines.length, selectedMachineLine);
     } else {
     const fullProductCode = resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "");

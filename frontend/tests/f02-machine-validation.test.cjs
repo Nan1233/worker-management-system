@@ -94,3 +94,9 @@ test('backend validator independently enforces the same numeric invariants', () 
 });
 
 test('CAN machine accepts hundredths and refuses invalid precision or NG mismatch',()=>{const good={okQuantity:'12.35',ngQuantity:'0.15',defects:{crack:'0.15'}};assert.equal(validate(good,'CAN'),null);assert.notEqual(validate({...good,okQuantity:'12.351'},'CAN'),null);assert.notEqual(validate({...good,defects:{crack:'0.14'}},'CAN'),null);assert.notEqual(validate(good,'EP'),null);assert.equal(validate({okQuantity:'12.00',ngQuantity:'2.00',defects:{crack:'2.00'}},'EP'),null);});
+
+
+test('CAN actual form requires complete participation and checks overnight duration',()=>{
+ const run=patch=>validateMachineLines({processCode:'CAN',canParticipationRequired:true,machineLines:[line({hours:'2',minutes:'0',participationStart:'23:00',participationEnd:'02:00',...patch})]});
+ assert.equal(run({}),null);assert.match(run({participationEnd:''}),/khoảng|tham gia/);assert.match(run({participationEnd:'23:00'}),/tham gia/);assert.match(run({participationEnd:'00:00'}),/vượt khoảng/);assert.match(run({participationStart:'25:00'}),/tham gia/);assert.match(run({deductions:{change:'90'}}),/vượt khoảng/);
+});

@@ -159,9 +159,10 @@ export default function ProcessBasicInfoSection({ machineHourWarnings, processCo
 </div>
 
 </div>
-{processCode === "GC" && <div className="worker-time-grid machine-worker-time-grid" data-gc-participation-interval={index}>
+{(processCode === "GC" || isCanProcess) && <div className="worker-time-grid machine-worker-time-grid" data-gc-participation-interval={processCode === "GC" ? index : undefined} data-can-participation-interval={isCanProcess ? index : undefined}>
 <label className="worker-field-label">Bắt đầu tham gia máy<input type="time" required value={line.participationStart} onChange={event => updateMachineLine(index, { participationStart: event.target.value })} /></label>
 <label className="worker-field-label">Kết thúc tham gia máy<input type="time" required value={line.participationEnd} onChange={event => updateMachineLine(index, { participationEnd: event.target.value })} /></label>
+{isCanProcess && <p className="worker-field-hint">Mỗi khoảng tham gia một báo cáo. Nếu kết thúc qua nửa đêm, chọn giờ kết thúc của ngày hôm sau.</p>}
 </div>}
 <MachineQuantitySection decimal={isCanProcess} ok={line.okQuantity} ng={line.ngQuantity} ngEditable={isMachineNgEditableProcess} onOkChange={(event) => updateMachineLine(index, { okQuantity: isCanProcess ? event.target.value : event.target.value.replace(/\D/g, "") })} onNgChange={(event) => updateMachineLine(index, { ngQuantity: isCanProcess ? event.target.value : event.target.value.replace(/\D/g, "") })} />
 {isCutLongProcess && processCode.trim().toUpperCase() === "GC" && operationType === "LONG" && !isCvkMode && isFirstKqdEnabled(line.productCode, productOptions) && <FirstKqdField value={line.kqdFirst ?? ""} onChange={value => updateMachineLine(index, { kqdFirst: value })} machineTotal={Number(line.okQuantity || 0) + Number(line.ngQuantity || 0)} />}

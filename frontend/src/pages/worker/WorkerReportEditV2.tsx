@@ -394,6 +394,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     if (operationMode === "MACHINE" && normalizedLines.length) {
       const validationError = validateMachineLines({
         processCode: capabilities.processCode,
+        canParticipationRequired: capabilities.processCode === 'CAN',
         machineLines: submittedLines,
         k2ShortageHours: form.k2WorkbookMode === "K2" ? form.k2ShortageHours : undefined,
         activeNgOptions: typedNgOptions,
