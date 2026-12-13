@@ -556,7 +556,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;
-      if(code==='XLBV'){cell.value=xlbvProjection?.plannedOutput??null;}
+      if(code==='XLBV'){cell.value=xlbvProjection?.plannedOutput==null?null:{formula:'IFERROR('+xlbvMapping.hourlyRate+'*'+xlbvMapping.eligibleHours+'*'+xlbvMapping.trainingFactor+',"")',result:xlbvProjection.plannedOutput};}
       else if (standardRate !== null && factor !== null) {
         const trainingColumn = inspection ? Object.entries(config.fields).find(([,key])=>key==='training')?.[0] : null;
         const multiplier = inspection ? '*' + (trainingColumn ? trainingColumn+r : String(factor)) : '';
@@ -575,7 +575,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const output = asNumeric(values.output);
       const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null
         ? output / expectedQuantity : null;
-      cell.value = code === 'XLBV' ? (xlbvProjection?.achievement??null) : {
+      cell.value = code === 'XLBV' ? (xlbvProjection?.achievement==null?null:{formula:'IFERROR(IF('+targetColumn+r+'>0,'+outputColumn+r+'/'+targetColumn+r+',""),"")',result:xlbvProjection.achievement}) : {
         formula: 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
         result: ratio ?? ''

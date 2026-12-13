@@ -73,6 +73,7 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       defects:[{defect_type_code:defectCode, defect_type_name:defectCode, defect_quantity:1}],
       deductions:[]
     };
+    if(code==='XLBV')Object.assign(report,{process_code:'XLBV',actual_time:10,total_time:12,deduction_time:2,standard_output:500,training_percent_snapshot:100,actual_output:100,tt_ok:99,tt_ng:1});
     const built = await buildProcessWorkbookLocal({
       date:'2026-11-01', processCode:code,
       payload:{yearMonth:'2026-11',dataSource:'tidb.production_reports.approved',
@@ -175,14 +176,15 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
     const trainingColumn=Object.entries(form.fields).find(([,field])=>field==='training')?.[0];
     if(trainingColumn){
       const trainingCell=sheet.getCell(trainingColumn+dataRow);
-      assert.equal(trainingCell.value,1,code+' training ratio stays 1 for 100%');
+      assert.equal(trainingCell.value,code==='XLBV'?null:1,code+' training ratio stays 1 for 100% when resolved');
       assert.equal(trainingCell.numFmt,'0%',code+' training displays as 100%, not 100.00%');
     }
 
     const visibleTime = ['CAN','EP'].includes(code) ? actualField : (workingField || actualField);
     const stdCol = Object.entries(form.fields).find(([,key]) => key === 'standard')?.[0]
       || Object.entries(form.fields).find(([,key]) => key === 'expectedOutput')?.[0];
-    if (visibleTime && stdCol) {
+    if (code==='XLBV' && stdCol) assert.equal(sheet.getCell(stdCol+dataRow).value,null,'legacy XLBV target unavailable');
+    if (code!=='XLBV' && visibleTime && stdCol) {
       const standardCell = sheet.getCell(stdCol+dataRow);
       assert.equal(typeof standardCell.value.formula, 'string',code+' target standard is a formula');
       assert.ok(standardCell.value.formula.includes('*'+visibleTime+dataRow),
@@ -789,4 +791,12 @@ test('XLBV actual approved workbook keeps saved output and unresolved target bla
   const col=Object.entries(form.fields).find(([,v])=>v===key)?.[0];assert.ok(col,key);assert.equal(row.getCell(col).value,value,key);
  }
  assert.equal(sync.state,'veryHidden');assert.equal(sync.getCell('A3').value,report.id);
+});
+
+test('XLBV v1 workbook preserves native target and achievement formulas independently of legacy',async()=>{
+ const report={id:9110,process_code:'XLBV',operation_mode:'MANUAL',status:'approved',work_date:'2026-12-01',worker_code:'SYNTH',full_name:'Synthetic',product_name:'P1',shift:'A',total_time:5.5,actual_time:5,deduction_time:.5,standard_output:100,training_percent_snapshot:50,tt_ok:185,tt_ng:5,actual_output:190,extra_data:{xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',workerHours:5,eligibleHours:4,trainingFactor:.5,hourlyRate:100,output:190,ok:185,ng:5,maxReportHours:12}},dataSource:'production_reports',isApprovedDatabaseRecord:true};
+ const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'XLBV',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{XLBV:{reports:[report]}}}});
+ const book=new ExcelJS.Workbook();await book.xlsx.load(built.buffer);const row=book.getWorksheet('XLBV').getRow(WORKBOOK1_FORMS.XLBV.first);
+ assert.equal(row.getCell('J').value,.5);assert.equal(row.getCell('M').value,5);assert.match(row.getCell('P').formula,/100\*4\*0\.5/);assert.equal(row.getCell('P').result,200);assert.match(row.getCell('R').formula,/Q\d+\/P\d+/);assert.equal(row.getCell('R').result,.95);
+ assert.deepEqual(book.worksheets.filter(s=>!s.name.startsWith('_KTC_')).map(s=>s.name),['XLBV']);
 });

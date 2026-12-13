@@ -137,7 +137,12 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
       const col=k=>meta.columns.find(c=>c.key===k)?.index;
       let row;sheet.eachRow(r=>{if(Number(r.getCell(col('id')).value)===Number(approvedId))row=r;});assert.ok(row);
       assert.equal(Number(sync.getCell('A3').value),Number(approvedId));
-      for(const [key,value] of Object.entries({ok:90,ng:3,output:93,actualTime:2,deductionTime:.5,expectedOutput:null,achievement:null,training:null}))assert.equal(row.getCell(col(key)).value,value,key);
+      const saved=typeof before.extra_data==='string'?JSON.parse(before.extra_data):before.extra_data;
+      assert.equal(saved.xlbv_mapping_v1.version,'xlbv-v1');assert.equal(saved.xlbv_mapping_v1.eligibleHours,2);
+      const factor=Number(before.training_percent_snapshot)/100,plan=80*2*factor;
+      for(const [key,value] of Object.entries({ok:90,ng:3,output:93,actualTime:2,deductionTime:.5,training:factor}))assert.equal(row.getCell(col(key)).value,value,key);
+      assert.equal(row.getCell(col('expectedOutput')).result,plan);assert.equal(typeof row.getCell(col('expectedOutput')).formula,'string');
+      if(plan>0){assert.equal(row.getCell(col('achievement')).result,93/plan);assert.equal(typeof row.getCell(col('achievement')).formula,'string');}else assert.equal(row.getCell(col('achievement')).value,null);
       return {wb,row,noteCol:col('note')};
     };
     try{
