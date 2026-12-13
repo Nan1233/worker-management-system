@@ -497,15 +497,35 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const edited=await edit({...a,note:'active CAN edit'});assert.equal(edited.status,200,JSON.stringify(edited.body));await verify(id,a);
   const reject=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[id],reason:'CAN runtime reject'}});
   assert.equal(reject.status,200,JSON.stringify(reject.body));assert.equal((await detail(id)).status,'rejected');
+  const blocker=await success(make(0,at('08:00'),at('10:00'),'resubmit-blocker'),peer);
+  const blocked=await edit({...a,note:'must remain rejected'});
+  assert.equal(blocked.status,422,JSON.stringify(blocked.body));assert.equal((await detail(id)).status,'rejected');
+  const release=await h.request('POST','/api/production-temp/reject-selected',{token:state.managerToken,body:{ids:[blocker],reason:'release test reservation'}});
+  assert.equal(release.status,200,JSON.stringify(release.body));
   const resubmit=await edit({...a,note:'active CAN resubmit'});assert.equal(resubmit.status,200,JSON.stringify(resubmit.body));await verify(id,a);
   const approval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[id,bId,cId]}});
   assert.equal(approval.status,200,JSON.stringify(approval.body));
   const [[approved]]=await db.query('SELECT id FROM production_reports WHERE source_temp_id=?',[id]);assert.ok(approved);
   const saved=await verify(approved.id,a,true);
+  for(const [tempId,expected] of [[bId,b],[cId,c]]){
+    const [[row]]=await db.query('SELECT id FROM production_reports WHERE source_temp_id=?',[tempId]);
+    assert.ok(row);await verify(row.id,expected,true);
+  }
+  const [[sum]]=await db.query('SELECT COUNT(*) n,SUM(actual_time) worker_hours,SUM(deduction_time) deductions,SUM(actual_output) output FROM production_reports WHERE source_temp_id IN (?,?,?)',[id,bId,cId]);
+  assert.deepEqual([Number(sum.n),Number(sum.worker_hours),Number(sum.deductions),Number(sum.output)],[3,3,0,37.05]);
+  const [[machineSum]]=await db.query('SELECT SUM(l.machine_time_hours) hours,SUM(l.counted_output) output FROM production_report_machine_lines l JOIN production_reports r ON r.id=l.report_id WHERE r.source_temp_id IN (?,?,?)',[id,bId,cId]);
+  assert.deepEqual([Number(machineSum.hours),Number(machineSum.output)],[3,37.05]);
   await denied(make(0,at('09:00'),at('10:00'),'approved-overlap'),peer);
   const update=await h.request('PUT','/api/production/'+approved.id,{token:state.managerToken,body:{note:'active approved edit',reason:'CAN runtime edit',expected_updated_at:saved.api.updated_at}});
   assert.equal(update.status,200,JSON.stringify(update.body));const after=await verify(approved.id,a,true);
   const restore=await h.request('POST','/api/production/'+approved.id+'/versions/'+update.body.version+'/restore',{token:state.managerToken,body:{reason:'CAN runtime restore',expected_updated_at:after.api.updated_at}});
   assert.equal(restore.status,200,JSON.stringify(restore.body));await verify(approved.id,a,true);
-  console.log('CAN active policy: transfer/return, retry, contention, pending edit, resubmit, batch approval, approved edit and restore verified against SQL');
+  const current=await verify(approved.id,a,true);
+  const qty=await h.request('PUT','/api/production/'+approved.id,{token:state.managerToken,body:{reason:'CAN production quantity edit',expected_updated_at:current.api.updated_at,machine_lines:[{id:Number(current.line.id),ok_quantity:13.25,ng_quantity:0,actual_quantity:13.25,defects:[]}]}});
+  assert.equal(qty.status,200,JSON.stringify(qty.body));
+  const [[qtyParent]]=await db.query('SELECT actual_output,tt_ok,tt_ng FROM production_reports WHERE id=?',[approved.id]);
+  const [[qtyLine]]=await db.query('SELECT ok_quantity,ng_quantity,counted_output,CAST(participation_start_at AS CHAR) start_at,CAST(participation_end_at AS CHAR) end_at FROM production_report_machine_lines WHERE report_id=?',[approved.id]);
+  assert.deepEqual([Number(qtyParent.actual_output),Number(qtyParent.tt_ok),Number(qtyParent.tt_ng),Number(qtyLine.ok_quantity),Number(qtyLine.ng_quantity),Number(qtyLine.counted_output)],[13.25,13.25,0,13.25,0,13.25]);
+  assert.equal(String(qtyLine.start_at).slice(0,19),a.machine_lines[0].participation_start_at);assert.equal(String(qtyLine.end_at).slice(0,19),a.machine_lines[0].participation_end_at);
+  console.log('CAN active policy: all three approved intervals, totals, rejected resubmit overlap and approved quantity persistence verified against SQL');
 });
