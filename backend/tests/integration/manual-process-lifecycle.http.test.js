@@ -527,6 +527,40 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const [[qtyLine]]=await db.query('SELECT ok_quantity,ng_quantity,counted_output,CAST(participation_start_at AS CHAR) start_at,CAST(participation_end_at AS CHAR) end_at FROM production_report_machine_lines WHERE report_id=?',[approved.id]);
   assert.deepEqual([Number(qtyParent.actual_output),Number(qtyParent.tt_ok),Number(qtyParent.tt_ng),Number(qtyLine.ok_quantity),Number(qtyLine.ng_quantity),Number(qtyLine.counted_output)],[13.25,13.25,0,13.25,0,13.25]);
   assert.equal(String(qtyLine.start_at).slice(0,19),a.machine_lines[0].participation_start_at);assert.equal(String(qtyLine.end_at).slice(0,19),a.machine_lines[0].participation_end_at);
+  // Restore an older interval against a deliberately occupied synthetic historical
+  // snapshot. Approved interval edits are not exposed by the existing CAN editor.
+  // Use fixture SQL only to represent an imported historical version, then invoke
+  // the real restore API and assert that no version, audit or aggregate changes.
+  const [[targetVersion]]=await db.query("SELECT version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=?",[approved.id,Number(update.body.version)]);
+  assert.ok(targetVersion);
+  const target=typeof targetVersion.snapshot_json==='string'?JSON.parse(targetVersion.snapshot_json):structuredClone(targetVersion.snapshot_json);
+  target.machineLines[0].line.participation_start_at=b.machine_lines[0].participation_start_at;
+  target.machineLines[0].line.participation_end_at=b.machine_lines[0].participation_end_at;
+  await db.query("UPDATE report_versions SET snapshot_json=? WHERE report_type='approved' AND report_id=? AND version_no=?",[JSON.stringify(target),approved.id,targetVersion.version_no]);
+  const beforeConflict=await detail(approved.id,true);
+  const versionAuditCounts=async()=>[
+    Number((await db.query("SELECT COUNT(*) n FROM report_versions WHERE report_type='approved' AND report_id=?",[approved.id]))[0][0].n),
+    Number((await db.query("SELECT COUNT(*) n FROM activity_logs WHERE entity_type='approved_report' AND entity_id=?",[String(approved.id)]))[0][0].n)
+  ];
+  const beforeCounts=await versionAuditCounts();
+  const refused=await h.request('POST','/api/production/'+approved.id+'/versions/'+targetVersion.version_no+'/restore',{token:state.managerToken,body:{reason:'CAN overlapping historical restore',expected_updated_at:beforeConflict.updated_at}});
+  assert.equal(refused.status,422,JSON.stringify(refused.body));
+  assert.match(JSON.stringify(refused.body),/MACHINE_WORKER_LIMIT_EXCEEDED|chồng lấn/i);
+  const afterConflict=await detail(approved.id,true);
+  assert.equal(afterConflict.updated_at,beforeConflict.updated_at);
+  assert.deepEqual(await versionAuditCounts(),beforeCounts);
+  assert.equal(Number(afterConflict.actual_output),13.25);
+  // Verify monthly Q6 on actual persisted approved rows (no fixture-only totals).
+  const [monthlyRows]=await db.query('SELECT * FROM production_reports WHERE source_temp_id IN (?,?,?)',[id,bId,cId]);
+  const {buildCommonProcessMonthlySummaries}=require('../../services/maiDoMonthlySummary');
+  const [monthly]=buildCommonProcessMonthlySummaries([...monthlyRows,...monthlyRows]);
+  assert.deepEqual([monthly.report_count,monthly.actual_output,monthly.tt_ok,monthly.tt_ng,monthly.actual_time,monthly.total_time,monthly.deduction_time,monthly.planned_output,monthly.score],[3,37.95,37.95,0,3,3,0,300,0]);
+  assert.ok(Math.abs(monthly.percent-37.95/300*100)<1e-9);
+  // Independent overnight fixture, not a claim about configured shift windows.
+  const nightDate=h.vnDate(-5),nextDate=h.vnDate(-4);
+  const night=make(1,nightDate+' 23:00:00',nextDate+' 01:00:00','overnight',nightDate,'B');
+  const nightId=await success(night);await verify(nightId,night);
+  await denied(make(1,nextDate+' 00:00:00',nextDate+' 01:00:00','overnight-overlap',nextDate,'A'),peer);
   // Fail at the audit INSERT, after parent and detail persistence in the same transaction.
   const rollbackDate=h.vnDate(-3);
   const fault=make(0,rollbackDate+' 08:00:00',rollbackDate+' 10:00:00','audit-fault',rollbackDate);
