@@ -112,7 +112,7 @@ test('CAN resubmit stages identity locks for rejected edits but only workers rea
   const union=source.indexOf('await createModel.lockCanParticipationKeys([oldScope,nextScope],connection)');
   const parent=source.indexOf('const rows = await query(connection',union);
   const version=source.indexOf('if (!options.expectedUpdatedAt)',parent);
-  const explicit=source.indexOf('if ((current.status !== 'rejected' || resubmittingRejected) && (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0])))',version);
+  const explicit=source.indexOf("if ((current.status !== 'rejected' || resubmittingRejected) && (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0])))",version);
   const check=source.indexOf('await lockAndCheckCanPendingScope(connection,scope)',explicit);
   const stored=source.indexOf('if (resubmittingRejected && (machineLines.length !== 1 || !canInterval(machineLines[0])))',check);
   assert.match(source,/if \(\(current.status !== 'rejected' \|\| resubmittingRejected\) && machineLines.length === 1 && canInterval\(machineLines\[0\]\)\)/);
