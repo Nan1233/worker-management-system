@@ -221,10 +221,29 @@ test.describe('Production process browser lifecycle', () => {
     }
     await choose(productSelector,product);
     await worker.locator(machine?'[data-machine-time-part="hours"]':'.worker-time-part input').first().fill('2');
-    await worker.locator(quantitySelector).fill(String(initialOk));
-    const submit=worker.waitForResponse(r=>['/api/production-temp','/api/production-temp/'].includes(new URL(r.url()).pathname)&&r.request().method()==='POST');
-    await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
-    const created=await submit;expect(created.status(),await created.text()).toBe(201);
+    await test.step('Complete required process-specific fields', async () => {
+      if(code==='CAN'){
+        // Synthetic two-hour participation, not an authoritative shift schedule.
+        const interval=worker.locator('[data-can-participation-interval="0"]');
+        await interval.locator('input[type=time]').nth(0).fill('08:00');
+        await interval.locator('input[type=time]').nth(1).fill('10:00');
+      }
+      if(code==='EP') await worker.locator('.machine-quantity-ng input').fill('0');
+      await worker.locator(quantitySelector).fill(String(initialOk));
+      await worker.locator(quantitySelector).blur();
+    });
+    const created=await test.step('Submit valid report and verify HTTP response', async () => {
+      const submit=worker.waitForResponse(r=>['/api/production-temp','/api/production-temp/'].includes(new URL(r.url()).pathname)&&r.request().method()==='POST',{timeout:20000});
+      try {
+        await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        return await submit;
+      } catch(error) {
+        await submit.catch(()=>undefined);
+        console.log('LIFECYCLE_SUBMIT_DIAGNOSTIC',JSON.stringify({code,route:hashPath(worker),formText:await worker.locator('main').innerText().catch(()=>''),invalid:await worker.locator('input:invalid').evaluateAll(inputs=>inputs.map(input=>({id:input.id,message:(input as HTMLInputElement).validationMessage}))).catch(()=>[])}));
+        throw error;
+      }
+    });
+    expect(created.status(),await created.text()).toBe(201);
     const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
     const wh={Authorization:'Bearer '+await currentUiToken(worker)};
     const read=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return (await res.json()).data;};
