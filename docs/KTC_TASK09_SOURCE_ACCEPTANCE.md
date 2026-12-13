@@ -4,13 +4,13 @@ Source baseline 2915ec2077d5e59e00baa3072db5aad0feaae208. Operational categories
 
 | Scope | Requirement / source | Regression and runtime evidence | Status / gap |
 |---|---|---|---|
-| Input and FE validation | Manual XLBV form, processFormSchemas.ts | Browser 49113006130/151076873728 SUCCESS (mobile and lifecycle); invalid input coverage remains open | SCOPED; Browser 151092075788 FAILURE (fractional input assertion and MAI separate failure); invalid detail/UI coverage open |
+| Input and FE validation | Manual XLBV form, processFormSchemas.ts | Browser 49113006130/151076873728 SUCCESS (mobile and lifecycle); invalid input coverage remains open | FAIL; Browser 151095789948 fractional validation; source fix pending runtime |
 | BE validation and quantities | Whole pieces, manual submission | 49111987866/151073656482 3/3 per Technical Lead | FULL PASS for integer submission boundary only |
 | Historical standard, OK/NG and defects | Saved standard and child graph | c0198a3a: HTTP Push 151092159099 and PR 151092178832 3/3 PASS; saved rate 80 and nonzero NG details | FULL PASS (locked saved-value scope) |
 | Hours/deductions | Saved operational values | c0198a3a: same HTTP jobs; nonzero deductions and saved hours | FULL PASS (saved hours/deductions; I/K/L separately blocked) |
 | Pending, retry, review, approved lifecycle | R5 pending/rejected/edit/approval, version checks | c0198a3a: same HTTP jobs; authorization, rejected resubmit, concurrent edits/restores, note child identity, semantic audit rollback | FULL PASS (HTTP lifecycle scope) |
 | Daily/shift/monthly and dashboard | approved-only saved-value totals | 49113010172/151076886611 monthly operational totals and independent output PASS; historical SQL evidence retained | SCOPED; monthly unavailable-plan tests PASS on 1ecef085; consumer parity pending |
-| Excel/Electron | preserve layout and identity (R6) | generic row regression PASS 49113010172/151076886611; Electron 49113010126/151076887039 SUCCESS | FAIL; Electron 151092159066/151092178895 two obsolete achievement assertions; subtest 30 PASS; import/sync runtime open |
+| Excel/Electron | preserve layout and identity (R6) | generic row regression PASS 49113010172/151076886611; Electron 49113010126/151076887039 SUCCESS | FULL PASS; 154f5964 Electron 151095871638/151095898440 26/30 PASS, 0 FAIL, 4 SKIP; XLBV actual writer roundtrip PASS both shards |
 | Classification and plan | direct/indirect/outside, I/K/L | OWNER_DEC_2026_WORKBOOK_FORMULA_EVIDENCE.md | BLOCKED owner mapping |
 | H4 | G4=F4/E4 and tiers, tt only | original formula provenance verified | BLOCKED mapping and runtime; no inferred score |
 
@@ -24,3 +24,6 @@ c0198a3a3783993a2c2b149674e8099a1d44b6a1: d9f816b0 HTTP failures 151090937268/15
 
 ## Roundtrip regression checkpoint
 Source eb590d0aa19415cb1b8997b51d68a94bde4f4a12: Safe Source Push 49118551574/151094477271 and PR 49118556357/151094477627 XLBV each 2 PASS/1 FAIL/0 SKIP. Unchanged workbook incorrectly generated machine_no:null and operation_type:null against empty-string baseline. XLBV-only nullable field comparison correction and fractional Browser submit validation assertion committed; new runtime pending. XLBV_WORKBOOK_ROUNDTRIP_PASS NOT REACHED. Electron logs 151094477155/151094477509 unavailable (404 BlobNotFound); FAST desktop SUCCESS reported by Technical Lead does not replace full suite evidence. Browser MAI separate failure retained (critical-flow.spec.ts:566 expected 1 got 0, cause unverified). Current 4 FULL PASS/2 SCOPED/1 FAIL/2 BLOCKED; prior HTTP evidence preserved. Official 8/20.
+
+## Frontend and Dashboard continuation
+154f5964: Workbook1 full Electron Push 151095871638 / PR 151095898440 each 26 PASS/0 FAIL/4 SKIP; subtests 8,11,30 PASS. XLBV HTTP 49119017325/151095871636 and 49119023415/151095898430 each 3/3 with XLBV_WORKBOOK_ROUNDTRIP_PASS {approvedId:2,versions:3,semantic:3} (Technical Lead verified). Excel R6 Workbook1 scope FULL PASS; no Office2016 claim. Browser 49119017330/151095789948 FAIL; XLBV raw decimal text was stripped by uncontrolled OK handler before shared validation; XLBV-only raw input preservation and controlled input, invalid NG/deduction tests added. Dashboard worker efficiency/earned hours and XLBV planned minutes/count unavailable mapping and real HTTP assertions added. New runtime NOT RUN locally. MAI repeated child DOM identity failure retained as separate unclassified integrated regression. Current 5 FULL PASS, 1 SCOPED, 1 FAIL, 2 BLOCKED; official 8/20.

@@ -860,7 +860,7 @@ const machineAutocompleteOptions =
         normalizeDeductionValue, updateDeductionValue, handleToggleDeduction,
         handleNgValue, handleToggleNg, handleTtOkChange, handleNumberBlur
     } = createProcessDetailHandlers({
-        form, setForm, setDeductions, setSelectedDeduction, setSelectedNg,
+        processCode, form, setForm, setDeductions, setSelectedDeduction, setSelectedNg,
         activeNgOptions, calculateActualOutput, showToast
     });
 
@@ -1024,6 +1024,7 @@ const machineAutocompleteOptions =
 
                 {!isCvkMode && (
                 <ProcessQualitySection
+                    controlledTtOk={processCode === 'XLBV'}
                     gcOperationType={processCode === "GC" ? operationType : undefined}
                     showFirstKqd={processCode === "GC" && operationType === "LONG" && !isCvkMode && !usesMultiMachineLines && isFirstKqdEnabled(form.productName, scopedProductOptions)}
                     onFirstKqdChange={value => setForm(prev => ({ ...prev, kqdFirst: value }))}

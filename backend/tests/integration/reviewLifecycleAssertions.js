@@ -161,6 +161,18 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
     // Refresh optimistic timestamp for the existing lifecycle test after sync.
     const [[fresh]]=await db.query('SELECT updated_at FROM production_reports WHERE id=?',[approvedId]);before.updated_at=fresh.updated_at;
   }
+  if(code==='XLBV'){
+    const dashboard=await h.request('GET','/api/dashboard/summary?from='+body.work_date+'&to='+body.work_date+'&process_id='+body.process_id,{token:managerToken});
+    assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+    const d=dashboard.body.data;
+    assert.deepEqual([d.approved_count,d.total_ok,d.total_ng],[1,90,3]);
+    assert.deepEqual([d.worker_performance.actual_worker_hours,d.worker_performance.earned_standard_hours,d.worker_performance.efficiency_percent],[2,null,null]);
+    const plan=d.plan_summary.find(r=>Number(r.process_id)===Number(body.process_id));assert.ok(plan);
+    assert.deepEqual([plan.planned_quantity,plan.planned_minutes,plan.plan_count],[null,null,null]);
+    assert.deepEqual([d.worker_summary[0].actual_output,d.worker_summary[0].planned_output,d.worker_summary[0].completion_percent],[93,null,null]);
+    assert.deepEqual([d.product_summary[0].quantity,d.product_summary[0].planned_quantity],[93,null]);
+    for(const rows of [d.process_summary,d.daily_summary,d.shift_summary])assert.deepEqual([rows[0].ok,rows[0].ng],[90,3]);
+  }
   const update={...(machine?{}:{...body,tt_ok:Number(before.tt_ok)+1,actual_output:Number(before.actual_output)+1}),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
   const changed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:update});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
