@@ -61,6 +61,9 @@ function loadCreateModelHarness() {
     loadTempReportSnapshot: async (id) => ({ id }),
     createReportVersion: async () => 1,
   });
+  // The audit writer captures the shared query at module load time. Reload it
+  // with each fixture so a second report is read from this fixture's own rows.
+  delete require.cache[require.resolve('../services/productionTempSubmissionAuditService')];
   delete require.cache[submissionServicePath];
   delete require.cache[modelPath];
   const model = require(modelPath);
@@ -175,7 +178,7 @@ test('arbitrary force_create without a server duplicate challenge cannot bypass 
 });
 
 test('server-issued duplicate challenge allows an explicit separate run while retaining the logical lock', async () => {
-  const { model, rows } = loadCreateModelHarness();
+  const { model, rows, committed } = loadCreateModelHarness();
   const first = await model.createCompleteReport(payload({ client_request_id: 'A' }));
   const token = issueDuplicateConfirmation({
     workerId: 1,
@@ -188,4 +191,5 @@ test('server-issued duplicate challenge allows an explicit separate run while re
   assert.equal(rows.length, 2);
   assert.notEqual(second.id, first.id);
   assert.equal(rows[1].client_request_id, 'B');
+  assert.equal(committed.length, 2);
 });
