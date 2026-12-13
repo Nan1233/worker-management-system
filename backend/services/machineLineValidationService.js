@@ -397,7 +397,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 // During staged rollout, absent legacy intervals remain unknown.
                 // A supplied interval must be complete and valid; never infer
                 // a timestamp from hours or from the production date.
-                const supplied = [line.participation_start_at,line.participation_end_at].some(value=>value!=null && String(value).trim()!=='');
+                const supplied = [line.participation_start_at,line.participation_end_at].some(value=>value!=null);
                 if (supplied) {
                     const interval = canInterval(line);
                     const normalizedInterval = normalizeCanParticipation(line);

@@ -280,7 +280,7 @@ test('CAN validator preserves explicit overnight intervals and rejects invalid o
  assert.equal(result.lines[0].participation_start_at,'2026-12-13 23:00:00.000');
  assert.equal(result.lines[0].participation_end_at,'2026-12-14 01:00:00.000');
  assert.equal(result.lines[0].machine_time_hours,1.5);assert.equal(result.lines[0].deduction_time_hours,.5);
- for(const patch of [{participation_end_at:null},{participation_start_at:'2026-12-12 23:00:00'},{participation_end_at:'2026-12-14 11:01:00'},{participation_end_at:'2026-12-13 23:30:00'},{participation_start_at:'2026-02-30 23:00:00'}]){
+ for(const patch of [{participation_start_at:' ',participation_end_at:''},{participation_start_at:'',participation_end_at:''},{participation_end_at:null},{participation_start_at:'2026-12-12 23:00:00'},{participation_end_at:'2026-12-14 11:01:00'},{participation_end_at:'2026-12-13 23:30:00'},{participation_start_at:'2026-02-30 23:00:00'}]){
   const invalid=await run(patch);assert.equal(invalid.valid,false);assert.ok(invalid.errors['machine_lines.0.participation_interval']);
  }
  assert.equal((await run({}, {shift:'INVALID'})).valid,false);

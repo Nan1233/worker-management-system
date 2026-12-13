@@ -244,3 +244,12 @@ test('CAN edit hydration and payload round-trip overnight timestamps without tim
  for(const value of [null,undefined,'','invalid'])assert.equal(restoreCanParticipationTime(value),'');
  for(const args of [['2026-02-30','08:00','09:00'],['2026-10-14','25:00','09:00'],['2026-10-14','08:00','08:00'],['2026-10-14','08:00','21:00']])assert.deepEqual(buildCanParticipationPayload(...args),{participation_start_at:null,participation_end_at:null});
 });
+
+test('CAN report payload rejects supplied malformed intervals instead of converting them to legacy null',()=>{
+ const {buildProductionReportPayload}=loadSubmissionModule();
+ const a=makeArgs('CAN');a.processId=8;
+ for(const [start,end] of [['08:00',''],['','09:00'],['08:00','08:00'],['25:00','09:00'],['08:00','21:00']]){
+  Object.assign(a.machineLines[0],{participationStart:start,participationEnd:end});
+  assert.throws(()=>buildProductionReportPayload(a),/khoảng tham gia/);
+ }
+});

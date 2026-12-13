@@ -130,6 +130,9 @@ export function buildProductionReportPayload(args: {
     };
     const endNextDay = (isGc || isCan) && l.participationEnd <= l.participationStart;
     const canInterval = isCan ? buildCanParticipationPayload(shiftDate,l.participationStart,l.participationEnd) : null;
+    if (isCan && (String(l.participationStart ?? '').trim() || String(l.participationEnd ?? '').trim()) && !canInterval?.participation_start_at) {
+      throw new Error('Cán: khoảng tham gia không hợp lệ');
+    }
     return {
       ...(explicitK2 && l.id != null ? { id: l.id } : {}),
       ...(explicitK2 && l.machineEventId != null ? { machine_event_id: l.machineEventId } : {}),
