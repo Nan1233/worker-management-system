@@ -311,7 +311,9 @@ test.describe('Production process browser lifecycle', () => {
         await end.fill('');await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
         await end.fill('00:00');await reject(/vượt khoảng tham gia/);
         await end.fill('01:00');
-        await hours.fill('0');await reject(/thời gian thực tế phải lớn hơn 0|thời gian thực tế/i);
+        await hours.fill('0');
+        await expect(hours).toHaveValue('0');
+        await reject(/thời gian thực tế phải lớn hơn 0/i);
         await hours.fill('2');
         // Integer input must never retain a decimal value. The UI rejects
         // non-digit characters before the production validator sees them.

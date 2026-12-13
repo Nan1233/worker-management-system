@@ -71,6 +71,14 @@ export function validateProcessForm(input: ValidationInput): string {
     if (!["A", "B", "C", "D"].includes(String(form.shift || "").trim().toUpperCase())) {
         return "Ca làm việc phải thuộc A, B, C hoặc D";
     }
+    // EP derives the aggregate plan from net machine time. At zero time the
+    // plan is also zero, but the primary invalid input is the duration.
+    // Validate that input before the derived aggregate standard.
+    if (processCode === "EP" && usesMultiMachineLines) {
+        const invalidTime = machineLines.some(line => line.machineCode.trim() &&
+            Number(line.hours || 0) + Number(line.minutes || 0) / 60 <= 0);
+        if (invalidTime) return "Thời gian thực tế phải lớn hơn 0 và không quá 12 giờ";
+    }
     const sharedError = validateSharedReportNumbers({
         processCode,
         form,
