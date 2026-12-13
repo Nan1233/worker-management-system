@@ -563,5 +563,14 @@ test('CAN disposable database workbook preserves approved accounting',{skip:!pro
   assert.match(row.getCell('L').value.formula,/K\d+\/J\d+/);
   assert.ok(Math.abs(cellValue(row.getCell('L'))-Number(source.actual_output)/(Number(source.standard_output)*Number(source.actual_time)))<1e-10);
  }
+ const legacyPayload=structuredClone(payload);
+ for(const report of legacyPayload.processes.CAN.reports){delete report.process_code;report.process_id=60002;}
+ const legacy=await buildProcessWorkbookLocal({date,payload:legacyPayload,processCode:'CAN'});
+ const legacyBook=new ExcelJS.Workbook();await legacyBook.xlsx.load(legacy.buffer);
+ const legacySheet=legacyBook.getWorksheet(WORKBOOK1_FORMS.CAN.sheet);
+ for(const row of rows)for(const col of ['G','J','K','L','O','AA'])assert.deepEqual(legacySheet.getCell(col+row.number).value,row.getCell(col).value,'legacy CAN '+col);
+ const originalMetaRows=[];
+ sync.eachRow((row,index)=>{if(index>=3)originalMetaRows.push(JSON.parse(String(row.getCell(4).value)));});
+ assert.ok(originalMetaRows.some(x=>x.defects.some(d=>Number(d.quantity)===.15)),'fractional NG retained in sync snapshot');
  console.log('CAN DB/API/XLSX parity: 4 approved rows, 50.45 kg, NG 0.15 kg, net 4h, gross 4.5h, plan 400 kg');
 });

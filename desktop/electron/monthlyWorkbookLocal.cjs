@@ -290,8 +290,8 @@ function excelOperationModeLabel(value) {
 
 function reportSnapshot(report, settings = {}) {
   const inspection = ['K1','K2'].includes(normalize(report.process_code));
-  const can = normalize(report.process_code) === 'CAN' || Number(report.process_id) === 8;
-  const ep = normalize(report.process_code) === 'EP' || Number(report.process_id) === 7;
+  const can = normalize(report.process_code) === 'CAN' || [8,60002].includes(Number(report.process_id));
+  const ep = normalize(report.process_code) === 'EP' || [7,60003].includes(Number(report.process_id));
   const metrics = inspection || can || ep ? calculateProductionMetrics(report, settings) : (report.calculationSnapshot || calculateProductionMetrics(report, settings));
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
@@ -1346,7 +1346,7 @@ function typeIdFromSyncKey(key) {
 
 function syncOriginalPatch(report) {
   const extra = parseExtraData(report);
-  const processCode = normalize(report.process_code) || (Number(report.process_id) === 8 ? 'CAN' : '');
+  const processCode = [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : normalize(report.process_code);
   const explicitK2 = normalize(report.process_code) === 'K2' && Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours');
   return {
     ...(explicitK2 ? {extra_data:{k2_shortage_hours:extra.k2_shortage_hours}} : {}),
@@ -1417,7 +1417,7 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
     if (!row) throw new Error(`Không tìm thấy dòng Excel của báo cáo ${report.id}`);
     const current = currentByKey(dataSheet, row, editable);
     current.workDate = original.work_date;
-    original.exported_values = normalizeEditable(current, editable, normalizeOperationMode(report.operation_mode), original);
+    original.exported_values = normalizeEditable(current, editable, normalizeOperationMode(report.operation_mode), original, code);
     sheet.addRow([
       Number(report.id),
       report.updated_at || report.created_at || null,
