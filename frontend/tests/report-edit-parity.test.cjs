@@ -152,7 +152,7 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
       report={...original,...identity,actual_output:quantity,tt_ok:quantity,tt_ng:0,actual_time:2};
       const html=render();
       assert.match(html,/data-testid="xlbv-saved-kpi"/);
-      for(const [label,value] of [['Tổng sản lượng',expected],['Sản lượng OK',expected],['Sản lượng NG','0'],['Giờ thực tế','2'],['TT định mức','—'],['% năng suất','—'],['Điểm','—']])assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' '+value);
+      for(const [label,value] of [['Tổng sản lượng',expected],['Sản lượng OK',expected],['Sản lượng NG','0'],['Giờ thực tế','2'],['TT định mức','—'],['% năng suất','—'],['Phân loại','—'],['Giờ kế hoạch (L)','—'],['Học việc (%)','—'],['Điểm tháng','Xem tổng hợp theo tháng']])assert.ok(html.includes(label+'</span><strong>'+value+'</strong>'),label+' '+value);
     }
   }
   assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
