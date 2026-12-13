@@ -1221,3 +1221,34 @@ test('Active EP: transfer, return, retry, contention, review and persistence',{s
   assert.equal(activation.participationReady(9),false);assert.equal(activation.participationReady(60005),false);
   console.log('EP active lifecycle, exact 12h overnight and cross-shift handoff verified');
 });
+
+
+test('XLBV mixed dashboard preserves zero and unavailable plan across approved scopes',opts,async()=>{
+  assert.match(process.env.KTC_IT_DB_NAME,/^ktc_it_/);
+  const db=state.db, date=h.vnDate(-11), missingDate=h.vnDate(-12);
+  const [[xlbv]]=await db.query("SELECT id FROM processes WHERE process_code='XLBV'");
+  const [[ep]]=await db.query("SELECT id FROM processes WHERE process_code='EP'");
+  const actor=await h.createUser(db,{username:'xlbv-dashboard-mixed',role:'worker',workerCode:'DASHMIX',processCodes:['XLBV','EP']});
+  const insert=async(table,process,day,ok,ng,output,product,status)=>{
+    await db.query('INSERT INTO ?? (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[table,actor.workerId,process,day,'A',product,'MANUAL',ok,ng,output,2,2,0,80,status]);
+  };
+  await insert('production_reports',xlbv.id,date,0,0,0,'DASH-ZERO','approved');
+  await insert('production_reports',ep.id,date,90,3,93,'DASH-EP','approved');
+  await insert('production_reports_temp',xlbv.id,date,999,0,999,'DASH-PENDING','pending');
+  await insert('production_reports_temp',xlbv.id,date,998,0,998,'DASH-REJECTED','rejected');
+  await insert('production_reports',xlbv.id,missingDate,1.5,0,1.5,'DASH-INVALID','approved');
+  const get=async(day,process)=>{const res=await h.request('GET','/api/dashboard/summary?from='+day+'&to='+day+(process?'&process_id='+process:''),{token:state.managerToken});assert.equal(res.status,200,JSON.stringify(res.body));return res.body.data;};
+  const d=await get(date);
+  assert.deepEqual([d.approved_count,d.total_ok,d.total_ng],[2,90,3]);
+  assert.deepEqual([d.worker_performance.actual_worker_hours,d.worker_performance.earned_standard_hours,d.worker_performance.efficiency_percent],[4,null,null]);
+  const w=d.worker_summary.find(x=>x.worker_code==='DASHMIX');assert.ok(w);assert.deepEqual([w.actual_output,w.planned_output,w.completion_percent],[93,null,null]);
+  const xp=d.plan_summary.find(x=>x.process_id===xlbv.id),epPlan=d.plan_summary.find(x=>x.process_id===ep.id);
+  assert.deepEqual([xp.planned_quantity,xp.planned_minutes,xp.plan_count],[null,null,null]);
+  assert.deepEqual([epPlan.planned_quantity,epPlan.planned_minutes,epPlan.plan_count],[160,120,1]);
+  const z=d.product_summary.find(x=>x.product_code==='DASH-ZERO');assert.deepEqual([z.quantity,z.ok,z.ng,z.planned_quantity],[0,0,0,null]);
+  const k=d.product_summary.find(x=>x.product_code==='DASH-EP');assert.deepEqual([k.quantity,k.planned_quantity],[93,160]);
+  assert.deepEqual([d.daily_summary[0].ok,d.daily_summary[0].ng,d.shift_summary[0].ok,d.shift_summary[0].ng],[90,3,90,3]);
+  const only=await get(date,xlbv.id);assert.deepEqual([only.total_ok,only.total_ng,only.worker_summary[0].actual_output],[0,0,0]);
+  const invalid=await get(missingDate,xlbv.id);assert.deepEqual([invalid.total_ok,invalid.worker_summary[0].actual_output,invalid.product_summary[0].quantity],[null,null,null]);
+  console.log('XLBV_MIXED_DASHBOARD_PASS');
+});

@@ -32,6 +32,46 @@ async function openFirstPendingReport(page: Page) {
   return detail;
 }
 
+// Independent read-only validation cases: no invalid case may mutate the DB.
+for(const scenario of ['fractional OK','fractional NG','negative deduction','zero hours','missing product'] as const){
+  test('XLBV independent '+scenario,async({browser})=>{
+    const context=await phoneContext(browser),page=await context.newPage();
+    try{
+      await loginWorker(page);await page.goto(route('/worker/process/select'));
+      await page.getByText('Xử lý bavia').first().click();
+      await page.waitForSelector('#productName:not([disabled])');
+      await page.selectOption('#workerWorkDate',{index:2});
+      await page.locator('input[name=shift]').first().check({force:true});
+      await page.locator('#productName').fill('0603');
+      await page.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:/^0603$/}).click();
+      await page.locator('.worker-time-part input').first().fill('7');
+      const ok=page.locator('#ttOk');await ok.fill('100');
+      let posts=0;
+      page.on('request',r=>{if(new URL(r.url()).pathname.replace(/\/$/,'')==='/api/production-temp'&&r.method()==='POST')posts++;});
+      let message:RegExp;
+      if(scenario==='fractional OK'){await ok.fill('12.5');await expect(ok).toHaveValue('12.5');message=/số nguyên/i;}
+      else if(scenario==='fractional NG'||scenario==='negative deduction'){
+        const ng=scenario==='fractional NG',key=ng?'ng':'deduction';
+        const toggle=page.locator('button[aria-controls="worker-'+key+'-options"]');
+        if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded','true');
+        const option=page.locator('#worker-'+key+'-options input[type=checkbox]').first();
+        await option.check();await expect(option).toBeChecked();
+        const otherName=page.locator(ng?'#other-ng-name':'#other-deduction-name');
+        if(await otherName.count())await otherName.fill('Synthetic validation detail');
+        const detail=page.locator(ng?'.worker-ng-grid input[inputmode=numeric]':'.worker-deduction-detail-grid input.worker-deduction-input').first();
+        await expect(detail).toBeVisible();await expect(detail).toBeEnabled();
+        const invalid=ng?'1.5':'-1';await detail.fill(invalid);await expect(detail).toHaveValue(invalid);
+        message=ng?/số nguyên/i:/không âm/i;
+      }else if(scenario==='zero hours'){await page.locator('.worker-time-part input').first().fill('0');message=/thời gian/i;}
+      else{await page.locator('#productName').fill('');message=/sản phẩm/i;}
+      await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
+      await expect(page.locator('.worker-submit-validation-error')).toContainText(message);
+      expect(posts).toBe(0);
+    }finally{await context.close();}
+  });
+}
+
 test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
 
   test('worker submits a report through the real phone form', async ({ browser }) => {
@@ -48,54 +88,6 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.locator('.autocomplete-menu .autocomplete-option-main').filter({ hasText: /^0603$/ }).click();
     await page.locator('.worker-time-part input').nth(0).fill('7');
     await page.locator('#ttOk').fill('100');
-    await test.step('XLBV invalid inputs cannot submit',async()=>{
-      let posts=0;
-      const observe=(r:import('@playwright/test').Request)=>{if(/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.method()==='POST')posts++;};
-      page.on('request',observe);
-      const ok=page.locator('#ttOk'),hours=page.locator('.worker-time-part input').first();
-      try{
-        await ok.fill('12.5');await expect(ok).toHaveValue('12.5');
-        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
-        await expect(page.locator('.worker-submit-validation-error')).toContainText(/số nguyên/i);
-        expect(posts).toBe(0);
-        await ok.fill('100');
-        const ngToggle=page.locator('button[aria-controls="worker-ng-options"]');
-        if(await ngToggle.getAttribute('aria-expanded')!=='true')await ngToggle.click();
-        await expect(ngToggle).toHaveAttribute('aria-expanded','true');
-        const ngOption=page.locator('#worker-ng-options input[type=checkbox]').first();
-        await ngOption.check();
-        const ngDetail=page.locator('.worker-ng-grid input.worker-text-input').last();
-        await ngDetail.fill('1.5');
-        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
-        await expect(page.locator('.worker-submit-validation-error')).toContainText(/số nguyên/i);
-        expect(posts).toBe(0);
-        await ngDetail.fill('0');await ngOption.uncheck();
-        const deductionToggle=page.locator('button[aria-controls="worker-deduction-options"]');
-        if(await deductionToggle.getAttribute('aria-expanded')!=='true')await deductionToggle.click();
-        await expect(deductionToggle).toHaveAttribute('aria-expanded','true');
-        const deductionOption=page.locator('#worker-deduction-options input[type=checkbox]').first();
-        await deductionOption.check();
-        const deduction=page.locator('.worker-deduction-detail-grid input.worker-deduction-input').first();
-        await deduction.fill('-1');
-        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
-        await expect(page.locator('.worker-submit-validation-error')).toContainText(/không âm/i);
-        expect(posts).toBe(0);
-        await deduction.fill('0');await deductionOption.uncheck();
-        await hours.fill('0');
-        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
-        await expect(page.locator('.worker-submit-validation-error')).toBeVisible();
-        expect(posts).toBe(0);
-        await hours.fill('7');
-        await page.locator('#productName').fill('');
-        await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
-        await expect(page.locator('.worker-submit-validation-error')).toBeVisible();
-        expect(posts).toBe(0);
-        await page.locator('#productName').fill('0603');
-        await page.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:/^0603$/}).click();
-        await ok.fill('100');
-      }finally{page.off('request',observe);}
-    });
-
     const created = page.waitForResponse((r) => new URL(r.url()).pathname.replace(/\/$/, '') === '/api/production-temp' && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();
     const response = await created;
