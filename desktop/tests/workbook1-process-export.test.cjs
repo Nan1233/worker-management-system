@@ -523,3 +523,45 @@ test('CAN EP workbook targets reference net worker hours rather than gross time'
   assert.equal(row.getCell(net).value,2);assert.equal(row.getCell(gross).value,3);assert.equal(row.getCell(target).result,20);assert.ok(row.getCell(target).formula.includes(net+row.number));
  }
 });
+
+
+// This test is run in the CAN-policy disposable MySQL shard, after the
+// HTTP test writes its actual approved export payload. Ordinary desktop
+// runs retain the existing independent template regressions.
+test('CAN disposable database workbook preserves approved accounting',{skip:!process.env.KTC_CAN_WORKBOOK_FIXTURE},async()=>{
+ const {payload,reportIds,date}=JSON.parse(fs.readFileSync(process.env.KTC_CAN_WORKBOOK_FIXTURE,'utf8'));
+ const built=await buildProcessWorkbookLocal({date,payload,processCode:'CAN'});
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
+ const sheet=wb.getWorksheet(WORKBOOK1_FORMS.CAN.sheet),sync=wb.getWorksheet('_KTC_SYNC');
+ assert.ok(sheet&&sync);
+ const metadata=JSON.parse(String(sync.getCell('A1').value));
+ const idCol=metadata.columns.find(x=>x.key==='id').index;
+ const rows=[];
+ sheet.eachRow(row=>{if(reportIds.includes(Number(row.getCell(idCol).value)))rows.push(row);});
+ assert.equal(rows.length,4);
+ assert.equal(new Set(rows.map(r=>Number(r.getCell(idCol).value))).size,4);
+ const cellValue=cell=>Number(typeof cell.value==='object'&&cell.value!==null?cell.value.result:cell.value);
+ const sum=col=>rows.reduce((n,row)=>n+cellValue(row.getCell(col)),0);
+ assert.equal(Math.round(sum('K')*100),5045);
+ assert.equal(Math.round(sum('O')*100),15);
+ assert.equal(Math.round((sum('K')-sum('O'))*100),5030);
+ assert.equal(sum('G'),4);assert.equal(sum('AA'),4.5);
+ assert.equal(sum('J'),400);
+ assert.equal(Math.round((sum('AA')-sum('G'))*100),50);
+ assert.ok(Math.abs(sum('K')/sum('J')-.126125)<1e-10);
+ for(const row of rows){
+  const id=Number(row.getCell(idCol).value);
+  const source=payload.processes.CAN.reports.find(r=>Number(r.id)===id);
+  assert.ok(source);
+  assert.equal(cellValue(row.getCell('K')),Number(source.actual_output));
+  assert.equal(cellValue(row.getCell('G')),Number(source.actual_time));
+  assert.equal(cellValue(row.getCell('AA')),Number(source.total_time));
+  assert.equal(row.getCell('K').numFmt,'#,##0.##');
+  assert.equal(row.getCell('O').numFmt,'#,##0.##');
+  assert.match(row.getCell('J').value.formula,new RegExp('100\\*G'+row.number+'(?:[,)]|$)'));
+  assert.equal(cellValue(row.getCell('J')),Number(source.standard_output)*Number(source.actual_time));
+  assert.match(row.getCell('L').value.formula,/K\d+\/J\d+/);
+  assert.ok(Math.abs(cellValue(row.getCell('L'))-Number(source.actual_output)/(Number(source.standard_output)*Number(source.actual_time)))<1e-10);
+ }
+ console.log('CAN DB/API/XLSX parity: 4 approved rows, 50.45 kg, NG 0.15 kg, net 4h, gross 4.5h, plan 400 kg');
+});

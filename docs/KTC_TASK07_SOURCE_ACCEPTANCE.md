@@ -78,3 +78,7 @@ Criteria 4–7 and 15 retain prior SOURCE PASS. Eight scoped SOURCE PASS / nine 
 
 ## Accounting continuation — parent `21b8937a3d50f0f976f9cf50e54d8f0596948099`
 RC 49058588334 CAN-policy 150904623031, CAN legacy 150904623329, EP 150904623141, backend RC 150904623076 and frontend 150904623019 SUCCESS. Append-only fixture correction revalidated. Nonzero deduction/NG pending edit, approval, child persistence and daily/shift/machine dashboard assertions extended in this batch; NOT RUN at commit time. Criteria 9,10,12,14,16 remain PARTIAL until new evidence. 8/17 scoped SOURCE PASS retained; activation OFF; owner shift window blocker isolated.
+
+
+## CAN workbook parity continuation (parent `c0d55eaba404d67515717f48bd01cbe9692f11d3`)
+- RC 49059072459 accounting CAN-policy: success; Electron: not concluded at evidence collection. New test connects actual disposable-MySQL HTTP approved export payload to the existing Electron Workbook1 renderer and reloads the serialized XLSX. Checks four report identities, net/gross, plan, kg/NG, per-row formulas and cached values. New regression NOT RUN; no promotion without result. Shift blocker isolated; policy OFF.

@@ -628,5 +628,19 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   assert.deepEqual(machineTotals,[4.5,5045,5030,15]);
   const workerTotals=ds.worker_summary.find(x=>Number(x.worker_id)===Number(nonzero.worker_id));
   assert.deepEqual([workerTotals.worker_hours,workerTotals.actual_output,workerTotals.planned_output],[4,50.45,400]);
-  console.log('CAN active policy: nonzero deduction and NG approval parity, daily/shift/worker/machine totals verified against SQL and dashboard');
+  const fullExport=await h.request('GET','/api/reports/export-excel/company-data?date='+date+'&process_codes=CAN&fresh=1',{token:admin});
+  assert.equal(fullExport.status,200,JSON.stringify(fullExport.body));
+  const payload=fullExport.body.data;
+  const reportIds=[...monthlyRows.map(x=>Number(x.id)),Number(nonzero.id)];
+  const fullReports=payload.processes.CAN.reports.filter(x=>reportIds.includes(Number(x.id)));
+  assert.equal(fullReports.length,4);
+  assert.deepEqual(fullReports.reduce((sum,x)=>[sum[0]+Math.round(Number(x.actual_output)*100),sum[1]+Math.round(Number(x.tt_ok)*100),sum[2]+Math.round(Number(x.tt_ng)*100),sum[3]+Number(x.actual_time),sum[4]+Number(x.total_time),sum[5]+Number(x.deduction_time)],[0,0,0,0,0,0]),[5045,5030,15,4,4.5,.5]);
+  // Pass the actual HTTP response to the Electron renderer in this isolated CI job.
+  // No copied calculation snapshot, credentials or production data.
+  if(process.env.KTC_CAN_WORKBOOK_FIXTURE){
+    assert.equal(process.env.NODE_ENV,'test');
+    assert.match(process.env.KTC_IT_DB_NAME,/^ktc_it_/);
+    fs.writeFileSync(process.env.KTC_CAN_WORKBOOK_FIXTURE,JSON.stringify({payload:{...payload,processes:{CAN:{...payload.processes.CAN,reports:fullReports}}},reportIds,date}));
+  }
+    console.log('CAN active policy: nonzero deduction and NG approval parity, daily/shift/worker/machine totals verified against SQL and dashboard');
 });

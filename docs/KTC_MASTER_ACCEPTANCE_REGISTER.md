@@ -65,3 +65,7 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 
 ### Accounting continuation (parent `21b8937a3d50f0f976f9cf50e54d8f0596948099`)
 - CAN criteria 9,10,12,14,16: extend existing active HTTP test to follow recovered nonzero deduction/NG through pending edit, approval, persisted parent/children and daily/shift/machine/worker dashboard. New assertions NOT RUN. RC 49058588334 CAN-policy and EP lifecycle SUCCESS; append-only fixture correction revalidated. 8/17 CAN and 2/17 EP scoped SOURCE PASS retained; 6/20 historical official acceptance unchanged. No production policy change.
+
+
+## CAN workbook parity continuation (parent `c0d55eaba404d67515717f48bd01cbe9692f11d3`)
+- RC 49059072459 accounting CAN-policy: success; Electron: not concluded at evidence collection. New test connects actual disposable-MySQL HTTP approved export payload to the existing Electron Workbook1 renderer and reloads the serialized XLSX. Checks four report identities, net/gross, plan, kg/NG, per-row formulas and cached values. New regression NOT RUN; no promotion without result. Shift blocker isolated; policy OFF.

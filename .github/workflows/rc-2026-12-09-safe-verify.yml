@@ -159,6 +159,10 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Install Electron renderer dependencies for CAN parity
+        if: matrix.suite.name == 'CAN-policy'
+        working-directory: desktop
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Run selected integration against the local service only
         env:
           SUITE_FILE: ${{ matrix.suite.file }}
@@ -178,7 +182,15 @@ jobs:
           mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
           mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
           # Every matrix job gets its own MySQL service, schema and credentials.
+          if [ "$KTC_TEST_CAN_PARTICIPATION" = 1 ]; then
+            export KTC_CAN_WORKBOOK_FIXTURE="$RUNNER_TEMP/ktc-can-approved-fixture.json"
+          fi
           node --test --test-name-pattern="$SUITE_PATTERN" "tests/integration/$SUITE_FILE"
+          if [ "$KTC_TEST_CAN_PARTICIPATION" = 1 ]; then
+            test -s "$KTC_CAN_WORKBOOK_FIXTURE"
+            cd ../desktop
+            node --test --test-name-pattern='CAN disposable database workbook' tests/workbook1-process-export.test.cjs
+          fi
 
   gc-http-integration:
     name: Production process HTTP lifecycle (disposable MySQL)

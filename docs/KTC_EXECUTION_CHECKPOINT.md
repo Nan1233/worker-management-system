@@ -89,3 +89,7 @@
 
 ## CAN accounting continuation (parent `21b8937a3d50f0f976f9cf50e54d8f0596948099`)
 - GitHub API execution available; RC 49058588334 CAN-policy 150904623031 SUCCESS, EP 150904623141 SUCCESS, backend RC and frontend SUCCESS. Extend nonzero deduction and NG lifecycle, SQL child parity, day/shift/worker/machine totals in same fixture. New tests NOT RUN. CAN 8/17, EP 2/17 SOURCE PASS; activation OFF, official 6/20. Electron conclusion not available at check. Owner shift schedule remains separate blocker.
+
+
+## CAN workbook parity continuation (parent `c0d55eaba404d67515717f48bd01cbe9692f11d3`)
+- RC 49059072459 accounting CAN-policy: success; Electron: not concluded at evidence collection. New test connects actual disposable-MySQL HTTP approved export payload to the existing Electron Workbook1 renderer and reloads the serialized XLSX. Checks four report identities, net/gross, plan, kg/NG, per-row formulas and cached values. New regression NOT RUN; no promotion without result. Shift blocker isolated; policy OFF.
