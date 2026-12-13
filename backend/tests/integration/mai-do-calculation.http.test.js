@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./harness');
+const { validateTarget, assertRuntime, verifyIdentity } = require('./disposableGuard.cjs');
 const {ensureNotificationFixtureSchema}=require('./notificationFixtureSchema');
 
 
@@ -15,24 +16,22 @@ const s = {};
 // The canonical snapshot already has the interval columns introduced by
 // migration 062, so this test's disposable database applies the remaining
 // migrations but avoids running that non-idempotent DDL twice.
-async function initializeCanonicalDisposableDb() {
-  const mysql = require('mysql2/promise');
+async function initializeCanonicalDisposableDb(connection) {
   const env = process.env;
-  const connection = await mysql.createConnection({
-    host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
-    user: env.KTC_IT_DB_USER, password: env.KTC_IT_DB_PASSWORD || '',
-    database: env.KTC_IT_DB_NAME, multipleStatements: true
-  });
-  try {
-    const [tables] = await connection.query(
-      'SELECT table_name AS name FROM information_schema.tables WHERE table_schema=?',
-      [env.KTC_IT_DB_NAME]
-    );
-    if (tables.length) {
+  const target = validateTarget(env);
+  assertRuntime(env, target, globalThis);
+  const dbName = target.database;
+  {
+    const existing = await verifyIdentity(connection, dbName);
+    if (existing.length) {
       await connection.query('SET FOREIGN_KEY_CHECKS=0');
-      for (const table of tables) await connection.query(`DROP TABLE IF EXISTS \`${table.name}\``);
-      await connection.query('SET FOREIGN_KEY_CHECKS=1');
+      try {
+        for (const row of existing) await connection.query('DROP TABLE IF EXISTS ??', [row.name]);
+      } finally {
+        await connection.query('SET FOREIGN_KEY_CHECKS=1');
+      }
     }
+    await verifyIdentity(connection, dbName);
     const canonical = fs.readFileSync(path.join(__dirname, '../../database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'), 'utf8')
       .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
       .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
@@ -43,7 +42,7 @@ async function initializeCanonicalDisposableDb() {
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && Number(file.slice(0, 3)) >= 26 && !file.startsWith('062_'))
       .sort();
     for (const file of migrations) await h.applyMigration(connection, file, fs.readFileSync(path.join(migrationDir, file), 'utf8'));
-    await ensureNotificationFixtureSchema(connection,env.KTC_IT_DB_NAME);
+    await ensureNotificationFixtureSchema(connection,dbName);
     for (const table of [
       'users', 'workers', 'worker_processes', 'manager_processes', 'user_sessions',
       'user_permission_overrides', 'role_permission_overrides', 'activity_logs', 'notifications',
@@ -56,12 +55,11 @@ async function initializeCanonicalDisposableDb() {
     ]) {
       const [[exists]] = await connection.query(
         'SELECT 1 AS present FROM information_schema.tables WHERE table_schema=? AND table_name=? LIMIT 1',
-        [env.KTC_IT_DB_NAME, table]
+        [dbName, table]
       );
       if (exists) await connection.query(`TRUNCATE TABLE \`${table}\``);
     }
-  } finally {
-    await connection.end();
+    await verifyIdentity(connection, dbName);
   }
 }
 
