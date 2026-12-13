@@ -15,12 +15,14 @@ function tableNames(sql) {
     .map((line) => line.replace('CREATE TABLE IF NOT EXISTS ', '').replace('CREATE TABLE ', '').split(/[ (\x60]/)[0].toLowerCase());
 }
 
-test('standalone baseline has exactly the same 50 table definitions as canonical SQL', () => {
+test('standalone baseline has exactly the same 51 table definitions as canonical SQL', () => {
   const canonicalTables = tableNames(read('database/KTC_FULL_DATABASE_CANONICAL_20260817.sql')).sort();
   const baselineTables = tableNames(read('database/KTC_DATABASE_BASELINE_FINAL.sql')).sort();
-  assert.equal(canonicalTables.length, 50);
-  assert.equal(new Set(canonicalTables).size, 50);
+  assert.equal(canonicalTables.length, 51);
+  assert.equal(new Set(canonicalTables).size, 51);
   assert.deepEqual(baselineTables, canonicalTables);
+  const proposalMigration = read('migrations/028_report_edit_proposals.sql').trim().replace('CREATE TABLE IF NOT EXISTS', 'CREATE TABLE');
+  assert.ok(read('database/KTC_DATABASE_BASELINE_FINAL.sql').includes(proposalMigration), 'standalone baseline preserves proposal migration DDL');
 });
 
 test('baseline preflight is a separate read-only check', () => {
