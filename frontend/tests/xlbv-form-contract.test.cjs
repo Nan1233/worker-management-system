@@ -10,3 +10,5 @@ test('explicit classification and L, server-owned values omitted, legacy not inf
  assert.deepEqual(hydrateXlbv(JSON.parse(JSON.stringify(payload))),form);
  for(const c of ['INDIRECT','OUTSIDE']){assert.ok(validateXlbv({...form,xlbvClassification:c},5));assert.equal(validateXlbv({xlbvClassification:c,xlbvEligibleHours:'0',xlbvDescription:'work'},5),'');}
 });
+
+test('legacy hydration uses defined string defaults and invalid classification is not serialized',()=>{assert.deepEqual(hydrateXlbv(null),{xlbvClassification:'',xlbvEligibleHours:'',xlbvDescription:''});assert.deepEqual(xlbvPayload({xlbvClassification:'UNKNOWN'}),{});});

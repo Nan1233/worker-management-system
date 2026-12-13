@@ -14,9 +14,9 @@ export type FormState = {
     actualHours: string;
     actualMinutes: string;
     deductionTime: string;
-    xlbvClassification?: string;
-    xlbvEligibleHours?: string;
-    xlbvDescription?: string;
+    xlbvClassification: string;
+    xlbvEligibleHours: string;
+    xlbvDescription: string;
     k2ShortageHours: string;
     k2WorkbookMode: string;
     productName: string;
