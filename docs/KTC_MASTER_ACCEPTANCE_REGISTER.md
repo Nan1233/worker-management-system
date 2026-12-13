@@ -48,3 +48,6 @@ P0: workerRows malformed SQL at 9b0dfa1d corrected from parent c0189cfe. Actual 
 
 ### Task 07 A2 staged capacity transaction (parent 2198315fb69abf2a6b5062813dcb9ce19e33767d)
 - Criteria 8/9/11, R3/R5: canonical worker and machine locks independent of date/shift and daily-hours flag, occupancy reads pending and approved under transaction, legacy dates conservative, helpers staged in create and update. NOT ACTIVE; approved edit/restore, activation and UI still pending. Existing behavior unchanged. Regression source NOT RUN; no criterion promoted. Impact Task 02–06 shared model modules only; unaffected PASS retained, compatibility queued Task 17.
+
+### Task 07 A3 staged approved scope union (parent 23d881fef27f6908c9c6d6eb1a08db13ae41fc6f)
+- R3/R5, criteria 8/9/13: lock helper accepts old/new scope union with deterministic deduplication; identity-only historical scope locks do not invent intervals. Approved edit/restore adapters staged, exclude IDs supported by existing checkCanCapacity. No active caller changes until coordinated activation, including approval. Regression source NOT RUN. Task 02–06 unchanged active behavior; inherited evidence preserved, shared compatibility Task 17. Task 07 remains 1/17.

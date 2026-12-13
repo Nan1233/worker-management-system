@@ -11,6 +11,20 @@ function canCapacityScopes({workerId,machineLines,workDate,shift}) {
  // Date-independent keys also serialize intervals crossing midnight.
  return [...new Set(['can-capacity:worker:'+worker,'can-capacity:machine-code:'+machine,...(Number.isSafeInteger(machineId)&&machineId>0?['can-capacity:machine-id:'+machineId]:[])])].sort();
 }
+// Lock identities even for an old snapshot without interval. This does not
+// invent an interval or authorize a new assignment.
+function canIdentityKeys({workerId,machineLines}) {
+ const worker=Number(workerId);
+ if(!Number.isSafeInteger(worker)||worker<=0||!Array.isArray(machineLines)||!machineLines.length) throw Object.assign(new Error('Cán: thiếu phạm vi khóa'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+ const keys=['can-capacity:worker:'+worker];
+ for(const line of machineLines){
+  const code=String(line.machine_code??'').trim().toUpperCase(),id=Number(line.machine_id);
+  if(!code)throw Object.assign(new Error('Cán: thiếu máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+  keys.push('can-capacity:machine-code:'+code);
+  if(Number.isSafeInteger(id)&&id>0)keys.push('can-capacity:machine-id:'+id);
+ }
+ return [...new Set(keys)].sort();
+}
 async function checkCanCapacity({query,machineLines,workerId,excludeTempReportId=null,excludeApprovedReportId=null}) {
  const line=machineLines[0];
  const machine=String(line.machine_code??'').trim().toUpperCase(),machineId=Number(line.machine_id)||0;
@@ -43,4 +57,4 @@ async function checkCanCapacity({query,machineLines,workerId,excludeTempReportId
  });
  return validateCanParticipation({machineLines,workerId,occupied:relevant});
 }
-module.exports={canCapacityScopes,checkCanCapacity};
+module.exports={canCapacityScopes,canIdentityKeys,checkCanCapacity};

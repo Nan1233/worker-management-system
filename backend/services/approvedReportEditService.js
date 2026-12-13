@@ -65,6 +65,14 @@ function validateGcIntervalPair(startValue, endValue) {
   return { participation_start_at: start.value, participation_end_at: end.value };
 }
 
+// Staged CAN approved writer helpers. Activation requires all entry/review
+// writers to acquire the same keys before their occupancy reads.
+async function lockCanApprovedScopes(connection, scopes) {
+  await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
+}
+async function checkCanApprovedScope(connection, scope) {
+  return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:async(sql,params)=>(await connection.query(sql,params))[0]});
+}
 async function updateApprovedReport({ reportId, patch, reason, userId, actor, req = null, expectedUpdatedAt = null, source = 'web', sourceMeta = null }) {
   if (!(await hasPermission(actor, 'REPORT_APPROVED_EDIT'))) {
     throw httpError(403, 'PERMISSION_DENIED', 'Bạn không có quyền sửa báo cáo đã duyệt');

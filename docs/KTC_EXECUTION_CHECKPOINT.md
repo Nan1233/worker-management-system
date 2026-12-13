@@ -82,3 +82,6 @@
 
 ## Task 07 A2
 - Added staged lock and occupancy transaction primitives and create/update helper integration points. No live invocation; A3/A4 and atomic activation still required. Regression NOT RUN; 1/17 SOURCE PASS.
+
+## Task 07 A3 staged approved capacity adapters
+- Old/new scope union lock and approved transaction adapters added; not yet invoked. Activation across all writers pending. Regression NOT RUN, no source criterion promotion.

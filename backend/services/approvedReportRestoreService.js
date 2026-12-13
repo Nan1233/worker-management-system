@@ -2,6 +2,14 @@
 
 // Dependencies are supplied by the edit facade to preserve one concurrency
 // guard and avoid capturing a second pool or stale test doubles.
+// Staged CAN approved writer helpers. Activation requires all entry/review
+// writers to acquire the same keys before their occupancy reads.
+async function lockCanApprovedScopes(connection, scopes) {
+  await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
+}
+async function checkCanApprovedScope(connection, scope) {
+  return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:async(sql,params)=>(await connection.query(sql,params))[0]});
+}
 function createApprovedReportRestoreService({
   db, withApprovedReportTransaction, approvedReportData, AuditService,
   assertProcessScope, hasPermission, createApprovedReportVersion,

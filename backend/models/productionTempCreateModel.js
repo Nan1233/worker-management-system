@@ -285,8 +285,10 @@ module.exports = {
 
     // Staged CAN lock helper. All writers must adopt it atomically before activation.
     async lockCanParticipationKeys(scope, executor = db) {
-        const {canCapacityScopes}=require('../domain/canCapacityTransaction');
-        const keys=canCapacityScopes(scope).map(key=>crypto.createHash("sha256").update(key,"utf8").digest("hex")).sort();
+        const {canCapacityScopes,canIdentityKeys}=require('../domain/canCapacityTransaction');
+        const scopes=Array.isArray(scope)?scope:[scope];
+        const rawKeys=scopes.flatMap(item=>item.identityOnly?canIdentityKeys(item):canCapacityScopes(item));
+        const keys=[...new Set(rawKeys)].map(key=>crypto.createHash("sha256").update(key,"utf8").digest("hex")).sort();
         await query(executor,`INSERT INTO production_report_duplicate_locks (logical_key,last_used_at) VALUES ${keys.map(()=>"(?, NOW())").join(",")} ON DUPLICATE KEY UPDATE last_used_at=last_used_at`,keys);
         await query(executor,`SELECT logical_key FROM production_report_duplicate_locks WHERE logical_key IN (${keys.map(()=>"?").join(",")}) ORDER BY logical_key FOR UPDATE`,keys);
     },
