@@ -89,7 +89,7 @@ test('CAN pending edit stages union locks before parent row and validates occupa
   const admission = source.indexOf('await lockAndCheckCanPendingScope(connection,scope)',version);
   const write = source.indexOf('UPDATE production_reports_temp SET',admission);
   assert.ok(begin>=0 && discover>begin && union>discover && parent>union && version>parent && admission>version && write>admission);
-  assert.match(source,/observed.status === 'pending' \|\| \(isWorkerEdit && observed.status === 'rejected'\)/);
+  assert.match(source,/observed.status === 'pending' \|\| \(!isWorkerEdit && observed.status === 'need_fix'\) \|\| observed.status === 'rejected'/);
   assert.match(source,/const oldScope = \{workerId:observed.worker_id,machineLines:previousLines,identityOnly:true\}/);
   assert.match(source,/nextScope.machineLines = resolvedLines/);
   assert.match(source,/canIdentityKeys\(scope\).some\(key => !canPendingAdmission.keys.has\(key\)\)/);

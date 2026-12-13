@@ -65,7 +65,7 @@ const updateModel = {
                 // the parent or worker row. Acquire the union once, in A3 order.
                 const observedRows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere}`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
                 const observed = observedRows[0];
-                if (observed && getProcessMachinePolicy(observed.process_id).code === 'CAN' && (observed.status === 'pending' || (isWorkerEdit && observed.status === 'rejected'))) {
+                if (observed && getProcessMachinePolicy(observed.process_id).code === 'CAN' && (observed.status === 'pending' || (!isWorkerEdit && observed.status === 'need_fix') || observed.status === 'rejected')) {
                     const stored = await query(connection, 'SELECT * FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY sort_order,id', [id]);
                     const previousLines = stored.length ? stored : String(observed.machine_no || '').split(',').map(machine_code => ({machine_code:machine_code.trim()})).filter(line => line.machine_code);
                     const requestedLines = Object.prototype.hasOwnProperty.call(data,'machine_lines') ? data.machine_lines : previousLines;
@@ -92,7 +92,7 @@ const updateModel = {
             const rows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere} FOR UPDATE`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
             const current = rows[0];
             if (!current) throw new Error("Không tìm thấy báo cáo hoặc ngoài phạm vi phụ trách");
-            if (CAN_PARTICIPATION_WRITERS_READY && getProcessMachinePolicy(current.process_id).code === 'CAN' && (current.status === 'pending' || (isWorkerEdit && current.status === 'rejected'))) {
+            if (CAN_PARTICIPATION_WRITERS_READY && getProcessMachinePolicy(current.process_id).code === 'CAN' && (current.status === 'pending' || (!isWorkerEdit && current.status === 'need_fix') || current.status === 'rejected')) {
                 const observed = canPendingAdmission?.observed;
                 if (!observed || Number(observed.worker_id)!==Number(current.worker_id) ||
                     Number(observed.process_id)!==Number(current.process_id) ||
@@ -339,7 +339,7 @@ const updateModel = {
                     }
                     // Preserve unknown historical intervals for unchanged assignments;
                     // never allow an assignment change to invent an interval.
-                    if (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0])) {
+                    if ((current.status !== 'rejected' || resubmittingRejected) && (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0]))) {
                         if (!canInterval(normalizedMachineLines[0])) throw Object.assign(new Error('Cán: thiếu khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
                         const lockedCapacity = await lockAndCheckCanPendingScope(connection,scope);
                         if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
@@ -386,7 +386,7 @@ const updateModel = {
                 if (resubmittingRejected && (machineLines.length !== 1 || !canInterval(machineLines[0]))) {
                     throw Object.assign(new Error('Cán: gửi lại cần khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
                 }
-                if (machineLines.length === 1 && canInterval(machineLines[0])) {
+                if ((current.status !== 'rejected' || resubmittingRejected) && machineLines.length === 1 && canInterval(machineLines[0])) {
                     const lockedCapacity = await lockAndCheckCanPendingScope(connection,{workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id});
                     if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
                 }

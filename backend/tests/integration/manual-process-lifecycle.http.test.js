@@ -642,6 +642,17 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const recoveredDetail=await detail(recovered);
   const pendingEdit=await h.request('PUT','/api/production-temp/'+recovered,{token:state.workerToken,body:{...fault,note:'CAN deduction lifecycle',expected_updated_at:recoveredDetail.updated_at}});
   assert.equal(pendingEdit.status,200,JSON.stringify(pendingEdit.body));
+  // A manager may correct need_fix reports, including external proposal review.
+  // This active status must not bypass the same CAN identity and capacity locks.
+  await db.query("UPDATE production_reports_temp SET status='need_fix' WHERE id=?",[recovered]);
+  const needFix=await detail(recovered);
+  const overlapPatch={...fault,work_date:date,shift:'A',machine_no:a.machine_no,machine_lines:[{...fault.machine_lines[0],machine_id:a.machine_lines[0].machine_id,machine_code:a.machine_lines[0].machine_code,participation_start_at:a.machine_lines[0].participation_start_at,participation_end_at:a.machine_lines[0].participation_end_at}],expected_updated_at:needFix.updated_at};
+  const needFixConflict=await h.request('PUT','/api/production-temp/'+recovered,{token:state.managerToken,body:overlapPatch});
+  assert.equal(needFixConflict.status,422,JSON.stringify(needFixConflict.body));
+  assert.match(JSON.stringify(needFixConflict.body),/MACHINE_WORKER_LIMIT_EXCEEDED|chồng lấn/i);
+  const unchangedNeedFix=await detail(recovered);
+  assert.equal(unchangedNeedFix.updated_at,needFix.updated_at);
+  assert.equal(unchangedNeedFix.status,'need_fix');
   const nonzeroApproval=await h.request('POST','/api/production-temp/approve-selected',{token:state.managerToken,body:{ids:[recovered]}});
   assert.equal(nonzeroApproval.status,200,JSON.stringify(nonzeroApproval.body));
   const [[nonzero]]=await db.query('SELECT * FROM production_reports WHERE source_temp_id=?',[recovered]);
