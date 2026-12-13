@@ -42,8 +42,10 @@ for(const scenario of ['fractional OK','fractional NG','negative deduction','zer
       await page.waitForSelector('#productName:not([disabled])');
       await page.selectOption('#workerWorkDate',{index:2});
       await page.locator('input[name=shift]').first().check({force:true});
-      await page.locator('#productName').fill('0603');
-      await page.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:/^0603$/}).click();
+      if(scenario!=='missing product'){
+        await page.locator('#productName').fill('0603');
+        await page.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:/^0603$/}).click();
+      }
       await page.locator('.worker-time-part input').first().fill('7');
       const ok=page.locator('#ttOk');await ok.fill('100');
       let posts=0;
@@ -64,7 +66,7 @@ for(const scenario of ['fractional OK','fractional NG','negative deduction','zer
         const invalid=ng?'1.5':'-1';await detail.fill(invalid);await expect(detail).toHaveValue(invalid);
         message=ng?/số nguyên/i:/không âm/i;
       }else if(scenario==='zero hours'){await page.locator('.worker-time-part input').first().fill('0');message=/thời gian/i;}
-      else{await page.locator('#productName').fill('');message=/sản phẩm/i;}
+      else{await expect(page.locator('#productName')).toHaveValue('');message=/sản phẩm/i;}
       await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
       await expect(page.locator('.worker-submit-validation-error')).toContainText(message);
       expect(posts).toBe(0);
@@ -728,5 +730,45 @@ test('XLBV dashboard actual API renders unavailable and zero distinctly',async({
   const worker=table.getByRole('row').filter({hasText:'E2E-DASH'});
   await expect(worker.locator('td').nth(3)).toHaveText('—');
   await expect(worker.locator('td').nth(4)).toHaveText('—');
+ }finally{await context.close();}
+});
+
+
+test('XLBV dashboard worker statistics preserve historical unavailable values',async({browser})=>{
+ const context=await phoneContext(browser);
+ try{
+  const page=await context.newPage();await loginWorker(page,'E2E-DASH');
+  await page.goto(route('/worker/statistics'));
+  await page.getByRole('button',{name:'Tất cả',exact:true}).click();
+  await expect(page.locator('.ws-kpi').filter({hasText:'Sản lượng OK'}).locator('strong')).toHaveText('—');
+  await expect(page.locator('.ws-kpi').filter({hasText:'Sản lượng NG'}).locator('strong')).toHaveText('—');
+  await expect(page.locator('.ws-kpi').filter({hasText:'Giờ làm'}).locator('strong')).toHaveText('12');
+ }finally{await context.close();}
+});
+test('Dashboard shared renderer retains CAN EP SX3 saved quantities and plan contract',async({browser})=>{
+ const context=await browser.newContext();
+ try{
+  const page=await context.newPage();await loginManagement(page,{code:'e2e-dashboard-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  const headers={Authorization:'Bearer '+await currentUiToken(page)};
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
+  const response=await page.request.get(API+'/api/dashboard/summary?from='+today+'&to='+today,{headers});
+  expect(response.status()).toBe(200);
+  const processes=(await response.json()).data.processes;
+  for(const [code,product,quantity] of [['CAN','UI-CAN','0'],['EP','UI-EP','80'],['SX3','UI-SX3','20']]){
+    const p=processes.find((x:{process_code:string})=>x.process_code===code);expect(p).toBeTruthy();
+    const loaded=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/dashboard/summary')&&new URL(r.url()).searchParams.get('process_id')===String(p.id));
+    await page.goto(route('/manager/processes/'+p.id));
+    const res=await loaded;expect(res.status()).toBe(200);
+    const data=(await res.json()).data;
+    await page.getByRole('tab',{name:'Sản phẩm'}).click();
+    const row=page.locator('.ptd-table tbody').getByRole('row').filter({hasText:product});
+    const apiRow=data.product_summary.find((x:{product_code:string})=>x.product_code===product);expect(apiRow).toBeTruthy();
+    expect(Number(apiRow.quantity)).toBe(Number(quantity));
+    await expect(row.locator('td').nth(3)).toHaveText(quantity);
+    const plan=apiRow.planned_quantity==null?'—':Number(apiRow.planned_quantity).toLocaleString('vi-VN',{maximumFractionDigits:1});
+    await expect(row.locator('td').nth(2)).toHaveText(plan);
+    const achievement=apiRow.planned_quantity>0? (Number(quantity)/Number(apiRow.planned_quantity)*100).toLocaleString('vi-VN',{maximumFractionDigits:1})+'%':'—';
+    await expect(row.locator('td').nth(6)).toHaveText(achievement);
+  }
  }finally{await context.close();}
 });
