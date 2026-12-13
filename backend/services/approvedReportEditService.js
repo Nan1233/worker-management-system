@@ -65,8 +65,8 @@ function validateGcIntervalPair(startValue, endValue) {
   return { participation_start_at: start.value, participation_end_at: end.value };
 }
 
-// Staged CAN approved writer helpers. Activation requires all entry/review
-// writers to acquire the same keys before their occupancy reads.
+// Staged CAN-05: activate only with all CAN writers.
+const CAN_PARTICIPATION_WRITERS_READY = false;
 async function lockCanApprovedScopes(connection, scopes) {
   await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
 }
@@ -101,14 +101,22 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       const workDate = observed.work_date instanceof Date ? observed.work_date.toISOString().slice(0,10) : String(observed.work_date).slice(0,10);
       await productionTempCreateModel.lockMachineCapacityKeys(observed.process_id, workDate, observed.shift, scopeLines, connection);
     }
+    let canEditScope = null;
+    if (CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(observed.process_id))) {
+      await assertProcessScope(actor, observed.process_id, {executor:connection,action:'REPORT_APPROVED_EDIT'});
+      const [machineLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id', [Number(reportId)]);
+      canEditScope = {workerId:observed.worker_id,machineLines,identityOnly:true};
+      await lockCanApprovedScopes(connection,[canEditScope]);
+    }
     const [lockedRows] = await connection.query('SELECT * FROM production_reports WHERE id=? FOR UPDATE', [Number(reportId)]);
-    if (Number(observed.process_id) === PROCESS_IDS.GC && lockedRows[0] &&
+    if ((Number(observed.process_id) === PROCESS_IDS.GC || canEditScope) && lockedRows[0] &&
         (Number(lockedRows[0].process_id) !== Number(observed.process_id) ||
          Number(lockedRows[0].worker_id) !== Number(observed.worker_id) ||
          String(lockedRows[0].work_date) !== String(observed.work_date) ||
          String(lockedRows[0].shift) !== String(observed.shift) ||
          String(lockedRows[0].status) !== String(observed.status) ||
          String(lockedRows[0].operation_mode) !== String(observed.operation_mode) ||
+         (canEditScope && (String(lockedRows[0].machine_no)!==String(observed.machine_no) || String(lockedRows[0].source_temp_id)!==String(observed.source_temp_id))) ||
          !timestampsEqual(observed.updated_at || observed.created_at, lockedRows[0].updated_at || lockedRows[0].created_at))) {
       throw httpError(409, 'REPORT_VERSION_CONFLICT', 'Báo cáo đã thay đổi trong khi lấy khóa. Hãy tải lại báo cáo.');
     }
@@ -135,6 +143,33 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     const isMaiDo = [PROCESS_IDS.MAI, PROCESS_IDS.DO].includes(Number(before.process_id));
     const isExplicitK2Machine = isMachineReport && Number(before.process_id)===5 && shortageHours(before.extra_data).present;
     const isCan = Number(before.process_id)===8;
+    if (CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(before.process_id))) {
+      if (!canEditScope || String(before.status)!=='approved') throw httpError(409,'REPORT_VERSION_CONFLICT','Cán: trạng thái báo cáo đã thay đổi');
+      // Existing approved quantity/note edits do not authorize machine, date,
+      // shift, worker or interval reassignment. Restore is a distinct writer.
+      const dateKey = value => value instanceof Date ? value.toISOString().slice(0,10) : String(value??'').slice(0,10);
+      for (const key of ['worker_id','machine_no','work_date','shift','operation_mode']) {
+        const normalize = key==='work_date' ? dateKey : value=>String(value??'').trim();
+        if (Object.prototype.hasOwnProperty.call(inputPatch,key) && normalize(inputPatch[key])!==normalize(before[key])) {
+          throw httpError(422,'CAN_CAPACITY_SCOPE_INVALID','Cán: không thay đổi phạm vi qua sửa sản lượng đã duyệt');
+        }
+      }
+      const [machineLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE',[Number(reportId)]);
+      const {canIdentityKeys} = require('../domain/canCapacityTransaction');
+      const {canInterval,parseCanTime} = require('../domain/canParticipationPolicy');
+      const scope = {workerId:before.worker_id,machineLines,excludeApprovedReportId:Number(reportId),excludeTempReportId:lockedRows[0].source_temp_id};
+      const lockedKeys = canIdentityKeys(canEditScope);
+      const signature = lines => lines.map(line=>JSON.stringify([Number(line.id),Number(line.machine_id)||0,String(line.machine_code),String(parseCanTime(line.participation_start_at)),String(parseCanTime(line.participation_end_at))])).sort().join('|');
+      if (machineLines.length!==1 || canIdentityKeys(scope).some(key=>!lockedKeys.includes(key)) || signature(machineLines)!==signature(canEditScope.machineLines)) {
+        throw httpError(409,'REPORT_VERSION_CONFLICT','Cán: dòng máy đã thay đổi trong khi lấy khóa');
+      }
+      // Retain historical unknown intervals for non-assignment edits, never
+      // manufacture a timestamp. Known intervals still require admission.
+      if (canInterval(machineLines[0])) {
+        const capacity = await checkCanApprovedScope(connection,scope);
+        if (!capacity.valid) throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Cán: khoảng tham gia bị chồng lấn',capacity.errors);
+      }
+    }
     if (isMachineReport && (isMaiDo || isExplicitK2Machine || isCan) && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
       if (source === 'excel' || !expectedUpdatedAt || !Number.isFinite(new Date(expectedUpdatedAt).getTime())) {
         throw httpError(422, 'MACHINE_EDIT_VERSION_REQUIRED', 'Cần phiên bản báo cáo hợp lệ và màn hình chỉnh sửa chi tiết.');

@@ -2,8 +2,8 @@
 
 // Dependencies are supplied by the edit facade to preserve one concurrency
 // guard and avoid capturing a second pool or stale test doubles.
-// Staged CAN approved writer helpers. Activation requires all entry/review
-// writers to acquire the same keys before their occupancy reads.
+// Staged CAN-06: activate only with all CAN writers.
+const CAN_PARTICIPATION_WRITERS_READY = false;
 async function lockCanApprovedScopes(connection, scopes) {
   await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
 }
@@ -111,6 +111,16 @@ function createApprovedReportRestoreService({
       if (Number(target.report.id) !== id || Number(target.report.process_id) !== Number(observed.process_id)) {
         throw httpError(422, 'ROLLBACK_SNAPSHOT_INVALID', 'Snapshot không thuộc phạm vi báo cáo hiện tại');
       }
+      let canRestoreKeys = null;
+      if (CAN_PARTICIPATION_WRITERS_READY && [8,60002].includes(Number(observed.process_id))) {
+        const [currentLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id',[id]);
+        const targetLines = target.machineLines.map(entry=>entry.line);
+        const {canIdentityKeys} = require('../domain/canCapacityTransaction');
+        const oldScope = {workerId:observed.worker_id,machineLines:currentLines,identityOnly:true};
+        const nextScope = {workerId:target.report.worker_id,machineLines:targetLines,identityOnly:true};
+        canRestoreKeys = new Set([...canIdentityKeys(oldScope),...canIdentityKeys(nextScope)]);
+        await lockCanApprovedScopes(connection,[oldScope,nextScope]);
+      }
       if (Number(observed.process_id) === 1) {
         const [currentLines] = await connection.query('SELECT machine_id,machine_code FROM production_report_machine_lines WHERE report_id=? ORDER BY machine_id,id', [id]);
         const targetLines = target.machineLines.map(entry => entry.line);
@@ -154,6 +164,25 @@ function createApprovedReportRestoreService({
 
       const current = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
       if (!current) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy aggregate báo cáo hiện tại');
+
+      if (canRestoreKeys) {
+        const {canIdentityKeys} = require('../domain/canCapacityTransaction');
+        const {canInterval} = require('../domain/canParticipationPolicy');
+        const currentLines = current.machineLines.map(entry=>entry.line);
+        const machineLines = target.machineLines.map(entry=>entry.line);
+        const scope = {workerId:target.report.worker_id,machineLines,excludeApprovedReportId:id,excludeTempReportId:currentRow.source_temp_id};
+        const currentScope = {workerId:currentRow.worker_id,machineLines:currentLines};
+        if (currentRow.status!=='approved' || target.report.status!=='approved' ||
+            String(target.report.source_temp_id)!==String(currentRow.source_temp_id) ||
+            [...canIdentityKeys(currentScope),...canIdentityKeys(scope)].some(key=>!canRestoreKeys.has(key))) {
+          throw restoreConflict(expectedUpdatedAt,currentRow);
+        }
+        // A restore is a new occupancy decision. Unknown historical
+        // intervals cannot be promoted to an invented reservation.
+        if (machineLines.length!==1 || !canInterval(machineLines[0])) throw httpError(422,'CAN_CAPACITY_SCOPE_INVALID','Cán: phiên bản khôi phục thiếu khoảng tham gia hợp lệ');
+        const capacity = await checkCanApprovedScope(connection,scope);
+        if (!capacity.valid) throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Cán: phiên bản khôi phục bị chồng lấn',capacity.errors);
+      }
 
       // A restored GC interval is a new capacity decision, not an exemption
       // from today's master policy. Validate before version or audit writes.
