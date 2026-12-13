@@ -533,6 +533,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     for (const [col,key] of Object.entries(config.fields)) {
       const value=key.startsWith("extra:")?extra[key.slice(6)]:values[key];
+      if(key==="training") row.getCell(toNumber(col)).numFmt="0%";
       if(value!==undefined && value!==null) {
         const cell=row.getCell(toNumber(col));
         cell.value=value instanceof Date ? value : (typeof value==="number" && !Number.isFinite(value) ? null:value);
