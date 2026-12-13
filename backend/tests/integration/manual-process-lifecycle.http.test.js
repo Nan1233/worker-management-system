@@ -367,6 +367,8 @@ for (const processCode of ['CAN', 'EP']) {
           const edit=await h.request('PUT','/api/production/'+parent.id,{token:state.managerToken,body:{note:'EP web note',reason:'EP identity regression',expected_updated_at:detail.body.data.updated_at}});
           assert.equal(edit.status,200,JSON.stringify(edit.body));
           assert.deepEqual(await snapshot(),before);
+          const [reasonRows]=await db.query("SELECT change_reason FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=?",[parent.id,Number(edit.body.version)]);
+          assert.equal(reasonRows[0].change_reason,'EP identity regression');
           console.log('EP workbook unchanged, note-only import/web edit, immutable child IDs, audit and stale 409 verified');
         }finally{fs.rmSync(dir,{recursive:true,force:true});}
 
@@ -1027,6 +1029,115 @@ test('Active EP: transfer, return, retry, contention, review and persistence',{s
   const monthly=buildCommonProcessMonthlySummaries(rows);
   assert.equal(monthly.reduce((n,r)=>n+r.report_count,0),2);
   assert.equal(monthly.reduce((n,r)=>n+r.actual_output,0),24);
+  // Fail at the audit INSERT, after parent and detail persistence in the same transaction.
+  const rollbackDate=h.vnDate(-3);
+  const fault=make(0,rollbackDate+' 08:00:00',rollbackDate+' 10:00:00','audit-fault',rollbackDate);
+  const [[deduction]]=await db.query("SELECT id FROM deduction_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[proc.id]);
+  const [[defect]]=await db.query("SELECT id,defect_code FROM defect_types WHERE process_id=? AND status='active' ORDER BY id LIMIT 1",[proc.id]);
+  assert.ok(deduction&&defect);
+  const deductions=[{deduction_type_id:deduction.id,hours:.5}],defects=[{defect_type_id:defect.id,defect_code:defect.defect_code,quantity:3}];
+  Object.assign(fault,{total_time:1.5,deduction_time:.5,tt_ng:3,actual_output:15,deductions,defects});
+  Object.assign(fault.machine_lines[0],{machine_time_hours:1.5,deduction_time_hours:.5,ng_quantity:3,actual_quantity:15,deductions,defects});
+  const tables=['production_reports_temp','production_temp_machine_lines','production_temp_deductions','production_temp_defects','production_temp_machine_defects','activity_logs'];
+  const counts=async()=>Promise.all(tables.map(async table=>Number((await db.query('SELECT COUNT(*) n FROM ??',[table]))[0][0].n)));
+  const beforeFault=await counts();
+  await db.query("CREATE TRIGGER ep_runtime_audit_failure BEFORE INSERT ON activity_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='EP runtime injected audit failure'");
+  let failed;
+  try {failed=await submit(fault);}finally{await db.query('DROP TRIGGER ep_runtime_audit_failure');}
+  assert.equal(failed.status,500,JSON.stringify(failed.body));
+  assert.deepEqual(await counts(),beforeFault,'all parent, machine, deduction, defect and audit writes roll back');
+  const recovered=await success(fault);
+  const [[recoveredLine]]=await db.query('SELECT machine_time_hours,deduction_time_hours,ng_quantity FROM production_temp_machine_lines WHERE temp_report_id=?',[recovered]);
+  assert.deepEqual([Number(recoveredLine.machine_time_hours),Number(recoveredLine.deduction_time_hours),Number(recoveredLine.ng_quantity)],[1.5,.5,3]);
+  // Follow the non-zero deduction/NG fixture through approval and consumers.
+  const recoveredDetail=await detail(recovered);
+  const pendingEdit=await h.request('PUT','/api/production-temp/'+recovered,{token:state.workerToken,body:{...fault,note:'EP deduction lifecycle',expected_updated_at:recoveredDetail.updated_at}});
+  assert.equal(pendingEdit.status,200,JSON.stringify(pendingEdit.body));
+  // A manager may correct need_fix reports, including external proposal review.
+  // This active status must not bypass the same EP identity and capacity locks.
+  await db.query("UPDATE production_reports_temp SET status='need_fix' WHERE id=?",[recovered]);
+  const needFix=await detail(recovered);
+  const overlapPatch={...fault,work_date:date,shift:'A',machine_no:a.machine_no,machine_lines:[{...fault.machine_lines[0],machine_id:a.machine_lines[0].machine_id,machine_code:a.machine_lines[0].machine_code,participation_start_at:a.machine_lines[0].participation_start_at,participation_end_at:a.machine_lines[0].participation_end_at}],expected_updated_at:needFix.updated_at};
+  const needFixConflict=await h.request('PUT','/api/production-temp/'+recovered,{token:state.managerToken,body:overlapPatch});
+  assert.equal(needFixConflict.status,422,JSON.stringify(needFixConflict.body));
+  assert.match(JSON.stringify(needFixConflict.body),/MACHINE_WORKER_LIMIT_EXCEEDED|chồng lấn/i);
+  const unchangedNeedFix=await detail(recovered);
+  assert.equal(unchangedNeedFix.updated_at,needFix.updated_at);
+  assert.equal(unchangedNeedFix.status,'need_fix');
+  const proposalPath='/api/production-temp/edit-proposals';
+  const createProposal=await h.request('POST',proposalPath,{token:state.managerToken,body:{report_id:recovered,reason:'EP synthetic proposal',proposed_data:overlapPatch}});
+  assert.equal(createProposal.status,201,JSON.stringify(createProposal.body));
+  const proposalId=createProposal.body.data.id;
+  const review=token=>h.request('POST',proposalPath+'/'+proposalId+'/review',{token,body:{decision:'approve',status_after:'approved'}});
+  const auditSnapshot=async()=>Promise.all([
+    db.query('SELECT status,updated_at,note FROM production_reports_temp WHERE id=?',[recovered]),
+    db.query('SELECT status FROM report_edit_proposals WHERE id=?',[proposalId]),
+    db.query('SELECT COUNT(*) n FROM production_reports WHERE source_temp_id=?',[recovered]),
+    db.query("SELECT COUNT(*) n FROM report_edit_logs WHERE report_type='temp' AND report_id=?",[recovered]),
+    db.query("SELECT COUNT(*) n FROM report_versions WHERE report_type='temp' AND report_id=?",[recovered])
+  ]);
+  await h.createUser(db,{username:'ep-proposal-outsider',role:'manager',processCodes:['CAN']});
+  const outsider=(await h.loginManagement('ep-proposal-outsider','Passw0rd!x')).token;
+  const initialProposalState=await auditSnapshot();
+  const forbidden=await review(outsider);
+  assert.equal(forbidden.status,403,JSON.stringify(forbidden.body));
+  const overlapReview=await review(state.managerToken);
+  assert.equal(overlapReview.status,422,JSON.stringify(overlapReview.body));
+  assert.deepEqual(await auditSnapshot(),initialProposalState);
+  const revise=proposed_data=>h.request('PUT',proposalPath+'/'+proposalId,{token:state.managerToken,body:{reason:'EP proposal correction',proposed_data}});
+  const validProposal={...fault,note:'EP approved through proposal',expected_updated_at:unchangedNeedFix.updated_at};
+  assert.equal((await revise({...validProposal,expected_updated_at:'2000-01-01 00:00:00'})).status,200);
+  assert.equal((await review(state.managerToken)).status,409);
+  assert.deepEqual(await auditSnapshot(),initialProposalState);
+  assert.equal((await revise(validProposal)).status,200);
+  await db.query("CREATE TRIGGER ep_proposal_transition_failure BEFORE UPDATE ON report_edit_proposals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='EP synthetic proposal transition failure'");
+  let failedProposal;
+  try{failedProposal=await review(state.managerToken);}finally{await db.query('DROP TRIGGER ep_proposal_transition_failure');}
+  assert.equal(failedProposal.status,500,JSON.stringify(failedProposal.body));
+  assert.deepEqual(await auditSnapshot(),initialProposalState,'edit, approval, version and proposal transition roll back together');
+  const nonzeroApproval=await review(state.managerToken);
+  assert.equal(nonzeroApproval.status,200,JSON.stringify(nonzeroApproval.body));
+  assert.equal(nonzeroApproval.body.data.status,'approved');
+  assert.equal((await review(state.managerToken)).status,409);
+  const [[nonzero]]=await db.query('SELECT * FROM production_reports WHERE source_temp_id=?',[recovered]);
+  assert.ok(nonzero);
+  assert.deepEqual([Number(nonzero.total_time),Number(nonzero.actual_time),Number(nonzero.deduction_time),Number(nonzero.actual_output),Number(nonzero.tt_ok),Number(nonzero.tt_ng),Number(nonzero.standard_output)],[1.5,1,.5,15,12,3,100]);
+  const [[nonzeroLine]]=await db.query('SELECT *,CAST(participation_start_at AS CHAR) start_at,CAST(participation_end_at AS CHAR) end_at FROM production_report_machine_lines WHERE report_id=?',[nonzero.id]);
+  assert.deepEqual([Number(nonzeroLine.machine_time_hours),Number(nonzeroLine.deduction_time_hours),Number(nonzeroLine.counted_output),Number(nonzeroLine.ok_quantity),Number(nonzeroLine.ng_quantity)],[1.5,.5,15,12,3]);
+  assert.equal(String(nonzeroLine.start_at).slice(0,19),fault.machine_lines[0].participation_start_at);
+  assert.equal(String(nonzeroLine.end_at).slice(0,19),fault.machine_lines[0].participation_end_at);
+  const [approvedDeductions]=await db.query('SELECT deduction_type_id,hours FROM production_report_deductions WHERE report_id=?',[nonzero.id]);
+  assert.deepEqual(approvedDeductions.map(x=>[Number(x.deduction_type_id),Number(x.hours)]),[[Number(deduction.id),.5]]);
+  const [approvedDefects]=await db.query('SELECT defect_type_id,quantity FROM production_report_defects WHERE report_id=?',[nonzero.id]);
+  assert.deepEqual(approvedDefects.map(x=>[Number(x.defect_type_id),Number(x.quantity)]),[[Number(defect.id),3]]);
+  const historicDay=h.vnDate(-8);
+  const historic=make(0,historicDay+' 08:00:00',historicDay+' 09:00:00','legacy-history',historicDay);
+  const historicId=await success(historic);
+  await db.query('UPDATE production_temp_machine_lines SET participation_start_at=NULL,participation_end_at=NULL WHERE temp_report_id=?',[historicId]);
+  await denied(make(0,historicDay+' 10:00:00',historicDay+' 11:00:00','legacy-unknown-conflict',historicDay),peer);
+  const [[legacy]]=await db.query('SELECT participation_start_at,participation_end_at FROM production_temp_machine_lines WHERE temp_report_id=?',[historicId]);
+  assert.equal(legacy.participation_start_at,null);assert.equal(legacy.participation_end_at,null);
+  await h.createUser(db,{username:'ep-runtime-admin',role:'admin',processCodes:['EP']});
+  const admin=(await h.loginManagement('ep-runtime-admin','Passw0rd!x')).token;
+  const dashboard=await h.request('GET','/api/dashboard/summary?from='+rollbackDate+'&to='+date+'&process_id='+proc.id,{token:admin});
+  assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+  const ds=dashboard.body.data;
+  assert.deepEqual([ds.approved_count,ds.total_ok,ds.total_ng,ds.deduction_hours],[4,48,3,.5]);
+  assert.deepEqual(ds.shift_summary.map(x=>[x.shift,x.report_count,x.ok,x.ng]),[['A',4,48,3]]);
+  assert.equal(ds.daily_summary.length,2);
+  assert.deepEqual([ds.machine_performance.machine_count,ds.machine_performance.machine_line_count,ds.machine_performance.total_machine_hours,ds.machine_performance.counted_output],[2,4,4.5,51]);
+  const [scoreRows]=await db.query('SELECT * FROM production_reports WHERE source_temp_id IN (?,?,?,?)',[id,bId,cId,recovered]);
+  const scores=buildCommonProcessMonthlySummaries(scoreRows);
+  assert.equal(scores.reduce((n,r)=>n+r.report_count,0),4);
+  assert.equal(scores.reduce((n,r)=>n+r.actual_output,0),51);
+  assert.equal(scores.reduce((n,r)=>n+r.planned_output,0),400);
+  const exp=await h.request('GET','/api/reports/export-excel/company-data?date='+date+'&process_codes=EP&fresh=1',{token:admin});
+  assert.equal(exp.status,200,JSON.stringify(exp.body));
+  const reportIds=scoreRows.map(r=>Number(r.id));
+  const payload=exp.body.data, reports=payload.processes.EP.reports.filter(r=>reportIds.includes(Number(r.id)));
+  assert.equal(reports.length,4);
+  if(process.env.KTC_EP_ACTIVE_WORKBOOK_FIXTURE)fs.writeFileSync(process.env.KTC_EP_ACTIVE_WORKBOOK_FIXTURE,JSON.stringify({payload:{...payload,processes:{EP:{...payload.processes.EP,reports}}},reportIds,date,monthlySummaries:scores}));
+  console.log('EP active proposal authorization, overlap, stale, rollback and approval; historical unknown and SQL/API accounting verified');
   const activation=require('../../domain/canParticipationActivation');
   assert.equal(activation.participationReady(7),true);assert.equal(activation.participationReady(60003),true);
   assert.equal(activation.participationReady(9),false);assert.equal(activation.participationReady(60005),false);

@@ -696,3 +696,76 @@ test('CAN actual spreadsheet recalculation of monthly owner score',{skip:!proces
   console.log('CAN actual monthly formula recalculation PASS using '+version+' (test-only owner score sheet; not Microsoft Excel 2016)');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('EP actual spreadsheet recalculation of monthly owner score',{skip:!process.env.KTC_EP_ACTIVE_WORKBOOK_FIXTURE},async()=>{
+ const {payload,reportIds,date,monthlySummaries}=JSON.parse(fs.readFileSync(process.env.KTC_EP_ACTIVE_WORKBOOK_FIXTURE,'utf8'));
+ assert.ok(monthlySummaries?.length,'backend SQL monthly summary is mandatory');
+ const {execFileSync}=require('node:child_process');
+ const os=require('node:os');
+ const {pathToFileURL}=require('node:url');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-ep-recalc-'));
+ try{
+  const built=await buildProcessWorkbookLocal({date,payload,processCode:'EP'});
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
+  const source=wb.getWorksheet(WORKBOOK1_FORMS.EP.sheet),sync=wb.getWorksheet('_KTC_SYNC');
+  const meta=JSON.parse(String(sync.getCell('A1').value)),idCol=meta.columns.find(x=>x.key==='id').index;
+  const rows=[];source.eachRow(row=>{if(reportIds.includes(Number(row.getCell(idCol).value)))rows.push(row.number);});
+  assert.equal(rows.length,reportIds.length);
+  const immutable=rows.map(r=>[r,...[idCol,3,8,12,16,33].map(c=>source.getCell(r,c).value)]);
+  const baselineMeta=sync.getCell('A1').value;
+  const score=wb.addWorksheet('TỔNG ĐIỂM');
+  const quoted="'"+source.name.replace(/'/g,"''")+"'";
+  const range=c=>quoted+'!$'+c+'$'+Math.min(...rows)+':$'+c+'$'+Math.max(...rows);
+  for(const [i,summary] of monthlySummaries.entries()){
+   const r=i+6;
+   const worker=payload.processes.EP.reports.find(x=>Number(x.worker_id)===Number(summary.worker_id));
+   assert.ok(worker?.worker_code);
+   score.getCell('B'+r).value=String(worker.worker_code);
+   for(const [target,col] of [['D','H'],['E','K'],['F','L'],['R','P'],['S','AG']]){
+    score.getCell(target+r).value={formula:'SUMIF('+range('C')+',B'+r+','+range(col)+')'};
+   }
+   score.getCell('G'+r).value={formula:'F'+r+'/E'+r};
+   score.getCell('H'+r).value={formula:'IF(G'+r+'>=101%,30,IF(G'+r+'>95%,25,IF(G'+r+'>90%,20,IF(G'+r+'>85%,15,IF(G'+r+'>=80%,10,0)))))'};
+   score.getCell('T'+r).value={formula:'F'+r+'-R'+r};
+   score.getCell('U'+r).value={formula:'S'+r+'-D'+r};
+  }
+  // Strip cached results from actual production row formulas as well as score
+  // formulas; only the external calculation engine can produce these results.
+  for(const r of rows)for(const c of ['K','M','O']){
+   const cell=source.getCell(c+r);
+   assert.equal(typeof cell.formula,'string');
+   cell.value={formula:cell.formula};
+  }
+  wb.calcProperties.fullCalcOnLoad=true;
+  const input=path.join(dir,'EP.xlsx'),out=path.join(dir,'recalculated');fs.mkdirSync(out);
+  await wb.xlsx.writeFile(input);
+  const uncached=new ExcelJS.Workbook();await uncached.xlsx.readFile(input);
+  assert.equal(uncached.getWorksheet('TỔNG ĐIỂM').getCell('H6').result,undefined);
+  const version=execFileSync('libreoffice',['--version'],{encoding:'utf8'}).trim();
+  execFileSync('libreoffice',['-env:UserInstallation='+pathToFileURL(path.join(dir,'profile')).href,'--headless','--convert-to','xlsx','--outdir',out,input],{stdio:'pipe'});
+  const result=new ExcelJS.Workbook();await result.xlsx.readFile(path.join(out,'EP.xlsx'));
+  const data=result.getWorksheet(source.name),scores=result.getWorksheet('TỔNG ĐIỂM'),metadata=result.getWorksheet('_KTC_SYNC');
+  assert.ok(data&&scores&&metadata);
+  assert.equal(metadata.getCell('A1').value,baselineMeta);
+  assert.equal(data.getColumn(idCol).hidden,true);
+  assert.deepEqual(rows.map(r=>[r,...[idCol,3,8,12,16,33].map(c=>data.getCell(r,c).value)]),immutable);
+  const near=(actual,expected,label)=>{assert.equal(typeof actual,'number',label);assert.ok(Math.abs(actual-expected)<1e-8,label+': '+actual+' != '+expected);};
+  for(const r of rows){
+   const record=payload.processes.EP.reports.find(x=>Number(x.id)===Number(data.getCell(r,idCol).value));
+   near(data.getCell('K'+r).result,Number(record.standard_output)*Number(record.actual_time),'recalculated historical plan');
+   near(data.getCell('M'+r).result,Number(record.actual_output)/(Number(record.standard_output)*Number(record.actual_time)),'recalculated row completion');
+   near(data.getCell('O'+r).result,Number(record.actual_output)/Number(record.actual_time),'recalculated hourly output');
+  }
+  for(const [i,m] of monthlySummaries.entries()){
+   const r=i+6;
+   for(const [c,v] of Object.entries({D:m.actual_time,E:m.planned_output,F:m.actual_output,G:m.percent/100,H:m.score,R:m.tt_ng,S:m.total_time,T:m.tt_ok,U:m.deduction_time})){
+    near(scores.getCell(c+r).result,v,'monthly '+c+r);
+   }
+  }
+  for(const sheet of [data,scores])sheet.eachRow(row=>row.eachCell(cell=>{
+   assert.notEqual(cell.type,ExcelJS.ValueType.Error,'formula error '+sheet.name+'!'+cell.address);
+   assert.ok(!(cell.result&&typeof cell.result==='object'&&cell.result.error),'cached formula error '+sheet.name+'!'+cell.address);
+  }));
+  console.log('EP actual monthly formula recalculation PASS using '+version+' (test-only owner score sheet; not Microsoft Excel 2016)');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
