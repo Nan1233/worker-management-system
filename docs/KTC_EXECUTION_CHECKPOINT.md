@@ -170,3 +170,7 @@ Parent 69db6b44d6b2e309e8514eede42f5c1521e9af5c. Added actual CAN form interacti
 
 ## CAN negative browser and dashboard continuation
 Parent 24e1ef68c2b6203d1a4ee02a1e5ee6abb3cc5931. Browser 49098234652 job 151030107413 CAN lifecycle PASS 15.5s including six negative cases, CAN assigned form PASS 1.9s. Overall 26 PASS/1 MAI failure outside current scope. Candidate extends same lifecycle with NG mismatch, deduction exceeding participation, actual overnight submit and Dashboard API-to-visible-KPI assertions. No official promotion until runtime; dashboard test is aggregate UI, not independent full CAN-specific dashboard parity. Shift schedule not inferred. Policy OFF. 15/17 scoped, official NO.
+
+
+## CAN Excel mutation candidate
+Parent 5379bdec51859168a77cdc80c447569b653a88b9. Existing active disposable CAN HTTP test now serializes actual API workbook, reads unchanged export with production readExcelChanges, changes permitted note only, submits actual /api/production/excel-sync, asserts stale retry conflict, immutable identities/standard/time/quantity/children and four-row monthly Q6 (50.45/400). No permission expansion: machine aggregate Excel edits remain read-only by existing contract. Runtime pending. No full criterion promotion or policy activation. Scope CAN only.

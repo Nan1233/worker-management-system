@@ -732,6 +732,62 @@ test('Active CAN: transfer, return, retry, contention, review and persistence',{
   const fullReports=payload.processes.CAN.reports.filter(x=>reportIds.includes(Number(x.id)));
   assert.equal(fullReports.length,4);
   assert.deepEqual(fullReports.reduce((sum,x)=>[sum[0]+Math.round(Number(x.actual_output)*100),sum[1]+Math.round(Number(x.tt_ok)*100),sum[2]+Math.round(Number(x.tt_ng)*100),sum[3]+Number(x.actual_time),sum[4]+Number(x.total_time),sum[5]+Number(x.deduction_time)],[0,0,0,0,0,0]),[5045,5030,15,4,4.5,.5]);
+  // Exercise the real workbook reader and HTTP sync while the disposable server
+  // is still alive. Machine aggregates are read-only; note is an allowed edit.
+  if(process.env.KTC_CAN_WORKBOOK_FIXTURE){
+    const os=require('node:os');
+    const desktop=path.resolve(__dirname,'../../../desktop');
+    const ExcelJS=require(path.join(desktop,'node_modules/exceljs'));
+    const {buildProcessWorkbookLocal}=require(path.join(desktop,'electron/monthlyWorkbookLocal.cjs'));
+    const {readExcelChanges}=require(path.join(desktop,'electron/excelDbSync.cjs'));
+    const {WORKBOOK1_FORMS}=require(path.join(desktop,'electron/originalProcessExcelTemplate.cjs'));
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-can-sync-'));
+    try {
+      const file=path.join(dir,'CAN-month.xlsx');
+      const built=await buildProcessWorkbookLocal({date,processCode:'CAN',payload:{...payload,processes:{CAN:{...payload.processes.CAN,reports:fullReports}}}});
+      fs.writeFileSync(file,built.buffer);
+      const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(file);
+      const sheet=wb.getWorksheet(WORKBOOK1_FORMS.CAN.sheet);
+      const meta=JSON.parse(String(wb.getWorksheet('_KTC_SYNC').getCell('A1').value));
+      const idCol=meta.columns.find(x=>x.key==='id').index;
+      const noteCol=meta.columns.find(x=>x.key==='note');
+      assert.ok(noteCol,'CAN workbook must expose its permitted note field');
+      const baseline=await readExcelChanges(file,{readOnly:true});
+      assert.equal(baseline.managed,true);
+      assert.deepEqual(baseline.changes,[],'unchanged export must not request a mutation');
+      let target;sheet.eachRow(row=>{if(Number(row.getCell(idCol).value)===Number(nonzero.id))target=row;});
+      assert.ok(target);
+      const note='CAN synthetic workbook import';
+      target.getCell(noteCol.index).value=note;
+      await wb.xlsx.writeFile(file);
+      const parsed=await readExcelChanges(file,{readOnly:true});
+      assert.equal(parsed.changes.length,1);
+      const change=parsed.changes[0];
+      assert.equal(change.id,Number(nonzero.id));
+      assert.deepEqual(change.patch,{note});
+      const snapshot=async()=>Promise.all([
+        db.query('SELECT id,worker_id,process_id,source_temp_id,work_date,shift,machine_no,product_name,standard_output,standard_version_id,total_time,actual_time,deduction_time,actual_output,tt_ok,tt_ng FROM production_reports WHERE id IN (?) ORDER BY id',[reportIds]),
+        db.query('SELECT * FROM production_report_machine_lines WHERE report_id IN (?) ORDER BY report_id,id',[reportIds]),
+        db.query('SELECT * FROM production_report_defects WHERE report_id IN (?) ORDER BY report_id,id',[reportIds]),
+        db.query('SELECT * FROM production_report_deductions WHERE report_id IN (?) ORDER BY report_id,id',[reportIds])
+      ]).then(results=>results.map(x=>x[0]));
+      const before=await snapshot();
+      const imported=await h.request('POST','/api/production/excel-sync',{token:admin,body:{changes:parsed.changes}});
+      assert.equal(imported.status,200,JSON.stringify(imported.body));
+      assert.equal(imported.body.succeeded,1);
+      assert.deepEqual(await snapshot(),before,'note import preserves identity, standards, accounting and children');
+      const [[updated]]=await db.query('SELECT note FROM production_reports WHERE id=?',[nonzero.id]);
+      assert.equal(updated.note,note);
+      const replay=await h.request('POST','/api/production/excel-sync',{token:admin,body:{changes:parsed.changes}});
+      assert.equal(replay.status,207,JSON.stringify(replay.body));
+      assert.equal(replay.body.results[0].status,409);
+      assert.deepEqual(await snapshot(),before);
+      const [month]=buildCommonProcessMonthlySummaries(before[0]);
+      assert.deepEqual([month.report_count,month.actual_output,month.tt_ok,month.tt_ng,month.actual_time,month.total_time,month.deduction_time,month.planned_output,month.score],[4,50.45,50.3,.15,4,4.5,.5,400,0]);
+      assert.ok(Math.abs(month.percent-12.6125)<1e-9);
+      console.log('CAN workbook import note, stale retry, immutable accounting and monthly Q6 verified');
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  }
   // Pass the actual HTTP response to the Electron renderer in this isolated CI job.
   // No copied calculation snapshot, credentials or production data.
   if(process.env.KTC_CAN_WORKBOOK_FIXTURE){
