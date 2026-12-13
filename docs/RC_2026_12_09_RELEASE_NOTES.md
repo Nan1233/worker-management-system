@@ -444,3 +444,7 @@ NEW-003 changes the previous KQD contract (all declared NG counted). Do not rein
 
 ### REM-009 — NEW-003 partial implementation
 Added versioned GC Lồng first-observation metadata at submission and per-child partitioning by machine/product. Final KQD remains ordinary NG; no historical mapping or data rewrite. New metadata is not yet exposed in UI, configured by product, or verified through edit/approval/export; do not mark feature accepted. No migration required for this JSON-only slice.
+
+
+## Task 08 EP independent note identity correction — 2026-12-13
+Parent f2a4904706ee1a11e2ea6b5e95585536769983c0. Task07 official accepted retained, 7/20. Extend existing CAN exact note-only approved mutation guard to EP canonical 9/legacy 60003; no change to permissions, version, validation, transaction or audit. Existing EP HTTP fixture now exercises real production workbook export, unchanged read, note-only import, immutable parent accounting and all child IDs including machine defect, stale 409 and manager web note edit. No EP occupancy semantics invented. New regression pending CI. Preserve prior scoped evidence; no new FULL PASS claimed until logs. Task08 open, Task09–20 paused.

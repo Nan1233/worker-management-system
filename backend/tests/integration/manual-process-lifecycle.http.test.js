@@ -311,6 +311,65 @@ for (const processCode of ['CAN', 'EP']) {
       if(process.env.KTC_EP_WORKBOOK_FIXTURE){
         assert.equal(process.env.NODE_ENV,'test');assert.match(process.env.KTC_IT_DB_NAME,/^ktc_it_/);
         fs.writeFileSync(process.env.KTC_EP_WORKBOOK_FIXTURE,JSON.stringify({payload:{...payload,processes:{EP:{...payload.processes.EP,reports}}},reportIds:[Number(parent.id)],date:workDate}));
+        const desktop=path.resolve(__dirname,'../../../desktop');
+        const ExcelJS=require(path.join(desktop,'node_modules/exceljs'));
+        const {buildProcessWorkbookLocal}=require(path.join(desktop,'electron/monthlyWorkbookLocal.cjs'));
+        const {readExcelChanges}=require(path.join(desktop,'electron/excelDbSync.cjs'));
+        const {WORKBOOK1_FORMS}=require(path.join(desktop,'electron/originalProcessExcelTemplate.cjs'));
+        const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ktc-ep-sync-'));
+        const db=state.db;
+        const snapshot=async()=>Promise.all([
+          db.query('SELECT id,worker_id,process_id,source_temp_id,work_date,shift,machine_no,product_name,standard_output,standard_version_id,total_time,actual_time,deduction_time,actual_output,tt_ok,tt_ng FROM production_reports WHERE id=?',[parent.id]),
+          db.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY id',[parent.id]),
+          db.query('SELECT * FROM production_report_defects WHERE report_id=? ORDER BY id',[parent.id]),
+          db.query('SELECT * FROM production_report_deductions WHERE report_id=? ORDER BY id',[parent.id]),
+          db.query('SELECT * FROM production_report_machine_defects WHERE machine_line_id=? ORDER BY id',[child.id])
+        ]).then(x=>x.map(r=>r[0]));
+        const auditCounts=async()=>Promise.all([
+          db.query("SELECT COUNT(*) n FROM report_versions WHERE report_type='approved' AND report_id=?",[parent.id]),
+          db.query("SELECT COUNT(*) n FROM activity_logs WHERE entity_type='approved_report' AND entity_id=?",[String(parent.id)])
+        ]).then(x=>x.map(r=>Number(r[0][0].n)));
+        const before=await snapshot(),counts=await auditCounts();
+        try{
+          const file=path.join(dir,'EP.xlsx');
+          const built=await buildProcessWorkbookLocal({date:workDate,processCode:'EP',payload:{...payload,processes:{EP:{...payload.processes.EP,reports}}}});
+          fs.writeFileSync(file,built.buffer);
+          const baseline=await readExcelChanges(file,{readOnly:true});
+          assert.equal(baseline.managed,true);
+          assert.deepEqual(baseline.changes,[]);
+          assert.deepEqual(await snapshot(),before);
+          assert.deepEqual(await auditCounts(),counts);
+          const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(file);
+          const sheet=wb.getWorksheet(WORKBOOK1_FORMS.EP.sheet);
+          const meta=JSON.parse(String(wb.getWorksheet('_KTC_SYNC').getCell('A1').value));
+          const idCol=meta.columns.find(c=>c.key==='id').index,noteCol=meta.columns.find(c=>c.key==='note').index;
+          let row;sheet.eachRow(r=>{if(Number(r.getCell(idCol).value)===Number(parent.id))row=r;});
+          assert.ok(row);
+          const note='EP synthetic workbook note';
+          row.getCell(noteCol).value=note;await wb.xlsx.writeFile(file);
+          const parsed=await readExcelChanges(file,{readOnly:true});
+          assert.equal(parsed.changes.length,1);
+          assert.equal(parsed.changes[0].id,Number(parent.id));
+          assert.deepEqual(parsed.changes[0].patch,{note});
+          const imported=await h.request('POST','/api/production/excel-sync',{token,body:{changes:parsed.changes}});
+          assert.equal(imported.status,200,JSON.stringify(imported.body));
+          assert.equal(imported.body.succeeded,1);
+          assert.deepEqual(await snapshot(),before);
+          const [[updated]]=await db.query('SELECT note FROM production_reports WHERE id=?',[parent.id]);
+          assert.equal(updated.note,note);
+          const after=await auditCounts();assert.ok(after[0]>counts[0]&&after[1]>counts[1]);
+          const replay=await h.request('POST','/api/production/excel-sync',{token,body:{changes:parsed.changes}});
+          assert.equal(replay.status,207,JSON.stringify(replay.body));
+          assert.equal(replay.body.results[0].status,409);
+          assert.deepEqual(await snapshot(),before);assert.deepEqual(await auditCounts(),after);
+          const detail=await h.request('GET','/api/production/'+parent.id,{token});
+          assert.equal(detail.status,200);
+          const edit=await h.request('PUT','/api/production/'+parent.id,{token:state.managerToken,body:{note:'EP web note',reason:'EP identity regression',expected_updated_at:detail.body.data.updated_at}});
+          assert.equal(edit.status,200,JSON.stringify(edit.body));
+          assert.deepEqual(await snapshot(),before);
+          console.log('EP workbook unchanged, note-only import/web edit, immutable child IDs, audit and stale 409 verified');
+        }finally{fs.rmSync(dir,{recursive:true,force:true});}
+
       }
     }
   });
