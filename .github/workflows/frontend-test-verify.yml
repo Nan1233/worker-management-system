@@ -1,4 +1,4 @@
-name: KTC TEST Frontend Verify (no deploy)
+name: KTC TEST Frontend CI/CD
 
 on:
   pull_request:
@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - test
+      - ci/frontend-test-deploy
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-test-verify.yml"
@@ -17,7 +18,7 @@ permissions:
 
 concurrency:
   group: ktc-test-frontend-verify-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -55,3 +56,99 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+
+      - name: Read-only backend compatibility gate
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const base = 'https://ktc-be-test.nan978971.workers.dev';
+          const origin = 'https://ktc-fe-test.nan978971.workers.dev';
+          assert.equal(JSON.parse(fs.readFileSync('wrangler.jsonc')).name, 'ktc-fe-test');
+          assert.ok(fs.readFileSync('.env.test','utf8').split(/\r?\n/).includes('VITE_API_URL=' + base + '/api'));
+          (async () => {
+            for (const [path,status] of [['/api/health/live',200],['/api/health/ready',200],['/api/admin/control/session',401]]) {
+              const res = await fetch(base + path,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{Origin:origin}});
+              assert.equal(res.status,status,path);
+              if(path.endsWith('/ready')) assert.equal((await res.json()).status,'ready');
+            }
+            const cors = await fetch(base+'/api/auth/login',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'},signal:AbortSignal.timeout(20000)});
+            assert.ok(cors.ok);
+            assert.ok([origin,'*'].includes(cors.headers.get('access-control-allow-origin')));
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Stamp build provenance
+        run: |
+          node -e 'require("fs").writeFileSync("dist/ktc-build.json",JSON.stringify({sha:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID}))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-bundle
+          path: frontend/dist
+          if-no-files-found: error
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/test' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ktc-fe-test-deployment
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-test-bundle
+          path: frontend/dist
+      - name: Deploy and verify or restore previous version
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "$(git ls-remote origin refs/heads/test | cut -f1)" = "$GITHUB_SHA"
+          node -e 'require("node:assert/strict").equal(JSON.parse(require("fs").readFileSync("wrangler.jsonc")).name,"ktc-fe-test")'
+          node -e 'require("node:assert/strict").equal(require("./dist/ktc-build.json").sha,process.env.GITHUB_SHA)'
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/ktc-fe-test/deployments"
+          snapshot() { curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api"; }
+          previous=$(snapshot | jq -er '.result.deployments[0].versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id')
+          [[ "$previous" =~ ^[0-9a-f-]{36}$ ]]
+          echo "Previous version: $previous" >> "$GITHUB_STEP_SUMMARY"
+          npx --yes wrangler@4.50.0 deploy --config wrangler.jsonc --name ktc-fe-test --message "Git SHA $GITHUB_SHA"
+          if node <<'NODE'
+          const assert=require('node:assert/strict');
+          const base='https://ktc-fe-test.nan978971.workers.dev';
+          (async()=>{
+            for(let i=0;i<12;i++){
+              try {
+                const get=path=>fetch(base+path,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+                const r=await get('/ktc-build.json?sha='+process.env.GITHUB_SHA);
+                assert.ok(r.ok);assert.equal((await r.json()).sha,process.env.GITHUB_SHA);
+                const page=await get('/');assert.ok(page.ok);
+                const html=await page.text();assert.match(html,/id="root"/);
+                const scripts=[...html.matchAll(/<script\b[^>]*src="([^"]+\.js)"/g)];
+                assert.ok(scripts.length);
+                for(const [,src] of scripts){const u=new URL(src,base);assert.equal(u.origin,base);const asset=await get(u.pathname);assert.ok(asset.ok);assert.match(asset.headers.get('content-type')||'',/javascript/);}
+                const ready=await fetch('https://ktc-be-test.nan978971.workers.dev/api/health/ready',{signal:AbortSignal.timeout(10000)});
+                assert.ok(ready.ok);assert.equal((await ready.json()).status,'ready');
+                return;
+              }catch(e){if(i===11)throw e;await new Promise(r=>setTimeout(r,5000));}
+            }
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+          then
+            snapshot | jq -er '.result.deployments[0] | {id,versions}' >> "$GITHUB_STEP_SUMMARY"
+            echo "Deployed SHA: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          else
+            npx --yes wrangler@4.50.0 rollback "$previous" --config wrangler.jsonc --name ktc-fe-test --message "Rollback failed smoke $GITHUB_SHA"
+            snapshot | jq -e --arg v "$previous" '.result.deployments[0].versions | length == 1 and .[0].version_id == $v and .[0].percentage == 100'
+            exit 1
+          fi
