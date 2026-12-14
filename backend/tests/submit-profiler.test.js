@@ -132,3 +132,29 @@ test('burst fingerprint computation aggregation excludes preflight, reports cove
  assert.equal(sum([]).hitRatePercent,null);assert.equal(sum([{sqlFingerprintComputations:{hits:0,misses:0}}],1).complete,true);
  assert.equal(sum(records).complete,false);
 });
+
+
+test('diagnostic trace preserves issue order, lease boundaries and privacy without changing official output',async()=>{
+ const original=console.log,old={...process.env},logs=[];
+ try{
+ Object.assign(process.env,env);console.log=x=>logs.push(x);
+ const c={query(sql,cb){setImmediate(()=>cb(null,[]));},release(){}};
+ const pool={getConnection(cb){setImmediate(()=>cb(null,c));}};p.instrumentPool(pool);
+ async function run(mode){process.env.KTC_CPU_MODE=mode;const res=new EventEmitter();res.statusCode=201;res.writableFinished=true;res.json=x=>x;
+ await new Promise((ok,no)=>p.middleware({method:'POST',url:'/api/production-temp'},res,async()=>{try{
+ const conn=await new Promise((yes,fail)=>pool.getConnection((e,c)=>e?fail(e):yes(c)));
+ for(const sql of ['BEGIN',"SELECT 'PRIVATE_BIND'",'COMMIT'])await new Promise((yes,fail)=>conn.query(sql,e=>e?fail(e):yes()));
+ conn.release();res.emit('finish');ok();}catch(e){no(e);}}));
+ return JSON.parse(logs.at(-1).slice('KTC_SUBMIT_PROFILE '.length));}
+ const official=await run('official');assert.equal(official.diagnosticTrace,undefined);
+ const diag=await run('cpu-profile');assert.equal(diag.diagnosticTrace.dropped,0);
+ const {summarizeDiagnosticTrace:sum}=require('../../scripts/zero-cost/summarize-submit-profile.cjs');
+ const result=sum([diag]);assert.equal(result.complete,true);assert.equal(result.sqlCount,3);assert.equal(result.acquisitionCount,1);
+ assert.deepEqual(result.orderedStatements.map(x=>x.boundary),['BEGIN','statement','COMMIT']);
+ assert.ok(result.leases[0].nonSqlHoldMs>=0);assert.doesNotMatch(JSON.stringify(result),/PRIVATE_BIND|SELECT/);
+ assert.equal(sum([official]),null);assert.equal(sum([diag,official]).complete,false);
+ const many={...diag,totalMs:diag.totalMs+1,sqlFingerprints:Array(21).fill(diag.sqlFingerprints[0]),diagnosticTrace:{dropped:0,events:[diag.diagnosticTrace.events[0],...Array.from({length:21},(_,i)=>({...diag.diagnosticTrace.events[1],startMs:i,endMs:i+.1})),{kind:'release',lease:1,group:'other',atMs:22}]}};
+ assert.equal(sum([diag,many]).orderedStatements.length,21);
+ console.log('TASK16_DIAGNOSTIC_ORDERED_TRACE_PASS');
+ }finally{console.log=original;for(const key of [...Object.keys(env),'KTC_CPU_MODE']){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}}
+});

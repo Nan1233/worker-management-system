@@ -7,6 +7,28 @@ function enabled(env=process.env) {
  return env.NODE_ENV==='test' && env.KTC_SUBMIT_PROFILE==='1' && env.KTC_LOAD_CONFIRM==='ISOLATED_TEST_ONLY' && env.KTC_RUNTIME_ENV_CLASS==='STAGING' && env.DB_HOST==='127.0.0.1' && env.DB_NAME==='worker_management_staging_local' && env.KTC_CLOUDFLARE_WORKER!=='true';
 }
 const now=()=>process.hrtime.bigint();
+// Only the existing disposable CPU diagnostic lane receives detailed traces.
+// Capture source coordinates, not stack text, SQL, arguments or error messages.
+function diagnosticEnabled(env=process.env){return enabled(env)&&env.KTC_CPU_MODE==='cpu-profile';}
+function traceTime(trace){return Number(now()-trace.origin)/1e6;}
+function traceSite(){
+ const frames=String(new Error().stack||'').split('\n').slice(1);
+ const sites=[];
+ for(const frame of frames){
+  const m=frame.match(/(?:^|[\\/])backend[\\/](controllers|services|models|middleware|utils|routes)[\\/]([A-Za-z0-9_./-]+\.js):(\d+):(\d+)\)?$/);
+  if(m&&m[2]!=='submitProfiler.js')sites.push(m[1]+'/'+m[2]+':'+m[3]+':'+m[4]);
+ }
+ return sites.slice(0,4);
+}
+function traceEvent(trace,event){
+ if(trace.events.length>=256){trace.dropped++;return null;}
+ trace.events.push(event);return event;
+}
+function boundary(input){
+ const sql=typeof input==='string'?input:typeof input?.sql==='string'?input.sql:'';
+ const m=sql.trim().match(/^(BEGIN|START TRANSACTION|COMMIT|ROLLBACK|SET TRANSACTION ISOLATION LEVEL READ COMMITTED)\s*;?$/i);
+ return m?m[1].toUpperCase():'statement';
+}
 // Hash only a redacted SQL shape. Never emit SQL text, identifiers, comments,
 // literals, bind values, driver errors or result rows. The digest is stable
 // across whitespace, keyword case and literal values in supported SQL syntax.
@@ -77,8 +99,9 @@ function count(name){const s=store.getStore();if(!s||s.lifecycle.closed||!names.
 function middleware(req,res,next){
  if(!enabled()||req.method!=='POST'||String(req.originalUrl||req.url).split('?')[0]!=='/api/production-temp')return next();
  const s={metrics:Object.create(null),groups:Object.create(null),fingerprintSamples:[],fingerprintDropped:{count:0},fingerprintComputations:{hits:0,misses:0},lifecycle:{closed:false}};const t=now();
+ if(diagnosticEnabled())s.trace={origin:t,events:[],dropped:0,nextLease:0};
  const json=res.json;res.json=function(...args){return measure('serialization',()=>json.apply(this,args));};
- const finish=()=>{if(s.lifecycle.closed)return;s.lifecycle.closed=true;try{console.log('KTC_SUBMIT_PROFILE '+JSON.stringify({status:res.writableFinished?res.statusCode:499,totalMs:Number(now()-t)/1e6,metrics:s.metrics,groups:s.groups,sqlFingerprints:s.fingerprintSamples,sqlFingerprintDropped:s.fingerprintDropped.count,sqlFingerprintComputations:s.fingerprintComputations}));}catch{}};
+ const finish=()=>{if(s.lifecycle.closed)return;s.lifecycle.closed=true;try{console.log('KTC_SUBMIT_PROFILE '+JSON.stringify({status:res.writableFinished?res.statusCode:499,totalMs:Number(now()-t)/1e6,metrics:s.metrics,groups:s.groups,sqlFingerprints:s.fingerprintSamples,sqlFingerprintDropped:s.fingerprintDropped.count,sqlFingerprintComputations:s.fingerprintComputations,...(s.trace?{diagnosticTrace:{events:s.trace.events,dropped:s.trace.dropped}}:{})}));}catch{}};
  res.once('finish',finish);res.once('close',finish);
  return store.run(s,next);
 }
@@ -98,12 +121,18 @@ function instrumentPool(pool) {
   const wait=start('connection_wait');
   const waitGroup=grouped('pool_wait_ms');
   const acquisitionGroup=group();
+  const trace=context?.trace;
+  const lease=trace?{id:++trace.nextLease,group:acquisitionGroup}:null;
+  const acquisition=trace?traceEvent(trace,{kind:'acquire',lease:lease.id,group:acquisitionGroup,startMs:traceTime(trace),endMs:null,site:traceSite()}):null;
   return get.call(this,(err,conn)=>store.run(context,()=>{
    wait();waitGroup();
+   if(acquisition){acquisition.endMs=traceTime(trace);acquisition.ok=!err&&Boolean(conn);}
    if(!err&&conn){
     const hold=start('connection_hold');
     const holdGroup=grouped('connection_hold_ms',acquisitionGroup);
-    leases.set(conn,()=>{hold();holdGroup();});
+    const finish=()=>{hold();holdGroup();if(trace)traceEvent(trace,{kind:'release',lease:lease.id,group:acquisitionGroup,atMs:traceTime(trace)});};
+    if(lease)finish.traceLease=lease;
+    leases.set(conn,finish);
     if(!patched.has(conn)){
      patched.add(conn);
      for(const method of ['release','destroy','end']){
@@ -115,7 +144,10 @@ function instrumentPool(pool) {
       conn[method]=function(...args){
        if(!active())return original.apply(this,args);
        const fingerprintEnd=fingerprintTimer(args[0]);
-       const totalEnd=start('sql');const groupEnd=grouped('query_execution_ms');const end=()=>{totalEnd();groupEnd();fingerprintEnd();};
+       const trace=store.getStore()?.trace;
+       const lease=trace?leases.get(this)?.traceLease:null;
+       const command=trace?traceEvent(trace,{kind:'query',lease:lease?.id??null,group:group(),fingerprint:sqlFingerprint(args[0]),boundary:boundary(args[0]),site:traceSite(),startMs:traceTime(trace),endMs:null}):null;
+       const totalEnd=start('sql');const groupEnd=grouped('query_execution_ms');const end=()=>{totalEnd();groupEnd();fingerprintEnd();if(command&&command.endMs===null)command.endMs=traceTime(trace);};
        const last=args.length-1;
        if(typeof args[last]==='function'){
         const cb=args[last];args[last]=function(...values){end();return cb.apply(this,values);};

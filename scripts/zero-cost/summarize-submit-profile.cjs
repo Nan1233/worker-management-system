@@ -43,6 +43,47 @@ function summarizeFingerprintComputations(records,expectedRequests=400){
  return {expectedRequests,records:records.length,observedRequests,missingRequests,invalidRequests,complete,hits,misses,attempts,avoidedRegexSha256:hits,hitRatePercent:attempts?100*hits/attempts:null};
 }
 
+// All timestamps are relative to request ingress; interval unions avoid
+// double-counting parallel queries or concurrent leases.
+function unionMs(intervals){
+ const sorted=intervals.filter(([s,e])=>Number.isFinite(s)&&Number.isFinite(e)&&s>=0&&e>=s).sort((a,b)=>a[0]-b[0]);
+ let total=0,start=0,end=0;
+ for(const [s,e] of sorted){if(s>end){total+=end-start;start=s;end=e;}else end=Math.max(end,e);}
+ return total+end-start;
+}
+function summarizeDiagnosticTrace(records){
+ const traced=records.filter(r=>r?.diagnosticTrace);
+ if(!traced.length)return null;
+ const slow=traced.reduce((a,b)=>a.totalMs>=b.totalMs?a:b);
+ const raw=slow.diagnosticTrace;
+ const validTime=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+ const validSite=s=>typeof s==='string'&&/^(controllers|services|models|middleware|utils|routes)\/[A-Za-z0-9_./-]+\.js:\d+:\d+$/.test(s);
+ const boundaries=new Set(['statement','BEGIN','START TRANSACTION','COMMIT','ROLLBACK','SET TRANSACTION ISOLATION LEVEL READ COMMITTED']);
+ const events=[];let invalid=0;
+ for(const e of raw.events||[]){
+  if(!e||!Number.isSafeInteger(e.lease)||e.lease<1||!allowedGroups.has(e.group)){invalid++;continue;}
+  const base={kind:e.kind,lease:e.lease,group:e.group};
+  if(e.kind==='release'&&validTime(e.atMs)){events.push({...base,atMs:e.atMs});continue;}
+  if(!validTime(e.startMs)||!validTime(e.endMs)||e.endMs<e.startMs){invalid++;continue;}
+  const time={startMs:e.startMs,endMs:e.endMs,site:Array.isArray(e.site)?e.site.filter(validSite).slice(0,4):[]};
+  if(e.kind==='acquire'&&typeof e.ok==='boolean'){events.push({...base,...time,ok:e.ok});continue;}
+  if(e.kind==='query'&&/^[a-f0-9]{64}$/.test(e.fingerprint)&&boundaries.has(e.boundary)){events.push({...base,...time,fingerprint:e.fingerprint,boundary:e.boundary});continue;}
+  invalid++;
+ }
+ const queries=events.filter(e=>e.kind==='query').sort((a,b)=>a.startMs-b.startMs);
+ const acquisitions=events.filter(e=>e.kind==='acquire');
+ const releases=events.filter(e=>e.kind==='release');
+ const leases=acquisitions.filter(e=>e.ok).map(e=>{
+  const release=releases.find(r=>r.lease===e.lease);
+  const sql=queries.filter(q=>q.lease===e.lease);
+  const holdMs=release?release.atMs-e.endMs:null;
+  const sqlMs=unionMs(sql.map(q=>[q.startMs,q.endMs]));
+  return {lease:e.lease,group:e.group,waitMs:e.endMs-e.startMs,holdMs,sqlMs,nonSqlHoldMs:holdMs===null?null:Math.max(0,holdMs-sqlMs)};
+ });
+ const coveredMs=unionMs([...acquisitions,...queries].map(e=>[e.startMs,e.endMs]));
+ return {tracedRequests:traced.length,expectedRequests:records.length,slowestServerMs:slow.totalMs,complete:traced.length===records.length&&raw.dropped===0&&invalid===0&&queries.length===slow.sqlFingerprints?.length&&leases.every(l=>l.holdMs!==null),dropped:raw.dropped,invalid,sqlCount:queries.length,acquisitionCount:acquisitions.length,coveredWaitAndSqlMs:coveredMs,outsideWaitAndSqlMs:Math.max(0,slow.totalMs-coveredMs),leases,orderedStatements:queries.map((q,i)=>({...q,sequence:i+1,durationMs:q.endMs-q.startMs}))};
+}
+
 function main(){
 const lines=fs.readFileSync(process.argv[2],'utf8').split('\n');
 const records=lines.filter(l=>l.startsWith('KTC_SUBMIT_PROFILE ')).map(l=>JSON.parse(l.slice('KTC_SUBMIT_PROFILE '.length)));
@@ -63,10 +104,11 @@ for(const group of new Set(records.flatMap(r=>Object.keys(r.groups||{})))){
 result.sqlFingerprints=summarizeFingerprints(records);
 result.burstSqlFingerprints=summarizeFingerprints(burst);
 result.burstSqlFingerprintComputations=summarizeFingerprintComputations(burst);
+const trace=summarizeDiagnosticTrace(burst);if(trace)result.diagnosticSlowestRequest=trace;
 result.note='Stage sums can overlap; SQL is client-observed driver command latency, not database CPU. Missing stages are not zero. Fingerprint shares use summed observed command time, not wall time; dropped/invalid samples indicate incomplete coverage.';
 fs.writeFileSync(process.argv[3],JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 if(records.length!==401||result.poolSize!==20||!result.stages.sql||!result.stages.connection_wait||!burst.every(r=>r.status===201&&r.metrics.authorization_query?.count>0))process.exitCode=1;
 
 }
 if(require.main===module)main();
-module.exports={summarizeFingerprints,summarizeFingerprintComputations};
+module.exports={summarizeFingerprints,summarizeFingerprintComputations,summarizeDiagnosticTrace};
