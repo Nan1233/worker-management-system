@@ -111,8 +111,19 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
     put('perHour', net > 0 ? output / net : 0);
     put('ok', ok); put('ng', ng); put('ngRate', output > 0 ? ng / output : 0);
     fillDetails(row, header, report, 1, sheet.columnCount);
+    if(processCode==='XLBV'){
+      const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
+      const {project}=require('../../shared/xlbvMappingCandidate.cjs');
+      const {asNumber,strictProcessQuantity}=require('../../shared/productionMetricPrimitives.cjs');
+      const m=savedMapping(report), projection=m?project(m,{maxReportHours:m.maxReportHours}):null;
+      const actual=strictProcessQuantity(report.actual_output,'XLBV'), bad=strictProcessQuantity(report.tt_ng,'XLBV'), hours=asNumber(report.actual_time);
+      put('gross',hours); put('standard',projection?.plannedOutput??null); put('output',actual);
+      put('rate',projection?.achievement??null); put('perHour',hours>0&&actual!==null?actual/hours:null);
+      put('ng',bad); put('ngRate',actual>0&&bad!==null?bad/actual:null);
+    }
     row.commit();
   }
+  if(processCode==='XLBV')require('../../shared/xlbvWorkbookSheets.cjs').addXlbvSnapshotSheets(workbook,ordered,yearMonth);
   const removedBrokenFormulas = stripExternalLinks(workbook);
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   const [year, month] = String(yearMonth).split('-');
