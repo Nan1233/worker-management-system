@@ -202,7 +202,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
 
     const requestFingerprint = fingerprint(data, defectsInput, deductionsInput, machineLines);
     data.extra_data = {...parseExtraData(data.extra_data,true),[FINGERPRINT_KEY]:requestFingerprint};
-    const existingRequest = await findExistingClientRequest(data);
+    const existingRequest = await profile.within('idempotency',()=>findExistingClientRequest(data));
     if (existingRequest) return idempotent(existingRequest);
 
     const trusted = validatedProcessCodes.get(payload);
@@ -273,7 +273,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         data.process_code = authoritativeCode;
         data._resolved_process_code = authoritativeCode;
 
-        const training = await resolveInitialTrainingSnapshot({ executor: db, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
+        const training = await profile.within('master_data',()=>resolveInitialTrainingSnapshot({ executor: db, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent }));
         data.training_percent_snapshot = Number(training);
         data.standard_version_id = data.standard_version_id || null;
         data.machine_standard_id = data.machine_standard_id || null;
@@ -320,7 +320,6 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         let recoveryError = null;
         const createdIds = [];
         const parentConnection = await getConnection();
-        const endHold = profile.start('connection_hold');
         let endTransaction = () => {};
         try {
             // Keep the report parent and every child row in ONE transaction.
@@ -330,7 +329,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             endTransaction = profile.start('transaction');
             await beginReadCommittedTransaction(parentConnection);
             await createModel.lockClientRequestId(workerId, requestId, parentConnection);
-            const race = await findExistingClientRequest(data, parentConnection);
+            const race = await profile.within('idempotency',()=>findExistingClientRequest(data, parentConnection));
             if (race) {
                 // This branch is read-only apart from the admission lock. No report
                 // was inserted, so a failed COMMIT must not be treated as a new write.
@@ -471,7 +470,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     try { await parentConnection.destroy(); }
                     catch (discardError) { console.error("[KTC][REPORT] connection discard failed", discardError?.code || discardError?.name); }
                 }
-            } finally { endHold(); }
+            }
         }
 
         // The transaction connection has been released by finally before any

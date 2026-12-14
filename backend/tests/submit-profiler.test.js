@@ -33,3 +33,31 @@ test('guard, isolation, error propagation, bounded names and concurrent requests
  assert.equal(p.active(),false);
  }finally{console.log=original;for(const key of Object.keys(env)){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}}
 });
+
+test('pool lease measures wait, SQL and hold once across reuse, transaction and exception',async()=>{
+ const old={...process.env},original=console.log,logs=[];
+ try{
+ Object.assign(process.env,env);console.log=x=>logs.push(x);
+ let busy=false,releases=0;
+ const conn={query(sql,cb){setImmediate(()=>cb(sql==='FAIL'?Error('synthetic failure'):null,[{value:42}]));},release(){assert.equal(busy,true);busy=false;releases++;},destroy(){this.release();}};
+ const pool={getConnection(cb){setImmediate(()=>{assert.equal(busy,false);busy=true;cb(null,conn);});}};
+ p.instrumentPool(pool);
+ const res=new EventEmitter();res.statusCode=201;res.writableFinished=true;res.json=x=>x;
+ await new Promise((resolve,reject)=>p.middleware({method:'POST',url:'/api/production-temp'},res,async()=>{
+ try{
+ const acquire=()=>new Promise((ok,no)=>pool.getConnection((e,c)=>e?no(e):ok(c)));
+ const query=(c,sql)=>new Promise((ok,no)=>c.query(sql,(e,rows)=>e?no(e):ok(rows)));
+ await p.within('authorization',async()=>{const c=await acquire();try{assert.deepEqual(await query(c,'SELECT'),[{value:42}]);}finally{c.release();}});
+ await p.within('report_persistence',async()=>{const c=await acquire();try{await p.measure('transaction',async()=>{await query(c,'BEGIN');await p.within('audit',()=>query(c,'INSERT'));await query(c,'ROLLBACK');});}finally{c.release();}});
+ await p.within('master_data',async()=>{const c=await acquire();try{await assert.rejects(query(c,'FAIL'),/synthetic failure/);}finally{c.destroy();}});
+ assert.equal(busy,false);assert.equal(releases,3);res.emit('finish');resolve();
+ }catch(e){reject(e);}
+ }));
+ const d=JSON.parse(logs[0].slice('KTC_SUBMIT_PROFILE '.length));
+ assert.equal(d.metrics.connection_wait.count,3);assert.equal(d.metrics.connection_hold.count,3);assert.equal(d.metrics.sql.count,5);assert.equal(d.metrics.transaction.count,1);
+ assert.equal(d.groups.authorization.pool_wait_ms.count,1);assert.equal(d.groups.authorization.connection_hold_ms.count,1);assert.equal(d.groups.audit.query_execution_ms.count,1);
+ assert.equal(d.groups.report_persistence.connection_hold_ms.count,1);assert.equal(d.groups.master_data.connection_hold_ms.count,1);
+ for(const g of Object.values(d.groups))for(const v of Object.values(g))assert.ok(v.ms>=0);
+ assert.doesNotMatch(logs[0],/SELECT|INSERT|synthetic failure/);
+ }finally{console.log=original;for(const key of Object.keys(env)){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}}
+});
