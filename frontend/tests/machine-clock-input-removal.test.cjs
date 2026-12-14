@@ -12,3 +12,12 @@ test('CAN and EP line validation retains duration limits without requiring clock
  assert.match(source,/actualHours <= 0 \|\| actualHours > 12/);
  assert.match(source,/grossHours > 12/);
 });
+
+test('shared GC CAN EP machine form has duration inputs only',()=>{
+ const source=read('components/ProcessBasicInfoSection.tsx');
+ assert.doesNotMatch(source,/type=["']time["']|participationStart|participationEnd|data-(?:gc|can|ep)-participation-interval|qua nửa đêm|Giờ tham gia được ghi theo khoảng thời gian/);
+ assert.match(source,/<WorkerTimeInput machine hours=\{line\.hours\} minutes=\{line\.minutes\}/);
+ assert.match(source,/data-worker-time-value="machine-deduction" value=\{formatMachineHours\(getMachineDeductionMinutes\(line\)\)\}/);
+ assert.match(source,/data-worker-time-value="machine-total" value=\{formatMachineHours\(getMachineActualMinutes\(line\) \+ getMachineDeductionMinutes\(line\)\)\}/);
+ assert.match(source,/<MachineProductSelector/);assert.match(source,/<MachineQuantitySection/);
+});
