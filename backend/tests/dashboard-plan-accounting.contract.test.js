@@ -62,5 +62,5 @@ test('worker KPI and its subquery honor the selected process',()=>{
 test('invalidated in-flight dashboard reads cannot repopulate cache',()=>{
  assert.ok(source.includes('const generation = cacheGeneration;'));
  assert.ok(source.includes('cacheGeneration++; dashboardCache.clear();'));
- assert.ok(source.includes('if (generation === cacheGeneration) dashboardCache.set'));
+ assert.ok(source.includes('if (productPage===null && generation === cacheGeneration) dashboardCache.set'));
 });
