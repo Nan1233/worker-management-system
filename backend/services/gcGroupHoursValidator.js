@@ -1,4 +1,5 @@
 'use strict';
+const {query}=require('../models/productionTempModelShared');
 const {groupKey,netHours}=require('../models/gcAccountingModel');
 const {DAILY_HOURS_LIMIT,exceedsDailyHoursLimit}=require('../utils/dailyHoursLimit');
 // Caller holds the worker row lock for the entire validation/write transaction.
@@ -6,7 +7,7 @@ const {DAILY_HOURS_LIMIT,exceedsDailyHoursLimit}=require('../utils/dailyHoursLim
 async function validateGcGroupHours(connection,input){
  const [worker,key]=groupKey(input.workerId,input.requestId);
  const incoming=netHours(input.workerTotalHours,input.workerDeductionHours);
- const [rows]=await connection.query(`SELECT g.gc_group_request_id,g.shift,g.worker_total_hours,g.worker_deduction_hours
+ const rows=await query(connection,`SELECT g.gc_group_request_id,g.shift,g.worker_total_hours,g.worker_deduction_hours
  FROM gc_worker_report_groups g
  WHERE g.worker_id=? AND g.process_id=1 AND g.work_date=? AND g.gc_group_request_id<>?
  AND (EXISTS (SELECT 1 FROM production_reports_temp p WHERE p.worker_id=g.worker_id AND p.process_id=1
