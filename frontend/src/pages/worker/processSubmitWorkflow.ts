@@ -1,4 +1,5 @@
 import { cancelProcessDraftAutosave } from "./processDraftLifecycle";
+import { scheduleProcessSubmitReturn } from "./processSubmitNavigation";
 import axios from "axios";
 import type { NavigateFunction } from "react-router-dom";
 import type { ToastContextValue } from "../../components/feedback/toastContext";
@@ -28,6 +29,7 @@ type Input = {
     draftSaveTimerRef: Ref<number | null>;
     process: string;
     navigate: NavigateFunction;
+    isSubmitRouteCurrent: () => boolean;
     duplicatePrimaryCompletedRef: Ref<boolean>;
     duplicateForceRequestIdRef: Ref<string | null>;
     pendingSplitPayloadsRef: Ref<ProductionReport[]>;
@@ -39,7 +41,7 @@ type Input = {
 export function createProcessSubmitWorkflow({
     validateForm, setSubmitValidationError, showToast, focusValidationTarget,
     submitLockRef, clientRequestIdRef, setSubmitting, buildPayloads,
-    isRestoringDraftRef, resetVersionRef, draftSaveTimerRef, process, navigate,
+    isRestoringDraftRef, resetVersionRef, draftSaveTimerRef, process, navigate, isSubmitRouteCurrent,
     duplicatePrimaryCompletedRef, duplicateForceRequestIdRef, pendingSplitPayloadsRef,
     setDuplicatePrompt, getDuplicateFormSignature
 }: Input) {
@@ -49,7 +51,7 @@ export function createProcessSubmitWorkflow({
         cancelProcessDraftAutosave(draftSaveTimerRef);
         void clearProcessDraftAsync(process);
         clientRequestIdRef.current = null;
-        window.setTimeout(() => navigate("/worker", { replace: true }), 900);
+        scheduleProcessSubmitReturn(isSubmitRouteCurrent, () => navigate("/worker", { replace: true }), (callback, delay) => window.setTimeout(callback, delay));
     };
 
     const handleSubmit =

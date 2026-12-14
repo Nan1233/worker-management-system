@@ -7,6 +7,7 @@ import { createProcessDetailHandlers } from "./processDetailHandlers";
 import {
     useCallback,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState
@@ -17,6 +18,7 @@ import axios from "axios";
 import { clearAuthSession, getStoredUser } from "../../utils/authStorage";
 
 import {
+    useLocation,
     useNavigate,
     useParams
 } from "react-router-dom";
@@ -140,6 +142,12 @@ function ProcessPage() {
 
     const navigate =
         useNavigate();
+    const { key: submitRouteKey } = useLocation();
+    const submitRouteGenerationRef = useRef(0);
+    useLayoutEffect(() => {
+        submitRouteGenerationRef.current += 1;
+        return () => { submitRouteGenerationRef.current += 1; };
+    }, [submitRouteKey]);
 
 
     const {
@@ -898,7 +906,11 @@ const machineAutocompleteOptions =
     const focusValidationTarget = (message: string) =>
         focusProcessValidationTarget(message, usesMultiMachineLines, setShowNg, setShowDeduction);
 
-    const handleSubmit = () => createProcessSubmitWorkflow({
+    const handleSubmit = () => {
+        const generation = submitRouteGenerationRef.current;
+        const origin = window.location.href;
+        return createProcessSubmitWorkflow({
+        isSubmitRouteCurrent: () => submitRouteGenerationRef.current === generation && window.location.href === origin,
         validateForm, setSubmitValidationError, showToast, focusValidationTarget,
         submitLockRef, clientRequestIdRef, setSubmitting,
         buildPayloads: (clientRequestId) => buildProductionReportPayloads({
@@ -924,7 +936,8 @@ const machineAutocompleteOptions =
         isRestoringDraftRef, resetVersionRef, draftSaveTimerRef, process, navigate,
         duplicatePrimaryCompletedRef, duplicateForceRequestIdRef, pendingSplitPayloadsRef,
         setDuplicatePrompt, getDuplicateFormSignature
-    })();
+        })();
+    };
 
     // =====================================================
     // LÀM MỚI FORM

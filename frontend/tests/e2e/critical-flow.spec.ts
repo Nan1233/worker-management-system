@@ -526,6 +526,9 @@ test('MAI: repeated machine/product runs retain child identity through browser l
       await card.locator('[data-machine-time-part="hours"]').fill('1');
       await card.locator('.machine-quantity-ok input').fill(String(run.ok));
     }
+    // Advance browser timers across the create-page success redirect after
+    // navigating to the persisted child. API requests remain real.
+    await worker.clock.install();
     const submission = worker.waitForResponse(r => /^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
     await worker.getByRole('button', { name: 'Nộp dữ liệu' }).click();
     const created = await submission;
@@ -571,11 +574,15 @@ test('MAI: repeated machine/product runs retain child identity through browser l
     // Edit only the second occurrence of the same machine/product, not its sibling.
     const target = ids[2];
     const temp = '/api/production-temp/' + target;
-    await worker.goto(route('/worker/history/' + target + '/edit'));
+    const editPath = '/worker/history/' + target + '/edit';
+    await worker.goto(route(editPath));
+    await worker.clock.runFor(1000);
+    await expect.poll(() => hashPath(worker)).toBe(editPath);
     const lineId = Number(originalLines[2].id);
     expect(Number.isSafeInteger(lineId) && lineId > 0).toBe(true);
     const targetLine = worker.locator(`.machine-line[data-machine-line-id="${lineId}"]`);
     await expect(targetLine).toHaveCount(1);
+    await expect(worker.locator('.machine-line[data-machine-line-id="' + Number(originalLines[0].id) + '"]')).toHaveCount(0);
     const quantity = targetLine.locator('.machine-quantity-ok input');
     await expect(quantity).toHaveCount(1);
     await expect(quantity).toHaveValue('30');

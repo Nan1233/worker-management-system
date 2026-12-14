@@ -163,3 +163,31 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
   assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
   assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
 });
+
+
+test('delayed submission return cannot evict a newer report edit or a remounted form',()=>{
+ const {scheduleProcessSubmitReturn}=require(path.join(src,'pages/worker/processSubmitNavigation.ts'));
+ let generation=1,location='/worker/process/mai',navigations=0;
+ const origin=location,owner=generation;
+ const current=()=>generation===owner&&location===origin;
+ const timers=[];
+ const schedule=(fn,ms)=>{assert.equal(ms,900);timers.push(fn);};
+ const navigate=()=>{navigations++;};
+ scheduleProcessSubmitReturn(current,navigate,schedule);
+ assert.equal(timers.length,1);
+ location='/worker/history/303/edit';
+ timers.shift()();
+ assert.equal(navigations,0,'stale create timer must not redirect the edit');
+ scheduleProcessSubmitReturn(current,navigate,schedule);
+ assert.equal(timers.length,0,'late API completion must not schedule a stale redirect');
+ location=origin;generation++;
+ scheduleProcessSubmitReturn(current,navigate,schedule);
+ assert.equal(timers.length,0,'reentering the same URL does not revive the previous submit');
+ const nextOwner=generation;
+ scheduleProcessSubmitReturn(()=>generation===nextOwner&&location===origin,navigate,schedule);
+ timers.shift()();assert.equal(navigations,1,'current form retains its normal success return');
+ const page=read('pages/worker/ProcessPage.tsx'),workflow=read('pages/worker/processSubmitWorkflow.ts');
+ assert.match(page,/useLayoutEffect\(\(\) => \{\s*submitRouteGenerationRef.current \+= 1;\s*return \(\) => \{ submitRouteGenerationRef.current \+= 1; \};\s*\}, \[submitRouteKey\]\)/);
+ assert.match(page,/isSubmitRouteCurrent: \(\) => submitRouteGenerationRef.current === generation && window.location.href === origin/);
+ assert.match(workflow,/scheduleProcessSubmitReturn\(isSubmitRouteCurrent, \(\) => navigate\("\/worker", \{ replace: true \}\)/);
+});
