@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildGcMonthlyScoreSummaries } = require('../services/gcMonthlyScoreSummary');
+const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require('../services/gcMonthlyScoreSummary');
 
 const base = {
   worker_id: 9001,
@@ -96,4 +96,65 @@ test('GC monthly counts unique approved report IDs while retaining separate runs
  const r={...base,id:101};
  const [summary]=buildGcMonthlyScoreSummaries([r,{...r},{...r,id:102,status:'deleted'},{...r,id:103}]);
  assert.deepEqual([summary.report_count,summary.actual_output,summary.planned_output,summary.percent,summary.score],[2,400,400,100,25]);
+});
+
+test('shared GC event is counted once while worker hours and deductions remain per person', () => {
+  const reports = [
+    {
+      ...base, id: 201, worker_id: 9001, worker_code: 'W1', actual_time: 3,
+      worker_participation_hours: 4, worker_deduction_snapshot: 1,
+      machineLines: [{ id: 1, machine_event_id: 7, machine_time_hours: 4, deductions_json: '[]' }],
+    },
+    {
+      ...base, id: 202, worker_id: 9002, worker_code: 'W2', actual_time: 2,
+      worker_participation_hours: 4, worker_deduction_snapshot: 2,
+      machineLines: [{ id: 2, machine_event_id: 7, machine_time_hours: 4, deductions_json: '[]' }],
+    },
+  ];
+  const workers = buildGcMonthlyScoreSummaries(reports);
+  assert.deepEqual(workers.map((worker) => [
+    worker.worker_id, worker.worker_hours, worker.worker_deduction_hours, worker.planned_output,
+  ]), [[9001, 4, 1, 150], [9002, 4, 2, 100]]);
+
+  const [machine] = buildGcMachineMonthlySummaries(reports, new Map([
+    [7, { id: 7, machine_time_hours: 8, physical_deduction_hours: 0.5 }],
+  ]));
+  assert.deepEqual([
+    machine.machine_hours, machine.machine_deduction_hours, machine.net_machine_hours,
+  ], [8, 0.5, 7.5]);
+});
+
+test('GC monthly worker and machine snapshots retain explicit NULL and zero', () => {
+  const reports = [
+    { ...base, id: 301, worker_participation_hours: 0, worker_deduction_snapshot: 0, actual_time: 0,
+      training_percent_snapshot: 0, operation_mode: 'MACHINE',
+      machineLines: [{ id: 3, machine_event_id: 8, machine_time_hours: 0, deductions_json: '[]' }] },
+    { ...base, id: 302, worker_id: 9002, worker_participation_hours: null,
+      worker_deduction_snapshot: null, actual_time: null, training_percent_snapshot: null,
+      operation_mode: 'MACHINE',
+      machineLines: [{ id: 4, machine_event_id: 9, machine_time_hours: 2, deductions_json: '[]' }] },
+  ];
+  const workers = buildGcMonthlyScoreSummaries(reports);
+  assert.equal(workers.find((worker) => worker.worker_id === 9001).worker_hours, 0);
+  assert.equal(workers.find((worker) => worker.worker_id === 9001).worker_deduction_hours, 0);
+  assert.equal(workers.find((worker) => worker.worker_id === 9001).planned_output, 0);
+  assert.equal(workers.find((worker) => worker.worker_id === 9002).worker_hours, null);
+  assert.equal(workers.find((worker) => worker.worker_id === 9002).worker_deduction_hours, null);
+  assert.equal(workers.find((worker) => worker.worker_id === 9002).planned_output, null);
+
+  const [machine] = buildGcMachineMonthlySummaries(reports, new Map([
+    [8, { id: 8, machine_time_hours: 0, physical_deduction_hours: 0 }],
+  ]));
+  assert.equal(machine.machine_hours, null);
+  assert.equal(machine.machine_deduction_hours, null);
+  assert.equal(machine.net_machine_hours, null);
+});
+
+test('manager monthly response attaches canonical GC machine accounting alongside worker scores', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.resolve(__dirname, '../controllers/managerApprovedReportsController.js'), 'utf8');
+  assert.match(source, /buildGcMachineMonthlySummaries/);
+  assert.match(source, /gc_machine_monthly_summary:/);
+  assert.match(source, /LEFT JOIN machine_production_events/);
 });

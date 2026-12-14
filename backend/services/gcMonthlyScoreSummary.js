@@ -2,12 +2,20 @@
 
 const { calculateMaiDoMonthlyScore, asNumber } = require('../../shared/productionMetricPrimitives.cjs');
 const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
+const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
 
 // GC PRODUCT's approved-report summary derives its untrained worker plan from
 // the approved standard and worker net-time snapshots, then applies the
 // immutable training snapshot exactly once.
 // Keep scoring thresholds shared with the workbook's existing monthly score
 // calculation; this does not alter MAI/DO target semantics.
+function sumNullable(values) {
+  const numbers = values.map((value) => asNumber(value));
+  if (!numbers.length || numbers.some((value) => value === null)) return null;
+  const total = numbers.reduce((sum, value) => sum + value, 0);
+  return Number.isFinite(total) ? total : null;
+}
+
 function buildGcMonthlyScoreSummaries(rows) {
   const groups = new Map();
   const seenReportIds = new Set();
@@ -41,6 +49,12 @@ function buildGcMonthlyScoreSummaries(rows) {
         : asNumber(row.tt));
     const standard = asNumber(row.standard_output);
     const hours = asNumber(row.actual_time ?? row.actual_hours);
+    const workerHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_participation_hours')
+      ? row.worker_participation_hours
+      : row.actual_time ?? row.actual_hours);
+    const workerDeductionHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_deduction_snapshot')
+      ? row.worker_deduction_snapshot
+      : row.deduction_time);
     const untrainedPlan = standard !== null && hours !== null && standard >= 0 && hours >= 0
       ? standard * hours
       : null;
@@ -51,7 +65,7 @@ function buildGcMonthlyScoreSummaries(rows) {
     const plannedOutput = untrainedPlan !== null && factor !== null
       ? untrainedPlan * factor
       : null;
-    groups.get(key).rows.push({ output, plannedOutput });
+    groups.get(key).rows.push({ output, plannedOutput, workerHours, workerDeductionHours });
   }
 
   return [...groups.values()].map(({ rows: reportRows, ...identity }) => {
@@ -63,8 +77,52 @@ function buildGcMonthlyScoreSummaries(rows) {
       planned_output: score.plannedOutput,
       percent: score.achievement === null ? null : score.achievement * 100,
       score: score.score,
+      worker_hours: sumNullable(reportRows.map((row) => row.workerHours)),
+      worker_deduction_hours: sumNullable(reportRows.map((row) => row.workerDeductionHours)),
     };
   });
 }
 
-module.exports = { buildGcMonthlyScoreSummaries };
+function buildGcMachineMonthlySummaries(rows, physicalEventsById = new Map()) {
+  const months = new Map();
+  const contexts = new Map();
+  const seenReportIds = new Set();
+
+  for (const row of rows || []) {
+    if (String(row.process_code || '').trim().toUpperCase() !== 'GC'
+      || String(row.status || '').trim().toLowerCase() !== 'approved'
+      || String(row.operation_mode || '').trim().toUpperCase() !== 'MACHINE') continue;
+
+    const reportId = Number(row.id);
+    if (Number.isSafeInteger(reportId) && reportId > 0) {
+      if (seenReportIds.has(reportId)) continue;
+      seenReportIds.add(reportId);
+    }
+    const month = normalizeDateKey(row.work_date).slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) continue;
+
+    if (!months.has(month)) {
+      months.set(month, { grossHours: 0, deductionHours: 0, sources: new Set() });
+      contexts.set(month, { seenEvents: new Set(), seenDeductionKeys: new Set() });
+    }
+    const accounting = buildGiaCongMachineAccounting(row, physicalEventsById, contexts.get(month));
+    const total = months.get(month);
+    total.grossHours = total.grossHours === null || accounting.grossHours === null
+      ? null : total.grossHours + accounting.grossHours;
+    total.deductionHours = total.deductionHours === null || accounting.deductionHours === null
+      ? null : total.deductionHours + accounting.deductionHours;
+    total.sources.add(accounting.source);
+  }
+
+  return [...months].sort(([left], [right]) => left.localeCompare(right)).map(([year_month, total]) => ({
+    process_code: 'GC',
+    year_month,
+    machine_hours: total.grossHours,
+    machine_deduction_hours: total.deductionHours,
+    net_machine_hours: total.grossHours === null || total.deductionHours === null
+      ? null : Math.max(0, total.grossHours - total.deductionHours),
+    source: total.sources.size === 1 ? [...total.sources][0] : 'MIXED',
+  }));
+}
+
+module.exports = { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries };
