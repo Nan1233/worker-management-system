@@ -8,7 +8,7 @@ on:
         options: [write-only, full]
         default: write-only
   push:
-    branches: [test]
+    branches: [test, 'fix/gc-accounting-completion']
     paths:
       - '.github/workflows/isolated-load-test.yml'
       - 'backend/database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'
@@ -23,7 +23,11 @@ permissions:
   contents: read
 jobs:
   load:
-    if: github.ref == 'refs/heads/test'
+    if: github.ref == 'refs/heads/test' || github.ref == 'refs/heads/fix/gc-accounting-completion'
+    strategy:
+      fail-fast: false
+      matrix:
+        repetition: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -44,6 +48,9 @@ jobs:
       DB_PASSWORD: disposable-ci-fixture
       DB_NAME: worker_management_staging_local
       DB_SSL: 'false'
+      DB_CONNECTION_LIMIT: '20'
+      DB_QUEUE_LIMIT: '2000'
+      KTC_SUBMIT_PROFILE: '1'
       PORT: 19080
       NODE_ENV: test
       KTC_RUNTIME_ENV_CLASS: STAGING
@@ -105,12 +112,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         with:
-          name: isolated-excel-results
+          name: isolated-excel-results-${{ matrix.repetition }}
           path: |
             validation-artifacts/excel-http.json
             validation-artifacts/concurrent-excel.json
           if-no-files-found: warn
       - name: Worker load ramp
+        if: github.ref == 'refs/heads/test'
         shell: bash
         run: |
           set -euo pipefail
@@ -121,13 +129,16 @@ jobs:
       - name: Worst-case 400 worker report write burst
         shell: bash
         run: node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Summarize isolated request profiles
+        if: always()
+        run: node scripts/zero-cost/summarize-submit-profile.cjs validation-artifacts/backend.log validation-artifacts/submit-profile.json
       - name: Show backend diagnostics on write failure
         if: failure()
         run: grep -E 'Unknown column|ER_BAD_FIELD_ERROR' validation-artifacts/backend.log | cut -c1-300 | tail -n 15 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: isolated-load-results
+          name: isolated-load-results-${{ matrix.repetition }}
           path: validation-artifacts/*.json
           if-no-files-found: warn
       - name: Clean private fixture
