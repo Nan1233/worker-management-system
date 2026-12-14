@@ -2,6 +2,8 @@ name: RC 2026-12-09 Safe Source Verification (no deploy)
 on:
   push:
     branches: [fix/release-candidate-2026-12-09, fix/gc-accounting-completion]
+    paths:
+      - '.github/workflows/rc-2026-12-09-safe-verify.yml'
   pull_request:
     branches: [test]
     paths:
