@@ -1,3 +1,4 @@
+import { createDashboardRequestGate } from "./dashboardRequestGate";
 import { productionToday, productionMonthRange } from "../../utils/productionCalendar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CalendarDays, Download, RefreshCw, Search, Activity, Factory, Users, Package, CheckCircle2, AlertTriangle } from "lucide-react";
@@ -30,8 +31,43 @@ export default function ProcessTrackingDetail(){
  const [summary,setSummary]=useState<Summary|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState("");
  const [tab,setTab]=useState<Tab>("machine");const [search,setSearch]=useState("");
  const [sort,setSort]=useState("name");const [page,setPage]=useState(1);
- const load=useCallback(async()=>{setLoading(true);setError("");try{const params={from:applied.from,to:applied.to,process_id:processId};const response=await api.get("/dashboard/summary",{params:{...params,product_page:1}});const data=response.data?.data as Summary;if(!data?.processes?.some(x=>String(x.id)===String(processId)))throw new Error("Công đoạn không tồn tại hoặc nằm ngoài phạm vi được phân công.");if(!data.product_page)throw new Error("API chưa hỗ trợ phân trang sản phẩm đầy đủ.");const products=[...data.product_summary];const seen=new Set(products.map(x=>x.product_code));let cursor=data.product_page;while(cursor.has_more){const next=cursor.page+1;const response=await api.get("/dashboard/summary",{params:{...params,product_page:next}});const chunk=response.data?.data as Summary;if(chunk.product_page?.page!==next||!chunk.product_summary.length)throw new Error("Không thể tải đầy đủ danh sách sản phẩm.");for(const item of chunk.product_summary){if(seen.has(item.product_code))throw new Error("Dữ liệu sản phẩm thay đổi khi tải. Vui lòng làm mới.");seen.add(item.product_code);products.push(item);}cursor=chunk.product_page;}setPage(1);setSummary({...data,product_summary:products});}catch(e:unknown){setError(e instanceof Error?e.message:"Không thể tải dữ liệu công đoạn.");setSummary(null);}finally{setLoading(false);}},[processId,applied.from,applied.to]);
- useEffect(()=>{void load();},[load]);
+ const [requestGate]=useState(createDashboardRequestGate);
+ const load=useCallback(async()=>{
+   const {signal,isCurrent}=requestGate.start();
+   setLoading(true);setError("");
+   try{
+     const params={from:applied.from,to:applied.to,process_id:processId};
+     const response=await api.get("/dashboard/summary",{params:{...params,product_page:1},signal});
+     if(!isCurrent())return;
+     const data=response.data?.data as Summary;
+     if(!data?.processes?.some(x=>String(x.id)===String(processId)))throw new Error("Công đoạn không tồn tại hoặc nằm ngoài phạm vi được phân công.");
+     if(!data.product_page)throw new Error("API chưa hỗ trợ phân trang sản phẩm đầy đủ.");
+     const products=[...data.product_summary];
+     const seen=new Set(products.map(x=>x.product_code));
+     let cursor=data.product_page;
+     while(cursor.has_more){
+       if(!isCurrent())return;
+       const next=cursor.page+1;
+       const response=await api.get("/dashboard/summary",{params:{...params,product_page:next},signal});
+       if(!isCurrent())return;
+       const chunk=response.data?.data as Summary;
+       if(chunk.product_page?.page!==next||!chunk.product_summary.length)throw new Error("Không thể tải đầy đủ danh sách sản phẩm.");
+       for(const item of chunk.product_summary){
+         if(seen.has(item.product_code))throw new Error("Dữ liệu sản phẩm thay đổi khi tải. Vui lòng làm mới.");
+         seen.add(item.product_code);products.push(item);
+       }
+       cursor=chunk.product_page;
+     }
+     if(!isCurrent())return;
+     setPage(1);setSummary({...data,product_summary:products});
+   }catch(e:unknown){
+     if(!isCurrent())return;
+     setError(e instanceof Error?e.message:"Không thể tải dữ liệu công đoạn.");setSummary(null);
+   }finally{
+     if(isCurrent())setLoading(false);
+   }
+ },[requestGate,processId,applied.from,applied.to]);
+ useEffect(()=>{void load();return requestGate.cancel;},[load,requestGate]);
  const process=summary?.processes.find(x=>String(x.id)===String(processId));
  const isCan=process?.process_code?.toUpperCase()==="CAN"||[8,60002].includes(Number(processId));
  const isEp=process?.process_code?.toUpperCase()==="EP"||[7,60003].includes(Number(processId));
@@ -51,7 +87,7 @@ export default function ProcessTrackingDetail(){
  const csvRows=rows.map(x=>tab==="machine"?{"Mã máy":(x as Machine).machine_code,"KH":(x as Machine).maximum_output,"TT":(x as Machine).counted_output,"OK":(x as Machine).ok,"NG":(x as Machine).ng,"Giờ máy":(x as Machine).machine_hours,"% đạt":p((x as Machine).counted_output,(x as Machine).maximum_output)}:tab==="product"?{"Mã SP":(x as Product).product_code,"KH":(x as Product).planned_quantity,"TT":(x as Product).quantity,"OK":(x as Product).ok,"NG":(x as Product).ng,"% đạt":p((x as Product).quantity,(x as Product).planned_quantity)}:{"Mã NV":(x as Worker).worker_code,"Họ tên":(x as Worker).full_name,"KH":(x as Worker).planned_output,"TT":(x as Worker).actual_output,"Giờ công":(x as Worker).worker_hours,"% đạt":p((x as Worker).actual_output,(x as Worker).planned_output)});
  return <main className="process-tracking-page ptd-dashboard">
  <button className="process-tracking-back" onClick={()=>navigate("..")} type="button"><ArrowLeft size={15}/> Danh sách công đoạn</button>
- <header className="ptd-heading"><div className="ptd-heading-title"><span className="ptd-heading-icon"><Factory size={23}/></span><div><h1>{process?.process_name||"Gia công"}</h1><p>Theo dõi sản lượng, hiệu suất máy và thành tích công nhân</p></div></div><div className="ptd-filters"><label>Tháng<select value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>Tháng {i+1}</option>)}</select></label><label>Năm<select value={year} onChange={e=>setYear(Number(e.target.value))}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label><button className="ptd-primary" onClick={()=>setApplied(productionMonthRange(month,year))}><CalendarDays size={15}/> Lọc dữ liệu</button><button className="ptd-icon-button" onClick={()=>void load()} title="Làm mới" aria-label="Làm mới" disabled={loading}><RefreshCw size={17}/></button></div></header>
+ <header className="ptd-heading"><div className="ptd-heading-title"><span className="ptd-heading-icon"><Factory size={23}/></span><div><h1>{process?.process_name||"Gia công"}</h1><p>Theo dõi sản lượng, hiệu suất máy và thành tích công nhân</p></div></div><div className="ptd-filters"><label>Tháng<select value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>Tháng {i+1}</option>)}</select></label><label>Năm<select value={year} onChange={e=>setYear(Number(e.target.value))}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label><button className="ptd-primary" onClick={()=>{const range=productionMonthRange(month,year);if(range.from===applied.from&&range.to===applied.to){void load();return;}requestGate.cancel();setLoading(true);setApplied(range);}}><CalendarDays size={15}/> Lọc dữ liệu</button><button className="ptd-icon-button" onClick={()=>void load()} title="Làm mới" aria-label="Làm mới" disabled={loading}><RefreshCw size={17}/></button></div></header>
  {loading?<div className="process-tracking-state">Đang tải dữ liệu…</div>:error?<div className="process-tracking-state error" role="alert">{error}</div>:<>
  <div className="ptd-period">Dữ liệu đã duyệt · {applied.from.split("-").reverse().join("/")} – {applied.to.split("-").reverse().join("/")}</div>
  <section className="ptd-kpis"><article><span className="ptd-kpi-icon blue"><Package/></span><div><small>Kế hoạch (KH)</small><strong>{n(planned)} <em>{isCan?"kg":"sp"}</em></strong></div></article><article><span className="ptd-kpi-icon green"><CheckCircle2/></span><div><small>Thực tế (TT)</small><strong>{n(total)} <em>{isCan?"kg":"sp"}</em></strong></div></article><article><span className="ptd-kpi-icon blue"><Activity/></span><div><small>Hoàn thành KH</small><strong className="green-text">{p(total,planned)}</strong></div></article><article><span className="ptd-kpi-icon red"><AlertTriangle/></span><div><small>Tỷ lệ NG</small><strong className="red-text">{p(totalNg,total)} <em>({n(totalNg)} {isCan?"kg":"sp"})</em></strong></div></article></section>
