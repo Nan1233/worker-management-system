@@ -55,7 +55,7 @@ jobs:
       - name: Frontend lint
         if: matrix.suite == 'lint' && steps.scope.outputs.frontend == 'true'
         working-directory: frontend
-        run: npm run lint
+        run: npm run lint -- --concurrency auto
       - name: Focused Desktop
         if: matrix.area == 'desktop' && steps.scope.outputs.desktop == 'true'
         working-directory: desktop

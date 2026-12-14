@@ -48,3 +48,28 @@ test('manual output ceiling avoids process acquisition only when identity is irr
  const zero=await getManualOutputCeilingViolation({...body,process_id:1,product_name:'KTCD'},{query:async()=>[[{process_code:'GC'}]],resolve:async()=>{throw Error('zero standard must not resolve');}});assert.equal(zero,null);
  console.log('TASK16_MANUAL_CEILING_ACQUISITION_PASS');
 });
+
+test('historical lookup keeps legacy fallback, gap, conflict and snapshot distinct',async()=>{
+ const {createStandardResolver}=require('../services/standardResolutionService');
+ const version={id:17,process_id:3,product_code:'P1',standard_output:80,version_no:1,effective_from:'2026-12-01',effective_to:'2026-12-31',status:'active'};
+ const product={product_standard_id:5,product_code:'P1',standard_output:100,work_type:'DO'};
+ const args={processId:3,productCode:'P1',workDate:'2026-12-14',operationMode:'MANUAL'};
+ async function fixture(rows,expectedError=null,snapshot=false){
+  const calls=[];
+  const resolver=createStandardResolver({cacheResults:false,query:async(sql,params)=>{
+   calls.push(sql);
+   if(sql.includes('FROM product_standards ps'))return [product];
+   if(sql.includes('WHERE id=? AND process_id=?'))return [version];
+   assert.match(sql,/history_witness/);assert.deepEqual(params,[3,'P1','2026-12-14','2026-12-14',3,'P1']);return rows;
+  }});
+  const promise=resolver.resolveStandard({...args,...(snapshot?{standardVersionId:17}:{})});
+  if(expectedError){await assert.rejects(promise,{code:expectedError});assert.equal(calls.length,2);return;}
+  const result=await promise;assert.equal(calls.length,2);return result;
+ }
+ const legacy=await fixture([]);assert.equal(legacy.standardOutput,100);assert.equal(legacy.standardVersionId,null);
+ await fixture([{...version,history_witness:1}],'HISTORICAL_STANDARD_NOT_FOUND');
+ const current=await fixture([{...version,history_witness:0},{...version,history_witness:1}]);assert.equal(current.standardVersionId,17);assert.equal(current.standardOutput,80);
+ await fixture([{...version,history_witness:0},{...version,id:18,history_witness:0}],'STANDARD_EFFECTIVE_RANGE_CONFLICT');
+ const snapshot=await fixture([],null,true);assert.equal(snapshot.standardVersionId,17);assert.equal(snapshot.standardOutput,80);
+ console.log('TASK16_HISTORICAL_SINGLE_ACQUISITION_PASS');
+});
