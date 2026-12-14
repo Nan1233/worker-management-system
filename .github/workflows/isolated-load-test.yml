@@ -26,6 +26,8 @@ on:
       - 'backend/routes/**'
       - 'backend/middleware/**'
       - 'backend/utils/submitProfiler.js'
+      - 'backend/utils/dateKey.js'
+      - 'backend/controllers/productionTempControllerUtils.js'
       - 'scripts/zero-cost/capture-commit-diagnostics.sh'
       - 'scripts/zero-cost/summarize-submit-profile.cjs'
       - 'backend/tests/submit-profiler.test.js'

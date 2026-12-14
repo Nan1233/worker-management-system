@@ -76,3 +76,15 @@ test('historical lookup keeps legacy fallback, gap, conflict and snapshot distin
  const snapshot=await fixture([],null,true);assert.equal(snapshot.standardVersionId,17);assert.equal(snapshot.standardOutput,80);
  console.log('TASK16_HISTORICAL_SINGLE_ACQUISITION_PASS');
 });
+
+
+test('Vietnam date formatter reuse preserves calendar boundaries and does not cache the day',()=>{
+ const {getVietnamDateKey,toDateKey}=require('../utils/dateKey');
+ const controller=require('../controllers/productionTempControllerUtils');
+ const cases=[['2026-12-31T16:59:59.999Z','2026-12-31'],['2026-12-31T17:00:00.000Z','2027-01-01'],['2024-02-28T17:00:00.000Z','2024-02-29'],['2024-02-29T17:00:00.000Z','2024-03-01']];
+ for(const [iso,expected] of [...cases,...cases.slice().reverse()])assert.equal(getVietnamDateKey(new Date(iso)),expected);
+ const before=getVietnamDateKey();const actual=controller.getVietnamDateKey();const after=getVietnamDateKey();assert.ok(actual===before||actual===after);
+ assert.throws(()=>getVietnamDateKey(new Date(NaN)),RangeError);
+ assert.equal(toDateKey(new Date(NaN)),'');assert.equal(toDateKey('2026-12-31T17:00:00Z'),'2026-12-31');
+ console.log('TASK16_VIETNAM_DATE_FORMATTER_REUSE_PASS');
+});
