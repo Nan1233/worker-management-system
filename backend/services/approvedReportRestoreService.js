@@ -185,7 +185,7 @@ function createApprovedReportRestoreService({
         const {canProductionInterval} = require('../domain/canParticipationPolicy');
         const currentLines = current.machineLines.map(entry=>entry.line);
         const machineLines = target.machineLines.map(entry=>entry.line);
-        const scope = {processId:target.report.process_id,workerId:target.report.worker_id,machineLines,excludeApprovedReportId:id,excludeTempReportId:currentRow.source_temp_id};
+        const scope = {processId:target.report.process_id,workerId:target.report.worker_id,machineLines,workDate:target.report.work_date,shift:target.report.shift,totalTime:target.report.total_time,actualTime:target.report.actual_time,deductionTime:target.report.deduction_time,excludeApprovedReportId:id,excludeTempReportId:currentRow.source_temp_id};
         const currentScope = {workerId:currentRow.worker_id,machineLines:currentLines};
         if (currentRow.status!=='approved' || target.report.status!=='approved' ||
             String(target.report.source_temp_id)!==String(currentRow.source_temp_id) ||
@@ -194,7 +194,7 @@ function createApprovedReportRestoreService({
         }
         // A restore is a new occupancy decision. Unknown historical
         // intervals cannot be promoted to an invented reservation.
-        if (machineLines.length!==1 || !canProductionInterval(machineLines[0],target.report.work_date,target.report.shift)) throw httpError(422,'CAN_CAPACITY_SCOPE_INVALID','Cán: phiên bản khôi phục có khoảng tham gia, ngày sản xuất hoặc ca không hợp lệ');
+        if (machineLines.length!==1 || ([machineLines[0].participation_start_at,machineLines[0].participation_end_at].every(v=>v!=null) && !canProductionInterval(machineLines[0],target.report.work_date,target.report.shift))) throw httpError(422,'CAN_CAPACITY_SCOPE_INVALID','Cán: phiên bản khôi phục có khoảng tham gia, ngày sản xuất hoặc ca không hợp lệ');
         const capacity = await checkCanApprovedScope(connection,scope);
         if (!capacity.valid) throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Cán: phiên bản khôi phục bị chồng lấn',capacity.errors);
       }

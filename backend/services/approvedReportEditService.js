@@ -171,7 +171,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       const [machineLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE',[Number(reportId)]);
       const {canIdentityKeys} = require('../domain/canCapacityTransaction');
       const {canInterval,parseCanTime} = require('../domain/canParticipationPolicy');
-      const scope = {processId:before.process_id,workerId:before.worker_id,machineLines,excludeApprovedReportId:Number(reportId),excludeTempReportId:lockedRows[0].source_temp_id};
+      const scope = {processId:before.process_id,workerId:before.worker_id,machineLines,workDate:before.work_date,shift:before.shift,totalTime:before.total_time,actualTime:before.actual_time,deductionTime:before.deduction_time,excludeApprovedReportId:Number(reportId),excludeTempReportId:lockedRows[0].source_temp_id};
       const lockedKeys = canIdentityKeys(canEditScope);
       const signature = lines => lines.map(line=>JSON.stringify([Number(line.id),Number(line.machine_id)||0,String(line.machine_code),String(parseCanTime(line.participation_start_at)),String(parseCanTime(line.participation_end_at))])).sort().join('|');
       if (machineLines.length!==1 || canIdentityKeys(scope).some(key=>!lockedKeys.includes(key)) || signature(machineLines)!==signature(canEditScope.machineLines)) {
@@ -179,7 +179,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       }
       // Retain historical unknown intervals for non-assignment edits, never
       // manufacture a timestamp. Known intervals still require admission.
-      if (canInterval(machineLines[0])) {
+      {
         const capacity = await checkCanApprovedScope(connection,scope);
         if (!capacity.valid) throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Cán: khoảng tham gia bị chồng lấn',capacity.errors);
       }
