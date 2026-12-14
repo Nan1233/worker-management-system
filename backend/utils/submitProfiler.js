@@ -1,7 +1,7 @@
 'use strict';
 const { AsyncLocalStorage } = require('node:async_hooks');
 const store = new AsyncLocalStorage();
-const names = new Set(['jwt','session','user','cache_hit','cache_miss','cache_join','role','permission','request_validation','business_validation','master_validation','standard_resolution','persistence','audit','connection_wait','sql','transaction','connection_hold','serialization']);
+const names = new Set(['jwt','session','user','cache_hit','cache_miss','cache_join','role','permission','authorization_query','request_validation','business_validation','master_validation','standard_resolution','persistence','audit','connection_wait','sql','transaction','connection_hold','serialization']);
 function enabled(env=process.env) {
  return env.NODE_ENV==='test' && env.KTC_SUBMIT_PROFILE==='1' && env.KTC_LOAD_CONFIRM==='ISOLATED_TEST_ONLY' && env.KTC_RUNTIME_ENV_CLASS==='STAGING' && env.DB_HOST==='127.0.0.1' && env.DB_NAME==='worker_management_staging_local' && env.KTC_CLOUDFLARE_WORKER!=='true';
 }
