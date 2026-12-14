@@ -28,8 +28,8 @@ const monthRange = (yearMonth) => {
 const { buildGiaCongMachineAccounting: buildSharedGiaCongMachineAccounting } = require("./giaCongMachineAccounting");
 
 // Keep monthly export on the same canonical accounting logic as company-data export.
-const buildGiaCongMachineAccounting = (report, machineLines, eventMap) => {
-    const accounting = buildSharedGiaCongMachineAccounting({ ...report, machineLines }, eventMap);
+const buildGiaCongMachineAccounting = (report, machineLines, eventMap, context) => {
+    const accounting = buildSharedGiaCongMachineAccounting({ ...report, machineLines }, eventMap, context);
     return {
         ...accounting,
         deductions: accounting.deductions.map((item) => ({
@@ -150,11 +150,12 @@ const loadMonthReports = async (yearMonth) => {
     if (machineEventIds.length) {
         const eventPlaceholders = machineEventIds.map(() => '?').join(',');
         machineEventRows = await query(
-            `SELECT id,machine_time_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
+            `SELECT id,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
             machineEventIds
         );
     }
     const machineEventMap = new Map(machineEventRows.map((row) => [Number(row.id), row]));
+    const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
     reports.forEach((report) => {
         const id = Number(report.id);
         report.deductions = deductions.get(id) || [];
@@ -164,15 +165,16 @@ const loadMonthReports = async (yearMonth) => {
             return {
                 ...line,
                 excel_machine_time_hours: Number(line.machine_event_id)
-                    ? (event ? Math.max(0, Number(event.machine_time_hours) || 0) : 0)
+                    ? (event?.machine_time_hours == null ? null : Math.max(0, Number(event.machine_time_hours)))
                     : Math.max(0, Number(line.machine_time_hours) || 0)
             };
         });
         report.machineLines = lines;
         Object.assign(report, calculateReportPerformance({ report, machineLines: lines }));
         if (String(report.process_code || '').toUpperCase() === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE') {
-            report.machineAccounting = buildGiaCongMachineAccounting(report, lines, machineEventMap);
-            report.deductions = report.machineAccounting.deductions;
+            report.machineAccounting = buildGiaCongMachineAccounting(report, lines, machineEventMap, machineAccountingContext);
+            // Keep worker deductions intact; physical deductions belong to machine accounting.
+            report.machineDeductions = report.machineAccounting.deductions;
         }
     });
 
