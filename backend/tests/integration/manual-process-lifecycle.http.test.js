@@ -1349,3 +1349,51 @@ test('SX3 approved operational oracle across monthly API dashboard and common Ex
  }finally{await fs.rm(root,{recursive:true,force:true});}
  console.log('SX3_OPERATIONAL_ORACLE_PASS');
 });
+
+test('Task12 all nine approved Dashboard scopes independent quantity oracle',opts,async()=>{
+ const db=state.db,day=h.vnDate(-25);
+ const codes=['GC','MAI','DO','K1','K2','CAN','EP','XLBV','SX3'];
+ const [processes]=await db.query('SELECT id,process_code FROM processes WHERE process_code IN (?)',[codes]);
+ assert.equal(processes.length,9);
+ const admin=await h.createUser(db,{username:'task12-admin',role:'admin'});
+ const manager=await h.createUser(db,{username:'task12-manager',role:'manager',processCodes:['GC']});
+ const adminToken=(await h.login('task12-admin',admin.password)).token;
+ const managerToken=(await h.login('task12-manager',manager.password)).token;
+ const get=async(token,id)=>h.request('GET','/api/dashboard/summary?from='+day+'&to='+day+(id?'&process_id='+id:''),{token});
+ for(const p of processes){
+   const code=p.process_code;
+   const actor=await h.createUser(db,{username:'task12-'+code.toLowerCase(),role:'worker',workerCode:'T12'+code,processCodes:[code]});
+   const add=async(table,status,ok,ng,output,extra=null)=>{
+     const [r]=await db.query('INSERT INTO ?? (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,training_percent_snapshot,status,extra_data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[table,actor.workerId,p.id,day,'A','T12-'+code,'MANUAL',ok,ng,output,2,2,0,100,50,status,extra]);return r.insertId;
+   };
+   const parent=await add('production_reports','approved',900,99,999);
+   const id=await add('production_reports','approved',90,10,100,JSON.stringify({split_from_report_id:parent}));
+   await add('production_reports_temp','pending',900,99,999);
+   await add('production_reports','deleted',900,99,999);
+   if(!['CAN','EP','XLBV','SX3'].includes(code)){
+     const [machines]=await db.query('SELECT id,machine_code FROM machines WHERE process_id=? LIMIT 1',[p.id]);
+     if(machines.length)await db.query('INSERT INTO production_report_machine_lines (report_id,machine_id,machine_code,product_code,machine_time_hours,standard_output,maximum_output,counted_output,ok_quantity,ng_quantity) VALUES (?,?,?,?,?,?,?,?,?,?)',[id,machines[0].id,machines[0].machine_code,'T12-'+code,2,100,200,100,90,10]);
+   }
+   const response=await get(adminToken,p.id);
+   assert.equal(response.status,200,code+JSON.stringify(response.body));
+   const d=response.body.data;
+   assert.deepEqual([d.approved_count,d.total_ok,d.total_ng],[1,90,10],code);
+   const w=d.worker_summary.find(r=>r.worker_code==='T12'+code);
+   assert.ok(w,code);assert.equal(w.actual_output,100,code);
+   assert.deepEqual([d.daily_summary[0].ok,d.shift_summary[0].ng],[90,10],code);
+   const product=d.product_summary.find(r=>r.product_code==='T12-'+code);
+   if(product)assert.deepEqual([product.quantity,product.ok,product.ng],[100,90,10],code);
+ }
+ const all=await get(adminToken);
+ assert.equal(all.status,200,JSON.stringify(all.body));
+ assert.equal(all.body.data.approved_count,9);
+ assert.equal(all.body.data.process_summary.length,9);
+ assert.equal(all.body.data.total_ok,null,'mixed kg and pieces cannot be summed');
+ const scoped=await get(managerToken);
+ assert.equal(scoped.status,200,JSON.stringify(scoped.body));
+ assert.equal(scoped.body.data.approved_count,1);
+ assert.deepEqual(scoped.body.data.process_summary.map(r=>r.process_code),['GC']);
+ const forbidden=await get(managerToken,processes.find(p=>p.process_code==='EP').id);
+ assert.equal(forbidden.status,404);
+ console.log('TASK12_NINE_PROCESS_SCOPE_ORACLE_PASS');
+});
