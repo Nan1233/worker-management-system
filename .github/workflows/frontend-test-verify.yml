@@ -1,4 +1,4 @@
-name: KTC TEST Frontend Verify (no deploy)
+name: KTC TEST Frontend CI (no deploy)
 
 on:
   pull_request:
@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - test
+      - ci/frontend-test-deploy
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-test-verify.yml"
@@ -17,7 +18,7 @@ permissions:
 
 concurrency:
   group: ktc-test-frontend-verify-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -55,3 +56,58 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+
+      - name: Read-only backend connectivity gate
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const base = 'https://ktc-be-test.nan978971.workers.dev';
+          const origin = 'https://ktc-fe-test.nan978971.workers.dev';
+          assert.equal(JSON.parse(fs.readFileSync('wrangler.jsonc')).name, 'ktc-fe-test');
+          assert.ok(fs.readFileSync('.env.test','utf8').split(/\r?\n/).includes('VITE_API_URL=' + base + '/api'));
+          (async () => {
+            for (const [path,status] of [['/api/health/live',200],['/api/health/ready',200],['/api/admin/control/session',401]]) {
+              const res = await fetch(base + path,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{Origin:origin}});
+              assert.equal(res.status,status,path);
+              if(path.endsWith('/ready')) assert.equal((await res.json()).status,'ready');
+            }
+            const cors = await fetch(base+'/api/auth/login',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'},signal:AbortSignal.timeout(20000)});
+            assert.ok(cors.ok);
+            assert.ok([origin,'*'].includes(cors.headers.get('access-control-allow-origin')));
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Stamp build provenance
+        run: |
+          node -e 'require("fs").writeFileSync("dist/ktc-build.json",JSON.stringify({sha:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID}))'
+      - name: Hash release bundle
+        run: |
+          cd dist
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-bundle
+          path: frontend/dist
+          if-no-files-found: error
+
+  cloudflare-preflight:
+    needs: verify
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/ci/frontend-test-deploy' || github.ref == 'refs/heads/test')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check existing credentials and rollback target without writes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing Cloudflare token"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing Cloudflare account ID"; exit 1; }
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/ktc-fe-test"
+          version=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/deployments" | jq -er '.result.deployments[0].versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id')
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/versions/$version" | jq -e --arg v "$version" '.success and .result.id == $v' >/dev/null
+          echo "Read access and rollback version verified: $version"
+
