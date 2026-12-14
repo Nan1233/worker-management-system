@@ -229,6 +229,7 @@ export const decimalHoursToText = (value: string): string => {
 };
 
 export const initialForm: FormState = {
+    gcWorkerTotalHours: "", gcWorkerDeductionHours: "",
     workDate: getCurrentLocalDate(), shift: "A", workerCode: "", workerName: "", trainingPercent: "",
     machineNo: "", xlbvClassification: "", xlbvEligibleHours: "", xlbvDescription: "", k2ShortageHours: "", k2WorkbookMode: "", totalTime: "", actualTime: "", actualHours: "", actualMinutes: "", deductionTime: "",
     productName: "", standardOutput: "", actualOutput: "", ttOk: "", ttNg: "", otherNgName: "", otherDeductionName: "", k1DeductionWork: "", kqdFirst: "", kqdDapLai: "", kqdTuot: "",

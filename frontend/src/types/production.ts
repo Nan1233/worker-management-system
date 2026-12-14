@@ -48,6 +48,8 @@ export interface XlbvMappingSnapshot extends XlbvMappingInput {
 export type ProductionExtraData = Record<string, string | number | boolean | null | Array<{ machine_code: string; product_code: string; quantity: number }> | XlbvMappingInput | undefined> & { xlbv_mapping_v1?: XlbvMappingInput | XlbvMappingSnapshot };
 
 export interface ProductionReport {
+    worker_total_hours?: number | null;
+    worker_deduction_hours?: number | null;
     id?: number;
     worker_id?: number;
     process_id: number;

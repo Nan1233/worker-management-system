@@ -1,3 +1,4 @@
+import { gcWorkerHours } from "./gcWorkerHours";
 import { isXlbv, xlbvPayload } from "./xlbvFormContract";
 import type { MachineOption, ProductStandardOption } from "../../services/masterDataService";
 import type { ProductionReport } from "../../types/production";
@@ -294,7 +295,10 @@ export function buildProductionReportPayload(args: {
     }
   }
 
+  const gcAttendance = isGcMachineLineAccounting && !isCvk && !isNonProductWorkWithinProcess ? gcWorkerHours(args.form.gcWorkerTotalHours,args.form.gcWorkerDeductionHours) : null;
+  if (isGcMachineLineAccounting && !isCvk && !isNonProductWorkWithinProcess && !gcAttendance) throw new Error("Gia công: nhập tổng giờ công và khấu trừ công nhân hợp lệ.");
   return {
+    ...(gcAttendance ? {worker_total_hours:gcAttendance.worker_total_hours,worker_deduction_hours:gcAttendance.worker_deduction_hours} : {}),
     process_id: effectiveProcessId, process_code: isDedicatedCvkProcess ? "CVK" : args.processCode, work_date:args.form.workDate, shift:args.form.shift,
     machine_no:submittedMachineNo,
     product_name:submittedProductName,

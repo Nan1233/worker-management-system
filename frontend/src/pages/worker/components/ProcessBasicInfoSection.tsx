@@ -147,7 +147,7 @@ export default function ProcessBasicInfoSection({ machineHourWarnings, processCo
 <div className="machine-section-title">{isMaiStyleProcess ? "Thời gian chạy máy" : isCanProcess ? "Thời gian cán" : isEpProcess ? "Thời gian sản xuất" : "Thời gian & thời gian trừ"}</div>
 <div className="worker-time-grid machine-worker-time-grid">
 <div className="worker-time-item" data-worker-time="machine-actual">
-<label>Thời gian chạy thực tế <span className="worker-time-required">*</span></label>
+<label>{processCode === "GC" ? "Giờ chạy máy thực tế" : "Thời gian chạy thực tế"} <span className="worker-time-required">*</span></label>
 <WorkerTimeInput machine hours={line.hours} minutes={line.minutes} minutesDisabled={Number(line.hours) >= 12 || getMachineActualMinutes(line) + getMachineDeductionMinutes(line) >= MAX_TOTAL_WORK_MINUTES} onHoursChange={value => updateMachineActualHours(index, value)} onMinutesChange={value => updateMachineActualMinutes(index, value)} />
 
 </div>
@@ -156,7 +156,7 @@ export default function ProcessBasicInfoSection({ machineHourWarnings, processCo
 <div className="worker-time-value-with-unit"><input data-worker-time-value="machine-deduction" value={formatMachineHours(getMachineDeductionMinutes(line))} readOnly aria-readonly="true" /><span>giờ</span></div>
 </div>
 <div className="worker-time-item worker-time-computed" data-worker-time="machine-total" title={machineHourWarnings?.[String(line.machineCode || "").trim().toUpperCase()]} style={machineHourWarnings?.[String(line.machineCode || "").trim().toUpperCase()] ? {backgroundColor:"#fff0b8",border:"1px solid #e3ad20"} : undefined}>
-<label>Tổng thời gian</label>
+<label>{processCode === "GC" ? "Tổng giờ máy" : "Tổng thời gian"}</label>
 <div className="worker-time-value-with-unit"><input data-worker-time-value="machine-total" value={formatMachineHours(getMachineActualMinutes(line) + getMachineDeductionMinutes(line))} readOnly aria-readonly="true" /><span>giờ</span></div>
 </div>
 

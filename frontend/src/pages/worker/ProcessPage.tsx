@@ -68,6 +68,7 @@ import {
 import { processExtraFields } from "./processExtraFields";
 import ProcessExtraFieldsSection from "./components/ProcessExtraFieldsSection";
 import ProcessTimeDeductionSection from "./components/ProcessTimeDeductionSection";
+import GcWorkerHoursSection from "./components/GcWorkerHoursSection";
 import ProcessWorkerHeader from "./components/ProcessWorkerHeader";
 import ProcessQualitySection from "./components/ProcessQualitySection";
 import { isFirstKqdEnabled } from "./components/firstKqdEligibility";
@@ -997,6 +998,7 @@ const machineAutocompleteOptions =
                     setExtraData={setExtraData}
                 />}
 
+                {processCode === "GC" && usesMachineLineAccounting && !isCvkMode && <GcWorkerHoursSection form={form} setForm={setForm} />}
                 {!usesMachineLineAccounting && (
                     <ProcessTimeDeductionSection
                         processCode={processCode}
