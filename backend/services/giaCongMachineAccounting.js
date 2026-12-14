@@ -26,11 +26,13 @@ function hasMissingLinkedEvent(lines, events) {
   });
 }
 
-function buildGiaCongMachineAccounting(report, physicalEventsById) {
+function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
   const events = physicalEventsById instanceof Map ? physicalEventsById : new Map();
-  const seenEvents = new Set();
-  const seenDeductionKeys = new Set();
+  // Share event identity only within a single aggregation; old callers remain isolated.
+  const seenEvents = context?.seenEvents instanceof Set ? context.seenEvents : new Set();
+  const seenDeductionKeys = context?.seenDeductionKeys instanceof Set ? context.seenDeductionKeys : new Set();
+  const seenLegacyDeductionKeys = new Set();
   const deductions = [];
 
   let grossHours = 0;
@@ -80,9 +82,11 @@ function buildGiaCongMachineAccounting(report, physicalEventsById) {
 
     // Shared physical events contribute their hours and deductions only once.
     const deductionKey = eventId ? 'EVENT:' + eventId : 'LINE:' + (Number(line.id) || lineIndex);
-    if (seenDeductionKeys.has(deductionKey)) return;
+    // Legacy line indexes are report-local, not globally unique.
+    const deductionKeys = eventId ? seenDeductionKeys : seenLegacyDeductionKeys;
+    if (deductionKeys.has(deductionKey)) return;
 
-    seenDeductionKeys.add(deductionKey);
+    deductionKeys.add(deductionKey);
     deductionHours += lineDeductionHours;
     appendGiaCongMachineDeductions(deductions, lineDeductions);
   });
