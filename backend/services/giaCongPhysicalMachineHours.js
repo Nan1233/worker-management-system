@@ -8,10 +8,14 @@ function addGiaCongPhysicalMachineHours({ line, events, seenEvents, grossHours }
   if (event) {
     if (!seenEvents.has(eventId)) {
       seenEvents.add(eventId);
-      grossHours += Math.max(0, Number(event.machine_time_hours) || 0);
+      grossHours = grossHours === null || event.machine_time_hours == null
+        ? null
+        : grossHours + Math.max(0, Number(event.machine_time_hours) || 0);
     }
   } else if (!eventId) {
-    grossHours += Math.max(0, Number(line.excel_machine_time_hours ?? line.machine_time_hours) || 0);
+    if (grossHours !== null) {
+      grossHours += Math.max(0, Number(line.excel_machine_time_hours ?? line.machine_time_hours) || 0);
+    }
   }
   return { grossHours, hasPhysicalEvent: Boolean(event), eventId };
 }
