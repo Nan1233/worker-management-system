@@ -191,3 +191,45 @@ test('delayed submission return cannot evict a newer report edit or a remounted 
  assert.match(page,/isSubmitRouteCurrent: \(\) => submitRouteGenerationRef.current === generation && window.location.href === origin/);
  assert.match(workflow,/scheduleProcessSubmitReturn\(isSubmitRouteCurrent, \(\) => navigate\("\/worker", \{ replace: true \}\)/);
 });
+
+
+test('validation focus is synchronous, row-specific and never interrupts a subsequent quantity correction',()=>{
+ const {focusProcessValidationTarget}=require(path.join(src,'pages/worker/processValidationFocus.ts'));
+ const originalDocument=global.document,originalWindow=global.window;
+ let active=null,scheduled=0;
+ const field=(name)=>({name,isConnected:true,focus(){active=this;},scrollIntoView(){}});
+ const card=(code)=>{
+  const ok=field(code+'-ok'),ng=field(code+'-ng'),machine=field(code+'-machine'),hours=field(code+'-hours');
+  return {ok,ng,machine,hours,invalid:null,querySelector(selector){
+   if(selector==='.machine-card-title-wrap div > span')return {textContent:code};
+   if(selector.includes(':invalid'))return this.invalid;
+   if(selector==='.machine-quantity-ok input')return ok;
+   if(selector==='.machine-quantity-ng input')return ng;
+   if(selector.includes('machineNo'))return machine;
+   if(selector.includes('data-machine-time-part'))return hours;
+   return null;
+  }};
+ };
+ const first=card('CAN01'),second=card('MAI02');
+ const doc={querySelectorAll:()=>[first,second],querySelector:()=>first.machine};
+ global.document=doc;global.window={setTimeout(){scheduled++;}};
+ try{
+  let ngShown=false;
+  const showNg=value=>{ngShown=value;};
+  focusProcessValidationTarget('Máy CAN01: OK và NG phải là kg không âm tối đa hai chữ số thập phân',true,showNg,()=>{});
+  assert.equal(active,first.ok);assert.equal(ngShown,true);
+  first.ng.focus();assert.equal(active,first.ng);assert.equal(scheduled,0,'no delayed focus may steal the next edit');
+  first.invalid=first.ng;
+  focusProcessValidationTarget('Máy CAN01: OK và NG phải là kg không âm tối đa hai chữ số thập phân',true,showNg,()=>{});
+  assert.equal(active,first.ng);
+  focusProcessValidationTarget('Máy CAN01: tổng chi tiết lỗi (0) phải bằng NG (0.15)',true,showNg,()=>{});
+  assert.equal(active,first.ng);
+  focusProcessValidationTarget('Máy MAI02: OK và NG phải là số nguyên không âm',true,showNg,()=>{});
+  assert.equal(active,second.ok);
+  focusProcessValidationTarget('Máy 2: thời gian thực tế phải lớn hơn 0',true,showNg,()=>{});
+  assert.equal(active,second.hours);
+  focusProcessValidationTarget('Máy 2 không hợp lệ',true,showNg,()=>{});
+  assert.equal(active,first.machine);
+  assert.equal(scheduled,0);
+ }finally{global.document=originalDocument;global.window=originalWindow;}
+});

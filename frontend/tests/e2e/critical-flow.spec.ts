@@ -304,12 +304,19 @@ test.describe('Production process browser lifecycle', () => {
         await hours.fill('2');
         await ok.fill('-1');
         await reject(/kg không âm/);
+        // Freeze the old delayed-focus window: a correction must not be
+        // interrupted by a callback belonging to the previous rejection.
+        await worker.clock.install();
         await ok.fill('12.345');
         await reject(/hai chữ số thập phân/);
+        await expect(ok).toBeFocused();
         await ok.fill(String(initialOk));
-        await ok.blur();
         const ng=worker.locator('.machine-quantity-ng input');
         await ng.fill('0.15');
+        await worker.clock.runFor(40);
+        await expect(ng).toBeFocused();
+        await expect(ok).toHaveValue('12.35');
+        await expect(ng).toHaveValue('0.15');
         await ng.blur();
         await reject(/tổng chi tiết lỗi/);
         await ng.fill('0');

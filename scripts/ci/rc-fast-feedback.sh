@@ -67,6 +67,7 @@ frontend_unit() { (cd frontend; node --test --test-concurrency=1 tests/k2-form-e
 frontend_typecheck() { (cd frontend; node node_modules/typescript/bin/tsc -b --pretty false); }
 frontend_lint() { (cd frontend; TIMING=1 node node_modules/eslint/bin/eslint.js . --concurrency off); }
 desktop() { (cd desktop; node --test --test-concurrency=1 tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs); }
+# Validation-focus regression runs in report-edit-parity above; retain full acceptance scope.
 # Four CPU runner: one lint process, one tsc process, and one test file per test lane.
 # Short unit/backend lanes finish first; desktop can then use the released CPU.
 # Independent dependency trees; one install per area. Each lane waits for its
