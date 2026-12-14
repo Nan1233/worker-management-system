@@ -1,5 +1,6 @@
 name: Task15 Security HTTP (disposable, no deploy)
 on:
+  workflow_dispatch:
   push:
     branches: ['fix/security-task15', 'fix/gc-accounting-completion']
     paths: ['backend/**', '.github/workflows/task15-security-http.yml']
@@ -7,6 +8,7 @@ permissions:
   contents: read
 jobs:
   security-http:
+    if: github.ref == 'refs/heads/fix/security-task15' || github.ref == 'refs/heads/fix/gc-accounting-completion'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:

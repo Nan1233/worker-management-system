@@ -3,6 +3,7 @@ on:
   push:
     branches: [fix/release-candidate-2026-12-09, fix/gc-accounting-completion]
     paths:
+      - '.github/workflows/task15-security-http.yml'
       - '.github/workflows/rc-2026-12-09-browser-e2e.yml'
       - 'frontend/**'
       - 'backend/**'

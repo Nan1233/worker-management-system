@@ -10,6 +10,7 @@ on:
   push:
     branches: [test, 'fix/gc-accounting-completion']
     paths:
+      - '.github/workflows/task15-security-http.yml'
       - '.github/workflows/isolated-load-test.yml'
       - 'backend/database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'
       - 'backend/scripts/testWorkerLoad.cjs'
