@@ -1,7 +1,7 @@
 name: RC 2026-12-09 Safe Source Verification (no deploy)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09]
+    branches: [fix/release-candidate-2026-12-09, fix/gc-accounting-completion]
   pull_request:
     branches: [test]
     paths:
