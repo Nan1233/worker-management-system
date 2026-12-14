@@ -2,7 +2,7 @@ name: Task09 XLBV disposable HTTP (no deploy)
 on:
   push:
     branches: ['parallel/task09-versioned-mapping', 'fix/gc-accounting-completion']
-    paths: ['backend/**', 'shared/xlbv*.cjs', '.github/workflows/task09-disposable-http.yml']
+    paths: ['backend/**', 'desktop/electron/**', 'desktop/tests/workbook1-process-export.test.cjs', 'shared/xlbv*.cjs', '.github/workflows/task09-disposable-http.yml']
 permissions:
   contents: read
 jobs:
@@ -37,6 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         suite:
+          - {name: Task13-six-workbooks, file: manual-process-lifecycle.http.test.js, pattern: '^Task13'}
           - {name: Task12-dashboard, file: manual-process-lifecycle.http.test.js, pattern: '^Task12'}
           - {name: XLBV-fast, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
           - {name: XLBV, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
@@ -66,7 +67,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Install Electron renderer dependencies for CAN and EP parity
-        if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy' || matrix.suite.name == 'XLBV'
+        if: matrix.suite.name == 'Task13-six-workbooks' || matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy' || matrix.suite.name == 'XLBV'
         working-directory: desktop
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Install real spreadsheet calculation engine for CAN workbook
