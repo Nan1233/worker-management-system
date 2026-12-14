@@ -9,16 +9,7 @@ concurrency:
   group: rc-fast-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  focused:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { area: backend, suite: backend }
-          - { area: frontend, suite: unit }
-          - { area: frontend, suite: typecheck }
-          - { area: frontend, suite: lint }
-          - { area: desktop, suite: desktop }
+  feedback:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,45 +22,17 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: node scripts/ci/rc-fast-scope.cjs
       - uses: actions/setup-node@v4
-        if: steps.scope.outputs[matrix.area] == 'true'
+        if: steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true'
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: ${{ matrix.area }}/package-lock.json
-      - name: Install locked dependencies
-        if: steps.scope.outputs[matrix.area] == 'true'
-        working-directory: ${{ matrix.area }}
-        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
-      - name: Focused backend
-        if: matrix.suite == 'backend' && steps.scope.outputs.backend == 'true'
-        working-directory: backend
-        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js tests/task16-persistence-duplicate.test.js tests/production-temp-facade-atomicity.test.js tests/production-temp-audit-existence.test.js
-      - name: Focused frontend unit
-        if: matrix.suite == 'unit' && steps.scope.outputs.frontend == 'true'
-        working-directory: frontend
-        run: node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs
-      - name: Frontend typecheck
-        if: matrix.suite == 'typecheck' && steps.scope.outputs.frontend == 'true'
-        working-directory: frontend
-        run: npm run typecheck
-      - name: Frontend lint
-        if: matrix.suite == 'lint' && steps.scope.outputs.frontend == 'true'
-        working-directory: frontend
-        run: npm run lint -- --concurrency auto
-      - name: Focused Desktop
-        if: matrix.area == 'desktop' && steps.scope.outputs.desktop == 'true'
-        working-directory: desktop
-        run: node --test tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs
-  feedback:
-    if: always()
-    needs: [focused]
-    runs-on: ubuntu-latest
-    steps:
-      - env:
-          FOCUSED: ${{ needs.focused.result }}
-        run: |
-          test "$FOCUSED" = success -o "$FOCUSED" = skipped
-          if [ "$FOCUSED" = skipped ]; then
-            echo "No affected module tests executed; this is not a test PASS." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "FAST development feedback only; FULL acceptance remains mandatory." >> "$GITHUB_STEP_SUMMARY"
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            desktop/package-lock.json
+      - name: Run all affected regression lanes and aggregate exit codes
+        env:
+          SCOPE_BACKEND: ${{ steps.scope.outputs.backend }}
+          SCOPE_FRONTEND: ${{ steps.scope.outputs.frontend }}
+          SCOPE_DESKTOP: ${{ steps.scope.outputs.desktop }}
+        run: bash scripts/ci/rc-fast-feedback.sh
