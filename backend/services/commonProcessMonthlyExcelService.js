@@ -134,6 +134,20 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth);
   }
 
+  // Separate physical-event totals from the worker-machine detail worksheets.
+  const physicalRows = reportList.filter(report =>
+    Object.prototype.hasOwnProperty.call(report, '_gcAggregatePhysicalHours'));
+  if (physicalRows.length) {
+    const sheet = workbook.addWorksheet('GC - Giờ máy vật lý');
+    sheet.addRow(['Giờ máy vật lý có liên kết event', 'Giờ']);
+    const total = physicalRows.reduce((sum, report) => {
+      const hours = report._gcAggregatePhysicalHours;
+      return sum === null || hours === null ? null : sum + hours;
+    }, 0);
+    sheet.addRow(['Tổng giờ máy trước khấu trừ', total]);
+    if (total === null) sheet.addRow(['Có event chưa xác định giờ máy']);
+  }
+
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   return saveCommonProcessMonthlyWorkbook(workbook, yearMonth, templatePath, reportList.length);
 }
