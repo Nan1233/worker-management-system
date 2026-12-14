@@ -1,3 +1,4 @@
+const {monthlyAccountingProjection,loadGcMonthlyMachineAccounting}=require('../services/gcMonthlyAccountingData');
 'use strict';
 
 const db = require('../config/db');
@@ -94,52 +95,7 @@ exports.getApprovedReports = async (req, res) => {
       const [rows] = await db.promise().query(
         `SELECT pr.*, w.worker_code, p.process_code,
               (SELECT SUM(CASE WHEN COALESCE(ml.machine_time_hours,0)>0 THEN COALESCE(NULLIF(GREATEST(0,COALESCE(ml.maximum_output,0)),0),GREATEST(0,COALESCE(ml.standard_output,0))*ml.machine_time_hours) ELSE 0 END) FROM production_report_machine_lines ml WHERE ml.report_id=pr.id) AS physical_capacity,
-              CASE
-                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN CASE WHEN UPPER(COALESCE(p.process_code,''))='GC'
-                  THEN COALESCE(NULLIF(pr.actual_time,0),GREATEST(0,
-                    (SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)))
-                       FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                    - COALESCE(pr.deduction_time,0)),0)
-                  ELSE COALESCE(NULLIF(pr.actual_time,0),(
-                    SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0)))
-                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                  ),0) END
-                ELSE pr.actual_time
-              END AS actual_time,
-              CASE
-                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND UPPER(COALESCE(p.process_code,''))='GC'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN (SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)))
-                        FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                ELSE pr.actual_time
-              END AS worker_participation_hours,
-              pr.deduction_time AS worker_deduction_snapshot,
-              CASE
-                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                 AND COALESCE(pr.standard_output,0)=0
-                THEN CASE WHEN UPPER(COALESCE(p.process_code,''))='GC'
-                  THEN COALESCE((
-                    SELECT SUM(
-                             GREATEST(0,COALESCE(ml.machine_time_hours,0))
-                             * GREATEST(0,COALESCE(ml.standard_output,0))
-                           )
-                           / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0))),0)
-                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                  ),0)
-                  ELSE COALESCE((
-                    SELECT SUM(
-                             GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                             * GREATEST(0,COALESCE(ml.standard_output,0))
-                           )
-                           / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
-                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                  ),0) END
-                ELSE pr.standard_output
-              END AS standard_output
+              ${monthlyAccountingProjection}
          FROM production_reports pr
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
@@ -172,46 +128,7 @@ exports.getApprovedReports = async (req, res) => {
         total.hours += hours;
         totals.set(code, total);
       }
-      const gcMachineReports = rows.filter((report) =>
-        String(report.process_code || '').trim().toUpperCase() === 'GC'
-        && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE'
-      );
-      const machineEventsById = new Map();
-      if (gcMachineReports.length) {
-        const reportIds = gcMachineReports.map((report) => Number(report.id)).filter((id) => Number.isSafeInteger(id) && id > 0);
-        if (reportIds.length) {
-          const placeholders = reportIds.map(() => '?').join(',');
-          const [machineRows] = await db.promise().query(
-            `SELECT ml.*, pe.id AS accounting_event_id,
-                    pe.machine_time_hours AS accounting_event_hours,
-                    pe.physical_deduction_hours AS accounting_event_deduction_hours
-               FROM production_report_machine_lines ml
-               LEFT JOIN machine_production_events pe ON pe.id=ml.machine_event_id
-              WHERE ml.report_id IN (${placeholders})
-              ORDER BY ml.report_id,ml.sort_order,ml.id`,
-            reportIds,
-          );
-          const linesByReport = new Map();
-          for (const machineRow of machineRows || []) {
-            const reportId = Number(machineRow.report_id);
-            const line = { ...machineRow };
-            delete line.accounting_event_id;
-            delete line.accounting_event_hours;
-            delete line.accounting_event_deduction_hours;
-            if (!linesByReport.has(reportId)) linesByReport.set(reportId, []);
-            linesByReport.get(reportId).push(line);
-            const eventId = Number(machineRow.accounting_event_id);
-            if (Number.isSafeInteger(eventId) && eventId > 0) {
-              machineEventsById.set(eventId, {
-                id: eventId,
-                machine_time_hours: machineRow.accounting_event_hours,
-                physical_deduction_hours: machineRow.accounting_event_deduction_hours,
-              });
-            }
-          }
-          for (const report of gcMachineReports) report.machineLines = linesByReport.get(Number(report.id)) || [];
-        }
-      }
+      const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,rows);
       return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, actual_output: total.actual, planned_output: total.planned,
         percent: total.actual / total.planned * 100, hours: total.hours
