@@ -10,6 +10,7 @@ on:
       - 'backend/services/giaCongPhysicalMachineHours.js'
       - 'backend/tests/gc-monthly-score-summary.test.js'
       - 'backend/tests/gc-physical-machine-hours.test.js'
+      - 'backend/tests/gc-machine-source.test.js'
       - '.github/workflows/task11-gc-monthly-accounting.yml'
   workflow_dispatch:
 

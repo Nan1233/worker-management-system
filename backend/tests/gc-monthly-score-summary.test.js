@@ -101,12 +101,12 @@ test('GC monthly counts unique approved report IDs while retaining separate runs
 test('shared GC event is counted once while worker hours and deductions remain per person', () => {
   const reports = [
     {
-      ...base, id: 201, worker_id: 9001, worker_code: 'W1', actual_time: 3,
+      ...base, id: 201, worker_id: 9001, worker_code: 'W1', operation_mode: 'MACHINE', actual_time: 3,
       worker_participation_hours: 4, worker_deduction_snapshot: 1,
       machineLines: [{ id: 1, machine_event_id: 7, machine_time_hours: 4, deductions_json: '[]' }],
     },
     {
-      ...base, id: 202, worker_id: 9002, worker_code: 'W2', actual_time: 2,
+      ...base, id: 202, worker_id: 9002, worker_code: 'W2', operation_mode: 'MACHINE', actual_time: 2,
       worker_participation_hours: 4, worker_deduction_snapshot: 2,
       machineLines: [{ id: 2, machine_event_id: 7, machine_time_hours: 4, deductions_json: '[]' }],
     },
@@ -157,4 +157,5 @@ test('manager monthly response attaches canonical GC machine accounting alongsid
   assert.match(source, /buildGcMachineMonthlySummaries/);
   assert.match(source, /gc_machine_monthly_summary:/);
   assert.match(source, /LEFT JOIN machine_production_events/);
+  assert.match(source, /COALESCE\(NULLIF\(pr\.actual_time,0\),GREATEST\(0/);
 });
