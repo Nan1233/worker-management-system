@@ -155,13 +155,13 @@ async function getEffectivePermissions(user, { query = null, fresh = false } = {
     : await ensureSchemaAvailable();
   if (schemaReady) {
     const readRows = query || (async (sql, params) => (await getDb().promise().query(sql, params))[0]);
-    const overrideRows = await readRows(`
+    const overrideRows = await require('../utils/submitProfiler').measure('authorization_query', () => readRows(`
       SELECT permission_code,allowed,'role' AS override_scope
         FROM role_permission_overrides WHERE role=?
       UNION ALL
       SELECT permission_code,allowed,'user' AS override_scope
         FROM user_permission_overrides WHERE user_id=?
-    `, [role, userId]);
+    `, [role, userId]));
     // Precedence: Default Role → Role Override → User Override → Mandatory.
     for (const row of overrideRows || []) {
       if (row.override_scope !== 'role') continue;
