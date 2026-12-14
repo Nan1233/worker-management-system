@@ -53,10 +53,16 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
                     AND UPPER(TRIM(COALESCE(?, ''))) IN ('XUATNHAP', 'KTCD', 'TAIPP'))
               )`, [...deductionIds, processId, processId, processId, workType]) : Promise.resolve([]),
         // `knownProcessCode`: process code the caller read from the report row of this same request.
-        knownProcessCode ? Promise.resolve([{ process_code: knownProcessCode }]) : query(`SELECT process_code FROM processes WHERE id = ? LIMIT 1`, [processId])
+        knownProcessCode ? Promise.resolve([{ process_code: knownProcessCode }]) : (requestedProductCodes.length && !reuseValidatedMachine ? Promise.resolve(null) : query(`SELECT process_code FROM processes WHERE id = ? LIMIT 1`, [processId]))
     ]);
 
-    const processCode = normalizeText(processRows?.[0]?.process_code).toUpperCase();
+    // Product rows already join the authoritative processes table. Reuse that
+    // result only for this validation call; missing products still need the
+    // original independent lookup to preserve non-product and error semantics.
+    const authoritativeProcessRows = processRows ?? (productRows.length
+        ? [{ process_code: productRows[0].process_code }]
+        : await query(`SELECT process_code FROM processes WHERE id = ? LIMIT 1`, [processId]));
+    const processCode = normalizeText(authoritativeProcessRows?.[0]?.process_code).toUpperCase();
     // Preserve the exact product identity, including the AUTO suffix.
     const products = productRows;
     // Process ID 2 is the canonical MAI identity. Keep the manual multi-product
