@@ -60,3 +60,6 @@ Technical Lead verified Browser 49123970499/151111393085 37/37 PASS including pe
 
 ## Technical closure — Owner parallel execution authorization
 Technical Lead verified Browser 37/37, Frontend 468/468, XLBV HTTP 4/4 (151113278311) and SX3 HTTP 3/3 (151113278315). Task09 technical scope: 7 FULL PASS, 2 BLOCKED owner mapping (I/K/L, classification/H4); official ACCEPTED NO, 8/20. Parallel source preparation authorized, sequential official acceptance unchanged. No production activation or gate change.
+
+## Owner v1 runtime checkpoint — 2026-12-14
+Run 49221397666 at 2e6b572e: workbook, unit and HTTP SUCCESS; HTTP 5 PASS/0 FAIL/0 SKIP. Observed XLBV_MAPPING_VERSION_ROLLBACK_CONCURRENCY_PASS, XLBV_WORKBOOK_ROUNDTRIP_PASS and XLBV_MIXED_DASHBOARD_PASS. Owner mapping supersedes previous decision blocker. Backend and workbook direct mapping verified; dashboard mapped direct plan/achievement parity remains open (current HTTP dashboard assertion expects null). No official closure; 8/20. Fast HTTP shard added in 62309238; full roundtrip retained. Runtime timing pending.
