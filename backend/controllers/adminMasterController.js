@@ -234,30 +234,36 @@ exports.update = async (req,res,next) => {
           throw Object.assign(new Error('Đưa cấu hình máy về một công nhân trước khi chuyển công đoạn'), {status:409,code:'GC_MACHINE_CAPACITY_MOVE_CONFLICT'});
         }
         if (currentCapacity === 2 && payload.max_workers_per_machine === 1) {
-          // Historical approved participation is immutable. Reject a reduction
-          // while pending or approved participation overlaps, regardless of date:
-          // approved edits are not restricted to the submission backdate window.
-          const [conflicts] = await connection.query(
-            `SELECT 1 FROM (
-              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at AS starts,ml.participation_end_at AS ends
-                FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected')
-              UNION ALL
-              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at,ml.participation_end_at
-                FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id
-                WHERE ml.machine_id=? AND r.status<>'deleted'
-            ) a JOIN (
-              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at AS starts,ml.participation_end_at AS ends
-                FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected')
-              UNION ALL
-              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at,ml.participation_end_at
-                FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id
-                WHERE ml.machine_id=? AND r.status<>'deleted'
-            ) b ON a.worker_id<>b.worker_id AND a.work_date=b.work_date AND UPPER(TRIM(a.shift))=UPPER(TRIM(b.shift))
-            WHERE a.starts IS NULL OR a.ends IS NULL OR b.starts IS NULL OR b.ends IS NULL OR a.ends<=a.starts OR b.ends<=b.starts OR (a.starts<b.ends AND b.starts<a.ends) LIMIT 1`,
-            [id,id,id,id]);
-          if (conflicts.length) throw Object.assign(new Error('Máy còn báo cáo có hai công nhân tham gia đồng thời'), {status:409,code:'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT'});
+          // Match GC admission's gross participation budget, not invented intervals.
+          // Master lock serializes admission, edits and restores. Exclude approved
+          // temp copies, and fail closed on unknown historical durations.
+          const occupied=[];
+          for(const temp of [true,false]){
+            const reports=temp?'production_reports_temp':'production_reports';
+            const lines=temp?'production_temp_machine_lines':'production_report_machine_lines';
+            const fk=temp?'temp_report_id':'report_id';
+            const status=temp?"r.status NOT IN ('deleted','rejected','approved')":"r.status='approved'";
+            const [rows]=await connection.query(
+              `SELECT r.worker_id,r.work_date,UPPER(TRIM(r.shift)) shift,ml.machine_time_hours,ml.deduction_time_hours
+                FROM ${lines} ml JOIN ${reports} r ON r.id=ml.${fk}
+                WHERE r.process_id=? AND ${status} AND (ml.machine_id=? OR UPPER(TRIM(ml.machine_code))=UPPER(TRIM(?))) FOR UPDATE`,
+              [existingProcessId,id,machineRows[0]?.machine_code]);
+            occupied.push(...rows);
+          }
+          const totals=new Map();
+          const validHours=v=>v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0;
+          for(const row of occupied){
+            const gross=Number(row.machine_time_hours);
+            const date=row.work_date instanceof Date?row.work_date.toISOString().slice(0,10):String(row.work_date??'').slice(0,10);
+            const key=date+':'+row.shift;
+            if(!validHours(row.machine_time_hours)||gross>12+1e-9||!date||!['A','B','C','D'].includes(row.shift)||
+              !Number.isSafeInteger(Number(row.worker_id))||Number(row.worker_id)<=0||
+              (row.deduction_time_hours!=null&&(!validHours(row.deduction_time_hours)||Number(row.deduction_time_hours)>gross+1e-9)))
+              throw Object.assign(new Error('GC: dữ liệu thời lượng lịch sử không hợp lệ'),{status:409,code:'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT'});
+            totals.set(key,(totals.get(key)||0)+gross);
+          }
+          if([...totals.values()].some(hours=>hours>12+1e-9))
+            throw Object.assign(new Error('GC: tổng thời lượng tham gia vượt 12 giờ khi giảm capacity'),{status:409,code:'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT'});
         }
       }
       const {fields,values} = masterWriteFields(cfg,payload);
