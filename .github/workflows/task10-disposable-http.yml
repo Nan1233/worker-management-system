@@ -7,12 +7,13 @@ permissions:
   contents: read
 jobs:
   process-http-shard:
-    name: HTTP lifecycle (${{ matrix.suite.name }})
+    name: ${{ matrix.suite.name }}
     strategy:
       fail-fast: false
       matrix:
         suite:
-          - {name: SX3, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
+          - {name: SX3 FAST HTTP, file: manual-process-lifecycle.http.test.js, pattern: '^SX3(?! approved operational oracle)'}
+          - {name: SX3 full acceptance, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:

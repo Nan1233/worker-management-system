@@ -279,3 +279,10 @@ Stored-line pending/rejected overlap, explicit invalid actual hours, released re
 
 ### Task 09 final regression checkpoint / independent release defects
 Run 49222304982 at ebed46a3: all four XLBV jobs SUCCESS. Final child-line duplication HTTP assertion added in cf6a2329; acceptance pending its CI. CAN/EP failures in run 49222292200 (HTTP 201 instead of 422 at lines 705/1051, cross-day occupancy) are independent mandatory pre-release defects, not Task 09 acceptance blockers. Retain official 8/20 until final XLBV evidence. No release activation.
+
+
+### Task 10 SX3 operational acceptance — 2026-12-14
+- Verified commit `ea4b2248`, run `49224195470`, job `151432562176`: 4 passed, 0 failed, 0 skipped. Log markers `SX3_APPROVED_ROLLBACK_PASS`, `SX3_WORKBOOK_ROUNDTRIP_PASS`, `SX3_OPERATIONAL_ORACLE_PASS`.
+- Independent oracle: two approved parents, output 93, OK 90, NG 3, worker hours 2, historical rate 80; pending excluded, duplicate parent/children not multiplied, zero and missing historical values preserved in XLSX readback. Approved edit/concurrency/rollback accepted.
+- Combined job log duration 48.94 s; split existing Task10 matrix into parallel FAST HTTP and full acceptance (all four tests retained). New FAST timing pending CI evidence.
+- SX3 score remains NULL; original workbook identity, scoring scope and thresholds require Owner confirmation. Task 10 remains IN PROGRESS; official progress 9/20. No MAIN or real DB changes.
