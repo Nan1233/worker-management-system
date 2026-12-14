@@ -226,6 +226,15 @@ const updateModel = {
                 const error = new Error("Báo cáo đã thay đổi sau khi bạn mở. Hãy tải lại dữ liệu trước khi sửa hoặc gửi lại.");
                 error.status = 409; error.code = "TEMP_REPORT_VERSION_CONFLICT"; throw error;
             }
+            if(Number(current.process_id)===1 && String(current.operation_mode).toUpperCase()==='MACHINE'){
+                const gc=require('../services/gcAccountingSnapshotService');
+                const group=gc.groupId(current);
+                if(['worker_total_hours','worker_deduction_hours','physical_deduction_hours'].some(key=>Object.prototype.hasOwnProperty.call(data,key)))
+                    throw Object.assign(new Error('GC: cần chỉnh sửa giờ công qua phiên bản nhóm và khấu trừ máy qua phiên bản event'),{status:409,code:'GC_SHARED_ACCOUNTING_EDIT_REQUIRED',isPublic:true});
+                if(group && ['worker_id','process_id','work_date','shift','operation_mode'].some(key=>Object.prototype.hasOwnProperty.call(data,key)&&
+                    (key==='work_date'?pendingDay(data[key])!==pendingDay(current[key]):pendingCode(data[key])!==pendingCode(current[key]))))
+                    throw Object.assign(new Error('GC: không đổi phạm vi nhóm qua báo cáo riêng'),{status:422,code:'GC_GROUP_SCOPE_INVALID',isPublic:true});
+            }
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
             const oldSnapshot = await AuditService.loadTempReportSnapshot(id, connection, { report: current });
@@ -506,6 +515,8 @@ const updateModel = {
             if(xlbvExtra)data.extra_data=xlbvExtra;
             if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
                 data.extra_data = preserveFingerprint(current.extra_data,data.extra_data);
+                if(Number(current.process_id)===1)
+                    data.extra_data=require('../services/gcAccountingSnapshotService').preserveGroupIdentity(parseExtraData(current.extra_data,true),parseExtraData(data.extra_data,true));
             }
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => pendingEditableValueChanged(field, current[field], data[field]));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;

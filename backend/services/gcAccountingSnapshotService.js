@@ -17,10 +17,10 @@ async function loadGcAccounting(executor,report,lines,{lock=false}={}){
  }
  return {group_request_id:id,worker_group:group?{worker_total_hours:group.worker_total_hours??null,worker_deduction_hours:group.worker_deduction_hours??null}:null,events};
 }
-function comparable(value){
- if(Array.isArray(value))return value.map(comparable);
- if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,comparable(value[k])]));
- return typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value)?Number(value):value;
+function comparable(value,key){
+ if(Array.isArray(value))return value.map(item=>comparable(item));
+ if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,comparable(value[k],k)]));
+ return key!=='group_request_id'&&key!=='version'&&typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value)?Number(value):value;
 }
 function assertSharedAccountingUnchanged(target,current){
  // Historical snapshots may lack this extension. Do not overwrite or detach
@@ -29,4 +29,14 @@ function assertSharedAccountingUnchanged(target,current){
  if(JSON.stringify(comparable(target))!==JSON.stringify(comparable(current)))
   throw Object.assign(new Error('GC: phiên bản nhóm hoặc event khác snapshot; không khôi phục dữ liệu dùng chung từ báo cáo riêng'),{status:409,code:'GC_SHARED_ACCOUNTING_CONFLICT',isPublic:true});
 }
-module.exports={groupId,loadGcAccounting,assertSharedAccountingUnchanged};
+// Group identity is an exact string, not a numeric quantity.
+function preserveGroupIdentity(previous,incoming){
+ const keys=['gc_group_request_id','gc_group_machine_count','gc_group_machine_index','gc_split_report'];
+ const out={...incoming};
+ for(const key of keys){
+  if(Object.prototype.hasOwnProperty.call(previous,key))out[key]=previous[key];
+  else delete out[key];
+ }
+ return out;
+}
+module.exports={groupId,loadGcAccounting,assertSharedAccountingUnchanged,preserveGroupIdentity};
