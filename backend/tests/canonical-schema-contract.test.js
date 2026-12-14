@@ -7,9 +7,9 @@ const { getCanonicalSchema, CONTRACT_VERSION } = require('../services/canonicalS
 test('canonical schema contract parses the full production source', () => {
   const schema = getCanonicalSchema();
 
-  assert.equal(schema.version, 26);
-  assert.equal(CONTRACT_VERSION, 26);
-  assert.equal(Object.keys(schema.tables).length, 51);
+  assert.equal(schema.version, 27);
+  assert.equal(CONTRACT_VERSION, 27);
+  assert.equal(Object.keys(schema.tables).length, 52);
 
   for (const table of [
     'users',
@@ -117,4 +117,16 @@ test('canonical proposal table preserves archived migration 028 contract', () =>
   assert.deepEqual(table.indexes.idx_rep_edit_proposals_report.columns,['report_id']);
   assert.deepEqual(table.indexes.idx_rep_edit_proposals_user.columns,['proposer_user_id']);
   assert.deepEqual(table.indexes.idx_rep_edit_proposals_status.columns,['status']);
+});
+
+test('GC independent accounting schema retains unknown legacy values and scoped identity',()=>{
+ const schema=getCanonicalSchema();
+ const group=schema.tables.gc_worker_report_groups;
+ assert.deepEqual(group.indexes.primary.columns,['worker_id','gc_group_request_id']);
+ for(const field of ['worker_total_hours','worker_deduction_hours']) {
+   assert.equal(group.columns[field].nullable,true);
+   assert.equal(group.columns[field].default,null);
+ }
+ const field=schema.tables.machine_production_events.columns.physical_deduction_hours;
+ assert.equal(field.nullable,true);assert.equal(field.default,null);
 });

@@ -441,6 +441,17 @@ CREATE TABLE IF NOT EXISTS production_report_machine_lines (
 
 -- ==================== 022_shared_machine_accounting_20260812.sql ====================
 -- Physical machine truth for shared-machine accounting. Worker credit remains on report machine lines.
+CREATE TABLE IF NOT EXISTS gc_worker_report_groups (
+  worker_id BIGINT NOT NULL,
+  gc_group_request_id VARBINARY(480) NOT NULL,
+  process_id BIGINT NOT NULL,
+  work_date DATE NOT NULL,
+  shift VARCHAR(20) NOT NULL,
+  worker_total_hours DECIMAL(12,4) NULL,
+  worker_deduction_hours DECIMAL(12,4) NULL,
+  PRIMARY KEY (worker_id, gc_group_request_id)
+);
+
 CREATE TABLE IF NOT EXISTS machine_production_events (
   id BIGINT NOT NULL AUTO_INCREMENT,
   process_id BIGINT NOT NULL,
@@ -454,6 +465,7 @@ CREATE TABLE IF NOT EXISTS machine_production_events (
   physical_counted_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   physical_total_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   machine_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
+  physical_deduction_hours DECIMAL(12,4) NULL,
   maximum_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   standard_output DECIMAL(18,6) NOT NULL,
   standard_version_id BIGINT NULL,
