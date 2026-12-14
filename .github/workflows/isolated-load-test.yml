@@ -23,6 +23,7 @@ on:
       - 'backend/routes/**'
       - 'backend/middleware/**'
       - 'backend/utils/submitProfiler.js'
+      - 'scripts/zero-cost/capture-commit-diagnostics.sh'
       - 'scripts/zero-cost/summarize-submit-profile.cjs'
       - 'backend/tests/submit-profiler.test.js'
 permissions:
@@ -132,9 +133,14 @@ jobs:
           for n in 20 50 100 200 400; do
             KTC_LOAD_USERS="$n" KTC_LOAD_DURATION_SEC=60 node backend/scripts/testWorkerLoad.cjs | tee "validation-artifacts/worker-$n.json"
           done
+      - name: Commit diagnostics before burst
+        run: bash scripts/zero-cost/capture-commit-diagnostics.sh before
       - name: Worst-case 400 worker report write burst
         shell: bash
         run: node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Commit diagnostics after burst
+        if: always()
+        run: bash scripts/zero-cost/capture-commit-diagnostics.sh after
       - name: Summarize isolated request profiles
         if: always()
         run: node scripts/zero-cost/summarize-submit-profile.cjs validation-artifacts/backend.log validation-artifacts/submit-profile.json
@@ -145,7 +151,9 @@ jobs:
         if: always()
         with:
           name: isolated-load-results-${{ matrix.repetition }}
-          path: validation-artifacts/*.json
+          path: |
+            validation-artifacts/*.json
+            validation-artifacts/commit-*.tsv
           if-no-files-found: warn
       - name: Clean private fixture
         if: always()
