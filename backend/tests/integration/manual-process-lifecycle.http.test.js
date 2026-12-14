@@ -1429,7 +1429,7 @@ test('Task12 physical machine accounting across nine process scopes',opts,async(
  const admin=await h.createUser(db,{username:'task12-physical-admin',role:'admin'});
  const token=(await h.loginManagement(admin.username,admin.password)).token;
  const get=async(date,id)=>{const res=await h.request('GET','/api/dashboard/summary?from='+date+'&to='+date+(id?'&process_id='+id:''),{token});assert.equal(res.status,200,JSON.stringify(res.body));return res.body.data;};
- let expectedMixed=0;
+ let expectedMixed=0,expectedLineDeductions=0;
  for(const p of processes){
    const code=p.process_code;
    const actor=await h.createUser(db,{username:'task12-physical-'+code.toLowerCase(),role:'worker',workerCode:'T12P'+code,processCodes:[code]});
@@ -1441,6 +1441,7 @@ test('Task12 physical machine accounting across nine process scopes',opts,async(
      const d=await get(day,p.id);
      assert.deepEqual([d.machine_performance.machine_count,d.machine_performance.total_machine_hours,d.machine_summary.length],[0,0,0],code+' manual process has no machine accounting');
      assert.equal(d.worker_performance.actual_worker_hours,2,code);
+     assert.equal(d.machine_performance.saved_line_deduction_hours,null,code+' no machine-line deduction applicable');
      continue;
    }
    if(code==='K2')await db.query("INSERT INTO machines (process_id,machine_code,machine_name,status) VALUES (?,?,?,'active') ON DUPLICATE KEY UPDATE status='active'",[p.id,'IT-T12-K2','Synthetic K2 machine']);
@@ -1455,28 +1456,35 @@ test('Task12 physical machine accounting across nine process scopes',opts,async(
        await line(await insert(date,'approved','MACHINE'),4,1,event.insertId);
        const d=await get(date,p.id),mp=d.machine_performance;
        assert.deepEqual([mp.gross_machine_hours,mp.physical_deduction_hours,mp.net_machine_hours,mp.total_machine_hours,mp.machine_line_count,mp.counted_output],[8,cut,net,net,1,100],code+' event identity '+date);
-       assert.deepEqual(d.machine_summary.map(x=>[x.run_count,x.machine_hours,x.counted_output]),[[1,net,100]],code);
+       assert.deepEqual(d.machine_summary.map(x=>[x.run_count,x.machine_hours,x.counted_output,x.saved_line_deduction_hours]),[[1,net,100,null]],code+' linked worker deductions never become physical line deductions');
+       assert.equal(mp.saved_line_deduction_hours,null);
      }
      expectedMixed+=7.5;
    }else{
      await line(await insert(day,'approved','MACHINE'),4,.5);
      await line(await insert(day,'deleted','MACHINE'),9,3);
      await line(await insert(zeroDay,'approved','MACHINE'),0,0);
-     await line(await insert(unknownDay,'approved','MACHINE'),4,null);
+     await line(await insert(unknownDay,'approved','MACHINE'),4,0);
      const d=await get(day,p.id);
      assert.deepEqual([d.machine_performance.machine_count,d.machine_performance.machine_line_count,d.machine_performance.total_machine_hours,d.machine_performance.counted_output],[1,1,4,100],code+' saved physical line hours');
-     assert.deepEqual(d.machine_summary.map(x=>[x.run_count,x.machine_hours,x.counted_output]),[[1,4,100]],code);
+     assert.deepEqual(d.machine_summary.map(x=>[x.run_count,x.machine_hours,x.counted_output,x.saved_line_deduction_hours]),[[1,4,100,.5]],code);
+     assert.equal(d.machine_performance.saved_line_deduction_hours,.5,code+' machine line deduction independent of worker deduction 1');
      const zero=await get(zeroDay,p.id);
      assert.equal(zero.machine_performance.total_machine_hours,0,code+' zero hours retained');
+     assert.equal(zero.machine_performance.saved_line_deduction_hours,0,code+' explicit zero line deduction');
      const unknown=await get(unknownDay,p.id);
-     assert.equal(unknown.machine_performance.total_machine_hours,4,code+' stored line hours independent of unknown deduction');
+     assert.equal(unknown.machine_performance.total_machine_hours,4,code+' stored line hours independent of zero deduction');
+     assert.equal(unknown.machine_performance.saved_line_deduction_hours,0,code);
+     expectedLineDeductions+=.5;
      expectedMixed+=4;
    }
  }
  const mixed=await get(day);
  assert.equal(mixed.machine_performance.total_machine_hours,expectedMixed,'mixed scope includes event and non-GC line hours once');
  assert.equal(mixed.machine_summary.reduce((sum,row)=>sum+row.machine_hours,0),expectedMixed);
+ assert.equal(mixed.machine_performance.saved_line_deduction_hours,expectedLineDeductions,'mixed stored line deductions exclude GC linked worker deductions');
  const unknown=await get(unknownDay);
  assert.equal(unknown.machine_performance.total_machine_hours,null,'mixed scope propagates unknown physical event deduction');
+ assert.equal(unknown.machine_performance.saved_line_deduction_hours,0,'known zero non-GC line deductions remain separate from unknown GC physical deductions');
  console.log('TASK12_PHYSICAL_MACHINE_ORACLE_PASS');
 });
