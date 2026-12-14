@@ -35,3 +35,16 @@ test('assignment and output violations remain unchanged',async()=>{
  const b=await run({actualOutput:99,knownProcessCode:'DO'},{unassigned:true});assert.deepEqual(a.result,b.result);
  console.log('TASK16_MASTER_VALIDATION_QUERY_REUSE_PASS');
 });
+
+test('manual output ceiling avoids process acquisition only when identity is irrelevant',async()=>{
+ const {getManualOutputCeilingViolation}=require('../services/manualOutputCeilingService');
+ const body={process_id:3,product_name:'P1',work_date:'2026-12-01',operation_mode:'MANUAL',operation_type:'NORMAL',actual_time:1,tt_ok:201};
+ let queries=0, lookups=0, snapshot;
+ const deps={query:async()=>{queries++;return [[{process_code:'DO'}]];},resolve:async(input)=>{lookups++;assert.equal(input.workType,null);return {standardOutput:100,standardVersionId:17};},onResolvedStandard:value=>{snapshot=value;}};
+ const fast=await getManualOutputCeilingViolation(body,deps);assert.equal(fast.code,'OUTPUT_OVER_200_PERCENT');assert.equal(queries,0);assert.equal(lookups,1);assert.equal(snapshot.value.standardVersionId,17);
+ const explicit=await getManualOutputCeilingViolation({...body,process_code:'DO'},deps);assert.deepEqual(explicit,fast);assert.equal(queries,0);
+ await getManualOutputCeilingViolation({...body,operation_type:'CUT'},deps);assert.equal(queries,1);
+ await getManualOutputCeilingViolation({...body,product_name:'KTCD'},deps);assert.equal(queries,2);
+ const zero=await getManualOutputCeilingViolation({...body,process_id:1,product_name:'KTCD'},{query:async()=>[[{process_code:'GC'}]],resolve:async()=>{throw Error('zero standard must not resolve');}});assert.equal(zero,null);
+ console.log('TASK16_MANUAL_CEILING_ACQUISITION_PASS');
+});
