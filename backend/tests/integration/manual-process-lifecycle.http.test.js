@@ -1265,3 +1265,35 @@ test('XLBV v1 new submission rejects missing or invalid mapping and stores serve
  const m=(typeof row.extra_data==='string'?JSON.parse(row.extra_data):row.extra_data).xlbv_mapping_v1;
  assert.equal(m.maxReportHours,12);assert.equal(m.trainingFactor,Number(row.training_percent_snapshot)/100);assert.equal(m.hourlyRate,Number(row.standard_output));assert.equal(m.eligibleHours,2);
 });
+
+test('XLBV mapped dashboard independent oracle for classification zero legacy and duplicate children',opts,async()=>{
+ const db=state.db,day=h.vnDate(-13);
+ const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='XLBV'");
+ const actor=await h.createUser(db,{username:'xlbv-oracle',role:'worker',workerCode:'XORACLE',processCodes:['XLBV']});
+ const legacy=await h.createUser(db,{username:'xlbv-oracle-old',role:'worker',workerCode:'XOLD',processCodes:['XLBV']});
+ const add=async(worker,classification,L,output,product)=>{
+  const m={version:'xlbv-v1',classification,workerHours:5,eligibleHours:L,trainingFactor:.5,hourlyRate:100,output,ok:output,ng:0,maxReportHours:12,description:classification==='DIRECT'?null:'support'};
+  const [r]=await db.query("INSERT INTO production_reports (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,training_percent_snapshot,status,extra_data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",[worker,proc.id,day,'A',product,'MANUAL',output,0,output,5,5,0,100,50,'approved',classification?JSON.stringify({xlbv_mapping_v1:m}):null]);return r.insertId;
+ };
+ const id=await add(actor.workerId,'DIRECT',4,190,'ORACLE-DIRECT');
+ await add(actor.workerId,'INDIRECT',0,30,'ORACLE-INDIRECT');
+ await add(actor.workerId,'OUTSIDE',0,40,'ORACLE-OUTSIDE');
+ await add(actor.workerId,'DIRECT',0,0,'ORACLE-ZERO');
+ await add(legacy.workerId,null,0,10,'ORACLE-OLD');
+ const [rows]=await db.query("SELECT * FROM production_reports WHERE worker_id=? AND work_date=? AND status='approved'",[actor.workerId,day]);
+ const {buildCommonProcessMonthlySummaries}=require('../../services/maiDoMonthlySummary');
+ const [api]=buildCommonProcessMonthlySummaries([...rows,rows.find(r=>Number(r.id)===Number(id))]);
+ assert.deepEqual([api.actual_output,api.planned_output,api.percent,api.score],[260,200,95,20]);
+ const res=await h.request('GET','/api/dashboard/summary?from='+day+'&to='+day+'&process_id='+proc.id,{token:state.managerToken});
+ assert.equal(res.status,200,JSON.stringify(res.body));const d=res.body.data;
+ const w=d.worker_summary.find(r=>r.worker_code==='XORACLE'),old=d.worker_summary.find(r=>r.worker_code==='XOLD');
+ assert.deepEqual([w.actual_output,w.planned_output,w.completion_percent,w.score],[260,200,95,20]);
+ assert.deepEqual([old.planned_output,old.completion_percent,old.score],[null,null,null]);
+ const m=d.xlbv_monthly_summary.find(r=>r.worker_id===actor.workerId);
+ assert.deepEqual([m.E4,m.F4,m.G4,m.H4],[200,190,.95,20]);
+ assert.deepEqual(m.hours,{DIRECT:10,INDIRECT:5,OUTSIDE:5});
+ assert.deepEqual([d.xlbv_summary.E4,d.xlbv_summary.H4],[null,null]);
+ const products=Object.fromEntries(d.product_summary.map(r=>[r.product_code,r.planned_quantity]));
+ assert.deepEqual(['ORACLE-DIRECT','ORACLE-INDIRECT','ORACLE-OUTSIDE','ORACLE-ZERO','ORACLE-OLD'].map(k=>products[k]),[200,null,null,0,null]);
+ console.log('XLBV_DASHBOARD_INDEPENDENT_ORACLE_PASS');
+});
