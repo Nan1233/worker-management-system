@@ -294,3 +294,9 @@ Run 49224530270 at e5334615: FAST job 151433637148 3/3 PASS, 0 fail/skip, log du
 
 ### Owner decision — Task 10 operational acceptance / scoring deferred
 Owner explicitly defers SX3 scoring until original Excel is available. Task 10 operational PASS (run 49224530270); scoring DEFERRED — OWNER. Preserve score NULL and functionality; do not reopen mapping until original file arrives. Task 10 accepted at revised scope; official 10/20 (50%). Task 11 active; Tasks 12–20 remain pending. SX3 operational aggregation only.
+
+
+### Task 11 GC accounting completion — 2026-12-14
+Final source head `d74bee935fb8215d9e023e139b904342667494fc`; GitHub Actions run 49228173964 / job 151445481240 verified 16/16 PASS, 0 fail/skip. The Manager Approved monthly caller now supplies approved GC machine lines and physical events to the existing canonical accounting service. A shared event's physical hours and physical deduction count once across worker reports; participation hours and worker deduction snapshots remain separate per worker. GC plan uses worker time and worker deduction, and only the saved training snapshot adjusts that plan. Missing event accounting remains NULL; explicit zero remains zero. Non-GC machine standard weighting is unchanged.
+
+Task 11 is DONE; master task progress is 11/20 (55%). Task 12 Báo cáo và Dashboard is active next. SX3 score stays NULL; CAN/EP blockers stay separate. No MAIN, live DB, or deployment change.
