@@ -309,362 +309,101 @@ test('a unique unclaimed legacy event can still be linked during GC approval', o
   assert.equal(Number(line.machine_event_id), event.insertId);
 });
 
-test('GC pending interval edits and rejected resubmits revalidate locked machine capacity atomically', opts, async () => {
-  const editDate = h.vnDate(-5);
-  const bodyFor = (requestId, startHour, endHour, date = editDate) => {
-    const body = reportBody(requestId, ['SYNTH-X']);
-    body.work_date = date;
-    body.machine_no = 'ML6';
-    body.machine_lines[0].machine_id = 6;
-    body.machine_lines[0].machine_code = 'ML6';
-    body.machine_lines[0].participation_start_at = `${date} ${String(startHour).padStart(2, '0')}:00:00`;
-    body.machine_lines[0].participation_end_at = `${date} ${String(endHour).padStart(2, '0')}:00:00`;
-    return body;
-  };
-  const lineFor = (startHour, endHour, date = editDate) => ({
-    machine_id: 6, machine_code: 'ML6', product_code: 'SYNTH-X', machine_time_hours: endHour - startHour,
-    participation_start_at: `${date} ${String(startHour).padStart(2, '0')}:00:00`,
-    participation_end_at: `${date} ${String(endHour).padStart(2, '0')}:00:00`,
-    standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
-  });
-  const persistedInterval = async (id) => {
-    const [[row]] = await state.db.query(`SELECT CAST(ml.participation_start_at AS CHAR) participation_start_at,
-        CAST(ml.participation_end_at AS CHAR) participation_end_at,r.status,r.updated_at
-      FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-      WHERE r.id=?`, [id]);
-    return row;
-  };
-  const updatePending = async (id, token, line, version) => h.request('PUT', `/api/production-temp/${id}`, {
-    token, body: { expected_updated_at: version, reason: 'Synthetic GC interval lifecycle', machine_lines: [line] }
-  });
-
-  // A same-machine time handoff can be edited up to the exact boundary.
-  const existing = await h.submitReport(state.workerToken, bodyFor('gc02-interval-edit-existing', 8, 10));
-  assert.equal(existing.status, 201, JSON.stringify(existing.body));
-  const edited = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-interval-edit-target', 12, 14));
-  assert.equal(edited.status, 201, JSON.stringify(edited.body));
-  const [[initialVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [edited.body.id]);
-  const validHandoff = await updatePending(edited.body.id, state.secondWorkerToken, lineFor(10, 12), initialVersion.updated_at);
-  assert.equal(validHandoff.status, 200, JSON.stringify(validHandoff.body));
-  const afterHandoff = await persistedInterval(edited.body.id);
-  assert.equal(String(afterHandoff.participation_start_at).slice(11, 19), '10:00:00');
-  assert.equal(String(afterHandoff.participation_end_at).slice(11, 19), '12:00:00');
-
-  // Changing only interval fields must run the same locked overlap validation as assignment changes.
-  const overlapEdit = await updatePending(edited.body.id, state.secondWorkerToken, lineFor(9, 11), afterHandoff.updated_at);
-  assert.equal(overlapEdit.status, 422, JSON.stringify(overlapEdit.body));
-  assert.equal(overlapEdit.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
-  const afterRejectedEdit = await persistedInterval(edited.body.id);
-  assert.equal(String(afterRejectedEdit.participation_start_at).slice(11, 19), '10:00:00');
-  assert.equal(String(afterRejectedEdit.participation_end_at).slice(11, 19), '12:00:00');
-  const reportApproval = await approveReports([edited.body.id]);
-  assert.equal(reportApproval.status, 200, JSON.stringify(reportApproval.body));
-  const [[approvedInterval]] = await state.db.query(`SELECT CAST(participation_start_at AS CHAR) participation_start_at,
-      CAST(participation_end_at AS CHAR) participation_end_at,machine_event_id
-    FROM production_report_machine_lines WHERE report_id=?`, [reportApproval.body.data.approved_ids[0]]);
-  assert.equal(String(approvedInterval.participation_start_at).slice(11, 19), '10:00:00');
-  assert.equal(String(approvedInterval.participation_end_at).slice(11, 19), '12:00:00');
-  assert.equal(approvedInterval.machine_event_id, null);
-  const approvedId = reportApproval.body.data.approved_ids[0];
-  const [[approvedLineBefore]] = await state.db.query(`SELECT id,machine_event_id,counted_output,ok_quantity,ng_quantity,machine_time_hours
-    FROM production_report_machine_lines WHERE report_id=?`, [approvedId]);
-  const [[approvedVersion]] = await state.db.query('SELECT updated_at FROM production_reports WHERE id=?', [approvedId]);
-  const approvedIntervalEdit = await h.request('PUT', `/api/production/${approvedId}`, {
-    token: state['gc-manager'], body: {
-      expected_updated_at: approvedVersion.updated_at,
-      reason: 'Synthetic valid edit of approved GC participation interval',
-      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${editDate} 12:00:00`, participation_end_at: `${editDate} 14:00:00` }]
-    }
-  });
-  assert.equal(approvedIntervalEdit.status, 200, JSON.stringify(approvedIntervalEdit.body));
-  const [[intervalAfterApprovedEdit]] = await state.db.query(`SELECT CAST(participation_start_at AS CHAR) participation_start_at,
-      CAST(participation_end_at AS CHAR) participation_end_at,machine_event_id,counted_output,ok_quantity,ng_quantity,machine_time_hours
-    FROM production_report_machine_lines WHERE report_id=?`, [approvedId]);
-  assert.equal(String(intervalAfterApprovedEdit.participation_start_at).slice(11, 19), '12:00:00');
-  assert.equal(String(intervalAfterApprovedEdit.participation_end_at).slice(11, 19), '14:00:00');
-  for (const key of ['machine_event_id','counted_output','ok_quantity','ng_quantity','machine_time_hours']) {
-    assert.equal(intervalAfterApprovedEdit[key], approvedLineBefore[key], `${key} must be unchanged by interval edit`);
-  }
-
-  // A rejected approved-interval edit must preserve both its interval and the report version.
-  const [[afterApprovedVersion]] = await state.db.query('SELECT updated_at FROM production_reports WHERE id=?', [approvedId]);
-  const overlapApprovedEdit = await h.request('PUT', `/api/production/${approvedId}`, {
-    token: state['gc-manager'], body: {
-      expected_updated_at: afterApprovedVersion.updated_at,
-      reason: 'Synthetic overlapping approved GC interval',
-      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${editDate} 09:00:00`, participation_end_at: `${editDate} 11:00:00` }]
-    }
-  });
-  assert.equal(overlapApprovedEdit.status, 422, JSON.stringify(overlapApprovedEdit.body));
-  assert.equal(overlapApprovedEdit.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
-  const [[afterRejectedApprovedEdit]] = await state.db.query(`SELECT CAST(participation_start_at AS CHAR) participation_start_at,
-      CAST(participation_end_at AS CHAR) participation_end_at FROM production_report_machine_lines WHERE id=?`, [approvedLineBefore.id]);
-  assert.equal(String(afterRejectedApprovedEdit.participation_start_at).slice(11, 19), '12:00:00');
-  assert.equal(String(afterRejectedApprovedEdit.participation_end_at).slice(11, 19), '14:00:00');
-
-  // Parent row locking plus expected_updated_at lets only one concurrent approved edit win.
-  const [[raceVersion]] = await state.db.query('SELECT updated_at FROM production_reports WHERE id=?', [approvedId]);
-  const concurrentApprovedEdits = await Promise.all([12, 14].map((startHour) => h.request('PUT', `/api/production/${approvedId}`, {
-    token: state['gc-manager'], body: {
-      expected_updated_at: raceVersion.updated_at,
-      reason: 'Synthetic concurrent approved GC interval edit',
-      machine_lines: [{ id: approvedLineBefore.id, participation_start_at: `${editDate} ${String(startHour).padStart(2, '0')}:00:00`, participation_end_at: `${editDate} ${String(startHour + 2).padStart(2, '0')}:00:00` }]
-    }
-  })));
-  assert.deepEqual(concurrentApprovedEdits.map((result) => result.status).sort(), [200, 409], JSON.stringify(concurrentApprovedEdits));
-
-  // Preserve an actual historical version, then move the approved interval to
-  // a free slot. A restore and a new submission compete for the same old slot.
-  const readRestoreState = async () => {
-    const [[report]] = await state.db.query('SELECT * FROM production_reports WHERE id=?', [approvedId]);
-    const [lines] = await state.db.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY id', [approvedId]);
-    const [versions] = await state.db.query("SELECT version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? ORDER BY version_no", [approvedId]);
-    const [audit] = await state.db.query("SELECT id,action FROM activity_logs WHERE entity_type='approved_report' AND entity_id=? ORDER BY id", [String(approvedId)]);
+test('GC duration edits, restore, capacity races and rejected resubmits remain atomic', opts, async () => {
+  const date=h.vnDate(-5);
+  const line=hours=>({machine_id:6,machine_code:'ML6',product_code:'SYNTH-X',machine_time_hours:hours,standard_output:100,ok_quantity:150,ng_quantity:0,defects:[],deductions:[]});
+  const body=(id,hours,d=date)=>({...reportBody(id,['SYNTH-X']),work_date:d,machine_no:'ML6',total_time:hours,actual_time:hours,machine_lines:[line(hours)]});
+  const submit=(token,id,hours,d=date)=>h.submitReport(token,body(id,hours,d));
+  const read=async(id,approved=false)=>{
+    const table=approved?'production_reports':'production_reports_temp';
+    const child=approved?'production_report_machine_lines':'production_temp_machine_lines';
+    const fk=approved?'report_id':'temp_report_id';
+    const [[report]]=await state.db.query('SELECT * FROM '+table+' WHERE id=?',[id]);
+    const [lines]=await state.db.query('SELECT * FROM '+child+' WHERE '+fk+'=? ORDER BY id',[id]);
+    const [versions]=await state.db.query('SELECT * FROM report_versions WHERE report_type=? AND report_id=? ORDER BY version_no',[approved?'approved':'temp',id]);
+    const [audit]=await state.db.query('SELECT * FROM activity_logs WHERE entity_type=? AND entity_id=? ORDER BY id',[approved?'approved_report':'temp_report',String(id)]);
     return {report,lines,versions,audit};
   };
-  const beforeMove = await readRestoreState();
-  const snapshotObject = value => typeof value === 'string' ? JSON.parse(value) : value;
-  const intervalHour = value => {
-    if(value instanceof Date)return value.getTime();
-    const raw=String(value).replace(' ','T');
-    return Date.parse(raw.endsWith('Z')?raw:raw+'Z');
-  };
-  const targetVersion = beforeMove.versions.find(v => {
-    const line = snapshotObject(v.snapshot_json)?.machineLines?.[0]?.line;
-    return line && String(line.participation_start_at).includes('12:00:00');
-  });
-  assert.ok(targetVersion, 'approved edit must create a version containing the participation interval');
-  const moveAway = await h.request('PUT', '/api/production/'+approvedId, {
-    token:state['gc-manager'],body:{expected_updated_at:beforeMove.report.updated_at,
-      reason:'Synthetic free historical restore interval',
-      machine_lines:[{id:beforeMove.lines[0].id,participation_start_at:editDate+' 18:00:00',participation_end_at:editDate+' 20:00:00'}]}
-  });
-  assert.equal(moveAway.status,200,JSON.stringify(moveAway.body));
-  const moved = await readRestoreState();
-  const restore = version => h.request('POST','/api/production/'+approvedId+'/versions/'+targetVersion.version_no+'/restore',{
-    token:state['gc-manager'],body:{expected_updated_at:version,reason:'Synthetic capacity restore race'}
-  });
-  const restored = await restore(moved.report.updated_at);
-  assert.equal(restored.status,200,JSON.stringify(restored.body));
-  const afterRestore = await readRestoreState();
-  assert.equal(afterRestore.versions.length,moved.versions.length+2);
-  assert.equal(afterRestore.audit.length,moved.audit.length+1);
-  assert.equal(afterRestore.audit.at(-1).action,'REPORT_RESTORED');
-  const targetLine = snapshotObject(targetVersion.snapshot_json).machineLines[0].line;
-  assert.equal(intervalHour(afterRestore.lines[0].participation_start_at),intervalHour(targetLine.participation_start_at));
-  assert.equal(intervalHour(afterRestore.lines[0].participation_end_at),intervalHour(targetLine.participation_end_at));
-  for (const key of ['machine_event_id','counted_output','ok_quantity','ng_quantity','machine_time_hours']) {
-    assert.equal(afterRestore.lines[0][key],moved.lines[0][key],key);
-  }
-  const moveAgain = await h.request('PUT','/api/production/'+approvedId,{
-    token:state['gc-manager'],body:{expected_updated_at:afterRestore.report.updated_at,reason:'Synthetic prepare restore contention',
-      machine_lines:[{id:afterRestore.lines[0].id,participation_start_at:editDate+' 18:00:00',participation_end_at:editDate+' 20:00:00'}]}
-  });
-  assert.equal(moveAgain.status,200,JSON.stringify(moveAgain.body));
-  const beforeRace = await readRestoreState();
-  const [restoreRace,submitRace] = await Promise.all([
-    restore(beforeRace.report.updated_at),
-    h.submitReport(state.thirdWorkerToken,bodyFor('gc02-restore-submit-race',12,14))
-  ]);
-  assert.ok(
-    (restoreRace.status===200 && submitRace.status===422) ||
-    (restoreRace.status===422 && submitRace.status===201),
-    JSON.stringify({restoreRace,submitRace})
-  );
-  const afterRace = await readRestoreState();
-  if (restoreRace.status===422) {
-    assert.equal(restoreRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-    assert.deepEqual(afterRace,beforeRace,'failed restore must preserve report, children, versions and audit');
-    const rejectedRestore = await restore(afterRace.report.updated_at);
-    assert.equal(rejectedRestore.status,422,JSON.stringify(rejectedRestore.body));
-    assert.equal(rejectedRestore.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-    assert.deepEqual(await readRestoreState(),beforeRace);
-  } else {
-    assert.equal(submitRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-    assert.equal(afterRace.versions.length,beforeRace.versions.length+2);
-    assert.equal(afterRace.audit.length,beforeRace.audit.length+1);
-  }
-  const [raceClaims] = await state.db.query(`SELECT worker_id FROM production_reports_temp r
-    JOIN production_temp_machine_lines ml ON ml.temp_report_id=r.id
-    WHERE r.work_date=? AND r.worker_id=? AND ml.machine_code='ML6' AND r.status='pending'`, [editDate,state.thirdWorker.workerId]);
-  assert.equal(raceClaims.length,submitRace.status===201?1:0);
-  // Force a rejected restore regardless of which request won the race.
-  // Move the approved report away, then guarantee the historical slot is occupied.
-  if (restoreRace.status===200) {
-    const current = await readRestoreState();
-    const away = await h.request('PUT','/api/production/'+approvedId,{
-      token:state['gc-manager'],body:{expected_updated_at:current.report.updated_at,reason:'Synthetic deterministic restore rejection',
-        machine_lines:[{id:current.lines[0].id,participation_start_at:editDate+' 18:00:00',participation_end_at:editDate+' 20:00:00'}]}
-    });
-    assert.equal(away.status,200,JSON.stringify(away.body));
-    const claim=await h.submitReport(state.thirdWorkerToken,bodyFor('gc02-restore-forced-claim',12,14));
-    assert.equal(claim.status,201,JSON.stringify(claim.body));
-  }
-  const blockedState=await readRestoreState();
-  const blockedRestore=await restore(blockedState.report.updated_at);
-  assert.equal(blockedRestore.status,422,JSON.stringify(blockedRestore.body));
-  assert.equal(blockedRestore.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-  assert.deepEqual(await readRestoreState(),blockedState);
-  // Concurrent approved interval edit and submit compete for a different free slot.
-  assert.notEqual(Number(blockedState.report.worker_id),Number(state.fourthWorker.workerId));
-  for (const table of ['production_reports_temp','production_reports']) {
-    const [[prior]]=await state.db.query(`SELECT COUNT(*) n FROM ${table} WHERE worker_id=? AND work_date=? AND shift=?`,[state.fourthWorker.workerId,editDate,'A']);
-    assert.equal(Number(prior.n),0,'fresh contender must have no existing report in this date/shift');
-  }
-  const [editRace,editSubmitRace]=await Promise.all([
-    h.request('PUT','/api/production/'+approvedId,{token:state['gc-manager'],body:{
-      expected_updated_at:blockedState.report.updated_at,reason:'Synthetic approved edit submit race',
-      machine_lines:[{id:blockedState.lines[0].id,participation_start_at:editDate+' 16:00:00',participation_end_at:editDate+' 18:00:00'}]}}),
-    h.submitReport(state.fourthWorkerToken,bodyFor('gc02-approved-edit-submit-race',16,18))
-  ]);
-  assert.ok((editRace.status===200&&editSubmitRace.status===422)||(editRace.status===422&&editSubmitRace.status===201),JSON.stringify({editRace,editSubmitRace}));
-  const afterEditRace=await readRestoreState();
-  const [[editClaim]]=await state.db.query("SELECT COUNT(*) n FROM production_reports_temp WHERE worker_id=? AND work_date=? AND shift='A' AND status='pending'",[state.fourthWorker.workerId,editDate]);
-  assert.equal(Number(editClaim.n),editSubmitRace.status===201?1:0);
-  if(editRace.status===422){
-    assert.equal(editRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-    assert.deepEqual(afterEditRace,blockedState);
-  } else {
-    assert.equal(editSubmitRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-    assert.equal(afterEditRace.audit.length,blockedState.audit.length+1);
-    assert.equal(intervalHour(afterEditRace.lines[0].participation_start_at),intervalHour(editDate+'T16:00:00'));
-  }
-
-
-  // The normal machine currently has one worker in the target interval.
-  // Temporarily enable capacity two ONLY in this disposable fixture. Restore
-  // and reduction contend: either restore wins and reduction is rejected, or
-  // reduction wins and restore is rejected with no report mutations.
-  assert.notEqual(Number(blockedState.report.worker_id),Number(state.worker.workerId));
-  const setCapacity = capacity => h.request('PUT','/api/admin/master/machines/6',{
-    token:state['gc-admin'],body:{max_workers_per_machine:capacity}
-  });
-  const [[masterBefore]]=await state.db.query('SELECT machine_code,max_workers_per_machine FROM machines WHERE id=6');
-  assert.equal(masterBefore.machine_code,'ML6');
-  assert.equal(Number(masterBefore.max_workers_per_machine),1);
-  const enabledShared=await setCapacity(2);
-  assert.equal(enabledShared.status,200,JSON.stringify(enabledShared.body));
-  const beforeCapacityRace=await readRestoreState();
-  // Confirm the intended conflict independently of whichever earlier race won.
-  const [targetClaims]=await state.db.query(`SELECT r.worker_id,ml.machine_id,
-    CAST(ml.participation_start_at AS CHAR) starts,CAST(ml.participation_end_at AS CHAR) ends
-    FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-    WHERE r.work_date=? AND r.shift='A' AND r.status='pending' AND ml.machine_id=6
-      AND ml.participation_start_at<? AND ml.participation_end_at>?`,
-    [editDate,editDate+' 14:00:00',editDate+' 12:00:00']);
-  assert.equal(targetClaims.length,1,'exactly one existing target interval contender');
-  assert.equal(Number(targetClaims[0].worker_id),Number(state.thirdWorker.workerId));
-  assert.notEqual(Number(targetClaims[0].worker_id),Number(beforeCapacityRace.report.worker_id));
-  assert.equal(Number(targetLine.machine_id),6);
-  assert.equal(intervalHour(targetLine.participation_start_at),intervalHour(editDate+'T12:00:00'));
-  assert.equal(intervalHour(targetLine.participation_end_at),intervalHour(editDate+'T14:00:00'));
-  assert.ok(intervalHour(beforeCapacityRace.lines[0].participation_start_at)>=intervalHour(targetLine.participation_end_at));
+  const edit=(id,token,hours,snapshot,approved=false)=>h.request('PUT',(approved?'/api/production/':'/api/production-temp/')+id,{token,body:{
+    expected_updated_at:snapshot.report.updated_at,reason:'Synthetic duration lifecycle',
+    machine_lines:[approved?{id:snapshot.lines[0].id,machine_time_hours:hours}:line(hours)]
+  }});
+  const rejectCapacity=result=>{assert.equal(result.status,422,JSON.stringify(result.body));assert.equal(result.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');};
+  const checkHours=(snapshot,hours)=>{assert.equal(Number(snapshot.lines[0].machine_time_hours),hours);assert.equal(snapshot.lines[0].participation_start_at,null);assert.equal(snapshot.lines[0].participation_end_at,null);};
+  const anchor=await submit(state.workerToken,'gc02-duration-anchor',6);
+  const target=await submit(state.secondWorkerToken,'gc02-duration-target',2);
+  assert.deepEqual([anchor.status,target.status],[201,201]);assert.ok(target.body.id);
+  const id=target.body.id;
+  assert.equal((await edit(id,state.secondWorkerToken,6,await read(id))).status,200);
+  const full=await read(id);checkHours(full,6);
+  rejectCapacity(await edit(id,state.secondWorkerToken,7,full));assert.deepEqual(await read(id),full);
+  const approval=await approveReports([id]);assert.equal(approval.status,200,JSON.stringify(approval.body));
+  const approvedId=approval.body.data.approved_ids[0];assert.ok(approvedId);
+  const original=await read(approvedId,true);checkHours(original,6);
+  assert.equal((await edit(approvedId,state['gc-manager'],2,original,true)).status,200);
+  const reduced=await read(approvedId,true);checkHours(reduced,2);
+  for(const key of ['machine_event_id','ok_quantity','ng_quantity'])assert.equal(reduced.lines[0][key],original.lines[0][key],key);
+  rejectCapacity(await edit(approvedId,state['gc-manager'],7,reduced,true));assert.deepEqual(await read(approvedId,true),reduced);
+  const version=reduced.versions.find(v=>Number((typeof v.snapshot_json==='string'?JSON.parse(v.snapshot_json):v.snapshot_json)?.machineLines?.[0]?.line?.machine_time_hours)===6);
+  assert.ok(version,'historical six-hour snapshot required');
+  const restore=snapshot=>h.request('POST','/api/production/'+approvedId+'/versions/'+version.version_no+'/restore',{token:state['gc-manager'],body:{expected_updated_at:snapshot.report.updated_at,reason:'Synthetic duration restore'}});
   const [physicalBefore]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
-  const [restoreCapacityRace,reduceRace]=await Promise.all([
-    restore(beforeCapacityRace.report.updated_at),setCapacity(1)
-  ]);
-  assert.ok((restoreCapacityRace.status===200&&reduceRace.status===409)||
-    (restoreCapacityRace.status===422&&reduceRace.status===200),JSON.stringify({restoreCapacityRace,reduceRace}));
-  const [[finalMachine]]=await state.db.query('SELECT max_workers_per_machine FROM machines WHERE id=6');
-  const afterCapacityRace=await readRestoreState();
-  if(restoreCapacityRace.status===422){
-    assert.equal(restoreCapacityRace.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-    assert.equal(Number(finalMachine.max_workers_per_machine),1);
-    assert.deepEqual(afterCapacityRace,beforeCapacityRace);
-  }else{
-    assert.equal(Number(finalMachine.max_workers_per_machine),2);
-    assert.equal(reduceRace.body.code,'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT');
-    assert.equal(afterCapacityRace.versions.length,beforeCapacityRace.versions.length+2);
-    assert.equal(afterCapacityRace.audit.length,beforeCapacityRace.audit.length+1);
-    assert.equal(intervalHour(afterCapacityRace.lines[0].participation_start_at),intervalHour(targetLine.participation_start_at));
-    assert.equal(intervalHour(afterCapacityRace.lines[0].participation_end_at),intervalHour(targetLine.participation_end_at));
-    // Release the restored interval before returning the fixture to capacity one.
-    const away=await h.request('PUT','/api/production/'+approvedId,{token:state['gc-manager'],body:{
-      expected_updated_at:afterCapacityRace.report.updated_at,reason:'Synthetic restore capacity cleanup',
-      machine_lines:[{id:afterCapacityRace.lines[0].id,participation_start_at:editDate+' 20:00:00',participation_end_at:editDate+' 22:00:00'}]}});
-    assert.equal(away.status,200,JSON.stringify(away.body));
-    const reduced=await setCapacity(1);
-    assert.equal(reduced.status,200,JSON.stringify(reduced.body));
-  }
-  // Explicitly exercise BOTH serial orders with the same competing claim.
-  // Capacity-first: reduction succeeds and restore must leave everything intact.
-  const capacityFirst=await readRestoreState();
-  const [[one]]=await state.db.query('SELECT max_workers_per_machine FROM machines WHERE id=6');
-  assert.equal(Number(one.max_workers_per_machine),1);
-  const deniedAfterReduction=await restore(capacityFirst.report.updated_at);
-  assert.equal(deniedAfterReduction.status,422,JSON.stringify(deniedAfterReduction.body));
-  assert.equal(deniedAfterReduction.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
-  assert.deepEqual(await readRestoreState(),capacityFirst);
-  // Restore-first: overlap commits at capacity two; reduction must reject.
-  assert.equal((await setCapacity(2)).status,200);
-  const restoredFirst=await restore(capacityFirst.report.updated_at);
-  assert.equal(restoredFirst.status,200,JSON.stringify(restoredFirst.body));
-  const overlappingState=await readRestoreState();
-  assert.equal(overlappingState.versions.length,capacityFirst.versions.length+2);
-  assert.equal(overlappingState.audit.length,capacityFirst.audit.length+1);
-  const deniedReduction=await setCapacity(1);
-  assert.equal(deniedReduction.status,409,JSON.stringify(deniedReduction.body));
-  assert.equal(deniedReduction.body.code,'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT');
-  assert.deepEqual(await readRestoreState(),overlappingState);
-  const [[two]]=await state.db.query('SELECT max_workers_per_machine FROM machines WHERE id=6');
-  assert.equal(Number(two.max_workers_per_machine),2);
-  const releaseOverlap=await h.request('PUT','/api/production/'+approvedId,{token:state['gc-manager'],body:{
-    expected_updated_at:overlappingState.report.updated_at,reason:'Synthetic serial order cleanup',
-    machine_lines:[{id:overlappingState.lines[0].id,participation_start_at:editDate+' 20:00:00',participation_end_at:editDate+' 22:00:00'}]}});
-  assert.equal(releaseOverlap.status,200,JSON.stringify(releaseOverlap.body));
-  assert.equal((await setCapacity(1)).status,200);
-  const [physicalAfter]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
-  assert.deepEqual(physicalAfter,physicalBefore,'restore and capacity update never mutate physical events');
-
-  // Two concurrent interval edits contend for the same free handoff window. The
-  // machine-capacity lock must serialize the checks so only one claim commits.
-  const concurrentDate = h.vnDate(-6);
-  const anchor = await h.submitReport(state.workerToken, bodyFor('gc02-interval-race-anchor', 8, 10, concurrentDate));
-  const contenderA = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-interval-race-a', 12, 14, concurrentDate));
-  const contenderB = await h.submitReport(state.thirdWorkerToken, bodyFor('gc02-interval-race-b', 16, 18, concurrentDate));
-  assert.deepEqual([anchor.status, contenderA.status, contenderB.status], [201, 201, 201]);
-  const [[versionA]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [contenderA.body.id]);
-  const [[versionB]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [contenderB.body.id]);
-  const concurrentEdits = await Promise.all([
-    updatePending(contenderA.body.id, state.secondWorkerToken, lineFor(10, 12, concurrentDate), versionA.updated_at),
-    updatePending(contenderB.body.id, state.thirdWorkerToken, lineFor(10, 12, concurrentDate), versionB.updated_at)
-  ]);
-  assert.deepEqual(concurrentEdits.map(result => result.status).sort(), [200, 422], JSON.stringify(concurrentEdits));
-  const [claimedRows] = await state.db.query(`SELECT r.id,CAST(ml.participation_start_at AS CHAR) participation_start_at
-    FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-    WHERE r.id IN (?,?) ORDER BY r.id`, [contenderA.body.id, contenderB.body.id]);
-  assert.equal(claimedRows.filter(row => String(row.participation_start_at).slice(11, 19) === '10:00:00').length, 1);
-
-  // Rejection releases the old assignment. If another worker consumes that slot, a same-interval
-  // worker edit/resubmit must re-check current capacity rather than trusting its historical check.
-  const rejectedDate = h.vnDate(-7);
-  const rejected = await h.submitReport(state.workerToken, bodyFor('gc02-rejected-resubmit-capacity', 14, 16, rejectedDate));
-  assert.equal(rejected.status, 201, JSON.stringify(rejected.body));
-  const rejectResult = await h.request('POST', '/api/production-temp/reject-selected', {
-    token: state['gc-manager'], body: { ids: [rejected.body.id], reason: 'Synthetic capacity lifecycle' }
-  });
-  assert.equal(rejectResult.status, 200, JSON.stringify(rejectResult.body));
-  const [[freeCapacityVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [rejected.body.id]);
-  const freeCapacityResubmit = await updatePending(rejected.body.id, state.workerToken, lineFor(14, 16, rejectedDate), freeCapacityVersion.updated_at);
-  assert.equal(freeCapacityResubmit.status, 200, JSON.stringify(freeCapacityResubmit.body));
-  assert.equal((await persistedInterval(rejected.body.id)).status, 'pending');
-  const rejectAgain = await h.request('POST', '/api/production-temp/reject-selected', {
-    token: state['gc-manager'], body: { ids: [rejected.body.id], reason: 'Synthetic capacity consumed after resubmit' }
-  });
-  assert.equal(rejectAgain.status, 200, JSON.stringify(rejectAgain.body));
-  const competing = await h.submitReport(state.secondWorkerToken, bodyFor('gc02-claim-after-rejection', 14, 16, rejectedDate));
-  assert.equal(competing.status, 201, JSON.stringify(competing.body));
-  const [[rejectedVersion]] = await state.db.query('SELECT updated_at FROM production_reports_temp WHERE id=?', [rejected.body.id]);
-  const attemptedResubmit = await updatePending(rejected.body.id, state.workerToken, lineFor(14, 16, rejectedDate), rejectedVersion.updated_at);
-  assert.equal(attemptedResubmit.status, 422, JSON.stringify(attemptedResubmit.body));
-  assert.equal(attemptedResubmit.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
-  const stillRejected = await persistedInterval(rejected.body.id);
-  assert.equal(stillRejected.status, 'rejected');
-  const [[resubmitAudit]] = await state.db.query(`SELECT COUNT(*) count FROM activity_logs
-    WHERE action='TEMP_REPORT_RESUBMITTED' AND entity_type='temp_report' AND entity_id=?`, [String(rejected.body.id)]);
-  assert.equal(Number(resubmitAudit.count), 1);
+  const restored=await restore(reduced);assert.equal(restored.status,200,JSON.stringify(restored.body));
+  const restoredState=await read(approvedId,true);checkHours(restoredState,6);
+  assert.equal(restoredState.versions.length,reduced.versions.length+2);assert.equal(restoredState.audit.length,reduced.audit.length+1);
+  assert.equal((await edit(approvedId,state['gc-manager'],2,restoredState,true)).status,200);
+  const beforeRace=await read(approvedId,true);
+  const [rr,sr]=await Promise.all([restore(beforeRace),submit(state.thirdWorkerToken,'gc02-duration-restore-race',4)]);
+  assert.ok((rr.status===200&&sr.status===422)||(rr.status===422&&sr.status===201),JSON.stringify({rr,sr}));
+  if(rr.status===422){rejectCapacity(rr);assert.deepEqual(await read(approvedId,true),beforeRace);}
+  else {rejectCapacity(sr);assert.equal((await edit(approvedId,state['gc-manager'],2,await read(approvedId,true),true)).status,200);assert.equal((await submit(state.thirdWorkerToken,'gc02-duration-forced-claim',4)).status,201);}
+  const blocked=await read(approvedId,true);rejectCapacity(await restore(blocked));assert.deepEqual(await read(approvedId,true),blocked);
+  const capacity=n=>h.request('PUT','/api/admin/master/machines/6',{token:state['gc-admin'],body:{max_workers_per_machine:n}});
+  assert.equal((await capacity(2)).status,200);
+  const [restoreRace,reduceRace]=await Promise.all([restore(blocked),capacity(1)]);
+  assert.ok((restoreRace.status===200&&reduceRace.status===409)||(restoreRace.status===422&&reduceRace.status===200),JSON.stringify({restoreRace,reduceRace}));
+  if(restoreRace.status===200){assert.equal(reduceRace.body.code,'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT');assert.equal((await edit(approvedId,state['gc-manager'],2,await read(approvedId,true),true)).status,200);assert.equal((await capacity(1)).status,200);}
+  else {rejectCapacity(restoreRace);assert.deepEqual(await read(approvedId,true),blocked);}
+  const capacityFirst=await read(approvedId,true);rejectCapacity(await restore(capacityFirst));assert.deepEqual(await read(approvedId,true),capacityFirst);
+  assert.equal((await capacity(2)).status,200);assert.equal((await restore(capacityFirst)).status,200);
+  const overlap=await read(approvedId,true);const denied=await capacity(1);assert.equal(denied.status,409);assert.equal(denied.body.code,'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT');assert.deepEqual(await read(approvedId,true),overlap);
+  assert.equal((await edit(approvedId,state['gc-manager'],2,overlap,true)).status,200);assert.equal((await capacity(1)).status,200);
+  const [physicalAfter]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');assert.deepEqual(physicalAfter,physicalBefore);
+  const concurrentDate=h.vnDate(-6);
+  const [a,b,c]=await Promise.all([submit(state.workerToken,'gc02-duration-race-a',4,concurrentDate),submit(state.secondWorkerToken,'gc02-duration-race-b',2,concurrentDate),submit(state.thirdWorkerToken,'gc02-duration-race-c',2,concurrentDate)]);
+  assert.deepEqual([a.status,b.status,c.status],[201,201,201]);
+  const bs=await read(b.body.id),cs=await read(c.body.id);
+  const results=await Promise.all([edit(b.body.id,state.secondWorkerToken,6,bs),edit(c.body.id,state.thirdWorkerToken,6,cs)]);
+  assert.deepEqual(results.map(x=>x.status).sort(),[200,422]);rejectCapacity(results.find(x=>x.status===422));
+  const afterB=await read(b.body.id),afterC=await read(c.body.id);
+  assert.equal(Number(afterB.lines[0].machine_time_hours)+Number(afterC.lines[0].machine_time_hours),8);
+  assert.deepEqual(results[0].status===422?afterB:afterC,results[0].status===422?bs:cs);
+  const rejectedDate=h.vnDate(-7);
+  const rejected=await submit(state.workerToken,'gc02-duration-rejected',6,rejectedDate);assert.equal(rejected.status,201);
+  const reject=()=>h.request('POST','/api/production-temp/reject-selected',{token:state['gc-manager'],body:{ids:[rejected.body.id],reason:'Synthetic capacity lifecycle'}});
+  assert.equal((await reject()).status,200);
+  assert.equal((await edit(rejected.body.id,state.workerToken,6,await read(rejected.body.id))).status,200);
+  assert.equal((await reject()).status,200);
+  assert.equal((await submit(state.secondWorkerToken,'gc02-duration-rejected-claim',12,rejectedDate)).status,201);
+  const rejectedState=await read(rejected.body.id);rejectCapacity(await edit(rejected.body.id,state.workerToken,6,rejectedState));assert.deepEqual(await read(rejected.body.id),rejectedState);
+  assert.equal(rejectedState.report.status,'rejected');
+  assert.equal(rejectedState.audit.filter(x=>x.action==='TEMP_REPORT_RESUBMITTED').length,1);
+  assert.ok(state.fourthWorkerToken);
 });
 
+test('GC accepts four distinct machines and rejects a fifth across reports',opts,async()=>{
+  const date=h.vnDate(-8);
+  await state.db.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (7,1,'ML7','Synthetic 7','LONG',0,1,'PRODUCT'),(8,1,'ML8','Synthetic 8','LONG',0,1,'PRODUCT'),(9,1,'ML9','Synthetic 9','LONG',0,1,'PRODUCT')");
+  for(const [id,code] of [[6,'ML6'],[7,'ML7'],[8,'ML8'],[9,'ML9'],[5,'5']]){
+    const body=reportBody('gc02-four-machine-'+id,['SYNTH-X']);
+    body.work_date=date;body.machine_no=code;body.machine_lines[0].machine_id=id;body.machine_lines[0].machine_code=code;
+    const result=await h.submitReport(state.fourthWorkerToken,body);
+    assert.equal(result.status,id===5?422:201,JSON.stringify(result.body));
+    if(id!==5)assert.ok(result.body.id);else assert.equal(result.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+  }
+  const [[row]]=await state.db.query("SELECT COUNT(DISTINCT ml.machine_id) machines,SUM(ml.machine_time_hours) hours FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id WHERE r.worker_id=? AND r.work_date=? AND r.shift='A' AND r.status='pending'",[state.fourthWorker.workerId,date]);
+  assert.equal(Number(row.machines),4);assert.equal(Number(row.hours),8);
+});
 
 test('GC approved PRODUCT oracle is exposed by Worker, Manager, Dashboard and Monthly API', opts, async () => {
   // Isolated approved historical snapshot; no overlap with the lifecycle dates.
