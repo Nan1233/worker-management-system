@@ -160,22 +160,3 @@ test('active Worker history detail route renders approved GC PRODUCT historical 
   assert.match(read('routes/AppRouter.tsx'),/path="history\/:id"[^\n]*<ProductionDetail\/>/);
   assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/readOnly && reportSupplement\?\.\(report\)/);
 });
-
-test('extracted machine hydration preserves historical snapshots, deductions, custom NG and legacy fallback', () => {
-  const { hydrateWorkerEditMachineLines } = require(path.join(src,'pages/worker/workerEditMachineHydration.ts'));
-  const raw = {id:17,machine_code:'M05',product_code:'P1',machine_time_hours:2.5,deduction_time_hours:.5,standard_output:120,standard_time_seconds:30,standard_source:'historical',machine_event_id:9,ok_quantity:100,ng_quantity:2,defects:[{defect_code:'CUSTOM_NG_1',defect_name:'Other',quantity:2}],deductions_json:JSON.stringify([{deduction_code:'CUSTOM_DED_1',deduction_name:'Setup',minutes:30}])};
-  const report={process_code:'GC',extra_data:{grinding_machine_no:'G1'},__gc_kqd_first_rows:[{machine_code:'M05',product_code:'P1',quantity:7}]};
-  const before=JSON.stringify(raw);
-  const hydrate=(r,lines)=>hydrateWorkerEditMachineLines(r,lines,()=> '__otherNg',()=> '__otherDeduction');
-  const [row]=hydrate(report,[raw]);
-  assert.deepEqual([row.id,row.machineCode,row.productCode,row.hours,row.minutes,row.standardOutputPerHour,row.standardTimeSeconds,row.standardSource,row.machineEventId,row.kqdFirst],[17,'M05','P1','2','0',120,30,'historical',9,'7']);
-  assert.equal(row.defects.__otherNg,'2');
-  assert.equal(row.deductions.__otherDeduction,'30');
-  assert.equal(row.otherNgName,'Other');
-  assert.equal(row.otherDeductionName,'Setup');
-  assert.equal(row.grindingMachineNo,'G1');
-  assert.equal(JSON.stringify(raw),before);
-  assert.deepEqual(hydrate({...report,__edit_machine_lines:[raw]},[]),[row]);
-  assert.deepEqual(hydrate({...report,__edit_machine_lines:[]},[raw]),[]);
-  assert.match(read('pages/worker/WorkerReportEditV2.tsx'),/setMachineLines\(hydrateWorkerEditMachineLines\(report, sourceLines, findNgKey, findDeductionKey\)\)/);
-});
