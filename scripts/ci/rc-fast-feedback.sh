@@ -40,11 +40,32 @@ terminate_tree() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-install() { (cd "$1"; npm ci --ignore-scripts --no-audit --no-fund --prefer-offline); }
+install() {
+  local area="$1" hit begin=$SECONDS
+  case "$area" in
+    backend) hit="${CACHE_BACKEND:-false}";;
+    frontend) hit="${CACHE_FRONTEND:-false}";;
+    desktop) hit="${CACHE_DESKTOP:-false}";;
+    *) return 1;;
+  esac
+  (
+    cd "$area"
+    # Exact-key hit only; no fallback to another lockfile/runtime.
+    # Missing installation metadata always falls back to a clean install.
+    if [[ "$hit" == true && -f node_modules/.package-lock.json ]]; then
+      echo "CI_DEPENDENCIES $area exact-cache-hit"
+    else
+      echo "CI_DEPENDENCIES $area clean-install"
+      npm ci --ignore-scripts --no-audit --no-fund --prefer-offline || exit $?
+    fi
+    rm -rf node_modules/.cache node_modules/.tmp
+    echo "CI_INSTALL_END $area duration_s=$((SECONDS-begin))"
+  )
+}
 backend() { (cd backend; node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js tests/task16-persistence-duplicate.test.js tests/production-temp-facade-atomicity.test.js tests/production-temp-audit-existence.test.js); }
 frontend_unit() { (cd frontend; node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs); }
 frontend_typecheck() { (cd frontend; npm run typecheck); }
-frontend_lint() { (cd frontend; npm run lint -- --concurrency auto); }
+frontend_lint() { (cd frontend; npm run lint -- --concurrency 2); }
 desktop() { (cd desktop; node --test tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs); }
 # Independent dependency trees; one install per area. Each lane waits for its
 # own install, rather than making every test wait for the slowest install.
