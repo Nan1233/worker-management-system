@@ -19,7 +19,7 @@ test('manual XLBV/SX3 product dashboard uses approved parent quantities and leav
   insert.run(7,91,'X',999,999,0,'approved');
   db.exec(`UPDATE production_reports SET extra_data='{"split_from_report_id":7}' WHERE id=2`);
   db.exec("INSERT INTO production_report_machine_lines VALUES(1,'X',999,999,999,0),(1,'X',999,999,999,0)");
-  const run=()=>db.prepare(query).all('2026-12-01','2026-12-31');
+  const run=()=>db.prepare(query).all('2026-12-01','2026-12-31',201,0);
   assert.ok(query.includes('GROUP BY 1'), 'group by exact selected product expression under ONLY_FULL_GROUP_BY');
   const rows=run(),x=rows.find(r=>r.product_code==='X'),s=rows.find(r=>r.product_code==='S');
   assert.deepEqual([x.quantity,x.ok,x.ng,x.report_count,x.unknown_worker_plan_count],[20,17,3,2,2]);
@@ -28,5 +28,12 @@ test('manual XLBV/SX3 product dashboard uses approved parent quantities and leav
   const monthly=buildCommonProcessMonthlySummaries([{id:1,worker_id:1,process_code:'XLBV',status:'approved',work_date:'2026-12-01',actual_output:12,tt_ok:10,tt_ng:2,standard_output:100,actual_time:2,training_percent_snapshot:100},{id:2,worker_id:1,process_code:'XLBV',status:'approved',work_date:'2026-12-01',actual_output:8,tt_ok:7,tt_ng:1,standard_output:100,actual_time:2,training_percent_snapshot:100}])[0];
   assert.deepEqual([x.quantity,x.ok,x.ng],[monthly.actual_output,monthly.tt_ok,monthly.tt_ng]);assert.equal(monthly.score,null);
   insert.run(6,91,'X',1.5,1.5,null,'approved');const invalid=run().find(r=>r.product_code==='X');assert.deepEqual([invalid.quantity,invalid.ok,invalid.ng,invalid.report_count],[null,null,null,3]);
+  for(let i=0;i<205;i++)insert.run(100+i,91,'P'+String(i).padStart(3,'0'),i,i,0,'approved');
+  const first=db.prepare(query).all('2026-12-01','2026-12-31',201,0);
+  const second=db.prepare(query).all('2026-12-01','2026-12-31',201,200);
+  const combined=[...first.slice(0,200),...second];
+  assert.equal(first.length,201);assert.equal(combined.length,207);assert.equal(new Set(combined.map(r=>r.product_code)).size,207);
+  assert.ok(combined.some(r=>r.product_code==='P000'&&r.quantity===0));assert.ok(combined.some(r=>r.product_code==='X'&&r.quantity===null));
+  assert.equal(db.prepare(query).all('2026-12-01','2026-12-31',8,0).length,8);
  }finally{db.close();}
 });
