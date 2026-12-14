@@ -43,10 +43,10 @@ async function main(){
  const [parents]=await db.query('SELECT id,extra_data FROM production_reports_temp WHERE worker_id=? AND client_request_id=?',[worker.workerId,payload.client_request_id]);
  assert.equal(parents.length,1);assert.equal(Number(parents[0].id),id);
  async function counts(ids){
-  const [rows]=await db.query("SELECT (SELECT COUNT(*) FROM report_versions WHERE report_type='temp' AND report_id IN (?)) versions,(SELECT COUNT(*) FROM report_action_logs WHERE report_type='temp' AND action='CREATE' AND report_id IN (?)) actions,(SELECT COUNT(*) FROM production_temp_machine_lines WHERE temp_report_id IN (?)) lines",[ids,ids,ids]);
+  const [rows]=await db.query("SELECT (SELECT COUNT(*) FROM report_versions WHERE report_type='temp' AND report_id IN (?)) AS version_count,(SELECT COUNT(*) FROM report_action_logs WHERE report_type='temp' AND action='CREATE' AND report_id IN (?)) AS action_count,(SELECT COUNT(*) FROM production_temp_machine_lines WHERE temp_report_id IN (?)) AS machine_line_count",[ids,ids,ids]);
   return Object.fromEntries(Object.entries(rows[0]).map(([k,v])=>[k,Number(v)]));
  }
- assert.deepEqual(await counts([id]),{versions:1,actions:1,lines:0});
+ assert.deepEqual(await counts([id]),{version_count:1,action_count:1,machine_line_count:0});
  // Legacy group fixture: use the exact immutable fingerprint persisted by the
  // real HTTP creation. The group key is excluded from the fingerprint by design.
  // This exercises actual HTTP group lookup, not creation of a new machine group.
@@ -58,7 +58,7 @@ async function main(){
   ids.push(Number(row.insertId));
   await db.execute('INSERT INTO production_temp_machine_lines(temp_report_id,machine_code,product_code) VALUES(?,?,?)',[row.insertId,'SYNTHETIC_'+i,product]);
  }
- const before=await counts(ids);assert.equal(before.lines,2);
+ const before=await counts(ids);assert.equal(before.machine_line_count,2);
  const groupReplies=await Promise.all(Array.from({length:4},()=>submit({...payload,client_request_id:group})));
  for(const x of groupReplies){assert.equal(x.status,200);assert.equal(x.body.duplicate,true);assert.equal(Number(x.body.id),ids[0]);assert.deepEqual(x.body.ids.map(Number),ids);}
  const groupMismatch=await submit({...payload,client_request_id:group,tt_ok:11,actual_output:11});

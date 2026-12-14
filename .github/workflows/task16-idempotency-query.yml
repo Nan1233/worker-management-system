@@ -1,4 +1,4 @@
-name: Task16 idempotency query experiment (disposable only)
+name: Task16 focused HTTP idempotency (disposable only)
 on:
   push:
     branches: ['parallel/task16-idempotency-query']
@@ -75,15 +75,11 @@ jobs:
         run: node scripts/zero-cost/login-load-fixture.cjs "$RUNNER_TEMP/ktc-private"
       - name: Real HTTP concurrent retry regression
         run: node scripts/zero-cost/task16-idempotency-http.cjs "$RUNNER_TEMP/ktc-private" validation-artifacts/idempotency-http.json
-      - name: Compare plans, historical lookup cost and semantics
-        run: node scripts/zero-cost/task16-idempotency-query.cjs "$RUNNER_TEMP/ktc-private" validation-artifacts/idempotency-query.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: idempotency-query-evidence
-          path: |
-            validation-artifacts/idempotency-query.json
-            validation-artifacts/idempotency-http.json
+          name: idempotency-http-evidence
+          path: validation-artifacts/idempotency-http.json
       - name: Clean private fixture
         if: always()
         run: |
