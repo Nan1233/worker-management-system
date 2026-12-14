@@ -1380,6 +1380,29 @@ test('Task12 all nine approved Dashboard scopes independent quantity oracle',opt
    assert.deepEqual([d.approved_count,d.total_ok,d.total_ng],[1,90,10],code);
    const w=d.worker_summary.find(r=>r.worker_code==='T12'+code);
    assert.ok(w,code);assert.equal(w.actual_output,100,code);
+   const expectedPlan=['CAN','EP'].includes(code)?200:code==='XLBV'?null:100;
+   assert.equal(w.planned_output,expectedPlan,code+' worker plan');
+   assert.equal(w.worker_hours,2,code+' worker hours');
+   assert.equal(w.completion_percent,expectedPlan===null?null:10000/expectedPlan,code+' worker completion');
+   assert.equal(d.worker_performance.actual_worker_hours,2,code+' headline worker hours');
+   const plan=d.plan_summary.find(x=>Number(x.process_id)===Number(p.id));
+   assert.ok(plan,code+' plan row');assert.equal(plan.planned_quantity,expectedPlan,code+' process plan');
+   if(['CAN','EP'].includes(code))assert.equal(d.deduction_hours,0,code+' zero deduction');
+   const query='date_from='+day+'&date_to='+day+'&process_id='+p.id;
+   const monthly=await h.request('GET','/api/production?'+query+'&monthly_worker_summary=1',{token:adminToken});
+   assert.equal(monthly.status,200,code+JSON.stringify(monthly.body));
+   const summaryKey=code==='GC'?'gc_monthly_summary':['MAI','DO'].includes(code)?'mai_do_monthly_summary':['K1','K2'].includes(code)?'inspection_monthly_summary':'common_process_monthly_summary';
+   const m=monthly.body[summaryKey].find(x=>Number(x.worker_id)===Number(actor.workerId)&&x.process_code===code);
+   assert.ok(m,code+' monthly summary');
+   assert.deepEqual([m.report_count,m.actual_output,m.planned_output,m.percent,m.score],[1,100,expectedPlan,expectedPlan===null?null:10000/expectedPlan,['XLBV','SX3'].includes(code)?null:['CAN','EP'].includes(code)?0:25],code+' monthly oracle');
+   if(code==='GC'){
+     assert.deepEqual([m.worker_hours,m.worker_deduction_hours],[2,0]);
+     assert.equal(w.score,25);
+   }else{
+     assert.deepEqual([m.tt_ok,m.tt_ng,m.actual_time,m.deduction_time],[90,10,2,0],code+' saved monthly accounting');
+   }
+   if(code==='XLBV')assert.equal(w.score,null);
+   if(code==='SX3')assert.ok(w.score==null,'SX3 score not activated');
    assert.deepEqual([d.daily_summary[0].ok,d.shift_summary[0].ng],[90,10],code);
    const product=d.product_summary.find(r=>r.product_code==='T12-'+code);
    if(product)assert.deepEqual([product.quantity,product.ok,product.ng],[100,90,10],code);
