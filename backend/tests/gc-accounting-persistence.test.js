@@ -22,9 +22,9 @@ test('group persistence writes once and retains explicit null',async()=>{
  assert.match(calls[1].sql,/FOR UPDATE$/);
 });
 test('group edit locks existing scoped row before updating independent hours',async()=>{
- const calls=[],connection={query:async(sql,args)=>{calls.push({sql,args});return [[{process_id:1,work_date:'2026-12-13',shift:'A'}]]}};
- await updateWorkerGroupHours(connection,{workerId:1,requestId:'r',processId:1,workDate:'2026-12-13',shift:'A',workerTotalHours:8,workerDeductionHours:.5});
- assert.match(calls[0].sql,/FOR UPDATE$/);assert.deepEqual(calls[1].args,[8,.5,1,Buffer.from('r')]);
+ const calls=[],connection={query:async(sql,args)=>{calls.push({sql,args});return sql.startsWith('UPDATE')?[{affectedRows:1}]:[[{process_id:1,work_date:'2026-12-13',shift:'A',group_version:1}]]}};
+ await updateWorkerGroupHours(connection,{workerId:1,requestId:'r',processId:1,workDate:'2026-12-13',shift:'A',workerTotalHours:8,workerDeductionHours:.5,expectedVersion:1});
+ assert.match(calls[0].sql,/FOR UPDATE$/);assert.deepEqual(calls[1].args,[8,.5,1,Buffer.from('r'),1]);
 });
 test('event deduction update locks event and does not alter participant hours',async()=>{
  const calls=[],connection={query:async(sql,args)=>{calls.push({sql,args});return [[{id:42,machine_time_hours:8}]]}};
@@ -33,4 +33,10 @@ test('event deduction update locks event and does not alter participant hours',a
  assert.equal(calls[1].sql,'UPDATE machine_production_events SET physical_deduction_hours=? WHERE id=? AND process_id=1');
  assert.deepEqual(calls[1].args,[1,42]);
  await assert.rejects(()=>updatePhysicalDeduction(connection,42,9),{code:'GC_DEDUCTION_EXCEEDS_GROSS'});
+});
+
+test('stale group version cannot write',async()=>{
+ const calls=[],connection={query:async(sql)=>{calls.push(sql);return [[{process_id:1,work_date:'2026-12-13',shift:'A',group_version:2}]]}};
+ await assert.rejects(()=>updateWorkerGroupHours(connection,{workerId:1,requestId:'r',processId:1,workDate:'2026-12-13',shift:'A',workerTotalHours:8,workerDeductionHours:.5,expectedVersion:1}),{code:'GC_GROUP_VERSION_CONFLICT'});
+ assert.equal(calls.length,1);
 });

@@ -449,6 +449,7 @@ CREATE TABLE IF NOT EXISTS gc_worker_report_groups (
   shift VARCHAR(20) NOT NULL,
   worker_total_hours DECIMAL(12,4) NULL,
   worker_deduction_hours DECIMAL(12,4) NULL,
+  group_version BIGINT NOT NULL DEFAULT 1,
   PRIMARY KEY (worker_id, gc_group_request_id)
 );
 

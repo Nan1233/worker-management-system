@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const CANONICAL_SCHEMA_RELATIVE_PATH = '../database/KTC_FULL_DATABASE_CANONICAL_20260817.sql';
-const CONTRACT_VERSION = 27;
+const CONTRACT_VERSION = 28;
 
 // The absolute path is resolved on demand, never at module scope. This module is
 // pulled into the Cloudflare Worker bundle through databaseSchemaService (which

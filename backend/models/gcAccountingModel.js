@@ -34,7 +34,7 @@ function scope({processId,workDate,shift}) {
   return [1,day,shift];
 }
 async function readWorkerGroup(executor,workerId,requestId,{lock=false}={}) {
-  const [rows]=await executor.query('SELECT worker_id,gc_group_request_id,process_id,work_date,shift,worker_total_hours,worker_deduction_hours FROM gc_worker_report_groups WHERE worker_id=? AND gc_group_request_id=?'+(lock?' FOR UPDATE':''),groupKey(workerId,requestId));
+  const [rows]=await executor.query('SELECT worker_id,gc_group_request_id,process_id,work_date,shift,worker_total_hours,worker_deduction_hours,group_version FROM gc_worker_report_groups WHERE worker_id=? AND gc_group_request_id=?'+(lock?' FOR UPDATE':''),groupKey(workerId,requestId));
   return rows[0]??null;
 }
 async function createWorkerGroup(connection,input) {
@@ -52,7 +52,14 @@ async function updateWorkerGroupHours(connection,input) {
   const day=row?.work_date instanceof Date?row.work_date.toISOString().slice(0,10):String(row?.work_date??'').slice(0,10);
   if(!row||Number(row.process_id)!==dimensions[0]||day!==dimensions[1]||row.shift!==dimensions[2])
     throw invalid('GC_GROUP_SCOPE_INVALID');
-  await connection.query('UPDATE gc_worker_report_groups SET worker_total_hours=?,worker_deduction_hours=? WHERE worker_id=? AND gc_group_request_id=?',[gross,deduction,...key]);
+  const expected=input.expectedVersion;
+  if((typeof expected!=='number'&&typeof expected!=='string')||!/^\d+$/.test(String(expected))||!Number.isSafeInteger(Number(expected))||Number(expected)<1)
+    throw invalid('GC_GROUP_VERSION_REQUIRED');
+  const conflict=()=>Object.assign(new Error('Phiên bản nhóm GC đã thay đổi'),{status:409,code:'GC_GROUP_VERSION_CONFLICT',isPublic:true});
+  if(Number(row.group_version)!==Number(expected))throw conflict();
+  const [result]=await connection.query('UPDATE gc_worker_report_groups SET worker_total_hours=?,worker_deduction_hours=?,group_version=group_version+1 WHERE worker_id=? AND gc_group_request_id=? AND group_version=?',[gross,deduction,...key,Number(expected)]);
+  if(Number(result?.affectedRows)!==1)throw conflict();
+  return {worker_total_hours:gross,worker_deduction_hours:deduction,group_version:Number(expected)+1};
 }
 async function readPhysicalEvent(executor,eventId,{lock=false}={}) {
   if(!Number.isSafeInteger(Number(eventId))||Number(eventId)<=0)throw invalid('GC_EVENT_ID_INVALID');

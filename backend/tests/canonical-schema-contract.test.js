@@ -7,8 +7,8 @@ const { getCanonicalSchema, CONTRACT_VERSION } = require('../services/canonicalS
 test('canonical schema contract parses the full production source', () => {
   const schema = getCanonicalSchema();
 
-  assert.equal(schema.version, 27);
-  assert.equal(CONTRACT_VERSION, 27);
+  assert.equal(schema.version, 28);
+  assert.equal(CONTRACT_VERSION, 28);
   assert.equal(Object.keys(schema.tables).length, 52);
 
   for (const table of [
