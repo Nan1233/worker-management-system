@@ -248,7 +248,7 @@ test.describe('All nine assigned production forms',()=>{
 
 // Parameterized real browser lifecycle. API reads verify persisted state.
 test.describe('Production process browser lifecycle', () => {
- for (const [code,slug] of [['K1','kiem-1'],['K2','kiem-2'],['SX3','sx3'],['CAN','can'],['EP','ep'],['DO','do']] as const) {
+ for (const [code,slug] of [['GC','cat-long'],['K1','kiem-1'],['K2','kiem-2'],['SX3','sx3'],['CAN','can'],['EP','ep'],['DO','do']] as const) {
   test(`${code}: submit, pending edit, approve, concurrent approved edit and restore`, async ({browser,request}) => {
    test.setTimeout(120000);
    const mobile=await phoneContext(browser);
@@ -397,6 +397,7 @@ test.describe('Production process browser lifecycle', () => {
     const read=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return (await res.json()).data;};
     const temp='/api/production-temp/'+id;
     const initial=await read(temp,wh);expect(initial.status).toBe('pending');expect(Number(initial.tt_ok)).toBe(initialOk);if(machine){expect(initial.machine_lines).toHaveLength(1);expect(Number(initial.machine_lines[0].ok_quantity)).toBe(initialOk);expect(initial.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(initial.standard_output)).toBe(100);
+    if(code==='GC'){expect(Number(initial.training_percent_snapshot)).toBe(50);expect(Number(initial.standard_version_id)).toBeGreaterThan(0);expect(initial.machine_lines||[]).toHaveLength(0);expect(Number(initial.actual_time)).toBe(2);}
     await worker.goto(route('/worker/history/'+id+'/edit'));
     if(code==='EP'){
       await expect(worker.locator('[data-machine-time-part="hours"]').first()).toHaveValue('2');
@@ -404,7 +405,7 @@ test.describe('Production process browser lifecycle', () => {
     const quantity=worker.locator(quantitySelector);await expect(quantity).toHaveValue(String(initialOk));await quantity.fill(String(editedOk));await quantity.blur();
     const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
     const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
-    await loginManagement(manager,{code:'e2e-life-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
+    await loginManagement(manager,{code:code==='GC'?'e2e-gc-life-manager':'e2e-life-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
     await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
     const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
     const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
@@ -433,6 +434,25 @@ test.describe('Production process browser lifecycle', () => {
     expect(race.map(r=>r.status()).sort()).toEqual([200,409]);const winner=await read(url,mh);expect(winner.note).toBe(race[0].status()===200?'Concurrent A':'Concurrent B');
     const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
     const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
+    if(code==='GC'){
+      expect(Number(final.training_percent_snapshot)).toBe(50);
+      expect(Number(final.standard_version_id)).toBe(Number(initial.standard_version_id));
+      expect(Number(final.actual_time)).toBe(2);
+      expect(Number(final.actual_output)).toBe(editedOk);
+      expect(final.machine_lines||[]).toHaveLength(0);
+      const adminContext=await browser.newContext();
+      try {
+        const admin=await adminContext.newPage();
+        await loginManagement(admin,ACCOUNTS.admin,new RegExp('^/admin'));
+        const ah={Authorization:'Bearer '+await currentUiToken(admin)};
+        const day=String(final.work_date).slice(0,10);
+        const response=await request.get(API+'/api/reports/export-excel/company-data',{headers:ah,params:{date:day,process_codes:'GC',fresh:1}});
+        expect(response.status(),await response.text()).toBe(200);
+        const exported=(await response.json()).data.processes.GC.reports.find((x:any)=>Number(x.id)===approvedId);
+        expect(exported).toBeTruthy();expect(Number(exported.tt_ok)).toBe(editedOk);expect(Number(exported.standard_output)).toBe(100);
+      }finally{await adminContext.close();}
+      console.log('TASK17_GC_MANUAL_LIFECYCLE_EXPORT_API_PASS');
+    }
     await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
     if(code==='CAN'||code==='EP') await test.step('Dashboard renders actual API accounting',async()=>{
       const isSummary=(r:import('@playwright/test').Response)=>new URL(r.url()).pathname==='/api/dashboard/summary'&&r.request().method()==='GET';
