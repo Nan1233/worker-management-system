@@ -76,7 +76,6 @@ export function validateMachineLines(args: {
       hasText(line.machineCode)
       || hasText(line.productCode)
       || (String(args.processCode || "").trim().toUpperCase() === "CAN" && hasText(line.materialCode))
-      || (['CAN','EP'].includes(String(args.processCode || '').toUpperCase()) && (hasText(line.participationStart) || hasText(line.participationEnd)))
       || hasText(line.hours)
       || hasText(line.minutes)
       || hasText(line.actualQuantity)
