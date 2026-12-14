@@ -120,3 +120,20 @@ test('manual product standard reads share one autocommit lease with unchanged hi
  let releases=0;await assert.rejects(resolveManualStandardWithLease(input,{getConnection:async()=>({query:async()=>{throw Error('read failed');},release(){releases++;}})}),/read failed/);assert.equal(releases,1);
  console.log('TASK16_MANUAL_STANDARD_SINGLE_LEASE_PASS');
 });
+
+test('indexed idempotency lookup keeps legacy fallback, full predicates and transaction executor',async()=>{
+ const {createLookup,baseline,indexedSql}=require('../services/productionRequestLookup');
+ let now=0, calls=[],missing=true;
+ const executor={__ktcTransactionActive:true};
+ const rows=[{id:7,client_request_id:'a',gc_group_request_id:'group'}];
+ const lookup=createLookup({now:()=>now});
+ const query=async(e,sql,params)=>{assert.equal(e,executor);calls.push({sql,params});if(sql===indexedSql&&missing)throw Object.assign(Error('missing index'),{errno:1176});return rows;};
+ assert.deepEqual(await lookup(executor,query,9,'a'),rows);assert.deepEqual(calls.map(x=>x.sql),[indexedSql,baseline]);
+ assert.deepEqual(calls[0].params,[9,'a',9,'a','a',9,'a','a']);
+ calls=[];await lookup(executor,query,9,'a');assert.deepEqual(calls.map(x=>x.sql),[baseline]);
+ now=60001;missing=false;calls=[];await lookup(executor,query,9,'a');assert.deepEqual(calls.map(x=>x.sql),[indexedSql]);
+ assert.match(indexedSql,/UNION DISTINCT/);assert.match(indexedSql,/JSON_UNQUOTE\(JSON_EXTRACT\(extra_data, '\$\.gc_group_request_id'\)\)=\?/);
+ for(const key of ['日本語','x'.repeat(121)]){calls=[];await lookup(executor,query,9,key);assert.deepEqual(calls,[{sql:baseline,params:[9,key,key,key]}]);}
+ for(const errno of [1205,1213,1045,2013]){let n=0;await assert.rejects(lookup(executor,async()=>{n++;throw Object.assign(Error('failure'),{errno});},9,'a'),{errno});assert.equal(n,1);}
+ console.log('TASK16B_INDEXED_LOOKUP_FALLBACK_PASS');
+});

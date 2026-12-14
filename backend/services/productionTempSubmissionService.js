@@ -1,4 +1,5 @@
 const profile = require('../utils/submitProfiler');
+const { lookup: lookupClientRequest } = require('./productionRequestLookup');
 const {prepareGcWorkerGroup,gcGroupMetadata,createWorkerGroup}=require('./gcSubmissionAccounting');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails, resolveMasterDetailsBatch } = require("./productionTempMasterDetailsService");
@@ -73,18 +74,7 @@ const findExistingClientRequest = async (data, executor = db) => {
     if (!Number.isInteger(workerId) || workerId <= 0 || !requestId) return null;
     // Resolve ordinary requests and grouped per-machine submissions (GC legacy + Mài).
     // Exact child request IDs take precedence; a group retry returns every child report.
-    const matches = await query(executor,
-        `SELECT id, status, client_request_id,
-                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint,
-                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')) AS gc_group_request_id,
-                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')) AS machine_group_request_id
-           FROM production_reports_temp
-          WHERE worker_id=?
-            AND (client_request_id=?
-                 OR JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id'))=?
-                 OR JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id'))=?)
-          ORDER BY id ASC`,
-        [workerId, requestId, requestId, requestId]);
+    const matches = await lookupClientRequest(executor, query, workerId, requestId);
     const exact = matches.find((row) => String(row.client_request_id || "") === requestId);
     if (exact) { assertFingerprint([exact], data.extra_data?.[FINGERPRINT_KEY]); const {request_fingerprint,...publicRow}=exact; return publicRow; }
     if (!matches.length) return null;
