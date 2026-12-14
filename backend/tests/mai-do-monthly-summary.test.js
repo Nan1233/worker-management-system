@@ -161,3 +161,16 @@ test('manual monthly saved decimal hours aggregate without binary drift and keep
   assert.deepEqual([m.actual_time,m.total_time,m.deduction_time,m.output_per_hour,m.score],[0.3,0.6,0.3,20,null]);
  }
 });
+
+ test('Task11 MAI DO K1 K2 operational totals use saved parent values and independent monthly oracle',()=>{
+ const {buildInspectionMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ for(const code of ['MAI','DO','K1','K2']){
+ const a={...base,process_code:code,id:5101,operation_mode:'MANUAL',actual_time:2,total_time:3,deduction_time:1,standard_output:100,training_percent_snapshot:50,actual_output:90,tt_ok:88,tt_ng:2};
+ const b={...a,id:5102,actual_time:1,total_time:1,deduction_time:0,actual_output:45,tt_ok:44,tt_ng:1};
+ const build=['MAI','DO'].includes(code)?buildMaiDoMonthlySummaries:buildInspectionMonthlySummaries;
+ const [m]=build([a,b,a,{...b,id:5103,status:'pending'}]);
+ assert.deepEqual([m.report_count,m.actual_output,m.planned_output,m.percent,m.score,m.tt_ok,m.tt_ng,m.actual_time,m.total_time,m.deduction_time],[2,135,150,90,15,132,3,3,4,1]);
+ const [missing]=build([{...a,tt_ok:null,deduction_time:null}]);assert.equal(missing.tt_ok,null);assert.equal(missing.deduction_time,null);
+ const [zero]=build([{...a,actual_output:0,tt_ok:0,tt_ng:0}]);assert.equal(zero.tt_ok,0);assert.equal(zero.score,0);
+ }
+ });

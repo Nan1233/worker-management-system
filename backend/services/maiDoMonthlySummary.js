@@ -27,7 +27,7 @@ function buildMonthlySummaries(rows,processes){
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
   const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&gross>=deduction?gross-deduction:storedNet;
   const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});
-  groups.get(key).rows.push({report:row,output,plannedOutput:target.plannedOutput,ok:row.tt_ok,ng:row.tt_ng,net:storedNet,gross,deduction});
+  groups.get(key).rows.push({report:row,output,plannedOutput:target.plannedOutput,ok:row.tt_ok,ng:row.tt_ng,net,gross,deduction});
  }
  return [...groups.values()].map(({rows,...identity})=>{
   let score=calculateMaiDoMonthlyScore(rows);
@@ -53,9 +53,13 @@ function buildMonthlySummaries(rows,processes){
   }
   const result={...identity,report_count:rows.length,actual_output:score.output,planned_output:score.plannedOutput,percent:score.achievement===null?null:score.achievement*100,score:score.score};
   // Manual common processes also expose saved quantity/time totals; no workbook score mapping is inferred.
-  if(['CAN','EP','XLBV','SX3'].includes(identity.process_code)){
+  {
    const code=identity.process_code;
    const quantityTotal=key=>{
+    if(!['CAN','EP','XLBV','SX3'].includes(code)){
+     const values=rows.map(row=>asNumber(row[key]));
+     return values.every(v=>v!==null&&v>=0)&&Number.isFinite(values.reduce((a,b)=>a+b,0))?values.reduce((a,b)=>a+b,0):null;
+    }
     if(!rows.every(row=>validProcessQuantity(row[key],code)))return null;
     const units=rows.reduce((sum,row)=>sum+quantityUnits(row[key],code),0);
     return Number.isSafeInteger(units)?units/(code==='CAN'?100:1):null;
@@ -78,6 +82,6 @@ const buildInspectionMonthlySummaries=rows=>buildMonthlySummaries(rows,['K1','K2
 // Owner workbook dependency supplement: CAN N/O and EP E/F sum
 // approved worker/month plan and output, and Q6/H6 use the same score tiers.
 // Zero denominator remains unavailable (Excel would return #DIV/0!).
-// XLBV/SX3 field/scope mappings are not yet confirmed: do not activate scores.
+// XLBV uses approved saved mapping; SX3 scoring deferred by Owner.
 const buildCommonProcessMonthlySummaries=rows=>buildMonthlySummaries(rows,['CAN','EP','XLBV','SX3']);
 module.exports={buildMaiDoMonthlySummaries,buildInspectionMonthlySummaries,buildCommonProcessMonthlySummaries};
