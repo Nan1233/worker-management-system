@@ -622,6 +622,9 @@ module.exports = {
     try {
       if (ownsTransaction) await beginTransaction(connection);
       const { sql: selectionSql, params: selectionParams } = buildApprovalScopeQuery(reportIds, reviewerId, isAdmin);
+      const gcObserved=(await query(connection,selectionSql.replace(/\s+FOR UPDATE\s*$/,''),selectionParams)).filter(isGcMachineApproval);
+      const gcWorkers=[...new Set(gcObserved.map(row=>Number(row.worker_id)))].sort((a,b)=>a-b);
+      if(gcWorkers.length)await query(connection,`SELECT id FROM workers WHERE id IN (${gcWorkers.map(()=>'?').join(',')}) ORDER BY id FOR UPDATE`,gcWorkers);
       const canApprovalScopes = new Map();
       if (CAN_PARTICIPATION_WRITERS_READY || EP_PARTICIPATION_WRITERS_READY) {
         const {canIdentityKeys} = require('../domain/canCapacityTransaction');
@@ -642,6 +645,11 @@ module.exports = {
       const rows = await query(connection, selectionSql, selectionParams);
       assertApprovalSelectionVisible(rows, reportIds);
       assertApprovalSelectionVersions(rows, expectedById);
+      for(const row of rows.filter(isGcMachineApproval)){
+        const observed=gcObserved.find(item=>Number(item.id)===Number(row.id));
+        if(!observed||Number(observed.worker_id)!==Number(row.worker_id)||String(observed.updated_at)!==String(row.updated_at))
+          throw createReviewTransitionConflictError(row.id,'APPROVAL_SELECTION_STALE');
+      }
       if (CAN_PARTICIPATION_WRITERS_READY || EP_PARTICIPATION_WRITERS_READY) {
         for (const item of rows) {
           const observed = canApprovalScopes.get(Number(item.id))?.item;

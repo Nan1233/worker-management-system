@@ -130,6 +130,9 @@ const updateModel = {
             const isWorkerEdit = Number(workerId) > 0;
             const scopeJoin = isAdmin || isWorkerEdit ? "" : "JOIN manager_processes mp ON mp.process_id = pr.process_id";
             const scopeWhere = isAdmin ? "" : isWorkerEdit ? "AND pr.worker_id = ?" : "AND mp.manager_id = ?";
+            const gcObservedRows=await query(connection,`SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id=? ${scopeWhere} AND pr.process_id=1`,isAdmin?[id]:isWorkerEdit?[id,workerId]:[id,changedBy]);
+            const gcObserved=gcObservedRows[0];
+            if(gcObserved)await query(connection,'SELECT id FROM workers WHERE id=? FOR UPDATE',[Number(gcObserved.worker_id)]);
             let canPendingAdmission = null;
             if (CAN_PARTICIPATION_WRITERS_READY || EP_PARTICIPATION_WRITERS_READY) {
                 // Discover under the same authorization predicate, before locking
@@ -166,6 +169,8 @@ const updateModel = {
             const rows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere} FOR UPDATE`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
             const current = rows[0];
             if (!current) throw new Error("Không tìm thấy báo cáo hoặc ngoài phạm vi phụ trách");
+            if(Number(current.process_id)===1&&(!gcObserved||Number(gcObserved.worker_id)!==Number(current.worker_id)||String(gcObserved.updated_at)!==String(current.updated_at)))
+                throw Object.assign(new Error('GC: báo cáo thay đổi trong khi lấy khóa'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
             if (participationReady(current.process_id) && (current.status === 'pending' || (!isWorkerEdit && current.status === 'need_fix') || current.status === 'rejected')) {
                 const observed = canPendingAdmission?.observed;
                 if (!observed || Number(observed.worker_id)!==Number(current.worker_id) ||

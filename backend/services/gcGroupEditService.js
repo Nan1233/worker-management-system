@@ -13,8 +13,8 @@ function createGroupEditService({db,AuditService,authorize=hasPermission,scope=a
   return transaction(db,0,async connection=>{
    await scope(actor,1,{executor:connection,action:'GC_GROUP_ACCOUNTING'});
    const permissionOptions={query:async(sql,args)=>(await connection.query(sql,args))[0]};
-   // Match existing pending writer's report-before-worker order; deadlocks
-   // with other writers must roll back, not retry an uncertain mutation.
+   // Worker admission precedes report and group locks.
+   await connection.query('SELECT id FROM workers WHERE id=? FOR UPDATE',[Number(workerId)]);
    const predicate="worker_id=? AND process_id=1 AND BINARY JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.gc_group_request_id'))=?";
    const [pending]=await connection.query("SELECT id,status,work_date,shift,operation_mode FROM production_reports_temp WHERE "+predicate+" ORDER BY id FOR UPDATE",key);
    const [approved]=await connection.query("SELECT id,status,work_date,shift,operation_mode FROM production_reports WHERE "+predicate+" ORDER BY id FOR UPDATE",key);
@@ -25,7 +25,6 @@ function createGroupEditService({db,AuditService,authorize=hasPermission,scope=a
    if(liveApproved.length&&!(await authorize(actor,patch?'REPORT_APPROVED_EDIT':'REPORT_APPROVED_VIEW',permissionOptions)))throw fail(403,'PERMISSION_DENIED');
    if(patch&&livePending.some(r=>r.status!=='pending'))throw fail(409,'GC_GROUP_STATUS_CONFLICT');
    if(liveApproved.some(r=>r.status!=='approved'))throw fail(409,'GC_GROUP_STATUS_CONFLICT');
-   await connection.query('SELECT id FROM workers WHERE id=? FOR UPDATE',[Number(workerId)]);
    const group=await readWorkerGroup(connection,workerId,requestId,{lock:true});
    if(!group||Number(group.process_id)!==1)throw fail(404,'GC_GROUP_NOT_FOUND');
    if([...livePending,...liveApproved].some(r=>day(r.work_date)!==day(group.work_date)||r.shift!==group.shift||r.operation_mode!=='MACHINE'))throw fail(409,'GC_GROUP_SCOPE_INVALID');
