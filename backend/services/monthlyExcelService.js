@@ -173,7 +173,9 @@ const loadMonthReports = async (yearMonth) => {
         report.machineLines = lines;
         Object.assign(report, calculateReportPerformance({ report, machineLines: lines, physicalEvents: machineEventMap }));
         if (String(report.process_code || '').toUpperCase() === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE') {
-            report.machineAccounting = buildGiaCongMachineAccounting(report, lines, machineEventMap, machineAccountingContext);
+            report.eventLines = [...new Set(lines.map(line => Number(line.machine_event_id)).filter(Boolean))]
+                .map(eventId => machineEventMap.get(eventId)).filter(Boolean);
+            report.machineAccounting = buildGiaCongMachineAccounting(report, machineEventMap, machineAccountingContext);
             // Keep worker deductions intact; physical deductions belong to machine accounting.
             report.machineDeductions = report.machineAccounting.deductions;
         }
