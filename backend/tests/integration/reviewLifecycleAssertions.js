@@ -173,9 +173,11 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
     assert.deepEqual([d.approved_count,d.total_ok,d.total_ng],[1,90,3]);
     assert.deepEqual([d.worker_performance.actual_worker_hours,d.worker_performance.earned_standard_hours,d.worker_performance.efficiency_percent],[2,null,null]);
     const plan=d.plan_summary.find(r=>Number(r.process_id)===Number(body.process_id));assert.ok(plan);
-    assert.deepEqual([plan.planned_quantity,plan.planned_minutes,plan.plan_count],[null,null,null]);
-    assert.deepEqual([d.worker_summary[0].actual_output,d.worker_summary[0].planned_output,d.worker_summary[0].completion_percent],[93,null,null]);
-    assert.deepEqual([d.product_summary[0].quantity,d.product_summary[0].planned_quantity],[93,null]);
+    const mapped=require('../../../shared/xlbvSavedSummary.cjs').summarizeSaved([before]);
+    assert.deepEqual([plan.planned_quantity,plan.planned_minutes,plan.plan_count],[mapped.E4,null,null]);
+    assert.equal(d.xlbv_summary.H4,mapped.H4);
+    assert.deepEqual([d.worker_summary[0].actual_output,d.worker_summary[0].planned_output,d.worker_summary[0].completion_percent],[93,mapped.E4,mapped.G4===null?null:mapped.G4*100]);
+    assert.deepEqual([d.product_summary[0].quantity,d.product_summary[0].planned_quantity],[93,mapped.E4]);
     for(const rows of [d.process_summary,d.daily_summary,d.shift_summary])assert.deepEqual([rows[0].ok,rows[0].ng],[90,3]);
   }
   const assertMapping=(row,eligible=2)=>{
