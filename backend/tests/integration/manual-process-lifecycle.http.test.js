@@ -1436,13 +1436,14 @@ test('Task12 physical machine accounting across nine process scopes',opts,async(
    const insert=async(date,status='approved',mode='MANUAL')=>{
      const [row]=await db.query('INSERT INTO production_reports (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,training_percent_snapshot,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[actor.workerId,p.id,date,'A','T12P-'+code,mode,90,10,100,2,3,1,100,50,status]);return row.insertId;
    };
-   if(['XLBV','SX3'].includes(code)){
+   if(['K1','XLBV','SX3'].includes(code)){
      await insert(day);
      const d=await get(day,p.id);
      assert.deepEqual([d.machine_performance.machine_count,d.machine_performance.total_machine_hours,d.machine_summary.length],[0,0,0],code+' manual process has no machine accounting');
      assert.equal(d.worker_performance.actual_worker_hours,2,code);
      continue;
    }
+   if(code==='K2')await db.query("INSERT INTO machines (process_id,machine_code,machine_name,status) VALUES (?,?,?,'active') ON DUPLICATE KEY UPDATE status='active'",[p.id,'IT-T12-K2','Synthetic K2 machine']);
    const [machines]=await db.query('SELECT id,machine_code FROM machines WHERE process_id=? ORDER BY id LIMIT 1',[p.id]);
    assert.ok(machines.length,code+' machine master fixture');
    const machine=machines[0];
@@ -1461,11 +1462,14 @@ test('Task12 physical machine accounting across nine process scopes',opts,async(
      await line(await insert(day,'approved','MACHINE'),4,.5);
      await line(await insert(day,'deleted','MACHINE'),9,3);
      await line(await insert(zeroDay,'approved','MACHINE'),0,0);
+     await line(await insert(unknownDay,'approved','MACHINE'),4,null);
      const d=await get(day,p.id);
      assert.deepEqual([d.machine_performance.machine_count,d.machine_performance.machine_line_count,d.machine_performance.total_machine_hours,d.machine_performance.counted_output],[1,1,4,100],code+' saved physical line hours');
      assert.deepEqual(d.machine_summary.map(x=>[x.run_count,x.machine_hours,x.counted_output]),[[1,4,100]],code);
      const zero=await get(zeroDay,p.id);
      assert.equal(zero.machine_performance.total_machine_hours,0,code+' zero hours retained');
+     const unknown=await get(unknownDay,p.id);
+     assert.equal(unknown.machine_performance.total_machine_hours,4,code+' stored line hours independent of unknown deduction');
      expectedMixed+=4;
    }
  }
