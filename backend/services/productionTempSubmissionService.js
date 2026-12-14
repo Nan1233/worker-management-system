@@ -1,4 +1,5 @@
 const profile = require('../utils/submitProfiler');
+const {prepareGcWorkerGroup,gcGroupMetadata,createWorkerGroup}=require('./gcSubmissionAccounting');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails, resolveMasterDetailsBatch } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
@@ -257,6 +258,8 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         ? machineLines
         : isMaiProcess(data) ? groupMaiMachineProductLines(machineLines) : machineLines;
     const splitMachines = shouldSplitMachineReports(data, reportMachineLines);
+    const gcWorkerGroup=authoritativeCode==='GC' && machineLines.length ? prepareGcWorkerGroup(data,requestId) : null;
+    if(gcWorkerGroup) data.extra_data={...data.extra_data,...gcGroupMetadata(requestId,reportMachineLines.length)};
     return runSerializedSubmission(submissionQueueKey(data, machineLines), async () => {
         // No second pre-transaction idempotency lookup here: sequential retries already returned above,
         // and a concurrent duplicate is resolved authoritatively inside the transaction under the
@@ -390,6 +393,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 }
             }
             try {
+                // Persist exactly one independent worker group after retry admission,
+                // on the same transaction as every child and audit record.
+                if(gcWorkerGroup) await createWorkerGroup(parentConnection,gcWorkerGroup);
                 if (splitMachines) {
                     // Keep each production run as its own report (including repeated machine/product), but batch all
                     // parent INSERTs and ID resolution into two SQL statements.
