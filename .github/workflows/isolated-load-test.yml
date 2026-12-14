@@ -29,11 +29,30 @@ on:
       - 'scripts/zero-cost/capture-commit-diagnostics.sh'
       - 'scripts/zero-cost/summarize-submit-profile.cjs'
       - 'backend/tests/submit-profiler.test.js'
+      - 'desktop/tests/production-calculation-engine.test.cjs'
+      - 'desktop/tests/workbook1-process-export.test.cjs'
+      - 'desktop/tests/mai-do-december-formula-golden.test.cjs'
 permissions:
   contents: read
 jobs:
+  legacy-push-scope:
+    if: github.event_name == 'push' && github.ref != 'refs/heads/fix/gc-accounting-completion'
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: node scripts/ci/rc-fast-scope.cjs --legacy isolated-load-test.yml
   load:
-    if: github.ref == 'refs/heads/test' || github.ref == 'refs/heads/fix/gc-accounting-completion'
+    needs: legacy-push-scope
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/fix/gc-accounting-completion' || needs.legacy-push-scope.outputs.run == 'true') && (github.ref == 'refs/heads/test' || github.ref == 'refs/heads/fix/gc-accounting-completion')
     strategy:
       fail-fast: false
       matrix:

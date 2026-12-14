@@ -21,6 +21,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
         run: |
+          node --test scripts/ci/rc-fast-scope.test.cjs
           node scripts/ci/rc-fast-scope.cjs
           ready=false
           if [[ "${RUNNER_ARCH:-}" == X64 && -n "${RUNNER_TOOL_CACHE:-}" ]]; then
