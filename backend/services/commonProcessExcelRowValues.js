@@ -10,6 +10,7 @@ const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
   const processCode = [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : String(report.process_code || '').trim().toUpperCase();
+  const sx3 = processCode === 'SX3' || Number(report.process_id) === 9;
   const unresolvedXlbv = processCode === 'XLBV' || Number(report.process_id) === 6;
   const mapping=unresolvedXlbv?savedMapping(report):null;
   const projection=mapping?project(mapping,{maxReportHours:mapping.maxReportHours}):null;
@@ -24,10 +25,10 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   //   Định mức = Định mức SP/h × số giờ thực tế
   //   % định mức = TT / Định mức × % học việc
   // The training percentage is the immutable snapshot captured at report time.
-  const standardRate = workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
+  const standardRate = workerPlan || sx3 ? asNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
   const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';
-  const actual = unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
+  const actual = sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
   const savedTraining = asNumber(report.training_percent_snapshot);
   const trainingPercent = workerPlan ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
@@ -38,11 +39,11 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
   const gcUnknownTime = processCode === 'GC' && actualTime == null;
-  const standard = gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
-  const ok = unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
-  const ng = unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
-  const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv ? null : 0;
+  const standard = sx3 && (standardRate === null || asNumber(report.actual_time) === null) ? null : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const achievement = sx3 && (standard === null || actual === null || standard <= 0) ? null : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const ok = sx3 ? strictProcessQuantity(report.tt_ok,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
+  const ng = sx3 ? strictProcessQuantity(report.tt_ng,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
+  const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv || sx3 ? null : 0;
   const deductions = Array.isArray(exportTimes.deductions) ? exportTimes.deductions : [];
   const defects = processCode === 'CAN' ? mergeDefects(report,report.defects,report.machineLines || report.machine_lines) : Array.isArray(report.defects) ? report.defects : [];
 
@@ -57,7 +58,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const values = [
     index + 1, report.worker_code ?? '', report.full_name ?? report.worker_name ?? '', report.machine_no ?? '', report.shift ?? '',
     unresolvedXlbv ? (mapping?.trainingFactor??null) : trainingFactor, totalTime, actualTime,
-    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, (workerPlan || unresolvedXlbv || processCode === 'GC') && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
+    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, (workerPlan || unresolvedXlbv || sx3 || processCode === 'GC') && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
     ...deductionValues,
     report.product_name ?? '', standard, actual, achievement,
     workDate ? new Date(`${workDate}T00:00:00`) : null,
