@@ -48,7 +48,7 @@ export default function ProcessTrackingDetail(){
      while(cursor.has_more){
        if(!isCurrent())return;
        const next=cursor.page+1;
-       const response=await api.get("/dashboard/summary",{params:{...params,product_page:next},signal});
+       const response=await api.get("/dashboard/summary",{params:{...params,product_page:next,products_only:'1'},signal});
        if(!isCurrent())return;
        const chunk=response.data?.data as Summary;
        if(chunk.product_page?.page!==next||!chunk.product_summary.length)throw new Error("Không thể tải đầy đủ danh sách sản phẩm.");

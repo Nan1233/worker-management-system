@@ -32,6 +32,8 @@ test('old paginated request rejection cannot clear current summary or loading',a
  const old=build('2026-11-01')();
  pending[0].resolve(response('OLD',true));await Promise.resolve();
  assert.equal(pending[1].options.params.product_page,2);
+ assert.equal(pending[1].options.params.products_only,'1');
+ assert.equal(pending[0].options.params.products_only,undefined);
  const latest=build('2026-12-01')();
  assert.equal(pending[1].options.signal.aborted,true);
  pending[1].reject(new Error('stale error'));await old;
@@ -45,4 +47,15 @@ test('cleanup cancels an in-flight load and prevents subsequent writes',async()=
  pending[0].resolve(response('STALE',true));await load;
  assert.equal(pending.length,1);assert.equal(state.summary,null);assert.equal(state.page,3);
  assert.equal(pending[0].options.signal.aborted,true);
+});
+
+test('three product pages require only one KPI summary request',async()=>{
+ const {pending,state,build,response}=fixture();
+ const load=build('2026-12-01')();
+ pending[0].resolve(response('A',true));await Promise.resolve();
+ pending[1].resolve(response('B',true,2));await Promise.resolve();
+ pending[2].resolve(response('C',false,3));await load;
+ assert.equal(pending.filter(p=>p.options.params.products_only!=='1').length,1);
+ assert.deepEqual(pending.map(p=>p.options.params.product_page),[1,2,3]);
+ assert.deepEqual(state.summary.product_summary.map(p=>p.product_code),['A','B','C']);
 });
