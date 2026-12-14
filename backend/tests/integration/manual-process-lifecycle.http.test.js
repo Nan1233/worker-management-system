@@ -1420,3 +1420,59 @@ test('Task12 all nine approved Dashboard scopes independent quantity oracle',opt
  assert.equal(forbidden.status,404);
  console.log('TASK12_NINE_PROCESS_SCOPE_ORACLE_PASS');
 });
+
+test('Task12 physical machine accounting across nine process scopes',opts,async()=>{
+ const db=state.db,day=h.vnDate(-26),unknownDay=h.vnDate(-27),zeroDay=h.vnDate(-28);
+ const codes=['GC','MAI','DO','K1','K2','CAN','EP','XLBV','SX3'];
+ const [processes]=await db.query('SELECT id,process_code FROM processes WHERE process_code IN (?)',[codes]);
+ assert.equal(processes.length,9);
+ const admin=await h.createUser(db,{username:'task12-physical-admin',role:'admin'});
+ const token=(await h.loginManagement(admin.username,admin.password)).token;
+ const get=async(date,id)=>{const res=await h.request('GET','/api/dashboard/summary?from='+date+'&to='+date+(id?'&process_id='+id:''),{token});assert.equal(res.status,200,JSON.stringify(res.body));return res.body.data;};
+ let expectedMixed=0;
+ for(const p of processes){
+   const code=p.process_code;
+   const actor=await h.createUser(db,{username:'task12-physical-'+code.toLowerCase(),role:'worker',workerCode:'T12P'+code,processCodes:[code]});
+   const insert=async(date,status='approved',mode='MANUAL')=>{
+     const [row]=await db.query('INSERT INTO production_reports (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,training_percent_snapshot,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[actor.workerId,p.id,date,'A','T12P-'+code,mode,90,10,100,2,3,1,100,50,status]);return row.insertId;
+   };
+   if(['XLBV','SX3'].includes(code)){
+     await insert(day);
+     const d=await get(day,p.id);
+     assert.deepEqual([d.machine_performance.machine_count,d.machine_performance.total_machine_hours,d.machine_summary.length],[0,0,0],code+' manual process has no machine accounting');
+     assert.equal(d.worker_performance.actual_worker_hours,2,code);
+     continue;
+   }
+   const [machines]=await db.query('SELECT id,machine_code FROM machines WHERE process_id=? ORDER BY id LIMIT 1',[p.id]);
+   assert.ok(machines.length,code+' machine master fixture');
+   const machine=machines[0];
+   const line=async(id,hours,deduction,eventId=null)=>db.query('INSERT INTO production_report_machine_lines (report_id,machine_id,machine_code,product_code,machine_time_hours,deduction_time_hours,standard_output,maximum_output,counted_output,ok_quantity,ng_quantity,machine_event_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',[id,machine.id,machine.machine_code,'T12P-'+code,hours,deduction,100,400,100,90,10,eventId]);
+   if(code==='GC'){
+     for(const [date,cut,net] of [[day,.5,7.5],[unknownDay,null,null],[zeroDay,0,8]]){
+       const [event]=await db.query('INSERT INTO machine_production_events (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,physical_ng_quantity,physical_counted_output,physical_total_output,machine_time_hours,physical_deduction_hours,maximum_output,standard_output,status,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[p.id,machine.id,machine.machine_code,'T12P-GC',date,'A',90,10,100,100,8,cut,800,100,'approved',admin.userId]);
+       await line(await insert(date,'approved','MACHINE'),3,1,event.insertId);
+       await line(await insert(date,'approved','MACHINE'),4,1,event.insertId);
+       const d=await get(date,p.id),mp=d.machine_performance;
+       assert.deepEqual([mp.gross_machine_hours,mp.physical_deduction_hours,mp.net_machine_hours,mp.total_machine_hours,mp.machine_line_count,mp.counted_output],[8,cut,net,net,1,100],code+' event identity '+date);
+       assert.deepEqual(d.machine_summary.map(x=>[x.run_count,x.machine_hours,x.counted_output]),[[1,net,100]],code);
+     }
+     expectedMixed+=7.5;
+   }else{
+     await line(await insert(day,'approved','MACHINE'),4,.5);
+     await line(await insert(day,'deleted','MACHINE'),9,3);
+     await line(await insert(zeroDay,'approved','MACHINE'),0,0);
+     const d=await get(day,p.id);
+     assert.deepEqual([d.machine_performance.machine_count,d.machine_performance.machine_line_count,d.machine_performance.total_machine_hours,d.machine_performance.counted_output],[1,1,4,100],code+' saved physical line hours');
+     assert.deepEqual(d.machine_summary.map(x=>[x.run_count,x.machine_hours,x.counted_output]),[[1,4,100]],code);
+     const zero=await get(zeroDay,p.id);
+     assert.equal(zero.machine_performance.total_machine_hours,0,code+' zero hours retained');
+     expectedMixed+=4;
+   }
+ }
+ const mixed=await get(day);
+ assert.equal(mixed.machine_performance.total_machine_hours,expectedMixed,'mixed scope includes event and non-GC line hours once');
+ assert.equal(mixed.machine_summary.reduce((sum,row)=>sum+row.machine_hours,0),expectedMixed);
+ const unknown=await get(unknownDay);
+ assert.equal(unknown.machine_performance.total_machine_hours,null,'mixed scope propagates unknown physical event deduction');
+ console.log('TASK12_PHYSICAL_MACHINE_ORACLE_PASS');
+});
