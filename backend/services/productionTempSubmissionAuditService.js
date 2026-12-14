@@ -1,5 +1,8 @@
 const { query, getConnection, beginTransaction, commit } = require("../models/productionTempModelShared");
 
+// Only explicit SQL EXISTS zero values prove that a detail read is unnecessary.
+const isExplicitZero = value => value === 0 || value === '0';
+
 function createSubmissionAuditWriter(rollbackOrThrow) {
 const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey, connection: callerConnection }) => {
     const ids = [...new Set((tempIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
@@ -15,22 +18,22 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         if (callerConnection && (reports.length !== ids.length || ids.some(id => !reports.some(row => Number(row.id) === id)) || reports.some(row => Number(row._ktc_audit_max_version) !== 0))) {
             throw new Error('CREATE audit requires every new report and no prior version');
         }
-        const defects = callerConnection && reports.every(row => Number(row._ktc_has_defects) === 0) ? [] : await query(connection,
+        const defects = callerConnection && reports.every(row => isExplicitZero(row._ktc_has_defects)) ? [] : await query(connection,
             `SELECT d.temp_report_id,d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity
                FROM production_temp_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id
               WHERE d.temp_report_id IN (${marks}) ORDER BY d.temp_report_id,d.id`, ids);
-        const deductions = callerConnection && reports.every(row => Number(row._ktc_has_deductions) === 0) ? [] : await query(connection,
+        const deductions = callerConnection && reports.every(row => isExplicitZero(row._ktc_has_deductions)) ? [] : await query(connection,
             `SELECT d.temp_report_id,d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours
                FROM production_temp_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id
               WHERE d.temp_report_id IN (${marks}) ORDER BY d.temp_report_id,d.id`, ids);
-        const machineLines = callerConnection && reports.every(row => Number(row._ktc_has_machine_lines) === 0) ? [] : await query(connection,
+        const machineLines = callerConnection && reports.every(row => isExplicitZero(row._ktc_has_machine_lines)) ? [] : await query(connection,
             `SELECT l.*, EXISTS (SELECT 1 FROM production_temp_machine_defects md WHERE md.machine_line_id=l.id) AS _ktc_has_machine_defects FROM production_temp_machine_lines l WHERE l.temp_report_id IN (${marks}) ORDER BY l.temp_report_id,l.sort_order,l.id`, ids);
         const machineIds = machineLines.map((line) => Number(line.id)).filter(Boolean);
         // A new report's persisted machine rows are authoritative. Skip only
         // when every row explicitly proves that no detail exists; missing or
         // unexpected flags use the original read. Standalone callers retain it.
         const noMachineDefects = callerConnection && machineLines.every(line =>
-            line._ktc_has_machine_defects === 0 || line._ktc_has_machine_defects === "0");
+            isExplicitZero(line._ktc_has_machine_defects));
         const machineDefects = machineIds.length && !noMachineDefects
             ? await query(connection, `SELECT * FROM production_temp_machine_defects WHERE machine_line_id IN (${machineIds.map(() => "?").join(",")}) ORDER BY machine_line_id,id`, machineIds)
             : [];

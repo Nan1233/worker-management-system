@@ -5,11 +5,12 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname,'../services/productionTempSubmissionAuditService.js'),'utf8');
-async function run({ populated=false, flags=true, caller=true, fail=false, prior=false, machineDefects=true, machineFlag=undefined }={}) {
+async function run({ populated=false, flags=true, caller=true, fail=false, prior=false, machineDefects=true, machineFlag=undefined, parentFlagOverrides={} }={}) {
   const calls=[], writes=[], rollback=[];
   const connection={release(){calls.push('release')}};
   const parent={id:42,worker_id:7,tt_ok:10,_ktc_audit_max_version:prior?1:0};
   if(flags) Object.assign(parent,{_ktc_has_defects:populated?'1':'0',_ktc_has_deductions:populated?1:0,_ktc_has_machine_lines:populated?1:0});
+  Object.assign(parent,parentFlagOverrides);
   const details={
     production_temp_defects:[{temp_report_id:42,id:3,quantity:'2.00',defect_type_id:4,defect_code:'NG',defect_name:'NG'}],
     production_temp_deductions:[{temp_report_id:42,id:5,hours:'0.50',deduction_type_id:6}],
@@ -67,4 +68,17 @@ test('new machine report with no persisted machine defects avoids one read and p
  assert.ok(owned.calls.some(sql=>sql.startsWith('SELECT * FROM production_temp_machine_defects')));
  assert.ok(owned.calls.includes('commit'));
  console.log('TASK16_MACHINE_AUDIT_EMPTY_DETAIL_READ_PASS');
+});
+
+
+test('invalid parent existence witnesses must not suppress persisted audit details',async()=>{
+ const fallback=await run({populated:true,flags:false});
+ for(const flag of [null,false,'',' ','invalid',undefined]){
+  const actual=await run({populated:true,parentFlagOverrides:{_ktc_has_defects:flag,_ktc_has_deductions:flag,_ktc_has_machine_lines:flag}});
+  assert.deepEqual(actual.snapshot,fallback.snapshot);
+  for(const table of ['production_temp_defects','production_temp_deductions','production_temp_machine_lines']){
+   assert.ok(actual.calls.some(sql=>sql.startsWith('SELECT')&&!sql.startsWith('SELECT t.*')&&sql.includes('FROM '+table+' ')),table);
+  }
+ }
+ console.log('TASK16_AUDIT_INVALID_EXISTENCE_WITNESS_PASS');
 });
