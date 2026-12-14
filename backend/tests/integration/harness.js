@@ -61,6 +61,19 @@ async function applyMigration(connection, file, sql) {
     );
     sql = sql.replace(statement, columns.length ? '' : statement.replace(' IF NOT EXISTS', ''));
   }
+  if (file === '065_gc_independent_accounting.sql') {
+    const statement = 'ALTER TABLE machine_production_events\n  ADD COLUMN physical_deduction_hours DECIMAL(12,4) NULL;';
+    if (!sql.includes(statement)) throw new Error('Migration 065 compatibility statement changed');
+    const [columns] = await connection.query(
+      "SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='machine_production_events' AND COLUMN_NAME='physical_deduction_hours'"
+    );
+    if (columns.length) {
+      const column=columns[0];
+      if (column.COLUMN_TYPE !== 'decimal(12,4)' || column.IS_NULLABLE !== 'YES' || column.COLUMN_DEFAULT !== null)
+        throw new Error('Migration 065 existing physical deduction column has incompatible definition');
+      sql=sql.replace(statement,'');
+    }
+  }
   return connection.query(sql);
 }
 
