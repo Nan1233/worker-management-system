@@ -322,11 +322,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     // The controlled field already committed its value through onChange.
   };
 
-  const approvedGcIntervalOnly = managerRoute && source === "approved" && capabilities.processCode === "GC" && operationMode === "MACHINE";
   const approvedK2Quantity = managerRoute && source === "approved" && operationMode === "MACHINE" && capabilities.processCode === "K2" && form.k2WorkbookMode === "K2";
   const approvedMaiDoQuantity = managerRoute && source === "approved" && operationMode === "MACHINE" && (["MAI","DO","CAN"].includes(capabilities.processCode) || approvedK2Quantity);
   const approvedLineNg = (line: MachineLineState) => approvedK2Quantity ? approvedInspectionNg(line, editNgOptions, true) : getMachineNgTotal(line);
-  const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedGcIntervalOnly && !approvedMaiDoQuantity;
+  const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedMaiDoQuantity;
   const isK1Report = Number(report?.process_id) === 4;
   const save = async () => {
     if (!report || readOnly || savingRef.current) return;
@@ -344,15 +343,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       return;
     }
     let payload: any;
-    if (approvedGcIntervalOnly) {
-      if (!changeReason.trim()) { setError("Vui lòng nhập lý do chỉnh sửa báo cáo đã duyệt."); return; }
-      const workDate = s(report.work_date).slice(0, 10);
-      if (!machineLines.length || machineLines.some((line: any) => !Number.isInteger(Number(line.id)) || Number(line.id) <= 0 || !line.participationStart || !line.participationEnd)) {
-        setError("Thiếu định danh hoặc giờ tham gia máy; hãy tải lại báo cáo."); return;
-      }
-      const intervalLines = machineLines.map((line: any) => ({ id: Number(line.id), participation_start_at: `${workDate} ${line.participationStart}:00`, participation_end_at: `${workDate} ${line.participationEnd}:00` }));
-      payload = { process_id: Number(report.process_id), reason: changeReason.trim(), machine_lines: intervalLines };
-    } else if (approvedMaiDoQuantity) {
+    if (approvedMaiDoQuantity) {
       const edits = [];
       const can = capabilities.processCode === 'CAN';
       const validQuantity = (raw:string) => (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1)));
@@ -417,7 +408,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     traceEditQuantity("payload", { ttOk: payload.tt_ok, actualOutput: payload.actual_output, operationMode: payload.operation_mode });
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
-    if (!approvedMachineNoteOnly && !approvedGcIntervalOnly && !approvedMaiDoQuantity) {
+    if (!approvedMachineNoteOnly && !approvedMaiDoQuantity) {
       // Never silently erase historical deductions when the edit screen cannot
       // reconstruct their detail rows (e.g. a failed master-data request).
       const originalDeductionMinutes = Math.round(n(report.deduction_time) * 60);
@@ -509,14 +500,6 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           {approvedMachineNoteOnly && <div className="worker-field-block"><label htmlFor="edit-k1-deduction-work" className="worker-field-label">Công việc trừ giờ</label><input id="edit-k1-deduction-work" className="worker-text-input" value={form.k1DeductionWork || ""} onChange={e => setForm(current => ({ ...current, k1DeductionWork: e.target.value }))} maxLength={500} disabled={readOnly || saving} /></div>}
         </div>
       </section>}
-      {approvedGcIntervalOnly && <section className="worker-form-card" data-testid="approved-gc-interval-editor">
-        <h2 className="worker-card-title">Khoảng tham gia máy Gia công</h2>
-        {machineLines.map((line: any, index) => <div className="worker-basic-grid" key={line.id || index}>
-          <div className="worker-field-block"><span className="worker-field-label">Máy / sản phẩm</span><div>{line.machineCode} / {line.productCode}</div></div>
-          <div className="worker-field-block"><label className="worker-field-label" htmlFor={`gc-start-${index}`}>Bắt đầu tham gia</label><input id={`gc-start-${index}`} type="time" required value={line.participationStart || ""} onChange={event => updateLine(index, { participationStart: event.target.value })} disabled={saving} /></div>
-          <div className="worker-field-block"><label className="worker-field-label" htmlFor={`gc-end-${index}`}>Kết thúc tham gia</label><input id={`gc-end-${index}`} type="time" required value={line.participationEnd || ""} onChange={event => updateLine(index, { participationEnd: event.target.value })} disabled={saving} /></div>
-        </div>)}
-      </section>}
       {!readOnly && approvedMaiDoQuantity && <section className="worker-form-card" data-testid="approved-mai-do-quantity-editor">
         <h2 className="worker-card-title">Chỉnh sửa sản lượng từng dòng máy</h2>
         <p>Định mức lịch sử, máy, sản phẩm và thời gian được giữ nguyên.</p>
@@ -532,7 +515,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         </fieldset>)}
         <label htmlFor="approved-md-note">Ghi chú</label><textarea id="approved-md-note" value={form.note} onChange={e=>setForm(current=>({...current,note:e.target.value}))} disabled={saving} maxLength={500}/>
       </section>}
-      <fieldset disabled={readOnly || approvedMachineNoteOnly || approvedGcIntervalOnly || approvedMaiDoQuantity} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <fieldset disabled={readOnly || approvedMachineNoteOnly || approvedMaiDoQuantity} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <ProcessBasicInfoSection processCode={String(report?.process_code || capabilities.processCode)} form={form} setForm={setForm} onFormChange={onFormChange} isCutLongProcess={capabilities.isCutLongProcess} isInspectionProcess={capabilities.isInspectionProcess} isCvkMode={isCvkMode} setIsCvkMode={setIsCvkMode} operationType={operationType} setOperationType={setOperationType} cutExecutionMode={cutExecutionMode} setCutExecutionMode={setCutExecutionMode} operationMode={operationMode} setOperationMode={setOperationMode} usesMultiMachineLines={usesMultiMachineLines} usesSingleMachine={usesSingleMachine} productAutocompleteOptions={toProductAutocompleteOptions(editProductOptions)} getMachineProductAutocompleteOptions={getMachineProductAutocompleteOptions} productOptions={editProductOptions as any} machineAutocompleteOptions={machineAutocompleteOptions} machineOptions={editMachineOptions} loadingMasterData={loadingMasterData} machineCount={machineCount} maxMachineCount={maxMachineCount} machineLines={machineLines} resizeMachineLines={resizeMachineLines} updateMachineLine={updateLine} refreshMachineLineStandard={refreshMachineLineStandard} getMachineNgTotal={getMachineNgTotal} activeNgOptions={editNgOptions as any} activeDeductionOptions={editDeductionOptions as any} toggleMachineDefect={toggleMachineDefect} updateMachineDefectValue={updateMachineDefectValue} />
       {report.process_code === "CVK" && <section className="worker-form-card"><h2 className="worker-card-title">Thông tin công việc</h2><div className="worker-basic-grid"><div className="worker-field-block"><label className="worker-field-label">Loại công việc</label><select className="worker-text-input" value={workType} onChange={(e) => { setWorkType(e.target.value); setForm((current) => ({ ...current, workType: e.target.value })); }}><option>Xuất nhập</option><option>Hỗ trợ</option><option>Kho</option><option>Vệ sinh</option><option>Công việc khác</option></select></div></div></section>}
       {usesMultiMachineLines && <MachineOutputSummary machineLines={machineLines} />}
