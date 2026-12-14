@@ -608,4 +608,41 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
   return true;
 }
 
-module.exports={eventError,isSharedEventManaged,calculateEventPhysical,assertUniquePhysicalEvent,createEvent,updateEvent,linkParticipants,approveEvent,getEvent,listEvents,assertApprovedEventForTempLine,prepareApprovedEventContext,participantRows};
+
+ // Explicit event identity only. The worker submission caller already enforces
+ // report ownership/process authorization; this check never grants event-management rights.
+ async function validateGcSubmissionEvent({query,processId,workDate,shift,line,workerId=null,lock=false}) {
+   const raw=line.machine_event_id;
+   if(raw==null)return null;
+   const id=Number(raw);
+   if((typeof raw!=='number'&&(typeof raw!=='string'||!/^\d+$/.test(raw)))||!Number.isSafeInteger(id)||id<=0)
+     throw eventError(422,'MACHINE_EVENT_INVALID','Định danh sự kiện máy không hợp lệ');
+   const rows=await query(`SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,
+     DATE_FORMAT(e.work_date,'%Y-%m-%d') work_date,e.shift,e.status,m.max_workers_per_machine
+     FROM machine_production_events e JOIN machines m ON m.id=e.machine_id
+     WHERE e.id=? AND m.process_id=e.process_id AND m.status='active' ${lock?'FOR UPDATE':''}`,[id]);
+   const event=rows[0],code=value=>String(value??'').trim().toUpperCase();
+   if(rows.length!==1||!event||Number(event.process_id)!==Number(processId)||
+      Number(event.machine_id)!==Number(line.machine_id)||!Number(line.machine_id)||
+      code(event.machine_code)!==code(line.machine_code)||code(event.product_code)!==code(line.product_code)||
+      isoDate(event.work_date)!==isoDate(workDate)||!code(shift)||code(event.shift)!==code(shift)||
+      Number(event.max_workers_per_machine)!==2||code(event.status)!=='PENDING')
+     throw eventError(422,'MACHINE_EVENT_DIMENSION_MISMATCH','Sự kiện phải đang chờ duyệt, thuộc máy dùng chung và đúng công đoạn, sản phẩm, ngày, ca');
+   if(lock){
+     if(!Number.isSafeInteger(Number(workerId))||Number(workerId)<=0)throw eventError(422,'MACHINE_EVENT_INVALID','Thiếu công nhân tham gia');
+     const workers=new Set([Number(workerId)]);
+     for(const temp of [true,false]){
+       const table=temp?'production_reports_temp':'production_reports';
+       const child=temp?'production_temp_machine_lines':'production_report_machine_lines';
+       const fk=temp?'temp_report_id':'report_id';
+       const status=temp?"r.status NOT IN ('approved','deleted','rejected')":"r.status='approved'";
+       const participants=await query(`SELECT r.worker_id FROM ${child} l JOIN ${table} r ON r.id=l.${fk}
+         WHERE l.machine_event_id=? AND ${status} FOR UPDATE`,[id]);
+       for(const row of participants)workers.add(Number(row.worker_id));
+     }
+     if(workers.size>2)throw eventError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Sự kiện máy đã đủ công nhân');
+   }
+   return id;
+ }
+
+module.exports={validateGcSubmissionEvent,eventError,isSharedEventManaged,calculateEventPhysical,assertUniquePhysicalEvent,createEvent,updateEvent,linkParticipants,approveEvent,getEvent,listEvents,assertApprovedEventForTempLine,prepareApprovedEventContext,participantRows};

@@ -357,6 +357,18 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     await query(parentConnection, 'SELECT id FROM workers WHERE id=? FOR UPDATE', [workerId]);
                 }
                 await createModel.lockMachineCapacityKeys(data.process_id, data.work_date, data.shift, machineLines, parentConnection);
+                if(authoritativeCode==='GC'){
+                    const eventIds=new Set();
+                    for(const line of machineLines){
+                        if(line.machine_event_id==null)continue;
+                        const id=await require('./machineProductionEventService').validateGcSubmissionEvent({
+                            query:(sql,params)=>query(parentConnection,sql,params),
+                            processId:data.process_id,workDate:data.work_date,shift:data.shift,line,workerId,lock:true
+                        });
+                        if(eventIds.has(id))throw Object.assign(new Error('Một báo cáo không được lặp sự kiện máy'),{status:422,code:'MACHINE_EVENT_DUPLICATE',isPublic:true});
+                        eventIds.add(id);
+                    }
+                }
                 const capacity = await validateMachineWorkerCapacityLocked({
                     executor: parentConnection,
                     processCode: authoritativeCode,

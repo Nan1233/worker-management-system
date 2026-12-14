@@ -499,7 +499,21 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
 
             if (!firstMachine) firstMachine = { machine_code: machine.machine_code, gc_work_type: machine.gc_work_type ?? null, process_code: machine.process_code ?? null };
+            let validatedEventId=null;
+            if(quantityProcess==='GC' && line.machine_event_id!=null){
+                try {
+                    validatedEventId=await require('./machineProductionEventService').validateGcSubmissionEvent({
+                        query,processId,workDate:workDate??report?.work_date,shift:report?.shift,
+                        line:{machine_event_id:line.machine_event_id,machine_id:machine.id,machine_code:machine.machine_code,product_code:resolvedStandard.productCode}
+                    });
+                } catch(error) {
+                    if(!error.isPublic)throw error;
+                    errors[`machine_lines.${index}.machine_event_id`]=error.message;
+                    continue;
+                }
+            }
             normalized.push({
+                ...(validatedEventId!==null?{machine_event_id:validatedEventId}:{}),
                 machine_id: machine.id,
                 machine_code: machine.machine_code,
                 participation_start_at: participationStartAt,
