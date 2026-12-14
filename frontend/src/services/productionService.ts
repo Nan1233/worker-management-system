@@ -99,3 +99,11 @@ export const getDeductionOptionsByProcess=async(processId:number):Promise<Produc
 export const getDefectOptionsByProcess=async(processId:number):Promise<ProductionDefect[]>=>{const res=await api.get(`/processes/${processId}/defects`);return res.data.data||res.data||[];}
 export type MonthlyExcelStatus={selectedDate:string;yearMonth:string;ready:boolean;fileName:string;size:number;reportCount:number;generatedAt:string|null;latestUpdatedAt:string|null;};
 export const getMonthlyExcelStatus=async(date:string):Promise<MonthlyExcelStatus>=>{const response=await api.get("/reports/export-excel/status",{params:{date}});return response.data.data;};
+
+export interface GcGroupAccounting {worker_total_hours:number|string|null;worker_deduction_hours:number|string|null;group_version:number;pending_ids:number[];approved_ids:number[];can_edit:boolean;}
+export const getGcGroupAccounting=async(workerId:number,requestId:string,source:"pending"|"approved"):Promise<GcGroupAccounting> => (await api.get(`/${source==="pending"?"production-temp":"production"}/gc-groups/${workerId}`,{params:{request_id:requestId}})).data.data;
+export const updateGcGroupAccounting=async(workerId:number,requestId:string,source:"pending"|"approved",patch:{worker_total_hours:number;worker_deduction_hours:number;expected_group_version:number;reason:string}):Promise<GcGroupAccounting>=>{
+ const response=await api.put(`/${source==="pending"?"production-temp":"production"}/gc-groups/${workerId}`,patch,{params:{request_id:requestId}});
+ if(response.data?.success!==true)throw new Error("Không thể lưu nhóm Gia công");
+ invalidateManagerReportCaches();return response.data.data;
+};

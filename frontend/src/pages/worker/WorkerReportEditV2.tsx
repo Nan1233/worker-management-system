@@ -31,6 +31,7 @@ import ProcessBasicInfoSection from "./components/ProcessBasicInfoSection";
 import ProcessQualitySection from "./components/ProcessQualitySection";
 import { isFirstKqdEnabled } from "./components/firstKqdEligibility";
 import ProcessTimeDeductionSection from "./components/ProcessTimeDeductionSection";
+import GcGroupEditPanel from "./components/GcGroupEditPanel";
 
 const n = (v: unknown) => Number(v || 0);
 const s = (v: unknown) => String(v ?? "");
@@ -327,8 +328,11 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const approvedLineNg = (line: MachineLineState) => approvedK2Quantity ? approvedInspectionNg(line, editNgOptions, true) : getMachineNgTotal(line);
   const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute && !approvedMaiDoQuantity;
   const isK1Report = Number(report?.process_id) === 4;
+  const approvedGcDuration=approvedMachineNoteOnly&&capabilities.processCode==="GC";
+  const gcGroupId=(()=>{try{const extra=typeof report?.extra_data==="string"?JSON.parse(report.extra_data):report?.extra_data;return typeof extra?.gc_group_request_id==="string"?extra.gc_group_request_id:"";}catch{return "";}})();
+  const [groupSaved,setGroupSaved]=useState(false);
   const save = async () => {
-    if (!report || readOnly || savingRef.current) return;
+    if (!report || readOnly || savingRef.current || groupSaved) return;
     if (!managerRoute && !getWorkerEditWindow(report).editable) { setError("Báo cáo không còn ở trạng thái được phép sửa."); return; }
     if (source === "pending" && !report.updated_at) { setError("Thiếu phiên bản báo cáo. Vui lòng tải lại trước khi sửa."); return; }
     setError("");
@@ -371,6 +375,11 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = {process_id:Number(report.process_id),note:form.note,reason:changeReason.trim(),machine_lines:edits};
     } else if (approvedMachineNoteOnly) {
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
+      if(approvedGcDuration){
+        const edits=machineLines.map(line=>{const raw=sourceLines.find((item:any)=>Number(item.id)===Number(line.id));return {id:Number(line.id),machine_time_hours:Number(line.hours||0)+Number(line.minutes||0)/60+Number(raw?.deduction_time_hours??0)};});
+        if(edits.some(line=>!Number.isSafeInteger(line.id)||line.id<=0||!Number.isFinite(line.machine_time_hours)||line.machine_time_hours<=0||line.machine_time_hours>12)){setError("Thời lượng máy không hợp lệ");return;}
+        payload.machine_lines=edits;
+      }
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
     const explicitK2 = capabilities.processCode === "K2" && form.k2WorkbookMode === "K2";
@@ -481,6 +490,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     <ProcessWorkerHeader processTitle={processTitle} workerName={form.workerName} workerCode={form.workerCode} trainingPercent={form.trainingPercent} workDate={form.workDate} dateOptions={getWorkerAllowedWorkDates()} onBack={() => navigate(-1)} onDateChange={(e) => { if (!readOnly) updateForm("workDate", e.target.value); }} />
     <main className="worker-form-container">
       {error && <div className="worker-form-card" role="alert" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
+      {managerRole&&!readOnly&&capabilities.processCode==="GC"&&operationMode==="MACHINE"&&gcGroupId&&<GcGroupEditPanel key={String(report.worker_id)+":"+gcGroupId+":"+source} workerId={Number(report.worker_id)} requestId={gcGroupId} source={source} disabled={saving||groupSaved} onSaved={()=>{setGroupSaved(true);showToast("Đã lưu riêng giờ công nhóm. Tải lại báo cáo trước khi lưu thay đổi khác.","warning");}}/>}
+      {groupSaved&&<section role="status">Giờ công nhóm đã lưu. Các thay đổi khác chưa lưu. <button type="button" onClick={()=>window.location.reload()}>Tải lại báo cáo (bỏ bản nháp khác)</button></section>}
       {readOnly && reportSupplement?.(report)}
       {readOnly && <FirstKqdSummary report={report} />}
       {managerRoute && source === "approved" && !readOnly && <section className="worker-form-card" style={{ marginBottom: 12 }}>
@@ -490,7 +501,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       {!readOnly && approvedMachineNoteOnly && <section className="worker-form-card">
         <label htmlFor="approved-machine-note" className="worker-field-label">Ghi chú</label>
         <textarea id="approved-machine-note" name="note" className="worker-text-input" value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} maxLength={500} rows={3} disabled={saving} />
-        <p className="worker-field-hint">Số liệu máy đã duyệt được giữ nguyên; {isK1Report ? "chỉ sửa ghi chú và thông tin riêng Kiểm 1." : "chỉ sửa được ghi chú."}</p>
+        {approvedGcDuration&&machineLines.map((line,index)=><div key={line.id||index}><label>Giờ tham gia thực tế máy {line.machineCode}<input type="number" min="0" max="12" value={line.hours} disabled={saving||groupSaved} onChange={e=>updateLine(index,{hours:e.target.value})}/></label><label>Phút<input type="number" min="0" max="59" value={line.minutes} disabled={saving||groupSaved} onChange={e=>updateLine(index,{minutes:e.target.value})}/></label></div>)}
+        <p className="worker-field-hint">{approvedGcDuration?"Chỉnh sửa thời lượng tham gia; khấu trừ vật lý thuộc event.":"Số liệu máy đã duyệt được giữ nguyên;"}  {isK1Report ? "chỉ sửa ghi chú và thông tin riêng Kiểm 1." : "chỉ sửa được ghi chú."}</p>
       </section>}
       {isK1Report && <section className="worker-form-card">
         <h2 className="worker-card-title">Thông tin riêng Kiểm 1</h2>
@@ -522,7 +534,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       {!report.process_code || report.process_code !== "CVK" ? <ProcessQualitySection gcOperationType={capabilities.processCode === "GC" ? operationType : undefined} showFirstKqd={capabilities.processCode === "GC" && operationType === "LONG" && !isCvkMode && !usesMultiMachineLines && isFirstKqdEnabled(form.productName, editProductOptions)} onFirstKqdChange={value => setForm(prev => ({ ...prev, kqdFirst: value }))} form={form} activeNgOptions={editNgOptions as any} selectedNg={selectedNg} showNg={showNg} setShowNg={setShowNg} controlledTtOk qualityLocked={readOnly || usesMultiMachineLines} usesMultiMachineLines={usesMultiMachineLines} operationMode={operationMode} formatIntegerDisplay={formatIntegerDisplay} onTtOkChange={onTtOkChange} onNumberBlur={onNumberBlur} onToggleNg={toggleNg} onNgValue={updateNg} onOtherNgName={(value) => setForm((prev) => ({ ...prev, otherNgName: value }))} /> : null}
       {!usesMultiMachineLines && <ProcessTimeDeductionSection processCode={String(report?.process_code || (Number(report?.process_id) === 4 ? "K1" : ""))} form={form} setForm={setForm} deductions={deductions} activeDeductionOptions={editDeductionOptions as any} selectedDeduction={selectedDeduction} showDeduction={showDeduction} setShowDeduction={setShowDeduction} onToggleDeduction={toggleDeduction} onUpdateDeduction={updateDeduction} onNormalizeDeduction={normalizeDeduction} onWarning={warning} onOtherDeductionName={(value) => setForm((prev) => ({ ...prev, otherDeductionName: value }))} />}
       </fieldset>
-      {!readOnly && <div className="worker-action-group"><div className="worker-action-copy"><strong>{saving ? "Đang lưu thay đổi" : "Sẵn sàng lưu báo cáo"}</strong><span>{saving ? "Vui lòng chờ..." : managerRoute ? "Quản lý/Tổ trưởng có thể sửa báo cáo bất cứ lúc nào." : WORKER_EDIT_TIME_LIMIT_ENABLED ? `Còn ${timeText} để sửa báo cáo.` : "Có thể sửa báo cáo không giới hạn thời gian khi còn chờ xử lý."}</span></div><div className="worker-action-buttons"><button type="button" className="worker-reset-button" onClick={() => navigate(-1)} disabled={saving}>Hủy</button><button type="button" className="worker-floating-save" onClick={() => void save()} disabled={saving || (!managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0)}>{saving ? "Đang lưu..." : !managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0 ? "Hết thời gian sửa" : "Lưu thay đổi"}</button></div></div>}
+      {!readOnly && <div className="worker-action-group"><div className="worker-action-copy"><strong>{saving ? "Đang lưu thay đổi" : "Sẵn sàng lưu báo cáo"}</strong><span>{saving ? "Vui lòng chờ..." : managerRoute ? "Quản lý/Tổ trưởng có thể sửa báo cáo bất cứ lúc nào." : WORKER_EDIT_TIME_LIMIT_ENABLED ? `Còn ${timeText} để sửa báo cáo.` : "Có thể sửa báo cáo không giới hạn thời gian khi còn chờ xử lý."}</span></div><div className="worker-action-buttons"><button type="button" className="worker-reset-button" onClick={() => navigate(-1)} disabled={saving}>Hủy</button><button type="button" className="worker-floating-save" onClick={() => void save()} disabled={groupSaved || saving || (!managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0)}>{saving ? "Đang lưu..." : !managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0 ? "Hết thời gian sửa" : "Lưu thay đổi"}</button></div></div>}
     </main>
   </div>;
 }

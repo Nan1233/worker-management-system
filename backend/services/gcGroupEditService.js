@@ -29,7 +29,10 @@ function createGroupEditService({db,AuditService,authorize=hasPermission,scope=a
    if(!group||Number(group.process_id)!==1)throw fail(404,'GC_GROUP_NOT_FOUND');
    if([...livePending,...liveApproved].some(r=>day(r.work_date)!==day(group.work_date)||r.shift!==group.shift||r.operation_mode!=='MACHINE'))throw fail(409,'GC_GROUP_SCOPE_INVALID');
    const before=state(group);
-   if(!patch)return before;
+   const affected={pending_ids:livePending.map(r=>r.id),approved_ids:liveApproved.map(r=>r.id)};
+   const canEdit=(!livePending.length||String(actor.role)!=='admin_ops'&&livePending.every(r=>r.status==='pending')&&await authorize(actor,'REPORT_PENDING_EDIT',permissionOptions))&&(!liveApproved.length||await authorize(actor,'REPORT_APPROVED_EDIT',permissionOptions));
+   if(!patch)return {...before,...affected,can_edit:canEdit};
+   if(!canEdit)throw fail(403,'PERMISSION_DENIED');
    const allowed=['worker_total_hours','worker_deduction_hours','expected_group_version','reason'];
    if(Object.keys(patch).some(k=>!allowed.includes(k))||!['worker_total_hours','worker_deduction_hours'].some(k=>Object.hasOwn(patch,k)))throw fail(422,'GC_GROUP_PATCH_INVALID');
    const reason=typeof patch.reason==='string'?patch.reason.trim().slice(0,500):'';
@@ -42,7 +45,7 @@ function createGroupEditService({db,AuditService,authorize=hasPermission,scope=a
     if(rows.length)await connection.query('UPDATE '+table+' SET updated_at=GREATEST(NOW(),updated_at+INTERVAL 1 SECOND) WHERE id IN ('+rows.map(()=>'?').join(',')+')',rows.map(r=>r.id));
    }
    await AuditService.logActivity({userId:actor.id,action:'GC_GROUP_ACCOUNTING_UPDATED',entityType:'gc_worker_report_group',entityId:Number(workerId),description:reason,metadata:{gc_group_request_id:requestId,before,after,pending_ids:livePending.map(r=>r.id),approved_ids:liveApproved.map(r=>r.id)},req},connection);
-   return after;
+   return {...after,...affected,can_edit:true};
   });
  }
  return {access};
