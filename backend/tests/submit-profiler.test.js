@@ -62,6 +62,8 @@ test('pool lease measures wait, SQL and hold once across reuse, transaction and 
  assert.deepEqual(d.sqlFingerprints.map(x=>x[1]),['authorization','report_persistence','audit','report_persistence','master_data']);
  assert.ok(d.sqlFingerprints.every(x=>/^[a-f0-9]{64}$/.test(x[0])&&x[2]>=0));
  assert.equal(d.sqlFingerprintDropped,0);
+ assert.equal(d.sqlFingerprintComputations.hits,2);
+ assert.equal(d.sqlFingerprintComputations.misses,3);
  assert.doesNotMatch(logs[0],/SELECT|INSERT|synthetic failure/);
  }finally{console.log=original;for(const key of Object.keys(env)){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}}
 });
@@ -100,4 +102,20 @@ test('fingerprint aggregation uses execution samples, global denominator, top te
  const many=summarizeFingerprints([{sqlFingerprints:Array.from({length:12},(_,i)=>[p.sqlFingerprint('SELECT column_'+String.fromCharCode(97+i)+' FROM workers'),'other',i+1])}]);
  assert.equal(many.top10.length,10);assert.equal(many.distinct,12);assert.equal(many.top10[0].maxMs,12);
  assert.equal(summarizeFingerprints([{}]).count,0);
+});
+
+
+test('fixed SQL template reuse preserves legacy digest and never retains runtime SQL',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require.resolve('../utils/submitProfiler'),'utf8');
+ const sandbox={require,module:{exports:{}},process,console};
+ vm.runInNewContext(source+'\nmodule.exports.inspect=()=>({trustedTemplates,trustedFingerprints,computeFingerprint});',sandbox);
+ const q=sandbox.module.exports, {trustedTemplates, trustedFingerprints,computeFingerprint}=q.inspect();
+ const size=trustedFingerprints.size;
+ assert.ok(size>=4&&size<=64);
+ for(const sql of trustedTemplates){assert.equal(q.sqlFingerprint(sql),computeFingerprint(sql));assert.equal(q.sqlFingerprint({sql,values:['PRIVATE_BIND']}),computeFingerprint(sql));}
+ for(let i=0;i<5000;i++){const sql="SELECT 'PRIVATE_"+i+"' /* PRIVATE_COMMENT */";assert.equal(q.sqlFingerprint(sql),computeFingerprint(sql));}
+ assert.equal(trustedFingerprints.size,size);
+ assert.doesNotMatch(JSON.stringify([...trustedFingerprints]),/PRIVATE_/);
+ assert.equal(q.sqlFingerprint(null),'unknown');
 });
