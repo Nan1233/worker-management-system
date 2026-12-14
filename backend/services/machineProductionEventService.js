@@ -253,6 +253,11 @@ async function assertUniquePhysicalEvent(executor, { processId, machineId, produ
   }
 }
 
+// Physical deduction belongs to the authorized event writer, never to a participant.
+const {netHours:gcNetHours,updatePhysicalDeduction}=require('../models/gcAccountingModel');
+function explicitPhysicalDeduction(data) {
+  return Object.prototype.hasOwnProperty.call(data||{},'physical_deduction_hours');
+}
 async function createEvent({ actor, data, req = null }) {
   const connection = await getDb().promise().getConnection();
   try {
@@ -280,6 +285,14 @@ async function createEvent({ actor, data, req = null }) {
           throw eventError(409, 'MACHINE_LINE_ALREADY_LINKED', 'Các dòng máy đã liên kết event khác nhau hoặc chỉ liên kết một phần');
         }
         const [eventId] = linkedIds;
+        if(explicitPhysicalDeduction(data)){
+          const existing=await loadEvent(connection,eventId,{lock:true});
+          const requested=data.physical_deduction_hours;
+          gcNetHours(existing.machine_time_hours,requested);
+          if((existing.physical_deduction_hours==null)!==(requested===null) ||
+             (requested!==null && Number(existing.physical_deduction_hours)!==Number(requested)))
+            throw eventError(409,'MACHINE_EVENT_VERSION_CONFLICT','Khấu trừ event đã tồn tại; hãy sửa qua phiên bản event');
+        }
         await connection.commit();
         return getEvent(eventId, actor);
       }
@@ -288,6 +301,9 @@ async function createEvent({ actor, data, req = null }) {
     }
     const defects = await authoritativeDefects(connection, ctx.process.id, data.defects);
     const calc = calculateEventPhysical({ physicalOkQuantity:data.physical_ok_quantity, defects, machineTimeHours:data.machine_time_hours, standardOutput:ctx.resolved.standardOutput });
+    const physicalDeduction=explicitPhysicalDeduction(data)?data.physical_deduction_hours:null;
+    if(Number(ctx.process.id)===1)gcNetHours(calc.machineTimeHours,physicalDeduction);
+    else if(explicitPhysicalDeduction(data))throw eventError(422,'GC_EVENT_SCOPE_INVALID','Khấu trừ vật lý này chỉ áp dụng Gia công');
     const [insert] = await connection.query(`INSERT INTO machine_production_events
       (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,physical_ng_quantity,
        physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,standard_version_id,
@@ -298,6 +314,8 @@ async function createEvent({ actor, data, req = null }) {
       ctx.resolved.standardOutput,ctx.resolved.standardVersionId,ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),
       Number(actor.id),Number(actor.id)
     ]);
+    if(Number(ctx.process.id)===1 && explicitPhysicalDeduction(data))
+      await updatePhysicalDeduction(connection,Number(insert.insertId),physicalDeduction);
     const event = await loadEvent(connection, insert.insertId, { lock:true });
     await attachLockedTempLines(connection, event, lines);
     const participants = await participantRows(connection, event.id);
@@ -308,7 +326,7 @@ async function createEvent({ actor, data, req = null }) {
         VALUES(?,?,?,?,?,?)`, [event.id,defect.defect_type_id,defect.defect_code,defect.defect_name,defect.quantity,defect.responsible_worker_id]);
     }
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_CREATED',entityType:'machine_production_event',entityId:event.id,
-      description:`Tạo production event máy ${event.machine_code} / ${event.product_code}`,metadata:{physical_counted_output:calc.physicalCountedOutput,participant_count:new Set(participants.map((r)=>Number(r.worker_id))).size},req }, connection);
+      description:`Tạo production event máy ${event.machine_code} / ${event.product_code}`,metadata:{physical_counted_output:calc.physicalCountedOutput,...(Number(ctx.process.id)===1?{physical_deduction_hours:physicalDeduction}:{}),participant_count:new Set(participants.map((r)=>Number(r.worker_id))).size},req }, connection);
     await connection.commit();
     return getEvent(event.id, actor);
   } catch (error) { await rollbackEventTransaction(connection, error); throw error; }
@@ -356,6 +374,9 @@ async function updateEvent({ id, actor, patch, req = null }) {
       ? await authoritativeDefects(connection,ctx.process.id,patch.defects)
       : await q(connection,`SELECT defect_type_id,defect_code,defect_name,quantity,responsible_worker_id FROM machine_production_event_defects WHERE machine_event_id=? ORDER BY id`,[before.id]);
     const calc=calculateEventPhysical({physicalOkQuantity:resulting.physical_ok_quantity,defects,machineTimeHours:resulting.machine_time_hours,standardOutput:ctx.resolved.standardOutput});
+    const physicalDeduction=explicitPhysicalDeduction(patch)?patch.physical_deduction_hours:(before.physical_deduction_hours??null);
+    if(Number(ctx.process.id)===1)gcNetHours(calc.machineTimeHours,physicalDeduction);
+    else if(explicitPhysicalDeduction(patch))throw eventError(422,'GC_EVENT_SCOPE_INVALID','Khấu trừ vật lý này chỉ áp dụng Gia công');
     if(linked.length){const participantIds=new Set(linked.map((r)=>Number(r.worker_id)));for(const d of defects)if(!participantIds.has(Number(d.responsible_worker_id)))throw eventError(422,'DEFECT_WORKER_NOT_PARTICIPANT','Công nhân chịu trách nhiệm NG phải tham gia event');}
     // Some schemas store timestamps at second precision. Advance the version
     // even when two saves arrive within the same second.
@@ -365,11 +386,13 @@ async function updateEvent({ id, actor, patch, req = null }) {
       ctx.process.id,ctx.machine.id,ctx.machine.machine_code,ctx.resolved.productCode,isoDate(resulting.work_date),normalizeShift(resulting.shift),calc.physicalOkQuantity,calc.physicalNgQuantity,
       calc.physicalCountedOutput,calc.physicalTotalOutput,calc.machineTimeHours,calc.maximumOutput,ctx.resolved.standardOutput,ctx.resolved.standardVersionId,
       ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),Number(actor.id),before.id]);
+    if(Number(ctx.process.id)===1 && explicitPhysicalDeduction(patch))
+      await updatePhysicalDeduction(connection,Number(before.id),physicalDeduction);
     if(Object.prototype.hasOwnProperty.call(patch||{},'defects')){
       await connection.query('DELETE FROM machine_production_event_defects WHERE machine_event_id=?',[before.id]);
       for(const d of defects) await connection.query(`INSERT INTO machine_production_event_defects(machine_event_id,defect_type_id,defect_code,defect_name,quantity,responsible_worker_id) VALUES(?,?,?,?,?,?)`,[before.id,d.defect_type_id,d.defect_code,d.defect_name,d.quantity,d.responsible_worker_id]);
     }
-    await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_UPDATED',entityType:'machine_production_event',entityId:before.id,description:`Cập nhật production event #${before.id}`,metadata:{physical_counted_output:calc.physicalCountedOutput},req},connection);
+    await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_UPDATED',entityType:'machine_production_event',entityId:before.id,description:`Cập nhật production event #${before.id}`,metadata:{physical_counted_output:calc.physicalCountedOutput,...(Number(ctx.process.id)===1?{previous_physical_deduction_hours:before.physical_deduction_hours??null,physical_deduction_hours:physicalDeduction}:{})},req},connection);
     await connection.commit();
     return getEvent(before.id,actor);
   }catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
