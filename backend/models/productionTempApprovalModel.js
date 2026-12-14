@@ -568,6 +568,45 @@ async function recordRejectedTempVersion(row, cleanReason, reviewerId, connectio
   }
 }
 
+// GC approvals retain the same worker/machine admission locks as submissions.
+// Acquire all worker and machine master locks in sorted order before checking
+// any batch member. The status transition removes its pending occupancy before
+// the next member is checked on the same connection.
+const isGcMachineApproval=item=>String(item.process_code??'').trim().toUpperCase()==='GC'&&String(item.operation_mode??'').trim().toUpperCase()==='MACHINE';
+async function lockGcApprovalBatch(connection,rows,cache) {
+  const gc=rows.filter(isGcMachineApproval);
+  if(!gc.length)return;
+  const workers=[...new Set(gc.map(item=>Number(item.worker_id)))].sort((a,b)=>a-b);
+  await query(connection,`SELECT id FROM workers WHERE id IN (${workers.map(()=>'?').join(',')}) ORDER BY id FOR UPDATE`,workers);
+  const scopes=new Map(),ids=new Set(),codes=new Set();
+  for(const item of gc){
+    const lines=await getTempMachineLines(item.id,connection);
+    cache.set(Number(item.id),lines);
+    const date=toDateKey(item.work_date),shift=String(item.shift??'').trim().toUpperCase();
+    if(!date||!['A','B','C','D'].includes(shift)||!lines.length)throw Object.assign(new Error('GC: thiếu phạm vi máy khi duyệt'),{status:422,code:'GC_SCOPE_INVALID',isPublic:true});
+    const key=JSON.stringify([Number(item.process_id),date,shift]);
+    if(!scopes.has(key))scopes.set(key,{processId:item.process_id,date,shift,lines:[]});
+    scopes.get(key).lines.push(...lines);
+    for(const line of lines){if(Number(line.machine_id)>0)ids.add(Number(line.machine_id));codes.add(String(line.machine_code??'').trim().toUpperCase());}
+  }
+  const machineIds=[...ids].sort((a,b)=>a-b),machineCodes=[...codes].filter(Boolean).sort();
+  if(machineCodes.length){
+    const idClause=machineIds.length?`id IN (${machineIds.map(()=>'?').join(',')}) OR `:'';
+    await query(connection,`SELECT id FROM machines WHERE process_id=1 AND (${idClause}UPPER(TRIM(machine_code)) IN (${machineCodes.map(()=>'?').join(',')})) ORDER BY id FOR UPDATE`,[...machineIds,...machineCodes]);
+  }
+  for(const [,scope] of [...scopes].sort(([a],[b])=>a.localeCompare(b)))
+    await require('./productionTempCreateModel').lockMachineCapacityKeys(scope.processId,scope.date,scope.shift,scope.lines,connection);
+}
+async function checkGcApprovalCapacity(connection,item,machineLines) {
+  const linked=await query(connection,"SELECT id FROM production_reports WHERE source_temp_id=? AND status<>'deleted' FOR UPDATE",[item.id]);
+  if(linked.length)throw createReviewTransitionConflictError(item.id,'APPROVAL_SELECTION_STALE');
+  const result=await require('../domain/factoryMachineRuleService').validateMachineWorkerCapacityLocked({
+    executor:connection,processCode:'GC',processId:item.process_id,workerId:item.worker_id,
+    workDate:toDateKey(item.work_date),shift:item.shift,machineLines,excludeTempReportId:item.id
+  });
+  if(!result.valid)throw Object.assign(new Error('GC: vượt giới hạn máy hoặc tổng thời lượng khi duyệt'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:result.errors});
+}
+
 module.exports = {
   async approveSelected(targets, reviewerId, isAdmin = false, options = {}) {
     assertReviewBatchSize(targets);
@@ -619,8 +658,10 @@ module.exports = {
       });
 
       const tempLinesCache = new Map();
+      await lockGcApprovalBatch(connection,rows,tempLinesCache);
       for (const item of rows) {
         await validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache);
+        if(isGcMachineApproval(item))await checkGcApprovalCapacity(connection,item,tempLinesCache.get(Number(item.id))||[]);
         if (canApprovalScopes.has(Number(item.id))) {
           const {canIdentityKeys,checkCanCapacity} = require('../domain/canCapacityTransaction');
           const {canInterval} = require('../domain/canParticipationPolicy');

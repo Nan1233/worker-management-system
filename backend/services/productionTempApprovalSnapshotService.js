@@ -86,7 +86,7 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
   }
 
   async function validateMachineApprovalSnapshot(item, connection, standardResolver, tempLinesCache) {
-    const tempLines = await getTempMachineLines(item.id, connection);
+    const tempLines = tempLinesCache?.get(Number(item.id)) ?? await getTempMachineLines(item.id, connection);
     if (tempLinesCache) tempLinesCache.set(Number(item.id), tempLines);
     if (!tempLines.length) {
       throw createMissingMachineSnapshotError(item.id);
