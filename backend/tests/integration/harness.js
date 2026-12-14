@@ -134,6 +134,31 @@ async function buildDatabase(connection) {
         }
       }
       await applyMigration(connection, file, fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'));
+      if (file === '067_manual_idempotency_lookup_indexes.sql') {
+        // Fresh canonical, old schema upgrade, rerun, and drift rejection.
+        // Only the guarded disposable initializer can execute this DDL.
+        const migration = fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8');
+        const readShape = async () => {
+          const [columns] = await connection.query("SELECT COLUMN_NAME,COLUMN_TYPE,COLLATION_NAME,IS_NULLABLE,EXTRA,GENERATION_EXPRESSION FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='production_reports_temp' AND COLUMN_NAME IN ('ktc_gc_group_prefix','ktc_mai_group_prefix') ORDER BY COLUMN_NAME");
+          const [indexes] = await connection.query("SELECT INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='production_reports_temp' AND INDEX_NAME IN ('idx_ktc_worker_request','idx_ktc_gc_group','idx_ktc_mai_group') ORDER BY INDEX_NAME,SEQ_IN_INDEX");
+          return {columns,indexes};
+        };
+        const assert = require('node:assert/strict');
+        const fresh = await readShape();
+        assert.equal(fresh.columns.length,2);
+        assert.equal(fresh.indexes.length,6);
+        await connection.query('ALTER TABLE production_reports_temp DROP INDEX idx_ktc_worker_request, DROP INDEX idx_ktc_gc_group, DROP INDEX idx_ktc_mai_group, DROP COLUMN ktc_gc_group_prefix, DROP COLUMN ktc_mai_group_prefix');
+        await applyMigration(connection,file,migration);
+        assert.deepEqual(await readShape(),fresh);
+        await applyMigration(connection,file,migration);
+        assert.deepEqual(await readShape(),fresh);
+        await connection.query('ALTER TABLE production_reports_temp DROP INDEX idx_ktc_gc_group, ADD INDEX idx_ktc_gc_group (ktc_gc_group_prefix,worker_id)');
+        await assert.rejects(applyMigration(connection,file,migration),/KTC067_INCOMPATIBLE_idx_ktc_gc_group/i);
+        await connection.query('ALTER TABLE production_reports_temp DROP INDEX idx_ktc_gc_group');
+        await applyMigration(connection,file,migration);
+        assert.deepEqual(await readShape(),fresh);
+        console.log('TASK16B_MIGRATION_FRESH_UPGRADE_REPLAY_DRIFT_PASS');
+      }
     }
 
     // Schema gaps that used to be patched here (product_standards.encoding_code, production_reports.updated_by,
