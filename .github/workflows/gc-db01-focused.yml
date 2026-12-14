@@ -3,11 +3,9 @@ on:
   push:
     branches: [fix/gc-accounting-completion]
     paths:
-      - 'backend/models/gcAccountingModel.js'
-      - 'backend/services/gcGroupHoursValidator.js'
-      - 'scripts/zero-cost/extract-synthetic-schema.cjs'
-      - 'backend/migrations/064_gc_kqd_first_enabled.sql'
-      - 'backend/tests/integration/gc-task02.http.test.js'
+      - 'backend/**'
+      - 'shared/**'
+      - 'scripts/zero-cost/**'
       - '.github/workflows/gc-db01-focused.yml'
   workflow_dispatch:
 permissions:
