@@ -6,11 +6,15 @@ permissions:
   contents: read
 jobs:
   explain:
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ['8.0', '8.4']
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
       mysql:
-        image: mysql:8.4
+        image: mysql:${{ matrix.mysql }}
         env:
           MYSQL_ROOT_PASSWORD: disposable
           MYSQL_DATABASE: proof
@@ -23,4 +27,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
-      - run: node scripts/ci/task16b-idempotency-plan.cjs
+      - run: node scripts/ci/task16b-generated-index-plan.cjs
