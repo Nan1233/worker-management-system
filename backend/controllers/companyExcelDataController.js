@@ -48,9 +48,9 @@ async function attachSubmissionTimestamps(processData, codes = PROCESS_CODES) {
   );
 }
 
-async function buildCompanyData(yearMonth, actor, codes = PROCESS_CODES) {
+async function buildCompanyData(yearMonth, actor, codes = PROCESS_CODES, options = {}) {
   await assertCompanyDataScope(actor, codes);
-  const { processData, processIds, scope } = await loadBulkCompanyReports(yearMonth, actor, codes);
+  const { processData, processIds, scope } = await loadBulkCompanyReports(yearMonth, actor, codes, options);
   await attachSubmissionTimestamps(processData, codes);
 
   const diagnostics = Object.fromEntries(codes.map((code) => {
@@ -162,6 +162,17 @@ exports.get = async (req, res) => {
   const codes = rawCodes === undefined ? PROCESS_CODES : [...new Set(String(rawCodes).split(',').map(code => code.trim().toUpperCase()))];
   if (!codes.length || codes.some(code => !PROCESS_CODES.includes(code))) return res.status(400).json({ success: false, message: 'Công đoạn xuất Excel không hợp lệ' });
   try {
+    // Page requests must never fall through to the legacy cached full-month response.
+    // Until a snapshot-bound query provider exists, fail closed rather than
+    // returning inconsistent pages or accepting a client-supplied snapshot.
+    const query = req.query || {};
+    const paged = ['snapshotId', 'afterId', 'limit', 'page', 'snapshot_id', 'after_id', 'processCode', 'yearMonth'].some(key => Object.prototype.hasOwnProperty.call(query, key));
+    if (paged) {
+      if (!req.user) return res.status(401).json({ success: false, message: 'Authentication required' });
+      await assertCompanyDataScope(req.user, codes);
+      res.set('Cache-Control', 'no-store');
+      return res.status(409).json({ success: false, code: 'COMPANY_EXPORT_SNAPSHOT_UNAVAILABLE', message: 'Snapshot phân trang chưa khả dụng' });
+    }
     // Revalidation for segmented Desktop exports must not reuse an older cache snapshot.
     const data = req.query?.fresh === '1'
       ? await buildCompanyData(selectedDate.slice(0, 7), req.user, codes)
