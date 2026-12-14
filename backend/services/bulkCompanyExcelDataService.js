@@ -196,7 +196,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     page ? Promise.resolve([]) : query(
       `SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,e.work_date,e.shift,
               e.physical_ok_quantity,e.physical_ng_quantity,e.physical_counted_output,e.physical_total_output,
-              e.machine_time_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id ,e.status
+              e.machine_time_hours,e.physical_deduction_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id ,e.status
          FROM machine_production_events e
         WHERE e.status='approved' AND e.process_id IN (${processPlaceholders})
           AND e.work_date>=? AND e.work_date<?
@@ -272,7 +272,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   for (const ids of chunkArray(eventIds.filter(id => !loadedIds.has(id)), Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
     const p = ids.map(() => '?').join(',');
     const rows = await query(
-      `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,maximum_output,standard_output
+      `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,physical_deduction_hours,maximum_output,standard_output
          FROM machine_production_events
         WHERE status='approved' AND id IN (${p})`,
       ids
@@ -341,6 +341,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     const process = processByCode.get(code);
     data.processId = process ? Number(process.id) : null;
     data.processName = process?.process_name || code;
+    const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
     data.reports = (reportsByProcess.get(code) || [])
       .map((report) => {
         const reportId = Number(report.id);
@@ -352,7 +353,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
               ...line,
               // Export-only physical time; do not overwrite the worker participation field.
               excel_machine_time_hours: Number(line.machine_event_id)
-                ? (event ? Math.max(0, Number(event.machine_time_hours) || 0) : 0)
+                ? (event?.machine_time_hours == null ? null : Math.max(0, Number(event.machine_time_hours)))
                 : Math.max(0, Number(line.machine_time_hours) || 0)
             };
           });
@@ -383,7 +384,8 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
               actual_time: report.actual_time,
               deduction_time: report.deduction_time
             },
-            eventMap
+            eventMap,
+            machineAccountingContext
           );
         }
         return {
