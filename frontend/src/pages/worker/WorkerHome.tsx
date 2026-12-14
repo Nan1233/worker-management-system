@@ -103,6 +103,7 @@ export default function WorkerHome() {
   const [reports, setReports] = useState<ProductionReport[]>([]);
   const [reportsLoading, setReportsLoading] = useState(true);
   const [reportsError, setReportsError] = useState(false);
+  const [reportsAttempt, setReportsAttempt] = useState(0);
 
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -127,6 +128,14 @@ export default function WorkerHome() {
       }
     });
 
+    return () => { alive = false; };
+  }, [navigate]);
+
+  useEffect(() => {
+    if (getStoredUser()?.role !== "worker") return;
+    let alive = true;
+    setReportsLoading(true);
+    setReportsError(false);
     void getMyTempReports().then((reportData) => {
       if (alive) { setReports(Array.isArray(reportData) ? reportData : []); setReportsError(false); }
     }).catch(() => {
@@ -137,7 +146,7 @@ export default function WorkerHome() {
     });
 
     return () => { alive = false; };
-  }, [navigate]);
+  }, [reportsAttempt]);
 
   const todayReports = useMemo(() => reports
     .filter((report) => String(report.work_date || "").slice(0, 10) === todayKey)
@@ -171,11 +180,11 @@ export default function WorkerHome() {
             <div className="worker-home-section-heading"><span className="worker-home-section-mark" /> <span>Tổng quan hôm nay</span></div>
             <div className="worker-home-date-filter"><CalendarDays size={19} /><span>{formatDate(todayKey)}</span><ChevronRight size={17} /></div>
           </div>
-          <div className="worker-home-metrics">
-            <div className="metric ok"><CheckCircle2 size={27} /><strong>{formatNumber(todayStats.ok)}</strong><span>OK</span></div>
-            <div className="metric ng"><XCircle size={27} /><strong>{formatNumber(todayStats.ng)}</strong><span>NG</span></div>
-            <div className="metric time"><Clock3 size={27} /><strong>{formatHours(todayStats.time).replace(" giờ", "")}</strong><span>Giờ làm</span></div>
-            <div className="metric reports"><ClipboardList size={27} /><strong>{todayStats.reportCount}</strong><span>Báo cáo</span></div>
+          <div className="worker-home-metrics" aria-busy={reportsLoading} aria-label={reportsError ? "Không thể tải số liệu hôm nay" : "Số liệu hôm nay"}>
+            <div className="metric ok"><CheckCircle2 size={27} /><strong>{reportsLoading || reportsError ? "—" : formatNumber(todayStats.ok)}</strong><span>OK</span></div>
+            <div className="metric ng"><XCircle size={27} /><strong>{reportsLoading || reportsError ? "—" : formatNumber(todayStats.ng)}</strong><span>NG</span></div>
+            <div className="metric time"><Clock3 size={27} /><strong>{reportsLoading || reportsError ? "—" : formatHours(todayStats.time).replace(" giờ", "")}</strong><span>Giờ làm</span></div>
+            <div className="metric reports"><ClipboardList size={27} /><strong>{reportsLoading || reportsError ? "—" : todayStats.reportCount}</strong><span>Báo cáo</span></div>
           </div>
         </section>
 
@@ -208,7 +217,7 @@ export default function WorkerHome() {
             <button type="button" className="worker-home-see-all" onClick={() => navigate("/worker/history")}>Xem tất cả <ChevronRight size={15} /></button>
           </div>
           <div className="worker-home-report-list">
-            {reportsLoading ? <div className="worker-home-empty" role="status" aria-live="polite">Đang tải báo cáo gần đây...</div> : reportsError ? <div className="worker-home-empty" role="alert">Không thể tải lịch sử báo cáo. <button type="button" onClick={() => navigate("/worker/history")}>Mở lịch sử để thử lại</button></div> : displayReports.length ? displayReports.map((report) => {
+            {reportsLoading ? <div className="worker-home-empty" role="status" aria-live="polite">Đang tải báo cáo gần đây...</div> : reportsError ? <div className="worker-home-empty" role="alert">Không thể tải lịch sử báo cáo. <button type="button" onClick={() => setReportsAttempt(value => value + 1)}>Thử lại</button></div> : displayReports.length ? displayReports.map((report) => {
               const status = statusMeta(report.status);
               const reportTime = getReportActualHours(report);
               return (
