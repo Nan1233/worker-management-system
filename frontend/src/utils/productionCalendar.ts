@@ -9,5 +9,7 @@ export function productionMonthRange(month: number, year: number, now = new Date
   const prefix = `${year}-${String(month).padStart(2,"0")}`;
   const last = `${prefix}-${String(new Date(Date.UTC(year,month,0)).getUTCDate()).padStart(2,"0")}`;
   const today = productionToday(now);
-  return {from:prefix+"-01",to:last>today?today:last};
+  // Future months remain valid empty reporting periods, rather than reversed ranges.
+  const from = prefix+"-01";
+  return {from,to:from>today?last:last>today?today:last};
 }
