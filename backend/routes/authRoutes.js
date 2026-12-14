@@ -5,6 +5,7 @@ const {
     loginAccountLimiter,
     loginNetworkLimiter,
     refreshLimiter,
+    refreshNetworkLimiter,
     passwordChangeLimiter,
 } = require("../middleware/rateLimiters");
 const authMiddleware = require("../middleware/authMiddleware");
@@ -18,7 +19,7 @@ router.post(
     loginAccountLimiter,
     authController.login
 );
-router.post("/refresh", refreshLimiter, authController.refresh);
+router.post("/refresh", refreshNetworkLimiter, refreshLimiter, authController.refresh);
 router.post("/logout", authController.logout);
 router.get("/session", authMiddleware, (req, res) => res.json({ success: true, active: true }));
 router.put("/password", authMiddleware, passwordChangeLimiter, authController.changePassword);
