@@ -33,8 +33,30 @@ function machineIntervalTimestamp(value) {
 
 // CAN-02 stays disabled until the six writers share one activation gate.
 const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
-const {canIdentityKeys}=require('../domain/canCapacityTransaction');
-const {canInterval}=require('../domain/canParticipationPolicy');
+const {canCapacityScopes}=require('../domain/canCapacityTransaction');
+const pendingDay=value=>value instanceof Date?value.toISOString().slice(0,10):String(value??'').slice(0,10);
+const pendingCode=value=>String(value??'').trim().toUpperCase();
+const pendingValue=(data,current,key)=>Object.prototype.hasOwnProperty.call(data,key)?data[key]:current[key];
+function pendingDurationScope(current,data,machineLines,id) {
+    return {processId:current.process_id,workerId:Number(pendingValue(data,current,'worker_id')),machineLines,
+        workDate:pendingDay(pendingValue(data,current,'work_date')),shift:pendingValue(data,current,'shift'),
+        totalTime:pendingValue(data,current,'total_time'),actualTime:pendingValue(data,current,'actual_time'),
+        deductionTime:pendingValue(data,current,'deduction_time'),excludeTempReportId:id};
+}
+// Restore clocks only for the same persisted run. A different assignment
+// starts without clocks; its previous timestamps remain in the audit snapshot.
+function preservePendingCanClocks(current,data,stored,normalized) {
+    if(stored.length!==1||normalized.length!==1)return normalized;
+    const old=stored[0],line=normalized[0];
+    const same=Number(current.worker_id)===Number(pendingValue(data,current,'worker_id')) &&
+        pendingDay(current.work_date)===pendingDay(pendingValue(data,current,'work_date')) &&
+        pendingCode(current.shift)===pendingCode(pendingValue(data,current,'shift')) &&
+        Number(old.machine_id)>0&&Number(old.machine_id)===Number(line.machine_id) &&
+        pendingCode(old.machine_code)===pendingCode(line.machine_code) &&
+        String(old.product_code??'').trim()===String(line.product_code??'').trim();
+    return [{...line,participation_start_at:same?old.participation_start_at??null:null,
+        participation_end_at:same?old.participation_end_at??null:null}];
+}
 async function lockAndCheckCanPendingScope(connection, scope) {
     return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
 }
@@ -70,8 +92,11 @@ const updateModel = {
                     const stored = await query(connection, 'SELECT * FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY sort_order,id', [id]);
                     const previousLines = stored.length ? stored : String(observed.machine_no || '').split(',').map(machine_code => ({machine_code:machine_code.trim()})).filter(line => line.machine_code);
                     const requestedLines = Object.prototype.hasOwnProperty.call(data,'machine_lines') ? data.machine_lines : previousLines;
-                    const oldScope = {workerId:observed.worker_id,machineLines:previousLines,identityOnly:true};
-                    const nextScope = {workerId:observed.worker_id,machineLines:requestedLines,identityOnly:true};
+                    // Worker reassignment remains prohibited by the existing pending-edit contract.
+                    if(Number(pendingValue(data,observed,'worker_id'))!==Number(observed.worker_id))
+                        throw Object.assign(new Error('CAN/EP: không đổi công nhân qua chỉnh sửa báo cáo'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    const oldScope = pendingDurationScope(observed,{},previousLines,id);
+                    const nextScope = pendingDurationScope(observed,data,requestedLines,id);
                     // Resolve the incoming machine ID from the authoritative master
                     // before locking; do not rely on a client-supplied numeric ID.
                     const resolvedLines = [];
@@ -85,7 +110,7 @@ const updateModel = {
                         resolvedLines.push({...line,machine_id:matches[0].id,machine_code:matches[0].machine_code});
                     }
                     nextScope.machineLines = resolvedLines;
-                    const keys = new Set([...canIdentityKeys(oldScope),...canIdentityKeys(nextScope)]);
+                    const keys = new Set([...canCapacityScopes(oldScope),...canCapacityScopes(nextScope)]);
                     await createModel.lockCanParticipationKeys([oldScope,nextScope],connection);
                     canPendingAdmission = {observed,previousLines,keys};
                 }
@@ -274,7 +299,7 @@ const updateModel = {
                 if(!validateK2Hours({...current,...data}).valid)throw Object.assign(new Error('Kiểm 2: V-F không khớp W'),{status:422,code:'INVALID_K2_HOURS',isPublic:true});
                 if(!machineLinesOwnNg&&!hasDefects&&Object.prototype.hasOwnProperty.call(data,'tt_ok'))data.actual_output=Number(data.tt_ok)+Number(current.tt_ng);
             }
-            const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
+            const nextWorkDate = canPendingAdmission ? pendingDay(pendingValue(data,current,'work_date')) : Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
             let normalizedMachineLines = null;
             // The controller already resolved the process code from the same report row; only query when a
@@ -292,6 +317,9 @@ const updateModel = {
                     : await createMachineLineValidator({ query: (sql, params) => query(connection, sql, params) })({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: {...current,...data}, storedCanReport: Number(current.process_id) === 8 ? {...current,machine_lines:oldSnapshot?.machine_lines} : null });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                if (['CAN','EP'].includes(getProcessMachinePolicy(current.process_id).code)) {
+                    normalizedMachineLines = preservePendingCanClocks(current,data,oldSnapshot?.machine_lines || [],normalizedMachineLines);
+                }
                 if(ep){
                     const line=normalizedMachineLines[0];
                     if(normalizedMachineLines.length!==1||!line||!validProcessQuantity(line.ok_quantity,'EP')||!validProcessQuantity(line.ng_quantity,'EP')||!validProcessQuantity(line.counted_output,'EP')||Number(line.counted_output)!==Number(line.ok_quantity)+Number(line.ng_quantity)||!Array.isArray(line.defects)||line.defects.some(item=>!validProcessQuantity(item?.quantity,'EP'))||line.defects.reduce((sum,item)=>sum+Number(item.quantity),0)!==Number(line.ng_quantity)) throw epQuantityError();
@@ -333,17 +361,15 @@ const updateModel = {
                     if (Object.prototype.hasOwnProperty.call(data,'machine_no') && String(data.machine_no??'').trim().toUpperCase()!==String(normalizedMachineLines[0]?.machine_code??'').trim().toUpperCase()) {
                         throw Object.assign(new Error('Cán: máy trên báo cáo không khớp dòng máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
                     }
-                    const scope = {processId:current.process_id,workerId:current.worker_id,machineLines:normalizedMachineLines,workDate:nextWorkDate,shift:nextShift,excludeTempReportId:id};
+                    const scope = pendingDurationScope(current,data,normalizedMachineLines,id);
                     if (normalizedMachineLines.length !== 1 || nextWorkerId !== Number(current.worker_id) ||
-                        canIdentityKeys(scope).some(key => !canPendingAdmission.keys.has(key))) {
+                        canCapacityScopes(scope).some(key => !canPendingAdmission.keys.has(key))) {
                         throw Object.assign(new Error('Cán: phạm vi khóa đã thay đổi'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
                     }
-                    // Preserve unknown historical intervals for unchanged assignments;
-                    // never allow an assignment change to invent an interval.
-                    if ((current.status !== 'rejected' || resubmittingRejected) && (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0]))) {
-                        if (!canInterval(normalizedMachineLines[0])) throw Object.assign(new Error('Cán: thiếu khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    // Every occupying edit rechecks duration, including duration-only edits.
+                    if (current.status !== 'rejected' || resubmittingRejected) {
                         const lockedCapacity = await lockAndCheckCanPendingScope(connection,scope);
-                        if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
+                        if (!lockedCapacity.valid) throw Object.assign(new Error('CAN/EP: tổng thời lượng không hợp lệ'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
                     }
                 } else if (assignmentChanged || intervalChanged || resubmittingRejected) {
                     await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, normalizedMachineLines, connection);
@@ -384,12 +410,12 @@ const updateModel = {
                     }
                 }
                 const machineLines = canPendingAdmission.previousLines;
-                if (resubmittingRejected && (machineLines.length !== 1 || !canInterval(machineLines[0]))) {
-                    throw Object.assign(new Error('Cán: gửi lại cần khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
-                }
-                if ((current.status !== 'rejected' || resubmittingRejected) && machineLines.length === 1 && canInterval(machineLines[0])) {
-                    const lockedCapacity = await lockAndCheckCanPendingScope(connection,{processId:current.process_id,workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id});
-                    if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
+                if (current.status !== 'rejected' || resubmittingRejected) {
+                    const scope=pendingDurationScope(current,data,machineLines,id);
+                    if(canCapacityScopes(scope).some(key=>!canPendingAdmission.keys.has(key)))
+                        throw Object.assign(new Error('CAN/EP: phạm vi khóa đã thay đổi'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
+                    const lockedCapacity = await lockAndCheckCanPendingScope(connection,scope);
+                    if (!lockedCapacity.valid) throw Object.assign(new Error('CAN/EP: tổng thời lượng không hợp lệ'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
                 }
             }
             let dailyHoursMachineLines = normalizedMachineLines;
