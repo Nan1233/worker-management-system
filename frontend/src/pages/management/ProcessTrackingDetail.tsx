@@ -1,3 +1,4 @@
+import { productionToday, productionMonthRange } from "../../utils/productionCalendar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CalendarDays, Download, RefreshCw, Search, Activity, Factory, Users, Package, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -12,10 +13,6 @@ type Worker = {worker_id:number;worker_code:string;full_name:string;planned_outp
 type Daily = {work_date:string;ok:number;ng:number;report_count:number};
 type Summary = {deduction_hours?:number|null;processes:Process[];total_ok:number;total_ng:number;daily_summary:Daily[];machine_summary:Machine[];product_summary:Product[];worker_summary:Worker[];machine_performance?:{total_machine_hours:number;machine_count:number;maximum_output?:number;counted_output?:number};worker_performance?:{worker_count:number;actual_worker_hours:number};plan_summary?:{process_id:number;planned_quantity:number}[]};
 type Tab = "machine"|"product"|"worker";
-const pad=(n:number)=>String(n).padStart(2,"0");
-const now=new Date();
-const years=Array.from({length:now.getFullYear()-2021+1},(_,i)=>now.getFullYear()-i);
-const range=(month:number,year:number)=>{const from=`${year}-${pad(month)}-01`;const end=new Date(year,month,0).getDate();const today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;const last=`${year}-${pad(month)}-${pad(end)}`;return {from,to:last>today?today:last};};
 const numeric=(v:unknown):number|null=>v==null||String(v).trim()===""||!Number.isFinite(Number(v))?null:Number(v);
 const n=(v:number|null|undefined)=>{const x=numeric(v);return x===null?"—":x.toLocaleString("vi-VN",{maximumFractionDigits:1});};
 const p=(v:number|null,d:number|null)=>{const a=numeric(v),b=numeric(d);return a!==null&&b!==null&&b>0?(a/b*100).toLocaleString("vi-VN",{maximumFractionDigits:1})+"%":"—";};
@@ -26,8 +23,10 @@ function BadgeRate({actual,planned}:{actual:number;planned:number}){const v=rate
 function MiniBars({items}:{items:{label:string;actual:number|null;plan:number|null}[]}){const max=Math.max(1,...items.flatMap(x=>[x.actual??0,x.plan??0]));return <div className="ptd-bars">{items.length?items.map((item,i)=><div className="ptd-bar-group" key={i} title={`${item.label}: KH ${n(item.plan)}, TT ${n(item.actual)}`}><div className="ptd-bar-pair">{item.plan!=null&&<i style={{height:`${item.plan/max*100}%`}}/>}{item.actual!=null&&<b style={{height:`${item.actual/max*100}%`}}/>}</div><small>{item.label}</small></div>):<div className="ptd-no-data">Chưa có dữ liệu biểu đồ</div>}</div>;}
 export default function ProcessTrackingDetail(){
  const {processId}=useParams();const navigate=useNavigate();
- const [month,setMonth]=useState(now.getMonth()+1);const [year,setYear]=useState(now.getFullYear());
- const [applied,setApplied]=useState(()=>range(now.getMonth()+1,now.getFullYear()));
+ const [currentYear,currentMonth]=productionToday().split('-').map(Number);
+ const years=Array.from({length:currentYear-2021+1},(_,i)=>currentYear-i);
+ const [month,setMonth]=useState(currentMonth);const [year,setYear]=useState(currentYear);
+ const [applied,setApplied]=useState(()=>productionMonthRange(currentMonth,currentYear));
  const [summary,setSummary]=useState<Summary|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState("");
  const [tab,setTab]=useState<Tab>("machine");const [search,setSearch]=useState("");
  const [sort,setSort]=useState("name");const [page,setPage]=useState(1);
@@ -52,7 +51,7 @@ export default function ProcessTrackingDetail(){
  const csvRows=rows.map(x=>tab==="machine"?{"Mã máy":(x as Machine).machine_code,"KH":(x as Machine).maximum_output,"TT":(x as Machine).counted_output,"OK":(x as Machine).ok,"NG":(x as Machine).ng,"Giờ máy":(x as Machine).machine_hours,"% đạt":p((x as Machine).counted_output,(x as Machine).maximum_output)}:tab==="product"?{"Mã SP":(x as Product).product_code,"KH":(x as Product).planned_quantity,"TT":(x as Product).quantity,"OK":(x as Product).ok,"NG":(x as Product).ng,"% đạt":p((x as Product).quantity,(x as Product).planned_quantity)}:{"Mã NV":(x as Worker).worker_code,"Họ tên":(x as Worker).full_name,"KH":(x as Worker).planned_output,"TT":(x as Worker).actual_output,"Giờ công":(x as Worker).worker_hours,"% đạt":p((x as Worker).actual_output,(x as Worker).planned_output)});
  return <main className="process-tracking-page ptd-dashboard">
  <button className="process-tracking-back" onClick={()=>navigate("..")} type="button"><ArrowLeft size={15}/> Danh sách công đoạn</button>
- <header className="ptd-heading"><div className="ptd-heading-title"><span className="ptd-heading-icon"><Factory size={23}/></span><div><h1>{process?.process_name||"Gia công"}</h1><p>Theo dõi sản lượng, hiệu suất máy và thành tích công nhân</p></div></div><div className="ptd-filters"><label>Tháng<select value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>Tháng {i+1}</option>)}</select></label><label>Năm<select value={year} onChange={e=>setYear(Number(e.target.value))}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label><button className="ptd-primary" onClick={()=>setApplied(range(month,year))}><CalendarDays size={15}/> Lọc dữ liệu</button><button className="ptd-icon-button" onClick={()=>void load()} title="Làm mới" aria-label="Làm mới" disabled={loading}><RefreshCw size={17}/></button></div></header>
+ <header className="ptd-heading"><div className="ptd-heading-title"><span className="ptd-heading-icon"><Factory size={23}/></span><div><h1>{process?.process_name||"Gia công"}</h1><p>Theo dõi sản lượng, hiệu suất máy và thành tích công nhân</p></div></div><div className="ptd-filters"><label>Tháng<select value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>Tháng {i+1}</option>)}</select></label><label>Năm<select value={year} onChange={e=>setYear(Number(e.target.value))}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label><button className="ptd-primary" onClick={()=>setApplied(productionMonthRange(month,year))}><CalendarDays size={15}/> Lọc dữ liệu</button><button className="ptd-icon-button" onClick={()=>void load()} title="Làm mới" aria-label="Làm mới" disabled={loading}><RefreshCw size={17}/></button></div></header>
  {loading?<div className="process-tracking-state">Đang tải dữ liệu…</div>:error?<div className="process-tracking-state error" role="alert">{error}</div>:<>
  <div className="ptd-period">Dữ liệu đã duyệt · {applied.from.split("-").reverse().join("/")} – {applied.to.split("-").reverse().join("/")}</div>
  <section className="ptd-kpis"><article><span className="ptd-kpi-icon blue"><Package/></span><div><small>Kế hoạch (KH)</small><strong>{n(planned)} <em>{isCan?"kg":"sp"}</em></strong></div></article><article><span className="ptd-kpi-icon green"><CheckCircle2/></span><div><small>Thực tế (TT)</small><strong>{n(total)} <em>{isCan?"kg":"sp"}</em></strong></div></article><article><span className="ptd-kpi-icon blue"><Activity/></span><div><small>Hoàn thành KH</small><strong className="green-text">{p(total,planned)}</strong></div></article><article><span className="ptd-kpi-icon red"><AlertTriangle/></span><div><small>Tỷ lệ NG</small><strong className="red-text">{p(totalNg,total)} <em>({n(totalNg)} {isCan?"kg":"sp"})</em></strong></div></article></section>
