@@ -74,6 +74,21 @@ async function applyMigration(connection, file, sql) {
       sql=sql.replace(statement,'');
     }
   }
+  if (file === '066_gc_worker_group_version.sql') {
+    const statement = 'ALTER TABLE gc_worker_report_groups ADD COLUMN group_version BIGINT NOT NULL DEFAULT 1;';
+    if (!sql.includes(statement)) throw new Error('Migration 066 compatibility statement changed');
+    const [columns] = await connection.query(
+      "SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='gc_worker_report_groups' AND COLUMN_NAME='group_version'"
+    );
+    if (columns.length) {
+      const column = columns[0];
+      if (columns.length !== 1 || column.COLUMN_TYPE !== 'bigint' || column.IS_NULLABLE !== 'NO' ||
+          String(column.COLUMN_DEFAULT) !== '1' || column.EXTRA !== '')
+        throw new Error('Migration 066 existing group_version column has incompatible definition');
+      sql = sql.replace(statement, '');
+      if (!sql.split('\n').some(line => line.trim() && !line.trim().startsWith('--'))) return;
+    }
+  }
   return connection.query(sql);
 }
 
