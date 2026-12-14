@@ -43,11 +43,12 @@ function pendingDurationScope(current,data,machineLines,id) {
         totalTime:pendingValue(data,current,'total_time'),actualTime:pendingValue(data,current,'actual_time'),
         deductionTime:pendingValue(data,current,'deduction_time'),excludeTempReportId:id};
 }
-// Restore clocks only for the same persisted run. A different assignment
-// starts without clocks; its previous timestamps remain in the audit snapshot.
+// Explicit validated clocks are evidence, not inferred from an old assignment.
+// Restore omitted clocks only for the same persisted run.
 function preservePendingCanClocks(current,data,stored,normalized) {
     if(stored.length!==1||normalized.length!==1)return normalized;
     const old=stored[0],line=normalized[0];
+    if(line.participation_start_at!=null&&line.participation_end_at!=null)return normalized;
     const same=Number(current.worker_id)===Number(pendingValue(data,current,'worker_id')) &&
         pendingDay(current.work_date)===pendingDay(pendingValue(data,current,'work_date')) &&
         pendingCode(current.shift)===pendingCode(pendingValue(data,current,'shift')) &&
