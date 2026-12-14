@@ -20,9 +20,76 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
-        run: node scripts/ci/rc-fast-scope.cjs
+        run: |
+          node scripts/ci/rc-fast-scope.cjs
+          # setup-node v4 normally selects an already installed matching Node
+          # from this tool cache. Use the same stable major locally on hosted
+          # runners, retaining setup-node as the fallback if unavailable.
+          ready=false
+          if [[ "${RUNNER_ARCH:-}" == X64 && -n "${RUNNER_TOOL_CACHE:-}" ]]; then
+            for version in $(find "$RUNNER_TOOL_CACHE/node" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | grep -E '^22\.[0-9]+\.[0-9]+
+      - name: Identify exact runtime and runner resources
+        id: runtime
+        run: |
+          echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
+          echo "npm=$(npm --version)" >> "$GITHUB_OUTPUT"
+          node -e 'const os=require("node:os");console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}))'
+      - uses: actions/cache/restore@v4
+        id: installed-backend
+        if: steps.scope.outputs.backend == 'true'
+        with:
+          path: backend/node_modules
+          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ steps.runtime.outputs.npm }}-backend-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', '.npmrc') }}
+      - uses: actions/cache/restore@v4
+        id: installed-frontend
+        if: steps.scope.outputs.frontend == 'true'
+        with:
+          path: frontend/node_modules
+          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ steps.runtime.outputs.npm }}-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc') }}
+      - uses: actions/cache/restore@v4
+        id: installed-desktop
+        if: steps.scope.outputs.desktop == 'true'
+        with:
+          path: desktop/node_modules
+          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ steps.runtime.outputs.npm }}-desktop-${{ hashFiles('desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
+      - name: Run all affected regression lanes and aggregate exit codes
+        env:
+          CACHE_BACKEND: ${{ steps.installed-backend.outputs.cache-hit }}
+          CACHE_FRONTEND: ${{ steps.installed-frontend.outputs.cache-hit }}
+          CACHE_DESKTOP: ${{ steps.installed-desktop.outputs.cache-hit }}
+          SCOPE_BACKEND: ${{ steps.scope.outputs.backend }}
+          SCOPE_FRONTEND: ${{ steps.scope.outputs.frontend }}
+          SCOPE_DESKTOP: ${{ steps.scope.outputs.desktop }}
+        run: bash scripts/ci/rc-fast-feedback.sh
+      - uses: actions/cache/save@v4
+        if: success() && steps.scope.outputs.backend == 'true' && steps.installed-backend.outputs.cache-hit != 'true'
+        with:
+          path: backend/node_modules
+          key: ${{ steps.installed-backend.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v4
+        if: success() && steps.scope.outputs.frontend == 'true' && steps.installed-frontend.outputs.cache-hit != 'true'
+        with:
+          path: frontend/node_modules
+          key: ${{ steps.installed-frontend.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v4
+        if: success() && steps.scope.outputs.desktop == 'true' && steps.installed-desktop.outputs.cache-hit != 'true'
+        with:
+          path: desktop/node_modules
+          key: ${{ steps.installed-desktop.outputs.cache-primary-key }}
+ | sort -Vr || true); do
+              bin="$RUNNER_TOOL_CACHE/node/$version/x64/bin"
+              if [[ -f "$RUNNER_TOOL_CACHE/node/$version/x64.complete" && -x "$bin/node" && -x "$bin/npm" ]] &&
+                 [[ "$("$bin/node" --version)" == "v$version" ]]; then
+                echo "$bin" >> "$GITHUB_PATH"
+                echo "Using runner tool-cache Node $version"
+                ready=true
+                break
+              fi
+            done
+          fi
+          echo "node_ready=$ready" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
-        if: steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true'
+        if: steps.scope.outputs.node_ready != 'true' && (steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true')
         with:
           node-version: '22'
       - name: Identify exact runtime and runner resources
