@@ -286,3 +286,7 @@ Run 49222304982 at ebed46a3: all four XLBV jobs SUCCESS. Final child-line duplic
 - Independent oracle: two approved parents, output 93, OK 90, NG 3, worker hours 2, historical rate 80; pending excluded, duplicate parent/children not multiplied, zero and missing historical values preserved in XLSX readback. Approved edit/concurrency/rollback accepted.
 - Combined job log duration 48.94 s; split existing Task10 matrix into parallel FAST HTTP and full acceptance (all four tests retained). New FAST timing pending CI evidence.
 - SX3 score remains NULL; original workbook identity, scoring scope and thresholds require Owner confirmation. Task 10 remains IN PROGRESS; official progress 9/20. No MAIN or real DB changes.
+
+
+### Task 10 SX3 final operational and FAST acceptance — 2026-12-14
+Run 49224530270 at e5334615: FAST job 151433637148 3/3 PASS, 0 fail/skip, log duration 28.10 s; full job 151433636816 4/4 PASS, 0 fail/skip, 50.24 s. Verified SX3_APPROVED_ROLLBACK_PASS, SX3_WORKBOOK_ROUNDTRIP_PASS, SX3_OPERATIONAL_ORACLE_PASS. Operational and FAST gates accepted. Sole Task10 business blocker: Owner approval of candidate T12-2026(1).xlsx identity and N/P/scope mapping, training treatment (candidate O=N*rate has no explicit factor), and applicability of H11 tiers. Candidate G11=F11/E11 and H11 tier structure documented; not authorization to activate. Keep SX3 score NULL. Official 9/20; Task10 IN PROGRESS (external scoring approval only), Task11 not promoted. No operational source changes, MAIN or live DB writes.
