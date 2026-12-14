@@ -3,6 +3,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
+// This file injects every persistence boundary; prevent transitive modules from
+// creating a real mysql2 pool and keeping the isolated test process alive.
+const dbPath = require.resolve('../config/db');
+require.cache[dbPath] = {id:dbPath,filename:dbPath,loaded:true,exports:{query(){throw Error('Unexpected database query in atomicity unit test');},promise(){throw Error('Unexpected database query in atomicity unit test');}}};
 
 function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambiguousCommit = null } = {}) {
   const persisted = [];

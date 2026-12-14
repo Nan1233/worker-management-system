@@ -6,10 +6,11 @@ function fixture(rows){
  const calls=[],original=Module._load;
  const path=require.resolve('../models/productionTempCreateModel');
  delete require.cache[path];
- const executor={};
+ const executor={query(){throw Error('Unexpected DB query in candidate regression');},promise(){throw Error('Unexpected DB query in candidate regression');}};
  Module._load=function(name,parent,...rest){
   if(parent?.filename===path){
    if(name==='../config/db')return executor;
+   if(name==='../services/xlbvPersistence')return {prepareNew:()=>null};
    if(name==='./productionTempModelShared')return {query:async(db,sql,params)=>{assert.equal(db,executor);calls.push({sql,params});return rows;}};
    if(name==='./productionTempDailyHoursPolicy')return {enforceDailyHoursLocked:async()=>{}};
   }
