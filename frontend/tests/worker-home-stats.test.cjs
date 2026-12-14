@@ -62,3 +62,14 @@ test("worker home distinguishes network failure from an empty report list", () =
   assert.match(component, /role="status"/);
   assert.match(component, /Mở lịch sử để thử lại/);
 });
+
+test("Task14 Worker home distinguishes unavailable KPI from successful zero and retries in place", () => {
+  const component = fs.readFileSync(path.resolve(__dirname,"../src/pages/worker/WorkerHome.tsx"),"utf8");
+  assert.match(component,/aria-busy=\{reportsLoading\}/);
+  assert.equal((component.match(/reportsLoading \|\| reportsError \? "—" :/g)||[]).length,4);
+  assert.match(component,/setReportsAttempt\(value => value \+ 1\)/);
+  assert.match(component,/setReportsLoading\(true\);\s*setReportsError\(false\);\s*void getMyTempReports\(\)/);
+  assert.match(component,/\}, \[reportsAttempt\]\);/);
+  assert.match(component,/return \(\) => \{ alive = false; \};/);
+  assert.deepEqual(calculateWorkerHomeTodayStats([],()=>0),{ok:0,ng:0,time:0,reportCount:0});
+});
