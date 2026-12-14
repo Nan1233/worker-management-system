@@ -40,11 +40,11 @@ function exportTimesForMachineLine(line, deductions) {
 
   // Each row is a worker-machine pair. Never substitute the shared physical
   // event duration for this worker's participation time.
-  const totalHours = Math.max(0, num(line.machine_time_hours));
+  const totalHours = line.machine_time_hours == null ? null : Math.max(0, num(line.machine_time_hours));
   return {
     hasMachine: true,
     totalHours,
-    actualHours: Math.max(0, totalHours - deductionHours),
+    actualHours: totalHours === null ? null : Math.max(0, totalHours - deductionHours),
     deductionHours,
     deductions
   };
@@ -65,7 +65,11 @@ function expandedMachineReport(report, line) {
     actual_output: ok + ng,
     defects: parseJsonArray(line.defects ?? line.defects_json),
     machineLines: [],
-    machineAccounting: null,
+    // Parent accounting is retained as provenance, not a per-line additive total.
+    machineAccounting: report.machineAccounting ?? null,
+    _gcParentAccounting: true,
+    _gcMachineEventId: line.machine_event_id ?? null,
+    _gcPhysicalHours: line.machine_event_id != null ? (line.excel_machine_time_hours ?? null) : null,
     excelExportTimes: exportTimesForMachineLine(line, deductions),
     _gcMachineLineId: line.id ?? null
   };
