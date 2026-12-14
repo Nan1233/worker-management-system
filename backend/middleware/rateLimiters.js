@@ -58,6 +58,13 @@ const loginNetworkLimiter = common({
   message: limitMessage('LOGIN_NETWORK_RATE_LIMITED', 'Có quá nhiều lần đăng nhập thất bại từ kết nối này. Vui lòng thử lại sau.'),
 });
 
+const refreshNetworkLimiter = common({
+  windowMs: 5 * 60 * 1000,
+  limit: positiveLimit(process.env.REFRESH_NETWORK_RATE_LIMIT, 300),
+  keyGenerator: loginNetworkKey,
+  message: limitMessage('REFRESH_NETWORK_RATE_LIMITED', 'Quá nhiều yêu cầu làm mới phiên từ kết nối này.'),
+});
+
 const refreshLimiter = common({
   windowMs: 5 * 60 * 1000,
   limit: positiveLimit(process.env.REFRESH_RATE_LIMIT, 60),
@@ -91,6 +98,7 @@ module.exports = {
   loginAccountLimiter,
   loginNetworkLimiter,
   refreshLimiter,
+  refreshNetworkLimiter,
   workerReportLimiter,
   passwordChangeLimiter,
   expensiveUserLimiter,
