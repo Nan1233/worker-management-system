@@ -54,7 +54,7 @@ const loadMonthReports = async (yearMonth) => {
     const { start, next } = monthRange(yearMonth);
     const reports = await query(
         `SELECT
-            pr.*,
+            pr.*, wg.worker_total_hours AS worker_group_total_hours, wg.worker_deduction_hours AS worker_group_deduction_hours,
             w.worker_code,
             pr.training_percent_snapshot AS training_percent,
             w.position,
@@ -66,6 +66,7 @@ const loadMonthReports = async (yearMonth) => {
          INNER JOIN workers AS w ON w.id = pr.worker_id
          INNER JOIN users AS u ON u.id = w.user_id
          LEFT JOIN processes AS p ON p.id = pr.process_id
+         LEFT JOIN gc_worker_report_groups wg ON wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND BINARY wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))
          WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
            AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
            AND pr.work_date >= ?
@@ -170,7 +171,7 @@ const loadMonthReports = async (yearMonth) => {
             };
         });
         report.machineLines = lines;
-        Object.assign(report, calculateReportPerformance({ report, machineLines: lines }));
+        Object.assign(report, calculateReportPerformance({ report, machineLines: lines, physicalEvents: machineEventMap }));
         if (String(report.process_code || '').toUpperCase() === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE') {
             report.machineAccounting = buildGiaCongMachineAccounting(report, lines, machineEventMap, machineAccountingContext);
             // Keep worker deductions intact; physical deductions belong to machine accounting.
