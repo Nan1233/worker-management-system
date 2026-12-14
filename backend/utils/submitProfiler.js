@@ -7,6 +7,33 @@ function enabled(env=process.env) {
  return env.NODE_ENV==='test' && env.KTC_SUBMIT_PROFILE==='1' && env.KTC_LOAD_CONFIRM==='ISOLATED_TEST_ONLY' && env.KTC_RUNTIME_ENV_CLASS==='STAGING' && env.DB_HOST==='127.0.0.1' && env.DB_NAME==='worker_management_staging_local' && env.KTC_CLOUDFLARE_WORKER!=='true';
 }
 const now=()=>process.hrtime.bigint();
+// Hash only a redacted SQL shape. Never emit SQL text, identifiers, comments,
+// literals, bind values, driver errors or result rows. The digest is stable
+// across whitespace, keyword case and literal values in supported SQL syntax.
+const {createHash}=require('node:crypto');
+function sqlFingerprint(input){
+ const sql=typeof input==='string'?input:typeof input?.sql==='string'?input.sql:null;
+ if(!sql)return 'unknown';
+ const shape=sql.replace(/\/\*[\s\S]*?\*\/|--(?=\s)[^\r\n]*|#[^\r\n]*|'(?:\\[\s\S]|''|[^'\\])*'|"(?:\\[\s\S]|""|[^"\\])*"|(?:\b0x[0-9a-f]+\b|\b0b[01]+\b|(?<![\w$])(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?![\w$]))/gi,m=>/^(?:\/\*|--|#)/.test(m)?' ':'?')
+  .trim().toLowerCase().replace(/\s+/g,' ').replace(/\s*([(),=<>!+*/;%?-])\s*/g,'$1');
+ return createHash('sha256').update(shape).digest('hex');
+}
+function fingerprintTimer(input){
+ const s=store.getStore();
+ if(!s||s.lifecycle.closed)return ()=>{};
+ const id=sqlFingerprint(input), name=group(), begin=now();
+ let done=false;
+ return ()=>{
+  if(done||s.lifecycle.closed)return;
+  done=true;
+  // Request-local samples allow exact per-execution percentiles across requests.
+  // Bound memory; explicitly count any omitted samples instead of pretending
+  // that a partial percentile is complete.
+  if(s.fingerprintSamples.length>=2048){s.fingerprintDropped.count++;return;}
+  s.fingerprintSamples.push([id,name,Number(now()-begin)/1e6]);
+ };
+}
+
 function groupFor(name){return ({jwt:'authorization',session:'authorization',user:'authorization',role:'authorization',permission:'authorization',authorization_query:'authorization',request_validation:'validation',business_validation:'validation',master_validation:'master_data',standard_resolution:'standard_resolution',persistence:'report_persistence',audit:'audit',idempotency:'idempotency',training_snapshot:'master_data'})[name];}
 function group(){return store.getStore()?.group||'other';}
 function within(name,fn){const s=store.getStore();return s&&!s.lifecycle.closed&&groups.has(name)?store.run({...s,group:name},fn):fn();}
@@ -24,9 +51,9 @@ function measure(name,fn) {
 function count(name){const s=store.getStore();if(!s||s.lifecycle.closed||!names.has(name))return;const m=s.metrics[name]||(s.metrics[name]={count:0,ms:0});m.count++;}
 function middleware(req,res,next){
  if(!enabled()||req.method!=='POST'||String(req.originalUrl||req.url).split('?')[0]!=='/api/production-temp')return next();
- const s={metrics:Object.create(null),groups:Object.create(null),lifecycle:{closed:false}};const t=now();
+ const s={metrics:Object.create(null),groups:Object.create(null),fingerprintSamples:[],fingerprintDropped:{count:0},lifecycle:{closed:false}};const t=now();
  const json=res.json;res.json=function(...args){return measure('serialization',()=>json.apply(this,args));};
- const finish=()=>{if(s.lifecycle.closed)return;s.lifecycle.closed=true;try{console.log('KTC_SUBMIT_PROFILE '+JSON.stringify({status:res.writableFinished?res.statusCode:499,totalMs:Number(now()-t)/1e6,metrics:s.metrics,groups:s.groups}));}catch{}};
+ const finish=()=>{if(s.lifecycle.closed)return;s.lifecycle.closed=true;try{console.log('KTC_SUBMIT_PROFILE '+JSON.stringify({status:res.writableFinished?res.statusCode:499,totalMs:Number(now()-t)/1e6,metrics:s.metrics,groups:s.groups,sqlFingerprints:s.fingerprintSamples,sqlFingerprintDropped:s.fingerprintDropped.count}));}catch{}};
  res.once('finish',finish);res.once('close',finish);
  return store.run(s,next);
 }
@@ -62,7 +89,8 @@ function instrumentPool(pool) {
       const original=conn[method];
       conn[method]=function(...args){
        if(!active())return original.apply(this,args);
-       const totalEnd=start('sql');const groupEnd=grouped('query_execution_ms');const end=()=>{totalEnd();groupEnd();};
+       const fingerprintEnd=fingerprintTimer(args[0]);
+       const totalEnd=start('sql');const groupEnd=grouped('query_execution_ms');const end=()=>{totalEnd();groupEnd();fingerprintEnd();};
        const last=args.length-1;
        if(typeof args[last]==='function'){
         const cb=args[last];args[last]=function(...values){end();return cb.apply(this,values);};
@@ -82,4 +110,4 @@ function instrumentPool(pool) {
   }));
  };
 }
-module.exports={enabled,middleware,measure,start,count,wrap,active,instrumentPool,within};
+module.exports={enabled,middleware,measure,start,count,wrap,active,instrumentPool,within,sqlFingerprint};

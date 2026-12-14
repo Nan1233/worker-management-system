@@ -1,5 +1,32 @@
 'use strict';
 const fs=require('node:fs');
+
+// Only digest IDs and fixed business-group labels are accepted from logs.
+// Do not forward unexpected keys or arbitrary strings to the public summary.
+const allowedGroups=new Set(['authorization','validation','master_data','standard_resolution','idempotency','report_persistence','audit','other']);
+function summarizeFingerprints(records){
+ const byId=new Map();let totalMs=0, count=0, dropped=0, invalid=0;
+ for(const r of records){
+  dropped+=Number.isSafeInteger(r.sqlFingerprintDropped)&&r.sqlFingerprintDropped>=0?r.sqlFingerprintDropped:0;
+  for(const sample of Array.isArray(r.sqlFingerprints)?r.sqlFingerprints:[]){
+   if(!Array.isArray(sample)||sample.length!==3){invalid++;continue;}
+   const [id,group,ms]=sample;
+   if(typeof id!=='string'||!(/^[a-f0-9]{64}$/.test(id)||id==='unknown')||!allowedGroups.has(group)||typeof ms!=='number'||!Number.isFinite(ms)||ms<0){invalid++;continue;}
+   let item=byId.get(id);
+   if(!item){item={fingerprint:id,samples:[],totalMs:0,groups:new Map()};byId.set(id,item);}
+   item.samples.push(ms);item.totalMs+=ms;totalMs+=ms;count++;
+   const g=item.groups.get(group)||{group,count:0,totalMs:0};
+   g.count++;g.totalMs+=ms;item.groups.set(group,g);
+  }
+ }
+ const top10=[...byId.values()].sort((a,b)=>b.totalMs-a.totalMs||a.fingerprint.localeCompare(b.fingerprint)).slice(0,10).map(item=>{
+  const a=item.samples.sort((x,y)=>x-y);
+  return {fingerprint:item.fingerprint,count:a.length,totalMs:item.totalMs,averageMs:item.totalMs/a.length,p95Ms:a[Math.ceil(a.length*.95)-1],maxMs:a[a.length-1],sharePercent:totalMs?100*item.totalMs/totalMs:0,groups:[...item.groups.values()].sort((a,b)=>b.totalMs-a.totalMs||a.group.localeCompare(b.group))};
+ });
+ return {count,totalMs,distinct:byId.size,dropped,invalid,top10};
+}
+
+function main(){
 const lines=fs.readFileSync(process.argv[2],'utf8').split('\n');
 const records=lines.filter(l=>l.startsWith('KTC_SUBMIT_PROFILE ')).map(l=>JSON.parse(l.slice('KTC_SUBMIT_PROFILE '.length)));
 const burst=records.slice(1); // first POST is the existing submission preflight
@@ -16,6 +43,12 @@ for(const group of new Set(records.flatMap(r=>Object.keys(r.groups||{})))){
   output[metric]={observedRequests:values.length,totalMs:values.reduce((sum,v)=>sum+v.ms,0),msPerObservedRequest:stats(values.map(v=>v.ms)),countPerRequest:stats(records.map(r=>r.groups?.[group]?.[metric]?.count||0))};
  }
 }
-result.note='Stage sums can overlap; SQL is client-observed driver command latency, not database CPU. Missing stages are not zero.';
+result.sqlFingerprints=summarizeFingerprints(records);
+result.burstSqlFingerprints=summarizeFingerprints(burst);
+result.note='Stage sums can overlap; SQL is client-observed driver command latency, not database CPU. Missing stages are not zero. Fingerprint shares use summed observed command time, not wall time; dropped/invalid samples indicate incomplete coverage.';
 fs.writeFileSync(process.argv[3],JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 if(records.length!==401||result.poolSize!==20||!result.stages.sql||!result.stages.connection_wait||!burst.every(r=>r.status===201&&r.metrics.authorization_query?.count>0))process.exitCode=1;
+
+}
+if(require.main===module)main();
+module.exports={summarizeFingerprints};

@@ -58,6 +58,46 @@ test('pool lease measures wait, SQL and hold once across reuse, transaction and 
  assert.equal(d.groups.authorization.pool_wait_ms.count,1);assert.equal(d.groups.authorization.connection_hold_ms.count,1);assert.equal(d.groups.audit.query_execution_ms.count,1);
  assert.equal(d.groups.report_persistence.connection_hold_ms.count,1);assert.equal(d.groups.master_data.connection_hold_ms.count,1);
  for(const g of Object.values(d.groups))for(const v of Object.values(g))assert.ok(v.ms>=0);
+ assert.equal(d.sqlFingerprints.length,5);
+ assert.deepEqual(d.sqlFingerprints.map(x=>x[1]),['authorization','report_persistence','audit','report_persistence','master_data']);
+ assert.ok(d.sqlFingerprints.every(x=>/^[a-f0-9]{64}$/.test(x[0])&&x[2]>=0));
+ assert.equal(d.sqlFingerprintDropped,0);
  assert.doesNotMatch(logs[0],/SELECT|INSERT|synthetic failure/);
  }finally{console.log=original;for(const key of Object.keys(env)){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}}
+});
+
+test('SQL fingerprint is stable across literals and whitespace, never exposes bind values',()=>{
+ const a=p.sqlFingerprint("SELECT id FROM workers WHERE code = 'PRIVATE_123' AND n=17 /* PRIVATE_COMMENT */");
+ const b=p.sqlFingerprint("select id from workers where code=? and n = 999");
+ assert.equal(a,b);
+ assert.match(a,/^[a-f0-9]{64}$/);
+ assert.notEqual(a,p.sqlFingerprint("SELECT name FROM workers WHERE code=? AND n=?"));
+ assert.equal(p.sqlFingerprint({sql:"SELECT ?",values:['PRIVATE_SECRET']}),p.sqlFingerprint("select ?"));
+ assert.equal(p.sqlFingerprint(null),'unknown');
+});
+test('disabled profiler leaves driver methods untouched',()=>{
+ const old=process.env.KTC_SUBMIT_PROFILE;
+ try{
+ process.env.KTC_SUBMIT_PROFILE='0';
+ const getConnection=()=>{};
+ const pool={getConnection};
+ p.instrumentPool(pool);
+ assert.equal(pool.getConnection,getConnection);
+ const res=new EventEmitter(),json=x=>x;res.json=json;
+ p.middleware({method:'POST',url:'/api/production-temp'},res,()=>assert.equal(p.active(),false));
+ assert.equal(res.json,json);assert.equal(res.listenerCount('finish'),0);
+ }finally{if(old===undefined)delete process.env.KTC_SUBMIT_PROFILE;else process.env.KTC_SUBMIT_PROFILE=old;}
+});
+test('fingerprint aggregation uses execution samples, global denominator, top ten and safe groups',()=>{
+ const {summarizeFingerprints}=require('../../scripts/zero-cost/summarize-submit-profile.cjs');
+ const a=p.sqlFingerprint('SELECT id FROM workers'),b=p.sqlFingerprint('SELECT id FROM machines');
+ const records=[{sqlFingerprints:[[a,'authorization',1],[a,'audit',9],[b,'master_data',2]]},{sqlFingerprints:[[a,'authorization',5],['PRIVATE_SECRET','audit',999],[b,'PRIVATE_GROUP',999]],sqlFingerprintDropped:1}];
+ const result=summarizeFingerprints(records);
+ assert.equal(result.count,4);assert.equal(result.totalMs,17);assert.equal(result.distinct,2);
+ assert.equal(result.dropped,1);assert.equal(result.invalid,2);
+ assert.deepEqual(result.top10[0],{fingerprint:a,count:3,totalMs:15,averageMs:5,p95Ms:9,maxMs:9,sharePercent:100*15/17,groups:[{group:'audit',count:1,totalMs:9},{group:'authorization',count:2,totalMs:6}]});
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+ const many=summarizeFingerprints([{sqlFingerprints:Array.from({length:12},(_,i)=>[p.sqlFingerprint('SELECT column_'+String.fromCharCode(97+i)+' FROM workers'),'other',i+1])}]);
+ assert.equal(many.top10.length,10);assert.equal(many.distinct,12);assert.equal(many.top10[0].maxMs,12);
+ assert.equal(summarizeFingerprints([{}]).count,0);
 });
