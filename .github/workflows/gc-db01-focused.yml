@@ -5,6 +5,8 @@ on:
     paths:
       - 'backend/models/gcAccountingModel.js'
       - 'backend/services/gcGroupHoursValidator.js'
+      - 'scripts/zero-cost/extract-synthetic-schema.cjs'
+      - 'backend/migrations/064_gc_kqd_first_enabled.sql'
       - '.github/workflows/gc-db01-focused.yml'
   workflow_dispatch:
 permissions:
