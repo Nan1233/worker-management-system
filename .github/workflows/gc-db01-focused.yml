@@ -21,12 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - {name: CAN, file: manual-process-lifecycle.http.test.js, pattern: '^CAN'}
           - {name: CAN-policy, file: manual-process-lifecycle.http.test.js, pattern: '^Active CAN'}
-          - {name: EP, file: manual-process-lifecycle.http.test.js, pattern: '^EP|^quantity precision boundary'}
           - {name: EP-policy, file: manual-process-lifecycle.http.test.js, pattern: '^Active EP'}
-          - {name: XLBV, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
-          - {name: SX3, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:

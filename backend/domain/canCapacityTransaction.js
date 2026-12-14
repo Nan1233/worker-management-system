@@ -56,7 +56,7 @@ async function checkCanCapacity({query,machineLines,workerId,workDate,shift,tota
   return query(`SELECT '${temp?'temp':'approved'}' source,r.id report_id,r.worker_id,
  DATE_FORMAT(r.work_date,'%Y-%m-%d') work_date,r.shift,r.total_time,r.actual_time,r.deduction_time,
  COALESCE(l.machine_code,r.machine_no) machine_code,l.machine_id,
- l.machine_time_hours,l.actual_time_hours,l.deduction_time_hours
+ l.machine_time_hours,NULL AS actual_time_hours,l.deduction_time_hours
  FROM ${table} r LEFT JOIN ${child} l ON l.${fk}=r.id
  WHERE r.process_id IN (${ids}) AND ${status}
  AND r.work_date=? AND UPPER(TRIM(r.shift))=?
