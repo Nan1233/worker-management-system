@@ -1,4 +1,5 @@
 name: RC 2026-12-09 Safe Source Verification (no deploy)
+# Acceptance checkpoint: GC focused HTTP 7/7 on 345925ce4be3dd9c69e3773828d03b4527e00d45.
 on:
   push:
     branches: [fix/release-candidate-2026-12-09, fix/gc-accounting-completion]
