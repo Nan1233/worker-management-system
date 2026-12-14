@@ -70,7 +70,10 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
     const lineDeductions = hasPositiveDeduction(storedLineDeductions)
       ? storedLineDeductions
       : safeReportFallback;
-    const lineDeductionHours = calculateMachineLineDeductionHours({
+    const event = eventId ? events.get(eventId) : null;
+    const lineDeductionHours = eventId
+      ? (event?.physical_deduction_hours == null ? null : Math.max(0, Number(event.physical_deduction_hours)))
+      : calculateMachineLineDeductionHours({
       line,
       lineDeductions,
       legacyMachineDeductionTime: hasLegacySingleLineDeduction
@@ -78,7 +81,7 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
         : 0
     });
 
-    if (lineDeductionHours <= 0) return;
+    if (!eventId && lineDeductionHours <= 0) return;
 
     // Shared physical events contribute their hours and deductions only once.
     const deductionKey = eventId ? 'EVENT:' + eventId : 'LINE:' + (Number(line.id) || lineIndex);
@@ -87,8 +90,9 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
     if (deductionKeys.has(deductionKey)) return;
 
     deductionKeys.add(deductionKey);
-    deductionHours += lineDeductionHours;
-    appendGiaCongMachineDeductions(deductions, lineDeductions);
+    deductionHours = deductionHours === null || lineDeductionHours === null
+      ? null : deductionHours + lineDeductionHours;
+    if (!eventId) appendGiaCongMachineDeductions(deductions, lineDeductions);
   });
 
   const source = classifyGiaCongMachineSource({
@@ -101,7 +105,8 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
     source,
     grossHours,
     deductionHours,
-    netHours: Math.max(0, grossHours - deductionHours),
+    netHours: grossHours === null || deductionHours === null
+      ? null : Math.max(0, grossHours - deductionHours),
     deductions
   };
 }
