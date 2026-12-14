@@ -124,14 +124,27 @@ function createApprovedReportRestoreService({
         await lockCanApprovedScopes(connection,[oldScope,nextScope]);
       }
       if (Number(observed.process_id) === 1) {
+        const workers = [...new Set([Number(observed.worker_id), Number(target.report.worker_id)])].sort((a,b)=>a-b);
+        if (workers.some(worker=>!Number.isSafeInteger(worker)||worker<=0))
+          throw httpError(422,'ROLLBACK_SNAPSHOT_INVALID','Snapshot GC thiếu công nhân hợp lệ');
+        await connection.query(`SELECT id FROM workers WHERE id IN (${workers.map(()=>'?').join(',')}) ORDER BY id FOR UPDATE`,workers);
         const [currentLines] = await connection.query('SELECT machine_id,machine_code FROM production_report_machine_lines WHERE report_id=? ORDER BY machine_id,id', [id]);
         const targetLines = target.machineLines.map(entry => entry.line);
         const model = require('../models/productionTempCreateModel');
-        // Lock the union of machine IDs before either date/shift scope, so
-        // changing scope cannot reverse the master-row acquisition order.
+        // Worker locks precede machine master locks, then ordered day/shift locks.
         const allLines = [...currentLines, ...targetLines];
-        await model.lockMachineCapacityKeys(observed.process_id, normalizeDateValue(observed.work_date), observed.shift, allLines, connection);
-        await model.lockMachineCapacityKeys(target.report.process_id, normalizeDateValue(target.report.work_date), target.report.shift, allLines, connection);
+        const scopes = [observed,target.report].map(row=>({
+          date:normalizeDateValue(row.work_date),shift:String(row.shift??'').trim().toUpperCase()
+        })).sort((a,b)=>(a.date+':'+a.shift).localeCompare(b.date+':'+b.shift));
+        if(scopes.some(scope=>!scope.date||!['A','B','C','D'].includes(scope.shift)))
+          throw httpError(422,'ROLLBACK_SNAPSHOT_INVALID','Snapshot GC thiếu ngày hoặc ca hợp lệ');
+        const seen = new Set();
+        for(const scope of scopes){
+          const key=scope.date+':'+scope.shift;
+          if(seen.has(key))continue;
+          seen.add(key);
+          await model.lockMachineCapacityKeys(observed.process_id,scope.date,scope.shift,allLines,connection);
+        }
       }
       const [currentRows] = await connection.query('SELECT * FROM production_reports WHERE id=? FOR UPDATE', [id]);
       const currentRow = currentRows[0];
@@ -186,7 +199,7 @@ function createApprovedReportRestoreService({
         if (!capacity.valid) throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Cán: phiên bản khôi phục bị chồng lấn',capacity.errors);
       }
 
-      // A restored GC interval is a new capacity decision, not an exemption
+      // A restored GC duration is a new capacity decision, not an exemption
       // from today's master policy. Validate before version or audit writes.
       if (Number(target.report.process_id) === 1 && target.machineLines.length) {
         const machineLines = target.machineLines.map(entry => entry.line);
