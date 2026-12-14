@@ -51,7 +51,7 @@ async function main(){
   evidence.wallMs=Math.ceil(performance.now()-start);
   const sorted=results.map(r=>r.ms).sort((a,b)=>a-b);
   const pct=p=>sorted[Math.ceil(sorted.length*p)-1];
-  evidence.requests=results.length;evidence.maxMs=sorted.at(-1);evidence.p95Ms=pct(.95);evidence.p99Ms=pct(.99);evidence.avgMs=Math.round(sorted.reduce((a,b)=>a+b,0)/sorted.length);
+  evidence.requests=results.length;evidence.concurrentWorkers=tokens.length;evidence.poolSize=Number(process.env.DB_CONNECTION_LIMIT);evidence.minMs=sorted[0];evidence.p50Ms=pct(.5);evidence.requestsPerSec=results.length/(evidence.wallMs/1000);evidence.maxMs=sorted.at(-1);evidence.p95Ms=pct(.95);evidence.p99Ms=pct(.99);evidence.avgMs=Math.round(sorted.reduce((a,b)=>a+b,0)/sorted.length);
   evidence.successes=results.filter(r=>r.id).length;evidence.failures=400-evidence.successes;evidence.timeouts=results.filter(r=>r.status==='TIMEOUT').length;evidence.errorRate=evidence.failures/400;
   evidence.statuses={};for(const r of results){const k=r.status+(r.code?':'+r.code:'');evidence.statuses[k]=(evidence.statuses[k]||0)+1;}
   save();
@@ -61,7 +61,7 @@ async function main(){
   evidence.persisted=rows.length;evidence.missing=payloads.filter(p=>!counts.has(p.client_request_id)).length;evidence.duplicates=rows.length-counts.size;evidence.unexpected=rows.filter(r=>!expected.has(r.client_request_id)).length;
   const byRequest=new Map(rows.map(r=>[r.client_request_id,r]));
   evidence.mismatches=payloads.filter((p,i)=>{const r=byRequest.get(p.client_request_id);return !r||Number(r.worker_id)!==Number(workers[i].workerId)||Number(r.id)!==results[i].id||Number(r.tt_ok)!==10||Number(r.tt_ng)!==0||Number(r.process_id)!==doProcessId||r.status!=='pending';}).length;
-  evidence.pass=evidence.successes===400&&evidence.persisted===400&&evidence.missing===0&&evidence.duplicates===0&&evidence.unexpected===0&&evidence.mismatches===0&&evidence.timeouts===0&&evidence.maxMs<=evidence.maxBudgetMs;
+  evidence.pass=evidence.poolSize===20&&evidence.successes===400&&evidence.persisted===400&&evidence.missing===0&&evidence.duplicates===0&&evidence.unexpected===0&&evidence.mismatches===0&&evidence.timeouts===0&&evidence.maxMs<=evidence.maxBudgetMs;
  }finally{await db.end();}
 }
 main().catch(e=>{evidence.blocker=String(e.code||e.message).slice(0,180);}).finally(()=>{save();console.log(JSON.stringify(evidence,null,2));if(!evidence.pass)process.exitCode=1;});
