@@ -1,7 +1,7 @@
 name: RC FAST CI (development feedback only)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping']
+    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', 'fix/gc-accounting-completion']
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,7 +51,7 @@ jobs:
       - name: Focused backend
         if: matrix.area == 'backend' && needs.scope.outputs.backend == 'true'
         working-directory: backend
-        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js
+        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js
       - name: Focused frontend
         if: matrix.area == 'frontend' && needs.scope.outputs.frontend == 'true'
         working-directory: frontend
