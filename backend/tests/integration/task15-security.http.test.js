@@ -87,3 +87,70 @@ test('SEC-06 refresh network bucket survives credential changes',opts,async()=>{
  for(let i=0;i<12;i++){last=await req('POST','/api/auth/refresh',null,{refreshToken:'synthetic-invalid-'+i});if(last.status===429)break;}
  status(last,429);assert.equal(last.body.code,'REFRESH_NETWORK_RATE_LIMITED');assert.ok(Number(last.headers.get('retry-after'))>0);
 });
+
+test('SEC-02 actual audit DB redacts nested credential aliases',opts,async()=>{
+ const requestId='task15-redaction-'+require('node:crypto').randomUUID();
+ const synthetic='SYNTHETIC-ONLY-'+require('node:crypto').randomUUID();
+ const body=await h.manualReportBody(db,{processCode:'XLBV',actualHours:2,deductionHours:0,ok:10,workDate:h.vnDate(-2)});
+ // Unknown top-level fields exercise generic audit capture without persisting
+ // arbitrary secrets into the report's business extra_data.
+ Object.assign(body,{Password:synthetic,securityProbe:{'API-Key':synthetic,nested:[{refresh_token:synthetic,Authorization:synthetic,privateKey:synthetic,ordinary:'visible-control'}]}});
+ const result=await req('POST','/api/production-temp',wt,body,{'X-Request-Id':requestId});
+ status(result,201);
+ let audit;
+ for(let i=0;i<50;i++){
+  const [rows]=await db.query("SELECT user_id,metadata_json FROM activity_logs WHERE action='CREATE' AND JSON_UNQUOTE(JSON_EXTRACT(metadata_json,'$.request_id'))=? ORDER BY id DESC LIMIT 1",[requestId]);
+  if(rows.length){audit=rows[0];break;}
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+ assert.ok(audit,'actual generic audit row must exist');
+ assert.equal(Number(audit.user_id),worker.userId);
+ const metadata=typeof audit.metadata_json==='string'?JSON.parse(audit.metadata_json):audit.metadata_json;
+ assert.equal(metadata.body.Password,'[redacted]');
+ assert.equal(metadata.body.securityProbe['API-Key'],'[redacted]');
+ for(const key of ['refresh_token','Authorization','privateKey'])assert.equal(metadata.body.securityProbe.nested[0][key],'[redacted]');
+ assert.equal(metadata.body.securityProbe.nested[0].ordinary,'visible-control');
+ assert.ok(!JSON.stringify(metadata).includes(synthetic));
+ console.log('TASK15_SEC02_AUDIT_DB_REDACTION_PASS');
+});
+test('SEC-08 independent backend processes enforce committed revocation immediately',opts,async()=>{
+ const {fork}=require('node:child_process');
+ const path=require('node:path');
+ const child=fork(path.join(__dirname,'task15-peer-backend.cjs'),[],{stdio:['ignore','inherit','inherit','ipc'],env:{...process.env}});
+ try{
+  const peerInfo=await new Promise((resolve,reject)=>{
+   child.once('error',reject);
+   child.once('exit',code=>reject(new Error('peer backend exited '+code)));
+   child.once('message',resolve);
+  });
+  assert.notEqual(peerInfo.pid,process.pid);
+  assert.match(peerInfo.url,/^http:\/\/127\.0\.0\.1:\d+$/);
+  const report='/api/production-temp/'+ids.find(x=>x.code==='XLBV').id;
+  const permission='/api/permissions/users/'+manager.userId+'/REPORT_PENDING_VIEW';
+  const peerReq=async(method,route,token,body)=>{
+   const response=await fetch(peerInfo.url+route,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+   return {status:response.status,body:await response.json()};
+  };
+  const before=await snapshot();
+  status(await req('GET',report,mt),200);
+  status(await peerReq('GET',report,mt),200);
+  // Warm both permission caches explicitly before revoking.
+  status(await req('GET','/api/permissions/me',mt),200);
+  status(await peerReq('GET','/api/permissions/me',mt),200);
+  status(await req('PUT',permission,at,{allowed:false}),200);
+  status(await req('GET',report,mt),403);
+  status(await peerReq('GET',report,mt),403);
+  status(await peerReq('PUT',permission,at,{allowed:true}),200);
+  status(await req('GET',report,mt),200);
+  status(await peerReq('GET',report,mt),200);
+  status(await peerReq('PUT',permission,at,{allowed:false}),200);
+  status(await req('GET',report,mt),403);
+  status(await peerReq('GET',report,mt),403);
+  const [[row]]=await db.query("SELECT allowed FROM user_permission_overrides WHERE user_id=? AND permission_code='REPORT_PENDING_VIEW'",[manager.userId]);
+  assert.equal(Number(row.allowed),0);
+  assert.equal(await snapshot(),before);
+  console.log('TASK15_SEC08_TWO_BACKENDS_REVOCATION_PASS');
+ }finally{
+  if(child.exitCode===null&&child.signalCode===null){const done=new Promise(resolve=>child.once('exit',resolve));child.kill('SIGKILL');await done;}
+ }
+});
