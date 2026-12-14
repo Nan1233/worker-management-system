@@ -250,8 +250,8 @@ test('historical GC snapshots preserve both worker credits and one physical tota
     { token: state['gc-admin'] });
   assert.equal(dashboard.status, 200, JSON.stringify(dashboard.body));
   const { machine_performance: physical, machine_summary: machines, worker_summary: workers } = dashboard.body.data;
-  assert.deepEqual([physical.total_machine_hours, physical.counted_output], [8, 600], JSON.stringify({ physical, machines, workers, historicalDate }));
-  assert.deepEqual(machines.map(row => [row.machine_hours, row.counted_output]), [[8, 600]]);
+  assert.deepEqual([physical.gross_machine_hours, physical.physical_deduction_hours, physical.net_machine_hours, physical.total_machine_hours, physical.counted_output], [8, null, null, null, 600], JSON.stringify({ physical, machines, workers, historicalDate }));
+  assert.deepEqual(machines.map(row => [row.machine_hours, row.counted_output]), [[null, 600]]);
   assert.deepEqual(workers.map(row => [row.worker_hours, row.actual_output]).sort(), [[4, 600], [5, 600]]);
 
   const payload = await excel(historicalDate);
