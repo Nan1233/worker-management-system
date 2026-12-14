@@ -5,6 +5,7 @@ on:
     paths:
       - 'backend/**'
       - 'shared/**'
+      - 'desktop/**'
       - 'scripts/zero-cost/**'
       - '.github/workflows/gc-db01-focused.yml'
   workflow_dispatch:
@@ -20,7 +21,12 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - {name: K1-K2, file: inspection-processes.http.test.js, pattern: '.*'}
+          - {name: CAN, file: manual-process-lifecycle.http.test.js, pattern: '^CAN'}
+          - {name: CAN-policy, file: manual-process-lifecycle.http.test.js, pattern: '^Active CAN'}
+          - {name: EP, file: manual-process-lifecycle.http.test.js, pattern: '^EP|^quantity precision boundary'}
+          - {name: EP-policy, file: manual-process-lifecycle.http.test.js, pattern: '^Active EP'}
+          - {name: XLBV, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
+          - {name: SX3, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
@@ -44,7 +50,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            desktop/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Install Electron renderer dependencies for CAN and EP parity
         if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy' || matrix.suite.name == 'XLBV'
