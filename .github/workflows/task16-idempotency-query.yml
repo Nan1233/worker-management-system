@@ -73,13 +73,17 @@ jobs:
           exit 1
       - name: Authenticate synthetic accounts
         run: node scripts/zero-cost/login-load-fixture.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Real HTTP concurrent retry regression
+        run: node scripts/zero-cost/task16-idempotency-http.cjs "$RUNNER_TEMP/ktc-private" validation-artifacts/idempotency-http.json
       - name: Compare plans, historical lookup cost and semantics
         run: node scripts/zero-cost/task16-idempotency-query.cjs "$RUNNER_TEMP/ktc-private" validation-artifacts/idempotency-query.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: idempotency-query-evidence
-          path: validation-artifacts/idempotency-query.json
+          path: |
+            validation-artifacts/idempotency-query.json
+            validation-artifacts/idempotency-http.json
       - name: Clean private fixture
         if: always()
         run: |
