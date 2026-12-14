@@ -118,7 +118,8 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.goto(route('/manager/report/'+state.reportId+'?source=pending'));
     const savedCard=page.getByTestId('xlbv-saved-kpi');
     await expect(savedCard.getByText('Tổng sản lượng').locator('..').locator('strong')).toHaveText('100');
-    await expect(savedCard.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');
+    await expect(savedCard.getByText('TT định mức').locator('..').locator('strong')).toHaveText('0');
+    await expect(savedCard.getByText('% năng suất').locator('..').locator('strong')).toHaveText('—');
     const panel = await openFirstPendingReport(page);
     await panel.getByRole('button', { name: 'Từ chối báo cáo', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Từ chối báo cáo' });
@@ -276,24 +277,16 @@ test.describe('Production process browser lifecycle', () => {
     await choose(productSelector,product);
     await worker.locator(machine?'[data-machine-time-part="hours"]':'.worker-time-part input').first().fill('2');
     await test.step('Complete required process-specific fields', async () => {
-      if(code==='CAN'){
-        // Synthetic two-hour participation, not an authoritative shift schedule.
-        const interval=worker.locator('[data-can-participation-interval="0"]');
-        await interval.locator('input[type=time]').nth(0).fill('08:00');
-        await interval.locator('input[type=time]').nth(1).fill('10:00');
-      }
-      if(code==='EP') {
-        await worker.locator('.machine-quantity-ng input').fill('0');
-        const interval=worker.locator('[data-ep-participation-interval="0"]');
-        await interval.locator('input[type=time]').nth(0).fill('23:00');
-        await interval.locator('input[type=time]').nth(1).fill('01:00');
+      if(code==='EP') await worker.locator('.machine-quantity-ng input').fill('0');
+      if(code==='CAN'||code==='EP'){
+        await expect(worker.locator('[data-machine-time-part="hours"]').first()).toHaveValue('2');
+        await expect(worker.locator('[data-machine-time-part="minutes"]').first()).toBeVisible();
       }
       await worker.locator(quantitySelector).fill(String(initialOk));
       await worker.locator(quantitySelector).blur();
     });
     if(code==='CAN') await test.step('CAN rejects invalid browser inputs before any create request',async()=>{
-      const interval=worker.locator('[data-can-participation-interval="0"]');
-      const start=interval.locator('input[type=time]').nth(0), end=interval.locator('input[type=time]').nth(1);
+      const hours=worker.locator('[data-machine-time-part="hours"]').first();
       const ok=worker.locator(quantitySelector), error=worker.locator('.worker-submit-validation-error');
       let posts=0;
       const observe=(r:import('@playwright/test').Request)=>{if(/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.method()==='POST')posts++;};
@@ -306,15 +299,9 @@ test.describe('Production process browser lifecycle', () => {
         expect(posts).toBe(before);
       };
       try{
-        await end.fill('08:00');
-        await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
-        await end.fill('21:00');
-        await reject(/tối đa 12 giờ/);
-        await end.fill('');
-        await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
-        await end.fill('09:00');
-        await reject(/vượt khoảng tham gia/);
-        await end.fill('10:00');
+        await hours.fill('0');
+        await reject(/thời gian thực tế phải lớn hơn 0/i);
+        await hours.fill('2');
         await ok.fill('-1');
         await reject(/kg không âm/);
         await ok.fill('12.345');
@@ -327,25 +314,21 @@ test.describe('Production process browser lifecycle', () => {
         await reject(/tổng chi tiết lỗi/);
         await ng.fill('0');
         await ng.blur();
-        const deductions=worker.locator('.machine-worker-deduction-box');
+        const deductions=worker.locator('.machine-deduction-box');
         await deductions.locator('button.worker-dropdown-title').click();
         const option=deductions.locator('input[type=checkbox]').first();
         await option.check();
-        const minutes=worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first();
+        const minutes=worker.locator('.machine-deduction-detail-grid input.worker-deduction-input').first();
         await minutes.fill('30');
-        await reject(/vượt khoảng tham gia/);
+        await hours.fill('12');
+        await reject(/không được quá 12 giờ/i);
+        await hours.fill('2');
         await option.uncheck();
         await deductions.locator('button.worker-dropdown-title').click();
-        // The existing overnight rule accepts 23:00 to 01:00 as two hours.
-        // Submit this actual interval in the original lifecycle below.
-        await start.fill('23:00');
-        await end.fill('01:00');
         expect(posts).toBe(0);
       }finally{worker.off('request',observe);}
     });
     if(code==='EP') await test.step('EP rejects invalid input without creating a report',async()=>{
-      const interval=worker.locator('[data-ep-participation-interval="0"]');
-      const start=interval.locator('input[type=time]').nth(0),end=interval.locator('input[type=time]').nth(1);
       const ok=worker.locator(quantitySelector),ng=worker.locator('.machine-quantity-ng input');
       const hours=worker.locator('[data-machine-time-part="hours"]').first();
       const error=worker.locator('.worker-submit-validation-error');
@@ -360,11 +343,6 @@ test.describe('Production process browser lifecycle', () => {
         expect(posts).toBe(before);
       };
       try{
-        await end.fill('23:00');await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
-        await end.fill('12:00');await reject(/tối đa 12 giờ/);
-        await end.fill('');await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
-        await end.fill('00:00');await reject(/vượt khoảng tham gia/);
-        await end.fill('01:00');
         await hours.fill('0');
         await expect(hours).toHaveValue('0');
         await reject(/thời gian thực tế phải lớn hơn 0/i);
@@ -377,14 +355,15 @@ test.describe('Production process browser lifecycle', () => {
         await ok.fill(String(initialOk));await ok.blur();
         await ng.fill('1');await ng.blur();await reject(/tổng chi tiết lỗi/);
         await ng.fill('0');await ng.blur();
-        const deductions=worker.locator('.machine-worker-deduction-box');
+        const deductions=worker.locator('.machine-deduction-box');
         await deductions.locator('button.worker-dropdown-title').click();
         const option=deductions.locator('input[type=checkbox]').first();
         await option.check();
-        await worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first().fill('30');
-        await reject(/vượt khoảng tham gia/);
+        await worker.locator('.machine-deduction-detail-grid input.worker-deduction-input').first().fill('30');
+        await hours.fill('12');
+        await reject(/không được quá 12 giờ/i);
+        await hours.fill('2');
         await option.uncheck();await deductions.locator('button.worker-dropdown-title').click();
-        await start.fill('23:00');await end.fill('01:00');
         expect(posts).toBe(0);
       }finally{worker.off('request',observe);}
     });
@@ -403,12 +382,9 @@ test.describe('Production process browser lifecycle', () => {
     if(code==='CAN'||code==='EP'){
       const sent=created.request().postDataJSON();
       const line=sent.machine_lines[0];
-      expect(String(line.participation_start_at).slice(0,10)).toBe(sent.work_date);
-      expect(String(line.participation_end_at).slice(0,10)).toBe(new Date(Date.parse(sent.work_date+'T00:00:00Z')+86400000).toISOString().slice(0,10));
-      const start=String(line.participation_start_at),end=String(line.participation_end_at);
-      expect(start.slice(11,16)).toBe('23:00');
-      expect(end.slice(11,16)).toBe('01:00');
-      expect(Date.parse(end.replace(' ','T')+'Z')-Date.parse(start.replace(' ','T')+'Z')).toBe(7200000);
+      expect(Number(line.machine_time_hours)).toBe(2);
+      expect(line.participation_start_at ?? null).toBeNull();
+      expect(line.participation_end_at ?? null).toBeNull();
     }
     const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
     const wh={Authorization:'Bearer '+await currentUiToken(worker)};
@@ -417,9 +393,7 @@ test.describe('Production process browser lifecycle', () => {
     const initial=await read(temp,wh);expect(initial.status).toBe('pending');expect(Number(initial.tt_ok)).toBe(initialOk);if(machine){expect(initial.machine_lines).toHaveLength(1);expect(Number(initial.machine_lines[0].ok_quantity)).toBe(initialOk);expect(initial.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(initial.standard_output)).toBe(100);
     await worker.goto(route('/worker/history/'+id+'/edit'));
     if(code==='EP'){
-      const interval=worker.locator('[data-ep-participation-interval="0"]');
-      await expect(interval.locator('input[type=time]').nth(0)).toHaveValue('23:00');
-      await expect(interval.locator('input[type=time]').nth(1)).toHaveValue('01:00');
+      await expect(worker.locator('[data-machine-time-part="hours"]').first()).toHaveValue('2');
     }
     const quantity=worker.locator(quantitySelector);await expect(quantity).toHaveValue(String(initialOk));await quantity.fill(String(editedOk));await quantity.blur();
     const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
@@ -811,8 +785,9 @@ test('Task14 Worker home real browser loading error retry and responsive accessi
    if(calls===1){await blocked;await intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic temporary failure'})});}
    else await intercepted.continue();
   });
-  await page.goto(route('/worker'));
+  await page.goto(route('/worker/history'));
   await page.reload();
+  await page.goto(route('/worker'));
   const metrics=page.locator('.worker-home-metrics');
   await expect(metrics).toHaveAttribute('aria-busy','true');
   await expect(metrics.locator('strong')).toHaveText(['—','—','—','—']);
