@@ -9,6 +9,53 @@ const { WORKBOOK1_FORMS } = require('../electron/originalProcessExcelTemplate.cj
 
 const source = path.resolve(__dirname,'../../backend/templates/Workbook1.xlsx');
 const cases = Object.entries(WORKBOOK1_FORMS);
+// This is a test oracle, not a generated export. Keep the parsed source private;
+// consumers get detached values rather than shared mutable ExcelJS objects.
+// All buildProcessWorkbookLocal calls and exported XLSX reloads stay independent.
+function createReferenceReader(filename, read = async file => {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(file);
+  return workbook;
+}) {
+  let reference;
+  return async () => {
+    reference ??= Promise.resolve().then(() => read(filename));
+    const book = await reference;
+    const cell = value => ({ value: structuredClone(value.value), fill: structuredClone(value.fill) });
+    return {
+      getWorksheet(name) {
+        const sheet = book.getWorksheet(name);
+        if (!sheet) return undefined;
+        return {
+          getCell: (...args) => cell(sheet.getCell(...args)),
+          getRow: row => ({ getCell: col => cell(sheet.getRow(row).getCell(col)) }),
+          getColumn: col => ({ width: sheet.getColumn(col).width }),
+        };
+      },
+    };
+  };
+}
+const readOriginal = createReferenceReader(source);
+test('reference workbook reader parses once and isolates values between assertions', async () => {
+  let parses = 0;
+  const fixture = new ExcelJS.Workbook();
+  const sheet = fixture.addWorksheet('test');
+  sheet.getCell('A1').value = { formula: '1+1', result: 2 };
+  sheet.getCell('A1').fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFF0000'} };
+  sheet.getColumn(1).width = 19;
+  const read = createReferenceReader('fixture', async () => { parses++; return fixture; });
+  const [a,b] = await Promise.all([read(),read()]);
+  const first = a.getWorksheet('test').getCell('A1');
+  first.fill.fgColor.argb = 'FF000000';
+  first.value.result = 99;
+  const second = b.getWorksheet('test').getRow(1).getCell(1);
+  assert.equal(second.fill.fgColor.argb,'FFFF0000');
+  assert.equal(second.value.result,2);
+  assert.equal(b.getWorksheet('test').getColumn('A').width,19);
+  assert.equal(b.getWorksheet('missing'),undefined);
+  assert.equal(parses,1);
+});
+
 // ExcelJS serializes an explicitly empty fill as no fill. Both render
 // identically in Excel/WPS; keep strict comparisons for actual solid colors.
 const visibleFill = (fill) => !fill || fill.pattern === 'none'
@@ -20,8 +67,7 @@ const cellText = (cell) => {
 };
 test('Workbook1.xlsx is the one approved source for all six process sheets', async () => {
   assert.ok(fs.existsSync(source),'The six-sheet workbook must be checked into backend/templates');
-  const original = new ExcelJS.Workbook();
-  await original.xlsx.readFile(source);
+  const original = await readOriginal();
   for (const [code,form] of cases) {
     assert.equal(form.file,'Workbook1.xlsx',code);
     const sheet = original.getWorksheet(form.sheet);
@@ -58,10 +104,9 @@ for (const [code,form] of cases) {
 const defectCodes = { GC:'CAT01', MAI:'MAI_NG_01', DO:'DO_NG_01', XLBV:'XLBV01', EP:'EP01', CAN:'CAN01' };
 const firstNgColumns = { GC:'AI', MAI:'AP', DO:'AL', XLBV:'W', EP:'Q', CAN:'Q' };
 test('Workbook1 maps approved report rows and each process-specific coded NG column', async () => {
-  // Parse the immutable reference once for this test only. Each process still
+  // Reuse the private immutable reference reader. Each process still
   // exports and reloads its own XLSX, and all per-sheet assertions run unchanged.
-  const original = new ExcelJS.Workbook();
-  await original.xlsx.readFile(source);
+  const original = await readOriginal();
   for (const [code,form] of cases) {
     const defectCode = defectCodes[code];
     const report = {
@@ -262,8 +307,7 @@ test('MÀI: repeated days share the same pink separator and table ends after dat
       outputPerHour:1.25,achievement:0.1,ngRate:0
     },defects:[],deductions:[]
   });
-  const original = new ExcelJS.Workbook();
-  await original.xlsx.readFile(source);
+  const original = await readOriginal();
   const sourcePink = original.getWorksheet('Mài').getCell('A2').fill;
   const sourceDataSheet = original.getWorksheet('Mài');
   const built = await buildProcessWorkbookLocal({
@@ -321,8 +365,7 @@ test('ĐO: only day separators are pink, all report rows use original per-column
       adjustedOutput:100,outputPerHour:16.67,achievement:1,ngRate:0},
     defects:[],deductions:[]
   });
-  const original=new ExcelJS.Workbook();
-  await original.xlsx.readFile(source);
+  const original = await readOriginal();
   const sample=original.getWorksheet('Đo');
   const built=await buildProcessWorkbookLocal({
     date:'2026-11-01',processCode:'DO',
