@@ -1,0 +1,96 @@
+name: Task10 SX3 disposable HTTP (no deploy)
+on:
+  push:
+    branches: ['fix/gc-accounting-completion']
+    paths: ['backend/**', '.github/workflows/task10-disposable-http.yml']
+permissions:
+  contents: read
+jobs:
+  process-http-shard:
+    name: HTTP lifecycle (${{ matrix.suite.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - {name: SX3, file: manual-process-lifecycle.http.test.js, pattern: '^SX3'}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: ktc_it_gc02
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=1s --health-timeout=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Install Electron renderer dependencies for CAN and EP parity
+        if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy' || matrix.suite.name == 'XLBV'
+        working-directory: desktop
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Install real spreadsheet calculation engine for CAN workbook
+        if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP-policy'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc
+          libreoffice --version
+      - name: Run selected integration against the local service only
+        env:
+          SUITE_FILE: ${{ matrix.suite.file }}
+          SUITE_PATTERN: ${{ matrix.suite.pattern }}
+          NODE_ENV: test
+          KTC_XLBV_WORKBOOK_ROUNDTRIP: ${{ matrix.suite.name == 'XLBV' && '1' || '0' }}
+          KTC_TEST_EP_PARTICIPATION: ${{ matrix.suite.name == 'EP-policy' && '1' || '0' }}
+          KTC_TEST_CAN_PARTICIPATION: ${{ matrix.suite.name == 'CAN-policy' && '1' || '0' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_IT_DB_HOST=127.0.0.1 KTC_IT_DB_PORT=3306 KTC_IT_DB_NAME=ktc_it_gc02 KTC_IT_DB_USER=gc_fixture
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 48)" JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          # Local disposable MySQL only: permit the fixture user to create rollback fault triggers, without SUPER grants.
+          mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
+          mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
+          # Every matrix job gets its own MySQL service, schema and credentials.
+          if [ "$KTC_TEST_CAN_PARTICIPATION" = 1 ]; then
+            export KTC_CAN_WORKBOOK_FIXTURE="$RUNNER_TEMP/ktc-can-approved-fixture.json"
+          fi
+          if [ "${SUITE_PATTERN}" = '^EP|^quantity precision boundary' ]; then
+            export KTC_EP_WORKBOOK_FIXTURE="$RUNNER_TEMP/ktc-ep-approved-fixture.json"
+          fi
+          if [ "$KTC_TEST_EP_PARTICIPATION" = 1 ]; then
+            export KTC_EP_ACTIVE_WORKBOOK_FIXTURE="$RUNNER_TEMP/ktc-ep-active.json"
+          fi
+          node --test --test-name-pattern="$SUITE_PATTERN" "tests/integration/$SUITE_FILE"
+          if [ "$KTC_TEST_EP_PARTICIPATION" = 1 ]; then
+            test -s "$KTC_EP_ACTIVE_WORKBOOK_FIXTURE"
+            (cd ../desktop && node --test --test-name-pattern='EP actual spreadsheet recalculation' tests/workbook1-process-export.test.cjs)
+          fi
+          if [ -n "${KTC_EP_WORKBOOK_FIXTURE:-}" ]; then
+            test -s "$KTC_EP_WORKBOOK_FIXTURE"
+            (cd ../desktop && node --test --test-name-pattern='EP disposable database workbook' tests/workbook1-process-export.test.cjs)
+          fi
+          if [ "$KTC_TEST_CAN_PARTICIPATION" = 1 ]; then
+            test -s "$KTC_CAN_WORKBOOK_FIXTURE"
+            cd ../desktop
+            node --test --test-name-pattern='CAN disposable database workbook' tests/workbook1-process-export.test.cjs
+            node --test --test-name-pattern='CAN actual spreadsheet recalculation' tests/workbook1-process-export.test.cjs
+          fi
+
