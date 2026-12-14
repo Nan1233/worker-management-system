@@ -611,7 +611,7 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
 
  // Explicit event identity only. The worker submission caller already enforces
  // report ownership/process authorization; this check never grants event-management rights.
- async function validateGcSubmissionEvent({query,processId,workDate,shift,line,workerId=null,lock=false}) {
+ async function validateGcSubmissionEvent({query,processId,workDate,shift,line,workerId=null,lock=false,excludeTempReportId=null,retainedExistingEvent=false}) {
    const raw=line.machine_event_id;
    if(raw==null)return null;
    const id=Number(raw);
@@ -626,7 +626,7 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
       Number(event.machine_id)!==Number(line.machine_id)||!Number(line.machine_id)||
       code(event.machine_code)!==code(line.machine_code)||code(event.product_code)!==code(line.product_code)||
       isoDate(event.work_date)!==isoDate(workDate)||!code(shift)||code(event.shift)!==code(shift)||
-      Number(event.max_workers_per_machine)!==2||code(event.status)!=='PENDING')
+      Number(event.max_workers_per_machine)!==2||(code(event.status)!=='PENDING'&&!(lock&&retainedExistingEvent&&excludeTempReportId!=null&&code(event.status)==='APPROVED')))
      throw eventError(422,'MACHINE_EVENT_DIMENSION_MISMATCH','Sự kiện phải đang chờ duyệt, thuộc máy dùng chung và đúng công đoạn, sản phẩm, ngày, ca');
    if(lock){
      if(!Number.isSafeInteger(Number(workerId))||Number(workerId)<=0)throw eventError(422,'MACHINE_EVENT_INVALID','Thiếu công nhân tham gia');
@@ -637,7 +637,7 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
        const fk=temp?'temp_report_id':'report_id';
        const status=temp?"r.status NOT IN ('approved','deleted','rejected')":"r.status='approved'";
        const participants=await query(`SELECT r.worker_id FROM ${child} l JOIN ${table} r ON r.id=l.${fk}
-         WHERE l.machine_event_id=? AND ${status} FOR UPDATE`,[id]);
+         WHERE l.machine_event_id=? AND ${status} ${temp&&excludeTempReportId!=null?'AND r.id<>?':''} FOR UPDATE`,[id,...(temp&&excludeTempReportId!=null?[Number(excludeTempReportId)]:[])]);
        for(const row of participants)workers.add(Number(row.worker_id));
      }
      if(workers.size>2)throw eventError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Sự kiện máy đã đủ công nhân');
