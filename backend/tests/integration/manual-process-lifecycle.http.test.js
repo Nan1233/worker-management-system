@@ -1302,3 +1302,31 @@ test('XLBV mapped dashboard independent oracle for classification zero legacy an
  assert.deepEqual(['ORACLE-DIRECT','ORACLE-INDIRECT','ORACLE-OUTSIDE','ORACLE-ZERO','ORACLE-OLD'].map(k=>products[k]),[200,null,null,0,null]);
  console.log('XLBV_DASHBOARD_INDEPENDENT_ORACLE_PASS');
 });
+
+test('SX3 approved operational oracle across monthly API dashboard and common Excel rows',opts,async()=>{
+ const db=state.db,day=h.vnDate(-14);
+ const [[proc]]=await db.query("SELECT id FROM processes WHERE process_code='SX3'");
+ const actor=await h.createUser(db,{username:'sx3-oracle',role:'worker',workerCode:'SXORACLE',processCodes:['SX3']});
+ const add=async(table,status,product,output,ok,ng,hours,rate)=>{
+  const [r]=await db.query('INSERT INTO ?? (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,training_percent_snapshot,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[table,actor.workerId,proc.id,day,'A',product,'MANUAL',ok,ng,output,hours,hours,0,rate,100,status]);return r.insertId;
+ };
+ const id=await add('production_reports','approved','SX-ORACLE',93,90,3,2,80);
+ await add('production_reports','approved','SX-ZERO',0,0,0,0,80);
+ await add('production_reports_temp','pending','SX-PENDING',999,999,0,5,100);
+ for(const machine of ['SX-M1','SX-M2'])await db.query('INSERT INTO production_report_machine_lines (report_id,machine_code,product_code,ok_quantity,ng_quantity,counted_output) VALUES (?,?,?,?,?,?)',[id,machine,'SX-ORACLE',90,3,93]);
+ const [rows]=await db.query("SELECT * FROM production_reports WHERE worker_id=? AND work_date=?",[actor.workerId,day]);
+ const {buildCommonProcessMonthlySummaries}=require('../../services/maiDoMonthlySummary');
+ const [api]=buildCommonProcessMonthlySummaries([...rows,rows[0]]);
+ assert.deepEqual([api.report_count,api.actual_output,api.tt_ok,api.tt_ng,api.actual_time,api.score],[2,93,90,3,2,null]);
+ const res=await h.request('GET','/api/dashboard/summary?from='+day+'&to='+day+'&process_id='+proc.id,{token:state.managerToken});
+ assert.equal(res.status,200,JSON.stringify(res.body));const d=res.body.data;
+ assert.deepEqual([d.approved_count,d.total_ok,d.total_ng,d.worker_performance.actual_worker_hours],[2,90,3,2]);
+ const product=d.product_summary.find(r=>r.product_code==='SX-ORACLE');assert.deepEqual([product.quantity,product.ok,product.ng],[93,90,3]);
+ const {buildCommonProcessExcelRowValues}=require('../../services/commonProcessExcelRowValues');
+ const row=rows.find(r=>Number(r.id)===Number(id));
+ const excel=r=>buildCommonProcessExcelRowValues({...r,process_code:'SX3'},[],[],0);
+ const cells=excel(row);assert.deepEqual([cells[7],cells.at(-2),cells.at(-1)],[2,90,3]);
+ const zero=excel({...row,actual_output:0,tt_ok:0,tt_ng:0,actual_time:0,total_time:0});assert.deepEqual([zero.at(-2),zero.at(-1)],[0,0]);
+ const missing=excel({...row,actual_output:null,tt_ok:null,tt_ng:null,standard_output:null});assert.deepEqual([missing.at(-2),missing.at(-1)],[null,null]);
+ console.log('SX3_OPERATIONAL_ORACLE_PASS');
+});
