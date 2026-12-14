@@ -54,6 +54,7 @@ function checkCanDuration({incoming,workerId,rows=[],workDate=incoming?.work_dat
   // Exclusion must specify report namespace and ID; numeric IDs alone can
   // collide between approved and pending tables.
   const seen=new Map();
+  const incomingInterval=canProductionInterval(incoming,day,shiftCode);
   for(const row of rows){
     const sameWorker=Number(row.worker_id)===Number(workerId),machineMatches=sameMachine(incoming,row);
     if(!sameWorker&&!machineMatches)continue;
@@ -63,6 +64,8 @@ function checkCanDuration({incoming,workerId,rows=[],workDate=incoming?.work_dat
     const rowDay=dateKey(row.work_date),rowShift=code(row.shift);
     if(!rowDay||!['A','B','C','D'].includes(rowShift))return invalid('DURATION_SCOPE_UNKNOWN');
     if(rowDay!==day||rowShift!==shiftCode)continue;
+    const previous=canProductionInterval(row,rowDay,rowShift);
+    if(incomingInterval&&previous&&previous.start<incomingInterval.end&&incomingInterval.start<previous.end)return invalid('PARTICIPATION_OVERLAP');
     const m=machineMatches?durationBudget(row,'machine'):0;
     const w=sameWorker?durationBudget(row,'worker'):0;
     if(m===null||w===null)return invalid('DURATION_DATA_REQUIRED');

@@ -75,3 +75,12 @@ test('public validator preserves historical clocks and excludes only the edited 
  assert.equal(JSON.stringify(incoming),before);
  assert.equal(validateCanParticipation({machineLines:[incoming],workerId:1,occupied:[own,other]}).valid,false);
 });
+
+test('scoped CAN/EP admission checks known overlaps independently of duration and allows unknown clocks',()=>{
+ const incoming={...duration('C2',2,2),...line('C2','09:00','11:00')};
+ const check=row=>checkCanDuration({incoming,workerId:1,rows:[row]});
+ for(const row of [{...duration('C1',2,2),...line('C1','10:00','12:00'),worker_id:1},{...duration('C2',2,2),...line('C2','10:00','12:00'),worker_id:2}])assert.equal(check(row).reason,'PARTICIPATION_OVERLAP');
+ assert.equal(check({...duration('C2',2,2),worker_id:2}).valid,true);
+ assert.equal(check({...duration('C2',2,2),...line('C2','11:00','13:00'),worker_id:2}).valid,true);
+ assert.equal(check({...duration('C2',11,2),worker_id:2}).reason,'DURATION_LIMIT_EXCEEDED');
+});

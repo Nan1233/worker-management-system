@@ -56,7 +56,8 @@ async function checkCanCapacity({query,machineLines,workerId,workDate,shift,tota
   return query(`SELECT '${temp?'temp':'approved'}' source,r.id report_id,r.worker_id,
  DATE_FORMAT(r.work_date,'%Y-%m-%d') work_date,r.shift,r.total_time,r.actual_time,r.deduction_time,
  COALESCE(l.machine_code,r.machine_no) machine_code,l.machine_id,
- l.machine_time_hours,NULL AS actual_time_hours,l.deduction_time_hours
+ l.machine_time_hours,NULL AS actual_time_hours,l.deduction_time_hours,
+ l.participation_start_at,l.participation_end_at
  FROM ${table} r LEFT JOIN ${child} l ON l.${fk}=r.id
  WHERE r.process_id IN (${ids}) AND ${status}
  AND r.work_date=? AND UPPER(TRIM(r.shift))=?
@@ -66,6 +67,6 @@ async function checkCanCapacity({query,machineLines,workerId,workDate,shift,tota
  };
  rows.push(...await read(true),...await read(false));
  const result=checkCanDuration({incoming,workerId,rows,workDate:day,shift:shiftKey,excludeTempReportId,excludeApprovedReportId});
- return {...result,errors:result.valid?{}:{machine_lines:result.reason==='DURATION_LIMIT_EXCEEDED'?'CAN/EP: tổng thời lượng máy hoặc công nhân vượt 12 giờ trong ngày/ca.':'CAN/EP: thiếu hoặc không nhất quán dữ liệu thời lượng ('+result.reason+').'}};
+ return {...result,errors:result.valid?{}:{machine_lines:result.reason==='DURATION_LIMIT_EXCEEDED'?'CAN/EP: tổng thời lượng máy hoặc công nhân vượt 12 giờ trong ngày/ca.':result.reason==='PARTICIPATION_OVERLAP'?'CAN/EP: khoảng thời gian máy hoặc công nhân bị chồng lấn.':'CAN/EP: thiếu hoặc không nhất quán dữ liệu thời lượng ('+result.reason+').'}};
 }
 module.exports={canCapacityScopes,canIdentityKeys,checkCanCapacity};
