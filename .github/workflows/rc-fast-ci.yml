@@ -14,7 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { area: backend, suite: backend }
+          - { area: backend, suite: backend-core }
+          - { area: backend, suite: backend-accounting }
+          - { area: backend, suite: backend-task16 }
           - { area: frontend, suite: unit }
           - { area: frontend, suite: typecheck }
           - { area: frontend, suite: lint }
@@ -40,10 +42,18 @@ jobs:
         if: steps.scope.outputs[matrix.area] == 'true'
         working-directory: ${{ matrix.area }}
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
-      - name: Focused backend
-        if: matrix.area == 'backend' && steps.scope.outputs.backend == 'true'
+      - name: Focused backend core
+        if: matrix.suite == 'backend-core' && steps.scope.outputs.backend == 'true'
         working-directory: backend
-        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js
+        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js
+      - name: Focused backend accounting
+        if: matrix.suite == 'backend-accounting' && steps.scope.outputs.backend == 'true'
+        working-directory: backend
+        run: node --test tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js
+      - name: Focused backend task16
+        if: matrix.suite == 'backend-task16' && steps.scope.outputs.backend == 'true'
+        working-directory: backend
+        run: node --test tests/task16-master-validation.test.js tests/submit-profiler.test.js
       - name: Focused frontend unit
         if: matrix.suite == 'unit' && steps.scope.outputs.frontend == 'true'
         working-directory: frontend

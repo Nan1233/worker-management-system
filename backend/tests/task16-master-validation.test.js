@@ -1,6 +1,9 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
+// All queries in this file are injected. Do not initialize a real DB pool in focused CI.
+const dbPath=require.resolve('../config/db');
+require.cache[dbPath]={id:dbPath,filename:dbPath,loaded:true,exports:{query(){throw Error('Unexpected real database query in Task16 unit regression');},promise(){throw Error('Unexpected real database query in Task16 unit regression');}}};
 const {validateMasterData}=require('../services/reportBusinessValidationService');
 const input={workerId:9,processId:3,machineNo:'',productName:'P1',workDate:'2026-12-01',operationMode:'MANUAL',allowEmptyMachine:true,ttOk:10,actualOutput:10,resolvedStandardSnapshot:{processId:3,productCode:'P1',workDate:'2026-12-01',operationMode:'MANUAL',workType:null,value:{standardOutput:100,standardVersionId:17,machineStandardId:null,productStandardId:5}}};
 async function run(patch={}, options={}){

@@ -18,6 +18,7 @@ on:
       - 'scripts/zero-cost/worker-write-burst.cjs'
       - '.github/workflows/rc-fast-ci.yml'
       - 'backend/tests/task16-master-validation.test.js'
+      - 'backend/models/**'
       - 'backend/services/**'
       - 'backend/routes/**'
       - 'backend/middleware/**'
