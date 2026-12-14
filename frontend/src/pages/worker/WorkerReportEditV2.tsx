@@ -1,3 +1,4 @@
+import { buildApprovedGcDurationEdits } from "./workerReportGcDuration";
 import { isXlbv, hydrateXlbv, validateXlbv } from "./xlbvFormContract";
 import FirstKqdSummary from "../../components/common/FirstKqdSummary";
 import { getStoredReportDeductions, mergeEditNgOptions, mergeEditDeductionOptions, mergeEditMachineOptions, mergeEditProductOptions } from "./workerReportEditOptions";
@@ -376,8 +377,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     } else if (approvedMachineNoteOnly) {
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if(approvedGcDuration){
-        const edits=machineLines.map(line=>{const raw=sourceLines.find((item:any)=>Number(item.id)===Number(line.id));return {id:Number(line.id),machine_time_hours:Number(line.hours||0)+Number(line.minutes||0)/60+Number(raw?.deduction_time_hours??0)};});
-        if(edits.some(line=>!Number.isSafeInteger(line.id)||line.id<=0||!Number.isFinite(line.machine_time_hours)||line.machine_time_hours<=0||line.machine_time_hours>12)){setError("Thời lượng máy không hợp lệ");return;}
+        const edits = buildApprovedGcDurationEdits(machineLines, sourceLines);
+        if (!edits) {setError("Thời lượng máy không hợp lệ");return;}
         payload.machine_lines=edits;
       }
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
