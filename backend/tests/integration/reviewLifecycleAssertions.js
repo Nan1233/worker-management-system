@@ -206,7 +206,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   const auditBefore=await approvedAudit();
   const raceVersion=after.updated_at;
   const beforeNoteChildren=await checkManualChildren(false,approvedId);
-  if(code==='XLBV'){
+  if(['XLBV','SX3'].includes(code)){
     const read=async(table,where,args)=>(await db.query('SELECT * FROM ?? WHERE '+where+' ORDER BY id',[table,...args]))[0];
     const snapshot=async()=>({
       parent:await read('production_reports','id=?',[approvedId]),
@@ -218,8 +218,9 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
     });
     const baseline=await snapshot();
     await db.query("CREATE TRIGGER xlbv_approved_audit_fault BEFORE INSERT ON activity_logs FOR EACH ROW BEGIN IF NEW.action='REPORT_UPDATED' AND NEW.entity_type='approved_report' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='XLBV injected audit failure'; END IF; END");
-    let failed;try{failed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{...update,extra_data:{...body.extra_data,xlbv_mapping_v1:{...body.extra_data.xlbv_mapping_v1,eligibleHours:1}},note:'XLBV rollback probe',reason:'XLBV injected audit failure',expected_updated_at:raceVersion}});}finally{await db.query('DROP TRIGGER xlbv_approved_audit_fault');}
-    assert.equal(failed.status,500,JSON.stringify(failed.body));assert.deepEqual(await snapshot(),baseline,'failed XLBV edit rolls back parent, children and semantic audit graph');
+    let failed;try{failed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{...update,...(code==='XLBV'?{extra_data:{...body.extra_data,xlbv_mapping_v1:{...body.extra_data.xlbv_mapping_v1,eligibleHours:1}}}:{tt_ok:Number(update.tt_ok)+1,actual_output:Number(update.actual_output)+1}),note:code+' rollback probe',reason:'XLBV injected audit failure',expected_updated_at:raceVersion}});}finally{await db.query('DROP TRIGGER xlbv_approved_audit_fault');}
+    assert.equal(failed.status,500,JSON.stringify(failed.body));assert.deepEqual(await snapshot(),baseline,'failed '+code+' edit rolls back parent, children and semantic audit graph');
+    if(code==='SX3')console.log('SX3_APPROVED_ROLLBACK_PASS');
   }
   const approvedRace=await Promise.all(['Approved concurrent A','Approved concurrent B'].map(note=>h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note,reason:'Synthetic concurrent approved edit',expected_updated_at:raceVersion}})));
   assert.deepEqual(approvedRace.map(result=>result.status).sort((a,b)=>a-b),[200,409],code+' concurrent approved writes');
