@@ -71,9 +71,11 @@ test('edit form: no silent returns, no extra status card, shared sections only',
   assert.match(edit, /TEMP_REPORT_VERSION_CONFLICT/);
   assert.match(edit, /\{!usesMultiMachineLines && <ProcessTimeDeductionSection/);
   assert.match(edit, /if \(approvedMachineNoteOnly\)/);
-  assert.match(edit, /approvedGcIntervalOnly && <section[^>]*data-testid="approved-gc-interval-editor"/);
-  assert.match(edit, /<fieldset disabled=\{readOnly \|\| approvedMachineNoteOnly \|\| approvedGcIntervalOnly \|\| approvedMaiDoQuantity\}/);
-  assert.match(edit, /machine_lines: intervalLines/);
+  assert.match(edit, /approvedGcDuration&&machineLines\.map[\s\S]*?Giờ tham gia thực tế máy[\s\S]*?max="12"/);
+  assert.match(edit, /const approvedGcDuration=approvedMachineNoteOnly&&capabilities\.processCode==="GC"/);
+  assert.match(edit, /<fieldset disabled=\{readOnly \|\| approvedMachineNoteOnly \|\| approvedMaiDoQuantity\}/);
+  assert.match(edit, /if\(approvedGcDuration\)\{[\s\S]*?machine_time_hours:[\s\S]*?line\.machine_time_hours<=0\|\|line\.machine_time_hours>12[\s\S]*?payload\.machine_lines=edits;/);
+  assert.match(edit, /id:Number\(line\.id\),machine_time_hours:Number\(line\.hours\|\|0\)\+Number\(line\.minutes\|\|0\)\/60\+Number\(raw\?\.deduction_time_hours\?\?0\)/);
   assert.match(edit, /Array\.isArray\(payload\.machine_lines\) && payload\.machine_lines\.length === 0\) delete payload\.machine_lines/);
 });
 
@@ -81,7 +83,7 @@ test('worker detail is read-only before edit route mounts', () => {
   const edit = read('pages/worker/WorkerReportEditV2.tsx');
   assert.match(edit, /const readOnly = !pathname\.endsWith\("\/edit"\)/);
   assert.match(edit, /qualityLocked=\{readOnly \|\| usesMultiMachineLines\}/);
-  assert.match(edit, /if \(!report \|\| readOnly \|\| savingRef.current\) return/);
+  assert.match(edit, /if \(!report \|\| readOnly \|\| savingRef.current \|\| groupSaved\) return/);
 });
 
 
