@@ -1,3 +1,4 @@
+const {buildGcMonthlyScoreSummaries,buildGcMachineMonthlySummaries}=require('../services/gcMonthlyScoreSummary');
 const {summarizeSaved}=require("../../shared/xlbvSavedSummary.cjs");
 const db = require("../config/db");
 const { TtlCache } = require("../utils/cache");
@@ -103,6 +104,137 @@ exports.getSummary = async (req, res, next) => {
     const productData=productPage===null?{product_summary:mapProductRows(productRows)}:buildProductPage(mapProductRows(productRows),{page:productPage,scopeKey,expectedToken});
     if(productData.status)return res.status(productData.status).json({success:false,code:productData.code,message:productData.message});
     const payload={success:true,data:{from,to,pending_count:mapNumber(pendingRows[0]?.pending_count),approved_count:mapNumber(totals.approved_count),total_ok:totalOk,total_ng:totalNg,...(['CAN','EP'].includes(selectedCode)||[7,8,60002,60003].includes(selectedProcessId)?{deduction_hours:nullableNumber(totals.can_deduction_hours)}:{}),ng_rate:total!==null&&total>0?totalNg/total*100:null,processes,process_summary:processRows.map(r=>({process_id:Number(r.process_id),process_code:r.process_code,process_name:r.process_name,report_count:mapNumber(r.report_count),ok:nullableNumber(r.ok),ng:nullableNumber(r.ng)})),plan_summary:planRows.map(r=>({process_id:Number(r.process_id),planned_quantity:mapNumber(r.unknown_worker_plan_count)>0?null:nullableNumber(r.planned_quantity),planned_minutes:[6,60004].includes(Number(r.process_id))?null:mapNumber(r.planned_minutes),plan_count:[6,60004].includes(Number(r.process_id))?null:mapNumber(r.plan_count)})),shift_summary:shiftRows.map(r=>({shift:r.shift,report_count:mapNumber(r.report_count),ok:nullableNumber(r.ok),ng:nullableNumber(r.ng)})),daily_summary:dailyRows.map(r=>({work_date:r.work_date,report_count:mapNumber(r.report_count),ok:nullableNumber(r.ok),ng:nullableNumber(r.ng)})),...productData,machine_performance:{machine_count:mapNumber(machineKpi?.machine_count),machine_line_count:mapNumber(machineKpi?.machine_line_count),total_machine_hours:nullableNumber(machineKpi?.total_machine_hours),...(!commonMachineKpi?{gross_machine_hours:nullableNumber(machineKpi?.gross_machine_hours),physical_deduction_hours:nullableNumber(machineKpi?.physical_deduction_hours),net_machine_hours:nullableNumber(machineKpi?.total_machine_hours)}:{}),maximum_output:mapNumber(machineKpi?.maximum_output),counted_output:mapNumber(machineKpi?.counted_output),total_ok:mapNumber(machineKpi?.machine_ok),total_ng:mapNumber(machineKpi?.machine_ng),efficiency_percent:mapNumber(machineKpi?.maximum_output)>0?mapNumber(machineKpi?.counted_output)/mapNumber(machineKpi?.maximum_output)*100:0},worker_performance:{worker_count:mapNumber(workerTotals?.worker_count),actual_worker_hours:nullableNumber(workerTotals?.actual_worker_hours),earned_standard_hours:mapNumber(workerTotals?.unresolved_xlbv_count)>0?null:mapNumber(workerTotals?.earned_standard_hours),efficiency_percent:mapNumber(workerTotals?.unresolved_xlbv_count)>0||workerTotals?.actual_worker_hours==null?null:mapNumber(workerTotals?.actual_worker_hours)>0?mapNumber(workerTotals?.earned_standard_hours)/mapNumber(workerTotals?.actual_worker_hours)*100:0},worker_summary:workerRows.map(r=>({worker_id:Number(r.worker_id),worker_code:r.worker_code,full_name:r.full_name,report_count:mapNumber(r.report_count),actual_output:nullableNumber(r.actual_output),planned_output:mapNumber(r.unknown_worker_plan_count)>0?null:nullableNumber(r.planned_output),worker_hours:nullableNumber(r.worker_hours),completion_percent:r.actual_output==null||mapNumber(r.unknown_worker_plan_count)>0?null:mapNumber(r.planned_output)>0?mapNumber(r.actual_output)/mapNumber(r.planned_output)*100:mapNumber(r.common_hourly_count)>0?null:0})),machine_summary:machineRows.map(r=>({machine_id:Number(r.machine_id),machine_code:r.machine_code,run_count:mapNumber(r.run_count),machine_hours:nullableNumber(r.machine_hours),maximum_output:mapNumber(r.maximum_output),counted_output:mapNumber(r.counted_output),ok:nullableNumber(r.ok),ng:nullableNumber(r.ng),efficiency_percent:mapNumber(r.maximum_output)>0?mapNumber(r.counted_output)/mapNumber(r.maximum_output)*100:0})),machine_plan_summary:machinePlanRows.map(r=>({machine_id:Number(r.machine_id),machine_code:String(r.machine_code||r.machine_id),planned_quantity:mapNumber(r.planned_quantity),planned_minutes:nullableNumber(r.planned_minutes),plan_count:mapNumber(r.plan_count)}))}};
+
+    // Match the accepted Manager monthly projection and physical-event accounting.
+    if(selectedCode==='GC'||selectedProcessId===null){
+      const [rows]=await db.promise().query(`SELECT pr.*,w.worker_code,p.process_code,
+              CASE
+                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                THEN CASE WHEN UPPER(COALESCE(p.process_code,''))='GC'
+                  THEN COALESCE(NULLIF(pr.actual_time,0),GREATEST(0,
+                    (SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)))
+                       FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                    - COALESCE(pr.deduction_time,0)),0)
+                  ELSE COALESCE(NULLIF(pr.actual_time,0),(
+                    SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0)))
+                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                  ),0) END
+                ELSE pr.actual_time
+              END AS actual_time,
+              CASE
+                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND UPPER(COALESCE(p.process_code,''))='GC'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                THEN (SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)))
+                        FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                ELSE pr.actual_time
+              END AS worker_participation_hours,
+              pr.deduction_time AS worker_deduction_snapshot,
+              CASE
+                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                 AND COALESCE(pr.standard_output,0)=0
+                THEN CASE WHEN UPPER(COALESCE(p.process_code,''))='GC'
+                  THEN COALESCE((
+                    SELECT SUM(
+                             GREATEST(0,COALESCE(ml.machine_time_hours,0))
+                             * GREATEST(0,COALESCE(ml.standard_output,0))
+                           )
+                           / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0))),0)
+                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                  ),0)
+                  ELSE COALESCE((
+                    SELECT SUM(
+                             GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
+                             * GREATEST(0,COALESCE(ml.standard_output,0))
+                           )
+                           / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
+                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                  ),0) END
+                ELSE pr.standard_output
+              END AS standard_output
+         FROM production_reports pr LEFT JOIN workers w ON pr.worker_id=w.id
+         JOIN processes p ON pr.process_id=p.id
+         WHERE p.process_code='GC' AND pr.status='approved' AND pr.work_date BETWEEN ? AND ?
+         AND NOT EXISTS (SELECT 1 FROM production_reports sc WHERE JSON_UNQUOTE(JSON_EXTRACT(sc.extra_data,'$.split_from_report_id'))=CAST(pr.id AS CHAR))
+         ${getScopeSql(scopedUser,'pr').clause}`,[from,to,...getScopeSql(scopedUser,'pr').params]);
+      const gcMachineReports = rows.filter((report) =>
+        String(report.process_code || '').trim().toUpperCase() === 'GC'
+        && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE'
+      );
+      const machineEventsById = new Map();
+      if (gcMachineReports.length) {
+        const reportIds = gcMachineReports.map((report) => Number(report.id)).filter((id) => Number.isSafeInteger(id) && id > 0);
+        if (reportIds.length) {
+          const placeholders = reportIds.map(() => '?').join(',');
+          const [machineRows] = await db.promise().query(
+            `SELECT ml.*, pe.id AS accounting_event_id,
+                    pe.machine_time_hours AS accounting_event_hours,
+                    pe.physical_deduction_hours AS accounting_event_deduction_hours
+               FROM production_report_machine_lines ml
+               LEFT JOIN machine_production_events pe ON pe.id=ml.machine_event_id
+              WHERE ml.report_id IN (${placeholders})
+              ORDER BY ml.report_id,ml.sort_order,ml.id`,
+            reportIds,
+          );
+          const linesByReport = new Map();
+          for (const machineRow of machineRows || []) {
+            const reportId = Number(machineRow.report_id);
+            const line = { ...machineRow };
+            delete line.accounting_event_id;
+            delete line.accounting_event_hours;
+            delete line.accounting_event_deduction_hours;
+            if (!linesByReport.has(reportId)) linesByReport.set(reportId, []);
+            linesByReport.get(reportId).push(line);
+            const eventId = Number(machineRow.accounting_event_id);
+            if (Number.isSafeInteger(eventId) && eventId > 0) {
+              machineEventsById.set(eventId, {
+                id: eventId,
+                machine_time_hours: machineRow.accounting_event_hours,
+                physical_deduction_hours: machineRow.accounting_event_deduction_hours,
+              });
+            }
+          }
+          for (const report of gcMachineReports) report.machineLines = linesByReport.get(Number(report.id)) || [];
+        }
+      }
+
+      const workerMonths=buildGcMonthlyScoreSummaries(rows);
+      const machineMonths=buildGcMachineMonthlySummaries(gcMachineReports,machineEventsById);
+      const sum=(items,key)=>items.some(item=>item[key]==null)?null:items.reduce((n,item)=>n+Number(item[key]),0);
+      payload.data.gc_monthly_summary=workerMonths;
+      payload.data.gc_machine_monthly_summary=machineMonths;
+      for(const item of payload.data.plan_summary){
+        if(!rows.some(r=>Number(r.process_id)===item.process_id))continue;
+        const scoped=rows.filter(r=>Number(r.process_id)===item.process_id);
+        item.planned_quantity=sum(buildGcMonthlyScoreSummaries(scoped),'planned_output');
+        const hours=sum(scoped,'actual_time');
+        item.planned_minutes=hours===null?null:hours*60;
+      }
+      if(selectedCode==='GC'){
+        for(const item of payload.data.worker_summary){
+          const months=workerMonths.filter(r=>r.worker_id===item.worker_id);
+          if(!months.length)continue;
+          item.planned_output=sum(months,'planned_output');
+          item.worker_hours=sum(months,'worker_hours');
+          item.worker_deduction_hours=sum(months,'worker_deduction_hours');
+          item.completion_percent=item.actual_output==null||!(item.planned_output>0)?null:item.actual_output/item.planned_output*100;
+          if(months.length===1)item.score=months[0].score;
+        }
+        payload.data.worker_performance.actual_worker_hours=sum(workerMonths,'worker_hours');
+        payload.data.worker_performance.worker_deduction_hours=sum(workerMonths,'worker_deduction_hours');
+        const wp=payload.data.worker_performance;
+        wp.efficiency_percent=wp.actual_worker_hours>0?wp.earned_standard_hours/wp.actual_worker_hours*100:null;
+        if(machineMonths.length){
+          const mp=payload.data.machine_performance;
+          mp.gross_machine_hours=sum(machineMonths,'machine_hours');
+          mp.physical_deduction_hours=sum(machineMonths,'machine_deduction_hours');
+          mp.net_machine_hours=sum(machineMonths,'net_machine_hours');
+          mp.total_machine_hours=mp.net_machine_hours;
+        }
+      }
+    }
     // Use the same approved, scoped and split-parent-filtered rows as other dashboard KPIs.
     if(selectedCode==='XLBV'||selectedProcessId===null){
       const [xlbvRows]=await db.promise().query(`SELECT r.id,r.worker_id,r.process_id,r.product_name,DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,r.actual_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng,r.extra_data FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE p.process_code='XLBV' AND r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id'))=CAST(r.id AS CHAR)) ${scope.clause}`,[from,to,...scope.params]);
