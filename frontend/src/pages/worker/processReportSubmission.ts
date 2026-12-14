@@ -125,26 +125,13 @@ export function buildProductionReportPayload(args: {
     // Backend tính lại machine_time_hours từ actual_time_hours + deduction_time_hours,
     // không tin tưởng giá trị client gửi lên.
     const lineActualTimeHours = num(l.hours)+num(l.minutes)/60;
-    const isGc = String(args.processCode || '').trim().toUpperCase() === 'GC';
-    const isCan = ['CAN','EP'].includes(String(args.processCode || '').trim().toUpperCase());
-    const shiftDate = String(args.form.workDate || '').slice(0, 10);
-    const toStamp = (time: string, nextDay = false) => {
-      if ((!isGc && !isCan) || !/^\d{4}-\d{2}-\d{2}$/.test(shiftDate) || !/^\d{2}:\d{2}$/.test(time || '')) return null;
-      const [year, month, day] = shiftDate.split('-').map(Number);
-      const date = new Date(Date.UTC(year, month - 1, day + (nextDay ? 1 : 0)));
-      const dayKey = `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`;
-      return `${dayKey} ${time}:00`;
-    };
-    const endNextDay = (isGc || isCan) && l.participationEnd <= l.participationStart;
-    const canInterval = isCan ? buildCanParticipationPayload(shiftDate,l.participationStart,l.participationEnd) : null;
-    if (isCan && (String(l.participationStart ?? '').trim() || String(l.participationEnd ?? '').trim()) && !canInterval?.participation_start_at) {
-      throw new Error('Cán: khoảng tham gia không hợp lệ');
-    }
+    // Clock fields are intentionally omitted for both new and edited reports.
+    // Historical timestamps belong to persisted rows, not reconstructed HH:mm
+    // values. The backend must preserve them when an edit omits these fields.
     return {
       ...(explicitK2 && l.id != null ? { id: l.id } : {}),
       ...(explicitK2 && l.machineEventId != null ? { machine_event_id: l.machineEventId } : {}),
       machine_code:l.machineCode.trim(), product_code:fullProductCode,
-      participation_start_at: canInterval ? canInterval.participation_start_at : toStamp(l.participationStart), participation_end_at: canInterval ? canInterval.participation_end_at : toStamp(l.participationEnd, endNextDay),
       actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours+lineDeductionHours, adjustment_minutes:lineDeductionHours*60, adjustment_count:num(l.adjustmentCount),
       deduction_time_hours:lineDeductionHours, deductions:lineDeductions,
       ok_quantity:lineQuantity(l.okQuantity), ng_quantity:lineQuantity(l.ngQuantity),
@@ -183,7 +170,7 @@ export function buildProductionReportPayload(args: {
     const fullProductCode = resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "");
     // For machine reports, the selected machine line is the source of truth.
     lines.splice(0, lines.length, {
-      machine_code:args.form.machineNo.trim(), product_code:fullProductCode, participation_start_at:null, participation_end_at:null, actual_time_hours:parseHours(args.form.actualTime), machine_time_hours:parseHours(args.form.actualTime), adjustment_minutes:0,
+      machine_code:args.form.machineNo.trim(), product_code:fullProductCode, actual_time_hours:parseHours(args.form.actualTime), machine_time_hours:parseHours(args.form.actualTime), adjustment_minutes:0,
       adjustment_count:num(args.form.adjustmentCount), deduction_time_hours:0, deductions:[],
       ok_quantity:selectedMachineLine ? lineQuantity(selectedMachineLine.ok_quantity) : lineQuantity(args.form.ttOk),
       ng_quantity:selectedMachineLine ? lineQuantity(selectedMachineLine.ng_quantity) : lineQuantity(args.form.ttNg),

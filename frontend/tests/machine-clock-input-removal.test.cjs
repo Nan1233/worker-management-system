@@ -21,3 +21,19 @@ test('shared GC CAN EP machine form has duration inputs only',()=>{
  assert.match(source,/data-worker-time-value="machine-total" value=\{formatMachineHours\(getMachineActualMinutes\(line\) \+ getMachineDeductionMinutes\(line\)\)\}/);
  assert.match(source,/<MachineProductSelector/);assert.match(source,/<MachineQuantitySection/);
 });
+
+test('all new and edit payload builders omit clock fields instead of rebuilding or clearing them',()=>{
+ const source=read('processReportSubmission.ts');
+ const begin=source.indexOf('export function buildProductionReportPayload(');
+ const end=source.indexOf('export function restoreCanParticipationTime',begin);
+ assert.ok(begin>=0&&end>begin);
+ const builders=source.slice(begin,end);
+ assert.doesNotMatch(builders,/participationStart|participationEnd|participation_start_at|participation_end_at|buildCanParticipationPayload/);
+ assert.match(builders,/actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours\+lineDeductionHours/);
+ assert.match(builders,/deduction_time_hours:lineDeductionHours, deductions:lineDeductions/);
+ assert.match(builders,/machine_code:l\.machineCode\.trim\(\), product_code:fullProductCode/);
+ assert.match(builders,/ok_quantity:lineQuantity\(l\.okQuantity\), ng_quantity:lineQuantity\(l\.ngQuantity\)/);
+ assert.match(builders,/standard_output:resolvePositiveStandardOutput\(l\.productCode, l\.standardOutputPerHour\)/);
+ assert.match(builders,/machine_code:args\.form\.machineNo\.trim\(\), product_code:fullProductCode, actual_time_hours:parseHours/);
+ assert.match(read('processReportPayload.ts'),/export \{ buildProductionReportPayload \} from "\.\/processReportSubmission"/);
+});
