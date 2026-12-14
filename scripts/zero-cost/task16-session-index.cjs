@@ -13,10 +13,15 @@ async function main(){
  try{
  const [[marker]]=await db.query('SELECT purpose FROM ktc_integration_marker WHERE id=1');assert.equal(marker.purpose,'DISPOSABLE_SYNTHETIC_TEST_ONLY');
  const [users]=await db.query("SELECT id FROM users WHERE role='worker' ORDER BY id LIMIT 400");assert.equal(users.length,400);
+ // Run 49260807765: the covering index reduced estimated historical rows
+ // from 20 to 10 but worsened historical mean/P95 and all measured P95s.
+ // Keep the existing schema and never install the rejected index during CI.
+ // The original experiment remains reproducible by an explicit manual run.
+ const compare=process.env.KTC_SESSION_INDEX_EXPERIMENT==='1';
  const families=users.map(()=>crypto.randomUUID());
  const insert='INSERT INTO user_sessions(user_id,family_id,expires_at,revoked_at,consumed_at) VALUES ?';
  const batch=[];
- for(let i=0;i<400;i++){
+ if(compare)for(let i=0;i<400;i++){
   for(let j=0;j<300;j++){batch.push([users[i].id,j%10===0?families[i]:crypto.randomUUID(),'2099-01-01',j%3===0?'2026-01-01':null,j%3===1?'2026-01-01':null]);if(batch.length===1000){await db.query(insert,[batch]);batch.length=0;}}
  }
  if(batch.length)await db.query(insert,[batch]);
@@ -34,7 +39,7 @@ async function main(){
   assert.equal(await check(id,active),true);
  }
  const [indexes]=await db.query('SHOW INDEX FROM user_sessions');
- const evidence={historyRows:120000,users:400,indexes:indexes.map(x=>({name:x.Key_name,column:x.Column_name,seq:x.Seq_in_index})),phases:[]};
+ const evidence={historyRows:compare?120000:0,users:400,mode:compare?'explicit-index-experiment':'focused-session-regression',indexes:indexes.map(x=>({name:x.Key_name,column:x.Column_name,seq:x.Seq_in_index})),phases:[]};
  async function phase(name){
   await verify();
   const plans={};
@@ -50,11 +55,18 @@ async function main(){
   const timings=Object.fromEntries(Object.entries(samples).map(([k,a])=>{a.sort((x,y)=>x-y);return [k,{count:a.length,meanMs:a.reduce((x,y)=>x+y,0)/a.length,p95Ms:a[Math.ceil(a.length*.95)-1],maxMs:a.at(-1)}];}));
   const result={name,plans,timings,revocationAcrossConnections:true};evidence.phases.push(result);console.log('SESSION_INDEX_PHASE '+JSON.stringify(result));
  }
- await db.query('ANALYZE TABLE user_sessions');
- await phase('existing-indexes');
- await db.query('ALTER TABLE user_sessions ADD INDEX idx_experiment_access_session (user_id,family_id,revoked_at,consumed_at,expires_at)');
- await db.query('ANALYZE TABLE user_sessions');
- await phase('experimental-covering-index');
+ if(compare){
+  await db.query('ANALYZE TABLE user_sessions');
+  await phase('existing-indexes');
+  await db.query('ALTER TABLE user_sessions ADD INDEX idx_experiment_access_session (user_id,family_id,revoked_at,consumed_at,expires_at)');
+  await db.query('ANALYZE TABLE user_sessions');
+  await phase('experimental-covering-index');
+ }else{
+  assert.ok(!indexes.some(x=>x.Key_name==='idx_experiment_access_session'),'rejected index must not enter the canonical schema');
+  await verify();
+  evidence.regression={active:true,expiredDenied:true,consumedDenied:true,revokedDenied:true,unknownDenied:true,invalidDenied:true,otherUserDenied:true,revocationAcrossConnections:true};
+  console.log('SESSION_REGRESSION '+JSON.stringify(evidence.regression));
+ }
  fs.writeFileSync(process.argv[2],JSON.stringify(evidence,null,2));
  }finally{await Promise.all([db.end(),other.end()]);}
 }

@@ -8,6 +8,11 @@ on:
       - 'scripts/zero-cost/task16-idempotency-http.cjs'
       - 'backend/services/refreshSessionService.js'
   workflow_dispatch:
+    inputs:
+      compare_rejected_index:
+        description: 'Explicitly reproduce rejected covering-index experiment on disposable DB'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -80,7 +85,9 @@ jobs:
         run: node scripts/zero-cost/login-load-fixture.cjs "$RUNNER_TEMP/ktc-private"
       - name: Real HTTP concurrent retry regression
         run: node scripts/zero-cost/task16-idempotency-http.cjs "$RUNNER_TEMP/ktc-private" validation-artifacts/idempotency-http.json
-      - name: Compare access session covering index on synthetic history
+      - name: Verify fresh access-session checks (optional historical experiment)
+        env:
+          KTC_SESSION_INDEX_EXPERIMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.compare_rejected_index && '1' || '0' }}
         run: node scripts/zero-cost/task16-session-index.cjs validation-artifacts/session-index.json
       - uses: actions/upload-artifact@v4
         if: always()
