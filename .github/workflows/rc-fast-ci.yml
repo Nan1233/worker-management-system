@@ -9,12 +9,12 @@ concurrency:
   group: rc-fast-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  scope:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [backend, frontend, desktop]
     runs-on: ubuntu-latest
-    outputs:
-      backend: ${{ steps.scope.outputs.backend }}
-      frontend: ${{ steps.scope.outputs.frontend }}
-      desktop: ${{ steps.scope.outputs.desktop }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,35 +25,22 @@ jobs:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
         run: node scripts/ci/rc-fast-scope.cjs
-  focused:
-    needs: scope
-    if: needs.scope.outputs.backend == 'true' || needs.scope.outputs.frontend == 'true' || needs.scope.outputs.desktop == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        area: [backend, frontend, desktop]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        if: needs.scope.outputs[matrix.area] == 'true'
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
-        if: needs.scope.outputs[matrix.area] == 'true'
+        if: steps.scope.outputs[matrix.area] == 'true'
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: ${{ matrix.area }}/package-lock.json
       - name: Install locked dependencies
-        if: needs.scope.outputs[matrix.area] == 'true'
+        if: steps.scope.outputs[matrix.area] == 'true'
         working-directory: ${{ matrix.area }}
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Focused backend
-        if: matrix.area == 'backend' && needs.scope.outputs.backend == 'true'
+        if: matrix.area == 'backend' && steps.scope.outputs.backend == 'true'
         working-directory: backend
-        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js
+        run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js
       - name: Focused frontend
-        if: matrix.area == 'frontend' && needs.scope.outputs.frontend == 'true'
+        if: matrix.area == 'frontend' && steps.scope.outputs.frontend == 'true'
         working-directory: frontend
         run: |
           set +e
@@ -68,19 +55,17 @@ jobs:
           wait "$lint"; lint_status=$?
           test "$unit_status" = 0 && test "$types_status" = 0 && test "$lint_status" = 0
       - name: Focused Desktop
-        if: matrix.area == 'desktop' && needs.scope.outputs.desktop == 'true'
+        if: matrix.area == 'desktop' && steps.scope.outputs.desktop == 'true'
         working-directory: desktop
         run: node --test tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs
   feedback:
     if: always()
-    needs: [scope, focused]
+    needs: [focused]
     runs-on: ubuntu-latest
     steps:
       - env:
-          SCOPE: ${{ needs.scope.result }}
           FOCUSED: ${{ needs.focused.result }}
         run: |
-          test "$SCOPE" = success
           test "$FOCUSED" = success -o "$FOCUSED" = skipped
           if [ "$FOCUSED" = skipped ]; then
             echo "No affected module tests executed; this is not a test PASS." >> "$GITHUB_STEP_SUMMARY"
