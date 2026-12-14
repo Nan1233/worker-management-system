@@ -21,7 +21,7 @@ test('backend Workbook1 export matches monthly API direct score and preserves le
  const rows=[{...base,extra_data:{xlbv_mapping_v1:mapping}},{...base,id:2,extra_data:{xlbv_mapping_v1:{...mapping,classification:'OUTSIDE',eligibleHours:0,description:'outside'}}},{...base,id:3,worker_id:2,worker_code:'456',actual_output:null,tt_ng:null}];
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'xlbv-export-'));
  try{const result=await buildSixProcessWorkbook(rows,'2026-12',{exportRoot:root});const w=new ExcelJS.Workbook();await w.xlsx.readFile(result.archivePath);
- const [api]=buildCommonProcessMonthlySummaries(rows);const sum=w.getWorksheet('TỔNG ĐIỂM');assert.deepEqual(['E4','G4','H4'].map(c=>sum.getCell(c).result),[api.planned_output,api.percent/100,api.score]);
+ const [api]=buildCommonProcessMonthlySummaries(rows);assert.deepEqual([api.actual_output,api.planned_output,api.percent,api.score],[380,200,95,20]);const sum=w.getWorksheet('TỔNG ĐIỂM');assert.deepEqual(['E4','F4','G4','H4'].map(c=>sum.getCell(c).result),[200,190,.95,20]);assert.deepEqual(['E4','G4','H4'].map(c=>sum.getCell(c).result),[api.planned_output,api.percent/100,api.score]);
  const sh=w.getWorksheet('XLBV');assert.equal(sh.getCell('P3').value,200);assert.equal(sh.getCell('P4').value,null);assert.equal(sh.getCell('Q5').value,null);assert.equal(sh.getCell('U5').value,null);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
