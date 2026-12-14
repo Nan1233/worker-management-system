@@ -12,7 +12,7 @@ type Machine = {machine_id:number;machine_code:string;maximum_output:number;coun
 type Product = {product_code:string;planned_quantity:number;quantity:number;ok:number;ng:number;report_count:number};
 type Worker = {worker_id:number;worker_code:string;full_name:string;planned_output:number;actual_output:number;worker_hours:number;report_count:number};
 type Daily = {work_date:string;ok:number;ng:number;report_count:number};
-type Summary = {product_page?:{page:number;page_size:number;has_more:boolean};deduction_hours?:number|null;processes:Process[];total_ok:number;total_ng:number;daily_summary:Daily[];machine_summary:Machine[];product_summary:Product[];worker_summary:Worker[];machine_performance?:{total_machine_hours:number;machine_count:number;maximum_output?:number;counted_output?:number};worker_performance?:{worker_count:number;actual_worker_hours:number};plan_summary?:{process_id:number;planned_quantity:number}[]};
+type Summary = {product_page?:{page:number;page_size:number;has_more:boolean;total_count:number;snapshot_token:string};deduction_hours?:number|null;processes:Process[];total_ok:number;total_ng:number;daily_summary:Daily[];machine_summary:Machine[];product_summary:Product[];worker_summary:Worker[];machine_performance?:{total_machine_hours:number;machine_count:number;maximum_output?:number;counted_output?:number};worker_performance?:{worker_count:number;actual_worker_hours:number};plan_summary?:{process_id:number;planned_quantity:number}[]};
 type Tab = "machine"|"product"|"worker";
 const numeric=(v:unknown):number|null=>v==null||String(v).trim()===""||!Number.isFinite(Number(v))?null:Number(v);
 const n=(v:number|null|undefined)=>{const x=numeric(v);return x===null?"—":x.toLocaleString("vi-VN",{maximumFractionDigits:1});};
@@ -41,17 +41,18 @@ export default function ProcessTrackingDetail(){
      if(!isCurrent())return;
      const data=response.data?.data as Summary;
      if(!data?.processes?.some(x=>String(x.id)===String(processId)))throw new Error("Công đoạn không tồn tại hoặc nằm ngoài phạm vi được phân công.");
-     if(!data.product_page)throw new Error("API chưa hỗ trợ phân trang sản phẩm đầy đủ.");
+     if(!data.product_page?.snapshot_token||!Number.isSafeInteger(data.product_page.total_count))throw new Error("API chưa hỗ trợ phân trang sản phẩm đầy đủ.");
      const products=[...data.product_summary];
      const seen=new Set(products.map(x=>x.product_code));
      let cursor=data.product_page;
+     const snapshot=cursor.snapshot_token,totalCount=cursor.total_count;
      while(cursor.has_more){
        if(!isCurrent())return;
        const next=cursor.page+1;
-       const response=await api.get("/dashboard/summary",{params:{...params,product_page:next,products_only:'1'},signal});
+       const response=await api.get("/dashboard/summary",{params:{...params,product_page:next,products_only:'1',product_snapshot:snapshot},signal});
        if(!isCurrent())return;
        const chunk=response.data?.data as Summary;
-       if(chunk.product_page?.page!==next||!chunk.product_summary.length)throw new Error("Không thể tải đầy đủ danh sách sản phẩm.");
+       if(chunk.product_page?.page!==next||chunk.product_page.snapshot_token!==snapshot||chunk.product_page.total_count!==totalCount||!chunk.product_summary.length)throw new Error("Không thể tải đầy đủ danh sách sản phẩm.");
        for(const item of chunk.product_summary){
          if(seen.has(item.product_code))throw new Error("Dữ liệu sản phẩm thay đổi khi tải. Vui lòng làm mới.");
          seen.add(item.product_code);products.push(item);
@@ -59,10 +60,12 @@ export default function ProcessTrackingDetail(){
        cursor=chunk.product_page;
      }
      if(!isCurrent())return;
+     if(products.length!==totalCount||seen.size!==totalCount)throw new Error("Dữ liệu sản phẩm không đầy đủ. Vui lòng tải lại.");
      setPage(1);setSummary({...data,product_summary:products});
    }catch(e:unknown){
      if(!isCurrent())return;
-     setError(e instanceof Error?e.message:"Không thể tải dữ liệu công đoạn.");setSummary(null);
+     const serverError=(e as {response?:{data?:{message?:string}}})?.response?.data?.message;
+     setError(serverError|| (e instanceof Error?e.message:"Không thể tải dữ liệu công đoạn."));setSummary(null);
    }finally{
      if(isCurrent())setLoading(false);
    }
