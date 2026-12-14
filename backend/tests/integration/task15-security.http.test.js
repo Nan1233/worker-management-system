@@ -92,6 +92,7 @@ test('SEC-02 actual audit DB redacts nested credential aliases',opts,async()=>{
  const requestId='task15-redaction-'+require('node:crypto').randomUUID();
  const synthetic='SYNTHETIC-ONLY-'+require('node:crypto').randomUUID();
  const body=await h.manualReportBody(db,{processCode:'XLBV',actualHours:2,deductionHours:0,ok:10,workDate:h.vnDate(-2)});
+ body.extra_data={...body.extra_data,xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',eligibleHours:2}};
  // Unknown top-level fields exercise generic audit capture without persisting
  // arbitrary secrets into the report's business extra_data.
  Object.assign(body,{Password:synthetic,securityProbe:{'API-Key':synthetic,nested:[{refresh_token:synthetic,Authorization:synthetic,privateKey:synthetic,ordinary:'visible-control'}]}});
