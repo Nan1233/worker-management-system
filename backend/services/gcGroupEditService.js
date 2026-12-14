@@ -34,7 +34,9 @@ function createGroupEditService({db,AuditService,authorize=hasPermission,scope=a
    if(Object.keys(patch).some(k=>!allowed.includes(k))||!['worker_total_hours','worker_deduction_hours'].some(k=>Object.hasOwn(patch,k)))throw fail(422,'GC_GROUP_PATCH_INVALID');
    const reason=typeof patch.reason==='string'?patch.reason.trim().slice(0,500):'';
    if(!reason)throw fail(422,'CHANGE_REASON_REQUIRED');
-   const after=await updateWorkerGroupHours(connection,{workerId,requestId,processId:1,workDate:day(group.work_date),shift:group.shift,expectedVersion:patch.expected_group_version,workerTotalHours:Object.hasOwn(patch,'worker_total_hours')?patch.worker_total_hours:before.worker_total_hours,workerDeductionHours:Object.hasOwn(patch,'worker_deduction_hours')?patch.worker_deduction_hours:before.worker_deduction_hours});
+   const input={workerId,requestId,processId:1,workDate:day(group.work_date),shift:group.shift,expectedVersion:patch.expected_group_version,workerTotalHours:Object.hasOwn(patch,'worker_total_hours')?patch.worker_total_hours:before.worker_total_hours,workerDeductionHours:Object.hasOwn(patch,'worker_deduction_hours')?patch.worker_deduction_hours:before.worker_deduction_hours};
+   await require('./gcGroupHoursValidator').validateGcGroupHours(connection,input);
+   const after=await updateWorkerGroupHours(connection,input);
    // Invalidate every affected report's optimistic version without copying hours.
    for(const [table,rows] of [['production_reports_temp',livePending],['production_reports',liveApproved]]){
     if(rows.length)await connection.query('UPDATE '+table+' SET updated_at=GREATEST(NOW(),updated_at+INTERVAL 1 SECOND) WHERE id IN ('+rows.map(()=>'?').join(',')+')',rows.map(r=>r.id));

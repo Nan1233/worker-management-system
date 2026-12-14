@@ -395,7 +395,10 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             try {
                 // Persist exactly one independent worker group after retry admission,
                 // on the same transaction as every child and audit record.
-                if(gcWorkerGroup) await createWorkerGroup(parentConnection,gcWorkerGroup);
+                if(gcWorkerGroup){
+                    await require('./gcGroupHoursValidator').validateGcGroupHours(parentConnection,gcWorkerGroup);
+                    await createWorkerGroup(parentConnection,gcWorkerGroup);
+                }
                 if (splitMachines) {
                     // Keep each production run as its own report (including repeated machine/product), but batch all
                     // parent INSERTs and ID resolution into two SQL statements.
