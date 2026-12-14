@@ -59,7 +59,13 @@ function buildMonthlySummaries(rows,processes){
     const units=rows.reduce((sum,row)=>sum+quantityUnits(row[key],code),0);
     return Number.isSafeInteger(units)?units/(code==='CAN'?100:1):null;
    };
-   const hoursTotal=key=>rows.every(row=>Number.isFinite(row[key])&&row[key]>=0)?rows.reduce((sum,row)=>sum+row[key],0):null;
+   const hoursTotal=key=>{
+    // Saved DECIMAL(12,4) hours: aggregate exact ten-thousandths before deriving productivity.
+    const units=rows.map(row=>row[key]===null||!Number.isFinite(row[key])||row[key]<0?NaN:Math.round(row[key]*10000));
+    if(!units.every(Number.isSafeInteger))return null;
+    const total=units.reduce((sum,value)=>sum+value,0);
+    return Number.isSafeInteger(total)?total/10000:null;
+   };
    const ok=quantityTotal('ok'),ng=quantityTotal('ng'),net=hoursTotal('net');
    Object.assign(result,{tt_ok:ok,tt_ng:ng,actual_time:net,total_time:hoursTotal('gross'),deduction_time:hoursTotal('deduction'),ng_rate:score.output>0&&ng!==null?(code==='CAN'?quantityUnits(ng,code)/quantityUnits(score.output,code):ng/score.output):null,output_per_hour:net>0&&score.output!==null?score.output/net:null});
   }

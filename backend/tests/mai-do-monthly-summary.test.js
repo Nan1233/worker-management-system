@@ -151,3 +151,13 @@ test('SX3 saved operational output survives missing historical target and canoni
  const [m]=buildCommonProcessMonthlySummaries([a,{...a,id:3002,actual_output:0,tt_ok:0,tt_ng:0},a,{...a,id:3003,status:'pending'}]);
  assert.deepEqual([m.report_count,m.actual_output,m.tt_ok,m.tt_ng,m.actual_time,m.planned_output,m.percent,m.score,m.output_per_hour],[2,12,10,2,4,null,null,null,3]);
 });
+
+test('manual monthly saved decimal hours aggregate without binary drift and keep unknown score',()=>{
+ const {buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ for(const process_code of ['XLBV','SX3']){
+  const a={...base,process_code,id:4101,actual_output:3,tt_ok:3,tt_ng:0,actual_time:'0.1000',total_time:'0.2000',deduction_time:'0.1000'};
+  const b={...a,id:4102,actual_time:'0.2000',total_time:'0.4000',deduction_time:'0.2000'};
+  const [m]=buildCommonProcessMonthlySummaries([a,b,a]);
+  assert.deepEqual([m.actual_time,m.total_time,m.deduction_time,m.output_per_hour,m.score],[0.3,0.6,0.3,20,null]);
+ }
+});

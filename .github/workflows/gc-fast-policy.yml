@@ -14,6 +14,22 @@ concurrency:
   group: gc-fast-policy-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  monthly-unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - run: time node --test tests/mai-do-monthly-summary.test.js
   policy-unit:
     runs-on: ubuntu-latest
     defaults:
