@@ -70,7 +70,6 @@ jobs:
       DB_QUEUE_LIMIT: '2000'
       KTC_SUBMIT_PROFILE: ${{ matrix.measurement == 'control' && '0' || '1' }}
       KTC_CPU_MODE: ${{ matrix.measurement }}
-      KTC_CPU_PROFILE_DIR: ${{ runner.temp }}/ktc-private
       PORT: 19080
       NODE_ENV: test
       KTC_RUNTIME_ENV_CLASS: STAGING
@@ -89,6 +88,7 @@ jobs:
       - name: Initialize disposable schema
         run: |
           mkdir -m 700 "$RUNNER_TEMP/ktc-private"
+          echo "KTC_CPU_PROFILE_DIR=$RUNNER_TEMP/ktc-private" >> "$GITHUB_ENV"
           mkdir -p validation-artifacts
           node scripts/zero-cost/extract-synthetic-schema.cjs "$RUNNER_TEMP/ktc-private/schema.sql"
           export MYSQL_PWD="$DB_PASSWORD"
