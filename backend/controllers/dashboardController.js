@@ -93,7 +93,7 @@ exports.getSummary = async (req, res, next) => {
     const selectedCode=String(processes.find(p=>Number(p.id)===selectedProcessId)?.process_code||'').trim().toUpperCase();
     const commonMachineKpi=['CAN','EP'].includes(selectedCode)||[7,8,60002,60003].includes(selectedProcessId);
     // Non-GC machine summaries use saved line hours, not GC physical-event credit.
-    const machineKpi=selectedCode!=='GC' && selectedProcessId!==null ? {
+    const machineKpi=selectedCode!=='GC' ? {
       machine_count:new Set(machineRows.map(row=>Number(row.machine_id)).filter(id=>id>0)).size,
       machine_line_count:machineRows.reduce((n,row)=>n+mapNumber(row.run_count),0),
       total_machine_hours:machineRows.some(row=>row.machine_hours==null)?null:machineRows.reduce((n,row)=>n+Number(row.machine_hours),0),
