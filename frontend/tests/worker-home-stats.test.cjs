@@ -60,7 +60,7 @@ test("worker home distinguishes network failure from an empty report list", () =
   assert.match(component, /setReportsLoading\(false\)/);
   assert.match(component, /role="alert"/);
   assert.match(component, /role="status"/);
-  assert.match(component, /Mở lịch sử để thử lại/);
+  assert.match(component, /setReportsAttempt\(value => value \+ 1\)\}>Thử lại/);
 });
 
 test("Task14 Worker home distinguishes unavailable KPI from successful zero and retries in place", () => {
