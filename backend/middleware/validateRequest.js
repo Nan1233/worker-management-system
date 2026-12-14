@@ -18,6 +18,7 @@ const validate = (schema) => {
     const value = source?.[field];
     const requiredForField = rules.required && !(isNonProductWork && field === 'product_name');
     if (requiredForField && (value === undefined || value === null || value === '')) errors[field] = `${field} là bắt buộc`;
+    else if (value === null && rules.nullable && !requiredForField) continue;
     else if (value !== undefined && rules.type === 'positiveInt' && !positiveInt(value)) errors[field] = `${field} không hợp lệ`;
     else if (value !== undefined && rules.type === 'date' && !validDate(value)) errors[field] = `${field} không hợp lệ`;
     else if (value !== undefined && rules.type === 'string' && typeof value !== 'string') errors[field] = `${field} phải là văn bản`;

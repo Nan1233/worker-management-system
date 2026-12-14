@@ -140,12 +140,12 @@ function clearPermissionCache(userId) {
   if (userId) cache.delete(Number(userId));
   else cache.clear();
 }
-async function getEffectivePermissions(user, { query = null } = {}) {
+async function getEffectivePermissions(user, { query = null, fresh = false } = {}) {
   const role = normalizeRole(user?.role);
   if (role === 'admin') return new Set(ALL_CODES);
   const userId = Number(user?.id || 0);
   const cached = cache.get(userId);
-  if (!query && userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
+  if (!fresh && !query && userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
   const generation = cacheGeneration;
   const result = defaultSet(role);
   // Transaction-bound reads bypass shared cache and schema promises. Never
@@ -194,7 +194,7 @@ async function hasPermission(user, code, options = {}) {
   const normalized = normalizeCode(code);
   if (role === 'admin') return true;
   if (role === 'admin_ops' && normalized === 'PERMISSION_MANAGE') return false;
-  const set = await getEffectivePermissions(user, options);
+  const set = await getEffectivePermissions(user, { ...options, fresh: true });
   return set.has(normalized);
 }
 async function getAdminMatrix() {

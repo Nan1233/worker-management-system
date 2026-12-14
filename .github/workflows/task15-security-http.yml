@@ -1,0 +1,54 @@
+name: Task15 Security HTTP (disposable, no deploy)
+on:
+  push:
+    branches: ['fix/security-task15', 'fix/gc-accounting-completion']
+    paths: ['backend/**', '.github/workflows/task15-security-http.yml']
+permissions:
+  contents: read
+jobs:
+  security-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: ktc_it_security15
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=1s --health-timeout=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Real HTTP security regression
+        env:
+          KTC_ENVIRONMENT: main
+          NODE_ENV: test
+          REFRESH_NETWORK_RATE_LIMIT: '8'
+          KTC_IT_DB_HOST: 127.0.0.1
+          KTC_IT_DB_PORT: '3306'
+          KTC_IT_DB_NAME: ktc_it_security15
+          KTC_IT_DB_USER: security_fixture
+        run: |
+          set -euo pipefail
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
+          mysql -h 127.0.0.1 -u root -e "CREATE USER 'security_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_security15.* TO 'security_fixture'@'%';"
+          node --test tests/integration/task15-security.http.test.js

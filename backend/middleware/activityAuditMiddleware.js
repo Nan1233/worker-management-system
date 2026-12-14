@@ -46,9 +46,10 @@ function sanitize(value, depth = 0) {
     return value;
   }
 
-  const result = {};
+  const result = Object.create(null);
   for (const [key, item] of Object.entries(value)) {
-    if (SECRET_KEYS.has(key)) {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (SECRET_KEYS.has(key) || /password|secret|token|authorization|cookie|apikey|privatekey|credential/.test(normalized)) {
       result[key] = '[redacted]';
       continue;
     }
@@ -105,7 +106,8 @@ module.exports = function activityAuditMiddleware(req, res, next) {
   const startedBody = sanitize(req.body || {});
 
   res.on('finish', () => {
-    if (res.statusCode < 200 || res.statusCode >= 400) return;
+    const denied = res.statusCode === 403 && Boolean(req.user?.id);
+    if (!denied && (res.statusCode < 200 || res.statusCode >= 400)) return;
 
     // Login/logout và các nghiệp vụ duyệt/từ chối đã có audit semantic riêng.
     if (path.startsWith('/api/auth/login') || path.startsWith('/api/auth/logout')) return;
@@ -115,7 +117,7 @@ module.exports = function activityAuditMiddleware(req, res, next) {
 
     void AuditService.logActivity({
       userId: actor?.id || null,
-      action: actionForMethod(req.method),
+      action: denied ? 'SECURITY_DENIED' : actionForMethod(req.method),
       entityType,
       entityId,
       description: `${req.method} ${path}`,
@@ -125,7 +127,7 @@ module.exports = function activityAuditMiddleware(req, res, next) {
         request_id: req.requestId || null,
         role: actor?.role || null,
         username: actor?.username || null,
-        body: startedBody,
+        ...(denied ? {} : { body: startedBody }),
         status: res.statusCode,
       },
       req,
