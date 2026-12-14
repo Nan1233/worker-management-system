@@ -133,6 +133,10 @@ async function buildDatabase(connection) {
           }
         }
       }
+      if (file === '067_manual_idempotency_lookup_indexes.sql') {
+        const [metadata] = await connection.query("SELECT COLUMN_NAME,COLUMN_TYPE,COLLATION_NAME,IS_NULLABLE,EXTRA,GENERATION_EXPRESSION,HEX(GENERATION_EXPRESSION) AS expression_hex FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='production_reports_temp' AND COLUMN_NAME IN ('ktc_gc_group_prefix','ktc_mai_group_prefix')");
+        console.log('TASK16B_MIGRATION_METADATA', JSON.stringify(metadata));
+      }
       await applyMigration(connection, file, fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'));
       if (file === '067_manual_idempotency_lookup_indexes.sql') {
         // Fresh canonical, old schema upgrade, rerun, and drift rejection.
