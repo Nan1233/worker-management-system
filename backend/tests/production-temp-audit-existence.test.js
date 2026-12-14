@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname,'../services/productionTempSubmissionAuditService.js'),'utf8');
-async function run({ populated=false, flags=true, caller=true, fail=false, prior=false }={}) {
+async function run({ populated=false, flags=true, caller=true, fail=false, prior=false, machineDefects=true, machineFlag=undefined }={}) {
   const calls=[], writes=[], rollback=[];
   const connection={release(){calls.push('release')}};
   const parent={id:42,worker_id:7,tt_ok:10,_ktc_audit_max_version:prior?1:0};
@@ -13,8 +13,8 @@ async function run({ populated=false, flags=true, caller=true, fail=false, prior
   const details={
     production_temp_defects:[{temp_report_id:42,id:3,quantity:'2.00',defect_type_id:4,defect_code:'NG',defect_name:'NG'}],
     production_temp_deductions:[{temp_report_id:42,id:5,hours:'0.50',deduction_type_id:6}],
-    production_temp_machine_lines:[{temp_report_id:42,id:8,sort_order:1}],
-    production_temp_machine_defects:[{machine_line_id:8,id:9,quantity:'2.00'}]
+    production_temp_machine_lines:[{temp_report_id:42,id:8,sort_order:1,...(machineFlag===undefined?{}:{_ktc_has_machine_defects:machineFlag})}],
+    production_temp_machine_defects:machineDefects?[{machine_line_id:8,id:9,quantity:'2.00'}]:[]
   };
   const shared={getConnection:async()=>connection,beginTransaction:async()=>calls.push('begin'),commit:async()=>calls.push('commit'),query:async(executor,sql,params)=>{
     assert.equal(executor,connection);calls.push(sql);
@@ -47,4 +47,24 @@ test('audit transaction owner and caller error ownership remain unchanged',async
  const owned=await run({caller:false,fail:true});assert.equal(owned.rollback.length,1);assert.ok(owned.calls.includes('release'));assert.ok(!owned.calls.includes('commit'));
  const caller=await run({fail:true});assert.equal(caller.rollback.length,0);assert.ok(!caller.calls.includes('release'));assert.ok(!caller.calls.includes('commit'));
  const prior=await run({prior:true});assert.equal(prior.writes.length,0);
+});
+
+
+test('new machine report with no persisted machine defects avoids one read and preserves exact audit',async()=>{
+ const fallback=await run({populated:true,machineDefects:false});
+ for(const machineFlag of [0,'0']){
+  const fast=await run({populated:true,machineDefects:false,machineFlag});
+  assert.equal(fallback.calls.length-fast.calls.length,1);
+  assert.deepEqual(JSON.parse(JSON.stringify(fast.writes)),JSON.parse(JSON.stringify(fallback.writes)));
+  assert.deepEqual(fast.snapshot.machine_lines,[{temp_report_id:42,id:8,sort_order:1,defects:[]}]);
+ }
+ for(const machineFlag of [1,'1',null,'invalid',false]){
+  const actual=await run({populated:true,machineFlag});
+  assert.deepEqual(actual.snapshot,(await run({populated:true})).snapshot);
+  assert.ok(actual.calls.some(sql=>sql.startsWith('SELECT * FROM production_temp_machine_defects')));
+ }
+ const owned=await run({populated:true,caller:false,machineDefects:false,machineFlag:0});
+ assert.ok(owned.calls.some(sql=>sql.startsWith('SELECT * FROM production_temp_machine_defects')));
+ assert.ok(owned.calls.includes('commit'));
+ console.log('TASK16_MACHINE_AUDIT_EMPTY_DETAIL_READ_PASS');
 });

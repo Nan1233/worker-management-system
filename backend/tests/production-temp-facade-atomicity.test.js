@@ -141,9 +141,9 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
     ['../services/duplicateConfirmationService', { verifyDuplicateConfirmation: () => ({ valid: true }) }],
     ['../models/productionTempModelShared', shared],
     ...(ambiguousCommit === 'partial' ? [
-      ['./productionMachineReportGrouping', {isMaiProcess:()=>false,shouldSplitMachineReports:()=>true,childRequestId:(_id,_lines,i)=>'child-'+i,splitMachineLinePayload:(data)=>({...data})}],
+      ['./productionMachineReportGrouping', {isMaiProcess:()=>false,shouldSplitMachineReports:()=>true,childRequestId:()=>{throw Error('child request identity must not be recomputed during audit');},splitMachineLinePayload:(data,_lines,_id,i)=>({...data,client_request_id:'child-'+i})}],
       ['./productionTempMasterDetailsService',{resolveMasterDetailsBatch:async(_id,children)=>children.map(()=>({defects:[],deductions:[]}))}],
-      ['./productionTempSubmissionAuditService',{createSubmissionAuditWriter:()=>async({tempIds,connection})=>{for(const id of tempIds)connection.pendingHistory.push({id});}}]
+      ['./productionTempSubmissionAuditService',{createSubmissionAuditWriter:()=>async({tempIds,requestIds,connection})=>{assert.deepEqual(requestIds,['child-0','child-1']);for(const [i,id] of tempIds.entries())connection.pendingHistory.push({id,requestId:requestIds[i]});}}]
     ] : []),
     ['./auditService', audit],
     ['./trainingSnapshotService', { resolveInitialTrainingSnapshot: async () => 100 }],
@@ -285,5 +285,6 @@ test('ambiguous grouped COMMIT with only one visible child must not confirm succ
   assert.equal(h.connections[0].commits,1);
   assert.equal(h.connections[0].released,true);
   assert.equal(h.history.length,2,'each child audit must be attempted only once');
+  assert.deepEqual(h.history.map(x=>x.requestId),['child-0','child-1']);
   assert.equal(h.persisted.length,1,'fault fixture exposes only one child identity');
 });

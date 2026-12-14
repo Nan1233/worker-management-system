@@ -23,7 +23,6 @@ const {
     isMaiProcess,
     shouldSplitMachineReports,
     groupMaiMachineProductLines,
-    childRequestId,
     splitMachineLinePayload,
 } = require("./productionMachineReportGrouping");
 
@@ -321,6 +320,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             validateChildTotals(data, defects, deductions);
         }
 
+        // The validated child payload already owns its exact persisted request ID.
+        // Reuse it for audit instead of hashing the same machine/product/index
+        // again while the transaction owns a connection and locks.
+        const auditRequestIds = splitMachines
+            ? preResolvedChildren.map(({ childData }) => childData.client_request_id)
+            : [requestId];
         let tempId;
         let recoveryError = null;
         const createdIds = [];
@@ -441,9 +446,6 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
                     await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
-                const auditRequestIds = createdIds.map((_, index) => splitMachines
-                    ? childRequestId(requestId, reportMachineLines[index]?._source_machine_lines || [reportMachineLines[index]], index)
-                    : requestId);
                 await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key, connection: parentConnection }));
                 await commit(parentConnection);
             } catch (error) {
