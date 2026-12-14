@@ -1,3 +1,4 @@
+const {query}=require('../models/productionTempModelShared');
 'use strict';
 const {readWorkerGroup,netHours}=require('../models/gcAccountingModel');
 function groupId(report){
@@ -11,7 +12,7 @@ async function loadGcAccounting(executor,report,lines,{lock=false}={}){
  const events=[];
  const ids=[...new Set(lines.map(l=>Number(l.machine_event_id)).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>a-b);
  for(const eventId of ids){
-  const [rows]=await executor.query('SELECT id,machine_time_hours,physical_deduction_hours,physical_counted_output,physical_total_output,physical_ok_quantity,physical_ng_quantity,updated_at FROM machine_production_events WHERE id=? AND process_id=1'+(lock?' FOR UPDATE':''),[eventId]);
+  const rows=await query(executor,'SELECT id,machine_time_hours,physical_deduction_hours,physical_counted_output,physical_total_output,physical_ok_quantity,physical_ng_quantity,updated_at FROM machine_production_events WHERE id=? AND process_id=1'+(lock?' FOR UPDATE':''),[eventId]);
   const e=rows[0];
   events.push({id:eventId,state:e?{machine_time_hours:e.machine_time_hours,physical_deduction_hours:e.physical_deduction_hours??null,physical_counted_output:e.physical_counted_output,physical_total_output:e.physical_total_output,physical_ok_quantity:e.physical_ok_quantity,physical_ng_quantity:e.physical_ng_quantity,version:e.updated_at instanceof Date?e.updated_at.toISOString():String(e.updated_at)}:null});
  }
