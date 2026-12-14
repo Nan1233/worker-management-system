@@ -1357,8 +1357,8 @@ test('Task12 all nine approved Dashboard scopes independent quantity oracle',opt
  assert.equal(processes.length,9);
  const admin=await h.createUser(db,{username:'task12-admin',role:'admin'});
  const manager=await h.createUser(db,{username:'task12-manager',role:'manager',processCodes:['GC']});
- const adminToken=(await h.login('task12-admin',admin.password)).token;
- const managerToken=(await h.login('task12-manager',manager.password)).token;
+ const adminToken=(await h.loginManagement('task12-admin',admin.password)).token;
+ const managerToken=(await h.loginManagement('task12-manager',manager.password)).token;
  const get=async(token,id)=>h.request('GET','/api/dashboard/summary?from='+day+'&to='+day+(id?'&process_id='+id:''),{token});
  for(const p of processes){
    const code=p.process_code;
