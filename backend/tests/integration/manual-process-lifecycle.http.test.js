@@ -1328,5 +1328,24 @@ test('SX3 approved operational oracle across monthly API dashboard and common Ex
  const cells=excel(row);assert.deepEqual([cells[7],cells.at(-2),cells.at(-1)],[2,90,3]);
  const zero=excel({...row,actual_output:0,tt_ok:0,tt_ng:0,actual_time:0,total_time:0});assert.deepEqual([zero.at(-2),zero.at(-1)],[0,0]);
  const missing=excel({...row,actual_output:null,tt_ok:null,tt_ng:null,standard_output:null});assert.deepEqual([missing.at(-2),missing.at(-1)],[null,null]);
+ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),ExcelJS=require('exceljs');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'sx3-roundtrip-'));
+ try{
+  const {buildCommonProcessMonthlyWorkbook}=require('../../services/commonProcessMonthlyExcelService');
+  const children=(await db.query('SELECT * FROM production_report_machine_lines WHERE report_id=?',[id]))[0];
+  const input=rows.map(r=>({...r,process_code:'SX3',worker_code:'SXORACLE',machineLines:Number(r.id)===Number(id)?children:[]}));
+  const file=path.join(root,'sx3.xlsx');
+  const result=await buildCommonProcessMonthlyWorkbook([...input,input[0],{...input[0],id:999999,status:'pending',actual_output:999}],day.slice(0,7),{persistence:{getMonthlyTarget:()=>({folder:root,filePath:file,fileName:'sx3.xlsx',metadataPath:file+'.json'})}});
+  assert.equal(result.reportCount,2);
+  const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(result.archivePath);
+  const sh=wb.getWorksheet('SẢN XUẤT 3');assert.ok(sh);
+  const data=[sh.getRow(3),sh.getRow(4)];
+  assert.deepEqual(data.map(r=>[r.getCell(29).value,r.getCell(33).value,r.getCell(34).value,r.getCell(8).value]),[[93,90,3,2],[0,0,0,0]]);
+  assert.equal(data[0].getCell(32).value,80);
+  const legacy=await buildCommonProcessMonthlyWorkbook([{...input[0],actual_output:null,tt_ok:null,tt_ng:null,actual_time:null,total_time:null,standard_output:null}],day.slice(0,7),{persistence:{getMonthlyTarget:()=>({folder:root,filePath:file,fileName:'sx3.xlsx',metadataPath:file+'.json'})}});
+  const old=new ExcelJS.Workbook();await old.xlsx.readFile(legacy.archivePath);const r=old.getWorksheet('SẢN XUẤT 3').getRow(3);
+  assert.deepEqual([8,29,32,33,34].map(c=>r.getCell(c).value),[null,null,null,null,null]);
+  console.log('SX3_WORKBOOK_ROUNDTRIP_PASS');
+ }finally{await fs.rm(root,{recursive:true,force:true});}
  console.log('SX3_OPERATIONAL_ORACLE_PASS');
 });

@@ -173,7 +173,7 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   }
 
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
-  return saveCommonProcessMonthlyWorkbook(workbook, yearMonth, templatePath, reportList.length);
+  return saveCommonProcessMonthlyWorkbook(workbook, yearMonth, templatePath, reportList.length, options.persistence || {});
 }
 
 module.exports = {

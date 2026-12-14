@@ -32,6 +32,7 @@ function prepareCommonProcessExcelReports(reports) {
   // Legacy callers without a report ID retain their original rows.
   const seenIds = new Set();
   const uniqueReports = (reports || []).filter(report => {
+    if ((Number(report.process_id)===9 || String(report.process_code||'').toUpperCase()==='SX3') && report.status != null && report.status !== 'approved') return false;
     const id = Number(report.id);
     if (!Number.isSafeInteger(id) || id <= 0) return true;
     if (seenIds.has(id)) return false;

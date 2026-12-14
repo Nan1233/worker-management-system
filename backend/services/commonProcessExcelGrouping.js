@@ -8,7 +8,7 @@ const PROCESS_ALIASES = [
   ['mai', 'TT Mài'], ['do', 'TT Đo'], ['kiem 1', 'TT Kiểm 1'], ['kiem 2', 'TT Kiểm 2']
 ];
 
-const PROCESS_CODE_SHEETS = Object.freeze({GC:'Cắt lồng',MAI:'TT Mài',DO:'TT Đo',K1:'TT Kiểm 1',K2:'TT Kiểm 2',CAN:'CÁN',EP:'EP',XLBV:'XLBV'});
+const PROCESS_CODE_SHEETS = Object.freeze({GC:'Cắt lồng',MAI:'TT Mài',DO:'TT Đo',K1:'TT Kiểm 1',K2:'TT Kiểm 2',CAN:'CÁN',EP:'EP',XLBV:'XLBV',SX3:'SẢN XUẤT 3'});
 function sheetForProcess(name) {
   const normalizedName = normalizeLabel(name);
   const match = PROCESS_ALIASES.find(([alias]) => normalizedName.includes(normalizeLabel(alias)));
