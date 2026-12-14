@@ -314,11 +314,11 @@ test.describe('Production process browser lifecycle', () => {
         await reject(/tổng chi tiết lỗi/);
         await ng.fill('0');
         await ng.blur();
-        const deductions=worker.locator('.machine-deduction-box');
+        const deductions=worker.locator('.machine-worker-deduction-box');
         await deductions.locator('button.worker-dropdown-title').click();
         const option=deductions.locator('input[type=checkbox]').first();
         await option.check();
-        const minutes=worker.locator('.machine-deduction-detail-grid input.worker-deduction-input').first();
+        const minutes=worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first();
         await minutes.fill('30');
         await hours.fill('12');
         await reject(/không được quá 12 giờ/i);
@@ -355,11 +355,11 @@ test.describe('Production process browser lifecycle', () => {
         await ok.fill(String(initialOk));await ok.blur();
         await ng.fill('1');await ng.blur();await reject(/tổng chi tiết lỗi/);
         await ng.fill('0');await ng.blur();
-        const deductions=worker.locator('.machine-deduction-box');
+        const deductions=worker.locator('.machine-worker-deduction-box');
         await deductions.locator('button.worker-dropdown-title').click();
         const option=deductions.locator('input[type=checkbox]').first();
         await option.check();
-        await worker.locator('.machine-deduction-detail-grid input.worker-deduction-input').first().fill('30');
+        await worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first().fill('30');
         await hours.fill('12');
         await reject(/không được quá 12 giờ/i);
         await hours.fill('2');
@@ -776,18 +776,20 @@ test('Task14 Worker home real browser loading error retry and responsive accessi
  try{
   const page=await context.newPage();
   await loginWorker(page,'E2E-ALL');
-  const endpoint='**/api/production-temp/my?*';
+  await page.goto(route('/worker/history'));
+  const endpoint=(url:URL)=>url.pathname==='/api/production-temp/my';
   let release!:()=>void;
+  let entered!:()=>void;
   const blocked=new Promise<void>(resolve=>{release=resolve;});
+  const requested=new Promise<void>(resolve=>{entered=resolve;});
   let calls=0;
   await page.route(endpoint,async intercepted=>{
    calls++;
-   if(calls===1){await blocked;await intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic temporary failure'})});}
+   if(calls===1){entered();await blocked;await intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic temporary failure'})});}
    else await intercepted.continue();
   });
-  await page.goto(route('/worker/history'));
-  await page.reload();
   await page.goto(route('/worker'));
+  await requested;
   const metrics=page.locator('.worker-home-metrics');
   await expect(metrics).toHaveAttribute('aria-busy','true');
   await expect(metrics.locator('strong')).toHaveText(['—','—','—','—']);
