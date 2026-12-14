@@ -25,11 +25,7 @@ jobs:
         if: steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true'
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
-            desktop/package-lock.json
+          package-manager-cache: false
       - name: Identify exact runtime and runner resources
         id: runtime
         run: |
