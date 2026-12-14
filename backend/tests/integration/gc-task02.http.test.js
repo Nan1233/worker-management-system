@@ -262,7 +262,10 @@ test('historical GC snapshots preserve both worker credits and one physical tota
   const reports = gc.reports.filter(row => row.machineLines.some(line => Number(line.machine_event_id) === event.insertId));
   assert.deepEqual(reports.map(row => [row.machineAccounting.grossHours,
     Number(row.machineLines[0].machine_time_hours), Number(row.machineLines[0].counted_output)]).sort(),
-  [[8, 4, 600], [8, 5, 600]]);
+  [[0, 4, 600], [8, 5, 600]]);
+  // The export allocates a shared event once across worker rows, while retaining both worker credits.
+  assert.equal(reports.reduce((sum,row)=>sum+row.machineAccounting.grossHours,0),8);
+  assert.equal(reports.find(row=>row.machineAccounting.grossHours===8).machineAccounting.netHours,null);
 });
 
 test('failed GC event approval rolls back status and leaves no approval audit', opts, async () => {
