@@ -133,7 +133,7 @@ module.exports = {
         return rows[0] || null;
     },
 
-    async findSimilarTempReport({ workerId, processId, workDate, shift, machineNo, productName, logicalDuplicateKey = null }, executor = db) {
+    async findSimilarTempReport({ workerId, processId, workDate, shift, machineNo, productName, logicalDuplicateKey = null, includeApprovedCandidate = false }, executor = db) {
         const params = [workerId, processId, workDate, shift];
         let identitySql;
         if (logicalDuplicateKey && participationReady(processId)) {
@@ -148,9 +148,7 @@ module.exports = {
             identitySql = `(t.machine_no <=> ? AND t.product_name <=> ?)`;
             params.push(machineNo, productName);
         }
-        const rows = await query(
-            executor,
-            `SELECT t.id, t.status, t.work_date, t.shift, t.machine_no, t.product_name, t.logical_duplicate_key, t.created_at, t.updated_at,
+        const tempSql = `SELECT t.id, t.status, t.work_date, t.shift, t.machine_no, t.product_name, t.logical_duplicate_key, t.created_at, t.updated_at,
                     CASE WHEN t.status='approved' THEN 'approved' ELSE 'temp' END AS report_type
              FROM production_reports_temp t
              WHERE t.worker_id = ?
@@ -166,10 +164,28 @@ module.exports = {
                     ))
                )
              ORDER BY t.created_at DESC, t.id DESC
-             LIMIT 1`,
-            params
-        );
-        return rows[0] || null;
+             LIMIT 1`;
+        if (!includeApprovedCandidate) {
+            const rows = await query(executor, tempSql, params);
+            return rows[0] || null;
+        }
+        // One consistent read for the common no-duplicate case. Preserve temp
+        // priority, including live approved descendants and legacy NULL keys.
+        // The sentinel is NOT a duplicate: it only requests the existing
+        // approved identity reconstruction (including machine participation).
+        const rows = await query(executor,
+            `SELECT candidate.*, 0 AS _ktc_approved_candidate FROM (${tempSql}) candidate
+             UNION ALL
+             SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,1
+             WHERE EXISTS (SELECT 1 FROM production_reports a
+               WHERE a.worker_id=? AND a.process_id=? AND a.work_date=? AND a.shift=? AND a.status <> 'deleted')`,
+            [...params, workerId, processId, workDate, shift]);
+        const temp = rows.find(row => Number(row._ktc_approved_candidate) === 0);
+        if (temp) {
+            const { _ktc_approved_candidate, ...report } = temp;
+            return { report, approvedCandidate: false };
+        }
+        return { report: null, approvedCandidate: rows.some(row => Number(row._ktc_approved_candidate) === 1) };
     },
 
     async findSimilarApprovedReport({ workerId, processId, workDate, shift, logicalDuplicateKey }, executor = db) {

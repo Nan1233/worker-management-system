@@ -121,8 +121,13 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
     // The transaction's capacity admission rejects exact and partial overlap,
     // including legacy rows; the request fingerprint still guards retries.
     if (participationReady(data.process_id,data.process_code)) return;
-    const tempDuplicate = await createModel.findSimilarTempReport(input, executor);
-    const approvedDuplicate = tempDuplicate ? null : await createModel.findSimilarApprovedReportWithoutRowLock(input, executor);
+    const candidate = await createModel.findSimilarTempReport({...input, includeApprovedCandidate: true}, executor);
+    // The original lookup shape is retained for compatibility with existing
+    // adapters; only the explicit combined result may skip the approved read.
+    const combined = candidate && Object.prototype.hasOwnProperty.call(candidate, 'approvedCandidate');
+    const tempDuplicate = combined ? candidate.report : candidate;
+    const approvedDuplicate = tempDuplicate || (combined && !candidate.approvedCandidate)
+        ? null : await createModel.findSimilarApprovedReportWithoutRowLock(input, executor);
     const existing = tempDuplicate || approvedDuplicate;
     if (existing && !data.force_create) {
         const error = new Error("Báo cáo trùng với báo cáo đã tồn tại trong cùng ngày/ca");

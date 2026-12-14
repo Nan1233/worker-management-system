@@ -53,7 +53,7 @@ jobs:
       - name: Focused backend task16
         if: matrix.suite == 'backend-task16' && steps.scope.outputs.backend == 'true'
         working-directory: backend
-        run: node --test tests/task16-master-validation.test.js tests/submit-profiler.test.js
+        run: node --test tests/task16-master-validation.test.js tests/submit-profiler.test.js tests/task16-persistence-duplicate.test.js tests/production-temp-facade-atomicity.test.js tests/production-temp-audit-existence.test.js
       - name: Focused frontend unit
         if: matrix.suite == 'unit' && steps.scope.outputs.frontend == 'true'
         working-directory: frontend
