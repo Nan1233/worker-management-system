@@ -18,6 +18,7 @@ test('guard, isolation, error propagation, bounded names and concurrent requests
    assert.equal(p.active(),!off);
    await p.measure('session',async()=>{await new Promise(r=>setImmediate(r));});
    for(let i=0;i<n%4+1;i++)p.measure('sql',()=>42);
+   await p.measure('authorization_query',async()=>{await new Promise(r=>setImmediate(r));});
    p.count('cache_hit');p.count('PRIVATE_TOKEN');
    assert.throws(()=>p.measure('jwt',()=>{throw Error('PRIVATE_PASSWORD');}),/PRIVATE_PASSWORD/);
    assert.deepEqual(res.json({ok:true}),{ok:true});
@@ -27,7 +28,7 @@ test('guard, isolation, error propagation, bounded names and concurrent requests
  await Promise.all(Array.from({length:100},(_,i)=>run(i)));
  await run(1,true);
  assert.equal(logs.length,100);
- for(const line of logs){assert.doesNotMatch(line,/PRIVATE/);const d=JSON.parse(line.slice('KTC_SUBMIT_PROFILE '.length));assert.equal(d.metrics.session.count,1);assert.equal(d.metrics.jwt.count,1);assert.equal(d.metrics.serialization.count,1);assert.ok(d.metrics.sql.count>=1&&d.metrics.sql.count<=4);assert.ok(d.totalMs>=0);}
+ for(const line of logs){assert.doesNotMatch(line,/PRIVATE/);const d=JSON.parse(line.slice('KTC_SUBMIT_PROFILE '.length));assert.equal(d.metrics.session.count,1);assert.equal(d.metrics.authorization_query.count,1);assert.ok(d.metrics.authorization_query.ms>=0);assert.equal(d.metrics.jwt.count,1);assert.equal(d.metrics.serialization.count,1);assert.ok(d.metrics.sql.count>=1&&d.metrics.sql.count<=4);assert.ok(d.totalMs>=0);}
  assert.equal(logs.filter(x=>JSON.parse(x.slice('KTC_SUBMIT_PROFILE '.length)).status===503).length,1);
  assert.equal(p.active(),false);
  }finally{console.log=original;for(const key of Object.keys(env)){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}}
