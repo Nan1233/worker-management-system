@@ -16,6 +16,8 @@ on:
       - 'scripts/zero-cost/extract-synthetic-schema.cjs'
       - 'scripts/zero-cost/seed-load-fixture.cjs'
       - 'scripts/zero-cost/worker-write-burst.cjs'
+      - '.github/workflows/rc-fast-ci.yml'
+      - 'backend/tests/task16-master-validation.test.js'
       - 'backend/services/**'
       - 'backend/routes/**'
       - 'backend/middleware/**'
