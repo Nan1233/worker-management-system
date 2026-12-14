@@ -20,8 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - {name: GC, file: gc-task02.http.test.js, pattern: '.*'}
-          - {name: MAI-DO, file: mai-do-calculation.http.test.js, pattern: '.*'}
+          - {name: K1-K2, file: inspection-processes.http.test.js, pattern: '.*'}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
