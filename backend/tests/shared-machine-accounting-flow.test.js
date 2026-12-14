@@ -131,15 +131,15 @@ test('GC still allows one worker to operate up to four distinct machines', async
   const executor = callbackExecutor(sql => /FROM machines WHERE/.test(sql) ? ['5','6','7','11'].map(machine_code=>({machine_code,max_workers_per_machine:1})) : []);
   const four = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code,participation_start_at:'2026-08-12 08:00:00',participation_end_at:'2026-08-12 10:00:00'})),
+    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2,deduction_time_hours:0})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   const five = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code,participation_start_at:'2026-08-12 08:00:00',participation_end_at:'2026-08-12 10:00:00'})),
+    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2,deduction_time_hours:0})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
-  assert.equal(four.valid,true);
+  assert.equal(four.valid,true,JSON.stringify(four.errors));
   assert.equal(five.valid,false);
   assert.match(five.errors.machine_lines,/tối đa 4 máy/);
 });
