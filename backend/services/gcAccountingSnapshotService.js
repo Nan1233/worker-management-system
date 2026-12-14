@@ -15,7 +15,7 @@ async function loadGcAccounting(executor,report,lines,{lock=false}={}){
   const e=rows[0];
   events.push({id:eventId,state:e?{machine_time_hours:e.machine_time_hours,physical_deduction_hours:e.physical_deduction_hours??null,physical_counted_output:e.physical_counted_output,physical_total_output:e.physical_total_output,physical_ok_quantity:e.physical_ok_quantity,physical_ng_quantity:e.physical_ng_quantity,version:e.updated_at instanceof Date?e.updated_at.toISOString():String(e.updated_at)}:null});
  }
- return {group_request_id:id,worker_group:group?{worker_total_hours:group.worker_total_hours??null,worker_deduction_hours:group.worker_deduction_hours??null}:null,events};
+ return {group_request_id:id,worker_group:group?{group_version:Number(group.group_version),worker_total_hours:group.worker_total_hours??null,worker_deduction_hours:group.worker_deduction_hours??null}:null,events};
 }
 function comparable(value,key){
  if(Array.isArray(value))return value.map(item=>comparable(item));
