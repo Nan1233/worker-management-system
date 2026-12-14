@@ -26,6 +26,23 @@ function summarizeFingerprints(records){
  return {count,totalMs,distinct:byId.size,dropped,invalid,top10};
 }
 
+// Counters count lookup attempts, not completed SQL samples. Missing or invalid
+// records must never be interpreted as zero hits or as full burst coverage.
+function summarizeFingerprintComputations(records,expectedRequests=400){
+ let hits=0,misses=0,observedRequests=0,missingRequests=0,invalidRequests=0;
+ for(const r of records){
+  const c=r?.sqlFingerprintComputations;
+  if(c===undefined){missingRequests++;continue;}
+  if(!c||typeof c!=='object'||Array.isArray(c)||!Object.hasOwn(c,'hits')||!Object.hasOwn(c,'misses')||
+     !Number.isSafeInteger(c.hits)||c.hits<0||!Number.isSafeInteger(c.misses)||c.misses<0||
+     !Number.isSafeInteger(hits+misses+c.hits+c.misses)){invalidRequests++;continue;}
+  hits+=c.hits;misses+=c.misses;observedRequests++;
+ }
+ const attempts=hits+misses;
+ const complete=records.length===expectedRequests&&observedRequests===expectedRequests;
+ return {expectedRequests,records:records.length,observedRequests,missingRequests,invalidRequests,complete,hits,misses,attempts,avoidedRegexSha256:hits,hitRatePercent:attempts?100*hits/attempts:null};
+}
+
 function main(){
 const lines=fs.readFileSync(process.argv[2],'utf8').split('\n');
 const records=lines.filter(l=>l.startsWith('KTC_SUBMIT_PROFILE ')).map(l=>JSON.parse(l.slice('KTC_SUBMIT_PROFILE '.length)));
@@ -45,10 +62,11 @@ for(const group of new Set(records.flatMap(r=>Object.keys(r.groups||{})))){
 }
 result.sqlFingerprints=summarizeFingerprints(records);
 result.burstSqlFingerprints=summarizeFingerprints(burst);
+result.burstSqlFingerprintComputations=summarizeFingerprintComputations(burst);
 result.note='Stage sums can overlap; SQL is client-observed driver command latency, not database CPU. Missing stages are not zero. Fingerprint shares use summed observed command time, not wall time; dropped/invalid samples indicate incomplete coverage.';
 fs.writeFileSync(process.argv[3],JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 if(records.length!==401||result.poolSize!==20||!result.stages.sql||!result.stages.connection_wait||!burst.every(r=>r.status===201&&r.metrics.authorization_query?.count>0))process.exitCode=1;
 
 }
 if(require.main===module)main();
-module.exports={summarizeFingerprints};
+module.exports={summarizeFingerprints,summarizeFingerprintComputations};

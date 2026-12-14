@@ -119,3 +119,16 @@ test('fixed SQL template reuse preserves legacy digest and never retains runtime
  assert.doesNotMatch(JSON.stringify([...trustedFingerprints]),/PRIVATE_/);
  assert.equal(q.sqlFingerprint(null),'unknown');
 });
+
+
+test('burst fingerprint computation aggregation excludes preflight, reports coverage and never forwards private fields',()=>{
+ const {summarizeFingerprintComputations:sum}=require('../../scripts/zero-cost/summarize-submit-profile.cjs');
+ const pre={sqlFingerprintComputations:{hits:999,misses:999}};
+ const records=[pre,...Array.from({length:400},()=>({sqlFingerprintComputations:{hits:4,misses:18,PRIVATE_TOKEN:'PRIVATE_VALUE'}}))];
+ assert.deepEqual(sum(records.slice(1)),{expectedRequests:400,records:400,observedRequests:400,missingRequests:0,invalidRequests:0,complete:true,hits:1600,misses:7200,attempts:8800,avoidedRegexSha256:1600,hitRatePercent:100*1600/8800});
+ const malformed=[{},null,{sqlFingerprintComputations:null},...[-1,1.5,Infinity,NaN,'2',Number.MAX_SAFE_INTEGER].map(hits=>({sqlFingerprintComputations:{hits,misses:2}})),{sqlFingerprintComputations:{hits:2,misses:3,PRIVATE_TOKEN:'PRIVATE_VALUE'}},{sqlFingerprintComputations:[]},{sqlFingerprintComputations:{hits:1}}];
+ const d=sum(malformed);
+ assert.equal(d.missingRequests,2);assert.equal(d.invalidRequests,9);assert.equal(d.observedRequests,1);assert.equal(d.hits,2);assert.equal(d.misses,3);assert.equal(d.complete,false);assert.equal(d.hitRatePercent,40);assert.doesNotMatch(JSON.stringify(d),/PRIVATE/);
+ assert.equal(sum([]).hitRatePercent,null);assert.equal(sum([{sqlFingerprintComputations:{hits:0,misses:0}}],1).complete,true);
+ assert.equal(sum(records).complete,false);
+});
