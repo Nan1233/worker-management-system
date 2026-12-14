@@ -71,22 +71,58 @@ desktop() { (cd desktop; node --test --test-concurrency=1 tests/production-calcu
 # Short unit/backend lanes finish first; desktop can then use the released CPU.
 # Independent dependency trees; one install per area. Each lane waits for its
 # own install, rather than making every test wait for the slowest install.
-backend_lane() { install backend && backend; }
+backend_lane() {
+  local failed=0
+  install backend && backend || failed=1
+  return "$failed"
+}
+# Warm-cache all-module runs have five competing test/compiler processes on
+# four CPUs. Serialize only the two short test lanes; both still execute and
+# independently propagate failure. Frontend dependencies are prepared once,
+# before launching the compiler/linter and this short lane.
+short_test_lane() {
+  local failed=0
+  if [[ "$SCOPE_BACKEND" == true ]]; then backend_lane || failed=1; fi
+  if [[ "$SCOPE_FRONTEND" == true ]]; then
+    local begin=$SECONDS rc=0
+    echo "CI_START frontend-unit"
+    frontend_unit || rc=$?
+    echo "CI_END frontend-unit exit=$rc duration_s=$((SECONDS-begin))"
+    if ((rc != 0)); then failed=1; fi
+  fi
+  return "$failed"
+}
 desktop_lane() { install desktop && desktop; }
 frontend_lane() {
-  install frontend || return $?
+  # Frontend dependencies are prepared by the caller before this lane starts.
   # The frontend test commands read the same installed dependencies; only
   # typecheck writes TS build metadata. They do not share mutable test outputs.
   pids=(); labels=()
-  start frontend-unit frontend_unit
-  start frontend-typecheck frontend_typecheck
+  # Start the critical lint path first. Keep unit execution on the same
+  # short-test lane as backend when both are selected, instead of competing
+  # with lint, tsc and Desktop as a fifth CPU-intensive process.
   start frontend-lint frontend_lint
+  start frontend-typecheck frontend_typecheck
+  if [[ "$SCOPE_BACKEND" != true ]]; then start frontend-unit frontend_unit; fi
   join_all
 }
 [[ "${SCOPE_BACKEND:-}" =~ ^(true|false)$ && "${SCOPE_FRONTEND:-}" =~ ^(true|false)$ && "${SCOPE_DESKTOP:-}" =~ ^(true|false)$ ]] || { echo "Invalid scope"; exit 1; }
-if [[ "$SCOPE_BACKEND" == true ]]; then start backend backend_lane; fi
-if [[ "$SCOPE_FRONTEND" == true ]]; then start frontend frontend_lane; fi
+# Prepare frontend once, while Desktop can prepare its own dependencies.
+# On an exact cache hit this takes no installation time.
 if [[ "$SCOPE_DESKTOP" == true ]]; then start desktop desktop_lane; fi
+if [[ "$SCOPE_FRONTEND" == true ]]; then
+  if install frontend; then
+    start frontend frontend_lane
+    if [[ "$SCOPE_BACKEND" == true ]]; then start backend short_test_lane; fi
+  else
+    # Still execute independent backend checks; fail the workflow regardless.
+    if [[ "$SCOPE_BACKEND" == true ]]; then start backend backend_lane; fi
+    join_all || true
+    exit 1
+  fi
+elif [[ "$SCOPE_BACKEND" == true ]]; then
+  start backend backend_lane
+fi
 if ((${#pids[@]} == 0)); then echo "No affected module tests executed; this is not a test PASS." >> "$GITHUB_STEP_SUMMARY"; fi
 join_all
 echo "FAST development feedback only; FULL acceptance remains mandatory." >> "$GITHUB_STEP_SUMMARY"
