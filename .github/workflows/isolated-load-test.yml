@@ -17,6 +17,7 @@ on:
       - 'scripts/zero-cost/extract-synthetic-schema.cjs'
       - 'scripts/zero-cost/seed-load-fixture.cjs'
       - 'scripts/zero-cost/worker-write-burst.cjs'
+      - 'scripts/zero-cost/burst-telemetry.cjs'
       - '.github/workflows/rc-fast-ci.yml'
       - 'backend/tests/task16-master-validation.test.js'
       - 'backend/models/**'
@@ -89,7 +90,7 @@ jobs:
           export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
-          (cd backend && node server.js) > validation-artifacts/backend.log 2>&1 &
+          (cd backend && KTC_BURST_TELEMETRY_PRELOAD=1 exec node --require ../scripts/zero-cost/burst-telemetry.cjs server.js) > validation-artifacts/backend.log 2>&1 &
           echo $! > "$RUNNER_TEMP/ktc-private/backend.pid"
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:19080/api/health/ready; then exit 0; fi
@@ -138,7 +139,17 @@ jobs:
         run: bash scripts/zero-cost/capture-commit-diagnostics.sh before
       - name: Worst-case 400 worker report write burst
         shell: bash
-        run: node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+        run: |
+          export KTC_TELEMETRY_BACKEND_PID="$(cat "$RUNNER_TEMP/ktc-private/backend.pid")"
+          export KTC_TELEMETRY_MYSQL_PID="$(docker inspect --format '{{.State.Pid}}' "${{ job.services.mysql.id }}")"
+          node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Summarize burst telemetry
+        if: always()
+        run: |
+          if test -f validation-artifacts/burst-window.json; then
+            sleep 0.3
+            node scripts/zero-cost/burst-telemetry.cjs
+          fi
       - name: Commit diagnostics after burst
         if: always()
         run: bash scripts/zero-cost/capture-commit-diagnostics.sh after

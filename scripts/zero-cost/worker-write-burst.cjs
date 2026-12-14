@@ -46,9 +46,13 @@ async function main(){
   const pre=await submit(tokens[0],payload('D'));evidence.preflight={status:pre.status,code:pre.code,ms:pre.ms};save();
   if(!pre.id)throw Error('Valid submission preflight failed; burst not executed');
   const payloads=workers.map(()=>payload('C'));
+  const telemetry=require('./burst-telemetry.cjs');
+  const before=telemetry.snapshot();
   const start=performance.now();
   const results=await Promise.all(tokens.map((t,i)=>submit(t,payloads[i])));
   evidence.wallMs=Math.ceil(performance.now()-start);
+  const after=telemetry.snapshot();
+  fs.writeFileSync('validation-artifacts/burst-window.json',JSON.stringify({before,after}));
   const sorted=results.map(r=>r.ms).sort((a,b)=>a-b);
   const pct=p=>sorted[Math.ceil(sorted.length*p)-1];
   evidence.requests=results.length;evidence.concurrentWorkers=tokens.length;evidence.poolSize=Number(process.env.DB_CONNECTION_LIMIT);evidence.minMs=sorted[0];evidence.p50Ms=pct(.5);evidence.requestsPerSec=results.length/(evidence.wallMs/1000);evidence.maxMs=sorted.at(-1);evidence.p95Ms=pct(.95);evidence.p99Ms=pct(.99);evidence.avgMs=Math.round(sorted.reduce((a,b)=>a+b,0)/sorted.length);
