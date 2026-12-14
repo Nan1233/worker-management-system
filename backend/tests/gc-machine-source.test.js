@@ -23,6 +23,6 @@ test('machine accounting reports partial event provenance without double-countin
   ] }, new Map([[101, { machine_time_hours: 10 }]]));
   assert.equal(result.source, 'MACHINE_EVENT_PARTIAL');
   assert.equal(result.grossHours, null);
-  assert.equal(result.deductionHours, 1);
+  assert.equal(result.deductionHours, null);
   assert.equal(result.netHours, null);
 });
