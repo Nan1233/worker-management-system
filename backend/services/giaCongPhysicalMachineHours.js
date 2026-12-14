@@ -12,7 +12,10 @@ function addGiaCongPhysicalMachineHours({ line, events, seenEvents, grossHours }
         ? null
         : grossHours + Math.max(0, Number(event.machine_time_hours) || 0);
     }
-  } else if (!eventId) {
+  } else if (eventId) {
+    // A broken physical-event reference is unknown, not zero or legacy labor.
+    grossHours = null;
+  } else {
     if (grossHours !== null) {
       grossHours += Math.max(0, Number(line.excel_machine_time_hours ?? line.machine_time_hours) || 0);
     }
