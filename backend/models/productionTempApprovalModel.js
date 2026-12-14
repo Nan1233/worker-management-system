@@ -672,19 +672,18 @@ module.exports = {
         if(isGcMachineApproval(item))await checkGcApprovalCapacity(connection,item,tempLinesCache.get(Number(item.id))||[]);
         if (canApprovalScopes.has(Number(item.id))) {
           const {canIdentityKeys,checkCanCapacity} = require('../domain/canCapacityTransaction');
-          const {canInterval} = require('../domain/canParticipationPolicy');
           const machineLines = tempLinesCache.get(Number(item.id)) || [];
-          const scope = {processId:item.process_id,workerId:item.worker_id,machineLines,excludeTempReportId:item.id};
+          const scope = {processId:item.process_id,workerId:item.worker_id,machineLines,workDate:item.work_date,shift:item.shift,totalTime:item.total_time,actualTime:item.actual_time,deductionTime:item.deduction_time,excludeTempReportId:item.id};
           const keys = canApprovalScopes.get(Number(item.id)).keys;
-          if (machineLines.length !== 1 || canIdentityKeys(scope).some(key=>!keys.includes(key)) || !canInterval(machineLines[0])) {
-            throw Object.assign(new Error('Cán: cần khoảng tham gia hợp lệ trước khi duyệt'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+          if (machineLines.length !== 1 || canIdentityKeys(scope).some(key=>!keys.includes(key))) {
+            throw Object.assign(new Error('CAN/EP: phạm vi khóa không hợp lệ trước khi duyệt'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
           }
           // A pending report with an existing approved counterpart is a
           // corrupted transition, not an exemption from occupancy checks.
           const linked = await query(connection,'SELECT id FROM production_reports WHERE source_temp_id=? AND status<>\'deleted\' FOR UPDATE',[item.id]);
           if (linked.length) throw createReviewTransitionConflictError(item.id,'APPROVAL_SELECTION_STALE');
           const capacity = await checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
-          if (!capacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:capacity.errors});
+          if (!capacity.valid) throw Object.assign(new Error('CAN/EP: thời lượng hoặc khoảng tham gia không hợp lệ'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:capacity.errors});
         }
 
         const { sql: parentInsertSql, params: parentInsertParams } = buildApprovedParentInsertQuery(item, reviewerId);
