@@ -1,7 +1,7 @@
 'use strict';
 
 const ExcelJS = require('exceljs');
-const { resolveTemplatePath } = require('./excelTemplateContractService');
+const { resolveTemplatePath, normalizeLabel } = require('./excelTemplateContractService');
 const { saveCommonProcessMonthlyWorkbook } = require('./commonProcessExcelPersistence');
 const { dateKey, prepareCommonProcessExcelReports } = require('./commonProcessExcelReportPreparation');
 const { expandGiaCongMachineLines } = require('./gcCommonProcessExcelRows');
@@ -134,18 +134,42 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth);
   }
 
-  // Separate physical-event totals from the worker-machine detail worksheets.
+  // Linked events are already deduplicated by report preparation.
   const physicalRows = reportList.filter(report =>
     Object.prototype.hasOwnProperty.call(report, '_gcAggregatePhysicalHours'));
-  if (physicalRows.length) {
-    const sheet = workbook.addWorksheet('GC - Giờ máy vật lý');
-    sheet.addRow(['Giờ máy vật lý có liên kết event', 'Giờ']);
-    const total = physicalRows.reduce((sum, report) => {
-      const hours = report._gcAggregatePhysicalHours;
-      return sum === null || hours === null ? null : sum + hours;
-    }, 0);
+  // Read legacy machine lines before expansion discards their original fields.
+  const legacyHours = [];
+  const seenReportIds = new Set();
+  for (const report of reports || []) {
+    const id = Number(report.id);
+    if (Number.isSafeInteger(id) && id > 0) {
+      if (seenReportIds.has(id)) continue;
+      seenReportIds.add(id);
+    }
+    if (String(report.process_code || '').trim().toUpperCase() !== 'GC'
+        && normalizeLabel(report.process_name || '') !== normalizeLabel('Gia công')) continue;
+    const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
+    for (const line of lines) {
+      if (Number(line.machine_event_id)) continue;
+      // Persisted legacy machine duration, never report/worker participation totals.
+      legacyHours.push(line.machine_time_hours);
+    }
+    if (!lines.length && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
+      legacyHours.push(null); // No verified physical duration.
+    }
+  }
+  if (physicalRows.length || legacyHours.length) {
+    const sheet = workbook.getWorksheet('GC - Giờ máy vật lý')
+      || workbook.addWorksheet('GC - Giờ máy vật lý');
+    sheet.addRow(['Giờ máy vật lý (event và legacy)', 'Giờ']);
+    const total = [...physicalRows.map(report => report._gcAggregatePhysicalHours), ...legacyHours]
+      .reduce((sum, hours) => {
+        if (sum === null || hours == null || String(hours).trim() === ''
+            || !Number.isFinite(Number(hours))) return null;
+        return sum + Math.max(0, Number(hours));
+      }, 0);
     sheet.addRow(['Tổng giờ máy trước khấu trừ', total]);
-    if (total === null) sheet.addRow(['Có event chưa xác định giờ máy']);
+    if (total === null) sheet.addRow(['Có dữ liệu chưa xác định giờ máy']);
   }
 
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
