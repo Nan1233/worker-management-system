@@ -74,8 +74,11 @@ test('edit form: no silent returns, no extra status card, shared sections only',
   assert.match(edit, /approvedGcDuration&&machineLines\.map[\s\S]*?Giờ tham gia thực tế máy[\s\S]*?max="12"/);
   assert.match(edit, /const approvedGcDuration=approvedMachineNoteOnly&&capabilities\.processCode==="GC"/);
   assert.match(edit, /<fieldset disabled=\{readOnly \|\| approvedMachineNoteOnly \|\| approvedMaiDoQuantity\}/);
-  assert.match(edit, /if\(approvedGcDuration\)\{[\s\S]*?machine_time_hours:[\s\S]*?line\.machine_time_hours<=0\|\|line\.machine_time_hours>12[\s\S]*?payload\.machine_lines=edits;/);
-  assert.match(edit, /id:Number\(line\.id\),machine_time_hours:Number\(line\.hours\|\|0\)\+Number\(line\.minutes\|\|0\)\/60\+Number\(raw\?\.deduction_time_hours\?\?0\)/);
+  const duration = read('pages/worker/workerReportGcDuration.ts');
+  assert.match(edit, /import \{ buildApprovedGcDurationEdits \} from "\.\/workerReportGcDuration"/);
+  assert.match(edit, /if\(approvedGcDuration\)\{\s*const edits = buildApprovedGcDurationEdits\(machineLines, sourceLines\);\s*if \(!edits\) \{setError\("Thời lượng máy không hợp lệ"\);return;\}\s*payload\.machine_lines=edits;/);
+  assert.match(duration, /const edits=machineLines\.map[\s\S]*?sourceLines\.find\(\(item\)=>Number\(item\.id\)===Number\(line\.id\)\)[\s\S]*?if\(edits\.some\(line=>!Number\.isSafeInteger\(line\.id\)\|\|line\.id<=0\|\|!Number\.isFinite\(line\.machine_time_hours\)\|\|line\.machine_time_hours<=0\|\|line\.machine_time_hours>12\)\) return null;\s*return edits;/);
+  assert.match(duration, /id:Number\(line\.id\),machine_time_hours:Number\(line\.hours\|\|0\)\+Number\(line\.minutes\|\|0\)\/60\+Number\(raw\?\.deduction_time_hours\?\?0\)/);
   assert.match(edit, /Array\.isArray\(payload\.machine_lines\) && payload\.machine_lines\.length === 0\) delete payload\.machine_lines/);
 });
 
