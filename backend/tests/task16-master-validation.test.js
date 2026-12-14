@@ -10,16 +10,17 @@ async function run(patch={}, options={}){
  const calls=[];
  const result=await validateMasterData({...input,...patch},{query:async(sql,params)=>{
   calls.push({sql,params});
+  if(sql.includes('FROM product_standards ps'))return options.missing?[]:[{id:5,product_code:'P1',standard_output:100,process_code:'DO',has_machine_specific_standard:0,...(sql.includes('AS _ktc_assigned')&&!options.missingWitness?{_ktc_assigned:options.unassigned?0:1}:{})}];
   if(sql.includes('FROM worker_processes'))return options.unassigned?[]:[{assigned:1}];
-  if(sql.includes('FROM product_standards ps'))return options.missing?[]:[{id:5,product_code:'P1',standard_output:100,process_code:'DO',has_machine_specific_standard:0}];
   if(sql.includes('SELECT process_code FROM processes'))return [{process_code:options.processCode||'DO'}];
   throw Error('Unexpected query: '+sql);
  }});
  return {result,calls,processQueries:calls.filter(x=>x.sql.includes('SELECT process_code FROM processes')).length};
 }
 test('valid product JOIN reuses process and preserves snapshot with one fewer query',async()=>{
- const a=await run();assert.equal(a.result.valid,true);assert.equal(a.result.processCode,'DO');assert.equal(a.result.productCode,'P1');assert.equal(a.result.standardOutput,100);assert.equal(a.result.standardVersionId,17);assert.equal(a.result.productStandardId,5);assert.equal(a.result.machineStandardId,null);assert.equal(a.processQueries,0);assert.equal(a.calls.length,2);
- const b=await run({knownProcessCode:'DO'});assert.deepEqual(a.result,b.result);assert.equal(b.calls.length,2);
+ const a=await run();assert.equal(a.result.valid,true);assert.equal(a.result.processCode,'DO');assert.equal(a.result.productCode,'P1');assert.equal(a.result.standardOutput,100);assert.equal(a.result.standardVersionId,17);assert.equal(a.result.productStandardId,5);assert.equal(a.result.machineStandardId,null);assert.equal(a.processQueries,0);assert.equal(a.calls.length,1);
+ assert.match(a.calls[0].sql,/EXISTS\(SELECT 1 FROM worker_processes wp WHERE wp.worker_id=\? AND wp.process_id=ps.process_id\) AS _ktc_assigned/);assert.deepEqual(a.calls[0].params,[9,3,'P1']);
+ const b=await run({knownProcessCode:'DO'});assert.deepEqual(a.result,b.result);assert.equal(b.calls.length,1);
 });
 test('missing product falls back to authoritative process and preserves error',async()=>{
  const a=await run({}, {missing:true});assert.equal(a.processQueries,1);assert.equal(a.calls.length,3);assert.equal(a.result.processCode,'DO');assert.equal(a.result.valid,false);assert.match(a.result.errors.product_name,/không tồn tại/);
@@ -34,7 +35,7 @@ test('reuse validated machine preserves identity and resolves process only when 
  const b=await run({...patch,knownProcessCode:'DO'});assert.deepEqual(a.result,b.result);assert.equal(b.calls.length,1);
 });
 test('assignment and output violations remain unchanged',async()=>{
- const a=await run({actualOutput:99},{unassigned:true});assert.equal(a.result.valid,false);assert.ok(a.result.errors.process_id);assert.ok(a.result.errors.actual_output);assert.equal(a.calls.length,2);
+ const a=await run({actualOutput:99},{unassigned:true});assert.equal(a.result.valid,false);assert.ok(a.result.errors.process_id);assert.ok(a.result.errors.actual_output);assert.equal(a.calls.length,1);
  const b=await run({actualOutput:99,knownProcessCode:'DO'},{unassigned:true});assert.deepEqual(a.result,b.result);
  console.log('TASK16_MASTER_VALIDATION_QUERY_REUSE_PASS');
 });
@@ -87,4 +88,16 @@ test('Vietnam date formatter reuse preserves calendar boundaries and does not ca
  assert.throws(()=>getVietnamDateKey(new Date(NaN)),RangeError);
  assert.equal(toDateKey(new Date(NaN)),'');assert.equal(toDateKey('2026-12-31T17:00:00Z'),'2026-12-31');
  console.log('TASK16_VIETNAM_DATE_FORMATTER_REUSE_PASS');
+});
+
+
+test('live assignment witness reduces manual master reads without bypassing scope or fallback',async()=>{
+ const fast=await run();const fallback=await run({}, {missingWitness:true});
+ assert.deepEqual(fast.result,fallback.result);assert.equal(fast.calls.length,1);assert.equal(fallback.calls.length,2);
+ const denied=await run({}, {unassigned:true});const deniedFallback=await run({}, {unassigned:true,missingWitness:true});
+ assert.deepEqual(denied.result,deniedFallback.result);assert.equal(denied.result.valid,false);assert.ok(denied.result.errors.process_id);
+ const missing=await run({}, {missing:true,unassigned:true});assert.equal(missing.result.valid,false);assert.ok(missing.result.errors.process_id);assert.ok(missing.result.errors.product_name);assert.equal(missing.calls.length,3);
+ const skip=await run({skipWorkerProcessAssignment:true},{unassigned:true});assert.equal(skip.result.valid,true);assert.equal(skip.calls.length,1);assert.doesNotMatch(skip.calls[0].sql,/_ktc_assigned/);
+ const machine=await run({machineNo:'M1',reuseValidatedMachine:{machineCode:'M1',productCode:'P1'}});assert.equal(machine.calls.length,2);assert.ok(machine.calls.every(c=>!c.sql.includes('_ktc_assigned')));
+ console.log('TASK16_LIVE_ASSIGNMENT_PRODUCT_READ_PASS');
 });

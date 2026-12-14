@@ -24,12 +24,21 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
     const defectIds = uniquePositiveIds(defects, "defect_type_id");
     const deductionIds = uniquePositiveIds(deductions, "deduction_type_id");
 
-    const [assignments, machines, productRows, validDefectRows, validDeductionRows, processRows] = await Promise.all([
-        skipWorkerProcessAssignment ? Promise.resolve([{ assigned: 1 }]) : query(`SELECT 1 FROM worker_processes WHERE worker_id = ? AND process_id = ? LIMIT 1`, [workerId, processId]),
+    // For single-product manual validation, the same authoritative product read
+    // can also establish assignment. This is a live EXISTS check, not a cached
+    // or client-supplied authorization result. Keep the independent read for
+    // missing products and all other paths.
+    const combineAssignment = !skipWorkerProcessAssignment && !reuseValidatedMachine
+        && !normalizedMachineNo && requestedProductCodes.length === 1
+        && String(operationMode || "").toUpperCase() === "MANUAL"
+        && Boolean(resolvedStandardSnapshot?.value);
+    const [initialAssignments, machines, productRows, validDefectRows, validDeductionRows, processRows] = await Promise.all([
+        skipWorkerProcessAssignment ? Promise.resolve([{ assigned: 1 }]) : combineAssignment ? Promise.resolve(null) : query(`SELECT 1 FROM worker_processes WHERE worker_id = ? AND process_id = ? LIMIT 1`, [workerId, processId]),
         normalizedMachineNo && !reuseValidatedMachine ? queryWithOptionalGcWorkType(query, (withType) => `SELECT id, machine_code${withType ? ', gc_work_type' : ''}, COALESCE(is_automatic, 0) AS is_automatic FROM machines WHERE process_id = ? AND status = 'active' AND machine_code = ? LIMIT 1`, [processId, normalizedMachineNo]) : Promise.resolve([]),
         requestedProductCodes.length && !reuseValidatedMachine ? query(
             `SELECT ps.id, ps.product_code, ps.standard_output,
                     p.process_code,
+                    ${combineAssignment ? 'EXISTS(SELECT 1 FROM worker_processes wp WHERE wp.worker_id=? AND wp.process_id=ps.process_id) AS _ktc_assigned,' : ''}
                     EXISTS(SELECT 1 FROM product_machine_standards pms WHERE pms.process_id=ps.process_id AND pms.product_code=ps.product_code AND pms.is_active=1) AS has_machine_specific_standard
                FROM product_standards ps
                JOIN processes p ON p.id=ps.process_id
@@ -37,7 +46,7 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
                 AND UPPER(TRIM(ps.product_code)) IN (${requestedProductCodes.map(() => "UPPER(TRIM(?))").join(", ")})
               ORDER BY ps.id
               ${requestedProductCodes.length === 1 ? "LIMIT 2" : ""}`,
-            [processId, ...requestedProductCodes]
+            [...(combineAssignment ? [workerId] : []), processId, ...requestedProductCodes]
         ) : Promise.resolve([]),
         defectIds.length ? query(`SELECT DISTINCT id, defect_code, defect_name FROM defect_types WHERE process_id = ? AND status = 'active' AND id IN (${defectIds.map(() => "?").join(",")})`, [processId, ...defectIds]) : Promise.resolve([]),
         deductionIds.length ? query(`SELECT DISTINCT d.id
@@ -55,6 +64,15 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
         // `knownProcessCode`: process code the caller read from the report row of this same request.
         knownProcessCode ? Promise.resolve([{ process_code: knownProcessCode }]) : (requestedProductCodes.length && !reuseValidatedMachine ? Promise.resolve(null) : query(`SELECT process_code FROM processes WHERE id = ? LIMIT 1`, [processId]))
     ]);
+
+    // A missing/invalid witness must never grant access. The no-product path
+    // still performs the independent assignment check as before.
+    const assignmentWitness = productRows[0]?._ktc_assigned;
+    const assignments = initialAssignments ?? (
+        assignmentWitness === 1 || assignmentWitness === "1" ? [{ assigned: 1 }]
+        : assignmentWitness === 0 || assignmentWitness === "0" ? []
+        : await query(`SELECT 1 FROM worker_processes WHERE worker_id = ? AND process_id = ? LIMIT 1`, [workerId, processId])
+    );
 
     // Product rows already join the authoritative processes table. Reuse that
     // result only for this validation call; missing products still need the
