@@ -123,7 +123,7 @@ const queryRows = async (executor, sql, params = []) => {
 const normalizeMachineCode = (value) => String(value || "").trim().toUpperCase();
 // Staged CAN policy: do not call from live write paths until all callers
 // acquire the same capacity locks and preserve intervals.
-const {canInterval,canConflicts}=require('./canParticipationPolicy');
+const {checkCanDuration}=require('./canParticipationPolicy');
 
 // SQL DATETIME is a wall-clock interval. Snapshot JSON can serialize the
 // same value as ISO with a trailing Z; never append a second timezone suffix.
@@ -243,9 +243,18 @@ const validateMachineWorkerCapacityLocked = async ({
 };
 
 // Export a pure occupancy decision for the subsequent transactional integration.
-const validateCanParticipation = ({machineLines,workerId,occupied=[]}) => {
-  if (!Array.isArray(machineLines)||machineLines.length!==1||!canInterval(machineLines[0])||!(Number(workerId)>0)||!String(machineLines[0]?.machine_code??'').trim()) return {valid:false,errors:{machine_lines:'Cán yêu cầu một máy và khoảng tham gia hợp lệ.'}};
-  return canConflicts(machineLines[0],workerId,occupied) ? {valid:false,errors:{machine_lines:'Cán: công nhân hoặc máy có khoảng tham gia chồng lấn.'}} : {valid:true,errors:{}};
+const validateCanParticipation = ({machineLines,workerId,occupied=[],workDate,shift,totalTime,actualTime,deductionTime,excludeTempReportId=null,excludeApprovedReportId=null}) => {
+  if (!Array.isArray(machineLines)||machineLines.length!==1) return {valid:false,reason:'DURATION_SCOPE_INVALID',errors:{machine_lines:'CAN/EP yêu cầu đúng một máy mỗi lượt báo cáo.'}};
+  const line=machineLines[0];
+  if (!line) return {valid:false,reason:'DURATION_SCOPE_INVALID',errors:{machine_lines:'CAN/EP: thiếu dòng máy.'}};
+  // Parent worker duration is independent of physical machine duration.
+  // Explicit null remains invalid; omitted values may come from a saved row.
+  const incoming={...line,
+    total_time:totalTime===undefined?line.total_time:totalTime,
+    actual_time:actualTime===undefined?line.actual_time:actualTime,
+    deduction_time:deductionTime===undefined?line.deduction_time:deductionTime};
+  const result=checkCanDuration({incoming,workerId,rows:occupied,workDate,shift,excludeTempReportId,excludeApprovedReportId});
+  return {...result,errors:result.valid?{}:{machine_lines:result.reason==='DURATION_LIMIT_EXCEEDED'?'CAN/EP: tổng giờ máy hoặc công nhân vượt 12 giờ trong ngày/ca.':'CAN/EP: thiếu hoặc không nhất quán dữ liệu thời lượng ('+result.reason+').'}};
 };
 module.exports = {
   validateCanParticipation,

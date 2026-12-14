@@ -5,7 +5,7 @@ const {normalizeCanParticipation}=require('../services/machineLineValidationServ
 const line=(machine,start,end)=>({machine_code:machine,participation_start_at:'2026-12-13 '+start+':00',participation_end_at:'2026-12-13 '+end+':00'});
 test('CAN intervals allow adjacent transfers but reject worker or machine overlap',()=>{
  const incoming=line('C2','09:00','10:00');
- const check=occupied=>validateCanParticipation({machineLines:[incoming],workerId:1,occupied}).valid;
+ const check=occupied=>!canConflicts(incoming,1,occupied);
  assert.equal(check([{...line('C1','08:00','09:00'),worker_id:1}]),true);
  assert.equal(check([{...line('C1','08:30','09:30'),worker_id:1}]),false);
  assert.equal(check([{...line('C2','09:30','10:30'),worker_id:2}]),false);
@@ -47,4 +47,31 @@ test('edit exclusion is namespace-aware and repeated report copies count once',(
  const result=checkCanDuration({incoming,workerId:1,rows:[own,other,{...other}],excludeTempReportId:9});
  assert.deepEqual(result,{valid:true,reason:null,machineHours:12,workerHours:4});
  assert.equal(checkCanDuration({incoming,workerId:1,rows:[own,other]}).valid,false);
+});
+
+test('CAN/EP public validator accepts clock-free scoped duration and enforces exactly one machine',()=>{
+ const incoming=duration(), args={machineLines:[incoming],workerId:1};
+ const result=validateCanParticipation(args);
+ assert.equal(result.valid,true);assert.equal(result.machineHours,6);assert.equal(result.workerHours,4);
+ for(const machineLines of [[],[incoming,incoming],[null]])assert.equal(validateCanParticipation({...args,machineLines}).valid,false);
+ assert.equal(Object.hasOwn(incoming,'participation_start_at'),false);
+});
+test('public validator uses independent parent worker totals and rejects missing or excessive duration',()=>{
+ const incoming=duration(),args={machineLines:[incoming],workerId:1};
+ assert.equal(validateCanParticipation({...args,totalTime:undefined,machineLines:[{...incoming,total_time:undefined}]}).reason,'DURATION_DATA_REQUIRED');
+ assert.equal(validateCanParticipation({...args,totalTime:null}).reason,'DURATION_DATA_REQUIRED');
+ assert.equal(validateCanParticipation({...args,occupied:[{...duration('C2',7,2),worker_id:2}]}).reason,'DURATION_LIMIT_EXCEEDED');
+ assert.equal(validateCanParticipation({...args,occupied:[{...duration('C1',2,9),worker_id:1}]}).reason,'DURATION_LIMIT_EXCEEDED');
+ assert.equal(validateCanParticipation({...args,occupied:[{...duration('C2',6,8),worker_id:2},{...duration('C1',5,8),worker_id:1}]}).valid,true);
+ assert.equal(validateCanParticipation({...args,shift:'X'}).reason,'DURATION_SCOPE_INVALID');
+});
+test('public validator preserves historical clocks and excludes only the edited report namespace',()=>{
+ const incoming={...duration(),...line('C2','09:00','15:00')};
+ const before=JSON.stringify(incoming);
+ const own={...incoming,worker_id:1,source:'temp',report_id:9};
+ const other={...duration(),worker_id:2,source:'approved',report_id:9};
+ const result=validateCanParticipation({machineLines:[incoming],workerId:1,occupied:[own,other],excludeTempReportId:9});
+ assert.equal(result.valid,true);assert.equal(result.machineHours,12);assert.equal(result.workerHours,4);
+ assert.equal(JSON.stringify(incoming),before);
+ assert.equal(validateCanParticipation({machineLines:[incoming],workerId:1,occupied:[own,other]}).valid,false);
 });
