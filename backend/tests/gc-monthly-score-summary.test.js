@@ -156,6 +156,45 @@ test('manager monthly response attaches canonical GC machine accounting alongsid
   const source = fs.readFileSync(path.resolve(__dirname, '../controllers/managerApprovedReportsController.js'), 'utf8');
   assert.match(source, /buildGcMachineMonthlySummaries/);
   assert.match(source, /gc_machine_monthly_summary:/);
-  assert.match(source, /LEFT JOIN machine_production_events/);
-  assert.match(source, /COALESCE\(NULLIF\(pr\.actual_time,0\),GREATEST\(0/);
+  assert.match(source, /loadGcMonthlyMachineAccounting\(db,rows\)/);
+  assert.match(source, /\$\{monthlyAccountingProjection\}/);
+  const shared = fs.readFileSync(path.resolve(__dirname, '../services/gcMonthlyAccountingData.js'), 'utf8');
+  assert.match(shared, /LEFT JOIN machine_production_events/);
+  assert.match(shared, /COALESCE\(NULLIF\(pr\.actual_time,0\),GREATEST\(0/);
+});
+
+test('shared event loader and dashboard monthly accounting preserve identities and independent snapshots', async () => {
+  const {loadGcMonthlyMachineAccounting}=require('../services/gcMonthlyAccountingData');
+  const rows=[
+    {...base,id:201,worker_id:9001,operation_mode:'MACHINE',actual_time:3,worker_participation_hours:4,worker_deduction_snapshot:1},
+    {...base,id:202,worker_id:9002,operation_mode:'MACHINE',actual_time:2,worker_participation_hours:4,worker_deduction_snapshot:2},
+    {...base,id:203,process_code:'MAI',operation_mode:'MACHINE'},
+  ];
+  const db={promise:()=>({query:async(sql,params)=>{
+    assert.deepEqual(params,[201,202]);
+    assert.match(sql,/LEFT JOIN machine_production_events/);
+    return [[201,202].map((id,i)=>({id:i+1,report_id:id,machine_event_id:7,machine_time_hours:4,accounting_event_id:7,accounting_event_hours:8,accounting_event_deduction_hours:0.5}))];
+  }})};
+  const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,rows);
+  assert.equal(gcMachineReports.length,2);
+  assert.equal(machineEventsById.size,1);
+  assert.deepEqual(buildGcMonthlyScoreSummaries(rows).map(x=>[x.planned_output,x.worker_hours,x.worker_deduction_hours]),[[150,4,1],[100,4,2]]);
+  const [m]=buildGcMachineMonthlySummaries([...gcMachineReports,gcMachineReports[0]],machineEventsById);
+  assert.deepEqual([m.machine_hours,m.machine_deduction_hours,m.net_machine_hours],[8,0.5,7.5]);
+});
+
+test('dashboard GC path uses shared snapshot projection, loader and both monthly aggregators under approved scope',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const source=fs.readFileSync(path.resolve(__dirname,'../controllers/dashboardController.js'),'utf8');
+ const start=source.indexOf('// Match the accepted Manager monthly projection');
+ const end=source.indexOf('// Use the same approved',start);
+ assert.ok(start>=0&&end>start);
+ const gc=source.slice(start,end);
+ assert.match(gc,/\$\{monthlyAccountingProjection\}/);
+ assert.match(gc,/p\.process_code='GC' AND pr\.status='approved'/);
+ assert.match(gc,/split_from_report_id/);
+ assert.match(gc,/getScopeSql\(scopedUser,'pr'\)/);
+ assert.match(gc,/loadGcMonthlyMachineAccounting\(db,rows\)/);
+ assert.match(gc,/buildGcMonthlyScoreSummaries\(rows\)/);
+ assert.match(gc,/buildGcMachineMonthlySummaries\(gcMachineReports,machineEventsById\)/);
 });
