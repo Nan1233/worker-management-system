@@ -23,3 +23,22 @@ test('legacy branches retain original heavy job paths and fail open for unknown 
  assert.equal(legacyMatches('task15-security-http.yml',['backend/a.js']),true);
  assert.equal(legacyMatches('rc-2026-12-09-browser-e2e.yml',['frontend/a.ts']),true);
 });
+
+
+test('full dependency archive is exact, scoped, and preserves per-area cold fallback',()=>{
+ const fs=require('node:fs');const path=require('node:path');
+ const workflow=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8');
+ const full=workflow.slice(workflow.indexOf('id: installed-full'),workflow.indexOf('id: installed-backend'));
+ for(const area of ['backend','frontend','desktop']){
+  assert.ok(full.includes("steps.scope.outputs."+area+" == 'true'"));
+  for(const name of ['package-lock.json','package.json','.npmrc'])assert.ok(full.includes(area+'/'+name));
+  assert.ok(full.includes(area+'/node_modules'));
+  assert.ok(workflow.includes("id: installed-"+area+"\n        if: steps.scope.outputs."+area+" == 'true' && steps.installed-full.outputs.cache-hit != 'true'"));
+  assert.ok(workflow.includes("steps.installed-full.outputs.cache-hit == 'true' || steps.installed-"+area+".outputs.cache-hit == 'true'"));
+ }
+ assert.ok(full.includes('steps.runtime.outputs.node'));assert.ok(full.includes('steps.runtime.outputs.npm'));assert.ok(full.includes('runner.arch'));assert.ok(full.includes('runner.os'));assert.ok(full.includes("'.npmrc'"));
+ assert.ok(!full.includes('restore-keys:'));
+ assert.ok(workflow.includes("key: ${{ steps.installed-full.outputs.cache-primary-key }}"));
+ const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ assert.ok(script.includes('node_modules/.package-lock.json'));assert.ok(script.includes('npm ci --ignore-scripts --no-audit --no-fund --prefer-offline'));
+});

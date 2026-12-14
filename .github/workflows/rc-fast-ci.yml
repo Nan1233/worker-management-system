@@ -47,45 +47,64 @@ jobs:
           echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
           echo "npm=$(npm --version)" >> "$GITHUB_OUTPUT"
           node -e 'const os=require("node:os");console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}))'
+      # Full scope uses one exact archive; partial scopes and cold full misses
+      # retain existing per-area archives and npm ci fallback.
+      - uses: actions/cache/restore@v4
+        id: installed-full
+        if: steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true'
+        with:
+          path: |
+            backend/node_modules
+            frontend/node_modules
+            desktop/node_modules
+          key: installed-full-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ steps.runtime.outputs.npm }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', 'frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', 'desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
       - uses: actions/cache/restore@v4
         id: installed-backend
-        if: steps.scope.outputs.backend == 'true'
+        if: steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
         with:
           path: backend/node_modules
           key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ steps.runtime.outputs.npm }}-backend-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', '.npmrc') }}
       - uses: actions/cache/restore@v4
         id: installed-frontend
-        if: steps.scope.outputs.frontend == 'true'
+        if: steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
         with:
           path: frontend/node_modules
           key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ steps.runtime.outputs.npm }}-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc') }}
       - uses: actions/cache/restore@v4
         id: installed-desktop
-        if: steps.scope.outputs.desktop == 'true'
+        if: steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
         with:
           path: desktop/node_modules
           key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ steps.runtime.outputs.npm }}-desktop-${{ hashFiles('desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
       - name: Run all affected regression lanes and aggregate exit codes
         env:
-          CACHE_BACKEND: ${{ steps.installed-backend.outputs.cache-hit }}
-          CACHE_FRONTEND: ${{ steps.installed-frontend.outputs.cache-hit }}
-          CACHE_DESKTOP: ${{ steps.installed-desktop.outputs.cache-hit }}
+          CACHE_BACKEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-backend.outputs.cache-hit == 'true' }}
+          CACHE_FRONTEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-frontend.outputs.cache-hit == 'true' }}
+          CACHE_DESKTOP: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-desktop.outputs.cache-hit == 'true' }}
           SCOPE_BACKEND: ${{ steps.scope.outputs.backend }}
           SCOPE_FRONTEND: ${{ steps.scope.outputs.frontend }}
           SCOPE_DESKTOP: ${{ steps.scope.outputs.desktop }}
         run: bash scripts/ci/rc-fast-feedback.sh
       - uses: actions/cache/save@v4
-        if: success() && steps.scope.outputs.backend == 'true' && steps.installed-backend.outputs.cache-hit != 'true'
+        if: success() && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-backend.outputs.cache-hit != 'true'
         with:
           path: backend/node_modules
           key: ${{ steps.installed-backend.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
-        if: success() && steps.scope.outputs.frontend == 'true' && steps.installed-frontend.outputs.cache-hit != 'true'
+        if: success() && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-frontend.outputs.cache-hit != 'true'
         with:
           path: frontend/node_modules
           key: ${{ steps.installed-frontend.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
-        if: success() && steps.scope.outputs.desktop == 'true' && steps.installed-desktop.outputs.cache-hit != 'true'
+        if: success() && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-desktop.outputs.cache-hit != 'true'
         with:
           path: desktop/node_modules
           key: ${{ steps.installed-desktop.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v4
+        if: success() && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+        with:
+          path: |
+            backend/node_modules
+            frontend/node_modules
+            desktop/node_modules
+          key: ${{ steps.installed-full.outputs.cache-primary-key }}
