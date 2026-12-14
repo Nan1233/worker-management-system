@@ -1,7 +1,7 @@
 name: RC Browser E2E (disposable, no deploy)
 on:
   push:
-    branches: [fix/release-candidate-2026-12-09]
+    branches: [fix/release-candidate-2026-12-09, fix/gc-accounting-completion]
     paths:
       - '.github/workflows/rc-2026-12-09-browser-e2e.yml'
       - 'frontend/**'
@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    if: github.ref == 'refs/heads/fix/release-candidate-2026-12-09'
+    if: github.ref == 'refs/heads/fix/release-candidate-2026-12-09' || github.ref == 'refs/heads/fix/gc-accounting-completion'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
