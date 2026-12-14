@@ -16,7 +16,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const projection=mapping?project(mapping,{maxReportHours:mapping.maxReportHours}):null;
   const workerPlan = ['CAN','EP'].includes(processCode);
   const explicitK2 = (Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
-  const exportTimes = workerPlan || explicitK2 ? resolveReportExportTimes({...report,process_code:processCode}) : report.excelExportTimes || resolveReportExportTimes(report);
+  const exportTimes = workerPlan || explicitK2 || sx3 ? resolveReportExportTimes({...report,process_code:processCode}) : report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = exportTimes.totalHours;
   const actualTime = exportTimes.actualHours;
   const deductionTime = exportTimes.deductionHours;
