@@ -1488,3 +1488,61 @@ test('Task12 physical machine accounting across nine process scopes',opts,async(
  assert.equal(unknown.machine_performance.saved_line_deduction_hours,0,'known zero non-GC line deductions remain separate from unknown GC physical deductions');
  console.log('TASK12_PHYSICAL_MACHINE_ORACLE_PASS');
 });
+
+test('Task13 six workbook API Dashboard XLSX repeat export oracle',opts,async()=>{
+ const db=state.db,codes=['GC','MAI','DO','XLBV','EP','CAN'];
+ const day=h.vnDate(-25).slice(0,7)+'-03',next=day.slice(0,7)+'-04';
+ const desktop=path.resolve(__dirname,'../../../desktop');
+ const ExcelJS=require(path.join(desktop,'node_modules/exceljs'));
+ const {buildProcessWorkbookLocal}=require(path.join(desktop,'electron/monthlyWorkbookLocal.cjs'));
+ const {WORKBOOK1_FORMS}=require(path.join(desktop,'electron/originalProcessExcelTemplate.cjs'));
+ const admin=await h.createUser(db,{username:'task13-admin',role:'admin'});
+ const token=(await h.loginManagement(admin.username,admin.password)).token;
+ const [processes]=await db.query('SELECT id,process_code FROM processes WHERE process_code IN (?)',[codes]);
+ assert.equal(processes.length,6);
+ for(const p of processes){
+  const code=p.process_code,form=WORKBOOK1_FORMS[code];
+  const actor=await h.createUser(db,{username:'task13-'+code.toLowerCase(),role:'worker',workerCode:'T13'+code,processCodes:[code]});
+  const ids=[];
+  for(const [date,output] of [[day,100],[day,0],[next,50]]){
+   const [row]=await db.query('INSERT INTO production_reports (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,training_percent_snapshot,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[actor.workerId,p.id,date,'A','T13-'+code,'MANUAL',output,0,output,2,2,0,100,100,'approved']);
+   ids.push(row.insertId);
+  }
+  const snapshot=async()=> (await db.query('SELECT * FROM production_reports WHERE id IN (?) ORDER BY id',[ids]))[0];
+  const before=await snapshot();
+  const d=await h.request('GET','/api/dashboard/summary?from='+day+'&to='+next+'&process_id='+p.id,{token});
+  assert.equal(d.status,200,JSON.stringify(d.body));
+  assert.deepEqual([d.body.data.approved_count,d.body.data.total_ok,d.body.data.total_ng],[3,150,0],code);
+  const read=async()=>{
+   const e=await h.request('GET','/api/reports/export-excel/company-data?date='+day+'&process_codes='+code+'&fresh=1',{token});
+   assert.equal(e.status,200,JSON.stringify(e.body));
+   const payload=e.body.data, rows=payload.processes[code].reports;
+   assert.deepEqual(rows.map(x=>Number(x.id)).sort((a,b)=>a-b),ids.slice().sort((a,b)=>a-b),code+' API identities');
+   assert.equal(rows.reduce((sum,x)=>sum+Number(x.actual_output),0),150,code+' API output');
+   const built=await buildProcessWorkbookLocal({date:day,processCode:code,payload});
+   const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
+   const sheet=wb.getWorksheet(form.sheet),sync=wb.getWorksheet('_KTC_SYNC');
+   assert.ok(sheet);assert.equal(sync.state,'veryHidden');
+   const meta=JSON.parse(String(sync.getCell('A1').value));assert.equal(meta.processCode,code);
+   const outputCol=Object.keys(form.fields).find(k=>form.fields[k]==='output');
+   const actual=[];
+   sheet.eachRow(row=>{
+    if(row.getCell('C').value!=='T13'+code)return;
+    const cell=row.getCell(outputCol);actual.push([row.getCell('A').value,cell.type===ExcelJS.ValueType.Formula?cell.result:cell.value]);
+   });
+   assert.deepEqual(actual,[[1,100],[2,0],[1,50]],code+' STT and cached output');
+   for(const sh of wb.worksheets)sh.eachRow(row=>row.eachCell(cell=>{
+    assert.notEqual(cell.type,ExcelJS.ValueType.Error,code+' '+sh.name+'!'+cell.address);
+    if(cell.type===ExcelJS.ValueType.Formula){
+      assert.doesNotMatch(cell.formula,/#REF!|#NAME\\?|_xlfn\\./i,code+' '+sh.name+'!'+cell.address);
+      assert.ok(!(cell.result&&typeof cell.result==='object'&&cell.result.error),code+' cached formula error');
+    }
+   }));
+   return actual;
+  };
+  const first=await read(),second=await read();
+  assert.deepEqual(second,first,code+' repeat export preserves rows');
+  assert.deepEqual(await snapshot(),before,code+' export is read-only');
+ }
+ console.log('TASK13_SIX_WORKBOOK_API_DASHBOARD_XLSX_PASS');
+});
