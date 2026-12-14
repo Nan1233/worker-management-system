@@ -1,0 +1,57 @@
+name: Task 16C isolated focus regression proof
+on:
+  push:
+    branches: ['parallel/task16c-focus-regression-proof']
+permissions:
+  contents: read
+jobs:
+  counterfactual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Same regression, pinned old and new implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=frontend/src/pages/worker/processValidationFocus.ts
+          testfile=frontend/tests/task16c-focus-counterfactual.test.cjs
+          proof="$RUNNER_TEMP/task16c-proof"
+          mkdir -p "$proof"
+          git show cd8d150a5e46289da07a195e283d4126f5ac98bc:"$file" > "$proof/new.ts"
+          git show 5eaa3c89645a6f29789ca456d37e545f90242ebd:"$file" > "$proof/old.ts"
+          cmp "$file" "$proof/new.ts"
+          trap 'cp "$proof/new.ts" "$file"' EXIT
+          cp "$proof/old.ts" "$file"
+          set +e
+          node --test "$testfile" > "$proof/before.tap" 2>&1
+          rc=$?
+          set -e
+          cat "$proof/before.tap"
+          test "$rc" -eq 1
+          grep -F 'TASK16C_STALE_FOCUS_STOLE_NG' "$proof/before.tap"
+          grep -F '# fail 1' "$proof/before.tap"
+          grep -F "actual: 'machine'" "$proof/before.tap"
+          grep -F "expected: 'NG'" "$proof/before.tap"
+          echo TASK16C_BEFORE_EXPECTED_FAILURE
+          cp "$proof/new.ts" "$file"
+          node --test "$testfile" > "$proof/after.tap" 2>&1 || { cat "$proof/after.tap"; exit 1; }
+          cat "$proof/after.tap"
+          grep -F '# pass 1' "$proof/after.tap"
+          grep -F '# fail 0' "$proof/after.tap"
+          node --test --test-name-pattern='validation focus is synchronous' frontend/tests/report-edit-parity.test.cjs
+          cmp "$file" "$proof/new.ts"
+          echo TASK16C_AFTER_PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task16c-before-after-evidence
+          path: ${{ runner.temp }}/task16c-proof/*.tap
+          if-no-files-found: error
