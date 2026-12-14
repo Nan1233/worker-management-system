@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/task16-eslint-diagnostics.yml'
       - 'frontend/scripts/task16-eslint-stats.mjs'
+      - 'frontend/src/**'
   workflow_dispatch:
 permissions:
   contents: read
