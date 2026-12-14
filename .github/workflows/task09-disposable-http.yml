@@ -37,6 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         suite:
+          - {name: XLBV-fast, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
           - {name: XLBV, file: manual-process-lifecycle.http.test.js, pattern: '^XLBV'}
     runs-on: ubuntu-latest
     timeout-minutes: 12
