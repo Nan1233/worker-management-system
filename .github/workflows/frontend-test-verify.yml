@@ -1,4 +1,4 @@
-name: KTC TEST Frontend CI/CD
+name: KTC TEST Frontend CI (no deploy)
 
 on:
   pull_request:
@@ -58,7 +58,7 @@ jobs:
         run: npm run lint
 
 
-      - name: Read-only backend compatibility gate
+      - name: Read-only backend connectivity gate
         run: |
           node <<'NODE'
           const assert = require('node:assert/strict');
@@ -81,6 +81,11 @@ jobs:
       - name: Stamp build provenance
         run: |
           node -e 'require("fs").writeFileSync("dist/ktc-build.json",JSON.stringify({sha:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID}))'
+      - name: Hash release bundle
+        run: |
+          cd dist
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-test-bundle
@@ -106,81 +111,3 @@ jobs:
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/versions/$version" | jq -e --arg v "$version" '.success and .result.id == $v' >/dev/null
           echo "Read access and rollback version verified: $version"
 
-  deploy:
-    needs: [verify, cloudflare-preflight]
-    if: github.ref == 'refs/heads/test' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: ktc-fe-test-deployment
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: frontend-test-bundle
-          path: frontend/dist
-      - name: Deploy and verify or restore previous version
-        working-directory: frontend
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GC_COMPATIBLE_SHA: ${{ vars.KTC_TEST_GC_COMPATIBLE_SHA }}
-          GC_COMPATIBLE_BACKEND_VERSION: ${{ vars.KTC_TEST_GC_COMPATIBLE_BACKEND_VERSION }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          test "$(git ls-remote origin refs/heads/test | cut -f1)" = "$GITHUB_SHA"
-          node -e 'require("node:assert/strict").equal(JSON.parse(require("fs").readFileSync("wrangler.jsonc")).name,"ktc-fe-test")'
-          node -e 'require("node:assert/strict").equal(require("./dist/ktc-build.json").sha,process.env.GITHUB_SHA)'
-          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/ktc-fe-test/deployments"
-          snapshot() { curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api"; }
-          previous=$(snapshot | jq -er '.result.deployments[0].versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id')
-          [[ "$previous" =~ ^[0-9a-f-]{36}$ ]]
-          echo "Previous version: $previous" >> "$GITHUB_STEP_SUMMARY"
-          # Fail closed on untracked deployments: a later timestamp is not Git ancestry.
-          active=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "${api%/deployments}/versions/$previous" | jq -er '.result.annotations["workers/message"] // empty' | sed -nE 's/^Git SHA ([0-9a-f]{40})$/\1/p')
-          [[ "$active" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Active deployment provenance unknown; refusing possible downgrade"; exit 1; }
-          git merge-base --is-ancestor "$active" "$GITHUB_SHA"
-          # A separately reviewed GC compatibility attestation must bind both versions.
-          test "${GC_COMPATIBLE_SHA:-}" = "$GITHUB_SHA"
-          backend_api="${api%/workers/scripts/ktc-fe-test/deployments}/workers/scripts/ktc-be-test/deployments"
-          backend_version=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$backend_api" | jq -er '.result.deployments[0].versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id')
-          test "${GC_COMPATIBLE_BACKEND_VERSION:-}" = "$backend_version"
-          test "$(snapshot | jq -er '.result.deployments[0].versions[0].version_id')" = "$previous"
-          if npx --yes wrangler@4.50.0 deploy --config wrangler.jsonc --name ktc-fe-test --message "Git SHA $GITHUB_SHA" && node <<'NODE'
-          const assert=require('node:assert/strict');
-          const base='https://ktc-fe-test.nan978971.workers.dev';
-          (async()=>{
-            for(let i=0;i<12;i++){
-              try {
-                const get=path=>fetch(base+path,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
-                const r=await get('/ktc-build.json?sha='+process.env.GITHUB_SHA);
-                assert.ok(r.ok);assert.equal((await r.json()).sha,process.env.GITHUB_SHA);
-                const page=await get('/');assert.ok(page.ok);
-                const html=await page.text();assert.match(html,/id="root"/);
-                const scripts=[...html.matchAll(/<script\b[^>]*src="([^"]+\.js)"/g)];
-                assert.ok(scripts.length);
-                for(const [,src] of scripts){const u=new URL(src,base);assert.equal(u.origin,base);const asset=await get(u.pathname);assert.ok(asset.ok);assert.match(asset.headers.get('content-type')||'',/javascript/);}
-                const ready=await fetch('https://ktc-be-test.nan978971.workers.dev/api/health/ready',{signal:AbortSignal.timeout(10000)});
-                assert.ok(ready.ok);assert.equal((await ready.json()).status,'ready');
-                return;
-              }catch(e){if(i===11)throw e;await new Promise(r=>setTimeout(r,5000));}
-            }
-          })().catch(e=>{console.error(e);process.exitCode=1});
-          NODE
-          then
-            snapshot | jq -er '.result.deployments[0] | {id,versions}' >> "$GITHUB_STEP_SUMMARY"
-            echo "Deployed SHA: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          else
-            npx --yes wrangler@4.50.0 rollback "$previous" --yes --config wrangler.jsonc --name ktc-fe-test --message "Rollback failed smoke $GITHUB_SHA"
-            snapshot | jq -e --arg v "$previous" '.result.deployments[0].versions | length == 1 and .[0].version_id == $v and .[0].percentage == 100'
-            exit 1
-          fi
