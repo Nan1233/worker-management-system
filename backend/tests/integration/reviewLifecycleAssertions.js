@@ -178,11 +178,21 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
     assert.deepEqual([d.product_summary[0].quantity,d.product_summary[0].planned_quantity],[93,null]);
     for(const rows of [d.process_summary,d.daily_summary,d.shift_summary])assert.deepEqual([rows[0].ok,rows[0].ng],[90,3]);
   }
+  const assertMapping=(row,eligible=2)=>{
+    if(code!=='XLBV')return;
+    const {savedMapping,summarizeSaved}=require('../../../shared/xlbvSavedSummary.cjs');
+    const m=savedMapping(row);assert.ok(m,'valid saved XLBV mapping');
+    assert.equal(m.eligibleHours,eligible);assert.equal(m.classification,'DIRECT');
+    const summary=summarizeSaved([row]);assert.equal(summary.E4,m.trainingFactor*eligible*m.hourlyRate);assert.equal(summary.F4,m.output);
+    assert.equal(summary.G4,summary.E4>0?m.output/summary.E4:null);
+  };
+  assertMapping(before);
   const update={...(machine?{}:{...body,tt_ok:Number(before.tt_ok)+1,actual_output:Number(before.actual_output)+1}),note:'Synthetic approved correction',reason:'Synthetic approved review',expected_updated_at:before.updated_at};
   const changed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:update});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
   const [[after]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   await assertApprovedHistorical(after,'approved edit');
+  assertMapping(after);
   assert.equal(after.note,'Synthetic approved correction');
   assert.equal(Number(after.source_temp_id),Number(id));
   for(const key of ['process_id','total_time','actual_time','deduction_time','tt_ng','standard_output','training_percent_snapshot'])assert.equal(String(after[key]),String(before[key]),code+' approved edit preserves '+key);
@@ -206,13 +216,14 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
     });
     const baseline=await snapshot();
     await db.query("CREATE TRIGGER xlbv_approved_audit_fault BEFORE INSERT ON activity_logs FOR EACH ROW BEGIN IF NEW.action='REPORT_UPDATED' AND NEW.entity_type='approved_report' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='XLBV injected audit failure'; END IF; END");
-    let failed;try{failed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note:'XLBV rollback probe',reason:'XLBV injected audit failure',expected_updated_at:raceVersion}});}finally{await db.query('DROP TRIGGER xlbv_approved_audit_fault');}
+    let failed;try{failed=await h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{...update,extra_data:{...body.extra_data,xlbv_mapping_v1:{...body.extra_data.xlbv_mapping_v1,eligibleHours:1}},note:'XLBV rollback probe',reason:'XLBV injected audit failure',expected_updated_at:raceVersion}});}finally{await db.query('DROP TRIGGER xlbv_approved_audit_fault');}
     assert.equal(failed.status,500,JSON.stringify(failed.body));assert.deepEqual(await snapshot(),baseline,'failed XLBV edit rolls back parent, children and semantic audit graph');
   }
   const approvedRace=await Promise.all(['Approved concurrent A','Approved concurrent B'].map(note=>h.request('PUT','/api/production/'+approvedId,{token:managerToken,body:{note,reason:'Synthetic concurrent approved edit',expected_updated_at:raceVersion}})));
   assert.deepEqual(approvedRace.map(result=>result.status).sort((a,b)=>a-b),[200,409],code+' concurrent approved writes');
   const [[winnerRow]]=await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]);
   await assertApprovedHistorical(winnerRow,'concurrent approved edit');
+  assertMapping(winnerRow);
   if(code==='XLBV')assert.deepEqual(await checkManualChildren(false,approvedId),beforeNoteChildren,'note-only edit preserves child identities');
   assert.equal(winnerRow.note,approvedRace[0].status===200?'Approved concurrent A':'Approved concurrent B');
   assert.ok(new Date(winnerRow.updated_at).getTime()>new Date(raceVersion).getTime());
@@ -227,6 +238,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   if(machine&&historicalVersionId!==null)assertLines(targetSnapshot.machineLines.map(entry=>entry.line),'persisted snapshot');
   else assertHistorical(targetSnapshot.report,'persisted snapshot');
   assert.equal(targetSnapshot.report.note,after.note);
+  assertMapping(targetSnapshot.report);
   assert.ok(Number.isSafeInteger(targetVersion)&&targetVersion>0);
   const restore=(version,expected_updated_at)=>h.request('POST','/api/production/'+approvedId+'/versions/'+version+'/restore',{token:managerToken,body:{expected_updated_at,reason:'Synthetic restore race'}});
   const readApproved=async()=>(await db.query('SELECT * FROM production_reports WHERE id=?',[approvedId]))[0][0];
@@ -237,6 +249,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   assert.deepEqual(restoreRace.map(r=>r.status).sort((a,b)=>a-b),[200,409],code+' concurrent restores');
   const restored=await readApproved();
   await assertApprovedHistorical(restored,'concurrent restore');
+  assertMapping(restored);
   assert.equal(restored.note,after.note);
   assert.ok(new Date(restored.updated_at).getTime()>new Date(winnerRow.updated_at).getTime());
   assert.equal(await restoreAudit(),preRestoreAudit+1);
@@ -259,5 +272,7 @@ async function verifyReviewLifecycle({db, workerToken, managerToken, body, code,
   for(const key of ['tt_ok','tt_ng','actual_output','total_time','actual_time','deduction_time','training_percent_snapshot','standard_output'])assert.equal(String(final[key]),String(after[key]),code+' restore parity '+key);
   const [[count]]=await db.query('SELECT COUNT(*) AS n FROM production_reports WHERE source_temp_id=?',[id]);
   assert.equal(Number(count.n),1);
+  assertMapping(final);
+  if(code==='XLBV')console.log('XLBV_MAPPING_VERSION_ROLLBACK_CONCURRENCY_PASS');
 }
 module.exports={verifyReviewLifecycle};
