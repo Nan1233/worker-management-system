@@ -290,3 +290,7 @@ Run 49222304982 at ebed46a3: all four XLBV jobs SUCCESS. Final child-line duplic
 
 ### Task 10 SX3 final operational and FAST acceptance — 2026-12-14
 Run 49224530270 at e5334615: FAST job 151433637148 3/3 PASS, 0 fail/skip, log duration 28.10 s; full job 151433636816 4/4 PASS, 0 fail/skip, 50.24 s. Verified SX3_APPROVED_ROLLBACK_PASS, SX3_WORKBOOK_ROUNDTRIP_PASS, SX3_OPERATIONAL_ORACLE_PASS. Operational and FAST gates accepted. Sole Task10 business blocker: Owner approval of candidate T12-2026(1).xlsx identity and N/P/scope mapping, training treatment (candidate O=N*rate has no explicit factor), and applicability of H11 tiers. Candidate G11=F11/E11 and H11 tier structure documented; not authorization to activate. Keep SX3 score NULL. Official 9/20; Task10 IN PROGRESS (external scoring approval only), Task11 not promoted. No operational source changes, MAIN or live DB writes.
+
+
+### Owner decision — Task 10 operational acceptance / scoring deferred
+Owner explicitly defers SX3 scoring until original Excel is available. Task 10 operational PASS (run 49224530270); scoring DEFERRED — OWNER. Preserve score NULL and functionality; do not reopen mapping until original file arrives. Task 10 accepted at revised scope; official 10/20 (50%). Task 11 active; Tasks 12–20 remain pending. SX3 operational aggregation only.
