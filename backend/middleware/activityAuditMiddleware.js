@@ -46,9 +46,10 @@ function sanitize(value, depth = 0) {
     return value;
   }
 
-  const result = {};
+  const result = Object.create(null);
   for (const [key, item] of Object.entries(value)) {
-    if (SECRET_KEYS.has(key)) {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (SECRET_KEYS.has(key) || /password|secret|token|authorization|cookie|apikey|privatekey|credential/.test(normalized)) {
       result[key] = '[redacted]';
       continue;
     }
