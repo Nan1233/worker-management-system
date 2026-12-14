@@ -28,3 +28,28 @@ jobs:
           node-version: '22'
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
       - run: node scripts/ci/task16b-generated-index-plan.cjs
+
+  tidb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - name: Start disposable TiDB 8.5.3
+        run: |
+          docker run -d --name ktc-proof-tidb -p 127.0.0.1:4000:4000 pingcap/tidb:v8.5.3 --store=unistore --path=/tmp/ktc-proof
+          for i in $(seq 1 60); do
+            if mysql --protocol=tcp -h127.0.0.1 -P4000 -uroot -e 'CREATE DATABASE IF NOT EXISTS proof'; then exit 0; fi
+            sleep 2
+          done
+          docker logs ktc-proof-tidb
+          exit 1
+      - run: node scripts/ci/task16b-generated-index-plan.cjs
+        env:
+          KTC_PROOF_PORT: '4000'
+          KTC_PROOF_TIDB: '1'
+      - if: always()
+        run: docker rm -f ktc-proof-tidb || true
