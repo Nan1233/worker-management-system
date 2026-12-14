@@ -47,23 +47,35 @@ function httpError(status, code, message, details) {
   return error;
 }
 
-function normalizeGcParticipationInterval(value, field) {
-  const normalized = String(value || '').trim().replace('T', ' ').replace(/Z$/, '');
-  const parsed = Date.parse(`${normalized}Z`);
-  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(normalized)
-      || !Number.isFinite(parsed)) {
-    throw httpError(422, 'MACHINE_INTERVAL_INVALID', `Khoảng tham gia GC không hợp lệ (${field})`);
-  }
-  return { value: normalized, ms: parsed };
-}
-
-function validateGcIntervalPair(startValue, endValue) {
-  const start = normalizeGcParticipationInterval(startValue, 'bắt đầu');
-  const end = normalizeGcParticipationInterval(endValue, 'kết thúc');
-  if (end.ms <= start.ms || end.ms - start.ms > 24 * 60 * 60 * 1000) {
-    throw httpError(422, 'MACHINE_INTERVAL_INVALID', 'Khoảng tham gia GC phải dài hơn 0 và không quá 24 giờ');
-  }
-  return { participation_start_at: start.value, participation_end_at: end.value };
+// GC line hours are participation budgets. Shared physical hours belong to
+// machine_production_events; only the existing event writer may change them.
+function buildGcApprovedDurationUpdates(storedLines,patchLines) {
+  const fail=message=>{throw httpError(422,'MACHINE_DURATION_INVALID',message);};
+  const hours=value=>{
+    if((typeof value!=='number'&&(typeof value!=='string'||!/^\d+(?:\.\d+)?$/.test(value.trim())))||!Number.isFinite(Number(value))||Number(value)<0||Number(value)>12)fail('GC: thời lượng phải từ 0 đến 12 giờ.');
+    return Number(value);
+  };
+  if(!Array.isArray(patchLines)||!storedLines.length||patchLines.length!==storedLines.length)fail('GC: danh sách dòng máy không khớp.');
+  const seen=new Set();
+  return patchLines.map(patch=>{
+    const stored=storedLines.find(line=>Number(line.id)===Number(patch?.id));
+    if(!stored||seen.has(Number(stored.id))||Object.keys(patch||{}).some(key=>!['id','machine_time_hours','deduction_time_hours','machine_deductions'].includes(key)))fail('GC: chỉ sửa thời lượng dòng máy, không đổi định danh hoặc thời điểm.');
+    seen.add(Number(stored.id));
+    const gross=hours(patch.machine_time_hours===undefined?stored.machine_time_hours:patch.machine_time_hours);
+    const deduction=hours(patch.deduction_time_hours===undefined?stored.deduction_time_hours:patch.deduction_time_hours);
+    if(gross<=0||deduction>=gross)fail('GC: giờ thực tế phải dương.');
+    const previousGross=hours(stored.machine_time_hours),previousDeduction=hours(stored.deduction_time_hours);
+    if(stored.machine_event_id!=null && (deduction!==previousDeduction||patch.machine_deductions!==undefined))
+      throw httpError(422,'MACHINE_EVENT_EDIT_REQUIRED','Khấu trừ vật lý của máy dùng chung phải chỉnh sửa qua sự kiện máy.');
+    if(deduction!==previousDeduction||patch.machine_deductions!==undefined)
+      throw httpError(422,'GC_DEDUCTION_EDIT_REQUIRES_CONTRACT','GC: cần hợp đồng cập nhật khấu trừ máy và công nhân độc lập.');
+    const details=stored.deductions_json;
+    const rate=Number(stored.standard_output);
+    if(!Number.isFinite(rate)||rate<=0||!Number.isFinite(Number(stored.ok_quantity))||Number(stored.ok_quantity)>2*rate*gross+0.0001)fail('GC: thời lượng không phù hợp định mức và sản lượng lịch sử.');
+    return {...stored,machine_time_hours:gross,deduction_time_hours:deduction,deductions_json:details,
+      maximum_output:rate*gross,previous_machine_time_hours:previousGross,previous_deduction_time_hours:previousDeduction,
+      previous_maximum_output:stored.maximum_output,previous_deductions_json:stored.deductions_json};
+  });
 }
 
 // Staged CAN-05: activate only with all CAN writers.
@@ -100,6 +112,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       await assertProcessScope(actor, observed.process_id, {executor:connection, action:'REPORT_APPROVED_EDIT'});
       const [scopeLines] = await connection.query('SELECT machine_id,machine_code FROM production_report_machine_lines WHERE report_id=? ORDER BY machine_id,id', [Number(reportId)]);
       const workDate = observed.work_date instanceof Date ? observed.work_date.toISOString().slice(0,10) : String(observed.work_date).slice(0,10);
+      await connection.query('SELECT id FROM workers WHERE id=? FOR UPDATE',[Number(observed.worker_id)]);
       await productionTempCreateModel.lockMachineCapacityKeys(observed.process_id, workDate, observed.shift, scopeLines, connection);
     }
     let canEditScope = null;
@@ -139,7 +152,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       throw httpError(422, 'PROCESS_CHANGE_NOT_SUPPORTED', 'Không hỗ trợ chuyển báo cáo đã duyệt sang công đoạn khác');
     }
     const isMachineReport = String(before.operation_mode || '').toUpperCase() === 'MACHINE';
-    let gcApprovedIntervalUpdates = null;
+    let gcApprovedDurationUpdates = null;
     let quantityUpdates = null;
     const isMaiDo = [PROCESS_IDS.MAI, PROCESS_IDS.DO].includes(Number(before.process_id));
     const isExplicitK2Machine = isMachineReport && Number(before.process_id)===5 && shortageHours(before.extra_data).present;
@@ -215,54 +228,29 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       }
     }
     if (!quantityUpdates && Object.prototype.hasOwnProperty.call(inputPatch, 'machine_lines')) {
-      if (!isMachineReport || Number(before.process_id) !== PROCESS_IDS.GC || !Array.isArray(inputPatch.machine_lines)) {
-        throw httpError(422, 'MACHINE_LINES_EDIT_NOT_SUPPORTED', 'Chỉ hỗ trợ sửa khoảng tham gia của dòng máy Gia công đã duyệt.');
-      }
-      const [storedLines] = await connection.query(
-        'SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE',
-        [Number(reportId)]
-      );
-      if (!Array.isArray(storedLines) || storedLines.length !== inputPatch.machine_lines.length || !storedLines.length) {
-        throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Danh sách dòng máy đã thay đổi. Hãy tải lại báo cáo trước khi sửa.');
-      }
-      const storedById = new Map(storedLines.map((line) => [Number(line.id), line]));
-      const updates = [];
-      for (const linePatch of inputPatch.machine_lines) {
-        const keys = Object.keys(linePatch || {}).sort();
-        if (keys.some((key) => !['id','participation_start_at','participation_end_at'].includes(key))) {
-          throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Báo cáo Gia công đã duyệt chỉ cho phép sửa giờ bắt đầu/kết thúc; dữ liệu máy và sản lượng được giữ nguyên.');
-        }
-        const lineId = Number(linePatch?.id);
-        const stored = storedById.get(lineId);
-        if (!stored || updates.some((item) => item.id === lineId)) {
-          throw httpError(422, 'MACHINE_LINES_EDIT_INVALID', 'Dòng máy không khớp báo cáo hoặc bị lặp.');
-        }
-        const interval = validateGcIntervalPair(linePatch.participation_start_at, linePatch.participation_end_at);
-        updates.push({
-          id: lineId,
-          ...interval,
-          previous_participation_start_at: stored.participation_start_at,
-          previous_participation_end_at: stored.participation_end_at,
-          machine_id: stored.machine_id,
-          machine_code: stored.machine_code
-        });
-      }
-      const machineLines = updates.map((line) => ({ ...line }));
-      // Machine and shift locks were acquired before locking the report.
-      const capacity = await validateMachineWorkerCapacityLocked({
-        executor: connection,
-        processCode: 'GC',
-        processId: before.process_id,
-        machineLines,
-        workerId: before.worker_id,
-        workDate: before.work_date,
-        shift: before.shift,
-        excludeApprovedReportId: Number(reportId)
+      if (!isMachineReport || Number(before.process_id)!==PROCESS_IDS.GC)
+        throw httpError(422,'MACHINE_LINES_EDIT_NOT_SUPPORTED','Chỉ hỗ trợ sửa thời lượng dòng máy Gia công đã duyệt.');
+      if(source==='excel'||!expectedUpdatedAt||!Number.isFinite(Date.parse(expectedUpdatedAt))||String(before.status??lockedRows[0].status)!=='approved')
+        throw httpError(422,'MACHINE_EDIT_VERSION_REQUIRED','Cần phiên bản báo cáo đã duyệt hợp lệ và màn hình chỉnh sửa chi tiết.');
+      if(Object.keys(inputPatch).some(key=>!['machine_lines','note','process_id','reason','expected_updated_at'].includes(key)))
+        throw httpError(422,'MACHINE_LINES_EDIT_INVALID','GC: chỉ sửa thời lượng dòng máy và ghi chú.');
+      const [storedLines]=await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id FOR UPDATE',[Number(reportId)]);
+      gcApprovedDurationUpdates=buildGcApprovedDurationUpdates(storedLines,inputPatch.machine_lines);
+      const capacity=await validateMachineWorkerCapacityLocked({
+        executor:connection,processCode:'GC',processId:before.process_id,workerId:before.worker_id,
+        workDate:before.work_date instanceof Date?before.work_date.toISOString().slice(0,10):String(before.work_date).slice(0,10),
+        shift:before.shift,machineLines:gcApprovedDurationUpdates,excludeApprovedReportId:Number(reportId),
+        excludeTempReportId:lockedRows[0].source_temp_id
       });
-      if (!capacity.valid) {
-        throw httpError(422, 'MACHINE_WORKER_LIMIT_EXCEEDED', 'Khoảng tham gia chồng lấn hoặc vượt số công nhân được cấu hình cho máy.', capacity.errors);
-      }
-      gcApprovedIntervalUpdates = updates;
+      if(!capacity.valid)throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','GC: vượt giới hạn máy hoặc thời lượng trong ngày/ca.',capacity.errors);
+      if(gcApprovedDurationUpdates.some(l=>l.deduction_time_hours!==l.previous_deduction_time_hours||JSON.stringify(l.deductions_json)!==JSON.stringify(l.previous_deductions_json)))
+        throw httpError(422,'GC_DEDUCTION_EDIT_REQUIRES_CONTRACT','GC: cần hợp đồng cập nhật khấu trừ máy và công nhân độc lập.');
+      // The persisted split-GC contract is gross=sum(line gross), actual=0.
+      // Do not infer independent worker totals for other historical layouts.
+      const sum=(field)=>gcApprovedDurationUpdates.reduce((n,l)=>n+Number(l[field]),0);
+      if(Number(before.actual_time)!==0||Math.abs(Number(before.total_time)-sum('previous_machine_time_hours'))>1e-7||
+        Math.abs(Number(before.deduction_time)-sum('previous_deduction_time_hours'))>1e-7)
+        throw httpError(422,'GC_DURATION_LAYOUT_UNSUPPORTED','GC: báo cáo lịch sử có cấu trúc giờ công độc lập cần quy tắc cập nhật riêng.');
     }
     const aggregateKeys = ['standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'machine_no', 'product_name', 'defects', 'deductions', 'total_time', 'actual_time', 'deduction_time'];
     if (isMachineReport && aggregateKeys.some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
@@ -280,6 +268,10 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       defects: normalizedPatch.defects ?? before.defects,
       deductions: normalizedPatch.deductions ?? before.deductions
     };
+    if(gcApprovedDurationUpdates){
+      payload.total_time=gcApprovedDurationUpdates.reduce((n,l)=>n+l.machine_time_hours,0);
+      // Keep zero parent actual time and existing worker deductions unchanged.
+    }
     let gcExtra = null;
     if (Number(before.process_id) === PROCESS_IDS.GC) {
       const {parseExtraData} = require('../../shared/productionMetricPrimitives.cjs');
@@ -493,21 +485,15 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         for (const d of line.defects) await connection.query('INSERT INTO production_report_machine_defects(machine_line_id,defect_type_id,defect_code,defect_name,quantity) VALUES(?,?,?,?,?)',[line.id,d.defect_type_id,d.defect_code,d.defect_name,d.quantity]);
       }
     }
-    if (gcApprovedIntervalUpdates) {
-      for (const interval of gcApprovedIntervalUpdates) {
-        const [updated] = await connection.query(
-          `UPDATE production_report_machine_lines
-              SET participation_start_at=?,participation_end_at=?
-            WHERE id=? AND report_id=?`,
-          [interval.participation_start_at, interval.participation_end_at, interval.id, Number(reportId)]
-        );
-        if (Number(updated?.affectedRows) !== 1) {
-          throw httpError(409, 'MACHINE_LINE_VERSION_CONFLICT', 'Dòng máy đã thay đổi. Hãy tải lại báo cáo trước khi lưu.');
-        }
+    if(gcApprovedDurationUpdates){
+      for(const line of gcApprovedDurationUpdates){
+        const [updated]=await connection.query('UPDATE production_report_machine_lines SET machine_time_hours=?,maximum_output=? WHERE id=? AND report_id=?',
+          [line.machine_time_hours,line.maximum_output,line.id,Number(reportId)]);
+        if(Number(updated?.affectedRows)!==1)throw httpError(409,'MACHINE_LINE_VERSION_CONFLICT','Dòng máy đã thay đổi.');
       }
     }
 
-    if (!canEpNoteOnly) {
+    if (!canEpNoteOnly && !gcApprovedDurationUpdates) {
       await connection.query('DELETE FROM production_report_defects WHERE report_id=?', [Number(reportId)]);
       for (const item of validation.normalized.defects) {
         await connection.query('INSERT INTO production_report_defects(report_id,defect_type_id,quantity) VALUES(?,?,?)', [Number(reportId), item.defect_type_id, item.quantity]);
@@ -525,12 +511,10 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       before: quantityUpdates.map(l=>({id:l.id,...l.before})),
       after: quantityUpdates.map(l=>({id:l.id,ok:l.ok,ng:l.ng,actual:l.actual,defects:l.defects}))
     };
-    if (gcApprovedIntervalUpdates?.length) {
-      changedFields.machine_lines_participation_interval = {
-        before: gcApprovedIntervalUpdates.map(({ id, previous_participation_start_at, previous_participation_end_at }) => ({ id, participation_start_at: previous_participation_start_at, participation_end_at: previous_participation_end_at })),
-        after: gcApprovedIntervalUpdates.map(({ id, participation_start_at, participation_end_at }) => ({ id, participation_start_at, participation_end_at }))
-      };
-    }
+    if(gcApprovedDurationUpdates?.length)changedFields.machine_line_durations={
+      before:gcApprovedDurationUpdates.map(l=>({id:l.id,machine_time_hours:l.previous_machine_time_hours,maximum_output:l.previous_maximum_output})),
+      after:gcApprovedDurationUpdates.map(l=>({id:l.id,machine_time_hours:l.machine_time_hours,maximum_output:l.maximum_output}))
+    };
     await AuditService.logActivity({
       userId,
       action: source === 'excel' ? 'REPORT_UPDATED_FROM_EXCEL' : 'REPORT_UPDATED',
