@@ -121,14 +121,23 @@ exports.getApprovedReports = async (req, res) => {
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                  AND COALESCE(pr.standard_output,0)=0
-                THEN COALESCE((
-                  SELECT SUM(
-                           GREATEST(0,COALESCE(ml.machine_time_hours,0))
-                           * GREATEST(0,COALESCE(ml.standard_output,0))
-                         )
-                         / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0))),0)
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                THEN CASE WHEN UPPER(COALESCE(p.process_code,''))='GC'
+                  THEN COALESCE((
+                    SELECT SUM(
+                             GREATEST(0,COALESCE(ml.machine_time_hours,0))
+                             * GREATEST(0,COALESCE(ml.standard_output,0))
+                           )
+                           / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0))),0)
+                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                  ),0)
+                  ELSE COALESCE((
+                    SELECT SUM(
+                             GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
+                             * GREATEST(0,COALESCE(ml.standard_output,0))
+                           )
+                           / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
+                      FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
+                  ),0) END
                 ELSE pr.standard_output
               END AS standard_output
          FROM production_reports pr
