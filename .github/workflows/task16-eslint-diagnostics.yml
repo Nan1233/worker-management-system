@@ -1,7 +1,7 @@
 name: Task 16 ESLint file diagnostics
 on:
   push:
-    branches: [fix/gc-accounting-completion]
+    branches: [fix/gc-accounting-completion, 'parallel/task16-controlled-performance']
     paths:
       - '.github/workflows/task16-eslint-diagnostics.yml'
       - 'frontend/scripts/task16-eslint-stats.mjs'
@@ -11,6 +11,7 @@ permissions:
   contents: read
 jobs:
   profile:
+    if: github.ref != 'refs/heads/parallel/task16-controlled-performance'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,4 +29,29 @@ jobs:
         with:
           name: eslint-file-stats
           path: frontend/eslint-stats.json
+          if-no-files-found: error
+  controlled:
+    if: github.ref == 'refs/heads/parallel/task16-controlled-performance'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/ci/task16-controlled-lint.test.cjs
+      - name: Install identical dependencies once
+        run: |
+          for area in backend frontend desktop; do
+            npm ci --prefix "$area" --ignore-scripts --no-audit --no-fund
+          done
+      - name: Counterbalanced sequential full-lane trials
+        run: node scripts/ci/task16-controlled-lint.cjs "$RUNNER_TEMP/task16-ab"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task16-controlled-ab
+          path: ${{ runner.temp }}/task16-ab
           if-no-files-found: error

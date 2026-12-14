@@ -65,7 +65,17 @@ install() {
 backend() { (cd backend; node --test --test-concurrency=1 tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js tests/task16-persistence-duplicate.test.js tests/production-temp-facade-atomicity.test.js tests/production-temp-audit-existence.test.js); }
 frontend_unit() { (cd frontend; node --test --test-concurrency=1 tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs tests/worker-report-gc-duration.behavior.test.cjs); }
 frontend_typecheck() { (cd frontend; node node_modules/typescript/bin/tsc -b --pretty false); }
-frontend_lint() { (cd frontend; TIMING=1 node node_modules/eslint/bin/eslint.js . --concurrency off); }
+frontend_lint() {
+  (
+    cd frontend
+    if [[ -n "${KTC_AB_LINT_MODE:-}" ]]; then
+      [[ "$KTC_AB_LINT_MODE" =~ ^(off|2|auto)$ && -n "${KTC_AB_LINT_JSON:-}" && -n "${KTC_AB_LINT_RESOURCE:-}" ]] || exit 2
+      /usr/bin/time -v -o "$KTC_AB_LINT_RESOURCE" node node_modules/eslint/bin/eslint.js . --concurrency "$KTC_AB_LINT_MODE" --format json --output-file "$KTC_AB_LINT_JSON"
+    else
+      TIMING=1 node node_modules/eslint/bin/eslint.js . --concurrency off
+    fi
+  )
+}
 desktop() { (cd desktop; node --test --test-concurrency=1 tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs); }
 # Four CPU runner: one lint process, one tsc process, and one test file per test lane.
 # Short unit/backend lanes finish first; desktop can then use the released CPU.
