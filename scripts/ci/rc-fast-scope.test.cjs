@@ -42,3 +42,24 @@ test('full dependency archive is exact, scoped, and preserves per-area cold fall
  const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
  assert.ok(script.includes('node_modules/.package-lock.json'));assert.ok(script.includes('npm ci --ignore-scripts --no-audit --no-fund --prefer-offline'));
 });
+
+
+test('FAST prioritizes critical lint without reducing test scope or changing lint rules',()=>{
+ const fs=require('node:fs');const path=require('node:path');
+ const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ assert.match(script,/backend\(\) \{ \(cd backend; nice -n 5 node --test --test-concurrency=1 /);
+ assert.match(script,/frontend_unit\(\) \{ \(cd frontend; nice -n 5 node --test --test-concurrency=1 /);
+ assert.match(script,/frontend_typecheck\(\) \{ \(cd frontend; nice -n 3 node node_modules\/typescript\/bin\/tsc -b --pretty false/);
+ assert.match(script,/desktop\(\) \{ \(cd desktop; nice -n 3 node --test --test-concurrency=1 /);
+ assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 node node_modules\/eslint\/bin\/eslint.js \. --concurrency off/);
+ assert.ok(script.includes('start frontend-unit frontend_unit'));
+ assert.ok(script.includes('start frontend-typecheck frontend_typecheck'));
+ assert.ok(script.includes('start frontend-lint frontend_lint'));
+ assert.ok(script.includes('wait "${pids[i]}" || rc=$?'));
+ for(const workflow of ['isolated-load-test.yml','task15-security-http.yml','rc-2026-12-09-browser-e2e.yml']){
+  const yaml=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows',workflow),'utf8');
+  assert.ok(yaml.includes("- 'scripts/ci/rc-fast-feedback.sh'"));
+  assert.equal(legacyMatches(workflow,['scripts/ci/rc-fast-feedback.sh']),false);
+ }
+ assert.deepEqual(classify(['scripts/ci/rc-fast-feedback.sh'],ref),full);
+});

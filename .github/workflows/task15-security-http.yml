@@ -4,6 +4,7 @@ on:
   push:
     branches: ['fix/security-task15', 'fix/gc-accounting-completion']
     paths:
+      - 'scripts/ci/rc-fast-feedback.sh'
       - 'backend/**'
       - '.github/workflows/task15-security-http.yml'
       - 'desktop/tests/production-calculation-engine.test.cjs'
