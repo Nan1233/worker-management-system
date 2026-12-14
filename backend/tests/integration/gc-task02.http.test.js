@@ -83,8 +83,6 @@ const reportBody = (requestId, lines = products) => ({
   standard_output: 100, client_request_id: requestId, defects: [], deductions: [],
   machine_lines: lines.map((product_code, index) => ({
     machine_id: 5, machine_code: '5', product_code, machine_time_hours: 2,
-    participation_start_at: `${workDate} ${String(index * 2).padStart(2,'0')}:00:00`,
-    participation_end_at: `${workDate} ${String(index * 2 + 2).padStart(2,'0')}:00:00`,
     standard_output: 100, ok_quantity: 150, ng_quantity: 0, defects: [], deductions: []
   }))
 });
@@ -116,25 +114,30 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
   const ids = lines.map(line => line.temp_report_id);
   const sharedWorker = await h.submitReport(state.secondWorkerToken, reportBody('gc02-second-worker', ['SYNTH-X']));
   assert.equal(sharedWorker.status, 201, JSON.stringify(sharedWorker.body));
-  const normalHandoffBody = (requestId, startHour, endHour) => {
+  const durationBody = (requestId, hours, machineId=6, machineCode='ML6') => {
     const body = reportBody(requestId, ['SYNTH-X']);
-    body.machine_no = 'ML6';
-    body.machine_lines[0].machine_id = 6;
-    body.machine_lines[0].machine_code = 'ML6';
-    body.machine_lines[0].participation_start_at = `${workDate} ${String(startHour).padStart(2,'0')}:00:00`;
-    body.machine_lines[0].participation_end_at = `${workDate} ${String(endHour).padStart(2,'0')}:00:00`;
-    return body;
+    return {...body,machine_no:machineCode,total_time:hours,actual_time:hours,
+      machine_lines:[{...body.machine_lines[0],machine_id:machineId,machine_code:machineCode,machine_time_hours:hours}]};
   };
-  const normalHandoffA = await h.submitReport(state.workerToken, normalHandoffBody('gc02-normal-handoff-a', 8, 10));
-  assert.equal(normalHandoffA.status, 201, JSON.stringify(normalHandoffA.body));
-  const normalHandoffB = await h.submitReport(state.secondWorkerToken, normalHandoffBody('gc02-normal-handoff-b', 10, 12));
-  assert.equal(normalHandoffB.status, 201, JSON.stringify(normalHandoffB.body));
-  const normalOverlap = await h.submitReport(state.thirdWorkerToken, normalHandoffBody('gc02-normal-overlap', 9, 11));
-  assert.equal(normalOverlap.status, 422, JSON.stringify(normalOverlap.body));
-  assert.equal(normalOverlap.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
-  const thirdWorker = await h.submitReport(state.thirdWorkerToken, reportBody('gc02-third-worker', ['SYNTH-X']));
-  assert.equal(thirdWorker.status, 422, JSON.stringify(thirdWorker.body));
-  assert.equal(thirdWorker.body.code, 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  const normalHandoffA = await h.submitReport(state.workerToken, durationBody('gc02-normal-handoff-a',6));
+  assert.equal(normalHandoffA.status,201,JSON.stringify(normalHandoffA.body));
+  const normalHandoffB = await h.submitReport(state.secondWorkerToken, durationBody('gc02-normal-handoff-b',6));
+  assert.equal(normalHandoffB.status,201,JSON.stringify(normalHandoffB.body));
+  const normalOverflow = await h.submitReport(state.thirdWorkerToken,durationBody('gc02-normal-overflow',1));
+  assert.equal(normalOverflow.status,422,JSON.stringify(normalOverflow.body));
+  assert.equal(normalOverflow.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+  const thirdWorker = await h.submitReport(state.thirdWorkerToken,durationBody('gc02-third-worker',12,5,'5'));
+  assert.equal(thirdWorker.status,201,JSON.stringify(thirdWorker.body));
+  const fourthWorker = await h.submitReport(state.fourthWorkerToken,durationBody('gc02-shared-overflow',5,5,'5'));
+  assert.equal(fourthWorker.status,422,JSON.stringify(fourthWorker.body));
+  assert.equal(fourthWorker.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');
+  const [handoffRows]=await state.db.query('SELECT machine_time_hours,participation_start_at,participation_end_at FROM production_temp_machine_lines WHERE temp_report_id IN (?,?)',[normalHandoffA.body.id,normalHandoffB.body.id]);
+  assert.equal(handoffRows.length,2);
+  for(const row of handoffRows){
+    assert.equal(Number(row.machine_time_hours),6);
+    assert.equal(row.participation_start_at,null);
+    assert.equal(row.participation_end_at,null);
+  }
   const env = process.env;
   const independent = await mysql.createConnection({
     host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
