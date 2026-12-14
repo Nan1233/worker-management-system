@@ -1,0 +1,29 @@
+name: Task16 backend hang diagnostic
+on:
+  push:
+    branches: ['parallel/task16-backend-hang-diagnostic']
+    paths:
+      - '.github/workflows/task16-backend-hang-diagnostic.yml'
+      - 'scripts/ci/backend-hang-diagnostic.cjs'
+      - 'scripts/ci/backend-resource-probe.cjs'
+      - 'backend/tests/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/parallel/task16-backend-hang-diagnostic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Isolated backend files
+        run: node scripts/ci/backend-hang-diagnostic.cjs
