@@ -801,3 +801,21 @@ test('XLBV v1 workbook preserves native target and achievement formulas independ
  assert.deepEqual(book.worksheets.filter(s=>!s.name.startsWith('_KTC_')).map(s=>s.name),['XLBV','TỔNG ĐIỂM']);
  assert.equal(book.getWorksheet('TỔNG ĐIỂM').state,'visible');
 });
+
+test('Task13 actual XLSX physical event metadata preserves authoritative deduction and NULL/0', async()=>{
+ const event={id:13001,process_id:1,machine_id:5,machine_code:'5',product_code:'SYNTH-GC',work_date:'2026-12-01',shift:'A',status:'approved',machine_time_hours:8,physical_deduction_hours:'0.5000',physical_ok_quantity:90,physical_ng_quantity:10,physical_counted_output:100,physical_total_output:100,maximum_output:800,standard_output:100};
+ const reports=[1,2].map((cut,i)=>({id:13100+i,process_code:'GC',operation_mode:'MACHINE',status:'approved',dataSource:'production_reports',isApprovedDatabaseRecord:true,work_date:event.work_date,worker_code:'SYNTH-'+i,full_name:'Synthetic worker',shift:'A',machine_no:'5',product_name:event.product_code,total_time:4,actual_time:4-cut,deduction_time:cut,standard_output:100,training_percent_snapshot:100,actual_output:100,tt_ok:90,tt_ng:10,deductions:[{hours:cut}],defects:[],machineLines:[{id:13200+i,machine_event_id:event.id,machine_id:5,machine_code:'5',product_code:event.product_code,machine_time_hours:4,deduction_time_hours:cut,deductions_json:JSON.stringify([{deduction_code:'WORKER',hours:cut}]),standard_output:100,maximum_output:400,counted_output:100,ok_quantity:90,ng_quantity:10}]}));
+ const build=async events=>{
+   const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'GC',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{GC:{reports,physicalMachineEvents:events}}}});
+   const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
+   const meta=wb.getWorksheet('_KTC_MACHINE_EVENTS');assert.ok(meta);assert.equal(meta.state,'veryHidden');
+   return meta;
+ };
+ const meta=await build([event,{...event}]);
+ assert.equal(meta.rowCount,2,'one physical event despite duplicate payload and two worker credits');
+ assert.deepEqual([meta.getCell('A2').value,meta.getCell('K2').value,meta.getCell('O2').value,meta.getCell('P2').value,meta.getCell('Q2').value],[13001,8,.5,null,'TOTAL_ONLY_NO_BREAKDOWN']);
+ const other=await build([{...event,physical_deduction_hours:null},{...event,id:13002,physical_deduction_hours:0},{...event,id:13003,physical_deduction_hours:undefined}]);
+ assert.equal(other.rowCount,4);
+ assert.deepEqual([2,3,4].map(row=>[other.getCell('O'+row).value,other.getCell('Q'+row).value]),[[null,'PHYSICAL_DEDUCTION_UNKNOWN'],[0,'NO_DEDUCTION_RECORDED'],[null,'PHYSICAL_DEDUCTION_UNKNOWN']]);
+ console.log('TASK13_PHYSICAL_EVENT_XLSX_ROUNDTRIP_PASS');
+});
