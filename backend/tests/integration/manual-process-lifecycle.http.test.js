@@ -1280,6 +1280,8 @@ test('XLBV mapped dashboard independent oracle for classification zero legacy an
  await add(actor.workerId,'OUTSIDE',0,40,'ORACLE-OUTSIDE');
  await add(actor.workerId,'DIRECT',0,0,'ORACLE-ZERO');
  await add(legacy.workerId,null,0,10,'ORACLE-OLD');
+ // Two child machine lines must not multiply a manual XLBV parent in dashboard aggregates.
+ for(const machine of ['ORACLE-M1','ORACLE-M2']) await db.query('INSERT INTO production_report_machine_lines (report_id,machine_code,product_code,ok_quantity,ng_quantity,counted_output) VALUES (?,?,?,?,?,?)',[id,machine,'ORACLE-DIRECT',190,0,190]);
  const [rows]=await db.query("SELECT * FROM production_reports WHERE worker_id=? AND work_date=? AND status='approved'",[actor.workerId,day]);
  const {buildCommonProcessMonthlySummaries}=require('../../services/maiDoMonthlySummary');
  const [api]=buildCommonProcessMonthlySummaries([...rows,rows.find(r=>Number(r.id)===Number(id))]);
@@ -1288,6 +1290,9 @@ test('XLBV mapped dashboard independent oracle for classification zero legacy an
  assert.equal(res.status,200,JSON.stringify(res.body));const d=res.body.data;
  const w=d.worker_summary.find(r=>r.worker_code==='XORACLE'),old=d.worker_summary.find(r=>r.worker_code==='XOLD');
  assert.deepEqual([w.actual_output,w.planned_output,w.completion_percent,w.score],[260,200,95,20]);
+ assert.equal(w.report_count,4);
+ assert.deepEqual([d.approved_count,d.total_ok,d.total_ng],[5,270,0]);
+ const direct=d.product_summary.find(r=>r.product_code==='ORACLE-DIRECT');assert.deepEqual([direct.quantity,direct.ok,direct.ng,direct.report_count],[190,190,0,1]);
  assert.deepEqual([old.planned_output,old.completion_percent,old.score],[null,null,null]);
  const m=d.xlbv_monthly_summary.find(r=>r.worker_id===actor.workerId);
  assert.deepEqual([m.E4,m.F4,m.G4,m.H4],[200,190,.95,20]);
