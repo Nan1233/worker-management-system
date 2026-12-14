@@ -22,6 +22,9 @@ on:
       - 'backend/services/**'
       - 'backend/routes/**'
       - 'backend/middleware/**'
+      - 'backend/utils/submitProfiler.js'
+      - 'scripts/zero-cost/summarize-submit-profile.cjs'
+      - 'backend/tests/submit-profiler.test.js'
 permissions:
   contents: read
 jobs:
