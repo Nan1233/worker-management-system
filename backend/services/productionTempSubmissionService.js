@@ -350,6 +350,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     });
                 }
             } else if (machineLines.length) {
+                if (authoritativeCode === 'GC') {
+                    // The four-machine rule spans reports, including disjoint
+                    // machines. Serialize the worker before reading occupancy.
+                    // Pending edits already acquire the worker row before machine locks.
+                    await query(parentConnection, 'SELECT id FROM workers WHERE id=? FOR UPDATE', [workerId]);
+                }
                 await createModel.lockMachineCapacityKeys(data.process_id, data.work_date, data.shift, machineLines, parentConnection);
                 const capacity = await validateMachineWorkerCapacityLocked({
                     executor: parentConnection,
@@ -361,7 +367,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     shift: data.shift
                 });
                 if (!capacity.valid) {
-                    const error = new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.");
+                    const error = new Error(authoritativeCode === 'GC'
+                        ? "Gia công: vượt giới hạn máy hoặc tổng thời lượng tham gia trong ngày/ca."
+                        : "Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.");
                     error.status = 422;
                     error.code = "MACHINE_WORKER_LIMIT_EXCEEDED";
                     error.isPublic = true;
