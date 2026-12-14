@@ -37,8 +37,9 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const target = workerPlan
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
-  const standard = unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const gcUnknownTime = processCode === 'GC' && actualTime == null;
+  const standard = gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const achievement = gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
   const ok = unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
   const ng = unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
   const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv ? null : 0;
@@ -56,7 +57,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const values = [
     index + 1, report.worker_code ?? '', report.full_name ?? report.worker_name ?? '', report.machine_no ?? '', report.shift ?? '',
     unresolvedXlbv ? (mapping?.trainingFactor??null) : trainingFactor, totalTime, actualTime,
-    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, (workerPlan || unresolvedXlbv) && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
+    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, (workerPlan || unresolvedXlbv || processCode === 'GC') && (standard === null || actual === null) ? null : Math.max(0, standard - actual),
     ...deductionValues,
     report.product_name ?? '', standard, actual, achievement,
     workDate ? new Date(`${workDate}T00:00:00`) : null,
