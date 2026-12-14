@@ -796,3 +796,41 @@ test('XLBV historical quantities render distinctly in worker history',async({bro
  test('XLBV saved detail parity in worker and manager approved views',async({browser})=>{
  const c=await phoneContext(browser),d=await browser.newContext();try{const w=await c.newPage();await loginWorker(w,'E2E-DASH');await w.goto(route('/worker/history'));const row=w.getByRole('row').filter({hasText:'UI-VALID'});await row.getByRole('button',{name:'Chi tiết'}).click();const card=w.getByTestId('xlbv-saved-kpi');await expect(card).toContainText('93');await expect(card.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');const id=hashPath(w).split('/').pop();expect(Number(id)).toBeGreaterThan(0);const m=await d.newPage();await loginManagement(m,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);await m.goto(route('/manager/report/'+id+'?source=approved'));await expect(m.getByTestId('xlbv-saved-kpi')).toContainText('93');await expect(m.getByTestId('xlbv-saved-kpi').getByText('% năng suất').locator('..').locator('strong')).toHaveText('—');}finally{await c.close();await d.close();}
 });
+
+test('Task14 Worker home real browser loading error retry and responsive accessible KPI', async({browser})=>{
+ const context=await phoneContext(browser);
+ try{
+  const page=await context.newPage();
+  await loginWorker(page,'E2E-ALL');
+  const endpoint='**/api/production-temp/my?*';
+  let release!:()=>void;
+  const blocked=new Promise<void>(resolve=>{release=resolve;});
+  let calls=0;
+  await page.route(endpoint,async intercepted=>{
+   calls++;
+   if(calls===1){await blocked;await intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic temporary failure'})});}
+   else await intercepted.continue();
+  });
+  await page.goto(route('/worker'));
+  await page.reload();
+  const metrics=page.locator('.worker-home-metrics');
+  await expect(metrics).toHaveAttribute('aria-busy','true');
+  await expect(metrics.locator('strong')).toHaveText(['—','—','—','—']);
+  release();
+  await expect(page.locator('.worker-home-report-list').getByRole('alert')).toBeVisible();
+  await expect(metrics.locator('strong')).toHaveText(['—','—','—','—']);
+  const retry=page.getByRole('button',{name:'Thử lại',exact:true});
+  await retry.focus();await expect(retry).toBeFocused();
+  const recovered=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/production-temp/my'&&r.status()===200);
+  await retry.press('Enter');await recovered;
+  await expect(metrics).toHaveAttribute('aria-busy','false');
+  await expect(page.locator('.worker-home-report-list').getByRole('alert')).toHaveCount(0);
+  expect(calls).toBe(2);
+  for(const size of [{width:390,height:844},{width:1440,height:900}]){
+   await page.setViewportSize(size);
+   await expect(metrics).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();
+  }
+  console.log('TASK14_WORKER_HOME_BROWSER_RECOVERY_PASS');
+ }finally{await context.close();}
+});
