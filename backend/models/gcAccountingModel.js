@@ -1,4 +1,5 @@
 'use strict';
+const {query}=require('./productionTempModelShared');
 // Transaction ownership and authorization belong to the caller.
 // Existing request identity is worker-scoped, not globally unique.
 // Use exact UTF-8 bytes so case-sensitive client request identities are not merged.
@@ -34,7 +35,7 @@ function scope({processId,workDate,shift}) {
   return [1,day,shift];
 }
 async function readWorkerGroup(executor,workerId,requestId,{lock=false}={}) {
-  const [rows]=await executor.query('SELECT worker_id,gc_group_request_id,process_id,work_date,shift,worker_total_hours,worker_deduction_hours,group_version FROM gc_worker_report_groups WHERE worker_id=? AND gc_group_request_id=?'+(lock?' FOR UPDATE':''),groupKey(workerId,requestId));
+  const rows=await query(executor,'SELECT worker_id,gc_group_request_id,process_id,work_date,shift,worker_total_hours,worker_deduction_hours,group_version FROM gc_worker_report_groups WHERE worker_id=? AND gc_group_request_id=?'+(lock?' FOR UPDATE':''),groupKey(workerId,requestId));
   return rows[0]??null;
 }
 async function createWorkerGroup(connection,input) {
@@ -42,7 +43,7 @@ async function createWorkerGroup(connection,input) {
   const gross=hours(input.workerTotalHours),deduction=hours(input.workerDeductionHours);
   netHours(gross,deduction);
   // Plain INSERT: a duplicate key must fail, never silently overwrite another group.
-  await connection.query('INSERT INTO gc_worker_report_groups (worker_id,gc_group_request_id,process_id,work_date,shift,worker_total_hours,worker_deduction_hours) VALUES (?,?,?,?,?,?,?)',[...key,...dimensions,gross,deduction]);
+  await query(connection,'INSERT INTO gc_worker_report_groups (worker_id,gc_group_request_id,process_id,work_date,shift,worker_total_hours,worker_deduction_hours) VALUES (?,?,?,?,?,?,?)',[...key,...dimensions,gross,deduction]);
 }
 async function updateWorkerGroupHours(connection,input) {
   const key=groupKey(input.workerId,input.requestId), dimensions=scope(input);
@@ -57,13 +58,13 @@ async function updateWorkerGroupHours(connection,input) {
     throw invalid('GC_GROUP_VERSION_REQUIRED');
   const conflict=()=>Object.assign(new Error('Phiên bản nhóm GC đã thay đổi'),{status:409,code:'GC_GROUP_VERSION_CONFLICT',isPublic:true});
   if(Number(row.group_version)!==Number(expected))throw conflict();
-  const [result]=await connection.query('UPDATE gc_worker_report_groups SET worker_total_hours=?,worker_deduction_hours=?,group_version=group_version+1 WHERE worker_id=? AND gc_group_request_id=? AND group_version=?',[gross,deduction,...key,Number(expected)]);
+  const result=await query(connection,'UPDATE gc_worker_report_groups SET worker_total_hours=?,worker_deduction_hours=?,group_version=group_version+1 WHERE worker_id=? AND gc_group_request_id=? AND group_version=?',[gross,deduction,...key,Number(expected)]);
   if(Number(result?.affectedRows)!==1)throw conflict();
   return {worker_total_hours:gross,worker_deduction_hours:deduction,group_version:Number(expected)+1};
 }
 async function readPhysicalEvent(executor,eventId,{lock=false}={}) {
   if(!Number.isSafeInteger(Number(eventId))||Number(eventId)<=0)throw invalid('GC_EVENT_ID_INVALID');
-  const [rows]=await executor.query('SELECT id,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE id=? AND process_id=1'+(lock?' FOR UPDATE':''),[Number(eventId)]);
+  const rows=await query(executor,'SELECT id,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE id=? AND process_id=1'+(lock?' FOR UPDATE':''),[Number(eventId)]);
   return rows[0]??null;
 }
 async function updatePhysicalDeduction(connection,eventId,value) {
@@ -71,6 +72,6 @@ async function updatePhysicalDeduction(connection,eventId,value) {
   if(!event)throw invalid('GC_EVENT_ID_INVALID');
   const deduction=hours(value);
   netHours(event.machine_time_hours,deduction);
-  await connection.query('UPDATE machine_production_events SET physical_deduction_hours=? WHERE id=? AND process_id=1',[deduction,Number(eventId)]);
+  await query(connection,'UPDATE machine_production_events SET physical_deduction_hours=? WHERE id=? AND process_id=1',[deduction,Number(eventId)]);
 }
 module.exports={groupKey,netHours,readWorkerGroup,createWorkerGroup,updateWorkerGroupHours,readPhysicalEvent,updatePhysicalDeduction};
