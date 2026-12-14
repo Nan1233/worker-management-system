@@ -46,6 +46,25 @@ function prepareCommonProcessExcelReports(reports) {
     }
   }
 
+  // Physical totals are additive only once per event. Participation times
+  // remain untouched on every worker row, including shared machines.
+  const seenPhysicalEvents = new Set();
+  for (let index = 0; index < reportList.length; index += 1) {
+    const report = reportList[index];
+    const eventId = Number(report._gcMachineEventId);
+    if (!Number.isSafeInteger(eventId) || eventId <= 0) continue;
+    const duplicate = seenPhysicalEvents.has(eventId);
+    seenPhysicalEvents.add(eventId);
+    const hours = report._gcPhysicalHours;
+    const physicalHours = hours == null || hours === '' || !Number.isFinite(Number(hours))
+      ? null : Math.max(0, Number(hours));
+    reportList[index] = {
+      ...report,
+      _gcPhysicalEventDuplicate: duplicate,
+      _gcAggregatePhysicalHours: duplicate ? 0 : physicalHours
+    };
+  }
+
   return reportList;
 }
 
