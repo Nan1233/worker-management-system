@@ -18,6 +18,7 @@ on:
       - 'scripts/zero-cost/seed-load-fixture.cjs'
       - 'scripts/zero-cost/worker-write-burst.cjs'
       - 'scripts/zero-cost/burst-telemetry.cjs'
+      - 'scripts/zero-cost/backend-cpu-profile.cjs'
       - '.github/workflows/rc-fast-ci.yml'
       - 'backend/tests/task16-master-validation.test.js'
       - 'backend/models/**'
@@ -37,6 +38,14 @@ jobs:
       fail-fast: false
       matrix:
         repetition: [1, 2, 3]
+        measurement: [official]
+        include:
+          - {repetition: 1, measurement: control}
+          - {repetition: 2, measurement: control}
+          - {repetition: 3, measurement: control}
+          - {repetition: 1, measurement: cpu-profile}
+          - {repetition: 2, measurement: cpu-profile}
+          - {repetition: 3, measurement: cpu-profile}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -59,7 +68,9 @@ jobs:
       DB_SSL: 'false'
       DB_CONNECTION_LIMIT: '20'
       DB_QUEUE_LIMIT: '2000'
-      KTC_SUBMIT_PROFILE: '1'
+      KTC_SUBMIT_PROFILE: ${{ matrix.measurement == 'control' && '0' || '1' }}
+      KTC_CPU_MODE: ${{ matrix.measurement }}
+      KTC_CPU_PROFILE_DIR: ${{ runner.temp }}/ktc-private
       PORT: 19080
       NODE_ENV: test
       KTC_RUNTIME_ENV_CLASS: STAGING
@@ -90,7 +101,12 @@ jobs:
           export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
-          (cd backend && KTC_BURST_TELEMETRY_PRELOAD=1 exec node --require ../scripts/zero-cost/burst-telemetry.cjs server.js) > validation-artifacts/backend.log 2>&1 &
+          (cd backend
+          args=()
+          if [[ "$KTC_CPU_MODE" != control ]]; then export KTC_BURST_TELEMETRY_PRELOAD=1; args+=(--require ../scripts/zero-cost/burst-telemetry.cjs); fi
+          if [[ "$KTC_CPU_MODE" == cpu-profile ]]; then export KTC_CPU_PRELOAD=1; args+=(--require ../scripts/zero-cost/backend-cpu-profile.cjs); fi
+          exec node "${args[@]}" server.js
+          ) > validation-artifacts/backend.log 2>&1 &
           echo $! > "$RUNNER_TEMP/ktc-private/backend.pid"
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:19080/api/health/ready; then exit 0; fi
@@ -121,7 +137,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'workflow_dispatch' && inputs.mode == 'full'
         with:
-          name: isolated-excel-results-${{ matrix.repetition }}
+          name: isolated-excel-results-${{ matrix.measurement }}-${{ matrix.repetition }}
           path: |
             validation-artifacts/excel-http.json
             validation-artifacts/concurrent-excel.json
@@ -142,9 +158,13 @@ jobs:
         run: |
           export KTC_TELEMETRY_BACKEND_PID="$(cat "$RUNNER_TEMP/ktc-private/backend.pid")"
           export KTC_TELEMETRY_MYSQL_PID="$(docker inspect --format '{{.State.Pid}}' "${{ job.services.mysql.id }}")"
+          export KTC_CPU_TICKS="$(getconf CLK_TCK)"
           node scripts/zero-cost/worker-write-burst.cjs "$RUNNER_TEMP/ktc-private"
+      - name: Summarize backend CPU profile
+        if: always() && matrix.measurement == 'cpu-profile'
+        run: node scripts/zero-cost/backend-cpu-profile.cjs
       - name: Summarize burst telemetry
-        if: always()
+        if: always() && matrix.measurement != 'control'
         run: |
           if test -f validation-artifacts/burst-window.json; then
             sleep 0.3
@@ -154,7 +174,7 @@ jobs:
         if: always()
         run: bash scripts/zero-cost/capture-commit-diagnostics.sh after
       - name: Summarize isolated request profiles
-        if: always()
+        if: always() && matrix.measurement != 'control'
         run: node scripts/zero-cost/summarize-submit-profile.cjs validation-artifacts/backend.log validation-artifacts/submit-profile.json
       - name: Show backend diagnostics on write failure
         if: failure()
@@ -162,7 +182,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: isolated-load-results-${{ matrix.repetition }}
+          name: isolated-load-results-${{ matrix.measurement }}-${{ matrix.repetition }}
           path: |
             validation-artifacts/*.json
             validation-artifacts/commit-*.tsv

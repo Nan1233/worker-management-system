@@ -47,12 +47,20 @@ async function main(){
   if(!pre.id)throw Error('Valid submission preflight failed; burst not executed');
   const payloads=workers.map(()=>payload('C'));
   const telemetry=require('./burst-telemetry.cjs');
-  const before=telemetry.snapshot();
+  const cpu=require('./backend-cpu-profile.cjs');
+  const mode=process.env.KTC_CPU_MODE||'official';
+  evidence.measurement=mode;
+  await cpu.signal('started');
+  const before=mode==='control'?null:telemetry.snapshot();
+  const cpuBefore=cpu.snapshot();
   const start=performance.now();
   const results=await Promise.all(tokens.map((t,i)=>submit(t,payloads[i])));
   evidence.wallMs=Math.ceil(performance.now()-start);
-  const after=telemetry.snapshot();
-  fs.writeFileSync('validation-artifacts/burst-window.json',JSON.stringify({before,after}));
+  const cpuAfter=cpu.snapshot();
+  const after=mode==='control'?null:telemetry.snapshot();
+  await cpu.signal('stopped');
+  evidence.processCpu=cpu.delta(cpuBefore,cpuAfter);
+  if(before)fs.writeFileSync('validation-artifacts/burst-window.json',JSON.stringify({before,after}));
   const sorted=results.map(r=>r.ms).sort((a,b)=>a-b);
   const pct=p=>sorted[Math.ceil(sorted.length*p)-1];
   evidence.requests=results.length;evidence.concurrentWorkers=tokens.length;evidence.poolSize=Number(process.env.DB_CONNECTION_LIMIT);evidence.minMs=sorted[0];evidence.p50Ms=pct(.5);evidence.requestsPerSec=results.length/(evidence.wallMs/1000);evidence.maxMs=sorted.at(-1);evidence.p95Ms=pct(.95);evidence.p99Ms=pct(.99);evidence.avgMs=Math.round(sorted.reduce((a,b)=>a+b,0)/sorted.length);
@@ -68,4 +76,4 @@ async function main(){
   evidence.pass=evidence.poolSize===20&&evidence.successes===400&&evidence.persisted===400&&evidence.missing===0&&evidence.duplicates===0&&evidence.unexpected===0&&evidence.mismatches===0&&evidence.timeouts===0&&evidence.maxMs<=evidence.maxBudgetMs;
  }finally{await db.end();}
 }
-main().catch(e=>{evidence.blocker=String(e.code||e.message).slice(0,180);}).finally(()=>{save();console.log(JSON.stringify(evidence,null,2));if(!evidence.pass)process.exitCode=1;});
+main().catch(e=>{evidence.blocker=String(e.code||e.message).slice(0,180);}).finally(()=>{save();console.log(JSON.stringify(evidence,null,2));if(!evidence.pass && (evidence.measurement==='official'||!evidence.measurement||evidence.blocker||evidence.successes!==400||evidence.persisted!==400||evidence.missing!==0||evidence.duplicates!==0||evidence.unexpected!==0||evidence.mismatches!==0||evidence.timeouts!==0||evidence.poolSize!==20))process.exitCode=1;});
