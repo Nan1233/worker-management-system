@@ -101,3 +101,22 @@ test('live assignment witness reduces manual master reads without bypassing scop
  const machine=await run({machineNo:'M1',reuseValidatedMachine:{machineCode:'M1',productCode:'P1'}});assert.equal(machine.calls.length,2);assert.ok(machine.calls.every(c=>!c.sql.includes('_ktc_assigned')));
  console.log('TASK16_LIVE_ASSIGNMENT_PRODUCT_READ_PASS');
 });
+
+
+test('manual product standard reads share one autocommit lease with unchanged historical resolution and error release',async()=>{
+ const {createStandardResolver,resolveManualStandardWithLease}=require('../services/standardResolutionService');
+ const input={processId:3,productCode:'P1',workDate:'2026-12-14',operationMode:'MANUAL'};
+ const product={product_standard_id:5,product_code:'P1',work_type:'DO',standard_output:100};
+ const version={id:17,process_id:3,product_code:'P1',standard_output:80,version_no:1,effective_from:'2026-12-01',effective_to:'2026-12-31',status:'active'};
+ for(const rows of [[],[{...version,history_witness:0}],[{...version,history_witness:1}],[{...version,history_witness:0},{...version,id:18,history_witness:0}]]){
+  const legacyCalls=[],leasedCalls=[];let acquisitions=0,releases=0;
+  const read=async(sql,params,calls)=>{calls.push({sql,params});return sql.includes('FROM product_standards ps')?[product]:rows;};
+  const old=createStandardResolver({cacheResults:false,query:(sql,params)=>read(sql,params,legacyCalls)});
+  const pool={getConnection:async()=>{acquisitions++;return {query:async(sql,params)=>[await read(sql,params,leasedCalls)],release(){releases++;}};}};
+  const settle=async p=>{try{return {value:await p};}catch(e){return {code:e.code,message:e.message};}};
+  assert.deepEqual(await settle(resolveManualStandardWithLease(input,pool)),await settle(old.resolveStandard(input)));
+  assert.deepEqual(leasedCalls,legacyCalls);assert.equal(leasedCalls.length,2);assert.equal(acquisitions,1);assert.equal(releases,1);
+ }
+ let releases=0;await assert.rejects(resolveManualStandardWithLease(input,{getConnection:async()=>({query:async()=>{throw Error('read failed');},release(){releases++;}})}),/read failed/);assert.equal(releases,1);
+ console.log('TASK16_MANUAL_STANDARD_SINGLE_LEASE_PASS');
+});

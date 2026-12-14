@@ -219,4 +219,26 @@ const versions=historyRows.filter(row=>Number(row.history_witness||0)===0);
 // Shared runtime calls must not retain resolved standards across requests.
 // Explicit request-scoped resolvers keep their existing memoization.
 const runtimeResolver=createStandardResolver({cacheResults:false});
-module.exports={...runtimeResolver,resolveStandard:(...args)=>require('../utils/submitProfiler').measure('standard_resolution',()=>runtimeResolver.resolveStandard(...args)),createStandardResolver,assertStandardSnapshotConsistency,normalizeWorkDate,businessError};
+// A manual product lookup performs consecutive non-locking reads. Reuse a
+// single lease only for that lookup, without BEGIN, session changes, or a
+// cross-request cache. Cloudflare HTTP retains its existing query lifecycle.
+async function resolveManualStandardWithLease(input, pool) {
+  const connection=await pool.getConnection();
+  try {
+    const resolver=createStandardResolver({cacheResults:false,query:async(sql,params)=>{
+      const [rows]=await connection.query(sql,params);
+      return rows;
+    }});
+    return await resolver.resolveStandard(input);
+  } finally {
+    await connection.release();
+  }
+}
+function resolveRuntimeStandard(input) {
+  const manual=String(input?.operationMode||input?.executionMethod||'').trim().toUpperCase()==='MANUAL';
+  const productOnly=manual&&Number(input?.processId)>0&&!input?.machineId&&!String(input?.machineCode||'').trim()&&!input?.machineStandardId;
+  if(!productOnly||process.env.KTC_CLOUDFLARE_WORKER==='true'||globalThis.__KTC_CLOUDFLARE_WORKER)return runtimeResolver.resolveStandard(input);
+  const pool=require('../config/db').promise();
+  return resolveManualStandardWithLease(input,pool);
+}
+module.exports={...runtimeResolver,resolveStandard:(input)=>require('../utils/submitProfiler').measure('standard_resolution',()=>resolveRuntimeStandard(input)),resolveManualStandardWithLease,createStandardResolver,assertStandardSnapshotConsistency,normalizeWorkDate,businessError};
