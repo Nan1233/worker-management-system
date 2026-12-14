@@ -222,6 +222,11 @@ function createApprovedReportRestoreService({
         }
       }
 
+      if(Number(currentRow.process_id)===1){
+        const gc=require('./gcAccountingSnapshotService');
+        const locked=await gc.loadGcAccounting(connection,currentRow,current.machineLines.map(entry=>entry.line),{lock:true});
+        gc.assertSharedAccountingUnchanged(target.gc_accounting,locked);
+      }
       // Validate every F05 reference before any destructive child replacement.
       await validateRestoreEventLinks({ snapshot: target, executor: connection });
 

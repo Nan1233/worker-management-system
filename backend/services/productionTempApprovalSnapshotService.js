@@ -91,6 +91,14 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     if (!tempLines.length) {
       throw createMissingMachineSnapshotError(item.id);
     }
+    if(Number(item.process_id)===1){
+      const gc=require('./gcAccountingSnapshotService');
+      const accounting=await gc.loadGcAccounting(connection,item,tempLines,{lock:true});
+      if(accounting?.worker_group){
+        const {worker_total_hours,worker_deduction_hours}=accounting.worker_group;
+        require('../models/gcAccountingModel').netHours(worker_total_hours,worker_deduction_hours);
+      }
+    }
     const eventContext = await prepareApprovedEventContext(connection, { report: item, lines: tempLines });
     await standardResolver.warmUp({
       processId: item.process_id,

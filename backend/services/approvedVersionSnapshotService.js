@@ -105,7 +105,9 @@ async function loadApprovedAggregateSnapshot({ reportId, executor = null, preloa
     });
   }
 
+  const accounting=await require('./gcAccountingSnapshotService').loadGcAccounting(activeExecutor.promise?activeExecutor.promise():activeExecutor,reports[0],machineLines);
   return {
+    ...(accounting===undefined?{}:{gc_accounting:accounting}),
     schemaVersion: APPROVED_SNAPSHOT_SCHEMA_VERSION,
     report: sanitizeReport(reports[0]),
     defects: defects.map((row) => ({
