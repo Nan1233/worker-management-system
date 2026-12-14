@@ -1,0 +1,45 @@
+name: Task16 focused ESLint per-file stats
+on:
+  push:
+    branches: ['parallel/task16-eslint-stats']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lint-stats:
+    if: github.ref == 'refs/heads/parallel/task16-eslint-stats'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache/restore@v4
+        id: installed
+        with:
+          path: frontend/node_modules
+          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-v22.23.5-10.9.9-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc') }}
+      - name: Install locked dependencies if needed
+        working-directory: frontend
+        env:
+          CACHE_HIT: ${{ steps.installed.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" != true || ! -f node_modules/.package-lock.json || "$(node --version)" != v22.23.5 || "$(npm --version)" != 10.9.9 ]]; then
+            npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+          fi
+          rm -rf node_modules/.cache node_modules/.tmp
+          node --version
+          npm ls eslint eslint-plugin-react-hooks typescript-eslint --depth=0
+      - name: Full lint with per-file rule statistics
+        working-directory: frontend
+        run: |
+          mkdir -p ../validation-artifacts
+          node ../scripts/ci/task16-eslint-stats.cjs ../validation-artifacts/eslint-stats.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task16-eslint-stats
+          path: validation-artifacts/eslint-stats.json
