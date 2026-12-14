@@ -174,3 +174,22 @@ test('manual monthly saved decimal hours aggregate without binary drift and keep
  const [zero]=build([{...a,actual_output:0,tt_ok:0,tt_ng:0}]);assert.equal(zero.tt_ok,0);assert.equal(zero.score,0);
  }
  });
+
+ test('Task11 nine-process mixed approved monthly independent oracle and year boundary',()=>{
+ const {buildGcMonthlyScoreSummaries}=require('../services/gcMonthlyScoreSummary');
+ const {buildInspectionMonthlySummaries,buildCommonProcessMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ const codes=['GC','MAI','DO','K1','K2','CAN','EP','XLBV','SX3'];
+ const rows=codes.flatMap((process_code,i)=>{
+ const a={...base,id:6000+i*10,process_code,operation_mode:'MANUAL',work_date:'2026-12-31',actual_time:2,total_time:3,deduction_time:1,standard_output:100,training_percent_snapshot:50,actual_output:90,tt_ok:88,tt_ng:2};
+ const mapping={version:'xlbv-v1',classification:'DIRECT',workerHours:2,eligibleHours:2,trainingFactor:.5,hourlyRate:100,output:90,ok:88,ng:2,maxReportHours:12};
+ if(process_code==='XLBV')a.extra_data={xlbv_mapping_v1:mapping};
+ return [a,{...a}, {...a,id:a.id+1,work_date:'2027-01-01'}, {...a,id:a.id+2,worker_id:2}, {...a,id:a.id+3,status:'pending',actual_output:999}];
+ });
+ const result=[...buildGcMonthlyScoreSummaries(rows),...buildMaiDoMonthlySummaries(rows),...buildInspectionMonthlySummaries(rows),...buildCommonProcessMonthlySummaries(rows)];
+ assert.equal(result.length,27);
+ for(const code of codes){
+ const group=result.filter(r=>r.process_code===code);assert.equal(group.length,3);
+ for(const m of group){assert.equal(m.report_count,1);assert.equal(m.actual_output,90);assert.equal(m.planned_output,['CAN','EP'].includes(code)?200:100);assert.equal(m.percent,['CAN','EP'].includes(code)?45:90);assert.equal(m.score,code==='SX3'?null:['CAN','EP'].includes(code)?0:15);}
+ assert.deepEqual(group.map(r=>[r.worker_id,r.year_month]).sort(),[[1,'2026-12'],[1,'2027-01'],[2,'2026-12']]);
+ }
+ });
