@@ -13,7 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [backend, frontend, desktop]
+        include:
+          - { area: backend, suite: backend }
+          - { area: frontend, suite: unit }
+          - { area: frontend, suite: typecheck }
+          - { area: frontend, suite: lint }
+          - { area: desktop, suite: desktop }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,21 +44,18 @@ jobs:
         if: matrix.area == 'backend' && steps.scope.outputs.backend == 'true'
         working-directory: backend
         run: node --test tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js
-      - name: Focused frontend
-        if: matrix.area == 'frontend' && steps.scope.outputs.frontend == 'true'
+      - name: Focused frontend unit
+        if: matrix.suite == 'unit' && steps.scope.outputs.frontend == 'true'
         working-directory: frontend
-        run: |
-          set +e
-          node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs &
-          unit=$!
-          npm run typecheck &
-          types=$!
-          npm run lint &
-          lint=$!
-          wait "$unit"; unit_status=$?
-          wait "$types"; types_status=$?
-          wait "$lint"; lint_status=$?
-          test "$unit_status" = 0 && test "$types_status" = 0 && test "$lint_status" = 0
+        run: node --test tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs
+      - name: Frontend typecheck
+        if: matrix.suite == 'typecheck' && steps.scope.outputs.frontend == 'true'
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Frontend lint
+        if: matrix.suite == 'lint' && steps.scope.outputs.frontend == 'true'
+        working-directory: frontend
+        run: npm run lint
       - name: Focused Desktop
         if: matrix.area == 'desktop' && steps.scope.outputs.desktop == 'true'
         working-directory: desktop
