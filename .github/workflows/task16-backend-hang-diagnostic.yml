@@ -26,4 +26,4 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Isolated backend files
-        run: node scripts/ci/backend-hang-diagnostic.cjs
+        run: node scripts/ci/backend-hang-diagnostic.cjs tests/task16-persistence-duplicate.test.js

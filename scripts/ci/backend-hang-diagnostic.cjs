@@ -3,7 +3,7 @@ const { spawn } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 const { availableParallelism } = require('node:os');
 const path = require('node:path');
-const files = [
+const allFiles = [
   "tests/inspection-k2-workbook.test.js",
   "tests/shared-machine-accounting-flow.test.js",
   "tests/mai-do-monthly-summary.test.js",
@@ -23,6 +23,9 @@ const files = [
   "tests/production-temp-facade-atomicity.test.js",
   "tests/production-temp-audit-existence.test.js"
 ];
+const selected=process.argv.slice(2);
+if(selected.some(file=>!allFiles.includes(file)))throw Error('Unknown regression file');
+const files=selected.length?selected:allFiles;
 const timeoutMs = 15000;
 const concurrency = Math.min(4, availableParallelism());
 const probe = path.resolve(__dirname,'backend-resource-probe.cjs');
