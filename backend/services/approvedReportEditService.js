@@ -245,12 +245,12 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       if(!capacity.valid)throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','GC: vượt giới hạn máy hoặc thời lượng trong ngày/ca.',capacity.errors);
       if(gcApprovedDurationUpdates.some(l=>l.deduction_time_hours!==l.previous_deduction_time_hours||JSON.stringify(l.deductions_json)!==JSON.stringify(l.previous_deductions_json)))
         throw httpError(422,'GC_DEDUCTION_EDIT_REQUIRES_CONTRACT','GC: cần hợp đồng cập nhật khấu trừ máy và công nhân độc lập.');
-      // The persisted split-GC contract is gross=sum(line gross), actual=0.
-      // Do not infer independent worker totals for other historical layouts.
-      const sum=(field)=>gcApprovedDurationUpdates.reduce((n,l)=>n+Number(l[field]),0);
-      if(Number(before.actual_time)!==0||Math.abs(Number(before.total_time)-sum('previous_machine_time_hours'))>1e-7||
-        Math.abs(Number(before.deduction_time)-sum('previous_deduction_time_hours'))>1e-7)
-        throw httpError(422,'GC_DURATION_LAYOUT_UNSUPPORTED','GC: báo cáo lịch sử có cấu trúc giờ công độc lập cần quy tắc cập nhật riêng.');
+      // Parent attendance is an independent historical snapshot. Validate known
+      // values without inferring attendance or deductions from machine lines.
+      const knownHours=value=>value==null||(String(value).trim()!==''&&Number.isFinite(Number(value))&&Number(value)>=0);
+      if(![before.total_time,before.actual_time,before.deduction_time].every(knownHours))
+        throw httpError(422,'GC_DURATION_LAYOUT_UNSUPPORTED','GC: dữ liệu giờ công lịch sử không hợp lệ.');
+
     }
     const aggregateKeys = ['standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'machine_no', 'product_name', 'defects', 'deductions', 'total_time', 'actual_time', 'deduction_time'];
     if (isMachineReport && aggregateKeys.some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
@@ -269,8 +269,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       deductions: normalizedPatch.deductions ?? before.deductions
     };
     if(gcApprovedDurationUpdates){
-      payload.total_time=gcApprovedDurationUpdates.reduce((n,l)=>n+l.machine_time_hours,0);
-      // Keep zero parent actual time and existing worker deductions unchanged.
+      // Do not derive parent attendance from machine participation.
+      for(const key of ['total_time','actual_time','deduction_time'])payload[key]=before[key];
     }
     let gcExtra = null;
     if (Number(before.process_id) === PROCESS_IDS.GC) {
@@ -418,7 +418,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       Object.prototype.hasOwnProperty.call(inputPatch, 'note');
     const allowed = canEpNoteOnly ? ['note'] : ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];
     await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
-    const values = allowed.map((key) => validation.normalized[key]);
+    const values = allowed.map((key) => gcApprovedDurationUpdates && ['total_time','actual_time','deduction_time'].includes(key) ? before[key] : validation.normalized[key]);
     // Production databases may predate production_reports.updated_by. Preserve
     // compatibility without changing schema: audit/version records still capture
     // the actor, and updated_at remains the optimistic-concurrency timestamp.
