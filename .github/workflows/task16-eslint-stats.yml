@@ -38,6 +38,12 @@ jobs:
         run: |
           mkdir -p ../validation-artifacts
           node ../scripts/ci/task16-eslint-stats.cjs ../validation-artifacts/eslint-stats.json
+      - name: Full typecheck and edit regression
+        if: always()
+        working-directory: frontend
+        run: |
+          node node_modules/typescript/bin/tsc -b --pretty false
+          node --test --test-concurrency=1 tests/report-edit-parity.test.cjs tests/k2-form-edit.behavior.test.cjs tests/xlbv-form-contract.test.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
