@@ -216,10 +216,16 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         throw error;
     }
     if (participationReady(data.process_id,authoritativeCode)) {
-        const {canInterval}=require('../domain/canParticipationPolicy');
-        if (machineLines.length!==1 || !canInterval(machineLines[0]) || String(data.operation_mode || data.operationMode || '').toUpperCase()!=='MACHINE') {
-            throw Object.assign(new Error('Cán: báo cáo mới cần đúng một máy và khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+        if (machineLines.length!==1 || String(data.operation_mode || data.operationMode || '').toUpperCase()!=='MACHINE') {
+            throw Object.assign(new Error('CAN/EP: báo cáo mới cần đúng một máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
         }
+        const capacity = require('../domain/factoryMachineRuleService').validateCanParticipation({
+            machineLines, workerId, workDate:data.work_date, shift:data.shift,
+            totalTime:data.total_time, actualTime:data.actual_time, deductionTime:data.deduction_time
+        });
+        if (!capacity.valid) throw Object.assign(new Error('CAN/EP: dữ liệu thời lượng không hợp lệ'),{
+            status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:capacity.errors
+        });
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
@@ -331,13 +337,14 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             await createModel.lockLogicalDuplicateKey(data.logical_duplicate_key, parentConnection);
             await assertNoLogicalDuplicate(data, parentConnection);
             // CAN-01: staged caller integration. Keep disabled until every CAN
-            // writer shares the same lock order and interval contract.
+            // writer shares the same lock order and duration contract.
             if (participationReady(data.process_id,authoritativeCode)) {
                 const capacity = await lockAndCheckCanSubmissionScope(parentConnection, {
-                    processId:data.process_id,machineLines, workerId, workDate: data.work_date, shift: data.shift
+                    processId:data.process_id,machineLines, workerId, workDate: data.work_date, shift: data.shift,
+                    totalTime:data.total_time, actualTime:data.actual_time, deductionTime:data.deduction_time
                 });
                 if (!capacity.valid) {
-                    throw Object.assign(new Error("Cán: khoảng tham gia của công nhân hoặc máy bị chồng lấn"), {
+                    throw Object.assign(new Error("CAN/EP: tổng thời lượng máy hoặc công nhân không hợp lệ trong ngày/ca"), {
                         status: 422, code: "MACHINE_WORKER_LIMIT_EXCEEDED",
                         isPublic: true, details: capacity.errors
                     });
