@@ -1,5 +1,6 @@
 'use strict';
 const {calculateMaiDoTarget,calculateMaiDoMonthlyScore,asNumber,validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
+const {summarizeSaved}=require('../../shared/xlbvSavedSummary.cjs');
 const {normalizeDateKey}=require('../../shared/excelDateKey.cjs');
 
 // Worker plan uses historical rate × net working hours × saved training.
@@ -8,7 +9,7 @@ function buildMonthlySummaries(rows,processes){
  const groups=new Map();
  const seenReportIds=new Set();
  for(const row of rows||[]){
-  const code=[8,60002].includes(Number(row.process_id))?'CAN':[7,60003].includes(Number(row.process_id))?'EP':[9].includes(Number(row.process_id))?'SX3':String(row.process_code||'').trim().toUpperCase();
+  const code=[8,60002].includes(Number(row.process_id))?'CAN':[7,60003].includes(Number(row.process_id))?'EP':[6,60004].includes(Number(row.process_id))?'XLBV':[9].includes(Number(row.process_id))?'SX3':String(row.process_code||'').trim().toUpperCase();
   if(!processes.includes(code)||String(row.status||'').trim().toLowerCase()!=='approved')continue;
   const worker=Number(row.worker_id), month=normalizeDateKey(row.work_date).slice(0,7);
   if(!Number.isSafeInteger(worker)||worker<=0||!/^\d{4}-\d{2}$/.test(month))continue;
@@ -26,15 +27,15 @@ function buildMonthlySummaries(rows,processes){
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
   const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&gross>=deduction?gross-deduction:storedNet;
   const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});
-  groups.get(key).rows.push({output,plannedOutput:target.plannedOutput,ok:row.tt_ok,ng:row.tt_ng,net:storedNet,gross,deduction});
+  groups.get(key).rows.push({report:row,output,plannedOutput:target.plannedOutput,ok:row.tt_ok,ng:row.tt_ng,net:storedNet,gross,deduction});
  }
  return [...groups.values()].map(({rows,...identity})=>{
   let score=calculateMaiDoMonthlyScore(rows);
-  // XLBV workbook I/K/L and tt/BÊN NGOÀI scope are unresolved.
-  // Operational output is independent of the unavailable workbook plan.
+  // Owner v1: only explicit saved direct mappings contribute to H4.
   if(identity.process_code==='XLBV'){
    const units=rows.every(row=>validProcessQuantity(row.output,'XLBV'))?rows.reduce((sum,row)=>sum+quantityUnits(row.output,'XLBV'),0):NaN;
-   score={output:Number.isSafeInteger(units)?units:null,plannedOutput:null,achievement:null,score:null};
+   const mapped=summarizeSaved(rows.map(row=>row.report));
+   score={output:Number.isSafeInteger(units)?units:null,plannedOutput:mapped.E4,achievement:mapped.G4,score:mapped.H4};
   }
   if(identity.process_code==='SX3'){
    // Saved whole-piece output is independent of an unavailable target.
@@ -78,5 +79,5 @@ const buildInspectionMonthlySummaries=rows=>buildMonthlySummaries(rows,['K1','K2
 // approved worker/month plan and output, and Q6/H6 use the same score tiers.
 // Zero denominator remains unavailable (Excel would return #DIV/0!).
 // XLBV/SX3 field/scope mappings are not yet confirmed: do not activate scores.
-const buildCommonProcessMonthlySummaries=rows=>buildMonthlySummaries(rows,['CAN','EP','XLBV','SX3']).map(row=>['CAN','EP'].includes(row.process_code)?row:{...row,score:null});
+const buildCommonProcessMonthlySummaries=rows=>buildMonthlySummaries(rows,['CAN','EP','XLBV','SX3']);
 module.exports={buildMaiDoMonthlySummaries,buildInspectionMonthlySummaries,buildCommonProcessMonthlySummaries};

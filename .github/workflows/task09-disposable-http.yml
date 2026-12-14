@@ -1,10 +1,22 @@
 name: Task09 XLBV disposable HTTP (no deploy)
 on:
   push:
-    branches: ['parallel/task09-versioned-mapping']
+    branches: ['parallel/task09-versioned-mapping', 'fix/gc-accounting-completion']
+    paths: ['backend/**', 'shared/xlbv*.cjs', '.github/workflows/task09-disposable-http.yml']
 permissions:
   contents: read
 jobs:
+  xlbv-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - working-directory: backend
+        run: time node --test tests/xlbv-mapping-candidate.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-persistence.test.js
   process-http-shard:
     name: HTTP lifecycle (${{ matrix.suite.name }})
     strategy:
@@ -23,7 +35,7 @@ jobs:
           MYSQL_DATABASE: ktc_it_gc02
         ports:
           - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+        options: --health-cmd="mysqladmin ping" --health-interval=1s --health-timeout=5s --health-retries=20
     defaults:
       run:
         working-directory: backend
