@@ -58,6 +58,10 @@ for (const [code,form] of cases) {
 const defectCodes = { GC:'CAT01', MAI:'MAI_NG_01', DO:'DO_NG_01', XLBV:'XLBV01', EP:'EP01', CAN:'CAN01' };
 const firstNgColumns = { GC:'AI', MAI:'AP', DO:'AL', XLBV:'W', EP:'Q', CAN:'Q' };
 test('Workbook1 maps approved report rows and each process-specific coded NG column', async () => {
+  // Parse the immutable reference once for this test only. Each process still
+  // exports and reloads its own XLSX, and all per-sheet assertions run unchanged.
+  const original = new ExcelJS.Workbook();
+  await original.xlsx.readFile(source);
   for (const [code,form] of cases) {
     const defectCode = defectCodes[code];
     const report = {
@@ -94,8 +98,6 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       assert.equal(sheet.getCell('K'+dataRow).value, 12, 'Mài K must equal J, not approved actualTime');
       assert.equal(sheet.getCell('L'+dataRow).value, 2, 'Mài deduction hours remain separate');
     }
-    const original = new ExcelJS.Workbook();
-    await original.xlsx.readFile(source);
     const originalSheet = original.getWorksheet(form.sheet);
     const originalPink = originalSheet.getCell('B'+(form.first-1)).fill;
     // H onward should not widen merely due to long headers/sample formatting.
