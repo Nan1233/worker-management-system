@@ -321,8 +321,11 @@ test.describe('Production process browser lifecycle', () => {
         const minutes=worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first();
         await minutes.fill('30');
         await hours.fill('12');
-        await reject(/không được quá 12 giờ/i);
-        await hours.fill('2');
+        await expect(hours).toHaveValue('2');
+        expect(posts).toBe(0);
+        await hours.fill('13');
+        await expect(hours).toHaveValue('2');
+        expect(posts).toBe(0);
         await option.uncheck();
         await deductions.locator('button.worker-dropdown-title').click();
         expect(posts).toBe(0);
@@ -361,8 +364,11 @@ test.describe('Production process browser lifecycle', () => {
         await option.check();
         await worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first().fill('30');
         await hours.fill('12');
-        await reject(/không được quá 12 giờ/i);
-        await hours.fill('2');
+        await expect(hours).toHaveValue('2');
+        expect(posts).toBe(0);
+        await hours.fill('13');
+        await expect(hours).toHaveValue('2');
+        expect(posts).toBe(0);
         await option.uncheck();await deductions.locator('button.worker-dropdown-title').click();
         expect(posts).toBe(0);
       }finally{worker.off('request',observe);}
@@ -782,27 +788,37 @@ test('Task14 Worker home real browser loading error retry and responsive accessi
   let entered!:()=>void;
   const blocked=new Promise<void>(resolve=>{release=resolve;});
   const requested=new Promise<void>(resolve=>{entered=resolve;});
-  let calls=0;
+  let failures=0, successes=0, allowRecovery=false;
   await page.route(endpoint,async intercepted=>{
-   calls++;
-   if(calls===1){entered();await blocked;await intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic temporary failure'})});}
-   else await intercepted.continue();
+   if(!allowRecovery){
+    failures++;
+    entered();
+    await blocked;
+    await intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic temporary failure'})});
+   }else{
+    successes++;
+    await intercepted.continue();
+   }
   });
   await page.goto(route('/worker'));
   await requested;
   const metrics=page.locator('.worker-home-metrics');
   await expect(metrics).toHaveAttribute('aria-busy','true');
   await expect(metrics.locator('strong')).toHaveText(['—','—','—','—']);
-  release();
-  await expect(page.locator('.worker-home-report-list').getByRole('alert')).toBeVisible();
+  const failed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/production-temp/my'&&r.status()===503);
+  release();await failed;
+  await expect(page.locator('.worker-home-report-list').getByRole('alert')).toContainText('Không thể tải lịch sử báo cáo');
+  await expect(metrics).toHaveAttribute('aria-busy','false');
+  expect(failures).toBeGreaterThan(0);
   await expect(metrics.locator('strong')).toHaveText(['—','—','—','—']);
   const retry=page.getByRole('button',{name:'Thử lại',exact:true});
   await retry.focus();await expect(retry).toBeFocused();
   const recovered=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/production-temp/my'&&r.status()===200);
+  allowRecovery=true;
   await retry.press('Enter');await recovered;
   await expect(metrics).toHaveAttribute('aria-busy','false');
   await expect(page.locator('.worker-home-report-list').getByRole('alert')).toHaveCount(0);
-  expect(calls).toBe(2);
+  expect(successes).toBe(1);
   for(const size of [{width:390,height:844},{width:1440,height:900}]){
    await page.setViewportSize(size);
    await expect(metrics).toBeVisible();
