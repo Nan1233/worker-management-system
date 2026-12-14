@@ -1,0 +1,26 @@
+name: Task16B disposable idempotency plan
+on:
+  push:
+    branches: [parallel/task16b-idempotency-plan]
+permissions:
+  contents: read
+jobs:
+  explain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: disposable
+          MYSQL_DATABASE: proof
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - run: node scripts/ci/task16b-idempotency-plan.cjs
