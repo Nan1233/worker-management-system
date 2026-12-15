@@ -1484,6 +1484,8 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     // MAI parent attendance and machine downtime are independent. Preserve
     // approved line facts in a read-only audit sheet, not editable sync inputs.
     if (code === 'MAI') {
+      const existing = original.workbook.getWorksheet('_KTC_MAI_MACHINE_LINES');
+      if (existing) original.workbook.removeWorksheet(existing.id);
       const sheet = original.workbook.addWorksheet('_KTC_MAI_MACHINE_LINES');
       sheet.state = 'veryHidden';
       sheet.addRow(['report_id','line_id','machine_code','product_code','gross_hours','machine_deduction_hours','net_hours','hourly_standard']);

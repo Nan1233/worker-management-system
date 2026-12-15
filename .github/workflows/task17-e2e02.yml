@@ -8,6 +8,7 @@ on:
       - 'backend/tests/integration/e2e02-preflight.cjs'
       - 'backend/tests/integration/e2e02-grants*.cjs'
       - 'desktop/electron/monthlyWorkbookLocal.cjs'
+      - 'desktop/tests/task17-mai-metadata.test.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,6 +58,10 @@ jobs:
         run: node backend/tests/integration/e2e02-preflight.cjs
       - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline
       - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: MAI metadata and affected MAI DO workbook contracts
+        run: |
+          node --test desktop/tests/task17-mai-metadata.test.cjs
+          node --test --test-name-pattern='MAI|DO|Mài|Đo' desktop/tests/workbook1-process-export.test.cjs
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
