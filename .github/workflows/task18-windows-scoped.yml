@@ -52,5 +52,7 @@ jobs:
             desktop/task18-fixtures/
             desktop/task18-build-hashes.json
             desktop/scripts/task18/verify-office2016.ps1
-          if-no-files-found: warn
+            desktop/release/KTC-Production-Control-Setup.exe
+            desktop/release/KTC-Production-Control.exe
+          if-no-files-found: error
           retention-days: 3
