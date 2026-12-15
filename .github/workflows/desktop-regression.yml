@@ -103,16 +103,35 @@ jobs:
         run: |
           Get-NetFirewallRule -Name 'KTC-Task18-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 
+      - name: Package offline operator restore kit
+        shell: pwsh
+        run: |
+          $kit = Join-Path (Get-Location) 'release/restore-kit'
+          New-Item -ItemType Directory -Force "$kit/scripts","$kit/electron" | Out-Null
+          Copy-Item scripts/restoreWorkbook.cjs "$kit/scripts/"
+          Copy-Item electron/verifiedWorkbookBackup.cjs "$kit/electron/"
+          Copy-Item package.json,package-lock.json "$kit/"
+          Push-Location $kit
+          try {
+            npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'Restore dependencies failed' }
+            Copy-Item (Get-Command node.exe).Source ./node.exe
+            & ./node.exe -e "const fs=require('node:fs/promises');const E=require('exceljs');const r=require('./scripts/restoreWorkbook.cjs');(async()=>{const w=new E.Workbook();w.addWorksheet('Test').getCell('A1').value=42;await w.xlsx.writeFile('fixture.xlsx');await r.runRestore(['fixture.xlsx','restored.xlsx'],{confirm:async()=> 'RESTORE'});if(!(await fs.readFile('fixture.xlsx')).equals(await fs.readFile('restored.xlsx')))throw Error('Restore mismatch');await fs.unlink('fixture.xlsx');await fs.unlink('restored.xlsx')})().catch(e=>{console.error(e);process.exitCode=1})"
+            if ($LASTEXITCODE -ne 0) { throw 'Offline restore kit smoke failed' }
+            Set-Content README.txt 'Run from this directory: .\node.exe scripts/restoreWorkbook.cjs "backup.xlsx" "new-local-copy.xlsx" ; type RESTORE to confirm. Use a new local NTFS destination. Never overwrite live exports.'
+          } finally { Pop-Location }
+          Compress-Archive -Path "$kit/*" -DestinationPath release/restore-kit.zip -Force
       - name: Artifact checksums and field acceptance kit
         shell: pwsh
         run: |
-          Get-FileHash release/KTC-Production-Control*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content release/SHA256SUMS.txt
+          Get-FileHash -Path release/KTC-Production-Control*.exe,release/restore-kit.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content release/SHA256SUMS.txt
           Copy-Item ../docs/TASK18_FIELD_RUNTIME_ACCEPTANCE.md release/
       - uses: actions/upload-artifact@v4
         with:
           name: task18-field-acceptance-kit
           path: |
             desktop/release/KTC-Production-Control*.exe
+            desktop/release/restore-kit.zip
             desktop/release/SHA256SUMS.txt
             desktop/release/TASK18_FIELD_RUNTIME_ACCEPTANCE.md
           if-no-files-found: error
