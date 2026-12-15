@@ -167,6 +167,17 @@
       "release_url": null,
       "evidence": "docs/evidence/task18/standalone-gui-run-49576529956.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49576529956"
+    },
+    {
+      "run": 49576530138,
+      "job": 152656008715,
+      "source": "a25522e8b6f0c075a6746f4693fbd92ce64cadf2",
+      "type": "dedicated technical delivery failure",
+      "scope": "runtime and assembly succeeded; control flow reached XLSX after all PE and SQLite checks; workbook metadata version mismatch; GUI skipped",
+      "storage_status": "LOG_ONLY",
+      "release_url": null,
+      "evidence": "docs/evidence/task18/delivery-run-49576530138-failure.txt",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49576530138"
     }
   ],
   "technical_checkpoint": {

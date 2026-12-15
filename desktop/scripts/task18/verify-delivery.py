@@ -69,7 +69,7 @@ def xlsx(p,expected):
         cfg=json.loads(cells['A1'])
         require(cfg['sheetName']==expected['sheet'],'sheet metadata mismatch')
         require(cells.get('A3')==str(expected['id']),'metadata report identity mismatch')
-        require(cells.get('B3')==expected['updated_at'],'metadata version mismatch')
+        require(cells.get('B3')==expected['updated_at'],f"metadata version mismatch: {p.parent.name}/{p.name}, actual={cells.get('B3')!r}, expected={expected['updated_at']!r}")
         require(json.loads(cells['D3'])['tt_ok']==expected['output'],'metadata output mismatch')
         require(not any(re.fullmatch(r'A[4-9]\d*|A[1-9]\d+',k) and v not in (None,'') for k,v in cells.items()),'duplicate metadata report')
         visible=[x for x in sheets if x.get('name')==expected['sheet']]
@@ -131,7 +131,8 @@ def verify(root,m):
     require(identities['setup']!=identities['portable'],'profile collision')
     for x in m['workbooks']:
         phase=x['phase'];revision=phases[phase][1]
-        require(x['name'] in (phase+'/final-MAI.xlsx',phase+'/restart-MAI.xlsx') if not phase.endswith('-initial') else x['name']==phase+'/final-MAI.xlsx','unexpected workbook path')
+        basename='final-MAI.xlsx' if phase.endswith('-initial') else ('upgrade-MAI.xlsx' if phase=='setup-upgrade' else 'restart-MAI.xlsx')
+        require(x['name']==phase+'/'+basename,'unexpected workbook path')
         p=checked(root,x['name'],x['sha256'])
         xlsx(p,{'sheet':'Mài','id':18001,'updated_at':f'2026-12-14T02:00:0{revision}.000Z','output':190+revision})
         rows.append({'name':x['name'],'sha256':digest(p)})

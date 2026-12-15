@@ -27,7 +27,7 @@ def main():
         dst=copy(folder/'after.sqlite',name)
         if sha(dst)!=audit['sha256'].lower():raise ValueError('snapshot digest mismatch')
         m['snapshots'].append(dict(phase=phase,name=name,sha256=sha(dst),identity=audit['identity'],schema=audit['schema'],revision=audit['revision']))
-        basename='final-MAI.xlsx' if phase.endswith('-initial') else 'restart-MAI.xlsx'
+        basename='final-MAI.xlsx' if phase.endswith('-initial') else ('upgrade-MAI.xlsx' if phase=='setup-upgrade' else 'restart-MAI.xlsx')
         name=phase+'/'+basename
         dst=copy(folder/basename,name)
         m['workbooks'].append(dict(phase=phase,name=name,sha256=sha(dst)))

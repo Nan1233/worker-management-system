@@ -33,9 +33,10 @@ class DeliveryManifest(unittest.TestCase):
             record = make_db(folder / 'after.sqlite', schema, revision, identity)
             self.m['snapshots'].append(dict(phase=phase, name=phase+'/after.sqlite', **record))
             fixture = test_delivery_xlsx.DeliveryXLSX()
-            fixture.p = folder / 'final-MAI.xlsx'
+            basename='final-MAI.xlsx' if phase.endswith('-initial') else ('upgrade-MAI.xlsx' if phase=='setup-upgrade' else 'restart-MAI.xlsx')
+            fixture.p = folder / basename
             fixture.fixture(version=stamp(revision), output=190+revision, visible_output=190+revision)
-            self.m['workbooks'].append(dict(phase=phase, name=phase+'/final-MAI.xlsx', sha256=v.digest(fixture.p)))
+            self.m['workbooks'].append(dict(phase=phase, name=phase+'/'+basename, sha256=v.digest(fixture.p)))
 
     def verify(self):
         # Mock only package extraction; this suite proves manifest composition, not real EXE acceptance.
@@ -88,6 +89,14 @@ class DeliveryManifest(unittest.TestCase):
     def test_rollback_revision(self):
         self.m['snapshots'][3]['revision'] = 3
         self.reject('unexpected phase revision')
+
+    def test_upgrade_pre_mutation_workbook_rejected(self):
+        record=self.m['workbooks'][2]
+        p=self.root/record['name']
+        before=p.with_name('restart-MAI.xlsx')
+        p.rename(before)
+        record['name']='setup-upgrade/restart-MAI.xlsx'
+        self.reject('unexpected workbook path')
 
     def test_workbook_version(self):
         record = self.m['workbooks'][2]

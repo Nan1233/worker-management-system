@@ -1,0 +1,171 @@
+2026-12-15T15:35:57.6688099Z {
+2026-12-15T15:35:57.6688354Z   "synthetic": true,
+2026-12-15T15:35:57.6688704Z   "source": "a25522e8b6f0c075a6746f4693fbd92ce64cadf2",
+2026-12-15T15:35:57.6688982Z   "run": 49576530138,
+2026-12-15T15:35:57.6689150Z   "build": {
+2026-12-15T15:35:57.6689320Z     "profile": "acceptance",
+2026-12-15T15:35:57.6689516Z     "electron": "45.6.0",
+2026-12-15T15:35:57.6689767Z     "sha": "a25522e8b6f0c075a6746f4693fbd92ce64cadf2",
+2026-12-15T15:35:57.6689994Z     "arch": "x64",
+2026-12-15T15:35:57.6690338Z     "provenance": "same source SHA, two dedicated versions with actual synthetic schema migration",
+2026-12-15T15:35:57.6690700Z     "files": [
+2026-12-15T15:35:57.6690848Z       {
+2026-12-15T15:35:57.6691142Z         "sha256": "48CBFA5A113D5E617995E89D1725A3AF5F47132A2EB4E5672E05487795287EDD",
+2026-12-15T15:35:57.6691444Z         "size": 138344398,
+2026-12-15T15:35:57.6691583Z         "signature": "NotSigned",
+2026-12-15T15:35:57.6691720Z         "version": "1.9.26",
+2026-12-15T15:35:57.6691872Z         "name": "1.9.26/KTC-Task18-Setup.exe",
+2026-12-15T15:35:57.6692024Z         "schema": 1
+2026-12-15T15:35:57.6692131Z       },
+2026-12-15T15:35:57.6692259Z       {
+2026-12-15T15:35:57.6692447Z         "sha256": "77CA5E7445158C95D1086783EABE0295D1A6E82CF3B42946346132B503A9DFAB",
+2026-12-15T15:35:57.6692656Z         "size": 123523125,
+2026-12-15T15:35:57.6692791Z         "signature": "NotSigned",
+2026-12-15T15:35:57.6692921Z         "version": "1.9.26",
+2026-12-15T15:35:57.6693074Z         "name": "1.9.26/KTC-Task18-Portable.exe",
+2026-12-15T15:35:57.6693226Z         "schema": 1
+2026-12-15T15:35:57.6693327Z       },
+2026-12-15T15:35:57.6693419Z       {
+2026-12-15T15:35:57.6693597Z         "sha256": "BE15437421097A16533C63820B5E21C51C84A581130E4B129C9E08FA136249A2",
+2026-12-15T15:35:57.6693798Z         "size": 138344393,
+2026-12-15T15:35:57.6693927Z         "signature": "NotSigned",
+2026-12-15T15:35:57.6694058Z         "version": "1.9.27",
+2026-12-15T15:35:57.6694201Z         "name": "1.9.27/KTC-Task18-Setup.exe",
+2026-12-15T15:35:57.6694346Z         "schema": 2
+2026-12-15T15:35:57.6694445Z       }
+2026-12-15T15:35:57.6694533Z     ],
+2026-12-15T15:35:57.6694628Z     "asar": false
+2026-12-15T15:35:57.6694732Z   },
+2026-12-15T15:35:57.6694829Z   "files": [
+2026-12-15T15:35:57.6694927Z     {
+2026-12-15T15:35:57.6696688Z       "sha256": "48CBFA5A113D5E617995E89D1725A3AF5F47132A2EB4E5672E05487795287EDD",
+2026-12-15T15:35:57.6697079Z       "size": 138344398,
+2026-12-15T15:35:57.6697213Z       "signature": "NotSigned",
+2026-12-15T15:35:57.6697350Z       "version": "1.9.26",
+2026-12-15T15:35:57.6697495Z       "name": "1.9.26/KTC-Task18-Setup.exe",
+2026-12-15T15:35:57.6697642Z       "schema": 1
+2026-12-15T15:35:57.6697746Z     },
+2026-12-15T15:35:57.6697838Z     {
+2026-12-15T15:35:57.6698019Z       "sha256": "77CA5E7445158C95D1086783EABE0295D1A6E82CF3B42946346132B503A9DFAB",
+2026-12-15T15:35:57.6698225Z       "size": 123523125,
+2026-12-15T15:35:57.6698354Z       "signature": "NotSigned",
+2026-12-15T15:35:57.6698482Z       "version": "1.9.26",
+2026-12-15T15:35:57.6698778Z       "name": "1.9.26/KTC-Task18-Portable.exe",
+2026-12-15T15:35:57.6698925Z       "schema": 1
+2026-12-15T15:35:57.6699023Z     },
+2026-12-15T15:35:57.6699115Z     {
+2026-12-15T15:35:57.6699294Z       "sha256": "BE15437421097A16533C63820B5E21C51C84A581130E4B129C9E08FA136249A2",
+2026-12-15T15:35:57.6699496Z       "size": 138344393,
+2026-12-15T15:35:57.6699622Z       "signature": "NotSigned",
+2026-12-15T15:35:57.6699745Z       "version": "1.9.27",
+2026-12-15T15:35:57.6699883Z       "name": "1.9.27/KTC-Task18-Setup.exe",
+2026-12-15T15:35:57.6700028Z       "schema": 2
+2026-12-15T15:35:57.6700123Z     }
+2026-12-15T15:35:57.6700213Z   ],
+2026-12-15T15:35:57.6700308Z   "snapshots": [
+2026-12-15T15:35:57.6700408Z     {
+2026-12-15T15:35:57.6700514Z       "phase": "setup-initial",
+2026-12-15T15:35:57.6700798Z       "name": "setup-initial/after.sqlite",
+2026-12-15T15:35:57.6701030Z       "sha256": "99718902f9fc5d7360ad9fdd9bd5ee1066e9a55f49dc6cd507b40e425fb5f34c",
+2026-12-15T15:35:57.6701278Z       "identity": "e51611a7-4449-4536-b565-aa77b32b8e3a",
+2026-12-15T15:35:57.6701432Z       "schema": 1,
+2026-12-15T15:35:57.6701538Z       "revision": 2
+2026-12-15T15:35:57.6701638Z     },
+2026-12-15T15:35:57.6701734Z     {
+2026-12-15T15:35:57.6701838Z       "phase": "setup-restart",
+2026-12-15T15:35:57.6701986Z       "name": "setup-restart/after.sqlite",
+2026-12-15T15:35:57.6702213Z       "sha256": "99718902f9fc5d7360ad9fdd9bd5ee1066e9a55f49dc6cd507b40e425fb5f34c",
+2026-12-15T15:35:57.6702452Z       "identity": "e51611a7-4449-4536-b565-aa77b32b8e3a",
+2026-12-15T15:35:57.6702609Z       "schema": 1,
+2026-12-15T15:35:57.6702714Z       "revision": 2
+2026-12-15T15:35:57.6702817Z     },
+2026-12-15T15:35:57.6702904Z     {
+2026-12-15T15:35:57.6703009Z       "phase": "setup-upgrade",
+2026-12-15T15:35:57.6703152Z       "name": "setup-upgrade/after.sqlite",
+2026-12-15T15:35:57.6703381Z       "sha256": "8b01c7825b20558324c18b0c3185fbbc043acbfd62e45d5b90446f536c1a537a",
+2026-12-15T15:35:57.6703619Z       "identity": "e51611a7-4449-4536-b565-aa77b32b8e3a",
+2026-12-15T15:35:57.6703768Z       "schema": 2,
+2026-12-15T15:35:57.6703872Z       "revision": 3
+2026-12-15T15:35:57.6703972Z     },
+2026-12-15T15:35:57.6704194Z     {
+2026-12-15T15:35:57.6704305Z       "phase": "setup-rollback",
+2026-12-15T15:35:57.6704463Z       "name": "setup-rollback/after.sqlite",
+2026-12-15T15:35:57.6704690Z       "sha256": "96c5536cc8d1b802b7ad39e5ecb7e090db83b829262f2eee2b6b71f700e9d8b9",
+2026-12-15T15:35:57.6704926Z       "identity": "e51611a7-4449-4536-b565-aa77b32b8e3a",
+2026-12-15T15:35:57.6705076Z       "schema": 1,
+2026-12-15T15:35:57.6705180Z       "revision": 2
+2026-12-15T15:35:57.6705283Z     },
+2026-12-15T15:35:57.6705373Z     {
+2026-12-15T15:35:57.6705486Z       "phase": "portable-initial",
+2026-12-15T15:35:57.6705649Z       "name": "portable-initial/after.sqlite",
+2026-12-15T15:35:57.6705877Z       "sha256": "9ae2017141e4f4c91ea5429762508a85efb558016489a463cee12e438af8399e",
+2026-12-15T15:35:57.6706119Z       "identity": "f4156fe3-9172-4722-88c6-f376ed2e2af2",
+2026-12-15T15:35:57.6706269Z       "schema": 1,
+2026-12-15T15:35:57.6706372Z       "revision": 2
+2026-12-15T15:35:57.6706472Z     },
+2026-12-15T15:35:57.6706561Z     {
+2026-12-15T15:35:57.6707001Z       "phase": "portable-restart",
+2026-12-15T15:35:57.6707163Z       "name": "portable-restart/after.sqlite",
+2026-12-15T15:35:57.6707387Z       "sha256": "9ae2017141e4f4c91ea5429762508a85efb558016489a463cee12e438af8399e",
+2026-12-15T15:35:57.6707617Z       "identity": "f4156fe3-9172-4722-88c6-f376ed2e2af2",
+2026-12-15T15:35:57.6707766Z       "schema": 1,
+2026-12-15T15:35:57.6707869Z       "revision": 2
+2026-12-15T15:35:57.6707968Z     }
+2026-12-15T15:35:57.6708062Z   ],
+2026-12-15T15:35:57.6708155Z   "workbooks": [
+2026-12-15T15:35:57.6708255Z     {
+2026-12-15T15:35:57.6708357Z       "phase": "setup-initial",
+2026-12-15T15:35:57.6708509Z       "name": "setup-initial/final-MAI.xlsx",
+2026-12-15T15:35:57.6708827Z       "sha256": "7a9d65911dc652a1b7e0588c3754802e886063e862b6b1756f3d4b44202ae7b0"
+2026-12-15T15:35:57.6709020Z     },
+2026-12-15T15:35:57.6709109Z     {
+2026-12-15T15:35:57.6709214Z       "phase": "setup-restart",
+2026-12-15T15:35:57.6709369Z       "name": "setup-restart/restart-MAI.xlsx",
+2026-12-15T15:35:57.6709603Z       "sha256": "1413cf86405ca95876f6b6a8220029078732bd5dc2c11234922765c58e57baa2"
+2026-12-15T15:35:57.6709793Z     },
+2026-12-15T15:35:57.6709879Z     {
+2026-12-15T15:35:57.6709988Z       "phase": "setup-upgrade",
+2026-12-15T15:35:57.6710146Z       "name": "setup-upgrade/restart-MAI.xlsx",
+2026-12-15T15:35:57.6710380Z       "sha256": "7bd0bf549b0cece366b611e87a7b87def51aac7fc6269c7cca27ac891d20c52a"
+2026-12-15T15:35:57.6710578Z     },
+2026-12-15T15:35:57.6710661Z     {
+2026-12-15T15:35:57.6710765Z       "phase": "setup-rollback",
+2026-12-15T15:35:57.6710929Z       "name": "setup-rollback/restart-MAI.xlsx",
+2026-12-15T15:35:57.6711164Z       "sha256": "ca016675886f4bbeeebf4292fb3634114606356cea0fe432242d754dfed64add"
+2026-12-15T15:35:57.6711362Z     },
+2026-12-15T15:35:57.6711448Z     {
+2026-12-15T15:35:57.6711555Z       "phase": "portable-initial",
+2026-12-15T15:35:57.6711715Z       "name": "portable-initial/final-MAI.xlsx",
+2026-12-15T15:35:57.6711955Z       "sha256": "de11a331e1eb726ca14f978374c66f4efc5a0acd078d00337e5e51846e3c9028"
+2026-12-15T15:35:57.6712155Z     },
+2026-12-15T15:35:57.6712243Z     {
+2026-12-15T15:35:57.6712353Z       "phase": "portable-restart",
+2026-12-15T15:35:57.6712518Z       "name": "portable-restart/restart-MAI.xlsx",
+2026-12-15T15:35:57.6712750Z       "sha256": "c598b5dffeec0f6f488107da3e13e6ea433612ca7aefd34803ac37db43b1fac5"
+2026-12-15T15:35:57.6712951Z     }
+2026-12-15T15:35:57.6713040Z   ]
+2026-12-15T15:35:57.6713133Z }
+2026-12-15T15:36:19.1063660Z Traceback (most recent call last):
+2026-12-15T15:36:19.1064212Z   File "D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\verify-delivery.py", line 143, in <module>
+2026-12-15T15:36:19.1065488Z     if __name__=='__main__':main()
+2026-12-15T15:36:19.1150591Z                             ^^^^^^
+2026-12-15T15:36:19.1150942Z   File "D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\verify-delivery.py", line 142, in main
+2026-12-15T15:36:19.1151957Z     print(json.dumps(verify(a.root,json.loads(a.manifest.read_text(encoding='utf-8-sig'))),indent=2))
+2026-12-15T15:36:19.1152431Z                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T15:36:19.1152901Z   File "D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\verify-delivery.py", line 136, in verify
+2026-12-15T15:36:19.1156600Z     xlsx(p,{'sheet':'M�i','id':18001,'updated_at':f'2026-12-14T02:00:0{revision}.000Z','output':190+revision})
+2026-12-15T15:36:19.1157417Z   File "D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\verify-delivery.py", line 72, in xlsx
+2026-12-15T15:36:19.1158101Z     require(cells.get('B3')==expected['updated_at'],'metadata version mismatch')
+2026-12-15T15:36:19.1158802Z   File "D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\verify-delivery.py", line 7, in require
+2026-12-15T15:36:19.1159350Z     raise ValueError(msg)
+2026-12-15T15:36:19.1159889Z ValueError: metadata version mismatch
+2026-12-15T15:36:19.2605868Z Exception: D:\a\_temp\6b1f9b1a-8f61-4b33-98e1-b1b92999db46.ps1:8
+2026-12-15T15:36:19.2606205Z Line |
+2026-12-15T15:36:19.2606557Z    8 |  if($LASTEXITCODE){throw 'Actual delivery verifier failed'}
+2026-12-15T15:36:19.2606989Z      |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-15T15:36:19.2607374Z      | Actual delivery verifier failed
+2026-12-15T15:36:19.2804204Z ##[error]Process completed with exit code 1.
+2026-12-15T15:36:19.2990290Z Post job cleanup.
+2026-12-15T15:36:19.4063426Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-15T15:36:19.4308305Z git version 2.56.1.windows.2
+2026-12-15T15:36:19.4369039Z Temporarily overriding HOME='D:\a\_temp\3f8b67f8-d90a-40e8-ba88-265176b52c8e' before making global git config changes

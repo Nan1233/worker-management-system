@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[task18-technical-ci]')) || (github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified))
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && (contains(github.event.head_commit.message, '[task18-technical-ci]') || contains(github.event.head_commit.message, '[task18-delivery-retry]'))) || (github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified))
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -46,6 +46,12 @@ jobs:
           if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'BLOCK_DISTRIBUTION: reviewed desktop tree changed'}
       - run: npm ci --no-audit --no-fund
         working-directory: desktop
+      - name: Affected manifest regression
+        shell: pwsh
+        run: |
+          python -m unittest discover -s desktop/scripts/task18 -p test_delivery_manifest.py -v
+          if($LASTEXITCODE){throw 'Manifest regression failed'}
+          Get-FileHash desktop/scripts/task18/assemble-delivery.py,desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/test_delivery_manifest.py -Algorithm SHA256 | Format-List
       - name: Build fresh dedicated packages and required same-binary runtime evidence
         shell: pwsh
         working-directory: desktop
@@ -55,6 +61,8 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $env:PATH=(Join-Path $env:ProgramFiles '7-Zip')+';'+$env:PATH
+          & (Join-Path $env:ProgramFiles '7-Zip/7z.exe') i
+          if($LASTEXITCODE){throw '7-Zip version probe failed'}
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
           python desktop/scripts/task18/assemble-delivery.py desktop $bundle
           if($LASTEXITCODE){throw 'Assembly failed'}
