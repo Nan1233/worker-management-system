@@ -4,6 +4,10 @@ on:
   push:
     branches: [fix/release-candidate-2026-12-09, parallel/task17-completion]
     paths:
+      - '.github/workflows/rc-2026-12-09-safe-verify.yml'
+      - 'backend/tests/integration/e2e-server.js'
+      - 'frontend/tests/e2e/critical-flow.spec.ts'
+      - 'backend/tests/gc-monthly-score-summary.test.js'
       - 'scripts/ci/rc-fast-feedback.sh'
       - '.github/workflows/task15-security-http.yml'
       - '.github/workflows/rc-2026-12-09-browser-e2e.yml'

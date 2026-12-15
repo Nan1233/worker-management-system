@@ -172,6 +172,7 @@ test('shared event loader and dashboard monthly accounting preserve identities a
   ];
   const db={promise:()=>({query:async(sql,params)=>{
     assert.deepEqual(params,[201,202]);
+    if(sql.includes('gc_worker_report_groups')) return [[]];
     assert.match(sql,/LEFT JOIN machine_production_events/);
     return [[201,202].map((id,i)=>({id:i+1,report_id:id,machine_event_id:7,machine_time_hours:4,accounting_event_id:7,accounting_event_hours:8,accounting_event_deduction_hours:0.5}))];
   }})};
@@ -206,3 +207,15 @@ require('node:test')('explicit GC group net hours and training are independent o
  rows[0].gcWorkerGroup.deduction=null;assert.equal(buildGcMonthlyScoreSummaries(rows)[0].worker_hours,null);
  rows[0].gcWorkerGroup.deduction=0;assert.equal(buildGcMonthlyScoreSummaries(rows)[0].worker_hours,3);
 });
+
+ test('Task17 multi-machine group preserves per-line plans and counts worker group once',()=>{
+  const group={key:'multi-9001',gross:4,deduction:0.5};
+  const rows=[{...base,id:951,operation_mode:'MACHINE',actual_time:3,standard_output:100,extra_data:{gc_group_machine_count:2},gcWorkerGroup:group,machineLines:[{id:951,machine_event_id:951,machine_time_hours:3}]},{...base,id:952,operation_mode:'MACHINE',actual_time:2,standard_output:120,extra_data:JSON.stringify({gc_group_machine_count:2}),gcWorkerGroup:group,machineLines:[{id:952,machine_event_id:952,machine_time_hours:2}]}];
+  const events=new Map([[951,{id:951,machine_time_hours:3,physical_deduction_hours:0}],[952,{id:952,machine_time_hours:2,physical_deduction_hours:0.25}]]);
+  for(const ordered of [rows,[...rows].reverse()]){
+   const [w]=buildGcMonthlyScoreSummaries(ordered);assert.deepEqual([w.report_count,w.worker_hours,w.worker_deduction_hours,w.planned_output],[2,3.5,0.5,270]);
+   const [m]=buildGcMachineMonthlySummaries(ordered,events);assert.deepEqual([m.machine_hours,m.machine_deduction_hours,m.net_machine_hours],[5,0.25,4.75]);
+  }
+  group.deduction=null;const [unknown]=buildGcMonthlyScoreSummaries(rows);assert.deepEqual([unknown.worker_hours,unknown.worker_deduction_hours,unknown.planned_output],[null,null,270]);
+  group.deduction=0;const [zero]=buildGcMonthlyScoreSummaries(rows);assert.deepEqual([zero.worker_hours,zero.worker_deduction_hours,zero.planned_output],[4,0,270]);
+ });

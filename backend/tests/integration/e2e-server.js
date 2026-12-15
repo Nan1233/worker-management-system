@@ -39,7 +39,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
   for(const [code,trainingPercent] of [['E2E-SHARED-A',100],['E2E-SHARED-B',50]]) {
     await h.createUser(db,{username:code,role:'worker',workerCode:code,processCodes:['GC'],trainingPercent});
   }
-  await db.query("INSERT INTO machines (process_id,machine_code,machine_name,gc_work_type,max_workers_per_machine,is_automatic,status) VALUES (?,'C5','Synthetic shared 5','CUT',2,1,'active')",[gcLife.id]);
+  await db.query("INSERT INTO machines (process_id,machine_code,machine_name,gc_work_type,max_workers_per_machine,is_automatic,status) VALUES (?,'C5','Synthetic shared 5','CUT',2,1,'active') ON DUPLICATE KEY UPDATE gc_work_type='CUT',max_workers_per_machine=2,is_automatic=1,status='active'",[gcLife.id]);
   await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,exclude_kqd_from_tt,status) VALUES (?,'CUT','E2ESHARED',100,0,'active')",[gcLife.id]);
   await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,status) VALUES (?,'E2ESHARED',100,0,1,?,'active')",[gcLife.id,h.vnDate(-30)]);
   // MAI has one child report per entered run, including repeated machine/product.
