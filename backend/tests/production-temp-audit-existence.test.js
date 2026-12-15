@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname,'../services/productionTempSubmissionAuditService.js'),'utf8');
-async function run({ populated=false, flags=true, caller=true, fail=false, prior=false, machineDefects=true, machineFlag=undefined, parentFlagOverrides={} }={}) {
+async function run({ populated=false, flags=true, caller=true, fail=false, prior=false, machineDefects=true, machineFlag=undefined, parentFlagOverrides={}, precompute=false }={}) {
   const calls=[], writes=[], rollback=[];
   const connection={release(){calls.push('release')}};
   const parent={id:42,worker_id:7,tt_ok:10,_ktc_audit_max_version:prior?1:0};
@@ -27,7 +27,9 @@ async function run({ populated=false, flags=true, caller=true, fail=false, prior
   const mod={exports:{}};
   vm.runInNewContext(source,{module:mod,require:()=>shared});
   const writer=mod.exports.createSubmissionAuditWriter(async()=>rollback.push(true));
-  const invoke=()=>writer({tempIds:[42],audit:{userId:7},data:{process_id:3,work_date:'2026-12-01',shift:'A'},requestIds:['req'],logicalDuplicateKey:'key',connection:caller?connection:undefined});
+  const input={tempIds:[42],audit:{userId:7},data:{process_id:3,work_date:'2026-12-01',shift:'A'},requestIds:['req'],logicalDuplicateKey:'key',connection:caller?connection:undefined};
+  if(precompute)input.preparedAudit=mod.exports.prepareSubmissionAudit(input);
+  const invoke=()=>writer(input);
   if(fail||prior)await assert.rejects(invoke);else await invoke();
   return {calls,writes,rollback,snapshot:writes.length?JSON.parse(writes[0][1][3]):null};
 }
@@ -82,3 +84,12 @@ test('invalid parent existence witnesses must not suppress persisted audit detai
  }
  console.log('TASK16_AUDIT_INVALID_EXISTENCE_WITNESS_PASS');
 });
+
+ test('pre-BEGIN audit preparation preserves all persisted snapshot and audit bind values',async()=>{
+ for(const populated of [false,true]){
+  const baseline=await run({populated});const prepared=await run({populated,precompute:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(prepared.writes)),JSON.parse(JSON.stringify(baseline.writes)));
+  assert.deepEqual(prepared.calls,baseline.calls);assert.deepEqual(prepared.snapshot,baseline.snapshot);
+ }
+ console.log('TASK16_PREPARED_AUDIT_PARITY_PASS');
+ });

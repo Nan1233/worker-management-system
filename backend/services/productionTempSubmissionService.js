@@ -9,7 +9,7 @@ const { shortageHours, validateK2Hours } = require("../../shared/inspectionK2Wor
 const db = require("../config/db");
 const createModel = require("../models/productionTempCreateModel");
 const nonProductWorkService = require("./nonProductWorkCreateService");
-const { createSubmissionAuditWriter } = require("./productionTempSubmissionAuditService");
+const { createSubmissionAuditWriter, prepareSubmissionAudit } = require("./productionTempSubmissionAuditService");
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { validateMachineWorkerCapacityLocked } = require("./factoryMachineRuleService");
@@ -326,6 +326,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             const auditRequestIds = splitMachines
                 ? preResolvedChildren.map(({ childData }) => childData.client_request_id)
                 : [requestId];
+            const preparedAudit = typeof prepareSubmissionAudit === 'function' ? prepareSubmissionAudit({audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key}) : undefined;
             transactionAttempted = true;
             // Keep the report parent and every child row in ONE transaction.
             // Committing the parent first allowed a detail-write failure to leave
@@ -441,7 +442,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
                     await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
-                await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key, connection: parentConnection }));
+                await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key, preparedAudit, connection: parentConnection }));
                 await commit(parentConnection);
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);

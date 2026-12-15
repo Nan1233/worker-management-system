@@ -3,10 +3,23 @@ const { query, getConnection, beginTransaction, commit } = require("../models/pr
 // Only explicit SQL EXISTS zero values prove that a detail read is unnecessary.
 const isExplicitZero = value => value === 0 || value === '0';
 
+// Prepare only request-derived fields, never database snapshot fields or IDs.
+function prepareSubmissionAudit({audit, data, requestIds, logicalDuplicateKey}) {
+    const actorId = Number(audit?.userId || 0) || null;
+    return {
+        actorId, note: audit?.note || "Công nhân tạo báo cáo",
+        ipAddress: audit?.ipAddress || null, userAgent: audit?.userAgent || null,
+        metadata: requestIds.map(clientRequestId => JSON.stringify({
+            processId: data.process_id, workDate: data.work_date, shift: data.shift,
+            clientRequestId: clientRequestId || null, logicalDuplicateKey
+        }))
+    };
+}
 function createSubmissionAuditWriter(rollbackOrThrow) {
-const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey, connection: callerConnection }) => {
+const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey, connection: callerConnection, preparedAudit }) => {
     const ids = [...new Set((tempIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
     if (!ids.length) return;
+    const prepared = preparedAudit || prepareSubmissionAudit({audit, data, requestIds: ids.map((_,i)=>requestIds?.[i]), logicalDuplicateKey});
     const ownsConnection = !callerConnection;
     const connection = callerConnection || await getConnection();
     try {
@@ -60,16 +73,14 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         const versionValues = [];
         const actionValues = [];
         const activityValues = [];
-        const actorId = Number(audit?.userId || 0) || null;
+        const {actorId, note, ipAddress, userAgent, metadata} = prepared;
         for (let index = 0; index < ids.length; index += 1) {
             const id = ids[index];
             const snapshot = byReport.get(id);
             if (snapshot) versionValues.push(["temp", id, (maxById.get(id) || 0) + 1, JSON.stringify(snapshot), "Tạo báo cáo chờ duyệt", actorId]);
-            actionValues.push(["temp", id, actorId, "CREATE", audit?.note || "Công nhân tạo báo cáo", audit?.ipAddress || null, audit?.userAgent || null]);
+            actionValues.push(["temp", id, actorId, "CREATE", note, ipAddress, userAgent]);
             activityValues.push([actorId, "CREATE_REPORT", "temp_report", String(id), "Công nhân tạo báo cáo chờ duyệt",
-                JSON.stringify({ processId: data.process_id, workDate: data.work_date, shift: data.shift,
-                    clientRequestId: requestIds?.[index] || null, logicalDuplicateKey }),
-                audit?.ipAddress || null, audit?.userAgent || null]);
+                metadata[index], ipAddress, userAgent]);
         }
         if (versionValues.length) {
             await query(connection,
@@ -98,4 +109,4 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
     return createAuditAfterChildrenBatch;
 }
 
-module.exports = { createSubmissionAuditWriter };
+module.exports = { createSubmissionAuditWriter, prepareSubmissionAudit };
