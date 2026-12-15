@@ -1,0 +1,56 @@
+name: Task18 Windows scoped evidence (not Office 2016)
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Parse PowerShell harness without launching Office
+        shell: pwsh
+        run: |
+          $tokens=$null; $errors=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/task18/verify-office2016.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Format-List; throw 'PowerShell parser errors' }
+      - name: Scoped Windows filesystem and upgrade regression
+        run: node --test tests/excel-backup-retention.test.cjs tests/yearly-excel-retry.test.cjs tests/portable-upgrade-safety.test.cjs tests/setup-auto-update.test.cjs tests/packaging-sync.test.cjs tests/deployment-profile.test.cjs tests/release-signing.test.cjs
+      - name: Generate synthetic production exports (no Office claim)
+        run: node scripts/task18/generate.cjs task18-fixtures
+      - name: Unsigned Setup and Portable build only (never publish or launch remote profile)
+        run: npx --no-install electron-builder --win nsis portable --x64 --config.win.signAndEditExecutable=false --config.win.signExecutable=false --publish never
+      - name: Record artifact hashes and runtime limitation
+        shell: pwsh
+        run: |
+          $files=@('release/KTC-Production-Control-Setup.exe','release/KTC-Production-Control.exe')
+          foreach ($file in $files) { if ((Get-Item -LiteralPath $file -ErrorAction Stop).Length -lt 1000000) { throw "Invalid artifact $file" } }
+          Get-FileHash -LiteralPath $files -Algorithm SHA256 | ConvertTo-Json | Set-Content task18-build-hashes.json
+          Write-Host 'Office2016 BLOCK_ENV; no actual installed/portable app launch or upgrade acceptance'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task18-synthetic-windows-evidence
+          path: |
+            desktop/task18-fixtures/
+            desktop/task18-build-hashes.json
+            desktop/scripts/task18/verify-office2016.ps1
+          if-no-files-found: warn
+          retention-days: 3
