@@ -869,51 +869,70 @@ test('Task14 Worker home real browser loading error retry and responsive accessi
 test('GC shared machine: two browser workers and manager link and approve one physical event',async({browser,request})=>{
  test.setTimeout(180000);
  const contexts=await Promise.all([phoneContext(browser),phoneContext(browser),browser.newContext({viewport:{width:1440,height:900}})]);
+ let stage='initialization';
+ let failed=false;
+ const checkpoint=(value:string)=>{stage=value;console.log('TASK17_BROWSER_CHECKPOINT '+value);};
  try{
   const ids:number[]=[];let date='';
   for(const [index,code] of ['E2E-SHARED-A','E2E-SHARED-B'].entries()){
+   checkpoint(code+' login');
    const worker=await contexts[index].newPage();
+   worker.setDefaultTimeout(20000);
    await loginWorker(worker,code);await worker.goto(route('/worker/process/gc'));
+   checkpoint(code+' CUT mode');
    await worker.getByRole('button',{name:'Cắt',exact:true}).click();
    await worker.selectOption('#workerWorkDate',{index:1});date=await worker.locator('#workerWorkDate').inputValue();
    await worker.locator('input[name=shift]').first().check({force:true});
    for(const [selector,value] of [['#machineNo-0','C5'],['#machineProduct-0','C987654-AUTO']]){
+    checkpoint(code+' catalogue '+value);
     await worker.locator(selector).fill(value);
     const option=worker.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:new RegExp('^'+value+'$')});
     await expect(option, 'Shared GC catalogue option '+value).toBeVisible();
     await option.click();
    }
+   checkpoint(code+' machine hours and quantities');
    await worker.locator('[data-machine-time-part="hours"]').first().fill(String(index+3));
    await worker.locator('.machine-quantity-ok input').first().fill('100');
+   checkpoint(code+' worker hours and deduction');
    await worker.locator('#gc-worker-total-hours').fill(String(index+3));
    await worker.locator('#gc-worker-deduction-hours').fill(index===0?'0.5':'1');
+   checkpoint(code+' submit');
    const pending=worker.waitForResponse(r=>/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.request().method()==='POST',{timeout:20000});
    await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
-   const result=await pending;expect(result.status(),await result.text()).toBe(201);ids.push(Number((await result.json()).id));
+   const result=await pending;expect(result.status(),await result.text()).toBe(201);const id=Number((await result.json()).id);expect(Number.isSafeInteger(id)&&id>0).toBe(true);ids.push(id);
+   checkpoint(code+' submitted '+id);
   }
-  const manager=await contexts[2].newPage();await loginManagement(manager,{code:'e2e-gc-life-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  checkpoint('manager login');
+  const manager=await contexts[2].newPage();manager.setDefaultTimeout(20000);await loginManagement(manager,{code:'e2e-gc-life-manager',password:ACCOUNTS.manager.password},/^\/manager/);
   let eventId=0;const approvedIds:number[]=[];
   for(const [index,id] of ids.entries()){
+   checkpoint('manager open pending '+id);
    await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
    await manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})}).click();
    const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
    const card=panel.locator('.machine-event-card');
+   await expect(card).toBeVisible();
    if(index===0){
+    checkpoint('manager create event '+id);
     await card.getByLabel('Machine hours').fill('8');await card.getByLabel('Khấu trừ vật lý (giờ)').fill('0');
     const creating=manager.waitForResponse(r=>r.url().endsWith('/api/machine-production-events')&&r.request().method()==='POST');
     await card.getByRole('button',{name:'Tạo event từ dòng này'}).click();
     const created=await creating;expect(created.status(),await created.text()).toBe(201);eventId=Number((await created.json()).data.id);
+    checkpoint('manager approve event '+eventId);
     const approving=manager.waitForResponse(r=>r.url().endsWith('/machine-production-events/'+eventId+'/approve'));
     await card.getByRole('button',{name:'Duyệt event',exact:true}).click();expect((await approving).status()).toBe(200);
    }else{
+    checkpoint('manager link event '+eventId+' report '+id);
     await card.getByLabel('Existing event ID').fill(String(eventId));
     const linking=manager.waitForResponse(r=>r.url().endsWith('/'+eventId+'/link-participants'));
     await card.getByRole('button',{name:'Liên kết event có sẵn'}).click();expect((await linking).status()).toBe(200);
    }
+   checkpoint('manager approve report '+id);
    const approving=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));
    await panel.getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
    const approved=await approving;expect(approved.status(),await approved.text()).toBe(200);approvedIds.push(Number((await approved.json()).data.approved_ids[0]));
   }
+  checkpoint('approved API snapshots');
   const headers={Authorization:'Bearer '+await currentUiToken(manager)};
   for(const [index,id] of approvedIds.entries()){
    const response=await request.get(API+'/api/production/'+id,{headers});expect(response.status()).toBe(200);
@@ -922,7 +941,10 @@ test('GC shared machine: two browser workers and manager link and approve one ph
    expect(Number(row.machine_lines[0].machine_event_id)).toBe(eventId);
    expect(Number(row.machine_lines[0].machine_time_hours)).toBe(index+3);
   }
+  checkpoint('physical event API snapshot');
   const event=await request.get(API+'/api/machine-production-events/'+eventId,{headers});expect(event.status()).toBe(200);
   const physical=(await event.json()).data;expect(Number(physical.machine_time_hours)).toBe(8);expect(physical.physical_deduction_hours).not.toBeNull();expect(Number(physical.physical_deduction_hours)).toBe(0);
- }finally{await Promise.all(contexts.map(c=>c.close()));}
+  checkpoint('PASS');
+ }catch(error){failed=true;console.error('TASK17_BROWSER_FAILED '+stage,error);throw error;}
+ finally{const results=await Promise.allSettled(contexts.map(c=>c.close()));for(const result of results){if(result.status==='rejected'){console.error('TASK17_BROWSER_CLEANUP '+stage,result.reason);if(!failed)throw result.reason;}}}
 });
