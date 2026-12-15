@@ -1,5 +1,5 @@
 """Independent completeness verification; never calls generator build/classify."""
-import hashlib,importlib.util,json,pathlib,tempfile,stat,zipfile,re,sys
+import hashlib,importlib.util,json,pathlib,tempfile,stat,zipfile,re,sys,uuid,argparse
 HERE=pathlib.Path(__file__).parent
 def load(name):
     spec=importlib.util.spec_from_file_location(name,HERE/(name+".py"));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -19,13 +19,15 @@ def parse(data):
 def enumerate_tree(root):
     root=root.absolute()
     require(root.is_dir() and not any(primitive.safe.linked(p) for p in (root,*root.parents)),"unsafe inventory root")
-    rows={};seen=set()
+    rows={};seen=set();total=0
     for p in root.rglob("*"):
         name=p.relative_to(root).as_posix()
         require(primitive.safe.safe_name(name) and name.casefold() not in seen and not primitive.safe.linked(p),"unsafe duplicate path")
         seen.add(name.casefold());st=p.lstat()
         if stat.S_ISDIR(st.st_mode):continue
         require(stat.S_ISREG(st.st_mode) and st.st_nlink==1,"invalid file")
+        total+=st.st_size
+        require(len(rows)<100000 and total<=8*1024**3,"inventory limit")
         rows[name]=(st.st_size,primitive.pe.sha(p))
     return rows
 def discover(root,tool,work):
@@ -37,6 +39,7 @@ def discover(root,tool,work):
         rows=enumerate_tree(base)
         require(layer not in actual,"duplicate archive layer")
         actual[layer]=rows
+        require(sum(map(len,actual.values()))<=100000 and sum(v[0] for a in actual.values() for v in a.values())<=8*1024**3,"aggregate inventory limit")
         for name,(size,digest) in rows.items():
             p=base/name;leaf=p.name.lower()
             if leaf.endswith(".asar") and kind in ("bundle","installer","application"):
@@ -55,6 +58,14 @@ def discover(root,tool,work):
     visit(root,"bundle","bundle")
     return actual,refs,resources
 def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_evidence=None):
+    require(isinstance(trust,dict) and set(trust)=={"source","run","inventory_sha256","sbom_sha256","expected_files"},"invalid trust manifest")
+    require(isinstance(trust["source"],str) and re.fullmatch("[a-f0-9]{40}",trust["source"]) and isinstance(trust["run"],str) and re.fullmatch("[0-9]+",trust["run"]),"invalid trust provenance")
+    require(all(isinstance(trust[k],str) and re.fullmatch("[a-f0-9]{64}",trust[k]) for k in ("inventory_sha256","sbom_sha256")),"invalid trust checksum")
+    require(isinstance(trust["expected_files"],dict) and "bundle" in trust["expected_files"],"external expected inventory required")
+    for layer,rows in trust["expected_files"].items():
+        require(isinstance(layer,str) and isinstance(rows,dict),"invalid expected layer")
+        for p,value in rows.items():
+            require(primitive.safe.safe_name(p) and isinstance(value,(list,tuple)) and len(value)==2 and type(value[0]) is int and value[0]>=0 and isinstance(value[1],str) and re.fullmatch("[a-f0-9]{64}",value[1]),"invalid expected file")
     require(sha(inventory_bytes)==trust["inventory_sha256"] and sha(sbom_bytes)==trust["sbom_sha256"],"trusted document checksum mismatch")
     inv=parse(inventory_bytes);bom=parse(sbom_bytes)
     require(inv["schema"]=="ktc-exact-inventory-v1" and inv["source"]==trust["source"] and inv["run"]==str(trust["run"]),"inventory provenance mismatch")
@@ -92,6 +103,8 @@ def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_ev
             for e in ev:
                 require(e["sha256"]==rows[e["path"]]["sha256"],"file evidence hash mismatch")
                 if "runtime_claim" in e:observed[e["path"]]=e["runtime_claim"]
+                if c["kind"]=="unresolved-file":
+                    require(c["name"]==pathlib.PurePosixPath(e["path"]).name.lower() and c["location"]==name+"!/"+e["path"],"unresolved owner identity mismatch")
                 global_evidence.setdefault(cid,[]).append(dict(e,layer=name))
         require(observed==claims.get(name,{}),"runtime evidence mismatch")
         primitive.components.runtime_versions(None,l["files"],observed,inv["source"],inv["run"],name)
@@ -108,17 +121,38 @@ def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_ev
         require(sorted(map(canonical,c.get("file_evidence",[])))==sorted(map(canonical,global_evidence.get(cid,[]))),"consolidated evidence mismatch")
     bc={c["bom-ref"]:c for c in bom["components"]}
     require(len(bc)==len(bom["components"]) and set(bc)==set(consolidated),"duplicate/missing bom-ref")
+    require(set(bom)=={"bomFormat","specVersion","version","serialNumber","metadata","components"} and bom["version"]==1,"unsupported SBOM claims")
     metadata=bom["metadata"];rootref=metadata["component"]["bom-ref"]
+    require(set(metadata)=={"component","properties"} and metadata["component"]=={"type":"application","name":"KTC Task18 acceptance bundle","bom-ref":"ktc-bundle:"+sha(inventory_bytes)},"root component identity mismatch")
+    require(bom["serialNumber"]=="urn:uuid:"+str(uuid.uuid5(uuid.NAMESPACE_URL,rootref)),"document identity mismatch")
+    def properties(rows):
+        result={p["name"]:p["value"] for p in rows}
+        require(len(result)==len(rows),"duplicate property")
+        return result
     require(rootref not in bc,"duplicate root bom-ref")
-    props={p["name"]:p["value"] for p in metadata["properties"]}
+    props=properties(metadata["properties"])
+    require(set(props)=={"ktc:source","ktc:run","ktc:exact_inventory_sha256","ktc:dependency_graph"} and props["ktc:dependency_graph"]=="unknown","unsupported metadata properties")
     require(props["ktc:source"]==inv["source"] and props["ktc:run"]==inv["run"] and props["ktc:exact_inventory_sha256"]==sha(inventory_bytes),"SBOM provenance mismatch")
     for cid,c in bc.items():
         expected=consolidated[cid]
         require(c["name"]==expected["name"] and c.get("version")== (expected["version"] if expected["version_status"]=="verified" else None),"SBOM component mismatch")
-        require(not any(k in c for k in ("components","hashes","purl","cpe","licenses")),"unsupported component claims")
+        kinds={"npm-runtime":"library","embedded-runtime":"library","third-party-native":"library","runtime":"application","first-party":"application","installer-component":"application","distribution-material":"data","first-party-fixture":"data","first-party-resource-review":"data"}
+        require(c["type"]==kinds.get(expected["kind"],"file"),"component type mismatch")
+        values={k:expected.get(k) for k in ("kind","location","version_status","version_reason","license_declared","license_concluded")}
+        if expected.get("version") and expected["version_status"]!="verified":values["reported_version"]=expected["version"]
+        require(properties(c["properties"])=={"ktc:"+k:str(val) for k,val in values.items() if val is not None},"component property mismatch")
+        external=[{"type":"other","url":expected["upstream"]}] if expected.get("upstream") and expected["upstream"].startswith(("http://","https://")) else None
+        require(c.get("externalReferences")==external,"component reference mismatch")
+        allowed={"type","name","bom-ref","properties"}
+        if expected.get("version") and expected["version_status"]=="verified":allowed.add("version")
+        if external:allowed.add("externalReferences")
+        require(set(c)==allowed,"unsupported component claims")
     require(not bom.get("dependencies"),"unsupported dependency relationships")
     return dict(status="VERIFIED",source=inv["source"],run=inv["run"],inventory_sha256=sha(inventory_bytes),sbom_sha256=sha(sbom_bytes),files=len(owners),components=len(bc),license_compliance="NOT_ASSESSED",distribution_approval=False)
 if __name__=="__main__":
-    root,inventory,bom,trust,schemas,*extra=sys.argv[1:]
-    result=verify(root,pathlib.Path(inventory).read_bytes(),pathlib.Path(bom).read_bytes(),parse(pathlib.Path(trust).read_bytes()),schemas,extra[0] if extra else None)
+    p=argparse.ArgumentParser()
+    for name in ("root","inventory","bom","trust","schemas"):p.add_argument(name)
+    p.add_argument("--tool");p.add_argument("--runtime-evidence")
+    a=p.parse_args()
+    result=verify(a.root,pathlib.Path(a.inventory).read_bytes(),pathlib.Path(a.bom).read_bytes(),parse(pathlib.Path(a.trust).read_bytes()),a.schemas,a.tool,parse(pathlib.Path(a.runtime_evidence).read_bytes()) if a.runtime_evidence else None)
     print(json.dumps(result))
