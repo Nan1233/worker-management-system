@@ -28,6 +28,8 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
   test.setTimeout(180000);
   const mobileA=await phoneContext(browser),mobileB=await phoneContext(browser);
   const management=await browser.newContext({viewport:{width:1440,height:900}});
+  // Each authenticated account owns its cookie jar and origin storage.
+  const adminContext=await browser.newContext({viewport:{width:1440,height:900}});
   try{
     const pages=[await mobileA.newPage(),await mobileB.newPage()],manager=await management.newPage();
     const ids:number[]=[],wh:Headers[]=[],pending:any[]=[];
@@ -131,8 +133,16 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
     expect(new Set(approvedIds).size).toBe(2);
     const approvedRows=await Promise.all(approvedIds.map(id=>read(request,'/api/production/'+id,mh)));
     const lineIds=approvedRows.map(r=>Number(r.machine_lines[0].id));expect(new Set(lineIds).size).toBe(2);
-    const admin=await management.newPage();await loginManagement(admin,ACCOUNTS.admin,/^\/admin/);
+    const admin=await adminContext.newPage();await loginManagement(admin,ACCOUNTS.admin,/^\/admin/);
     const ah={Authorization:'Bearer '+await currentUiToken(admin)};
+    // Prove both original sessions remain valid after the other account logs in.
+    // Do not re-login or replace tokens on 401; a session failure must fail CI.
+    expect(admin.context()).not.toBe(manager.context());
+    expect(await currentUiToken(manager)).toBe(mh.Authorization.slice(7));
+    expect(ah.Authorization).not.toBe(mh.Authorization);
+    await read(request,'/api/production/'+approvedIds[0],mh);
+    await read(request,'/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',ah);
+    console.log('TASK17_E2E01_ISOLATED_SESSIONS_PASS');
     async function verify(phase:string,firstHours:number){
       const rows=await Promise.all(approvedIds.map(id=>read(request,'/api/production/'+id,mh)));
       for(const [i,r] of rows.entries()){
@@ -190,5 +200,5 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
     const restored=await verify('restored',3);expect(restored.event.updated_at).toBe(original.event.updated_at);
     expect(restored.rows[1].updated_at).toBe(original.rows[1].updated_at);
     console.log('TASK17_E2E01_GC_SHARED_EVENT_BROWSER_PASS');
-  }finally{await mobileA.close();await mobileB.close();await management.close();}
+  }finally{await mobileA.close();await mobileB.close();await management.close();await adminContext.close();}
 });
