@@ -64,3 +64,6 @@ Run 49476412994 failed pending projection: deriveMachineKpiFields substitutes ma
 
 ### Shard A numeric roundtrip final candidate
 91242b5b run 49477860132 job 152313750324 SUCCESS 16/16, MAI literal oracle gross/net/cut 2.5/2/.5 and worker 2/2/0, DO earlier PASS. Separate nullable scalar snapshot readers from existing detail blank/zero removal. Reject clearing known required numeric fields, preserve unknown untouched values, allow explicit zero and valid process quantities, preserve training snapshot NULL in sync metadata. New serialized managed XLSX importer regression across nine codes (not nine full production-template lifecycles); rerun MAI and DO Browser on final source plus affected Desktop. No production formula changes. Pending runtime; no integration yet.
+
+### Shard A numeric fixture correction
+Run 49478742982 job 152316686713 exact 2a47cddf: parser 4/4, pending KPI 6/6, metadata 3/3 PASS; nine numeric cases FAIL at identical changes.length 0 vs 1. Generic Data sheet importer scans from row 6, fixture incorrectly placed report on row 2, so unchanged check was vacuous. Move header to row 6 and data to row 7, separate STT and persisted ID, assert managed and exact changed report ID. Preserve all numeric assertions; no production source change in this correction. Browser and filtered workbook regression not reached. Shard A OPEN pending new CI.
