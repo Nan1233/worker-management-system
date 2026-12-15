@@ -75,3 +75,6 @@ Integration authorized by Owner: fast-forward only from cfdde6051b1f0e8fdffe03da
 
 ## E2E-02 Shard B GC — OPEN
 Parent 78a46e20. Reuse locked GC browser submission/approval fixture and Shard A disposable SQL/audit/XLSX utilities; no edits/race/restore or FAST rerun. Dedicated branch validation/task17-e2e02-gc, three browser-origin scenarios shared, ordinary, automatic with independent physical deduction positive/NULL/zero and worker hours/training oracle. SQL parent/line/group/event/version/legacy snapshot, monthly/dashboard, serialized Workbook1 and physical metadata, export read-only. Runtime pending; no integration or next shard.
+
+### Shard B attempt 1 correction
+Run 49479946804 job 152320694976 exact ff58120c: shared PASS marker IDs 7/8 event1 gross8 cut.5; ordinary FAIL missing event panel; automatic FAIL 422 MACHINE_EVENT_NOT_REQUIRED. Common oracle erroneously assumed all machines event-managed. Correct shared-only event creation; independent saved lines require NULL event identity and zero physical event rows; use line accounting gross4, cut1 ordinary, cut0 automatic, worker cut1 independent. Preserve snapshots, monthly, dashboard and XLSX read-only checks; retain shared positive event proof. Prior Task13 NULL physical deduction metadata proof inherited, no fabricated event for independent machine. New run pending; no production source change.
