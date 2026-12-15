@@ -1,6 +1,6 @@
-const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
-const {project}=require('../../shared/xlbvMappingCandidate.cjs');
-const {addXlbvSnapshotSheets}=require('../../shared/xlbvWorkbookSheets.cjs');
+const {savedMapping}=require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'xlbvSavedSummary.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'xlbvSavedSummary.cjs') : '../../shared/xlbvSavedSummary.cjs');
+const {project}=require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'xlbvMappingCandidate.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'xlbvMappingCandidate.cjs') : '../../shared/xlbvMappingCandidate.cjs');
+const {addXlbvSnapshotSheets}=require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'xlbvWorkbookSheets.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'xlbvWorkbookSheets.cjs') : '../../shared/xlbvWorkbookSheets.cjs');
 "use strict";
 // KTC process-specific original workbook adapter. Never substitute a GC layout for another process.
 const fs = require("fs");

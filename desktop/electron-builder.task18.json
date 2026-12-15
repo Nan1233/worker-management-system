@@ -91,7 +91,11 @@
         "productionMetricPrimitives.cjs",
         "reportDetailNormalizer.cjs",
         "excelDateKey.cjs",
-        "inspectionK2Workbook.cjs"
+        "inspectionK2Workbook.cjs",
+        "xlbvSavedSummary.cjs",
+        "xlbvMappingCandidate.cjs",
+        "xlbvWorkbookSheets.cjs",
+        "xlbvWorkbookArithmetic.cjs"
       ]
     }
   ],

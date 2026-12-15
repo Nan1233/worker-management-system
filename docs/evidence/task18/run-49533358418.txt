@@ -1,0 +1,47 @@
+Source fca2c59d263dad7ce4c15c16088332a7f9bd2882; Job 152503158324; selected actual log lines.
+2026-12-15T11:51:41.2104184Z TASK18_PREFLIGHT_ONLY_PASS
+2026-12-15T11:51:41.4111594Z ok 1 - ordinary profiles cannot create acceptance diagnostics
+2026-12-15T11:51:41.4120054Z ok 2 - dedicated diagnostics survives immediate process exit and redacts token
+2026-12-15T11:51:41.4213294Z # tests 2
+2026-12-15T11:51:41.4214918Z # pass 2
+2026-12-15T11:51:41.4215895Z # fail 0
+2026-12-15T11:51:41.4216645Z # skipped 0
+2026-12-15T11:51:41.4217625Z # duration_ms 145.8931
+2026-12-15T11:51:54.2919642Z   • building        target=nsis file=release-task18\1.9.26\KTC-Task18-Setup.exe archs=x64 oneClick=false perMachine=false
+2026-12-15T11:52:51.2665396Z   • building        target=portable file=release-task18\1.9.26\KTC-Task18-Portable.exe archs=x64
+2026-12-15T11:55:28.2231573Z   • building        target=nsis file=release-task18\1.9.27\KTC-Task18-Setup.exe archs=x64 oneClick=false perMachine=false
+2026-12-15T11:57:16.7590402Z {"stage":"launcher-enter","pid":6964,"kind":"portable","phase":"initial","version":"1.9.26"}
+2026-12-15T11:57:16.7593533Z {"stage":"profile-activated","pid":6964,"kind":"portable","phase":"initial","version":"1.9.26"}
+2026-12-15T11:57:16.7597434Z {"stage":"paths-ready","pid":6964,"kind":"portable","phase":"initial","version":"1.9.26"}
+2026-12-15T11:57:16.7600639Z {"stage":"api-ready","pid":6964,"kind":"portable","phase":"initial","version":"1.9.26"}
+2026-12-15T11:57:16.7604987Z {"stage":"patch-v5","pid":6964,"kind":"portable","phase":"initial","version":"1.9.26"}
+2026-12-15T11:57:16.7611604Z {"stage":"boot-failed","pid":6964,"kind":"portable","phase":"initial","version":"1.9.26","error":"Cannot find module '../../shared/xlbvSavedSummary.cjs'\nRequire stack:\n- C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\3NVcXSKb5cAP5qpYdAN6h0ulXZ4\\resources\\app\\electron\\originalProcessExcelTemplate.cjs\n- C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\3NVcXSKb5cAP5qpYdAN6h0ulXZ4\\resources\\app\\electron\\monthlyWorkbookLocal.cjs\n- C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\3NVcXSKb5cAP5qpYdAN6h0ulXZ4\\resources\\app\\electron\\excelExportContractPatch.v5.cjs\n- C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\3NVcXSKb5cAP5qpYdAN6h0ulXZ4\\resources\\app\\electron\\launcher.cjs\n- ","code":"MODULE_NOT_FOUND"}
+2026-12-15T11:57:16.9031070Z TASK18_EVIDENCE build-manifest.json
+2026-12-15T11:57:16.9042278Z       "name": "1.9.26/KTC-Task18-Setup.exe",
+2026-12-15T11:57:16.9043322Z       "signature": "NotSigned",
+2026-12-15T11:57:16.9043947Z       "sha256": "80FF2C956E2147D7D44ED46377DC8BD5C44D510F17DBDC5DB2356E1C966BC8FE",
+2026-12-15T11:57:16.9046056Z       "size": 138339312
+2026-12-15T11:57:16.9048331Z       "name": "1.9.26/KTC-Task18-Portable.exe",
+2026-12-15T11:57:16.9049382Z       "signature": "NotSigned",
+2026-12-15T11:57:16.9050002Z       "sha256": "FD94CBB7E2F0B4CF48B45F78ED70E4FB71298C49C49DDB2F34BCB75704417CEA",
+2026-12-15T11:57:16.9052216Z       "size": 123518822
+2026-12-15T11:57:16.9054399Z       "name": "1.9.27/KTC-Task18-Setup.exe",
+2026-12-15T11:57:16.9055293Z       "signature": "NotSigned",
+2026-12-15T11:57:16.9056283Z       "sha256": "983DA9BD60B7C00FD1B262B47C3344D350F9C157E4AC067235E7EAA00B33966B",
+2026-12-15T11:57:16.9058464Z       "size": 138339312
+2026-12-15T11:57:16.9065895Z TASK18_EVIDENCE checksums.sha256
+2026-12-15T11:57:16.9071035Z A7B6E96933B5A5BB8A92C983FFBB9AE427079D64AB99395A6B458802D3D3F074  baseline-install.log
+2026-12-15T11:57:16.9072467Z 4F5DF1695C2823F6CB4A6C204B3855EE2B45D37112DB230B16F17816087F17BE  build-1.9.26.log
+2026-12-15T11:57:16.9073965Z E2BE3A7D311368C5B8B05D4EE78C6930E8265F2EE073842988F554D1C915445C  build-1.9.27.log
+2026-12-15T11:57:16.9074738Z D2FB5965F6210EA5DA184E188AA9ADD61950D3C03389AD66306FAF472885CD9C  build-manifest.json
+2026-12-15T11:57:16.9075934Z 348A93FA020443351BA02674F6522E43B3A9F0AA1743FEF9352634EA3794E41F  portable-initial-process-tree.json
+2026-12-15T11:57:16.9077119Z 723A36DF7C41652F06E5341306B55B7FD0B8DE6DF7D396C5FC381D68EA9E3943  portable-initial-startup.jsonl
+2026-12-15T11:57:16.9078202Z E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-initial.stderr.log
+2026-12-15T11:57:16.9078982Z E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-initial.stdout.log
+2026-12-15T11:57:16.9079701Z 35434951CF63415C3026EB550D2C0CCEEB9A4755B5DD45A1C9ABD499FA3D3BB2  preflight.log
+2026-12-15T11:57:16.9080386Z 54056C3F9145643258223AEC99F3DCB13C6B3FC3B40EF0C0BDE7B9FC889E8ADB  results.json
+2026-12-15T11:57:16.9083133Z TASK18_EVIDENCE portable-initial-process-tree.json
+2026-12-15T11:57:16.9109322Z TASK18_EVIDENCE results.json
+2026-12-15T11:57:16.9114401Z   "error": "Runtime exit 1",
+2026-12-15T11:57:16.9116294Z   "status": "FAIL"
+2026-12-15T11:57:17.0037017Z [31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mRuntime exit 1[0m

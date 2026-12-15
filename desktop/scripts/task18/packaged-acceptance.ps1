@@ -13,7 +13,7 @@ try {
  $env:CSC_IDENTITY_AUTO_DISCOVERY='false'
  node scripts/task18/launch-runtime.cjs --preflight-only
  if($LASTEXITCODE){throw 'Electron preflight failed'}
- node --test tests/task18-startup-evidence.test.cjs
+ node --test tests/task18-packaged-shared.test.cjs
  if($LASTEXITCODE){throw 'Startup evidence regression failed'}
  $script:manifest=@()
  function Build([string]$version,[int]$schema,[string]$targets){
@@ -28,6 +28,10 @@ try {
   $buildArgs=@('--no-install','electron-builder','--config',$generated,'--win')+$targets.Split(',')+@('--x64','--publish','never')
   & npx @buildArgs 2>&1|Tee-Object (Join-Path $evidence "build-$version.log")
   if($LASTEXITCODE){throw "Build failed $version"}
+  $resources=(Resolve-Path "$out/win-unpacked/resources").Path
+  node -e "process.resourcesPath=process.argv[1];require(require('path').join(process.resourcesPath,'app','electron','originalProcessExcelTemplate.cjs'))" $resources
+  if($LASTEXITCODE){throw 'Actual packaged shared dependency closure failed'}
+  Write-Host "TASK18_PACKAGED_SHARED_LOAD_PASS version=$version"
   foreach($target in $targets.Split(',')){
    $name=if($target -eq 'nsis'){'KTC-Task18-Setup.exe'}else{'KTC-Task18-Portable.exe'}
    $exe=(Resolve-Path "$out/$name").Path
