@@ -41,7 +41,7 @@ test('monthly export reuses joined timestamps and physical events without changi
   assert.match(service, /DATE_FORMAT\(temp\.created_at, '%Y-%m-%d %H:%i:%s'\) AS submitted_at/);
   assert.doesNotMatch(controller, /enrichCompanySubmissionTimestamps|await attachSubmissionTimestamps/);
   assert.match(service, /physicalMachineEvents\.filter\(event => linkedIds\.has/);
-  assert.match(service, /chunkArray\(missingEventIds,/);
+  assert.match(service, /companyDetailChunks\(missingEventIds, page\)/);
   assert.match(service, /WHERE status='approved' AND id IN/);
   assert.match(controller, /isWorker \? 1 : MAX_CACHE_ENTRIES/);
   assert.match(controller, /processes: processData/);
