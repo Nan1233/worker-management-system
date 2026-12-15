@@ -37,8 +37,8 @@ test('one GC worker operating several physical machines counts each event once',
     { id: 23, machine_event_id: 801, machine_time_hours: 4, counted_output: 0 }
   ] };
   const result = buildGiaCongMachineAccounting(report, new Map([
-    [801, { id: 801, machine_time_hours: 4 }],
-    [802, { id: 802, machine_time_hours: 3 }]
+    [801, { id: 801, machine_time_hours: 4, physical_deduction_hours: 0 }],
+    [802, { id: 802, machine_time_hours: 3, physical_deduction_hours: 0 }]
   ]));
   assert.equal(result.grossHours, 7);
   assert.equal(result.netHours, 7);

@@ -1,3 +1,4 @@
+import MachineEventPanel from "./MachineEventPanel";
 import FirstKqdSummary from "../../components/common/FirstKqdSummary";
 import ReportFilterFields from "./ReportFilterFields";
 import { ReportPagination, ReportTableState } from "./ReportListComponents";
@@ -420,6 +421,7 @@ export default function Reports() {
                         <button type="button" className="pending-detail-close" onClick={closeDetail} disabled={actionBusy} aria-label="Đóng">×</button>
                     </div>
                     {detailLoading ? <div className="pending-detail-loading" role="status">Đang tải chi tiết...</div> : detailError ? <div role="alert" className="pending-detail-loading" style={{ padding: 16, color: "#a32929" }}>{detailError}<button type="button" onClick={() => void openDetail(detail)} style={{ minHeight: 40, marginTop: 12, padding: "8px 12px", border: "1px solid #d99", borderRadius: 8, background: "#fff", color: "#a32929" }}>Thử tải lại</button></div> : detailKpi && <div className="pending-detail-body">
+                        {Number(detail.process_id) === 1 && detail.machine_lines?.map((line, index) => <MachineEventPanel key={`${detail.id}-${line.id ?? index}`} report={detail} line={line} source="pending" onChanged={() => openDetail(detail)} />)}
                         <section className="pending-detail-section"><h3>Thông tin chung</h3><div className="pending-detail-grid">
                             {[
                                 ["Công nhân", `${text(detail.full_name || detail.worker_name)} (${text(detail.worker_code)})`],
