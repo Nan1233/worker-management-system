@@ -48,6 +48,8 @@ jobs:
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Grant parser regression
         run: node --test backend/tests/integration/e2e02-grants.test.cjs
+      - name: Affected manager list cache and pagination regression
+        run: node --test backend/tests/task17-manager-list-cache.test.js backend/tests/manager-pagination.behavior.test.js
       - name: Disposable database identity and fixture permission preflight
         run: node backend/tests/integration/e2e02-preflight.cjs
       - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline

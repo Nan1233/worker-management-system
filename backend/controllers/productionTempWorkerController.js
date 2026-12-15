@@ -1,3 +1,4 @@
+const { invalidateManagerReportLists } = require('../services/managerReportListCache');
 const { invalidateDashboardCache } = require('../services/dashboardSummaryCache');
 const profile = require('../utils/submitProfiler');
 const ProductionTemp = require("../models/productionTempModel");
@@ -396,7 +397,10 @@ exports.createTempReport = async (req, res) => {
                 }, masterValidation.processCode));
 
 
-        if (!result.duplicate) invalidateDashboardCache();
+        if (!result.duplicate) {
+            invalidateDashboardCache();
+            invalidateManagerReportLists();
+        }
         queuePostCreateSideEffects({
             result,
             workerId,

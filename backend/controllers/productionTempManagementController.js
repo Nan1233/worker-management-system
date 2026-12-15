@@ -2,7 +2,7 @@ const { invalidateDashboardCache } = require('../services/dashboardSummaryCache'
 const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
 const { shortageHours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 const { hydrateStoredEpMachineLines, omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
-const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
+const { managerListCache, invalidateManagerReportLists, managerListGeneration, publishManagerReportList } = require("../services/managerReportListCache");
 const ProductionTemp = require("../models/productionTempModel");
 const ReviewService = require("../services/productionTempReviewService");
 const { publicMessage } = require("../utils/httpError");
@@ -51,8 +51,9 @@ exports.getPendingReports = async (req, res) => {
         const cacheKey = `manager:pending:${req.user?.role}:${userId}:${JSON.stringify(filters)}`;
         let data = managerListCache.get(cacheKey);
         if (data === undefined) {
+            const observedGeneration = managerListGeneration();
             data = await ProductionTemp.getPending(userId, filters, req.user?.role === "admin");
-            managerListCache.set(cacheKey, data, MANAGER_LIST_TTL_MS);
+            publishManagerReportList(cacheKey, data, observedGeneration);
         }
         return res.status(200).json({
             success: true,
@@ -85,8 +86,9 @@ exports.getApprovedReports = async (req, res) => {
         const cacheKey = `manager:approved:${req.user?.role}:${userId}:${JSON.stringify(filters)}`;
         let data = managerListCache.get(cacheKey);
         if (data === undefined) {
+            const observedGeneration = managerListGeneration();
             data = await ProductionTemp.getApproved(userId, filters, req.user?.role === "admin");
-            managerListCache.set(cacheKey, data, MANAGER_LIST_TTL_MS);
+            publishManagerReportList(cacheKey, data, observedGeneration);
         }
         return res.status(200).json({
             success: true,

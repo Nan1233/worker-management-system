@@ -48,6 +48,15 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' F='+c.shortage+' Browser SQL
     await expect(worker.locator('#ttOk')).toHaveValue(String(c.ok));
     console.log('TASK17_K2_DRAFT_RESTORE_PASS '+String(c.shortage));
   }
+  await loginManagement(manager,{code:'e2e-life-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  const mh={Authorization:'Bearer '+await currentUiToken(manager)};
+  const get=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return res.json();};
+  const listPath='/api/production-temp/pending';
+  const listQuery='?date_from='+date+'&date_to='+date+'&page=1&page_size=8&include_meta=1';
+  const scopedQuery=listQuery+'&process_id='+ (c.code==='K1'?4:5);
+  // Prime the identical role/user/date/filter cache keys before the real POST.
+  const warm=await get(listPath+listQuery,mh), warmScoped=await get(listPath+scopedQuery,mh);
+  expect(warm.data).toEqual([]);expect(warmScoped.data).toEqual([]);
   const posting=worker.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,'')==='/api/production-temp'&&r.request().method()==='POST');
   await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();const created=await posting;expect(created.status(),await created.text()).toBe(201);
   const body=created.request().postDataJSON();
@@ -55,20 +64,26 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' F='+c.shortage+' Browser SQL
   if(c.code==='K2')expect(body.extra_data.k2_shortage_hours).toBe(c.shortage);else expect(body.extra_data.k2_shortage_hours).toBeUndefined();
   const tempId=Number((await created.json()).id);expect(tempId).toBeGreaterThan(0);
   const ca={requestId:created.headers()['x-request-id'],entityType:'temp_report',entityId:null,action:'CREATE',status:201};await barrier.wait(ca);
-  const get=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return res.json();};
+
   const wh={Authorization:'Bearer '+await currentUiToken(worker)};
   const pending=(await get('/api/production-temp/'+tempId,wh)).data;
   const [[sqlPending]]=await db.query('SELECT * FROM production_reports_temp WHERE id=?',[tempId]);
   const keys=['total_time','actual_time','deduction_time','standard_output','training_percent_snapshot','actual_output','tt_ok','tt_ng'];
   const expected=[c.gross,c.net,c.cut,100,c.training,c.ok,c.ok,0];
   for(const p of [pending,sqlPending]){expect(fields(p,keys)).toEqual(expected);expect(p.status).toBe('pending');expect(json(p.extra_data).k2_shortage_hours??null).toBe(c.shortage);}
-  await loginManagement(manager,{code:'e2e-life-manager',password:ACCOUNTS.manager.password},/^\/manager/);
-  const mh={Authorization:'Bearer '+await currentUiToken(manager)};
+
   expect(String(pending.work_date).slice(0,10)).toBe(date);
   expect(String(body.work_date)).toBe(date);
-  const listPath='/api/production-temp/pending';
-  const listQuery='?date_from='+date+'&date_to='+date+'&page=1&page_size=8&include_meta=1';
+
+  const managerId=Number(JSON.parse(await manager.evaluate(()=>sessionStorage.getItem('user')||'{}')).id);
+  expect(managerId).toBeGreaterThan(0);
+  const [eligible]=await db.query("SELECT pr.id,DATE_FORMAT(pr.work_date,'%Y-%m-%d') AS work_date,pr.process_id,pr.status FROM production_reports_temp pr JOIN workers w ON pr.worker_id=w.id JOIN users u ON w.user_id=u.id JOIN processes p ON pr.process_id=p.id WHERE pr.id=? AND pr.status IN ('pending','need_fix') AND EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.process_id=pr.process_id AND mp.manager_id=?) AND pr.work_date>=? AND pr.work_date<DATE_ADD(?, INTERVAL 1 DAY)",[tempId,managerId,date,date]);
+  expect(eligible).toHaveLength(1);expect(fields(eligible[0],['id','process_id'])).toEqual([tempId,c.code==='K1'?4:5]);expect(eligible[0].work_date).toBe(date);expect(eligible[0].status).toBe('pending');
+  console.log('TASK17_INSPECTION_PENDING_SQL_SCOPE_PASS '+JSON.stringify(eligible[0]));
   const listed=await get(listPath+listQuery,mh);
+  const scoped=await get(listPath+scopedQuery,mh);
+  expect(scoped.data.map((r:any)=>Number(r.id))).toContain(tempId);
+  console.log('TASK17_INSPECTION_WARM_CACHE_INVALIDATION_PASS '+JSON.stringify({date,tempId,process:c.code}));
   expect(listed.data.map((r:any)=>Number(r.id))).toContain(tempId);
   const matchList=(r:any)=>{const u=new URL(r.url());return u.pathname===listPath&&r.request().method()==='GET'&&u.searchParams.get('date_from')===date&&u.searchParams.get('date_to')===date;};
   // Register before navigation, including the case where the default date
