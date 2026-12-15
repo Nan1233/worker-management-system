@@ -57,8 +57,8 @@ test('E2E03 protected routes and real API role/process/owner scope',async({brows
      const clientId='e2e03-forbidden-ep';
      const [before]=await db.query('SELECT id FROM production_reports_temp WHERE client_request_id=?',[clientId]);expect(before).toHaveLength(0);
      const denied=await request.post(API+'/api/production-temp',{headers,data:{client_request_id:clientId,process_id:7,work_date:new Date(Date.now()+7*3600000).toISOString().slice(0,10),shift:'A',operation_mode:'MACHINE',machine_no:'E2ELIFEMEP',product_name:'E2ELIFEEP',total_time:2,actual_time:2,deduction_time:0,standard_output:100,actual_output:1,tt_ok:1,tt_ng:0,defects:[],deductions:[],machine_lines:[{machine_code:'E2ELIFEMEP',product_code:'E2ELIFEEP',machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:1,ng_quantity:0,actual_quantity:1,defects:[],deductions:[]}]}});
-     expect(denied.status(),await denied.text()).toBe(422);
-     expect((await denied.json()).errors.process_id).toBe('Công nhân chưa được phân công công đoạn này');
+     expect(denied.status(),await denied.text()).toBe(403);
+     const refusal=await denied.json();expect(refusal.code).toBe('PROCESS_SCOPE_FORBIDDEN');expect(refusal.message).toBe('Công nhân chưa được phân công công đoạn này');
      const [after]=await db.query('SELECT id FROM production_reports_temp WHERE client_request_id=?',[clientId]);expect(after).toEqual(before);
     }else{
      expect((await get('/api/production/'+x.id)).status()).toBe(200);

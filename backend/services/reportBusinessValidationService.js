@@ -201,7 +201,7 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
     if (defectIds.length && validDefectRows.length !== defectIds.length) errors.defects = "Có loại lỗi không tồn tại hoặc không thuộc công đoạn đã chọn";
     if (deductionIds.length && validDeductionRows.length !== deductionIds.length) errors.deductions = "Có loại thời gian trừ không tồn tại hoặc không thuộc công đoạn đã chọn";
 
-    return { valid: Object.keys(errors).length === 0, errors, machineCode, productCode, standardOutput, standardVersionId, machineStandardId, productStandardId, authoritativeDefects, isNonProductWork, processCode };
+    return { assignmentForbidden: !isStandaloneNonProductProcess && !assignments.length, valid: Object.keys(errors).length === 0, errors, machineCode, productCode, standardOutput, standardVersionId, machineStandardId, productStandardId, authoritativeDefects, isNonProductWork, processCode };
 };
 
 module.exports = { validateMasterData };
