@@ -77,8 +77,30 @@ jobs:
           path: desktop/release/KTC-Production-Control.exe
           if-no-files-found: error
           retention-days: 7
-      - name: Actual Setup and Portable renderer smoke
-        run: npm run device:smoke
+      - name: Actual Setup and Portable renderer smoke (OS outbound isolation)
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable hosted runner required' }
+          $rule = 'KTC-Task18-' + [guid]::NewGuid().ToString()
+          $profiles = Get-NetFirewallProfile
+          if ($profiles | Where-Object { -not $_.Enabled }) { throw 'Firewall must be enabled for all profiles' }
+          try {
+            New-NetFirewallRule -Name $rule -DisplayName $rule -Direction Outbound -Action Block -Profile Any -Protocol Any -Enabled True -ErrorAction Stop | Out-Null
+            $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule -ErrorAction Stop
+            if ($active.Action -ne 'Block' -or $active.Enabled -ne 'True') { throw 'Outbound isolation not active' }
+            node -e "const net=require('node:net');const s=net.connect(443,'1.1.1.1');s.on('connect',()=>{s.destroy();process.exit(1)});s.on('error',()=>process.exit(0));s.setTimeout(3000,()=>{s.destroy();process.exit(0)})"
+            if ($LASTEXITCODE -ne 0) { throw 'Node outbound isolation probe failed' }
+            npm run device:smoke
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime smoke failed' }
+          } finally {
+            Remove-NetFirewallRule -Name $rule -ErrorAction Stop
+          }
+      - name: Emergency firewall cleanup
+        if: always()
+        shell: pwsh
+        run: |
+          Get-NetFirewallRule -Name 'KTC-Task18-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+
       - name: Artifact checksums and field acceptance kit
         shell: pwsh
         run: |
