@@ -15,7 +15,7 @@ function createProductStandardLookup({query, warmStandards, sqlTrim}) {
     const normalizedWorkType=normalizeWorkType(workType);
     const workTypeSql=storedWorkTypeSql(normalizedWorkType);
     const statusSql=includeInactive?'':` AND ps.status='active'`;
-    const fields=`SELECT id AS product_standard_id, product_code, encoding_code, work_type, standard_output FROM product_standards ps WHERE process_id=?${statusSql}${workTypeSql}`;
+    const fields=`SELECT id AS product_standard_id, product_code, encoding_code, work_type, standard_output, exclude_kqd_from_tt FROM product_standards ps WHERE process_id=?${statusSql}${workTypeSql}`;
     // Resolve identifiers in strict priority order. Combining product_code and
     // encoding_code in one OR query can return different standards when one
     // product's code equals another product's encoding code. Exact product_code

@@ -178,8 +178,8 @@ async function lockTempLines(executor, tempLineIds = []) {
   const ids = [...new Set((Array.isArray(tempLineIds) ? tempLineIds : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
   if (!ids.length) return [];
   const placeholders = ids.map(() => '?').join(',');
-  const rows = await q(executor, `SELECT ml.id, ml.machine_event_id, ml.machine_id, ml.machine_code, ml.product_code,
-       r.id report_id, r.worker_id, r.process_id, r.work_date, r.shift, r.status
+  const rows = await q(executor, `SELECT ml.id, ml.machine_event_id, ml.machine_id, ml.machine_code, ml.product_code, ml.standard_version_id, ml.machine_standard_id, ml.standard_output, ml.standard_source, ml.product_standard_id, ml.exclude_kqd_from_tt,
+       r.exclude_kqd_from_tt_snapshot, r.id report_id, r.worker_id, r.process_id, r.work_date, r.shift, r.status
      FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
      WHERE ml.id IN (${placeholders}) ORDER BY ml.id FOR UPDATE`, ids);
   if (rows.length !== ids.length) throw eventError(422, 'MACHINE_LINE_NOT_FOUND', 'Có dòng máy chờ duyệt không tồn tại');
@@ -299,6 +299,13 @@ async function createEvent({ actor, data, req = null }) {
     } else {
       await assertUniquePhysicalEvent(connection, { processId: ctx.process.id, machineId: ctx.machine.id, productCode: ctx.resolved.productCode, workDate, shift });
     }
+    const snapshots = lines.map(line => line.exclude_kqd_from_tt_snapshot ?? line.exclude_kqd_from_tt);
+    const rawSnapshot = snapshots.length ? snapshots[0] : ctx.resolved.excludeKqdFromTt;
+    const validSnapshot = value => value === 0 || value === 1 || value === '0' || value === '1';
+    if (!validSnapshot(rawSnapshot) || snapshots.some(value => !validSnapshot(value) || Number(value) !== Number(rawSnapshot))) {
+      throw eventError(422,'MACHINE_EVENT_SNAPSHOT_INVALID','Thiếu hoặc không thống nhất snapshot định mức của sự kiện máy');
+    }
+    const excludeSnapshot = Number(rawSnapshot);
     const defects = await authoritativeDefects(connection, ctx.process.id, data.defects);
     const calc = calculateEventPhysical({ physicalOkQuantity:data.physical_ok_quantity, defects, machineTimeHours:data.machine_time_hours, standardOutput:ctx.resolved.standardOutput });
     const physicalDeduction=explicitPhysicalDeduction(data)?data.physical_deduction_hours:null;
@@ -307,11 +314,11 @@ async function createEvent({ actor, data, req = null }) {
     const [insert] = await connection.query(`INSERT INTO machine_production_events
       (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,physical_ng_quantity,
        physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,standard_version_id,
-       machine_standard_id,standard_source,status,created_by,updated_by)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`, [
+       machine_standard_id,standard_source,exclude_kqd_from_tt_snapshot,status,created_by,updated_by)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`, [
       ctx.process.id,ctx.machine.id,ctx.machine.machine_code,ctx.resolved.productCode,workDate,shift,
       calc.physicalOkQuantity,calc.physicalNgQuantity,calc.physicalCountedOutput,calc.physicalTotalOutput,calc.machineTimeHours,calc.maximumOutput,
-      ctx.resolved.standardOutput,ctx.resolved.standardVersionId,ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),
+      ctx.resolved.standardOutput,ctx.resolved.standardVersionId,ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),excludeSnapshot,
       Number(actor.id),Number(actor.id)
     ]);
     if(Number(ctx.process.id)===1 && explicitPhysicalDeduction(data))

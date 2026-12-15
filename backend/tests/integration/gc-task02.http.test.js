@@ -35,8 +35,6 @@ async function initializeSyntheticDatabase(connection) {
     await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
     await connection.query("ALTER TABLE production_temp_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
     await connection.query("ALTER TABLE production_report_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
-    // Legacy ignored flag has no default in the snapshot DDL.
-    await connection.query("ALTER TABLE machine_production_events ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT 0");
     await connection.query("INSERT INTO processes (id,process_code,process_name) VALUES (1,'GC','Synthetic GC'),(2,'MAI','Synthetic MAI')");
     await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,4,'MACHINE'),(6,1,'ML6','Synthetic normal ML6','LONG',0,1,'PRODUCT')");
     await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/061_gc_product_calculation_policy.sql'), 'utf8'));
@@ -231,8 +229,8 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
 test('historical GC snapshots preserve both worker credits and one physical total in API and Excel data', opts, async () => {
   const [event] = await state.db.query(`INSERT INTO machine_production_events
     (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,
-    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,status,created_by)
-    VALUES (1,5,'5','SYNTH-X',?,'A',600,600,600,8,800,100,'approved',?)`,
+    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,exclude_kqd_from_tt_snapshot,status,created_by)
+    VALUES (1,5,'5','SYNTH-X',?,'A',600,600,600,8,800,100,0,'approved',?)`,
   [historicalDate, state.worker.userId]);
   for (const [worker, hours] of [[state.worker, 5], [state.historicalWorker, 4]]) {
     const [report] = await state.db.query(`INSERT INTO production_reports
@@ -303,8 +301,8 @@ test('a unique unclaimed legacy event can still be linked during GC approval', o
   assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
   const [event] = await state.db.query(`INSERT INTO machine_production_events
     (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,
-    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,status,created_by)
-    VALUES (1,5,'5','SYNTH-X',?,'A',150,150,150,2,200,100,'approved',?)`, [date, state.worker.userId]);
+    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,exclude_kqd_from_tt_snapshot,status,created_by)
+    VALUES (1,5,'5','SYNTH-X',?,'A',150,150,150,2,200,100,0,'approved',?)`, [date, state.worker.userId]);
   const approved = await approveReports([submitted.body.id]);
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   const [[line]] = await state.db.query('SELECT machine_event_id FROM production_report_machine_lines WHERE report_id=?',
