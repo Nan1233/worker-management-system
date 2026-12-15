@@ -1,0 +1,38 @@
+T18-D1 scoped ASAR regression evidence
+Retry source ff1a320ef3a5da8210e39c5c910b83f3942e0884
+Run 49593029102 Job 152715370438 completed SUCCESS. Ubuntu standard runner; 17 PASS, 0 FAIL, 0 SKIP. Real @electron/asar fixture, independent prepack source oracle. Prior run 49592587400 Job 152713775474 failed before regression due to incompatible minimatch API; isolated fixture lock fixes resolution without application dependency changes.
+Prior failure excerpt:
+2026-12-15T16:42:09.0018930Z TypeError: (0 , minimatch_1.default) is not a function
+2026-12-15T16:42:09.0021188Z     at shouldUnpackPath (/home/runner/work/worker-management-system/worker-management-system/desktop/node_modules/@electron/asar/lib/asar.js:147:56)
+2026-12-15T16:42:09.0024768Z     at createPackageFromFiles (/home/runner/work/worker-management-system/worker-management-system/desktop/node_modules/@electron/asar/lib/asar.js:184:12)
+Verified retry log:
+2026-12-15T16:44:01.3591637Z ASAR_MINIMATCH_VERSION=3.1.5
+2026-12-15T16:44:01.3794472Z ASAR_VERSION=3.4.1
+2026-12-15T16:44:01.3794970Z FIXTURE_SHA256=1d1d5fa9d1acb5e76fde22d4be1e465566c1a45553a839c63005b59f2b5799f9
+2026-12-15T16:44:01.4525726Z test_case_collision (test_sbom_asar.AsarTests.test_case_collision) ... ok
+2026-12-15T16:44:01.4533824Z test_count_limit (test_sbom_asar.AsarTests.test_count_limit) ... ok
+2026-12-15T16:44:01.4534707Z test_duplicate_json (test_sbom_asar.AsarTests.test_duplicate_json) ... ok
+2026-12-15T16:44:01.4548134Z test_extra (test_sbom_asar.AsarTests.test_extra) ... ok
+2026-12-15T16:44:01.4561733Z test_invalid_offset (test_sbom_asar.AsarTests.test_invalid_offset) ... ok
+2026-12-15T16:44:01.4566365Z test_limits (test_sbom_asar.AsarTests.test_limits) ... ok
+2026-12-15T16:44:01.4571941Z test_missing (test_sbom_asar.AsarTests.test_missing) ... ok
+2026-12-15T16:44:01.4597748Z test_nested_integration (test_sbom_asar.AsarTests.test_nested_integration) ... ok
+2026-12-15T16:44:01.4617167Z test_no_integrity_independent_oracle (test_sbom_asar.AsarTests.test_no_integrity_independent_oracle) ... ok
+2026-12-15T16:44:01.4634470Z test_overlap (test_sbom_asar.AsarTests.test_overlap) ... ok
+2026-12-15T16:44:01.4651054Z test_packed_tamper (test_sbom_asar.AsarTests.test_packed_tamper) ... ok
+2026-12-15T16:44:01.4670276Z test_real_oracle (test_sbom_asar.AsarTests.test_real_oracle) ... ok
+2026-12-15T16:44:01.4692515Z test_root_integration (test_sbom_asar.AsarTests.test_root_integration) ... ok
+2026-12-15T16:44:01.4700053Z test_symlink (test_sbom_asar.AsarTests.test_symlink) ... ok
+2026-12-15T16:44:01.4715419Z test_truncated (test_sbom_asar.AsarTests.test_truncated) ... ok
+2026-12-15T16:44:01.4725365Z test_unpacked_tamper (test_sbom_asar.AsarTests.test_unpacked_tamper) ... ok
+2026-12-15T16:44:01.4742181Z test_unsafe (test_sbom_asar.AsarTests.test_unsafe) ... ok
+2026-12-15T16:44:01.4743473Z Ran 17 tests in 0.024s
+2026-12-15T16:44:01.4743753Z OK
+2026-12-15T16:44:01.4744080Z ASAR_ORACLE packed=9 unpacked=1 mismatch=0
+2026-12-15T16:44:01.4941320Z 02a674aacc9b279998a7e3daa61477ed9cd3c1c66a61a5bc584ab5791bcf3c37  desktop/scripts/task18/sbom-asar.py
+2026-12-15T16:44:01.4942247Z d29b7e5e496559bf3ac33ab6a9671d5096bc4cef34d264c84956120d3993c461  desktop/scripts/task18/package-sbom.py
+2026-12-15T16:44:01.4943224Z 4451c714f63c3018391d07557a28a1f4c3fe899dc5b2c5d6e6ef950ab567f15a  desktop/scripts/task18/create-asar-fixture.cjs
+2026-12-15T16:44:01.4944200Z ea20a69c29fcd1dc70c3f216aee0902a1ac2cb56fe463b4d79b3c1c39808096f  desktop/scripts/task18/test_sbom_asar.py
+2026-12-15T16:44:01.4945262Z 6331cf1097fb82b35caa92cb44e5c91abde2943b711e7a7ba3481dc044d430ae  desktop/scripts/task18/asar-fixture-tool/package.json
+2026-12-15T16:44:01.4945996Z 90071fcaca295eb48547ad5ad4aa7805035cf33ee7dd19d893aa23d6bbcd29a6  desktop/scripts/task18/asar-fixture-tool/package-lock.json
+Scope: synthetic real archive, packed and unpacked byte oracle, Linux symlink, malformed archive and root/nested integration. Windows junction historical T18-B evidence separate; actual dedicated package D6 not executed. No distribution approval.
