@@ -877,7 +877,7 @@ test('GC shared machine: two browser workers and manager link and approve one ph
    await worker.getByRole('button',{name:'Cắt',exact:true}).click();
    await worker.selectOption('#workerWorkDate',{index:1});date=await worker.locator('#workerWorkDate').inputValue();
    await worker.locator('input[name=shift]').first().check({force:true});
-   for(const [selector,value] of [['#machineNo-0','C5'],['#machineProduct-0','E2ESHARED']]){
+   for(const [selector,value] of [['#machineNo-0','C5'],['#machineProduct-0','C987654-AUTO']]){
     await worker.locator(selector).fill(value);
     const option=worker.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:new RegExp('^'+value+'$')});
     await expect(option, 'Shared GC catalogue option '+value).toBeVisible();
