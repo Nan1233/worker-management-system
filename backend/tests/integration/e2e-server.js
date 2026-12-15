@@ -23,7 +23,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
   await h.createUser(db, { username: 'E2E-ALL', role: 'worker', workerCode: 'E2E-ALL', processCodes: ['GC','MAI','DO','K1','K2','CAN','EP','XLBV','SX3'], fullName: 'Công nhân E2E toàn công đoạn' });
   // Isolated actors for lifecycle tests: do not widen the restricted role fixtures.
   for (const code of ['K1','K2','SX3','CAN','EP','DO']) {
-    await h.createUser(db, { username: 'E2E-LIFE-'+code, role:'worker', workerCode:'E2E-LIFE-'+code, processCodes:[code] });
+    await h.createUser(db, { username: 'E2E-LIFE-'+code, role:'worker', workerCode:'E2E-LIFE-'+code, processCodes:[code], trainingPercent: process.env.KTC_TASK17_E2E02_INSPECTION==='1' && code==='K2' ? 50 : 100 });
     const [[proc]] = await db.query('SELECT id FROM processes WHERE process_code=?',[code]);
     const product='E2ELIFE'+code;
     if (['CAN','EP','DO'].includes(code)) await db.query("INSERT INTO machines (process_id,machine_code,machine_name,status) VALUES (?,?,?,'active')",[proc.id,'E2ELIFEM'+code,'Synthetic lifecycle '+code]);

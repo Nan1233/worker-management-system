@@ -1,0 +1,78 @@
+name: Task17 E2E-02 K1 K2 SQL XLSX parity
+on:
+  push:
+    branches: [validation/task17-e2e02-inspection]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/validation/task17-e2e02-inspection'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: ktc_it_e2e02
+          MYSQL_USER: browser_fixture
+          MYSQL_PASSWORD: disposable-browser-fixture
+          MYSQL_ROOT_PASSWORD: disposable-browser-root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: 3306
+      KTC_IT_DB_NAME: ktc_it_e2e02
+      KTC_IT_DB_USER: browser_fixture
+      KTC_IT_DB_PASSWORD: disposable-browser-fixture
+      KTC_TASK17_E2E02_INSPECTION: '1'
+      KTC_PLAYWRIGHT_START_SERVER: '1'
+      KTC_FRONTEND_URL: http://127.0.0.1:5173
+      KTC_E2E_API_URL: http://127.0.0.1:19080
+      KTC_E2E_API_PORT: 19080
+      KTC_CHROMIUM_PATH: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Grant parser regression
+        run: node --test backend/tests/integration/e2e02-grants.test.cjs
+      - name: Disposable database identity and fixture permission preflight
+        run: node backend/tests/integration/e2e02-preflight.cjs
+      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund --prefer-offline
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
+      - working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: E2E-02 new parity only
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          npx playwright test task17-inspection-workbook-parity.spec.ts --project=chromium-desktop --retries=0 --trace=off
+      - name: Upload synthetic screenshots only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task17-e2e02-inspection-synthetic-screenshots
+          path: frontend/test-results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 3
