@@ -18,6 +18,15 @@ jobs:
           python-version: '3.12'
       - run: pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
       - run: python desktop/scripts/task18/validate-cyclonedx.py "$RUNNER_TEMP/cdx"
-      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_d6_readiness.py -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: desktop/scripts/task18/asar-fixture-tool
+      - run: |
+          mkdir "$RUNNER_TEMP/asar-fixture"
+          node desktop/scripts/task18/create-asar-fixture.cjs "$RUNNER_TEMP/asar-fixture"
+          echo "TASK18_ASAR_FIXTURE=$RUNNER_TEMP/asar-fixture" >> "$GITHUB_ENV"
+      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_d6_final_readiness.py -v
       - if: always()
-        run: sha256sum desktop/scripts/task18/{d6-negative-verification.py,d6-technical-gate.py,test_d6_readiness.py}
+        run: sha256sum desktop/scripts/task18/{d6-negative-verification.py,d6-technical-gate.py,test_d6_final_readiness.py,d6-private-log.ps1,d6-public-summary.py}

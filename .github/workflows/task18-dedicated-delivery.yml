@@ -46,16 +46,34 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $tree=git rev-parse HEAD:desktop
-          if($LASTEXITCODE){throw 'BLOCK_D6_TREE'}
-          $blob=git rev-parse HEAD:.github/workflows/task18-dedicated-delivery.yml
-          if($LASTEXITCODE){throw 'BLOCK_D6_WORKFLOW'}
-          $remote=git ls-remote origin refs/heads/fix/release-candidate-2026-12-09
-          if($LASTEXITCODE -or !$remote){throw 'BLOCK_D6_RC'}
-          $rc=$remote.Split()[0]
-          python desktop/scripts/task18/d6-technical-gate.py docs/evidence/task18/d6-technical-review.json $tree $blob $rc $env:GITHUB_EVENT_NAME
-          if($LASTEXITCODE){throw 'BLOCK_D6_TECHNICAL_GATE'}
-          if(git status --porcelain){throw 'BLOCK_D6_DIRTY_CHECKOUT'}
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_1' -Action {
+              $ErrorActionPreference='Stop'
+              $tree=git rev-parse HEAD:desktop
+              if($LASTEXITCODE){throw 'BLOCK_D6_TREE'}
+              $blob=git rev-parse HEAD:.github/workflows/task18-dedicated-delivery.yml
+              if($LASTEXITCODE){throw 'BLOCK_D6_WORKFLOW'}
+              $remote=git ls-remote origin refs/heads/fix/release-candidate-2026-12-09
+              if($LASTEXITCODE -or !$remote){throw 'BLOCK_D6_RC'}
+              $rc=$remote.Split()[0]
+              python desktop/scripts/task18/d6-technical-gate.py docs/evidence/task18/d6-technical-review.json $tree $blob $rc $env:GITHUB_EVENT_NAME
+              if($LASTEXITCODE){throw 'BLOCK_D6_TECHNICAL_GATE'}
+              if(git status --porcelain){throw 'BLOCK_D6_DIRTY_CHECKOUT'}
+            }
+          }else{
+            $ErrorActionPreference='Stop'
+            $tree=git rev-parse HEAD:desktop
+            if($LASTEXITCODE){throw 'BLOCK_D6_TREE'}
+            $blob=git rev-parse HEAD:.github/workflows/task18-dedicated-delivery.yml
+            if($LASTEXITCODE){throw 'BLOCK_D6_WORKFLOW'}
+            $remote=git ls-remote origin refs/heads/fix/release-candidate-2026-12-09
+            if($LASTEXITCODE -or !$remote){throw 'BLOCK_D6_RC'}
+            $rc=$remote.Split()[0]
+            python desktop/scripts/task18/d6-technical-gate.py docs/evidence/task18/d6-technical-review.json $tree $blob $rc $env:GITHUB_EVENT_NAME
+            if($LASTEXITCODE){throw 'BLOCK_D6_TECHNICAL_GATE'}
+            if(git status --porcelain){throw 'BLOCK_D6_DIRTY_CHECKOUT'}
+          }
       - name: Require recorded redistribution and storage approval before building
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
@@ -77,19 +95,44 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
-          if($LASTEXITCODE){throw 'D6 validator install failed'}
-          python desktop/scripts/task18/validate-cyclonedx.py "$env:RUNNER_TEMP/d6-cdx"
-          if($LASTEXITCODE){throw 'D6 schema pin failed'}
-          $env:TASK18_SCHEMA_DIR="$env:RUNNER_TEMP/d6-cdx"
-          python -m unittest discover -s desktop/scripts/task18 -p "test_d6_*.py" -v
-          if($LASTEXITCODE){throw 'D6 preflight regression failed'}
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_2' -Action {
+              $ErrorActionPreference='Stop'
+              pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
+              if($LASTEXITCODE){throw 'D6 validator install failed'}
+              python desktop/scripts/task18/validate-cyclonedx.py "$env:RUNNER_TEMP/d6-cdx"
+              if($LASTEXITCODE){throw 'D6 schema pin failed'}
+              $env:TASK18_SCHEMA_DIR="$env:RUNNER_TEMP/d6-cdx"
+              python -m unittest discover -s desktop/scripts/task18 -p "test_d6_*.py" -v
+              if($LASTEXITCODE){throw 'D6 preflight regression failed'}
+            }
+          }else{
+            $ErrorActionPreference='Stop'
+            pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
+            if($LASTEXITCODE){throw 'D6 validator install failed'}
+            python desktop/scripts/task18/validate-cyclonedx.py "$env:RUNNER_TEMP/d6-cdx"
+            if($LASTEXITCODE){throw 'D6 schema pin failed'}
+            $env:TASK18_SCHEMA_DIR="$env:RUNNER_TEMP/d6-cdx"
+            python -m unittest discover -s desktop/scripts/task18 -p "test_d6_*.py" -v
+            if($LASTEXITCODE){throw 'D6 preflight regression failed'}
+          }
       - name: Require pinned 7-Zip and corresponding source
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          python desktop/scripts/task18/pinned-sevenzip.py prepare "$env:RUNNER_TEMP/ktc-sevenzip" "$env:ProgramFiles/7-Zip"
-          if($LASTEXITCODE){throw 'Pinned dependency gate failed'}
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_3' -Action {
+              $ErrorActionPreference='Stop'
+              python desktop/scripts/task18/pinned-sevenzip.py prepare "$env:RUNNER_TEMP/ktc-sevenzip" "$env:ProgramFiles/7-Zip"
+              if($LASTEXITCODE){throw 'Pinned dependency gate failed'}
+            }
+          }else{
+            $ErrorActionPreference='Stop'
+            python desktop/scripts/task18/pinned-sevenzip.py prepare "$env:RUNNER_TEMP/ktc-sevenzip" "$env:ProgramFiles/7-Zip"
+            if($LASTEXITCODE){throw 'Pinned dependency gate failed'}
+          }
       - shell: pwsh
         run: |
           if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){npm ci --no-audit --no-fund *> "$env:RUNNER_TEMP/d6-npm-private.log"}else{npm ci --no-audit --no-fund}
@@ -98,120 +141,266 @@ jobs:
       - name: Affected manifest regression
         shell: pwsh
         run: |
-          python -m unittest discover -s desktop/scripts/task18 -p test_delivery_manifest.py -v
-          if($LASTEXITCODE){throw 'Manifest regression failed'}
-          Get-FileHash desktop/scripts/task18/assemble-delivery.py,desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/test_delivery_manifest.py -Algorithm SHA256 | Format-List
+          $ErrorActionPreference='Stop'
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_4' -Action {
+              python -m unittest discover -s desktop/scripts/task18 -p test_delivery_manifest.py -v
+              if($LASTEXITCODE){throw 'Manifest regression failed'}
+              Get-FileHash desktop/scripts/task18/assemble-delivery.py,desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/test_delivery_manifest.py -Algorithm SHA256 | Format-List
+            }
+          }else{
+            python -m unittest discover -s desktop/scripts/task18 -p test_delivery_manifest.py -v
+            if($LASTEXITCODE){throw 'Manifest regression failed'}
+            Get-FileHash desktop/scripts/task18/assemble-delivery.py,desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/test_delivery_manifest.py -Algorithm SHA256 | Format-List
+          }
       - name: Preflight nine fixture contracts before package build
         shell: pwsh
         working-directory: desktop
         run: |
           $ErrorActionPreference='Stop'
-          $fixtures=Join-Path $env:RUNNER_TEMP 'ktc-reviewed-fixtures'
-          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/generate.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-generation-private.log"}else{node scripts/task18/generate.cjs $fixtures}
-          if($LASTEXITCODE){throw 'Fixture generation failed'}
-          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-verification-private.log"}else{node scripts/task18/verify-fixtures.cjs $fixtures}
-          if($LASTEXITCODE){throw 'Fixture contract failed'}
-          Get-FileHash scripts/task18/generate.cjs,scripts/task18/verify-fixtures.cjs -Algorithm SHA256 | Format-List
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_5' -Action {
+              $ErrorActionPreference='Stop'
+              $fixtures=Join-Path $env:RUNNER_TEMP 'ktc-reviewed-fixtures'
+              if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/generate.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-generation-private.log"}else{node scripts/task18/generate.cjs $fixtures}
+              if($LASTEXITCODE){throw 'Fixture generation failed'}
+              if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-verification-private.log"}else{node scripts/task18/verify-fixtures.cjs $fixtures}
+              if($LASTEXITCODE){throw 'Fixture contract failed'}
+              Get-FileHash scripts/task18/generate.cjs,scripts/task18/verify-fixtures.cjs -Algorithm SHA256 | Format-List
+            }
+          }else{
+            $ErrorActionPreference='Stop'
+            $fixtures=Join-Path $env:RUNNER_TEMP 'ktc-reviewed-fixtures'
+            if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/generate.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-generation-private.log"}else{node scripts/task18/generate.cjs $fixtures}
+            if($LASTEXITCODE){throw 'Fixture generation failed'}
+            if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-verification-private.log"}else{node scripts/task18/verify-fixtures.cjs $fixtures}
+            if($LASTEXITCODE){throw 'Fixture contract failed'}
+            Get-FileHash scripts/task18/generate.cjs,scripts/task18/verify-fixtures.cjs -Algorithm SHA256 | Format-List
+          }
       - name: Build fresh dedicated packages and required same-binary runtime evidence
         shell: pwsh
         working-directory: desktop
         run: |
+          $ErrorActionPreference='Stop'
           if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
-            try { ./scripts/task18/packaged-acceptance.ps1 *> "$env:RUNNER_TEMP/d6-packaged-private.log" }
-            catch { throw 'D6 packaged acceptance failed; detailed diagnostics not exposed in public logs' }
-            if($LASTEXITCODE){throw 'D6 packaged acceptance failed'}
-          }else{ ./scripts/task18/packaged-acceptance.ps1 }
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_6' -Action {
+              if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+                try { ./scripts/task18/packaged-acceptance.ps1 *> "$env:RUNNER_TEMP/d6-packaged-private.log" }
+                catch { throw 'D6 packaged acceptance failed; detailed diagnostics not exposed in public logs' }
+                if($LASTEXITCODE){throw 'D6 packaged acceptance failed'}
+              }else{ ./scripts/task18/packaged-acceptance.ps1 }
+            }
+          }else{
+            if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+              try { ./scripts/task18/packaged-acceptance.ps1 *> "$env:RUNNER_TEMP/d6-packaged-private.log" }
+              catch { throw 'D6 packaged acceptance failed; detailed diagnostics not exposed in public logs' }
+              if($LASTEXITCODE){throw 'D6 packaged acceptance failed'}
+            }else{ ./scripts/task18/packaged-acceptance.ps1 }
+          }
       - name: Assemble and verify real delivery
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $env:PATH=(Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official')+';'+$env:PATH
-          & (Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official/7z.exe') i
-          if($LASTEXITCODE){throw '7-Zip version probe failed'}
-          $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
-          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/assemble-delivery.py desktop $bundle *> "$env:RUNNER_TEMP/d6-assembly-private.log"}else{python desktop/scripts/task18/assemble-delivery.py desktop $bundle}
-          if($LASTEXITCODE){throw 'Assembly failed'}
-          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" > "$bundle/delivery-audit.json" 2> "$env:RUNNER_TEMP/d6-delivery-private.log"}else{python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" | Tee-Object "$bundle/delivery-audit.json"}
-          if($LASTEXITCODE){throw 'Actual delivery verifier failed'}
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_7' -Action {
+              $ErrorActionPreference='Stop'
+              $env:PATH=(Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official')+';'+$env:PATH
+              & (Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official/7z.exe') i
+              if($LASTEXITCODE){throw '7-Zip version probe failed'}
+              $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
+              if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/assemble-delivery.py desktop $bundle *> "$env:RUNNER_TEMP/d6-assembly-private.log"}else{python desktop/scripts/task18/assemble-delivery.py desktop $bundle}
+              if($LASTEXITCODE){throw 'Assembly failed'}
+              if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" > "$bundle/delivery-audit.json" 2> "$env:RUNNER_TEMP/d6-delivery-private.log"}else{python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" | Tee-Object "$bundle/delivery-audit.json"}
+              if($LASTEXITCODE){throw 'Actual delivery verifier failed'}
+            }
+          }else{
+            $ErrorActionPreference='Stop'
+            $env:PATH=(Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official')+';'+$env:PATH
+            & (Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official/7z.exe') i
+            if($LASTEXITCODE){throw '7-Zip version probe failed'}
+            $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
+            if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/assemble-delivery.py desktop $bundle *> "$env:RUNNER_TEMP/d6-assembly-private.log"}else{python desktop/scripts/task18/assemble-delivery.py desktop $bundle}
+            if($LASTEXITCODE){throw 'Assembly failed'}
+            if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" > "$bundle/delivery-audit.json" 2> "$env:RUNNER_TEMP/d6-delivery-private.log"}else{python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" | Tee-Object "$bundle/delivery-audit.json"}
+            if($LASTEXITCODE){throw 'Actual delivery verifier failed'}
+          }
       - name: Build Vietnamese GUI with same-run manifest
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $root=Join-Path $env:RUNNER_TEMP 'ktc-gui'
-          $payload=Join-Path $root 'payload'
-          New-Item -ItemType Directory -Path "$payload/runtime" -Force | Out-Null
-          Copy-Item "$env:RUNNER_TEMP/ktc-reviewed-fixtures" "$payload/fixtures" -Recurse
-          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
-          $nodePath=(Get-Command node.exe).Source
-          Copy-Item $nodePath "$payload/runtime/node.exe"
-          Copy-Item (Join-Path (Split-Path $nodePath) "LICENSE") "$payload/runtime/Node-LICENSE.txt"
-          $pythonRoot=Split-Path (Get-Command python.exe).Source
-          Copy-Item "$pythonRoot/python.exe","$pythonRoot/python3.dll","$pythonRoot/python312.dll","$pythonRoot/Lib","$pythonRoot/DLLs" "$payload/runtime" -Recurse
-          Copy-Item "$pythonRoot/LICENSE.txt" "$payload/runtime/Python-LICENSE.txt"
-          Get-ChildItem "$pythonRoot/*.dll" | Copy-Item -Destination "$payload/runtime" -Force
-          Remove-Item "$payload/runtime/Lib/site-packages" -Recurse -Force -ErrorAction SilentlyContinue
-          $seven=Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official'
-          foreach($name in @('7z.exe','7z.dll','License.txt')) {
-            $file=Join-Path $seven $name
-            if(!(Test-Path -LiteralPath $file)){throw "Missing 7-Zip component: $name"}
-            Copy-Item -LiteralPath $file -Destination "$payload/runtime"
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_8' -Action {
+              $ErrorActionPreference='Stop'
+              $root=Join-Path $env:RUNNER_TEMP 'ktc-gui'
+              $payload=Join-Path $root 'payload'
+              New-Item -ItemType Directory -Path "$payload/runtime" -Force | Out-Null
+              Copy-Item "$env:RUNNER_TEMP/ktc-reviewed-fixtures" "$payload/fixtures" -Recurse
+              Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
+              $nodePath=(Get-Command node.exe).Source
+              Copy-Item $nodePath "$payload/runtime/node.exe"
+              Copy-Item (Join-Path (Split-Path $nodePath) "LICENSE") "$payload/runtime/Node-LICENSE.txt"
+              $pythonRoot=Split-Path (Get-Command python.exe).Source
+              Copy-Item "$pythonRoot/python.exe","$pythonRoot/python3.dll","$pythonRoot/python312.dll","$pythonRoot/Lib","$pythonRoot/DLLs" "$payload/runtime" -Recurse
+              Copy-Item "$pythonRoot/LICENSE.txt" "$payload/runtime/Python-LICENSE.txt"
+              Get-ChildItem "$pythonRoot/*.dll" | Copy-Item -Destination "$payload/runtime" -Force
+              Remove-Item "$payload/runtime/Lib/site-packages" -Recurse -Force -ErrorAction SilentlyContinue
+              $seven=Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official'
+              foreach($name in @('7z.exe','7z.dll','License.txt')) {
+                $file=Join-Path $seven $name
+                if(!(Test-Path -LiteralPath $file)){throw "Missing 7-Zip component: $name"}
+                Copy-Item -LiteralPath $file -Destination "$payload/runtime"
+              }
+              Get-FileHash "$payload/runtime/7z.exe","$payload/runtime/7z.dll","$payload/runtime/License.txt" -Algorithm SHA256 | Format-List
+              $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
+              Copy-Item "$payload/fixtures" "$bundle/fixtures" -Recurse
+              Remove-Item "$payload/fixtures" -Recurse -Force
+              # Recheck exact copied fixture bytes and independent contract before pinning.
+              Push-Location desktop
+              if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" > "$bundle/fixture-contract-audit.txt" 2> "$env:RUNNER_TEMP/d6-fixtures-private.log"}else{node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"}
+              if($LASTEXITCODE){throw 'Copied fixture contract failed'}
+              Pop-Location
+              # Bind both exact same-run manifests independently of the delivered folder.
+              $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+              $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+              @("# source=$env:GITHUB_SHA run=$env:GITHUB_RUN_ID","$deliveryHash $fixtureHash") | Set-Content "$payload/trusted-manifests.sha256" -Encoding ascii
+              if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$payload/trusted-manifests.sha256"}
+              Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
+              $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+              $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
+              & $csc /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$root/payload.zip,payload.zip" "/out:$root/KTC-Task18-Acceptance.exe" "$source"
+              if ($LASTEXITCODE) { throw 'compile failed' }
+              $proc=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--self-test `"$root/self-test.txt`"" -Wait -PassThru
+              if ($proc.ExitCode -ne 0) { throw "EXE self-test failed: $($proc.ExitCode)" }
+              if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/self-test.txt"}
+              $probe=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--verify-provenance `"$bundle`" `"$root/provenance.txt`"" -Wait -PassThru
+              if($probe.ExitCode -ne 0){throw 'Same-run manifest provenance probe failed'}
+              if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/provenance.txt"}
+              Get-FileHash "$root/KTC-Task18-Acceptance.exe",desktop/scripts/task18/AcceptanceGui.cs -Algorithm SHA256 | Format-List
+              Get-Item "$root/KTC-Task18-Acceptance.exe" | Select-Object Length
+              $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
+              Copy-Item "$root/KTC-Task18-Acceptance.exe","$root/self-test.txt","$root/provenance.txt" $bundle
+              New-Item -ItemType Directory "$bundle/licenses" | Out-Null
+              Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
+              python desktop/scripts/task18/pinned-sevenzip.py stage "$env:RUNNER_TEMP/ktc-sevenzip" "$bundle/licenses/7-Zip"
+              if($LASTEXITCODE){throw 'Pinned source and license staging failed'}
+              Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
+              if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$bundle/checksums.sha256"}
+              Write-Host 'Dedicated build completed; technical push is logs-only, distribution requires recorded approval and exact-byte review'
+            }
+          }else{
+            $ErrorActionPreference='Stop'
+            $root=Join-Path $env:RUNNER_TEMP 'ktc-gui'
+            $payload=Join-Path $root 'payload'
+            New-Item -ItemType Directory -Path "$payload/runtime" -Force | Out-Null
+            Copy-Item "$env:RUNNER_TEMP/ktc-reviewed-fixtures" "$payload/fixtures" -Recurse
+            Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
+            $nodePath=(Get-Command node.exe).Source
+            Copy-Item $nodePath "$payload/runtime/node.exe"
+            Copy-Item (Join-Path (Split-Path $nodePath) "LICENSE") "$payload/runtime/Node-LICENSE.txt"
+            $pythonRoot=Split-Path (Get-Command python.exe).Source
+            Copy-Item "$pythonRoot/python.exe","$pythonRoot/python3.dll","$pythonRoot/python312.dll","$pythonRoot/Lib","$pythonRoot/DLLs" "$payload/runtime" -Recurse
+            Copy-Item "$pythonRoot/LICENSE.txt" "$payload/runtime/Python-LICENSE.txt"
+            Get-ChildItem "$pythonRoot/*.dll" | Copy-Item -Destination "$payload/runtime" -Force
+            Remove-Item "$payload/runtime/Lib/site-packages" -Recurse -Force -ErrorAction SilentlyContinue
+            $seven=Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official'
+            foreach($name in @('7z.exe','7z.dll','License.txt')) {
+              $file=Join-Path $seven $name
+              if(!(Test-Path -LiteralPath $file)){throw "Missing 7-Zip component: $name"}
+              Copy-Item -LiteralPath $file -Destination "$payload/runtime"
+            }
+            Get-FileHash "$payload/runtime/7z.exe","$payload/runtime/7z.dll","$payload/runtime/License.txt" -Algorithm SHA256 | Format-List
+            $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
+            Copy-Item "$payload/fixtures" "$bundle/fixtures" -Recurse
+            Remove-Item "$payload/fixtures" -Recurse -Force
+            # Recheck exact copied fixture bytes and independent contract before pinning.
+            Push-Location desktop
+            if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" > "$bundle/fixture-contract-audit.txt" 2> "$env:RUNNER_TEMP/d6-fixtures-private.log"}else{node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"}
+            if($LASTEXITCODE){throw 'Copied fixture contract failed'}
+            Pop-Location
+            # Bind both exact same-run manifests independently of the delivered folder.
+            $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+            $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+            @("# source=$env:GITHUB_SHA run=$env:GITHUB_RUN_ID","$deliveryHash $fixtureHash") | Set-Content "$payload/trusted-manifests.sha256" -Encoding ascii
+            if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$payload/trusted-manifests.sha256"}
+            Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
+            $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+            $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
+            & $csc /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$root/payload.zip,payload.zip" "/out:$root/KTC-Task18-Acceptance.exe" "$source"
+            if ($LASTEXITCODE) { throw 'compile failed' }
+            $proc=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--self-test `"$root/self-test.txt`"" -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "EXE self-test failed: $($proc.ExitCode)" }
+            if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/self-test.txt"}
+            $probe=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--verify-provenance `"$bundle`" `"$root/provenance.txt`"" -Wait -PassThru
+            if($probe.ExitCode -ne 0){throw 'Same-run manifest provenance probe failed'}
+            if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/provenance.txt"}
+            Get-FileHash "$root/KTC-Task18-Acceptance.exe",desktop/scripts/task18/AcceptanceGui.cs -Algorithm SHA256 | Format-List
+            Get-Item "$root/KTC-Task18-Acceptance.exe" | Select-Object Length
+            $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
+            Copy-Item "$root/KTC-Task18-Acceptance.exe","$root/self-test.txt","$root/provenance.txt" $bundle
+            New-Item -ItemType Directory "$bundle/licenses" | Out-Null
+            Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
+            python desktop/scripts/task18/pinned-sevenzip.py stage "$env:RUNNER_TEMP/ktc-sevenzip" "$bundle/licenses/7-Zip"
+            if($LASTEXITCODE){throw 'Pinned source and license staging failed'}
+            Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
+            if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$bundle/checksums.sha256"}
+            Write-Host 'Dedicated build completed; technical push is logs-only, distribution requires recorded approval and exact-byte review'
           }
-          Get-FileHash "$payload/runtime/7z.exe","$payload/runtime/7z.dll","$payload/runtime/License.txt" -Algorithm SHA256 | Format-List
-          $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
-          Copy-Item "$payload/fixtures" "$bundle/fixtures" -Recurse
-          Remove-Item "$payload/fixtures" -Recurse -Force
-          # Recheck exact copied fixture bytes and independent contract before pinning.
-          Push-Location desktop
-          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" > "$bundle/fixture-contract-audit.txt" 2> "$env:RUNNER_TEMP/d6-fixtures-private.log"}else{node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"}
-          if($LASTEXITCODE){throw 'Copied fixture contract failed'}
-          Pop-Location
-          # Bind both exact same-run manifests independently of the delivered folder.
-          $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
-          $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
-          @("# source=$env:GITHUB_SHA run=$env:GITHUB_RUN_ID","$deliveryHash $fixtureHash") | Set-Content "$payload/trusted-manifests.sha256" -Encoding ascii
-          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$payload/trusted-manifests.sha256"}
-          Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
-          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
-          & $csc /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$root/payload.zip,payload.zip" "/out:$root/KTC-Task18-Acceptance.exe" "$source"
-          if ($LASTEXITCODE) { throw 'compile failed' }
-          $proc=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--self-test `"$root/self-test.txt`"" -Wait -PassThru
-          if ($proc.ExitCode -ne 0) { throw "EXE self-test failed: $($proc.ExitCode)" }
-          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/self-test.txt"}
-          $probe=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--verify-provenance `"$bundle`" `"$root/provenance.txt`"" -Wait -PassThru
-          if($probe.ExitCode -ne 0){throw 'Same-run manifest provenance probe failed'}
-          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/provenance.txt"}
-          Get-FileHash "$root/KTC-Task18-Acceptance.exe",desktop/scripts/task18/AcceptanceGui.cs -Algorithm SHA256 | Format-List
-          Get-Item "$root/KTC-Task18-Acceptance.exe" | Select-Object Length
-          $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
-          Copy-Item "$root/KTC-Task18-Acceptance.exe","$root/self-test.txt","$root/provenance.txt" $bundle
-          New-Item -ItemType Directory "$bundle/licenses" | Out-Null
-          Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
-          python desktop/scripts/task18/pinned-sevenzip.py stage "$env:RUNNER_TEMP/ktc-sevenzip" "$bundle/licenses/7-Zip"
-          if($LASTEXITCODE){throw 'Pinned source and license staging failed'}
-          Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
-          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$bundle/checksums.sha256"}
-          Write-Host 'Dedicated build completed; technical push is logs-only, distribution requires recorded approval and exact-byte review'
       - name: D6 actual same-run package input capture and independent verification
         if: env.KTC_TASK18_D6_TECHNICAL == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $bundle="$env:RUNNER_TEMP/ktc-dedicated"
-          $inputs="$env:RUNNER_TEMP/d6-inputs"
-          $stage="$env:RUNNER_TEMP/d6-stage"
-          $tool="$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe"
-          $node=(Get-Command node.exe).Source
-          $python=(Get-Command python.exe).Source
-          python desktop/scripts/task18/d6-collect-inputs.py $bundle desktop "$env:RUNNER_TEMP/ktc-gui" $tool $inputs $env:GITHUB_SHA $env:GITHUB_RUN_ID $node $python 2> "$env:RUNNER_TEMP/d6-capture-private.log"
-          if($LASTEXITCODE){throw 'D6 actual capture failed'}
-          python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
-          if($LASTEXITCODE){throw 'D6 actual prepare failed'}
-          python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
-          if($LASTEXITCODE){throw 'D6 actual review failed'}
-          python desktop/scripts/task18/d6-negative-verification.py $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-negative-private.log"
-          if($LASTEXITCODE){throw 'D6 actual negative verification failed'}
-          Write-Host 'D6 same-run technical review only; no retention or distribution approval'
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+            Invoke-D6Private -Code 'STEP_9' -Action {
+              $ErrorActionPreference='Stop'
+              $bundle="$env:RUNNER_TEMP/ktc-dedicated"
+              $inputs="$env:RUNNER_TEMP/d6-inputs"
+              $stage="$env:RUNNER_TEMP/d6-stage"
+              $tool="$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe"
+              $node=(Get-Command node.exe).Source
+              $python=(Get-Command python.exe).Source
+              python desktop/scripts/task18/d6-collect-inputs.py $bundle desktop "$env:RUNNER_TEMP/ktc-gui" $tool $inputs $env:GITHUB_SHA $env:GITHUB_RUN_ID $node $python 2> "$env:RUNNER_TEMP/d6-capture-private.log"
+              if($LASTEXITCODE){throw 'D6 actual capture failed'}
+              python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
+              if($LASTEXITCODE){throw 'D6 actual prepare failed'}
+              python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
+              if($LASTEXITCODE){throw 'D6 actual review failed'}
+              python desktop/scripts/task18/d6-negative-verification.py $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-negative-private.log"
+              if($LASTEXITCODE){throw 'D6 actual negative verification failed'}
+              Write-Host 'D6 same-run technical review only; no retention or distribution approval'
+            }
+          }else{
+            $ErrorActionPreference='Stop'
+            $bundle="$env:RUNNER_TEMP/ktc-dedicated"
+            $inputs="$env:RUNNER_TEMP/d6-inputs"
+            $stage="$env:RUNNER_TEMP/d6-stage"
+            $tool="$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe"
+            $node=(Get-Command node.exe).Source
+            $python=(Get-Command python.exe).Source
+            python desktop/scripts/task18/d6-collect-inputs.py $bundle desktop "$env:RUNNER_TEMP/ktc-gui" $tool $inputs $env:GITHUB_SHA $env:GITHUB_RUN_ID $node $python 2> "$env:RUNNER_TEMP/d6-capture-private.log"
+            if($LASTEXITCODE){throw 'D6 actual capture failed'}
+            python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
+            if($LASTEXITCODE){throw 'D6 actual prepare failed'}
+            python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
+            if($LASTEXITCODE){throw 'D6 actual review failed'}
+            python desktop/scripts/task18/d6-negative-verification.py $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-negative-private.log"
+            if($LASTEXITCODE){throw 'D6 actual negative verification failed'}
+            Write-Host 'D6 same-run technical review only; no retention or distribution approval'
+          }
+      - name: Emit allowlisted D6 summary
+        if: env.KTC_TASK18_D6_TECHNICAL == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $result=python desktop/scripts/task18/d6-public-summary.py "$env:RUNNER_TEMP" 2> "$env:RUNNER_TEMP/d6-summary-private.log"
+          if($LASTEXITCODE){throw 'D6_SUMMARY_FAILED'}
+          Write-Host $result
       - name: Retain dedicated bundle before runner exits
         if: env.KTC_TASK18_D6_TECHNICAL != 'true' && github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
         id: retain

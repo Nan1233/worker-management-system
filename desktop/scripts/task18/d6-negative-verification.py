@@ -74,7 +74,7 @@ def run(root,stage,schemas,custody,runtime,lock,tool,fixture=False):
         i,b,t=mutate(bad);record("wrong_pinned_identity",lambda:check(i=i,b=b,t=t),"pinned identity mismatch")
     else:require(fixture,"actual pinned runtime required")
     require(d.binding(root,custody,trust["source"],trust["run"])==before,"original package changed")
-    require(len(results)==(7 if fixture and not nonroot and not targets else 9),"negative coverage incomplete")
+    require(len(results)==7+int(bool(nonroot))+int(bool(targets)) and (fixture or len(results)==9),"negative coverage incomplete")
     return dict(scope="FIXTURE_ONLY" if fixture else "ACTUAL_PACKAGE",cases=results,original_unchanged=True,distribution_approval=False)
 if __name__=="__main__":
     p=argparse.ArgumentParser()
