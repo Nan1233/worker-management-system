@@ -15,19 +15,12 @@ const s = {};
 // The canonical snapshot already has the interval columns introduced by
 // migration 062, so this test's disposable database applies the remaining
 // migrations but avoids running that non-idempotent DDL twice.
-async function initializeCanonicalDisposableDb() {
-  const mysql = require('mysql2/promise');
+async function initializeCanonicalDisposableDb(connection) {
   const env = process.env;
-  const connection = await mysql.createConnection({
-    host: env.KTC_IT_DB_HOST, port: Number(env.KTC_IT_DB_PORT || 3306),
-    user: env.KTC_IT_DB_USER, password: env.KTC_IT_DB_PASSWORD || '',
-    database: env.KTC_IT_DB_NAME, multipleStatements: true
-  });
+  const {verifyIdentity}=require('./disposableGuard.cjs');
+  // The harness owns the guarded connection and marker. Never drop the marker.
+  const tables=await verifyIdentity(connection,env.KTC_IT_DB_NAME);
   try {
-    const [tables] = await connection.query(
-      'SELECT table_name AS name FROM information_schema.tables WHERE table_schema=?',
-      [env.KTC_IT_DB_NAME]
-    );
     if (tables.length) {
       await connection.query('SET FOREIGN_KEY_CHECKS=0');
       for (const table of tables) await connection.query(`DROP TABLE IF EXISTS \`${table.name}\``);
@@ -37,7 +30,9 @@ async function initializeCanonicalDisposableDb() {
       .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
       .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
       .replace(/^USE worker_management;\s*$/m, '');
+    await verifyIdentity(connection,env.KTC_IT_DB_NAME);
     await connection.query(canonical);
+    await verifyIdentity(connection,env.KTC_IT_DB_NAME);
     const migrationDir = path.join(__dirname, '../../migrations');
     const migrations = fs.readdirSync(migrationDir)
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && Number(file.slice(0, 3)) >= 26 && !file.startsWith('062_'))
@@ -61,7 +56,7 @@ async function initializeCanonicalDisposableDb() {
       if (exists) await connection.query(`TRUNCATE TABLE \`${table}\``);
     }
   } finally {
-    await connection.end();
+    await verifyIdentity(connection,env.KTC_IT_DB_NAME);
   }
 }
 

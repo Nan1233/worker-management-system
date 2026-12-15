@@ -16,21 +16,12 @@ const state = {};
 // Build this disposable DB directly from that canonical snapshot so the HTTP
 // tests exercise its current schema without applying the non-idempotent DDL a
 // second time. The regular harness continues to cover its migration sequence.
-async function initializeDisposableCanonicalDatabase() {
-  const mysql = require('mysql2/promise');
-  const connection = await mysql.createConnection({
-    host: process.env.KTC_IT_DB_HOST,
-    port: Number(process.env.KTC_IT_DB_PORT || 3306),
-    user: process.env.KTC_IT_DB_USER,
-    password: process.env.KTC_IT_DB_PASSWORD || '',
-    database: process.env.KTC_IT_DB_NAME,
-    multipleStatements: true,
-  });
+async function initializeDisposableCanonicalDatabase(connection) {
+  const env = process.env;
+  const {verifyIdentity}=require('./disposableGuard.cjs');
+  // The harness owns the guarded connection and marker. Never drop the marker.
+  const tables=await verifyIdentity(connection,env.KTC_IT_DB_NAME);
   try {
-    const [tables] = await connection.query(
-      'SELECT table_name AS name FROM information_schema.tables WHERE table_schema=?',
-      [process.env.KTC_IT_DB_NAME]
-    );
     if (tables.length) {
       await connection.query('SET FOREIGN_KEY_CHECKS=0');
       for (const table of tables) await connection.query(`DROP TABLE IF EXISTS \`${table.name}\``);
@@ -40,7 +31,9 @@ async function initializeDisposableCanonicalDatabase() {
       .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
       .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
       .replace(/^USE worker_management;\s*$/m, '');
+    await verifyIdentity(connection,env.KTC_IT_DB_NAME);
     await connection.query(canonical);
+    await verifyIdentity(connection,env.KTC_IT_DB_NAME);
     const migrationDir = path.join(__dirname, '../../migrations');
     const migrationFiles = fs.readdirSync(migrationDir)
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && Number(file.slice(0, 3)) >= 26 && !file.startsWith('062_'))
@@ -66,7 +59,7 @@ async function initializeDisposableCanonicalDatabase() {
       if (exists) await connection.query(`TRUNCATE TABLE \`${table}\``);
     }
   } finally {
-    await connection.end();
+    await verifyIdentity(connection,env.KTC_IT_DB_NAME);
   }
 }
 
