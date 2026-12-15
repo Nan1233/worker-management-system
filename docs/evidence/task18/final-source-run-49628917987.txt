@@ -1,0 +1,13 @@
+Source f89b26052c4d05e6d95e8f98f9d381e0a7c648cd
+Run 49628917987 job 152844292243: completed success
+Observed actual log lines (2026-12-15 UTC):
+19:35:01.4899482Z test_bound_evidence_and_open (test_final_closure.ClosureTests.test_bound_evidence_and_open) ... ok
+19:35:04.5689582Z OF09_LOCAL_FIXTURE_PASS backup lock partial retry restore preservation
+19:35:06.6376784Z ACCEPTANCE_GUI_COMPILE_PASS (no package)
+PowerShell parser step success, no native Office or actual NAS/application execution.
+Earlier run 49628405886 local NAS PASS, GUI CS1504 failure corrected by absolute source path and compiler argument array.
+Related scoped runs: notices 49618004706 3/3; final evidence 49621349977 2/2; publisher 49623330841 19/19, publish skipped.
+Proposed desktop tree 65c49e7e36f7490fbea253cbc2f8dccff2a3542f
+Proposed workflow blob a9e7936c4fe576b5b3f0b4038069508af4bc9cf4
+Proposed RC 38c53c74451d25563077dd68bb559cf7e68667de
+Authorization BLOCKED; official acceptance false; actual build not run.
