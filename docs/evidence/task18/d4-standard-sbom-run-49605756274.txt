@@ -1,0 +1,176 @@
+T18-D4 consolidated regression evidence
+
+## T18-D4 — CycloneDX 1.6 / independent verifier scoped PASS LOCK (2026-12-16 ICT)
+Source 63fb7f3a345dd251efb574b59d169641317eb55b; run 49605756274 completed SUCCESS, Ubuntu job 152761104766 18/18 and Windows job 152761104386 2/2, 20 PASS 0 FAIL 0 SKIP. Three new distinct regressions (wrong actual npm owner, pinned identity/digest, coordinated runtime forgery); 17 reruns. Historical distinct scoped checks 226 (203+3 D3 strict/native=206, D4 10+4+3+3=20); official 85% 17/20. Prior D4 successful runs: 49603572302 source 68075b6a52a5f8110dca9e9927cec1e9c5823fdc job 152753200298 10/10; 49604346968 source d678bb082b64f3c95cb83d04ab9132c74bfc17bf jobs 152756016712 (13) and 152756016036 (1); 49605008058 source 021bdc44acb1668417cb911c1114519058fba76c jobs 152758410107 (15) and 152758410683 (2). New commit changes test only; shared verifier SHA256 d388286114a3084e1ab80cccb9d9604b35b131088b618efe8cd9e7899a1b087b unchanged. New test SHA256 27acbf87750de9aa7373e0407205c1ee4b63a7625979cc8d06977f94ee3062b9. Wrong owner 1 rejected, controlled pinned identity/digest 5 rejected, coordinated runtime 2 rejected. Pinned test invokes independent ownership gate with controlled locked digest rows, not actual binary attestation. Coordinated documents use deliberately recomputed fixture trust hashes, original external runtime evidence rejects altered version or moved binary claim. No additional source fix required for these cases. Official CycloneDX schema revision 55343ba19dee1785acf1ce9191540d5fd7b590db, validator jsonschema 4.23.0 plus pinned dependencies; raw schemas and LICENSE bootstrapped against SHA256/Git blob/byte length pin, offline validation tested, no raw schema vendoring required. Real ASAR 11 entries / 8 logical components, positive completeness/ownership and omission/missing-layer/duplicate/tampering rejection. Managed EXE and AcceptanceGui.cs synthetic payload verification and both Windows CLIs PASS; three output documents linked by exact-byte hashes, negative CLI failures leave no new VERIFIED output. Logs include exact checksums and source hashes. Successful fixtures demonstrate no detected ownership/duplicate/orphan discrepancy; not a measured universal package metric. Trust is supplied externally; synthetic fixture hashes and provenance are not real distribution attestations. Actual dedicated native/package identity, final runtime versions, archive inventory and comprehensive actual-package ownership verification remain D6. License compliance NOT_ASSESSED; distribution approval false. D4 PASS LOCK scoped implementation/regression only; D5-D7 not executed; T18-D overall OPEN. Preserve T18-A/B/C and D1-D3 scoped locks; SX3 NULL, CAN/EP OFF, PR396 Draft; no MAIN/TEST change, upload, publish or paid runner. Evidence: docs/evidence/task18/d4-standard-sbom-run-49605756274.txt.
+
+Run 49603572302 Job 152753200298 Source 68075b6a52a5f8110dca9e9927cec1e9c5823fdc
+2026-12-15T17:32:19.5768284Z Successfully installed attrs-24.2.0 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 referencing-0.35.1 rpds-py-0.20.1
+2026-12-15T17:32:19.8280646Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:32:20.0955805Z test_bytes (test_standard_sbom.Tests.test_bytes) ... ok
+2026-12-15T17:32:20.0994327Z test_duplicate (test_standard_sbom.Tests.test_duplicate) ... ok
+2026-12-15T17:32:20.1040420Z test_extra (test_standard_sbom.Tests.test_extra) ... ok
+2026-12-15T17:32:20.1083055Z test_fake (test_standard_sbom.Tests.test_fake) ... ok
+2026-12-15T17:32:20.1121284Z test_omission (test_standard_sbom.Tests.test_omission) ... ok
+2026-12-15T17:32:20.1161362Z test_owner (test_standard_sbom.Tests.test_owner) ... ok
+2026-12-15T17:32:20.1172742Z test_provenance (test_standard_sbom.Tests.test_provenance) ... ok
+2026-12-15T17:32:20.1212275Z test_relationship (test_standard_sbom.Tests.test_relationship) ... ok
+2026-12-15T17:32:20.1342448Z test_schema (test_standard_sbom.Tests.test_schema) ... ok
+2026-12-15T17:32:20.1384944Z test_valid (test_standard_sbom.Tests.test_valid) ... ok
+2026-12-15T17:32:20.1385753Z Ran 10 tests in 0.064s
+2026-12-15T17:32:20.1385992Z OK
+2026-12-15T17:32:20.1387336Z D4_ORACLE {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "2aaa5a02ed299226f071dab0ab7650d08727ab16abff6a06bf3ea474bbfc4733", "sbom_sha256": "578f4e85b40e3731034cb0d73fecf64b6a5fbd133a112657cb5915bda85cbdf7", "files": 2, "components": 2, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:32:20.1717544Z 9dff886a258d61d50470bd239e521fbc898bdc5772787e4e8b7451cee9d7c6fe  desktop/scripts/task18/cyclonedx-upstream.json
+2026-12-15T17:32:20.1718309Z 1b9fd0e7f5902bba1e499ca89f3d51e2bfc2d8d77169d8b0d783b6e07f2b5de9  desktop/scripts/task18/validate-cyclonedx.py
+2026-12-15T17:32:20.1719002Z 338c815818585fc01ed8061b77d8041fda10728c21b0b83a2bcaafddec39996e  desktop/scripts/task18/export-cyclonedx.py
+2026-12-15T17:32:20.1719679Z 60ada9d27c4f344c2d098750650c899a69e290408971ce444975ac45d35767b7  desktop/scripts/task18/verify-standard-sbom.py
+2026-12-15T17:32:20.1720266Z 22c34e93b31e8a3de2d18bb04b03253b0572be3b8792b65f71ab0b8437646eb1  desktop/scripts/task18/test_standard_sbom.py
+
+Run 49604346968 Job 152756016712 Source d678bb082b64f3c95cb83d04ab9132c74bfc17bf
+2026-12-15T17:35:57.6212268Z Successfully installed attrs-24.2.0 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 referencing-0.35.1 rpds-py-0.20.1
+2026-12-15T17:35:58.4708332Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:35:58.6241113Z test_bytes (test_standard_sbom.Tests.test_bytes) ... ok
+2026-12-15T17:35:58.6276716Z test_duplicate (test_standard_sbom.Tests.test_duplicate) ... ok
+2026-12-15T17:35:58.6320409Z test_extra (test_standard_sbom.Tests.test_extra) ... ok
+2026-12-15T17:35:58.6363336Z test_fake (test_standard_sbom.Tests.test_fake) ... ok
+2026-12-15T17:35:58.6401582Z test_omission (test_standard_sbom.Tests.test_omission) ... ok
+2026-12-15T17:35:58.6442478Z test_owner (test_standard_sbom.Tests.test_owner) ... ok
+2026-12-15T17:35:58.6454586Z test_provenance (test_standard_sbom.Tests.test_provenance) ... ok
+2026-12-15T17:35:58.6494420Z test_relationship (test_standard_sbom.Tests.test_relationship) ... ok
+2026-12-15T17:35:58.6626662Z test_schema (test_standard_sbom.Tests.test_schema) ... ok
+2026-12-15T17:35:58.6668673Z test_valid (test_standard_sbom.Tests.test_valid) ... ok
+2026-12-15T17:35:58.6669501Z Ran 10 tests in 0.057s
+2026-12-15T17:35:58.6669638Z OK
+2026-12-15T17:35:58.6670492Z D4_ORACLE {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "2aaa5a02ed299226f071dab0ab7650d08727ab16abff6a06bf3ea474bbfc4733", "sbom_sha256": "578f4e85b40e3731034cb0d73fecf64b6a5fbd133a112657cb5915bda85cbdf7", "files": 2, "components": 2, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:35:59.8240190Z FIXTURE_SHA256=91e5c4cf4a4980bd357857f4354822c864cc4d0ff7ceebbcb6a309e209f9f33a
+2026-12-15T17:35:59.9841354Z test_real_asar (test_d4_final.ArchiveTests.test_real_asar) ... ok
+2026-12-15T17:36:00.1059784Z test_schema_offline (test_d4_final.SemanticTests.test_schema_offline) ... ok
+2026-12-15T17:36:00.3207867Z test_semantics_cli_offline (test_d4_final.SemanticTests.test_semantics_cli_offline) ... ok
+2026-12-15T17:36:00.3208930Z Ran 3 tests in 0.406s
+2026-12-15T17:36:00.3209143Z OK
+2026-12-15T17:36:00.3210614Z D4_ASAR {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "b474d0dbba677c7856694fc83f80eeccdd74b4a03fde1304c5a2f8cb408d1cb4", "sbom_sha256": "a1d49d87101c5275c246805c96071d4c9b426e48e98a0163da9c6ab5f129e974", "files": 11, "components": 8, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:36:00.3211998Z D4_CLI manifest_sha256=86da6a20a9a990fbc1f126662a35e722b4dbcf351e2111673dffda0992ca716a
+2026-12-15T17:36:00.3537283Z 9dff886a258d61d50470bd239e521fbc898bdc5772787e4e8b7451cee9d7c6fe  desktop/scripts/task18/cyclonedx-upstream.json
+2026-12-15T17:36:00.3538210Z 1b9fd0e7f5902bba1e499ca89f3d51e2bfc2d8d77169d8b0d783b6e07f2b5de9  desktop/scripts/task18/validate-cyclonedx.py
+2026-12-15T17:36:00.3538698Z 338c815818585fc01ed8061b77d8041fda10728c21b0b83a2bcaafddec39996e  desktop/scripts/task18/export-cyclonedx.py
+2026-12-15T17:36:00.3539183Z 2be246869870856b725133aca88113562dee2d70263b61e3e5aee1cd0640ee9f  desktop/scripts/task18/verify-standard-sbom.py
+2026-12-15T17:36:00.3539679Z 22c34e93b31e8a3de2d18bb04b03253b0572be3b8792b65f71ab0b8437646eb1  desktop/scripts/task18/test_standard_sbom.py
+2026-12-15T17:36:00.3540163Z 50e69936fde01f3038d09256a7da616226ea936c9d52ecf01d04c6c54f5defa4  desktop/scripts/task18/generate-standard-sbom.py
+2026-12-15T17:36:00.3540668Z 74c3048ada904e65df025b9464a0ad7974b1e4f2fc5c869f52b959566c2cb4dc  desktop/scripts/task18/test_d4_final.py
+2026-12-15T17:36:00.3541375Z 0c0611fa092924205eef1adfe222bcf0c69a69dccb01ba0f0dd963b02e54ddd0  desktop/scripts/task18/test_d4_gui.py
+
+Run 49604346968 Job 152756016036 Source d678bb082b64f3c95cb83d04ab9132c74bfc17bf
+2026-12-15T17:36:14.5538878Z Successfully installed attrs-24.2.0 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 referencing-0.35.1 rpds-py-0.20.1
+2026-12-15T17:36:15.9113327Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:36:27.3936964Z test_actual_gui (test_d4_gui.GuiIndependentTests.test_actual_gui) ... ok
+2026-12-15T17:36:27.3938882Z Ran 1 test in 10.768s
+2026-12-15T17:36:27.3939257Z OK
+2026-12-15T17:36:27.3940915Z D4_GUI {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "fa5389428ccb57c63887b08e21db4b970821355aeff9ff4a3636e9be6fa55a18", "sbom_sha256": "dba07eb7b016f57e5edce65e1b178a1f4eeb2ce29d6dc35bdc0a24be22f22003", "files": 7, "components": 7, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:36:27.3944246Z D4_GUI {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "038af15996d0108c3fe15aa0b70af98272076fded489afcb80d06a71f0c22942", "sbom_sha256": "55be274e9ab7f6a0c4ed818fca325169f00c6dbb3ed5e96f45e509d65d898919", "files": 7, "components": 7, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+
+Run 49605008058 Job 152758410107 Source 021bdc44acb1668417cb911c1114519058fba76c
+2026-12-15T17:39:08.2630184Z Successfully installed attrs-24.2.0 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 referencing-0.35.1 rpds-py-0.20.1
+2026-12-15T17:39:08.7820538Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:39:08.9826262Z test_bytes (test_standard_sbom.Tests.test_bytes) ... ok
+2026-12-15T17:39:08.9874129Z test_duplicate (test_standard_sbom.Tests.test_duplicate) ... ok
+2026-12-15T17:39:08.9930029Z test_extra (test_standard_sbom.Tests.test_extra) ... ok
+2026-12-15T17:39:08.9983857Z test_fake (test_standard_sbom.Tests.test_fake) ... ok
+2026-12-15T17:39:09.0032906Z test_omission (test_standard_sbom.Tests.test_omission) ... ok
+2026-12-15T17:39:09.0083319Z test_owner (test_standard_sbom.Tests.test_owner) ... ok
+2026-12-15T17:39:09.0099157Z test_provenance (test_standard_sbom.Tests.test_provenance) ... ok
+2026-12-15T17:39:09.0153918Z test_relationship (test_standard_sbom.Tests.test_relationship) ... ok
+2026-12-15T17:39:09.0320351Z test_schema (test_standard_sbom.Tests.test_schema) ... ok
+2026-12-15T17:39:09.0375104Z test_valid (test_standard_sbom.Tests.test_valid) ... ok
+2026-12-15T17:39:09.0376194Z Ran 10 tests in 0.073s
+2026-12-15T17:39:09.0376494Z OK
+2026-12-15T17:39:09.0378165Z D4_ORACLE {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "2aaa5a02ed299226f071dab0ab7650d08727ab16abff6a06bf3ea474bbfc4733", "sbom_sha256": "578f4e85b40e3731034cb0d73fecf64b6a5fbd133a112657cb5915bda85cbdf7", "files": 2, "components": 2, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:39:10.9985286Z FIXTURE_SHA256=91e5c4cf4a4980bd357857f4354822c864cc4d0ff7ceebbcb6a309e209f9f33a
+2026-12-15T17:39:11.2009496Z test_real_asar (test_d4_final.ArchiveTests.test_real_asar) ... ok
+2026-12-15T17:39:11.3345833Z test_schema_offline (test_d4_final.SemanticTests.test_schema_offline) ... ok
+2026-12-15T17:39:11.5755228Z test_semantics_cli_offline (test_d4_final.SemanticTests.test_semantics_cli_offline) ... ok
+2026-12-15T17:39:11.5756524Z Ran 3 tests in 0.458s
+2026-12-15T17:39:11.5756818Z OK
+2026-12-15T17:39:11.5780378Z D4_ASAR {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "b474d0dbba677c7856694fc83f80eeccdd74b4a03fde1304c5a2f8cb408d1cb4", "sbom_sha256": "a1d49d87101c5275c246805c96071d4c9b426e48e98a0163da9c6ab5f129e974", "files": 11, "components": 8, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:39:11.5789259Z D4_CLI manifest_sha256=86da6a20a9a990fbc1f126662a35e722b4dbcf351e2111673dffda0992ca716a
+2026-12-15T17:39:11.7572304Z test_ownership (test_d4_ownership.OwnershipTests.test_ownership) ... ok
+2026-12-15T17:39:11.8224528Z test_runtime_tampering (test_d4_ownership.OwnershipTests.test_runtime_tampering) ... ok
+2026-12-15T17:39:11.8225708Z Ran 2 tests in 0.113s
+2026-12-15T17:39:11.8225918Z OK
+2026-12-15T17:39:11.8226179Z D4_OWNERSHIP_ORACLE rejected=6
+2026-12-15T17:39:11.8226436Z D4_RUNTIME_TAMPER rejected=10
+2026-12-15T17:39:11.8508290Z 9dff886a258d61d50470bd239e521fbc898bdc5772787e4e8b7451cee9d7c6fe  desktop/scripts/task18/cyclonedx-upstream.json
+2026-12-15T17:39:11.8509727Z 1b9fd0e7f5902bba1e499ca89f3d51e2bfc2d8d77169d8b0d783b6e07f2b5de9  desktop/scripts/task18/validate-cyclonedx.py
+2026-12-15T17:39:11.8511039Z 338c815818585fc01ed8061b77d8041fda10728c21b0b83a2bcaafddec39996e  desktop/scripts/task18/export-cyclonedx.py
+2026-12-15T17:39:11.8512274Z d388286114a3084e1ab80cccb9d9604b35b131088b618efe8cd9e7899a1b087b  desktop/scripts/task18/verify-standard-sbom.py
+2026-12-15T17:39:11.8513137Z 22c34e93b31e8a3de2d18bb04b03253b0572be3b8792b65f71ab0b8437646eb1  desktop/scripts/task18/test_standard_sbom.py
+2026-12-15T17:39:11.8513883Z 81e5c1305b1bd2c064a69243d7cc5f6bbe3cc6e679f4538a140729f49ac9d319  desktop/scripts/task18/generate-standard-sbom.py
+2026-12-15T17:39:11.8514605Z 74c3048ada904e65df025b9464a0ad7974b1e4f2fc5c869f52b959566c2cb4dc  desktop/scripts/task18/test_d4_final.py
+2026-12-15T17:39:11.8515852Z 99a4748898306d19025df33b33c025aef736125633a64384daeed24080a8557e  desktop/scripts/task18/test_d4_gui.py
+2026-12-15T17:39:11.8516841Z a264e88523a3aed5e79b2c17725d70ae09e115cefd5f96ce40828784bd08f4bb  desktop/scripts/task18/test_d4_ownership.py
+
+Run 49605008058 Job 152758410683 Source 021bdc44acb1668417cb911c1114519058fba76c
+2026-12-15T17:39:23.1537304Z Successfully installed attrs-24.2.0 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 referencing-0.35.1 rpds-py-0.20.1
+2026-12-15T17:39:24.3181986Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:39:33.6465539Z test_actual_gui (test_d4_gui.GuiIndependentTests.test_actual_gui) ... ok
+2026-12-15T17:39:39.7175939Z test_windows_cli (test_d4_gui.GuiIndependentTests.test_windows_cli) ... ok
+2026-12-15T17:39:39.7178296Z Ran 2 tests in 14.423s
+2026-12-15T17:39:39.7178669Z OK
+2026-12-15T17:39:39.7180091Z D4_GUI {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "8652081f1397a3cdaa1809c808285ed4218fb3ebc02e2a57955dc1902aceefd8", "sbom_sha256": "c045482d8e5710f879fbe32f1195c96e16559bfcd87d6e87f57ac6c6d543a557", "files": 7, "components": 7, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:39:39.7182712Z D4_GUI {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "97e6000a05f268a8dd8bcdfb9a88e333a91f51c5cf5a9760f61648285fbe065f", "sbom_sha256": "dd9736e4afe82c5b8db0844b3d5a5eb4cf03db91379f26432c0c81c14232c95b", "files": 7, "components": 7, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:39:39.7185331Z D4_WINDOWS_CLI {"exe_sha256": "63af4661871cfe07847d0a90d87086009f8f3f2df9b2001150a2e8659ab96c21", "inventory_sha256": "35df46629b3b2adef2764f45111613c7a5cb46428a555f4177409178a14527f4", "sbom_sha256": "eda79c3a07f9dff307931af67efc0a1d53ad5b88b3768839a8dc73c8ee984340", "manifest_sha256": "b01a40702dec18717c4d9700ad222a271b4c647ec09fa9d60a611bd81668866c", "exit_code": 0}
+
+Run 49605756274 Job 152761104766 Source 63fb7f3a345dd251efb574b59d169641317eb55b
+2026-12-15T17:42:42.6576329Z Successfully installed attrs-24.2.0 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 referencing-0.35.1 rpds-py-0.20.1
+2026-12-15T17:42:43.1520750Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:42:43.3533952Z test_bytes (test_standard_sbom.Tests.test_bytes) ... ok
+2026-12-15T17:42:43.3582903Z test_duplicate (test_standard_sbom.Tests.test_duplicate) ... ok
+2026-12-15T17:42:43.3642755Z test_extra (test_standard_sbom.Tests.test_extra) ... ok
+2026-12-15T17:42:43.3700887Z test_fake (test_standard_sbom.Tests.test_fake) ... ok
+2026-12-15T17:42:43.3775543Z test_omission (test_standard_sbom.Tests.test_omission) ... ok
+2026-12-15T17:42:43.3861829Z test_owner (test_standard_sbom.Tests.test_owner) ... ok
+2026-12-15T17:42:43.3887891Z test_provenance (test_standard_sbom.Tests.test_provenance) ... ok
+2026-12-15T17:42:43.3980567Z test_relationship (test_standard_sbom.Tests.test_relationship) ... ok
+2026-12-15T17:42:43.4181139Z test_schema (test_standard_sbom.Tests.test_schema) ... ok
+2026-12-15T17:42:43.4243565Z test_valid (test_standard_sbom.Tests.test_valid) ... ok
+2026-12-15T17:42:43.4244624Z Ran 10 tests in 0.089s
+2026-12-15T17:42:43.4245052Z OK
+2026-12-15T17:42:43.4246702Z D4_ORACLE {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "2aaa5a02ed299226f071dab0ab7650d08727ab16abff6a06bf3ea474bbfc4733", "sbom_sha256": "578f4e85b40e3731034cb0d73fecf64b6a5fbd133a112657cb5915bda85cbdf7", "files": 2, "components": 2, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:42:44.8121969Z FIXTURE_SHA256=91e5c4cf4a4980bd357857f4354822c864cc4d0ff7ceebbcb6a309e209f9f33a
+2026-12-15T17:42:45.0128501Z test_real_asar (test_d4_final.ArchiveTests.test_real_asar) ... ok
+2026-12-15T17:42:45.1561733Z test_schema_offline (test_d4_final.SemanticTests.test_schema_offline) ... ok
+2026-12-15T17:42:45.4227617Z test_semantics_cli_offline (test_d4_final.SemanticTests.test_semantics_cli_offline) ... ok
+2026-12-15T17:42:45.4228798Z Ran 3 tests in 0.497s
+2026-12-15T17:42:45.4229004Z OK
+2026-12-15T17:42:45.4232561Z D4_ASAR {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "b474d0dbba677c7856694fc83f80eeccdd74b4a03fde1304c5a2f8cb408d1cb4", "sbom_sha256": "a1d49d87101c5275c246805c96071d4c9b426e48e98a0163da9c6ab5f129e974", "files": 11, "components": 8, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:42:45.4233898Z D4_CLI manifest_sha256=86da6a20a9a990fbc1f126662a35e722b4dbcf351e2111673dffda0992ca716a
+2026-12-15T17:42:45.6081997Z test_coordinated_runtime_tampering (test_d4_ownership.OwnershipTests.test_coordinated_runtime_tampering) ... ok
+2026-12-15T17:42:45.6553333Z test_ownership (test_d4_ownership.OwnershipTests.test_ownership) ... ok
+2026-12-15T17:42:45.6584568Z test_pinned_identity_forgery (test_d4_ownership.OwnershipTests.test_pinned_identity_forgery) ... ok
+2026-12-15T17:42:45.7282474Z test_runtime_tampering (test_d4_ownership.OwnershipTests.test_runtime_tampering) ... ok
+2026-12-15T17:42:45.7468089Z test_wrong_file_owner (test_d4_ownership.OwnershipTests.test_wrong_file_owner) ... ok
+2026-12-15T17:42:45.7469324Z Ran 5 tests in 0.173s
+2026-12-15T17:42:45.7469584Z OK
+2026-12-15T17:42:45.7469928Z D4_COORDINATED_RUNTIME rejected=2
+2026-12-15T17:42:45.7470353Z D4_OWNERSHIP_ORACLE rejected=6
+2026-12-15T17:42:45.7470928Z D4_PINNED_ORACLE rejected=5 scope=controlled-digest-not-binary-attestation
+2026-12-15T17:42:45.7471433Z D4_RUNTIME_TAMPER rejected=10
+2026-12-15T17:42:45.7471752Z D4_WRONG_OWNER rejected=1
+2026-12-15T17:42:45.7790752Z 9dff886a258d61d50470bd239e521fbc898bdc5772787e4e8b7451cee9d7c6fe  desktop/scripts/task18/cyclonedx-upstream.json
+2026-12-15T17:42:45.7791897Z 1b9fd0e7f5902bba1e499ca89f3d51e2bfc2d8d77169d8b0d783b6e07f2b5de9  desktop/scripts/task18/validate-cyclonedx.py
+2026-12-15T17:42:45.7792650Z 338c815818585fc01ed8061b77d8041fda10728c21b0b83a2bcaafddec39996e  desktop/scripts/task18/export-cyclonedx.py
+2026-12-15T17:42:45.7793373Z d388286114a3084e1ab80cccb9d9604b35b131088b618efe8cd9e7899a1b087b  desktop/scripts/task18/verify-standard-sbom.py
+2026-12-15T17:42:45.7794247Z 22c34e93b31e8a3de2d18bb04b03253b0572be3b8792b65f71ab0b8437646eb1  desktop/scripts/task18/test_standard_sbom.py
+2026-12-15T17:42:45.7795554Z 81e5c1305b1bd2c064a69243d7cc5f6bbe3cc6e679f4538a140729f49ac9d319  desktop/scripts/task18/generate-standard-sbom.py
+2026-12-15T17:42:45.7796691Z 74c3048ada904e65df025b9464a0ad7974b1e4f2fc5c869f52b959566c2cb4dc  desktop/scripts/task18/test_d4_final.py
+2026-12-15T17:42:45.7797852Z 99a4748898306d19025df33b33c025aef736125633a64384daeed24080a8557e  desktop/scripts/task18/test_d4_gui.py
+2026-12-15T17:42:45.7798586Z 27acbf87750de9aa7373e0407205c1ee4b63a7625979cc8d06977f94ee3062b9  desktop/scripts/task18/test_d4_ownership.py
+
+Run 49605756274 Job 152761104386 Source 63fb7f3a345dd251efb574b59d169641317eb55b
+2026-12-15T17:42:54.5636363Z Successfully installed attrs-24.2.0 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 referencing-0.35.1 rpds-py-0.20.1
+2026-12-15T17:42:55.9042216Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:43:04.6947273Z test_actual_gui (test_d4_gui.GuiIndependentTests.test_actual_gui) ... ok
+2026-12-15T17:43:09.1911451Z test_windows_cli (test_d4_gui.GuiIndependentTests.test_windows_cli) ... ok
+2026-12-15T17:43:09.1912573Z Ran 2 tests in 12.766s
+2026-12-15T17:43:09.1912758Z OK
+2026-12-15T17:43:09.1914243Z D4_GUI {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "bd6e104f7c13ed7b41c1b09dd3c5d03e5979a7dafa7609b1daf72439e4611b64", "sbom_sha256": "d43b013137a2a5dfd8df55634997190bd35772eda158b33217db56c69abc6dd2", "files": 7, "components": 7, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:43:09.1917221Z D4_GUI {"status": "VERIFIED", "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "inventory_sha256": "f01b7844aa74ffe9c429304178dc585c7ee013a8645880715ea4b2b1c5188486", "sbom_sha256": "8b8f84fa70b7b25f58378df0d7e442eead2767f31ce09823ef474b5ed9af098c", "files": 7, "components": 7, "license_compliance": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:43:09.1919788Z D4_WINDOWS_CLI {"exe_sha256": "8ccd2f9bfbffd7532f8122f3572804f0b363fffc6602a0e7c3012fbafdb1fc93", "inventory_sha256": "5b34dfe808bf91e398195e8a72ff63c1eee9db5e3e0938f38ea0ed296d8b452d", "sbom_sha256": "fca8819b161512febdbbf14980cb6db2f510c6c9910fb8f44e52c7f776296131", "manifest_sha256": "81e549b02371815b32822a1adaf6346065367f07d758108fc1eb1b8cad809ab2", "exit_code": 0}
