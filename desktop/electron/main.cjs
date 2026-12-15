@@ -77,7 +77,7 @@ let automaticSyncRunning = false;
 let excelDbSyncTimer = null;
 let excelDbSyncRunning = false;
 const excelDbSyncState = new Map();
-const reportImportPreviewGuard = new ReportImportPreviewGuard();
+const reportImportPreviewGuard = new ReportImportPreviewGuard(acceptance?.runtimeTest ? {now:acceptance.previewNow} : {});
 let reportImportSnapshot = null;
 let monthlyImportSnapshot = null;
 
@@ -1040,7 +1040,7 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
 
     // Acquire the shared NAS month lock before fetching the authoritative snapshot.
     // Fail closed if another cooperating Desktop owns the lock. Never steal it by age.
-    if (!storeTest && process.platform === 'win32') {
+    if (!acceptance && !storeTest && process.platform === 'win32') {
       try {
       const lockFolder = path.join(NAS_EXPORT_ROOT, date.slice(0, 4), date.slice(5, 7));
       await fs.mkdir(lockFolder, { recursive: true });
@@ -1887,6 +1887,10 @@ function createWindow() {
       processUptimeMs: Math.round(process.uptime() * 1000)
     });
     if (!acceptance) startTokenDiscovery();
+    if (acceptance?.runtimeTest && !global.__KTC_TASK18_RUNTIME_STARTED__) {
+      global.__KTC_TASK18_RUNTIME_STARTED__=true;
+      void require('../scripts/task18/runtime-electron.cjs').run({window:mainWindow,acceptance,app});
+    }
   });
 
   mainWindow.webContents.session.webRequest.onCompleted({ urls: [`${API_BASE_URL}/*`] }, (details) => {
@@ -2008,7 +2012,7 @@ async function handlePreviewReportImport(payload = {}) {
   const token = await waitForUsableRendererToken(payload.token || '', 8_000);
   if (!token) throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng nhập lại rồi thử.');
   currentToken = token;
-  const picked = await dialog.showOpenDialog(mainWindow, {
+  const picked = acceptance?.runtimeTest ? {canceled:false,filePaths:[acceptance.takeImport()]} : await dialog.showOpenDialog(mainWindow, {
     ...(acceptance ? {defaultPath:acceptance.dirs.imports} : {}),
     title: 'Import báo cáo Excel vào KTC',
     properties: ['openFile'],

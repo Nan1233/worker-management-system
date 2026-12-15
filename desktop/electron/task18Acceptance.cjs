@@ -14,6 +14,7 @@ function requested(pkg, env, packaged) {
   if (flag !== undefined && flag !== '1') fail('invalid acceptance flag');
   if (flag && packaged && pkg.ktcAcceptanceProfile !== true) fail('ordinary packaged profile cannot opt in');
   const enabled = pkg.ktcAcceptanceProfile === true || flag === '1';
+  if (env.KTC_TASK18_RUNTIME_TEST !== undefined && (!enabled || packaged || env.KTC_TASK18_RUNTIME_TEST !== '1')) fail('runtime test requires explicit source acceptance');
   if (enabled) {
     if (pkg.ktcStoreDistribution === true || pkg.ktcBundledFrontend === true) fail('incompatible package');
     for (const key of ['KTC_DESKTOP_ENV','KTC_API_URL','KTC_WEB_ORIGIN','KTC_EXPORT_ROOT','KTC_GIA_CONG_SAMPLE_ROOT','KTC_GIA_CONG_SAMPLE_MIRROR','KTC_AUTO_EXCEL_SYNC','KTC_TASK18_ROOT','KTC_TASK18_DATABASE','KTC_TASK18_API','DATABASE_URL','TIDB_DATABASE_URL','MYSQL_URL','DB_HOST','DB_NAME','DB_DATABASE']) {
@@ -48,7 +49,14 @@ function createAcceptance() {
   db.exec('CREATE TABLE acceptance_identity (id TEXT PRIMARY KEY); CREATE TABLE synthetic_reports (id INTEGER PRIMARY KEY, output REAL NOT NULL);');
   db.prepare('INSERT INTO acceptance_identity VALUES (?)').run(nonce);
   db.prepare('INSERT INTO synthetic_reports VALUES (?,?)').run(18001,190);
+  const business = require('./task18SyntheticBusiness.cjs').createBusiness(db,nonce);
   let origin=null, closed=false;
+  let importSelection=null, previewOffset=0;
+  const runtimeTest = process.env.KTC_TASK18_RUNTIME_TEST === '1';
+  function selectImport(file){if(!runtimeTest)fail('runtime test control disabled');assertPath(file);if(path.dirname(file)!==dirs.imports)fail('import selection outside imports');importSelection=file;}
+  function takeImport(){if(!runtimeTest)fail('runtime test control disabled');const file=importSelection;importSelection=null;if(!file)fail('no selected import');assertPath(file);return file;}
+  function advancePreviewClock(){if(!runtimeTest)fail('runtime test control disabled');previewOffset+=600001;}
+  function previewNow(){return Date.now()+previewOffset;}
   function assertPath(candidate) {
     if(closed) fail('closed session');
     const raw=localAbsolute(candidate);
@@ -91,7 +99,7 @@ function createAcceptance() {
        (apiOnly && !u.pathname.startsWith('/api/'))) fail('URL outside loopback API');
     return u;
   }
-  const server=http.createServer((req,res)=>{
+  const server=http.createServer(async (req,res)=>{
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     if(req.socket.remoteAddress!=='127.0.0.1' || req.headers.host!==new URL(origin).host){res.writeHead(403).end();return;}
@@ -104,8 +112,7 @@ function createAcceptance() {
       if(req.method==='GET' && req.url==='/api/health'){
         res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({isolated:true,database:'disposable.sqlite',session:nonce,reportCount:db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n}));return;
       }
-      // Task18.1 intentionally does not simulate the production API contract.
-      res.writeHead(404).end();
+      await business.handle(req,res);
     }catch{res.writeHead(503).end();}
   });
   async function listen(){
@@ -136,7 +143,7 @@ function createAcceptance() {
     });
   }
   async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));db.close();}
-  return Object.freeze({root,dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close});
+  return Object.freeze({root,dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close,runtimeTest,selectImport,takeImport,advancePreviewClock,previewNow,testToken:()=>{if(!runtimeTest)fail('runtime test control disabled');return business.token;},expireToken:()=>{if(!runtimeTest)fail('runtime test control disabled');business.expire();}});
 }
 function activate(){if(active)fail('duplicate activation');active=createAcceptance();return active;}
 function getAcceptance(){return active;}

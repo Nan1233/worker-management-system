@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   windows:
-    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && !contains(github.event.head_commit.message || '', '[task18.1]')
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && !contains(github.event.head_commit.message || '', '[task18.1]') && !contains(github.event.head_commit.message || '', '[task18.2]')
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -77,3 +77,42 @@ jobs:
         shell: pwsh
         run: |
           foreach ($file in @('launcher','main','platformPaths','excelExportRoot','desktopHttpTransport','securityPolicy','task18Acceptance')) { node --check "electron/$file.cjs"; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+
+  electron-runtime:
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message || '', '[task18.2]')
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Real Electron preload and IPC synthetic business regression
+        shell: pwsh
+        run: |
+          $env:KTC_TASK18_ACCEPTANCE='1'
+          $env:KTC_TASK18_RUNTIME_TEST='1'
+          $proc=Start-Process -FilePath (Resolve-Path 'node_modules/electron/dist/electron.exe') -ArgumentList '.' -PassThru -RedirectStandardOutput task18-stdout.log -RedirectStandardError task18-stderr.log
+          if (-not $proc.WaitForExit(360000)) { Stop-Process -Id $proc.Id -Force; throw 'Electron runtime timed out' }
+          Get-Content task18-stdout.log,task18-stderr.log
+          if ($proc.ExitCode -ne 0) { throw "Electron exit $($proc.ExitCode)" }
+          $result=Get-Content task18-runtime-evidence/results.json -Raw | ConvertFrom-Json
+          if ($result.status -ne 'PASS' -or $result.checks.Count -ne 12) { throw 'Incomplete runtime evidence' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task18-2-electron-runtime-evidence
+          path: |
+            desktop/task18-runtime-evidence/
+            desktop/task18-stdout.log
+            desktop/task18-stderr.log
+          if-no-files-found: error
+          retention-days: 3
