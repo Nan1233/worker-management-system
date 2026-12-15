@@ -42,3 +42,17 @@ test('partial write failure removes incomplete restore and retains original back
  await assert.rejects(restoreWorkbookCopy(b,t,io),{code:'ENOSPC'});
  await assert.rejects(fs.stat(t),{code:'ENOENT'});assert.deepEqual(await fs.readFile(b),old);
 }));
+
+test('concurrent destination creation cannot overwrite or delete another workbook',()=>fixture(async(b,t)=>{
+ const old=await fs.readFile(b);
+ const io={...fs,link:async(staged,target)=>{await fs.copyFile(b,target);await fs.link(staged,target);}};
+ await assert.rejects(restoreWorkbookCopy(b,t,io),{code:'EEXIST'});
+ assert.deepEqual(await fs.readFile(t),old);
+ assert.deepEqual((await fs.readdir(path.dirname(t))).sort(),['backup.xlsx','restored.xlsx']);
+}));
+test('access denied during publication retains backup and removes staging file',()=>fixture(async(b,t)=>{
+ const old=await fs.readFile(b);
+ await assert.rejects(restoreWorkbookCopy(b,t,{...fs,link:async()=>{throw Object.assign(Error('denied'),{code:'EACCES'});}}),{code:'EACCES'});
+ assert.deepEqual(await fs.readFile(b),old);
+ assert.deepEqual(await fs.readdir(path.dirname(t)),['backup.xlsx']);
+}));

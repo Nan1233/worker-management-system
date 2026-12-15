@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs/promises');
+const {randomUUID}=require('node:crypto');
 const ExcelJS=()=>require('exceljs');
 async function validateWorkbook(buffer) {
   const workbook=new (ExcelJS().Workbook)();
@@ -13,14 +14,16 @@ async function readVerifiedBackup(file, io=fs) {
 // Restore to a separate, previously absent path. Never overwrite a live workbook.
 async function restoreWorkbookCopy(backup,target,io=fs) {
   const bytes=await readVerifiedBackup(backup,io);
-  const handle=await io.open(target,'wx');
+  const staged=target+'.'+randomUUID()+'.restore.tmp';
+  const handle=await io.open(staged,'wx');
   try {
     try { await handle.writeFile(bytes); await handle.sync(); }
     finally { await handle.close(); }
-    if(!(await io.readFile(target)).equals(bytes)) throw Error('Restore verification failed');
-  } catch(error) {
-    await io.rm(target,{force:true}).catch(()=>{});
-    throw error;
+    if(!(await io.readFile(staged)).equals(bytes)) throw Error('Restore verification failed');
+    // Atomic no-replace publication; unsupported filesystems fail closed.
+    await io.link(staged,target);
+  } finally {
+    await io.rm(staged,{force:true});
   }
   return target;
 }
