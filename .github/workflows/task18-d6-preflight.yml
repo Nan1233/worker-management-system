@@ -27,6 +27,18 @@ jobs:
           mkdir "$RUNNER_TEMP/asar-fixture"
           node desktop/scripts/task18/create-asar-fixture.cjs "$RUNNER_TEMP/asar-fixture"
           echo "TASK18_ASAR_FIXTURE=$RUNNER_TEMP/asar-fixture" >> "$GITHUB_ENV"
-      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_d6_final_readiness.py -v
+      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_d6_log_contract.py -v
       - if: always()
-        run: sha256sum desktop/scripts/task18/{d6-negative-verification.py,d6-technical-gate.py,test_d6_final_readiness.py,d6-private-log.ps1,d6-public-summary.py}
+        run: sha256sum desktop/scripts/task18/{d6-negative-verification.py,d6-technical-gate.py,test_d6_log_contract.py,d6-private-log.ps1,d6-public-summary.py}
+  windows-log:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-d6-preflight]')
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s desktop/scripts/task18 -p test_d6_log_contract.py -v
