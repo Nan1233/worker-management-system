@@ -1,0 +1,357 @@
+{
+  "status": "PASS",
+  "scope": "synthetic raw file integrity and semantic verification; not Office or native UI",
+  "files": [
+    {
+      "name": "1.9.26/KTC-Task18-Setup.exe",
+      "sha256": "d96cb3d128dca7a480a5548a7911fe52147995efd8f0e5261d85f2dab62c3bc4",
+      "architecture": {
+        "outer_arch": "x86",
+        "outer_sha256": "d96cb3d128dca7a480a5548a7911fe52147995efd8f0e5261d85f2dab62c3bc4",
+        "inner_arch": "x64",
+        "inner_sha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+        "inner_name": "KTC Task18 Acceptance.exe",
+        "application": {
+          "asar": false,
+          "version": "1.9.26",
+          "schema": 1,
+          "entry_sha256": "535777dc0563ff25a17ee0d52337299e9848125dfa1c115b2c215525bac7bb0c",
+          "package_sha256": "3f0d5a152532333b8e201383eb85e4e5e33e0335848c5e6e27a0e96e69b7093d"
+        }
+      }
+    },
+    {
+      "name": "1.9.26/KTC-Task18-Portable.exe",
+      "sha256": "86b737b8abc723cf3b3b4834703f9676b88324107addeb637efb351a9c35abaa",
+      "architecture": {
+        "outer_arch": "x86",
+        "outer_sha256": "86b737b8abc723cf3b3b4834703f9676b88324107addeb637efb351a9c35abaa",
+        "inner_arch": "x64",
+        "inner_sha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+        "inner_name": "KTC Task18 Acceptance.exe",
+        "application": {
+          "asar": false,
+          "version": "1.9.26",
+          "schema": 1,
+          "entry_sha256": "535777dc0563ff25a17ee0d52337299e9848125dfa1c115b2c215525bac7bb0c",
+          "package_sha256": "3f0d5a152532333b8e201383eb85e4e5e33e0335848c5e6e27a0e96e69b7093d"
+        }
+      }
+    },
+    {
+      "name": "1.9.27/KTC-Task18-Setup.exe",
+      "sha256": "e1b234976c72a2f43ef524aca0d8b18a6fb92a77d1fb77111e6cb71c86ce0017",
+      "architecture": {
+        "outer_arch": "x86",
+        "outer_sha256": "e1b234976c72a2f43ef524aca0d8b18a6fb92a77d1fb77111e6cb71c86ce0017",
+        "inner_arch": "x64",
+        "inner_sha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+        "inner_name": "KTC Task18 Acceptance.exe",
+        "application": {
+          "asar": false,
+          "version": "1.9.27",
+          "schema": 2,
+          "entry_sha256": "535777dc0563ff25a17ee0d52337299e9848125dfa1c115b2c215525bac7bb0c",
+          "package_sha256": "bfdddff75a484dd957ecf99db4cfe1b33a7f9ed2afe6b46a3d3c82dd4863b963"
+        }
+      }
+    },
+    {
+      "name": "setup-initial/after.sqlite",
+      "sha256": "18036e71439ce7af94a64569b3b710212a304310bf4474e839844ed35a60fe6f",
+      "audit": {
+        "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+        "schema": 1,
+        "revision": 2,
+        "row": {
+          "id": 18001,
+          "output": 192,
+          "updated_at": "2026-12-14T02:00:02.000Z",
+          "note": "synthetic only",
+          "revision": 2
+        },
+        "mutations": [
+          {
+            "seq": 1,
+            "report_id": 18001,
+            "old_output": 190,
+            "new_output": 191,
+            "old_version": "2026-12-14T02:00:00.000Z",
+            "new_version": "2026-12-14T02:00:01.000Z"
+          },
+          {
+            "seq": 2,
+            "report_id": 18001,
+            "old_output": 191,
+            "new_output": 192,
+            "old_version": "2026-12-14T02:00:01.000Z",
+            "new_version": "2026-12-14T02:00:02.000Z"
+          }
+        ],
+        "semantics": {
+          "id": 1,
+          "score": null,
+          "deduction": 0,
+          "score_type": "null",
+          "deduction_type": "real"
+        },
+        "count": 1,
+        "integrity": "ok",
+        "sha256": "18036e71439ce7af94a64569b3b710212a304310bf4474e839844ed35a60fe6f"
+      }
+    },
+    {
+      "name": "setup-restart/after.sqlite",
+      "sha256": "18036e71439ce7af94a64569b3b710212a304310bf4474e839844ed35a60fe6f",
+      "audit": {
+        "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+        "schema": 1,
+        "revision": 2,
+        "row": {
+          "id": 18001,
+          "output": 192,
+          "updated_at": "2026-12-14T02:00:02.000Z",
+          "note": "synthetic only",
+          "revision": 2
+        },
+        "mutations": [
+          {
+            "seq": 1,
+            "report_id": 18001,
+            "old_output": 190,
+            "new_output": 191,
+            "old_version": "2026-12-14T02:00:00.000Z",
+            "new_version": "2026-12-14T02:00:01.000Z"
+          },
+          {
+            "seq": 2,
+            "report_id": 18001,
+            "old_output": 191,
+            "new_output": 192,
+            "old_version": "2026-12-14T02:00:01.000Z",
+            "new_version": "2026-12-14T02:00:02.000Z"
+          }
+        ],
+        "semantics": {
+          "id": 1,
+          "score": null,
+          "deduction": 0,
+          "score_type": "null",
+          "deduction_type": "real"
+        },
+        "count": 1,
+        "integrity": "ok",
+        "sha256": "18036e71439ce7af94a64569b3b710212a304310bf4474e839844ed35a60fe6f"
+      }
+    },
+    {
+      "name": "setup-upgrade/after.sqlite",
+      "sha256": "fcf2ba52865a1109450b02a13c2c3c5ddb9cf956f3252784ff0c81a4c5bc2a10",
+      "audit": {
+        "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+        "schema": 2,
+        "revision": 3,
+        "row": {
+          "id": 18001,
+          "output": 193,
+          "updated_at": "2026-12-14T02:00:03.000Z",
+          "note": "synthetic only",
+          "revision": 3
+        },
+        "mutations": [
+          {
+            "seq": 1,
+            "report_id": 18001,
+            "old_output": 190,
+            "new_output": 191,
+            "old_version": "2026-12-14T02:00:00.000Z",
+            "new_version": "2026-12-14T02:00:01.000Z"
+          },
+          {
+            "seq": 2,
+            "report_id": 18001,
+            "old_output": 191,
+            "new_output": 192,
+            "old_version": "2026-12-14T02:00:01.000Z",
+            "new_version": "2026-12-14T02:00:02.000Z"
+          },
+          {
+            "seq": 3,
+            "report_id": 18001,
+            "old_output": 192,
+            "new_output": 193,
+            "old_version": "2026-12-14T02:00:02.000Z",
+            "new_version": "2026-12-14T02:00:03.000Z"
+          }
+        ],
+        "semantics": {
+          "id": 1,
+          "score": null,
+          "deduction": 0,
+          "migration_tag": "v2",
+          "score_type": "null",
+          "deduction_type": "real"
+        },
+        "count": 1,
+        "integrity": "ok",
+        "sha256": "fcf2ba52865a1109450b02a13c2c3c5ddb9cf956f3252784ff0c81a4c5bc2a10"
+      }
+    },
+    {
+      "name": "setup-rollback/after.sqlite",
+      "sha256": "240f0f152ccefcd90c4769e03b5b124775c03e219d4d15b1668e98466bf5ce2d",
+      "audit": {
+        "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+        "schema": 1,
+        "revision": 2,
+        "row": {
+          "id": 18001,
+          "output": 192,
+          "updated_at": "2026-12-14T02:00:02.000Z",
+          "note": "synthetic only",
+          "revision": 2
+        },
+        "mutations": [
+          {
+            "seq": 1,
+            "report_id": 18001,
+            "old_output": 190,
+            "new_output": 191,
+            "old_version": "2026-12-14T02:00:00.000Z",
+            "new_version": "2026-12-14T02:00:01.000Z"
+          },
+          {
+            "seq": 2,
+            "report_id": 18001,
+            "old_output": 191,
+            "new_output": 192,
+            "old_version": "2026-12-14T02:00:01.000Z",
+            "new_version": "2026-12-14T02:00:02.000Z"
+          }
+        ],
+        "semantics": {
+          "id": 1,
+          "score": null,
+          "deduction": 0,
+          "score_type": "null",
+          "deduction_type": "real"
+        },
+        "count": 1,
+        "integrity": "ok",
+        "sha256": "240f0f152ccefcd90c4769e03b5b124775c03e219d4d15b1668e98466bf5ce2d"
+      }
+    },
+    {
+      "name": "portable-initial/after.sqlite",
+      "sha256": "563d806ec400a397b55a6c234d9acd7fa7cd310dfd9230eba20ed341f7a070d3",
+      "audit": {
+        "identity": "84dc87d9-e244-473f-9da4-660eec1171f4",
+        "schema": 1,
+        "revision": 2,
+        "row": {
+          "id": 18001,
+          "output": 192,
+          "updated_at": "2026-12-14T02:00:02.000Z",
+          "note": "synthetic only",
+          "revision": 2
+        },
+        "mutations": [
+          {
+            "seq": 1,
+            "report_id": 18001,
+            "old_output": 190,
+            "new_output": 191,
+            "old_version": "2026-12-14T02:00:00.000Z",
+            "new_version": "2026-12-14T02:00:01.000Z"
+          },
+          {
+            "seq": 2,
+            "report_id": 18001,
+            "old_output": 191,
+            "new_output": 192,
+            "old_version": "2026-12-14T02:00:01.000Z",
+            "new_version": "2026-12-14T02:00:02.000Z"
+          }
+        ],
+        "semantics": {
+          "id": 1,
+          "score": null,
+          "deduction": 0,
+          "score_type": "null",
+          "deduction_type": "real"
+        },
+        "count": 1,
+        "integrity": "ok",
+        "sha256": "563d806ec400a397b55a6c234d9acd7fa7cd310dfd9230eba20ed341f7a070d3"
+      }
+    },
+    {
+      "name": "portable-restart/after.sqlite",
+      "sha256": "563d806ec400a397b55a6c234d9acd7fa7cd310dfd9230eba20ed341f7a070d3",
+      "audit": {
+        "identity": "84dc87d9-e244-473f-9da4-660eec1171f4",
+        "schema": 1,
+        "revision": 2,
+        "row": {
+          "id": 18001,
+          "output": 192,
+          "updated_at": "2026-12-14T02:00:02.000Z",
+          "note": "synthetic only",
+          "revision": 2
+        },
+        "mutations": [
+          {
+            "seq": 1,
+            "report_id": 18001,
+            "old_output": 190,
+            "new_output": 191,
+            "old_version": "2026-12-14T02:00:00.000Z",
+            "new_version": "2026-12-14T02:00:01.000Z"
+          },
+          {
+            "seq": 2,
+            "report_id": 18001,
+            "old_output": 191,
+            "new_output": 192,
+            "old_version": "2026-12-14T02:00:01.000Z",
+            "new_version": "2026-12-14T02:00:02.000Z"
+          }
+        ],
+        "semantics": {
+          "id": 1,
+          "score": null,
+          "deduction": 0,
+          "score_type": "null",
+          "deduction_type": "real"
+        },
+        "count": 1,
+        "integrity": "ok",
+        "sha256": "563d806ec400a397b55a6c234d9acd7fa7cd310dfd9230eba20ed341f7a070d3"
+      }
+    },
+    {
+      "name": "setup-initial/final-MAI.xlsx",
+      "sha256": "4373868e0758369093cd3eb67ba1ec926705e0b78c76eac2f48f06acbf4c22c3"
+    },
+    {
+      "name": "setup-restart/restart-MAI.xlsx",
+      "sha256": "441a2592e031a7add9af9a578c8ae99fb590ea7f0cf4ba7fd0bb1da2ea1eb0b2"
+    },
+    {
+      "name": "setup-upgrade/upgrade-MAI.xlsx",
+      "sha256": "8c2701a8e75adc2873ebd32396ffb0149f6d8133a6d46d2c04b1784cd85a1e6d"
+    },
+    {
+      "name": "setup-rollback/restart-MAI.xlsx",
+      "sha256": "9b60d63c0a4af1b2488c045ecd87bd2ef6b0dc33b9b48912b2943acdde7975cf"
+    },
+    {
+      "name": "portable-initial/final-MAI.xlsx",
+      "sha256": "4adc127cf6d15cdd78cf1874ba891af15c934f1243625f8b7c5ec6cb9182b5b6"
+    },
+    {
+      "name": "portable-restart/restart-MAI.xlsx",
+      "sha256": "b8bc6cf8cfe5dcb08619cc1c05457cb8d3452fd8cd97e22bb743aae28e67362f"
+    }
+  ]
+}

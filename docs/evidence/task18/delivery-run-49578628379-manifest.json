@@ -1,0 +1,147 @@
+{
+  "synthetic": true,
+  "source": "017aeeaf2e0c5b11539e9c7e0ee28d418e3afd43",
+  "run": 49578628379,
+  "build": {
+    "arch": "x64",
+    "electron": "45.6.0",
+    "profile": "acceptance",
+    "sha": "017aeeaf2e0c5b11539e9c7e0ee28d418e3afd43",
+    "provenance": "same source SHA, two dedicated versions with actual synthetic schema migration",
+    "files": [
+      {
+        "version": "1.9.26",
+        "sha256": "D96CB3D128DCA7A480A5548A7911FE52147995EFD8F0E5261D85F2DAB62C3BC4",
+        "schema": 1,
+        "name": "1.9.26/KTC-Task18-Setup.exe",
+        "signature": "NotSigned",
+        "size": 138344289
+      },
+      {
+        "version": "1.9.26",
+        "sha256": "86B737B8ABC723CF3B3B4834703F9676B88324107ADDEB637EFB351A9C35ABAA",
+        "schema": 1,
+        "name": "1.9.26/KTC-Task18-Portable.exe",
+        "signature": "NotSigned",
+        "size": 123523125
+      },
+      {
+        "version": "1.9.27",
+        "sha256": "E1B234976C72A2F43EF524ACA0D8B18A6FB92A77D1FB77111E6CB71C86CE0017",
+        "schema": 2,
+        "name": "1.9.27/KTC-Task18-Setup.exe",
+        "signature": "NotSigned",
+        "size": 138344283
+      }
+    ],
+    "asar": false
+  },
+  "files": [
+    {
+      "version": "1.9.26",
+      "sha256": "D96CB3D128DCA7A480A5548A7911FE52147995EFD8F0E5261D85F2DAB62C3BC4",
+      "schema": 1,
+      "name": "1.9.26/KTC-Task18-Setup.exe",
+      "signature": "NotSigned",
+      "size": 138344289
+    },
+    {
+      "version": "1.9.26",
+      "sha256": "86B737B8ABC723CF3B3B4834703F9676B88324107ADDEB637EFB351A9C35ABAA",
+      "schema": 1,
+      "name": "1.9.26/KTC-Task18-Portable.exe",
+      "signature": "NotSigned",
+      "size": 123523125
+    },
+    {
+      "version": "1.9.27",
+      "sha256": "E1B234976C72A2F43EF524ACA0D8B18A6FB92A77D1FB77111E6CB71C86CE0017",
+      "schema": 2,
+      "name": "1.9.27/KTC-Task18-Setup.exe",
+      "signature": "NotSigned",
+      "size": 138344283
+    }
+  ],
+  "snapshots": [
+    {
+      "phase": "setup-initial",
+      "name": "setup-initial/after.sqlite",
+      "sha256": "18036e71439ce7af94a64569b3b710212a304310bf4474e839844ed35a60fe6f",
+      "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+      "schema": 1,
+      "revision": 2
+    },
+    {
+      "phase": "setup-restart",
+      "name": "setup-restart/after.sqlite",
+      "sha256": "18036e71439ce7af94a64569b3b710212a304310bf4474e839844ed35a60fe6f",
+      "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+      "schema": 1,
+      "revision": 2
+    },
+    {
+      "phase": "setup-upgrade",
+      "name": "setup-upgrade/after.sqlite",
+      "sha256": "fcf2ba52865a1109450b02a13c2c3c5ddb9cf956f3252784ff0c81a4c5bc2a10",
+      "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+      "schema": 2,
+      "revision": 3
+    },
+    {
+      "phase": "setup-rollback",
+      "name": "setup-rollback/after.sqlite",
+      "sha256": "240f0f152ccefcd90c4769e03b5b124775c03e219d4d15b1668e98466bf5ce2d",
+      "identity": "1243031b-6912-470b-9dcd-daa8bd6e32e3",
+      "schema": 1,
+      "revision": 2
+    },
+    {
+      "phase": "portable-initial",
+      "name": "portable-initial/after.sqlite",
+      "sha256": "563d806ec400a397b55a6c234d9acd7fa7cd310dfd9230eba20ed341f7a070d3",
+      "identity": "84dc87d9-e244-473f-9da4-660eec1171f4",
+      "schema": 1,
+      "revision": 2
+    },
+    {
+      "phase": "portable-restart",
+      "name": "portable-restart/after.sqlite",
+      "sha256": "563d806ec400a397b55a6c234d9acd7fa7cd310dfd9230eba20ed341f7a070d3",
+      "identity": "84dc87d9-e244-473f-9da4-660eec1171f4",
+      "schema": 1,
+      "revision": 2
+    }
+  ],
+  "workbooks": [
+    {
+      "phase": "setup-initial",
+      "name": "setup-initial/final-MAI.xlsx",
+      "sha256": "4373868e0758369093cd3eb67ba1ec926705e0b78c76eac2f48f06acbf4c22c3"
+    },
+    {
+      "phase": "setup-restart",
+      "name": "setup-restart/restart-MAI.xlsx",
+      "sha256": "441a2592e031a7add9af9a578c8ae99fb590ea7f0cf4ba7fd0bb1da2ea1eb0b2"
+    },
+    {
+      "phase": "setup-upgrade",
+      "name": "setup-upgrade/upgrade-MAI.xlsx",
+      "sha256": "8c2701a8e75adc2873ebd32396ffb0149f6d8133a6d46d2c04b1784cd85a1e6d"
+    },
+    {
+      "phase": "setup-rollback",
+      "name": "setup-rollback/restart-MAI.xlsx",
+      "sha256": "9b60d63c0a4af1b2488c045ecd87bd2ef6b0dc33b9b48912b2943acdde7975cf"
+    },
+    {
+      "phase": "portable-initial",
+      "name": "portable-initial/final-MAI.xlsx",
+      "sha256": "4adc127cf6d15cdd78cf1874ba891af15c934f1243625f8b7c5ec6cb9182b5b6"
+    },
+    {
+      "phase": "portable-restart",
+      "name": "portable-restart/restart-MAI.xlsx",
+      "sha256": "b8bc6cf8cfe5dcb08619cc1c05457cb8d3452fd8cd97e22bb743aae28e67362f"
+    }
+  ]
+}

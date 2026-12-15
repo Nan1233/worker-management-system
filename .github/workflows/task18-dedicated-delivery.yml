@@ -9,6 +9,11 @@ on:
         type: boolean
         required: true
         default: false
+      private_release:
+        description: Use separately approved internal private release destination
+        type: boolean
+        required: true
+        default: false
       zero_cost_verified:
         description: Verified zero incremental storage and runner charges
         type: boolean
@@ -18,7 +23,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && (contains(github.event.head_commit.message, '[task18-technical-ci]') || contains(github.event.head_commit.message, '[task18-delivery-retry]'))) || (github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified))
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && (contains(github.event.head_commit.message, '[task18-technical-ci]') || contains(github.event.head_commit.message, '[task18-delivery-retry]'))) || (github.event_name == 'workflow_dispatch' && (inputs.public_distribution_approved || inputs.private_release) && inputs.zero_cost_verified))
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -40,6 +45,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
+          if('${{ inputs.private_release }}' -eq 'true'){
+            $review=Get-Content docs/evidence/task18/private-distribution-review.json -Raw | ConvertFrom-Json
+            if($review.status -ne 'APPROVED' -or !$review.internal_distribution_approved -or !$review.zero_cost_verified -or !$review.dependency_license_review -or !$review.approved_tree -or !$review.review_evidence -or !$review.target_repository -or !$review.target_repository_id -or !$review.target_commit -or !$review.reviewed_inventory){throw 'BLOCK_PRIVATE_DISTRIBUTION'}
+            $tree=git rev-parse HEAD:desktop
+            if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'Reviewed desktop tree changed'}
+            return
+          }
           $review=Get-Content docs/evidence/task18/dedicated-distribution-review.json -Raw | ConvertFrom-Json
           if($review.status -ne 'APPROVED' -or !$review.public_distribution_approved -or !$review.zero_cost_verified -or !$review.dependency_license_review -or !$review.approved_tree -or !$review.review_evidence){throw 'BLOCK_DISTRIBUTION: recorded rights, dependency compliance and zero cost required'}
           $tree=git rev-parse HEAD:desktop
@@ -108,7 +120,7 @@ jobs:
           Remove-Item "$payload/fixtures" -Recurse -Force
           # Recheck exact copied fixture bytes and independent contract before pinning.
           Push-Location desktop
-          node scripts/task18/verify-fixtures.cjs "$bundle/fixtures"
+          node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"
           if($LASTEXITCODE){throw 'Copied fixture contract failed'}
           Pop-Location
           # Bind both exact same-run manifests independently of the delivered folder.
@@ -130,14 +142,14 @@ jobs:
           Get-FileHash "$root/KTC-Task18-Acceptance.exe",desktop/scripts/task18/AcceptanceGui.cs -Algorithm SHA256 | Format-List
           Get-Item "$root/KTC-Task18-Acceptance.exe" | Select-Object Length
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
-          Copy-Item "$root/KTC-Task18-Acceptance.exe","$root/self-test.txt" $bundle
+          Copy-Item "$root/KTC-Task18-Acceptance.exe","$root/self-test.txt","$root/provenance.txt" $bundle
           New-Item -ItemType Directory "$bundle/licenses" | Out-Null
           Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
           Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
           Get-Content "$bundle/checksums.sha256"
           Write-Host 'Dedicated build completed; technical push is logs-only, distribution requires recorded approval and exact-byte review'
       - name: Retain dedicated bundle before runner exits
-        if: github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
+        if: github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
         id: retain
         uses: actions/upload-artifact@v4
         with:
@@ -147,7 +159,7 @@ jobs:
           retention-days: 1
           compression-level: 0
       - name: Report retained artifact provenance for publisher admission
-        if: github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
+        if: github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
         shell: pwsh
         run: |
           Write-Host "TASK18_ARTIFACT_ID=${{ steps.retain.outputs.artifact-id }}"
@@ -155,3 +167,12 @@ jobs:
           Write-Host "TASK18_ARTIFACT_URL=${{ steps.retain.outputs.artifact-url }}"
           Write-Host "TASK18_SOURCE=$env:GITHUB_SHA TASK18_RUN=$env:GITHUB_RUN_ID"
           Write-Host 'Existing task18-release-publisher requires exact digest and reviewed inventory in ARTIFACT_INDEX.json; no automatic public Release before byte review'
+      - name: Publish approved private release directly from runner
+        if: github.event_name == 'workflow_dispatch' && inputs.private_release && inputs.zero_cost_verified
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.KTC_TASK18_PRIVATE_RELEASE_TOKEN }}
+        run: |
+          if(!$env:GH_TOKEN){throw 'Missing approved destination-scoped credential'}
+          python desktop/scripts/task18/publish-acceptance.py --private-bundle "$env:RUNNER_TEMP/ktc-dedicated"
+          if($LASTEXITCODE){throw 'Private release verification failed'}

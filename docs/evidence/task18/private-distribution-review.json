@@ -1,0 +1,19 @@
+{
+  "status": "BLOCKED",
+  "internal_distribution_approved": false,
+  "zero_cost_verified": false,
+  "dependency_license_review": false,
+  "target_repository": null,
+  "target_repository_id": null,
+  "target_commit": null,
+  "approved_tree": null,
+  "reviewed_inventory": null,
+  "review_evidence": null,
+  "missing": [
+    "KTC authorization for internal distribution and use of public runner source",
+    "Existing approved private destination and exact repository ID/target commit",
+    "Short-lived destination-scoped credential with Contents write; not source GITHUB_TOKEN",
+    "Exact dependency notices and corresponding source compliance",
+    "Confirmed zero incremental cost and approved inventory"
+  ]
+}

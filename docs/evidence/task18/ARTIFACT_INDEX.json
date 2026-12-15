@@ -195,6 +195,19 @@
       "scope": "nine-case independent stored-value contract gate; unexecuted",
       "storage_status": "SOURCE_ONLY",
       "evidence": "desktop/scripts/task18/verify-fixtures.cjs"
+    },
+    {
+      "run": 49578628379,
+      "job": 152663543775,
+      "source": "017aeeaf2e0c5b11539e9c7e0ee28d418e3afd43",
+      "type": "dedicated technical integrated delivery",
+      "scope": "15 raw files PASS, GUI 12/12 plus embedded same-run pair PASS; 9 fixtures generated/hash only; new fixture contract pending",
+      "filename": "KTC-Task18-Acceptance.exe",
+      "bytes": 59956224,
+      "sha256": "146afa442399942d2996691f6e407c08c9ca1344f86c33334ce6ab92df9fe3a1",
+      "storage_status": "LOG_ONLY",
+      "release_url": null,
+      "evidence": "docs/evidence/task18/delivery-run-49578628379-audit.json"
     }
   ],
   "technical_checkpoint": {
