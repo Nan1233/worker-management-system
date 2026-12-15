@@ -3,9 +3,10 @@ name: RC 2026-12-09 Safe Source Verification (no deploy)
 on:
   workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09]
+    branches: [fix/release-candidate-2026-12-09, parallel/task17-completion]
     paths:
       - '.github/workflows/rc-2026-12-09-safe-verify.yml'
+      - 'backend/tests/integration/gc-task02.http.test.js'
   pull_request:
     branches: [test]
     paths:
@@ -165,7 +166,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Install Electron renderer dependencies for CAN and EP parity
-        if: matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy' || matrix.suite.name == 'XLBV'
+        if: matrix.suite.name == 'GC' || matrix.suite.name == 'CAN-policy' || matrix.suite.name == 'EP' || matrix.suite.name == 'EP-policy' || matrix.suite.name == 'XLBV'
         working-directory: desktop
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Install real spreadsheet calculation engine for CAN workbook

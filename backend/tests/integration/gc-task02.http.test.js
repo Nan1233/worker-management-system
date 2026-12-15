@@ -449,3 +449,50 @@ test('GC approved PRODUCT oracle is exposed by Worker, Manager, Dashboard and Mo
   assert.equal(data.plan_summary.find(row=>row.process_id===1).planned_quantity,200);
   assert.equal(data.machine_performance.counted_output,0,'manual worker credit is not a physical machine event');
 });
+
+test('Task17 shared GC two authenticated workers preserve one event through approved edit and restore into actual XLSX',opts,async()=>{
+ const date=h.vnDate(-8);
+ const ids=[];
+ for(const [token,hours,key] of [[state.workerToken,3,'a'],[state.secondWorkerToken,4,'b']]){
+  const body=reportBody('task17-shared-'+key,['SYNTH-X']);
+  body.work_date=date;body.total_time=hours;body.actual_time=hours;body.machine_lines[0].machine_time_hours=hours;
+  const submitted=await h.submitReport(token,body);assert.equal(submitted.status,201,JSON.stringify(submitted.body));ids.push(submitted.body.id);
+ }
+ const [lines]=await state.db.query('SELECT id,product_code FROM production_temp_machine_lines WHERE temp_report_id IN (?,?) ORDER BY id',ids);
+ assert.equal(lines.length,2);
+ const created=await postEvent({...eventBody(lines[0]),work_date:date,machine_time_hours:8,physical_deduction_hours:0,temp_machine_line_ids:lines.map(l=>l.id)});
+ assert.equal(created.status,201,JSON.stringify(created.body));
+ const eventId=Number(created.body.data.id);
+ const approvedEvent=await h.request('POST',eventsUrl+'/'+eventId+'/approve',{token:state['gc-manager']});
+ assert.equal(approvedEvent.status,200,JSON.stringify(approvedEvent.body));
+ const approved=await approveReports(ids);assert.equal(approved.status,200,JSON.stringify(approved.body));
+ const approvedIds=approved.body.data.approved_ids;assert.equal(approvedIds.length,2);
+ const url='/api/production/'+approvedIds[0];
+ const read=async()=>{const r=await h.request('GET',url,{token:state['gc-manager']});assert.equal(r.status,200);return r.body.data;};
+ const before=await read();
+ const [physicalBefore]=await state.db.query('SELECT * FROM machine_production_events WHERE id=?',[eventId]);
+ const edit=await h.request('PUT',url,{token:state['gc-manager'],body:{note:'Task17 shared edit',reason:'Synthetic shared edit',expected_updated_at:before.updated_at}});
+ assert.equal(edit.status,200,JSON.stringify(edit.body));
+ const after=await read();
+ const [versions]=await state.db.query("SELECT version_no,snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? ORDER BY version_no",[approvedIds[0]]);
+ assert.ok(versions.length);
+ const restored=await h.request('POST',url+'/versions/'+versions[0].version_no+'/restore',{token:state['gc-manager'],body:{expected_updated_at:after.updated_at,reason:'Synthetic shared restore'}});
+ assert.equal(restored.status,200,JSON.stringify(restored.body));
+ const [physicalAfter]=await state.db.query('SELECT * FROM machine_production_events WHERE id=?',[eventId]);assert.deepEqual(physicalAfter,physicalBefore);
+ const [persisted]=await state.db.query('SELECT machine_event_id,machine_time_hours FROM production_report_machine_lines WHERE report_id IN (?,?) ORDER BY machine_time_hours',approvedIds);
+ assert.deepEqual(persisted.map(l=>[Number(l.machine_event_id),Number(l.machine_time_hours)]),[[eventId,3],[eventId,4]]);
+ const response=await excel(date);assert.equal(response.status,200,JSON.stringify(response.body));
+ const payload=response.body.data,gc=payload.processes.GC;
+ const reports=gc.reports.filter(r=>approvedIds.map(Number).includes(Number(r.id)));
+ assert.equal(reports.length,2);assert.equal(reports.reduce((n,r)=>n+r.machineAccounting.grossHours,0),8);
+ const events=gc.physicalMachineEvents.filter(e=>Number(e.id)===eventId);assert.equal(events.length,1);
+ assert.equal(Number(events[0].physical_deduction_hours),0);assert.notEqual(events[0].physical_deduction_hours,null);
+ const {buildProcessWorkbookLocal}=require('../../../desktop/electron/monthlyWorkbookLocal.cjs');
+ const ExcelJS=require('exceljs');
+ const built=await buildProcessWorkbookLocal({date,payload,processCode:'GC'});
+ const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(built.buffer);
+ const sheet=workbook.getWorksheet('_KTC_MACHINE_EVENTS');
+ const rows=[];for(let i=2;i<=sheet.rowCount;i++)if(Number(sheet.getCell(i,1).value)===eventId)rows.push(i);
+ assert.equal(rows.length,1);assert.equal(sheet.getCell(rows[0],11).value,8);assert.equal(sheet.getCell(rows[0],15).value,0);
+ console.log('TASK17_SHARED_GC_HTTP_DB_XLSX_PASS');
+});

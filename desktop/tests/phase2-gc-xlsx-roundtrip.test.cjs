@@ -15,6 +15,7 @@ const physicalEvent = {
   shift: 'A',
   status: 'approved',
   machine_time_hours: 8,
+  physical_deduction_hours: 0.5,
   physical_ok_quantity: 140,
   physical_ng_quantity: 5,
   physical_counted_output: 145,
@@ -170,7 +171,8 @@ test('actual GC Desktop XLSX round trip preserves worker participation and one s
   assert.equal(metadata.getCell('I2').value, 145, 'physical counted output recorded exactly once');
   assert.equal(reports.reduce((sum, report) => sum + _private.reportSnapshot(report).deductionTime, 0), 1, 'worker deductions remain independent of one physical deduction');
   assert.equal(metadata.getCell('O2').value, 0.5, 'shared machine deduction recorded once');
-  assert.equal(metadata.getCell('Q2').value, 'RECORDED_ONCE');
+  assert.equal(metadata.getCell('P2').value, null);
+  assert.equal(metadata.getCell('Q2').value, 'TOTAL_ONLY_NO_BREAKDOWN');
   assert.equal(
     [...Array(metadata.rowCount - 1)].reduce(
       (sum, _, index) => sum + Number(metadata.getCell(index + 2, 11).value || 0), 0
