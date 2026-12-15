@@ -56,6 +56,12 @@ jobs:
           if($review.status -ne 'APPROVED' -or !$review.public_distribution_approved -or !$review.zero_cost_verified -or !$review.dependency_license_review -or !$review.approved_tree -or !$review.review_evidence){throw 'BLOCK_DISTRIBUTION: recorded rights, dependency compliance and zero cost required'}
           $tree=git rev-parse HEAD:desktop
           if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'BLOCK_DISTRIBUTION: reviewed desktop tree changed'}
+      - name: Require pinned 7-Zip and corresponding source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          python desktop/scripts/task18/pinned-sevenzip.py prepare "$env:RUNNER_TEMP/ktc-sevenzip" "$env:ProgramFiles/7-Zip"
+          if($LASTEXITCODE){throw 'Pinned dependency gate failed'}
       - run: npm ci --no-audit --no-fund
         working-directory: desktop
       - name: Affected manifest regression
@@ -83,8 +89,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $env:PATH=(Join-Path $env:ProgramFiles '7-Zip')+';'+$env:PATH
-          & (Join-Path $env:ProgramFiles '7-Zip/7z.exe') i
+          $env:PATH=(Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official')+';'+$env:PATH
+          & (Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official/7z.exe') i
           if($LASTEXITCODE){throw '7-Zip version probe failed'}
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
           python desktop/scripts/task18/assemble-delivery.py desktop $bundle
@@ -108,7 +114,7 @@ jobs:
           Copy-Item "$pythonRoot/LICENSE.txt" "$payload/runtime/Python-LICENSE.txt"
           Get-ChildItem "$pythonRoot/*.dll" | Copy-Item -Destination "$payload/runtime" -Force
           Remove-Item "$payload/runtime/Lib/site-packages" -Recurse -Force -ErrorAction SilentlyContinue
-          $seven=Join-Path $env:ProgramFiles '7-Zip'
+          $seven=Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official'
           foreach($name in @('7z.exe','7z.dll','License.txt')) {
             $file=Join-Path $seven $name
             if(!(Test-Path -LiteralPath $file)){throw "Missing 7-Zip component: $name"}
@@ -145,6 +151,8 @@ jobs:
           Copy-Item "$root/KTC-Task18-Acceptance.exe","$root/self-test.txt","$root/provenance.txt" $bundle
           New-Item -ItemType Directory "$bundle/licenses" | Out-Null
           Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
+          python desktop/scripts/task18/pinned-sevenzip.py stage "$env:RUNNER_TEMP/ktc-sevenzip" "$bundle/licenses/7-Zip"
+          if($LASTEXITCODE){throw 'Pinned source and license staging failed'}
           Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
           Get-Content "$bundle/checksums.sha256"
           Write-Host 'Dedicated build completed; technical push is logs-only, distribution requires recorded approval and exact-byte review'
