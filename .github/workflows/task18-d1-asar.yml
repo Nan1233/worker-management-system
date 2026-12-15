@@ -17,10 +17,12 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: desktop
+        working-directory: desktop/scripts/task18/asar-fixture-tool
+      - run: npm ls --all
+        working-directory: desktop/scripts/task18/asar-fixture-tool
       - run: |
           mkdir "$RUNNER_TEMP/asar-fixture"
           node desktop/scripts/task18/create-asar-fixture.cjs "$RUNNER_TEMP/asar-fixture"
           TASK18_ASAR_FIXTURE="$RUNNER_TEMP/asar-fixture" python3 -m unittest discover -s desktop/scripts/task18 -p test_sbom_asar.py -v
       - if: always()
-        run: sha256sum desktop/scripts/task18/{sbom-asar.py,package-sbom.py,create-asar-fixture.cjs,test_sbom_asar.py}
+        run: sha256sum desktop/scripts/task18/{sbom-asar.py,package-sbom.py,create-asar-fixture.cjs,test_sbom_asar.py} desktop/scripts/task18/asar-fixture-tool/{package.json,package-lock.json}

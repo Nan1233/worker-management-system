@@ -1,0 +1,9 @@
+{
+  "name": "ktc-task18-asar-fixture-tool",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@electron/asar": "3.4.1",
+    "minimatch": "3.1.5"
+  }
+}
