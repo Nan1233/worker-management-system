@@ -218,6 +218,22 @@
       "sha256": "697a0df6b5456c14a69a9c043369e0ec1cf88e9b9c108d1d53132c1846d5f879",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/fixture-contract-run-49581472913.json"
+    },
+    {
+      "run": 49586394785,
+      "job": 152691433596,
+      "source": "721df28db4c8dec991755ff982515ab1cc612199",
+      "type": "native Windows junction regression",
+      "scope": "1/1 PASS LOCK; actual junction, not Office/NAS",
+      "evidence": "docs/evidence/task18/t18-b-c-upstream-evidence.txt"
+    },
+    {
+      "run": 49588703238,
+      "job": 152699710318,
+      "source": "b2edb8fa0fa7ef4814c5a86972c0e38aa24d8cae",
+      "type": "7-Zip upstream provenance probe",
+      "scope": "26.06 x64 runtime hashes, matching upstream source digest, extraction, source header and LF/CRLF; not official installer byte comparison",
+      "evidence": "docs/evidence/task18/t18-b-c-upstream-evidence.txt"
     }
   ],
   "technical_checkpoint": {
