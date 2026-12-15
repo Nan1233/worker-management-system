@@ -58,3 +58,15 @@ test('Production release workflow publishes unsigned migration and stable feeds'
   assert.match(workflow, /release\/latest\.yml/);
   assert.match(workflow, /--latest/);
 });
+
+test('Beta migration packages KTC icons and explicit beta feed, with persistent updater diagnostics', () => {
+  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-test-beta.yml'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
+  assert.match(workflow, /signAndEditExecutable: true/);
+  assert.match(workflow, /assets\/icon\.ico/);
+  assert.match(workflow, /assets\/icon\.png/);
+  assert.match(workflow, /channel: 'beta'/);
+  assert.match(source, /createDesktopLogger/);
+  assert.match(source, /writeUpdateLog\('INFO'/);
+  assert.match(source, /logUpdate\('INIT'/);
+});
