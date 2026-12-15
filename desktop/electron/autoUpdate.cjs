@@ -1,5 +1,7 @@
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const { createDesktopLogger } = require('./desktopLog.cjs');
+const writeUpdateLog = createDesktopLogger(() => app.getPath('userData'));
 const { resolveUpdateChannel } = require('./updateChannel.cjs');
 const { ktcDeploymentEnvironment, ktcDisplayVersion, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
 const visibleVersion = (version) => ktcDisplayVersion || version;
@@ -21,7 +23,7 @@ app.once('before-quit', () => { shuttingDown = true; });
 
 function logUpdate(event, payload = {}) {
   try {
-    console.info(`[KTC-AUTO-UPDATE] ${event}`, payload);
+    void writeUpdateLog('INFO', `KTC-AUTO-UPDATE ${event}`, payload);
   } catch {
     // Never let update diagnostics affect the production app.
   }
@@ -114,6 +116,7 @@ autoUpdater.on('update-downloaded', async (info) => {
 });
 
 app.whenReady().then(() => {
+  logUpdate('INIT', { currentVersion: app.getVersion(), channel: updateSettings.channel, packaged: app.isPackaged, portable: isPortableBuild(), store: ktcStoreDistribution === true || process.windowsStore === true });
   if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
   const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
   const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
