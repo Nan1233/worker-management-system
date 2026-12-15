@@ -353,3 +353,7 @@ Accepted source d8747a38bff4647781f841e1e9b1136fa48d18ac, Run49537429300 Job1525
 
 ## Remaining-gate tooling checkpoint
 Added local Office one-command wrapper, COM case-set/identity/reopen checks and independent EXE byte/PE verifier. Native UI procedure and exact local prerequisites documented in docs/TASK18_LOCAL_ACCEPTANCE.md. No Windows or licensed Office execution in this session; new tools require actual regression and native validation before acceptance. Existing runtime lock unchanged. Original Linux evidence file available in conversation, SHA256 951b7b65264c2303ae9460b3a2bf52b3608dfc3754fde5ce7c56af06085c6ab2; full log persistence not yet completed. Official17/20, no CI, no MAIN/TEST/hosting changes.
+
+
+## Local tooling repair checkpoint
+Original Linux log persisted in commit cb246b7be1b8cd19de0e72e22dd7343900e360ae; blob 89203416da6e984f82371042eeac5c963214648a matches container git hash-object, 14267 bytes, SHA256 951b7b65264c2303ae9460b3a2bf52b3608dfc3754fde5ce7c56af06085c6ab2. Source audit discovered previous COM edit duplicated script tail through JS replacement dollar-quote expansion. Removed duplicate and restored full hash regex. Static single-header/single-exit checks pass; actual PowerShell/COM not executed, no new acceptance. Official17/20, no CI reruns.
