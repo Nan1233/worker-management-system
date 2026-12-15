@@ -18,7 +18,7 @@ class Tests(unittest.TestCase):
     def test_valid(self):print("D4_ORACLE "+json.dumps(self.check()))
     def test_schema(self):
         for mutation in [lambda b:b.pop("bomFormat"),lambda b:b.update(specVersion="1.5"),lambda b:b["components"][0].update(type="invalid"),lambda b:b["components"][0].update(hashes=[{"alg":"SHA-256","content":"bad"}]),lambda b:b["components"][0].update(licenses=[{"license":{"id":"not-license"}}])]:
-            with self.subTest(mutation=mutation),self.assertRaises(Exception):self.check(mutate=mutation)
+            with self.subTest(mutation=mutation),self.assertRaises(ValueError):self.check(mutate=mutation)
     def test_omission(self):
         inv=copy.deepcopy(self.inv);l=inv["layers"][0];f=l["files"].pop();cid=f["component"];l["components"]=[c for c in l["components"] if c["id"]!=cid];inv["components"]=[c for c in inv["components"] if c["id"]!=cid]
         with self.assertRaisesRegex(ValueError,"actual file inventory mismatch"):self.check(inv)

@@ -1,5 +1,6 @@
 """Bootstrap exact upstream schema bytes once; validate offline thereafter."""
-import hashlib,json,pathlib,urllib.request,sys
+import hashlib,json,pathlib,urllib.request,urllib.error,sys
+from jsonschema.exceptions import ValidationError
 from jsonschema import Draft7Validator
 from referencing import Registry,Resource
 HERE=pathlib.Path(__file__).parent
@@ -10,6 +11,7 @@ def digest(data):return hashlib.sha256(data).hexdigest()
 def check(name,data):
     pin=PIN["files"][name]
     require(len(data)==pin["bytes"],"schema byte length mismatch")
+    require(digest(data)==pin["sha256"],"schema SHA256 mismatch")
     require(hashlib.sha1(("blob %d\0"%len(data)).encode()+data).hexdigest()==pin["blob"],"schema upstream blob mismatch")
 def bootstrap(dest):
     dest.mkdir()
@@ -28,12 +30,17 @@ def bootstrap(dest):
             raise
         (dest/name).write_bytes(data)
         lock.setdefault("notices",{})[name]=dict(url=url,sha256=digest(data),bytes=len(data))
+    require(lock.get("notices")==PIN["notices"],"upstream notices mismatch")
     (dest/"schema-lock.json").write_text(json.dumps(lock,indent=2),encoding="utf-8")
     print("SCHEMA_LOCK "+json.dumps(lock,sort_keys=True))
 def validate(document,directory):
     directory=pathlib.Path(directory)
     lock=json.loads((directory/"schema-lock.json").read_text(encoding="utf-8"))
     require(lock["revision"]==PIN["revision"] and set(lock["files"])==set(PIN["files"]),"schema lock mismatch")
+    require(lock.get("notices")==PIN["notices"],"schema notices lock mismatch")
+    for name,pin in PIN["notices"].items():
+        data=(directory/name).read_bytes()
+        require(len(data)==pin["bytes"] and digest(data)==pin["sha256"],"schema notice checksum mismatch")
     registry=Registry();schemas={}
     for name,pin in PIN["files"].items():
         data=(directory/name).read_bytes();check(name,data)
@@ -50,5 +57,8 @@ def validate(document,directory):
             for value in node:refs(value)
     for obj in schemas.values():refs(obj)
     require(document.get("bomFormat")=="CycloneDX" and document.get("specVersion")=="1.6","unsupported SBOM version")
-    Draft7Validator(schemas["bom-1.6.schema.json"],registry=registry).validate(document)
+    try:
+        Draft7Validator(schemas["bom-1.6.schema.json"],registry=registry).validate(document)
+    except ValidationError as exc:
+        raise ValueError("CycloneDX schema validation failed: "+exc.message) from exc
 if __name__=="__main__":bootstrap(pathlib.Path(sys.argv[1]))
