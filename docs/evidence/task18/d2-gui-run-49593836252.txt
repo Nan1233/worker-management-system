@@ -1,0 +1,38 @@
+T18-D2 scoped Windows regression evidence
+Run 49593836252 / Job 152718282688 / source d0dcc5d7f00de16875de8e9449425d4d0842ef55
+Job completed SUCCESS; 17 PASS, 0 FAIL, 0 SKIP.
+https://github.com/Nan1233/worker-management-system/actions/runs/49593836252/job/152718282688
+Selected actual runner log lines:
+2026-12-15T16:47:40.2559986Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +d0dcc5d7f00de16875de8e9449425d4d0842ef55:refs/remotes/origin/validation/task18-windows-office2016
+2026-12-15T16:47:42.8588683Z  * [new ref]         d0dcc5d7f00de16875de8e9449425d4d0842ef55 -> origin/validation/task18-windows-office2016
+2026-12-15T16:47:44.7247333Z d0dcc5d7f00de16875de8e9449425d4d0842ef55
+2026-12-15T16:47:58.0768101Z test_actual_gui_source (test_gui_resource.ResourceTests.test_actual_gui_source) ... ok
+2026-12-15T16:47:58.6397166Z test_case_collision (test_gui_resource.ResourceTests.test_case_collision) ... ok
+2026-12-15T16:47:59.3612059Z test_changed_resource (test_gui_resource.ResourceTests.test_changed_resource) ... ok
+2026-12-15T16:47:59.4038300Z test_duplicate (test_gui_resource.ResourceTests.test_duplicate) ... C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\zipfile\__init__.py:1611: UserWarning: Duplicate name: 'same'
+2026-12-15T16:48:00.5020480Z test_extraction_limit (test_gui_resource.ResourceTests.test_extraction_limit) ... ok
+2026-12-15T16:48:01.1045423Z test_invalid_exe (test_gui_resource.ResourceTests.test_invalid_exe) ... ok
+2026-12-15T16:48:01.8760010Z test_invalid_zip (test_gui_resource.ResourceTests.test_invalid_zip) ... ok
+2026-12-15T16:48:02.8833584Z test_missing_resource (test_gui_resource.ResourceTests.test_missing_resource) ... ok
+2026-12-15T16:48:04.8629528Z test_nested_integration (test_gui_resource.ResourceTests.test_nested_integration) ... ok
+2026-12-15T16:48:05.4379974Z test_original_mismatch (test_gui_resource.ResourceTests.test_original_mismatch) ... ok
+2026-12-15T16:48:05.4438132Z test_preembed_without_gui (test_gui_resource.ResourceTests.test_preembed_without_gui) ... ok
+2026-12-15T16:48:06.0098107Z test_real_fixture_oracle (test_gui_resource.ResourceTests.test_real_fixture_oracle) ... ok
+2026-12-15T16:48:06.6686283Z test_resource_limit (test_gui_resource.ResourceTests.test_resource_limit) ... ok
+2026-12-15T16:48:07.2516909Z test_root_integration (test_gui_resource.ResourceTests.test_root_integration) ... ok
+2026-12-15T16:48:07.8432016Z test_traversal (test_gui_resource.ResourceTests.test_traversal) ... ok
+2026-12-15T16:48:08.4673966Z test_wrong_exe_hash (test_gui_resource.ResourceTests.test_wrong_exe_hash) ... ok
+2026-12-15T16:48:09.0874359Z test_wrong_name (test_gui_resource.ResourceTests.test_wrong_name) ... ok
+2026-12-15T16:48:09.0875702Z Ran 17 tests in 16.908s
+2026-12-15T16:48:09.0876087Z OK
+2026-12-15T16:48:09.0876830Z GUI_SOURCE_ORACLE {"exe_sha256": "a02371cca6ae2da493b0b934358c9884b75f1963237a4792320bd7dfd4516469", "size": 730, "embedded_sha256": "4be1110e9d30636fa4c91e570da23d970e8b4b8bcbc27eeb322b86a28d5fa57b"}
+2026-12-15T16:48:09.0878457Z GUI_ORACLE {"size": 730, "exe_sha256": "282725201619e59a00e27092af608930050e7610fbbc5824dc53b3c4e99acad2", "embedded_sha256": "937887f9e2cc4e2cdc8893ffc70cb44562e6cd7b3251c2736c1792c91ba081e1", "original_sha256": "937887f9e2cc4e2cdc8893ffc70cb44562e6cd7b3251c2736c1792c91ba081e1", "files": 6, "mismatch": 0, "duplicates": 0, "entrypoint_executed": false}
+2026-12-15T16:48:09.5556216Z Hash      : CB49892726E7B3696A7705C8228F2FC52D56459FE8D434D0592855C939DFF7D4
+2026-12-15T16:48:09.5557284Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\read-gui-resource.ps1
+2026-12-15T16:48:09.5564515Z Hash      : D80E11250F4BB5B1E01E1968AC821DACF41DFA7324E4745A0C7AF99FC7E0114A
+2026-12-15T16:48:09.5565708Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\package-sbom.py
+2026-12-15T16:48:09.5571916Z Hash      : D41B2D6B8FFDFC5AE7A6D242893010F4132FBD8CC071FDDBEE7F5F3BF80554D3
+2026-12-15T16:48:09.5573165Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\test_gui_resource.py
+2026-12-15T16:48:09.5578948Z Hash      : 4F59AF1AD2DBE1EB857567F8B2A603391F862A3E90DE9815B2060FEB8B0223C1
+2026-12-15T16:48:09.5580060Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\AcceptanceGui.cs
+Scope: synthetic payload, real managed EXE and compiled AcceptanceGui.cs; not final dedicated delivery.
