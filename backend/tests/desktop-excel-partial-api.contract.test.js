@@ -41,9 +41,26 @@ test('monthly export reuses joined timestamps and physical events without changi
   assert.match(service, /DATE_FORMAT\(temp\.created_at, '%Y-%m-%d %H:%i:%s'\) AS submitted_at/);
   assert.doesNotMatch(controller, /enrichCompanySubmissionTimestamps|await attachSubmissionTimestamps/);
   assert.match(service, /physicalMachineEvents\.filter\(event => linkedIds\.has/);
-  assert.match(service, /chunkArray\(missingEventIds,/);
+  assert.match(service, /companyDetailChunks\(missingEventIds, page\)/);
   assert.match(service, /WHERE status='approved' AND id IN/);
   assert.match(controller, /isWorker \? 1 : MAX_CACHE_ENTRIES/);
   assert.match(controller, /processes: processData/);
   assert.match(controller, /calculationContractVersion: 2/);
+});
+
+test('full monthly Excel detail reads use bounded larger batches without changing page mode', () => {
+  const vm = require('node:vm');
+  const service = source('services/bulkCompanyExcelDataService.js');
+  const helper = service.match(/function companyDetailChunks\(values, page\) \{[\s\S]*?\n\}/)[0];
+  const chunks = vm.runInNewContext(helper + '\ncompanyDetailChunks', { process: { env: {} }, chunkArray: (ids) => [ids.slice(0, 500), ids.slice(500)] });
+  const ids = Array.from({length: 5000}, (_, i) => i + 1);
+  assert.equal(chunks(ids, null).length, 1);
+  assert.deepEqual(Array.from(chunks(ids, null)[0]), ids);
+  const larger = chunks([...ids, 5001], null);
+  assert.equal(larger.length, 2);
+  assert.equal(larger[1][0], 5001);
+  assert.equal(chunks(ids.slice(0, 501), true).length, 2);
+  for (const name of ['reportIds', 'sourceTempIds', 'missingEventIds']) {
+    assert.ok(service.includes('companyDetailChunks(' + name + ', page)'));
+  }
 });
