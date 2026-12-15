@@ -33,7 +33,15 @@ def run(root,stage,schemas,custody,runtime,lock,tool,fixture=False):
     # disposable copy, never mutate the original or run any copied binary.
     with tempfile.TemporaryDirectory(prefix="d6-negative-") as tmp:
         clone=pathlib.Path(tmp)/"bundle";shutil.copytree(root,clone)
-        candidate=min((p for p,x in before.items() if x[0]>0),key=lambda p:before[p][0])
+        # Select an ordinary nonempty root member, not an archive, its sidecar,
+        # or a runtime anchor. Otherwise archive parsing can reject the mutation
+        # before the intended independent root-inventory comparison.
+        anchors=set((runtime or {}).get("layers",{}).get("bundle",{}))
+        candidates=[p for p,x in before.items() if x[0]>0 and p not in anchors
+                    and not any(part.lower().endswith(".asar.unpacked") for part in pathlib.PurePosixPath(p).parts)
+                    and pathlib.PurePosixPath(p).suffix.lower() not in {".asar",".exe",".dll",".node",".pyd",".7z",".zip",".msi"}]
+        require(candidates,"ordinary root member required for negative byte checks")
+        candidate=min(candidates,key=lambda p:(before[p][0],p))
         p=clone/candidate;original=p.read_bytes()
         p.unlink()
         record("missing_file",lambda:check(clone),"trusted expected inventory mismatch")
