@@ -178,7 +178,15 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
         const hours=i===0?firstHours:4;
         expect(numbers(r,['worker_hours','worker_deduction_hours','planned_output','actual_output'])).toEqual([hours,w.deduction,(hours-w.deduction)*100*w.training/100,w.finalOk]);
       }
-      const dash=await read(request,'/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',ah);
+      const dashUrl='/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1';
+      const dashResponse=await request.get(API+dashUrl,{headers:ah});
+      expect(dashResponse.status(),await dashResponse.text()).toBe(200);
+      if(phase!=='approved') expect(dashResponse.headers()['x-ktc-cache']).toBe('MISS');
+      const dash=(await dashResponse.json()).data;
+      const warm=await request.get(API+dashUrl,{headers:ah});
+      expect(warm.status()).toBe(200);
+      expect(warm.headers()['x-ktc-cache']).toBe('HIT');
+      expect((await warm.json()).data).toEqual(dash);
       expect(numbers(dash.machine_performance,['gross_machine_hours','physical_deduction_hours','net_machine_hours','counted_output'])).toEqual([8,0.5,7.5,145]);
       for(const [i,w] of workers.entries()){
         const r=dash.gc_monthly_summary.find((x:any)=>Number(x.worker_id)===Number(rows[i].worker_id));

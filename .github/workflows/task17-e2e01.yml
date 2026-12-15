@@ -64,6 +64,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       # Snapshot/monthly prerequisites inherited from exact Task16 strict acceptance;
       # rerun only if their source changes (recorded in TASK17_E2E_REGISTER).
+      - name: Dashboard cache transaction regression
+        run: node --test backend/tests/dashboard-cache-transaction.test.js
       - name: TASK17-E2E-01 only (existing 38 tests inherited)
         working-directory: frontend
         shell: bash

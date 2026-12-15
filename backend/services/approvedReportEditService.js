@@ -3,7 +3,8 @@ const {shortageHours,countedNg}=require('../../shared/inspectionK2Workbook.cjs')
 const {validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const db = require('../config/db');
 const { createApprovedReportRestoreService } = require('./approvedReportRestoreService');
-const { withApprovedReportTransaction } = require('./approvedReportTransaction');
+const { withApprovedReportTransaction: runApprovedTransaction } = require('./approvedReportTransaction');
+const withApprovedReportTransaction = (db, id, execute) => runApprovedTransaction(db, id, execute, { invalidateDashboard: true });
 const approvedReportData = require('../models/approvedReportSnapshotDataModel');
 const AuditService = require('./auditService');
 const { normalizeApprovedReportPatch, getApprovedReportChangedFields } = require('../utils/approvedReportEditData');

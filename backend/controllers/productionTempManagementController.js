@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require('../services/dashboardSummaryCache');
 const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
 const { shortageHours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 const { hydrateStoredEpMachineLines, omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
@@ -170,6 +171,7 @@ exports.approveSelectedReports = async (req, res) => {
         if (!reviewerId) return res.status(401).json({ success: false, message: "Thông tin người duyệt không hợp lệ" });
 
         const result = await ReviewService.approveSelected(targets, reviewerId, req.user?.role === "admin");
+        invalidateDashboardCache();
         invalidateManagerReportLists();
 
         // Desktop owns workbook generation. Do not enqueue server-side Excel jobs
@@ -240,6 +242,7 @@ exports.rejectSelectedReports = async (req, res) => {
         if (!reason) return res.status(400).json({ success: false, message: "Vui lòng nhập lý do từ chối" });
 
         const result = await ReviewService.rejectSelected(targets, reviewerId, reason, req.user?.role === "admin");
+        invalidateDashboardCache();
         invalidateManagerReportLists();
         return res.status(200).json({ success: true, message: "Đã từ chối báo cáo", data: result });
     } catch (error) {
@@ -309,6 +312,7 @@ exports.updateTempReport = async (req, res) => {
                 {isAdmin:req.user?.role === 'admin',workerId:req.user?.role === 'worker' ? req.user?.worker_id : null,
                  expectedUpdatedAt:req.body.expected_updated_at || null,processCode:current.process_code || undefined,
                  ...(connection ? {connection} : {})});
+            if (result.changed && !req.transactionConnection) invalidateDashboardCache();
             return res.status(200).json({success:true,message:result.changed ? "Cập nhật báo cáo thành công" : "Không có dữ liệu thay đổi",data:result});
         }
         const explicitK2 = Number(current.process_id) === 5 && (shortageHours(payload.extra_data).present || shortageHours(current.extra_data).present);
@@ -441,6 +445,7 @@ exports.updateTempReport = async (req, res) => {
             }
         );
 
+        if (result.changed && !req.transactionConnection) invalidateDashboardCache();
         return res.status(200).json({
             success: true,
             message: result.changed ? "Cập nhật báo cáo thành công" : "Không có dữ liệu thay đổi",

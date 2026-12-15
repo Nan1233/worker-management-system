@@ -2,11 +2,9 @@ const {monthlyAccountingProjection,loadGcMonthlyMachineAccounting}=require('../s
 const {buildGcMonthlyScoreSummaries,buildGcMachineMonthlySummaries}=require('../services/gcMonthlyScoreSummary');
 const {summarizeSaved}=require("../../shared/xlbvSavedSummary.cjs");
 const db = require("../config/db");
-const { TtlCache } = require("../utils/cache");
+const { dashboardSummaryCache, invalidateDashboardCache } = require("../services/dashboardSummaryCache");
 const { MAX_PRODUCTS, buildProductPage } = require("../services/dashboardProductSnapshot");
 
-const dashboardCache = new TtlCache({ maxEntries: 250 });
-const DASHBOARD_CACHE_TTL_MS = Number(process.env.DASHBOARD_CACHE_TTL_MS || 15_000);
 const isIsoDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return false;
   const date = new Date(value + "T00:00:00Z");
@@ -27,8 +25,7 @@ function getMachineQueryScope(user, alias, selectedProcessId) {
 }
 function mapNumber(value) { return Number(value || 0); }
 function nullableNumber(value) { if (value == null || String(value).trim() === "") return null; const n=Number(value); return Number.isFinite(n) ? n : null; }
-let cacheGeneration = 0;
-exports.clearDashboardCache = () => { cacheGeneration++; dashboardCache.clear(); };
+exports.clearDashboardCache = invalidateDashboardCache;
 function queryProducts(scope,from,to,productLimit,productOffset) {
   return db.promise().query(`SELECT TRIM(CASE WHEN (r.process_id IN (7,8,60002,60003) OR r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3'))) THEN r.product_name ELSE ml.product_code END) AS product_code,COUNT(CASE WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3')) OR (r.process_id IN (7,8,60002,60003) AND (r.standard_output IS NULL OR r.actual_time IS NULL OR r.standard_output<0 OR r.actual_time<0)) THEN 1 END) AS unknown_worker_plan_count,CASE WHEN (COUNT(CASE WHEN r.process_id IN (8,60002) THEN 1 END)>0 AND COUNT(CASE WHEN NOT (r.process_id IN (8,60002)) THEN 1 END)>0) OR COUNT(CASE WHEN r.process_id IN (7,8,60002,60003) AND (r.actual_output IS NULL OR r.actual_output<0 OR (r.process_id IN (7,60003) AND r.actual_output<>FLOOR(r.actual_output)) OR (r.process_id IN (8,60002) AND r.actual_output<>ROUND(r.actual_output,2))) THEN 1 END)>0 OR COUNT(CASE WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3')) AND (r.actual_output IS NULL OR r.actual_output<0 OR r.actual_output<>FLOOR(r.actual_output)) THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(CASE WHEN (r.process_id IN (7,8,60002,60003) OR r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3'))) THEN r.actual_output ELSE ml.counted_output END),0) END AS quantity,CASE WHEN (COUNT(CASE WHEN r.process_id IN (8,60002) THEN 1 END)>0 AND COUNT(CASE WHEN NOT (r.process_id IN (8,60002)) THEN 1 END)>0) OR COUNT(CASE WHEN r.process_id IN (7,8,60002,60003) AND (r.standard_output IS NULL OR r.actual_time IS NULL OR r.standard_output<0 OR r.actual_time<0) THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(CASE WHEN r.process_id IN (7,8,60002,60003) THEN r.standard_output*r.actual_time ELSE ml.maximum_output END),0) END AS planned_quantity,CASE WHEN (COUNT(CASE WHEN r.process_id IN (8,60002) THEN 1 END)>0 AND COUNT(CASE WHEN NOT (r.process_id IN (8,60002)) THEN 1 END)>0) OR COUNT(CASE WHEN r.process_id IN (7,8,60002,60003) AND (r.tt_ok IS NULL OR r.tt_ok<0 OR (r.process_id IN (7,60003) AND r.tt_ok<>FLOOR(r.tt_ok)) OR (r.process_id IN (8,60002) AND r.tt_ok<>ROUND(r.tt_ok,2))) THEN 1 END)>0 OR COUNT(CASE WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3')) AND (r.tt_ok IS NULL OR r.tt_ok<0 OR r.tt_ok<>FLOOR(r.tt_ok)) THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(CASE WHEN (r.process_id IN (7,8,60002,60003) OR r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3'))) THEN r.tt_ok ELSE ml.ok_quantity END),0) END AS ok,CASE WHEN (COUNT(CASE WHEN r.process_id IN (8,60002) THEN 1 END)>0 AND COUNT(CASE WHEN NOT (r.process_id IN (8,60002)) THEN 1 END)>0) OR COUNT(CASE WHEN r.process_id IN (7,8,60002,60003) AND (r.tt_ng IS NULL OR r.tt_ng<0 OR (r.process_id IN (7,60003) AND r.tt_ng<>FLOOR(r.tt_ng)) OR (r.process_id IN (8,60002) AND r.tt_ng<>ROUND(r.tt_ng,2))) THEN 1 END)>0 OR COUNT(CASE WHEN r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3')) AND (r.tt_ng IS NULL OR r.tt_ng<0 OR r.tt_ng<>FLOOR(r.tt_ng)) THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(CASE WHEN (r.process_id IN (7,8,60002,60003) OR r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3'))) THEN r.tt_ng ELSE ml.ng_quantity END),0) END AS ng,COUNT(DISTINCT r.id) AS report_count FROM production_reports r LEFT JOIN production_report_machine_lines ml ON r.id=ml.report_id AND NOT (r.process_id IN (7,8,60002,60003) OR r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3'))) WHERE r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(r.id AS CHAR)) AND NULLIF(TRIM(CASE WHEN (r.process_id IN (7,8,60002,60003) OR r.process_id IN (SELECT id FROM processes WHERE process_code IN ('XLBV','SX3'))) THEN r.product_name ELSE ml.product_code END),'') IS NOT NULL ${scope.clause} GROUP BY 1 ORDER BY quantity DESC,product_code ASC LIMIT ? OFFSET ?`,[from,to,...scope.params,productLimit,productOffset]);
 }
@@ -37,7 +34,7 @@ function mapProductRows(rows) {
 }
 exports.getSummary = async (req, res, next) => {
   try {
-  const generation = cacheGeneration;
+  const generation = dashboardSummaryCache.generation();
   const from=String(req.query.from||""),to=String(req.query.to||""),selectedProcessId=req.query.process_id==null||req.query.process_id===""?null:Number(req.query.process_id); if(!isIsoDate(from)||!isIsoDate(to)||from>to)return res.status(400).json({success:false,message:"Khoảng thời gian không hợp lệ"}); if(selectedProcessId!==null&&(!Number.isSafeInteger(selectedProcessId)||selectedProcessId<=0))return res.status(400).json({success:false,message:"Công đoạn không hợp lệ"}); if(selectedProcessId!==null){const processScope=getAssignmentScope(req.user,"p.id");const [allowed]=await db.promise().query(`SELECT p.id FROM processes p WHERE p.id=? AND p.status='active' ${processScope.clause} LIMIT 1`,[selectedProcessId,...processScope.params]);if(!allowed.length)return res.status(404).json({success:false,message:"Công đoạn không tồn tại hoặc nằm ngoài phạm vi được phân công"});}
   // Detailed product pages are opt-in and require a single authorized process.
   const rawProductPage=req.query.product_page;
@@ -51,7 +48,7 @@ exports.getSummary = async (req, res, next) => {
   const productLimit=productPage===null?8:MAX_PRODUCTS+1;
   const productOffset=0;
   const scopeKey=[req.user.role,String(req.user.id),selectedProcessId,from,to];
-  const cacheKey=`dashboard:${req.user.role}:${req.user.id}:${selectedProcessId||"all"}:${from}:${to}:products:${productPage??"top"}:${productsOnly?"only":"summary"}`,cached=productPage===null?dashboardCache.get(cacheKey):undefined; if(cached){res.setHeader("X-KTC-Cache","HIT");return res.json(cached)}
+  const cacheKey=`dashboard:${req.user.role}:${req.user.id}:${selectedProcessId||"all"}:${from}:${to}:products:${productPage??"top"}:${productsOnly?"only":"summary"}`,cached=productPage===null?dashboardSummaryCache.get(cacheKey):undefined; if(cached){res.setHeader("X-KTC-Cache","HIT");return res.json(cached)}
     const scopedUser = {...req.user,__dashboardProcessId:selectedProcessId};
     const scope=getScopeSql(scopedUser),processScope=getAssignmentScope(req.user,"p.id");
     // Product-only requests pass the same date, process and assignment checks,
@@ -165,6 +162,6 @@ exports.getSummary = async (req, res, next) => {
       if(selectedCode==='XLBV'&&Array.isArray(payload.data.product_summary)){for(const item of payload.data.product_summary){const rows=unique.filter(r=>String(r.product_name||'').trim()===item.product_code);if(rows.length)item.planned_quantity=summarizeSaved(rows).E4;}}
       payload.data.xlbv_monthly_summary=Array.from(groups.values(),g=>({worker_id:g.worker_id,month:g.month,...summarizeSaved(g.rows)}));
     }
-    if (productPage===null && generation === cacheGeneration) dashboardCache.set(cacheKey,payload,DASHBOARD_CACHE_TTL_MS);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
+    if (productPage===null) dashboardSummaryCache.publish(cacheKey,payload,generation);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
   }catch(error){return next(error)}
 };

@@ -2,7 +2,7 @@
 
 // The caller supplies the pool so transaction ownership and mocked executors
 // remain explicit. Keep the existing rollback failure and release semantics.
-async function withApprovedReportTransaction(db, reportId, execute) {
+async function withApprovedReportTransaction(db, reportId, execute, { invalidateDashboard = false } = {}) {
   const connection = await db.promise().getConnection();
   let discard = false;
   let commitStarted = false;
@@ -11,6 +11,7 @@ async function withApprovedReportTransaction(db, reportId, execute) {
     const result = await execute(connection);
     commitStarted = true;
     await connection.commit();
+    if (invalidateDashboard) require('./dashboardSummaryCache').invalidateDashboardCache();
     return result;
   } catch (error) {
     // A rejected COMMIT response cannot prove the server rolled back.
