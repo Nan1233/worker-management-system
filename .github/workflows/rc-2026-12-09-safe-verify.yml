@@ -7,6 +7,9 @@ on:
     paths:
       - '.github/workflows/rc-2026-12-09-safe-verify.yml'
       - 'backend/tests/integration/gc-task02.http.test.js'
+      - 'backend/services/gcMonthlyAccountingData.js'
+      - 'backend/services/gcMonthlyScoreSummary.js'
+      - 'backend/tests/gc-monthly-score-summary.test.js'
   pull_request:
     branches: [test]
     paths:
@@ -82,6 +85,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - run: npm run check
       - run: node scripts/runFlowTests.cjs --flow gc-machine
+      - run: node --test tests/gc-monthly-score-summary.test.js
       - run: node --test tests/test-worker-load.test.js tests/auth-login-controller.behavior.test.js tests/worker-schema-batch.test.js tests/auth-error-handling.test.js tests/submit-profiler.test.js tests/mai-do-monthly-summary.test.js tests/common-process-code-grouping.test.js tests/rc-production-accounting-contract.test.js tests/ep-dashboard-product-null.contract.test.js tests/ep-dashboard-worker-sql.test.js
 
   desktop-source:
