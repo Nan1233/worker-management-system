@@ -52,6 +52,17 @@ jobs:
           python -m unittest discover -s desktop/scripts/task18 -p test_delivery_manifest.py -v
           if($LASTEXITCODE){throw 'Manifest regression failed'}
           Get-FileHash desktop/scripts/task18/assemble-delivery.py,desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/test_delivery_manifest.py -Algorithm SHA256 | Format-List
+      - name: Preflight nine fixture contracts before package build
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $fixtures=Join-Path $env:RUNNER_TEMP 'ktc-reviewed-fixtures'
+          node scripts/task18/generate.cjs $fixtures
+          if($LASTEXITCODE){throw 'Fixture generation failed'}
+          node scripts/task18/verify-fixtures.cjs $fixtures
+          if($LASTEXITCODE){throw 'Fixture contract failed'}
+          Get-FileHash scripts/task18/generate.cjs,scripts/task18/verify-fixtures.cjs -Algorithm SHA256 | Format-List
       - name: Build fresh dedicated packages and required same-binary runtime evidence
         shell: pwsh
         working-directory: desktop
@@ -75,10 +86,7 @@ jobs:
           $root=Join-Path $env:RUNNER_TEMP 'ktc-gui'
           $payload=Join-Path $root 'payload'
           New-Item -ItemType Directory -Path "$payload/runtime" -Force | Out-Null
-          Push-Location desktop
-          node scripts/task18/generate.cjs "$payload/fixtures"
-          if ($LASTEXITCODE) { throw 'fixtures failed' }
-          Pop-Location
+          Copy-Item "$env:RUNNER_TEMP/ktc-reviewed-fixtures" "$payload/fixtures" -Recurse
           Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
           $nodePath=(Get-Command node.exe).Source
           Copy-Item $nodePath "$payload/runtime/node.exe"
@@ -98,6 +106,11 @@ jobs:
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
           Copy-Item "$payload/fixtures" "$bundle/fixtures" -Recurse
           Remove-Item "$payload/fixtures" -Recurse -Force
+          # Recheck exact copied fixture bytes and independent contract before pinning.
+          Push-Location desktop
+          node scripts/task18/verify-fixtures.cjs "$bundle/fixtures"
+          if($LASTEXITCODE){throw 'Copied fixture contract failed'}
+          Pop-Location
           # Bind both exact same-run manifests independently of the delivered folder.
           $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
           $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()

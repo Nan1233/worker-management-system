@@ -188,6 +188,13 @@
       "storage_status": "PENDING_LOG_ONLY",
       "release_url": null,
       "evidence": "docs/evidence/task18/delivery-six-phase-mapping-audit.md"
+    },
+    {
+      "source": "8cb8f939c26c4ff7bdf2f806358a347757691f55",
+      "type": "fixture preflight source checkpoint",
+      "scope": "nine-case independent stored-value contract gate; unexecuted",
+      "storage_status": "SOURCE_ONLY",
+      "evidence": "desktop/scripts/task18/verify-fixtures.cjs"
     }
   ],
   "technical_checkpoint": {
