@@ -13,8 +13,8 @@ const { buildProcessWorkbookLocal } = require('../../../desktop/electron/monthly
 // Workbook1's MAI/DO displayed time is intentionally gross in both columns;
 // its row target is untrained visible-hour capacity, not monthly worker plan.
 const cases = [
- {code:'MAI',slug:'mai',worker:'E2E-LIFE-MAI',manager:'e2e-mai-manager',machine:'E2EMA',product:'E2EMX',training:50,net:2,cut:0.5,gross:2.5,rate:100,ok:100,ng:0,plan:100,percent:100,score:25,capacity:250,sheet:'Mài',cells:{I:.5,J:2.5,K:2.5,L:.5,AH:250,AI:100,AJ:.4,AM:100,AN:0}},
- {code:'DO',slug:'do',worker:'E2E-LIFE-DO',manager:'e2e-life-manager',machine:'E2ELIFEMDO',product:'E2ELIFEDO',training:100,net:2,cut:0,gross:2,rate:100,ok:190,ng:0,plan:200,percent:95,score:20,capacity:200,sheet:'Đo',cells:{H:1,I:2,J:2,K:0,AD:200,AE:190,AF:.95,AI:190,AJ:0}}
+ {code:'MAI',slug:'mai',worker:'E2E-LIFE-MAI',manager:'e2e-mai-manager',machine:'E2EMA',product:'E2EMX',training:50,workerGross:2,workerCut:0,net:2,cut:0.5,gross:2.5,rate:100,ok:100,ng:0,plan:100,percent:100,score:25,capacity:200,sheet:'Mài',cells:{I:.5,J:2,K:2,L:0,AH:200,AI:100,AJ:.5,AM:100,AN:0}},
+ {code:'DO',slug:'do',worker:'E2E-LIFE-DO',manager:'e2e-life-manager',machine:'E2ELIFEMDO',product:'E2ELIFEDO',training:100,workerGross:2,workerCut:0,net:2,cut:0,gross:2,rate:100,ok:190,ng:0,plan:200,percent:95,score:20,capacity:200,sheet:'Đo',cells:{H:1,I:2,J:2,K:0,AD:200,AE:190,AF:.95,AI:190,AJ:0}}
 ] as const;
 const json=(v:any)=>typeof v==='string'?JSON.parse(v):v;
 const fields=(row:any,keys:string[])=>keys.map(key=>{expect(row[key],key).not.toBeNull();expect(row[key],key).not.toBeUndefined();return Number(row[key]);});
@@ -55,6 +55,7 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   const body=created.request().postDataJSON();
   expect(body.work_date).toBe(date);expect(body.machine_lines).toHaveLength(1);
   expect(fields(body.machine_lines[0],['machine_time_hours','actual_time_hours','deduction_time_hours','ok_quantity','ng_quantity'])).toEqual([c.gross,c.net,c.cut,c.ok,c.ng]);
+  expect(fields(body,['total_time','actual_time','deduction_time'])).toEqual([c.workerGross,c.net,c.workerCut]);
   const tempId=Number((await created.json()).id);expect(tempId).toBeGreaterThan(0);
   const barrier=databaseAuditBarrier(db);
   const createAudit={requestId:created.headers()['x-request-id'],entityType:'temp_report',entityId:null,action:'CREATE',status:201};
@@ -66,6 +67,14 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   const pending=(await (await get('/api/production-temp/'+tempId,wh)).json()).data;
   expect(pending.status).toBe('pending');expect(Number(pending.tt_ok)).toBe(c.ok);
   const pendingLine=pending.machine_lines[0];expect(Number(pendingLine.standard_version_id)).toBeGreaterThan(0);
+  if(c.code==='MAI'){
+   const [[p]]=await db.query('SELECT * FROM production_reports_temp WHERE id=?',[tempId]);
+   const [ls]=await db.query('SELECT * FROM production_temp_machine_lines WHERE temp_report_id=?',[tempId]);
+   expect(ls).toHaveLength(1);
+   for(const parent of [p,pending])expect(fields(parent,['total_time','actual_time','deduction_time'])).toEqual([2,2,0]);
+   for(const line of [ls[0],pendingLine])expect(fields(line,['machine_time_hours','deduction_time_hours','standard_output'])).toEqual([2.5,.5,100]);
+   expect(json(ls[0].deductions_json).map((x:any)=>Number(x.hours))).toEqual([.5]);
+  }
   await loginManagement(manager,{code:c.manager,password:ACCOUNTS.manager.password},/^\/manager/);
   const mh={Authorization:'Bearer '+await currentUiToken(manager)};
   const pid=Number(pending.process_id),workerId=Number(pending.worker_id);
@@ -96,7 +105,7 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   };
   const graph=await readGraph();expect(graph.parent.status).toBe('approved');
   const parentKeys=['source_temp_id','worker_id','process_id','total_time','actual_time','deduction_time','standard_output','training_percent_snapshot','actual_output','tt_ok','tt_ng'];
-  const parentExpected=[tempId,workerId,pid,c.gross,c.net,c.cut,c.rate,c.training,c.ok,c.ok,c.ng];
+  const parentExpected=[tempId,workerId,pid,c.workerGross,c.net,c.workerCut,c.rate,c.training,c.ok,c.ok,c.ng];
   expect(fields(graph.parent,parentKeys)).toEqual(parentExpected);
   expect(fields(api,parentKeys)).toEqual(parentExpected);
   expect(graph.lines).toHaveLength(1);expect(api.machine_lines).toHaveLength(1);
@@ -109,13 +118,18 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   const legacy=graph.snapshots.find((x:any)=>x.snapshot_type==='approved');expect(legacy).toBeTruthy();
   expect(fields(json(legacy.snapshot_data).report,parentKeys)).toEqual(parentExpected);
   expect(json(legacy.snapshot_data).machineLines).toHaveLength(1);
+  if(c.code==='MAI'){
+   expect(fields(json(legacy.snapshot_data).machineLines[0],lineKeys.slice(1))).toEqual(lineExpected.slice(1));
+   expect(json(graph.lines[0].deductions_json).map((x:any)=>Number(x.hours))).toEqual([.5]);
+  }
   const snapshot=json(graph.versions.at(-1).snapshot_json);
   expect(snapshot.schemaVersion).toBe(2);expect(fields(snapshot.report,parentKeys)).toEqual(parentExpected);
   expect(snapshot.machineLines).toHaveLength(1);expect(fields(snapshot.machineLines[0].line,lineKeys.slice(1))).toEqual(lineExpected.slice(1));
+  if(c.code==='MAI')expect(json(snapshot.machineLines[0].line.deductions_json).map((x:any)=>Number(x.hours))).toEqual([.5]);
   const query='date_from='+date+'&date_to='+date+'&process_id='+pid+'&monthly_worker_summary=1';
   const monthly=(await (await get('/api/production?'+query,mh)).json()).mai_do_monthly_summary.find((x:any)=>Number(x.worker_id)===workerId&&x.process_code===c.code);
   expect(monthly).toBeTruthy();
-  expect(fields(monthly,['report_count','actual_output','planned_output','percent','score','actual_time','total_time','deduction_time','tt_ok','tt_ng'])).toEqual([1,c.ok,c.plan,c.percent,c.score,c.net,c.gross,c.cut,c.ok,c.ng]);
+  expect(fields(monthly,['report_count','actual_output','planned_output','percent','score','actual_time','total_time','deduction_time','tt_ok','tt_ng'])).toEqual([1,c.ok,c.plan,c.percent,c.score,c.net,c.workerGross,c.workerCut,c.ok,c.ng]);
   const dashRes=await get(dashboardUrl,mh);expect(dashRes.headers()['x-ktc-cache']).toBe('MISS');
   const dash=(await dashRes.json()).data;expect(dash.approved_count).toBe(warmData.approved_count+1);
   const d=dash.worker_summary.find((x:any)=>Number(x.worker_id)===workerId);
@@ -128,6 +142,11 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   const payload=(await (await get('/api/reports/export-excel/company-data?date='+date+'&process_codes='+c.code+'&fresh=1',ah)).json()).data;
   const exported=payload.processes[c.code].reports.filter((x:any)=>Number(x.id)===id);
   expect(exported).toHaveLength(1);expect(fields(exported[0],parentKeys)).toEqual(parentExpected);
+  if(c.code==='MAI'){
+   expect(exported[0].machineLines).toHaveLength(1);
+   expect(fields(exported[0].machineLines[0],lineKeys)).toEqual(lineExpected);
+   expect(json(exported[0].machineLines[0].deductions_json).map((x:any)=>Number(x.hours))).toEqual([.5]);
+  }
   const built=await buildProcessWorkbookLocal({date,payload,processCode:c.code});
   expect(Buffer.isBuffer(built.buffer)).toBe(true);
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
@@ -138,6 +157,12 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   const rows:any[]=[];sheet.eachRow((r:any)=>{if(r.getCell(idColumn).value===id)rows.push(r);});
   expect(rows).toHaveLength(1);const x=rows[0];expect(x.getCell('C').value).toBe(c.worker);
   for(const [col,expected] of Object.entries(c.cells))expect(value(x.getCell(col)),c.code+' '+col).toBeCloseTo(expected,8);
+  if(c.code==='MAI'){
+   const physical=wb.getWorksheet('_KTC_MAI_MACHINE_LINES');expect(physical.state).toBe('veryHidden');
+   const rows:any[]=[];physical.eachRow((r:any)=>{if(r.getCell(1).value===id)rows.push(r);});
+   expect(rows).toHaveLength(1);
+   expect([1,2,3,4,5,6,7,8].map(n=>rows[0].getCell(n).value)).toEqual([id,lineId,c.machine,c.product,2.5,.5,2,100]);
+  }
   const metadataRows:any[]=[];sync.eachRow((r:any)=>{if(r.getCell('A').value===id)metadataRows.push(r);});
   expect(metadataRows).toHaveLength(1);const original=json(metadataRows[0].getCell('D').value);
   expect(fields(original,['training_percent','actual_time','tt_ok'])).toEqual([c.training,c.net,c.ok]);

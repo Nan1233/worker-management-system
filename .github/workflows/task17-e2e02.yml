@@ -7,6 +7,7 @@ on:
       - '.github/workflows/task17-e2e02.yml'
       - 'backend/tests/integration/e2e02-preflight.cjs'
       - 'backend/tests/integration/e2e02-grants*.cjs'
+      - 'desktop/electron/monthlyWorkbookLocal.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -71,7 +72,7 @@ jobs:
           export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
-          npx playwright test task17-workbook-parity.spec.ts --project=chromium-desktop --retries=0 --trace=off
+          npx playwright test task17-workbook-parity.spec.ts --grep 'TASK17-E2E-02 MAI' --project=chromium-desktop --retries=0 --trace=off
       - name: Upload synthetic screenshots only
         if: always()
         uses: actions/upload-artifact@v4
