@@ -6,8 +6,8 @@ const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const packageJson = JSON.parse(read('package.json'));
-const backendRender = read('backend/render.yaml');
-const frontendRender = read('frontend/render.yaml');
+const workerConfig = read('backend/wrangler.jsonc');
+const safeWorkflow = read('.github/workflows/rc-2026-12-09-safe-verify.yml');
 const requirementLock = read('docs/KTC_REQUIREMENT_LOCK_WAVE0_20260812.md');
 const approvalModel = read('backend/models/productionTempApprovalModel.js');
 const workerController = read('backend/controllers/productionTempWorkerController.js');
@@ -33,16 +33,16 @@ for (const script of [
   assert.equal(typeof packageJson.scripts?.[script], 'string', `Root package phải có script ${script}`);
 }
 
-// KTC intentionally has GitHub Actions disabled. Local release contracts are the source of truth.
-assert.ok(!fs.existsSync(path.join(root, '.github', 'workflows')), 'GitHub Actions must remain disabled');
+// RC validation is read-only, no deployment.
+assert.match(safeWorkflow, /contents:\s*read/);
+assert.match(safeWorkflow, /persist-credentials:\s*false/);
 for (const script of ['quality:all', 'audit:final', 'audit:performance', 'audit:excel:roundtrip']) {
   assert.equal(typeof packageJson.scripts?.[script], 'string', `Root package phải có script ${script}`);
 }
 
-assert.match(backendRender, /buildCommand: npm install && npm run verify && npm prune --omit=dev/g);
-assert.match(backendRender, /preDeployCommand: npm run db:schema:verify/);
-assert.match(backendRender, /healthCheckPath: \/api\/health\/ready/);
-assert.match(frontendRender, /buildCommand: npm ci && npm run check/);
+assert.match(workerConfig, /worker_management_test/);
+assert.match(workerConfig, /worker_management/);
+assert.match(workerConfig, /KTC_ENVIRONMENT/);
 
 // P0 business-safety contracts: keep these executable assertions close to the release gate.
 assert.match(approvalModel, /await beginTransaction\(connection\)/);
