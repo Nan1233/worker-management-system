@@ -1,0 +1,12 @@
+2026-12-15T13:25:31.4151906Z test_cost (test_archive_acceptance.ArchiveTests.test_cost) ... ok
+2026-12-15T13:25:31.4155930Z test_existing (test_archive_acceptance.ArchiveTests.test_existing) ... ok
+2026-12-15T13:25:31.4159002Z test_hash (test_archive_acceptance.ArchiveTests.test_hash) ... ok
+2026-12-15T13:25:31.4162404Z test_run (test_archive_acceptance.ArchiveTests.test_run) ... ok
+2026-12-15T13:25:31.4165156Z test_source (test_archive_acceptance.ArchiveTests.test_source) ... ok
+2026-12-15T13:25:31.4167820Z test_unapproved (test_archive_acceptance.ArchiveTests.test_unapproved) ... ok
+2026-12-15T13:25:31.4184292Z test_valid (test_archive_acceptance.ArchiveTests.test_valid) ... ok
+2026-12-15T13:25:31.4185625Z Ran 7 tests in 0.004s
+2026-12-15T13:25:31.4186024Z OK
+2026-12-15T13:25:31.4420439Z 9c14f0d00911f1f4c01475d3e55599555200c2f5796fc754e720ad1d0289b57b  desktop/scripts/task18/archive-acceptance.py
+2026-12-15T13:25:31.4422046Z e9f4c0a2cdd881f04b8c442ceed6dd525385987c5060dfaa1e1f0297472ff673  desktop/scripts/task18/test_archive_acceptance.py
+2026-12-15T13:25:31.4423424Z a66a4477d6a3f6c736593bbb0d1293a05e6cf3fcb026c04abf827632ef57dd07  docs/evidence/task18/ARTIFACT_INDEX.json

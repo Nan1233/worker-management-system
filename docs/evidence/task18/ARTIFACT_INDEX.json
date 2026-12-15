@@ -37,6 +37,15 @@
       "scope": "5/5 SCOPED PASS LOCK",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49548589555",
       "evidence": "docs/evidence/task18/orchestration-run-49548589555.txt"
+    },
+    {
+      "run": 49550590605,
+      "job": 152563474130,
+      "source": "671f685b75c6d275921e68aa774bd5baf7d3288f",
+      "type": "archive admission regression",
+      "scope": "7/7 SCOPED PASS LOCK",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49550590605",
+      "evidence": "docs/evidence/task18/archive-run-49550590605.txt"
     }
   ]
 }
