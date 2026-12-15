@@ -25,6 +25,8 @@ async function waitMutation(page:Page,path:string,method:string,action:()=>Promi
   const promise=page.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,'')===path&&r.request().method()===method);
   await action();return promise;
 }
+// All three scenarios run in one worker against the same disposable database.
+const completedDates=new Map<string,string>();
 for(const scenario of [{name:'shared',machine:'5',count:2,physicalGross:8,physicalCut:.5,physicalOk:140},{name:'ordinary',machine:'E2EGC-N',count:1,physicalGross:4,physicalCut:1,physicalOk:60},{name:'automatic',machine:'6',count:1,physicalGross:4,physicalCut:0,physicalOk:60}] as const) test('TASK17-E2E-02 GC '+scenario.name+' SQL XLSX parity',async({browser,request})=>{
   const machine=scenario.machine;
   const shared=scenario.name==='shared';
@@ -216,6 +218,32 @@ for(const scenario of [{name:'shared',machine:'5',count:2,physicalGross:8,physic
     }
     for(const sh of wb.worksheets)sh.eachRow((r:any)=>r.eachCell((cell:any)=>{expect(cell.type).not.toBe(ExcelJS.ValueType.Error);if(cell.type===ExcelJS.ValueType.Formula)expect(cell.result?.error).toBeUndefined();}));
     expect(await readState()).toEqual(state);for(const audit of audits)await barrier.assertPresent(audit);
+    completedDates.set(scenario.name,date);
+    // Last scenario uses the actual already-approved Browser reports, no new
+    // lifecycle or seeded report, no extra production SQL. Distinct dates keep
+    // each single-machine oracle independent; the inclusive range mixes both sources.
+    if(scenario.name==='automatic'){
+      expect([...completedDates.keys()].sort()).toEqual(['automatic','ordinary','shared']);
+      const days=[...completedDates.values()].sort();expect(new Set(days).size).toBe(3);
+      const mixed=await read(request,'/api/dashboard/summary?from='+days[0]+'&to='+days[2]+'&process_id=1',ah);
+      const mp=mixed.machine_performance;
+      expect(fields(mp,['machine_count','machine_line_count','gross_machine_hours','physical_deduction_hours','net_machine_hours','total_machine_hours','counted_output','total_ok','total_ng'])).toEqual([3,3,16,1.5,14.5,14.5,260,260,0]);
+      const ms=mixed.machine_summary;
+      expect(ms.map((x:any)=>x.machine_code).sort()).toEqual(['5','6','E2EGC-N']);
+      for(const [code,ok,cut] of [['5',140,null],['6',60,0],['E2EGC-N',60,1]] as const){
+        const x=ms.find((row:any)=>row.machine_code===code);
+        expect(fields(x,['run_count','counted_output','ok','ng'])).toEqual([1,ok,ok,0]);
+        expect(x.saved_line_deduction_hours===null?null:Number(x.saved_line_deduction_hours)).toBe(cut);
+      }
+      // Maximum output is persisted (not recalculated from displayed hours or
+      // worker training). Assert headline vs the disjoint per-machine sources.
+      const maximum=ms.reduce((n:number,row:any)=>n+fields(row,['maximum_output'])[0],0);
+      expect(maximum).toBeGreaterThan(0);
+      expect(fields(mp,['maximum_output'])).toEqual([maximum]);
+      expect(mp.efficiency_percent).toBeCloseTo(260/maximum*100,8);
+      expect(await readState()).toEqual(state);
+      console.log('TASK17_E2E02_GC_MIXED_DASHBOARD_PASS '+JSON.stringify({days,gross:16,cut:1.5,net:14.5,output:260,maximum,runCount:3}));
+    }
     console.log('TASK17_E2E02_GC_SQL_XLSX_PASS '+scenario.name+' '+JSON.stringify({approvedIds,eventId,physicalGross:scenario.physicalGross,physicalCut:scenario.physicalCut}));
   }finally{await db.end();await mobileA.close();await mobileB.close();await management.close();await adminContext.close();}
 });
