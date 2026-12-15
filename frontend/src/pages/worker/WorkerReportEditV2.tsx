@@ -43,6 +43,72 @@ const hm = (value: number) => {
 const dataFromReportGrindingMachine = (report: any): string => s(report?.extra_data?.grinding_machine_no);
 const slug = (code?: string | null) => ({ GC: "cat-long", MAI: "mai", DO: "do", K1: "kiem-1", K2: "kiem-2", CAN: "can", EP: "ep", XLBV: "bavia", SX3: "sx3", CVK: "cvk" } as Record<string, string>)[s(code).trim().toUpperCase()] || "cat-long";
 
+type ApprovedQuantityResult={ok:false;message:string}|{ok:true;edits:unknown[]};
+function buildApprovedQuantityEdits(machineLines:MachineLineState[],sourceLines:any[],editNgOptions:ReturnType<typeof mergeEditNgOptions>,processCode:string,approvedK2Quantity:boolean):ApprovedQuantityResult{
+      const edits = [];
+      const can = processCode === 'CAN';
+      const validQuantity = (raw:string) => (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1)));
+      for (const line of machineLines) {
+        const raw = sourceLines.find((item: any) => Number(item.id) === Number(line.id));
+        const ok = Number(line.okQuantity);
+        if (approvedK2Quantity) {
+          if (!raw || raw.machine_event_id != null || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) {return {ok:false,message:"Dòng máy hoặc định mức không hợp lệ."};}
+          try { edits.push(approvedInspectionQuantity(line,editNgOptions,true)); } catch (error) {return {ok:false,message:error instanceof Error ? error.message : "Chi tiết NG không hợp lệ"};}
+          continue;
+        }
+        const defects = [];
+        if (!raw || !validQuantity(line.okQuantity) || ok < 0) { return {ok:false,message:"OK phải là số nguyên không âm và dòng máy phải có định danh."}; }
+        for (const key of line.selectedDefects) {
+          const value = String(line.defects[key] ?? "");
+          const option = editNgOptions.find((item: any) => item.key === key);
+          if (!validQuantity(value) || !option?.id) { return {ok:false,message:"Chi tiết NG phải có mã lỗi và số nguyên không âm."}; }
+          if (Number(value) > 0) defects.push({defect_type_id:Number(option.id),quantity:Number(value)});
+        }
+        const ng = can ? defects.reduce((sum,item)=>sum+Math.round(item.quantity*100),0)/100 : defects.reduce((sum,item)=>sum+item.quantity,0);
+        if (ok+ng<=0 || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) { return {ok:false,message:"Sản lượng phải lớn hơn 0 và OK không vượt 200% định mức máy."}; }
+        edits.push({id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:can ? (Math.round(ok*100)+Math.round(ng*100))/100 : ok+ng,defects});
+      }
+      if (!edits.length || edits.length !== sourceLines.length) {return {ok:false,message:"Thiếu dòng máy, vui lòng tải lại báo cáo."};}
+
+      return {ok:true,edits};
+}
+// Reconcile saved details without overwriting an intentionally changed total.
+function reconcileEditDeductions(report:any,payload:any,k2WorkbookMode:string,sourceDeductions:any[]):string|null{
+      // Never silently erase historical deductions when the edit screen cannot
+      // reconstruct their detail rows (e.g. a failed master-data request).
+      const originalDeductionMinutes = Math.round(n(report.deduction_time) * 60);
+      const submittedDeductionMinutes = Math.round(n(payload.deduction_time) * 60);
+      let detailMinutes = (k2WorkbookMode === "K2" && payload.machine_lines?.length ? payload.machine_lines[0].deductions || [] : Array.isArray(payload.deductions) ? payload.deductions : [])
+        .reduce((sum: number, item: any) => sum + Math.round(n(item.hours) * 60), 0);
+      // Some historical reports retain valid deduction details in the API but
+      // the editor's master-data mapping may not serialize them back to payload.
+      // Preserve those exact persisted entries only when the deduction total
+      // has not changed. Never invent a deduction category or overwrite edits.
+      if (detailMinutes === 0 && submittedDeductionMinutes > 0 && sourceDeductions.length > 0) {
+        const originalDetails = sourceDeductions.map((item: any) => ({
+          deduction_type_id: Number(item.deduction_type_id) || undefined,
+          deduction_code: s(item.deduction_code || item.code),
+          deduction_name: s(item.deduction_name || item.name || item.label),
+          hours: n(item.hours ?? item.deduction_hours ?? item.duration_hours),
+        })).filter((item: any) => item.hours > 0);
+        const originalDetailMinutes = originalDetails.reduce((sum: number, item: any) => sum + Math.round(item.hours * 60), 0);
+        if (originalDetailMinutes > 0
+          && Math.abs(originalDetailMinutes - submittedDeductionMinutes) <= 1
+          && Math.abs(originalDetailMinutes - originalDeductionMinutes) <= 1) {
+          payload.deductions = originalDetails;
+          detailMinutes = originalDetailMinutes;
+        }
+      }
+      if (originalDeductionMinutes > 0 && sourceDeductions.length === 0 && detailMinutes === 0) {
+        return "Không tải được chi tiết khấu trừ của báo cáo cũ. Dữ liệu 1 giờ 20 phút (hoặc thời gian trừ đã lưu) vẫn được giữ nguyên; vui lòng tải lại báo cáo hoặc liên hệ quản lý. Không thể lưu khi thiếu chi tiết.";
+      }
+      if (Math.abs(submittedDeductionMinutes - detailMinutes) > 1) {
+        return "Chi tiết khấu trừ chưa khớp tổng thời gian trừ. Vui lòng kiểm tra các mục khấu trừ trước khi lưu.";
+      }
+
+      return null;
+}
+
 function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: ProductionReport) => ReactNode } = {}) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -349,30 +415,9 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     }
     let payload: any;
     if (approvedMaiDoQuantity) {
-      const edits = [];
-      const can = capabilities.processCode === 'CAN';
-      const validQuantity = (raw:string) => (can ? /^\d+(?:\.\d{1,2})?$/ : /^\d+(?:\.0+)?$/).test(raw) && Number.isSafeInteger(Math.round(Number(raw)*(can?100:1)));
-      for (const line of machineLines) {
-        const raw = sourceLines.find((item: any) => Number(item.id) === Number(line.id));
-        const ok = Number(line.okQuantity);
-        if (approvedK2Quantity) {
-          if (!raw || raw.machine_event_id != null || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) {setError("Dòng máy hoặc định mức không hợp lệ.");return;}
-          try { edits.push(approvedInspectionQuantity(line,editNgOptions,true)); } catch (error) {setError(error instanceof Error ? error.message : "Chi tiết NG không hợp lệ");return;}
-          continue;
-        }
-        const defects = [];
-        if (!raw || !validQuantity(line.okQuantity) || ok < 0) { setError("OK phải là số nguyên không âm và dòng máy phải có định danh."); return; }
-        for (const key of line.selectedDefects) {
-          const value = String(line.defects[key] ?? "");
-          const option = editNgOptions.find((item: any) => item.key === key);
-          if (!validQuantity(value) || !option?.id) { setError("Chi tiết NG phải có mã lỗi và số nguyên không âm."); return; }
-          if (Number(value) > 0) defects.push({defect_type_id:Number(option.id),quantity:Number(value)});
-        }
-        const ng = can ? defects.reduce((sum,item)=>sum+Math.round(item.quantity*100),0)/100 : defects.reduce((sum,item)=>sum+item.quantity,0);
-        if (ok+ng<=0 || ok>2*Number(raw.standard_output)*Number(raw.machine_time_hours)+0.0001) { setError("Sản lượng phải lớn hơn 0 và OK không vượt 200% định mức máy."); return; }
-        edits.push({id:Number(line.id),ok_quantity:ok,ng_quantity:ng,actual_quantity:can ? (Math.round(ok*100)+Math.round(ng*100))/100 : ok+ng,defects});
-      }
-      if (!edits.length || edits.length !== sourceLines.length) {setError("Thiếu dòng máy, vui lòng tải lại báo cáo.");return;}
+      const result = buildApprovedQuantityEdits(machineLines, sourceLines, editNgOptions, capabilities.processCode, approvedK2Quantity);
+      if (!result.ok) { setError(result.message); return; }
+      const edits = result.edits;
       payload = {process_id:Number(report.process_id),note:form.note,reason:changeReason.trim(),machine_lines:edits};
     } else if (approvedMachineNoteOnly) {
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
@@ -419,39 +464,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     if (source === "approved" && Array.isArray(payload.machine_lines) && payload.machine_lines.length === 0) delete payload.machine_lines;
     }
     if (!approvedMachineNoteOnly && !approvedMaiDoQuantity) {
-      // Never silently erase historical deductions when the edit screen cannot
-      // reconstruct their detail rows (e.g. a failed master-data request).
-      const originalDeductionMinutes = Math.round(n(report.deduction_time) * 60);
-      const submittedDeductionMinutes = Math.round(n(payload.deduction_time) * 60);
-      let detailMinutes = (form.k2WorkbookMode === "K2" && payload.machine_lines?.length ? payload.machine_lines[0].deductions || [] : Array.isArray(payload.deductions) ? payload.deductions : [])
-        .reduce((sum: number, item: any) => sum + Math.round(n(item.hours) * 60), 0);
-      // Some historical reports retain valid deduction details in the API but
-      // the editor's master-data mapping may not serialize them back to payload.
-      // Preserve those exact persisted entries only when the deduction total
-      // has not changed. Never invent a deduction category or overwrite edits.
-      if (detailMinutes === 0 && submittedDeductionMinutes > 0 && sourceDeductions.length > 0) {
-        const originalDetails = sourceDeductions.map((item: any) => ({
-          deduction_type_id: Number(item.deduction_type_id) || undefined,
-          deduction_code: s(item.deduction_code || item.code),
-          deduction_name: s(item.deduction_name || item.name || item.label),
-          hours: n(item.hours ?? item.deduction_hours ?? item.duration_hours),
-        })).filter((item: any) => item.hours > 0);
-        const originalDetailMinutes = originalDetails.reduce((sum: number, item: any) => sum + Math.round(item.hours * 60), 0);
-        if (originalDetailMinutes > 0
-          && Math.abs(originalDetailMinutes - submittedDeductionMinutes) <= 1
-          && Math.abs(originalDetailMinutes - originalDeductionMinutes) <= 1) {
-          payload.deductions = originalDetails;
-          detailMinutes = originalDetailMinutes;
-        }
-      }
-      if (originalDeductionMinutes > 0 && sourceDeductions.length === 0 && detailMinutes === 0) {
-        setError("Không tải được chi tiết khấu trừ của báo cáo cũ. Dữ liệu 1 giờ 20 phút (hoặc thời gian trừ đã lưu) vẫn được giữ nguyên; vui lòng tải lại báo cáo hoặc liên hệ quản lý. Không thể lưu khi thiếu chi tiết.");
-        return;
-      }
-      if (Math.abs(submittedDeductionMinutes - detailMinutes) > 1) {
-        setError("Chi tiết khấu trừ chưa khớp tổng thời gian trừ. Vui lòng kiểm tra các mục khấu trừ trước khi lưu.");
-        return;
-      }
+      const deductionError = reconcileEditDeductions(report, payload, form.k2WorkbookMode, sourceDeductions);
+      if (deductionError) { setError(deductionError); return; }
       payload.updated_at = report.updated_at; payload.expected_updated_at = report.updated_at;
     }
     traceEditQuantity("before-http", { ttOk: payload.tt_ok });

@@ -1,0 +1,54 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const ts=require('typescript');
+const source=fs.readFileSync(path.join(__dirname,'../src/pages/worker/WorkerReportEditV2.tsx'),'utf8');
+const ast=ts.createSourceFile('WorkerReportEditV2.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const names=new Set(['n','s','buildApprovedQuantityEdits','reconcileEditDeductions']);
+const nodes=ast.statements.filter(n=>(ts.isFunctionDeclaration(n)&&names.has(n.name?.text))||(ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>names.has(d.name.getText(ast)))));
+assert.equal(nodes.length,4);
+const compiled=ts.transpileModule(nodes.map(n=>n.getText(ast)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+const delegated=[];
+const {buildApprovedQuantityEdits:quantity,reconcileEditDeductions:deductions}=new Function('approvedInspectionQuantity',compiled+'\nreturn {buildApprovedQuantityEdits,reconcileEditDeductions};')((...args)=>{delegated.push(args);return {id:Number(args[0].id),k2:true};});
+const raw=[{id:1,standard_output:100,machine_time_hours:1}];
+const opts=[{key:'ng',id:5}];
+const line=(okQuantity='10',ng='2')=>({id:1,okQuantity,selectedDefects:['ng'],defects:{ng}});
+test('approved quantity edit preserves integer and CAN hundredths arithmetic, validation and identity',()=>{
+ assert.deepEqual(quantity([line()],raw,opts,'MAI',false),{ok:true,edits:[{id:1,ok_quantity:10,ng_quantity:2,actual_quantity:12,defects:[{defect_type_id:5,quantity:2}]}]});
+ assert.deepEqual(quantity([line('0.1','0.2')],raw,opts,'CAN',false),{ok:true,edits:[{id:1,ok_quantity:0.1,ng_quantity:0.2,actual_quantity:0.3,defects:[{defect_type_id:5,quantity:0.2}]}]});
+ assert.equal(quantity([line('1.2')],raw,opts,'DO',false).ok,false);
+ assert.equal(quantity([line('201')],raw,opts,'MAI',false).ok,false);
+ assert.equal(quantity([line()],raw,[],'MAI',false).ok,false);
+ assert.equal(quantity([line()],[],opts,'MAI',false).ok,false);
+ assert.equal(quantity([],raw,opts,'MAI',false).ok,false);
+});
+test('approved K2 delegates to existing inspection contract and rejects event or invalid standard limits',()=>{
+ delegated.length=0;const l=line();
+ assert.deepEqual(quantity([l],raw,opts,'K2',true),{ok:true,edits:[{id:1,k2:true}]});
+ assert.deepEqual(delegated,[[l,opts,true]]);
+ assert.equal(quantity([l],[{...raw[0],machine_event_id:7}],opts,'K2',true).ok,false);
+ assert.equal(quantity([line('201')],raw,opts,'K2',true).ok,false);
+});
+test('historical deduction reconciliation preserves exact entries only for unchanged totals',()=>{
+ const historical=[{deduction_type_id:7,deduction_code:'D',deduction_name:'Lý do',hours:1.25}];
+ const payload={deduction_time:1.25,deductions:[]};
+ assert.equal(deductions({deduction_time:1.25},payload,'',historical),null);
+ assert.deepEqual(payload.deductions,historical);
+ const changed={deduction_time:2,deductions:[]};
+ assert.match(deductions({deduction_time:1.25},changed,'',historical),/chưa khớp/);assert.deepEqual(changed.deductions,[]);
+ assert.match(deductions({deduction_time:1.25},{deduction_time:0},'',[]),/Không tải được/);
+ assert.equal(deductions({deduction_time:1.25},{deduction_time:1.25,machine_lines:[{deductions:[{hours:1.25}]}]},'K2',[]),null);
+ assert.equal(deductions({deduction_time:0},{deduction_time:0,deductions:[]},'',[]),null);
+});
+test('edit route keeps authorization, version fencing, GC duration and shared payload path',()=>{
+ assert.ok(source.includes('if (!report || readOnly || savingRef.current || groupSaved) return'));
+ assert.ok(source.includes('getWorkerEditWindow(report).editable'));
+ assert.ok(source.includes('buildApprovedGcDurationEdits(machineLines, sourceLines)'));
+ assert.ok(source.includes('payload = buildProductionReportPayload('));
+ assert.ok(source.includes('payload.updated_at = report.updated_at; payload.expected_updated_at = report.updated_at'));
+ assert.ok(source.includes('await updateReport(Number(report.id), payload as ProductionReport, source, originalUpdatedAtRef.current)'));
+ assert.ok(source.includes('await updateTempReport(Number(report.id), payload)'));
+ console.log('TASK16_WORKER_EDIT_PAYLOAD_PARITY_PASS');
+});
