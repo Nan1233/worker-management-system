@@ -1,0 +1,13 @@
+2026-12-15T15:16:33.7038149Z test_invalid_size (test_pe_inventory.Inventory.test_invalid_size) ... ok
+2026-12-15T15:16:33.7043652Z test_known_oversize (test_pe_inventory.Inventory.test_known_oversize) ... ok
+2026-12-15T15:16:33.7048917Z test_traversal (test_pe_inventory.Inventory.test_traversal) ... ok
+2026-12-15T15:16:33.7057742Z test_unknown_actual_oversize (test_pe_inventory.Inventory.test_unknown_actual_oversize) ... ok
+2026-12-15T15:16:33.7065131Z test_unknown_nsis_size (test_pe_inventory.Inventory.test_unknown_nsis_size) ... ok
+2026-12-15T15:16:33.7277113Z test_live_bad_exit (test_pe_inventory.LiveWatchdog.test_live_bad_exit) ... ok
+2026-12-15T15:16:33.7499156Z test_live_size_limit (test_pe_inventory.LiveWatchdog.test_live_size_limit) ... ok
+2026-12-15T15:16:33.7912339Z test_live_success (test_pe_inventory.LiveWatchdog.test_live_success) ... ok
+2026-12-15T15:16:33.9544919Z test_live_timeout (test_pe_inventory.LiveWatchdog.test_live_timeout) ... ok
+2026-12-15T15:16:33.9546469Z Ran 9 tests in 0.252s
+2026-12-15T15:16:33.9546863Z OK
+2026-12-15T15:16:33.9852853Z 913f50f3ee0b0bc2f82662bd0b5a6df52e4e1e59b5349aacc5e8ebed5381264a  desktop/scripts/task18/verify-pe-layers.py
+2026-12-15T15:16:33.9853876Z 1888b24d701f5923ce9803fa9d7d95b17d847583c658ff89263fcf87986dc4b3  desktop/scripts/task18/test_pe_inventory.py

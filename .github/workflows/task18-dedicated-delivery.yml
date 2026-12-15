@@ -71,7 +71,6 @@ jobs:
           if ($LASTEXITCODE) { throw 'fixtures failed' }
           Pop-Location
           Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1 $payload
-          Copy-Item "$env:RUNNER_TEMP/ktc-dedicated/delivery-manifest.json" "$payload/delivery-manifest.json"
           $nodePath=(Get-Command node.exe).Source
           Copy-Item $nodePath "$payload/runtime/node.exe"
           Copy-Item (Join-Path (Split-Path $nodePath) "LICENSE") "$payload/runtime/Node-LICENSE.txt"
@@ -87,6 +86,9 @@ jobs:
             Copy-Item -LiteralPath $file -Destination "$payload/runtime"
           }
           Get-FileHash "$payload/runtime/7z.exe","$payload/runtime/7z.dll","$payload/runtime/License.txt" -Algorithm SHA256 | Format-List
+          $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
+          Copy-Item "$payload/fixtures" "$bundle/fixtures" -Recurse
+          Remove-Item "$payload/fixtures" -Recurse -Force
           Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
@@ -99,7 +101,6 @@ jobs:
           Get-Item "$root/KTC-Task18-Acceptance.exe" | Select-Object Length
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
           Copy-Item "$root/KTC-Task18-Acceptance.exe","$root/self-test.txt" $bundle
-          Copy-Item "$payload/fixtures" "$bundle/fixtures" -Recurse
           New-Item -ItemType Directory "$bundle/licenses" | Out-Null
           Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
           Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"

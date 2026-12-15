@@ -1,0 +1,15 @@
+{
+  "status": "BLOCKED",
+  "public_distribution_approved": false,
+  "zero_cost_verified": false,
+  "dependency_license_review": false,
+  "approved_tree": null,
+  "review_evidence": null,
+  "scope": "Standalone GUI + four verifier scripts + runtime dependencies only; no KTC workbook templates, generated fixtures, historical manifest, Production Electron source or endpoint configuration embedded",
+  "missing": [
+    "Authorization to distribute the GUI and verifier source/compiled tool",
+    "Exact runtime redistribution notices and 7-Zip corresponding source obligations",
+    "Verified zero incremental Actions artifact storage charges",
+    "Exact byte-bound inventory review before existing publisher admission"
+  ]
+}

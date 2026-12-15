@@ -144,6 +144,15 @@
       "scope": "5/5 SCOPED PASS LOCK, synthetic listing",
       "evidence": "docs/evidence/task18/pe-inventory-run-49572583128.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49572583128"
+    },
+    {
+      "run": 49573630093,
+      "job": 152645588985,
+      "source": "37796bd10812090c26258d6fcc5dd49ca7a3c6ca",
+      "type": "extraction watchdog regression",
+      "scope": "9 PASS, 4 new +5 rechecks; polling not hard quota or sandbox",
+      "evidence": "docs/evidence/task18/watchdog-run-49573630093.txt",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49573630093"
     }
   ]
 }
