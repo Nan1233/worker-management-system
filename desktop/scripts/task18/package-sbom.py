@@ -118,6 +118,7 @@ def build(root,source,run,tool,gui_zip=None):
                 layers.append(entry)
     with tempfile.TemporaryDirectory(prefix="ktc-sbom-") as tmp:
         work=pathlib.Path(tmp)
+        add_asar(root,top,"bundle",work)
         for i,f in enumerate(top):
             name=f["path"]
             if name.lower().endswith(".exe") and "/" in name:
