@@ -56,7 +56,7 @@ test.before(async () => {
   ({ db: state.db } = await h.start({ initializeDatabase: initializeSyntheticDatabase }));
   await h.request('GET', '/api/health/ready');
   state.worker = await h.createUser(state.db, { username: 'gc-synthetic-1', role: 'worker', workerCode: '9101', processCodes: ['GC'] });
-  state.historicalWorker = await h.createUser(state.db, { username: 'gc-synthetic-2', role: 'worker', workerCode: '9102', processCodes: ['GC'] });
+  state.historicalWorker = await h.createUser(state.db, { username: 'gc-synthetic-2', role: 'worker', workerCode: '9102', processCodes: ['GC'], trainingPercent: 50 });
   state.thirdWorker = await h.createUser(state.db, { username: 'gc-synthetic-3', role: 'worker', workerCode: '9103', processCodes: ['GC'] });
   state.secondWorkerToken = (await h.loginWorker('9102')).token;
   state.thirdWorkerToken = (await h.loginWorker('9103')).token;
@@ -479,8 +479,8 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  const restored=await h.request('POST',url+'/versions/'+versions[0].version_no+'/restore',{token:state['gc-manager'],body:{expected_updated_at:after.updated_at,reason:'Synthetic shared restore'}});
  assert.equal(restored.status,200,JSON.stringify(restored.body));
  const [physicalAfter]=await state.db.query('SELECT * FROM machine_production_events WHERE id=?',[eventId]);assert.deepEqual(physicalAfter,physicalBefore);
- const [persisted]=await state.db.query('SELECT machine_event_id,machine_time_hours FROM production_report_machine_lines WHERE report_id IN (?,?) ORDER BY machine_time_hours',approvedIds);
- assert.deepEqual(persisted.map(l=>[Number(l.machine_event_id),Number(l.machine_time_hours)]),[[eventId,3],[eventId,4]]);
+ const [persisted]=await state.db.query('SELECT l.machine_event_id,l.machine_time_hours,r.training_percent_snapshot,r.standard_output FROM production_report_machine_lines l JOIN production_reports r ON r.id=l.report_id WHERE l.report_id IN (?,?) ORDER BY l.machine_time_hours',approvedIds);
+ assert.deepEqual(persisted.map(l=>[Number(l.machine_event_id),Number(l.machine_time_hours),Number(l.training_percent_snapshot),Number(l.standard_output)]),[[eventId,3,100,100],[eventId,4,50,100]]);
  const response=await excel(date);assert.equal(response.status,200,JSON.stringify(response.body));
  const payload=response.body.data,gc=payload.processes.GC;
  const reports=gc.reports.filter(r=>approvedIds.map(Number).includes(Number(r.id)));

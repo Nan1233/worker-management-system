@@ -865,3 +865,60 @@ test('Task14 Worker home real browser loading error retry and responsive accessi
   console.log('TASK14_WORKER_HOME_BROWSER_RECOVERY_PASS');
  }finally{await context.close();}
 });
+
+test('GC shared machine: two browser workers and manager link and approve one physical event',async({browser,request})=>{
+ test.setTimeout(180000);
+ const contexts=await Promise.all([phoneContext(browser),phoneContext(browser),browser.newContext({viewport:{width:1440,height:900}})]);
+ try{
+  const ids:number[]=[];let date='';
+  for(const [index,code] of ['E2E-SHARED-A','E2E-SHARED-B'].entries()){
+   const worker=await contexts[index].newPage();
+   await loginWorker(worker,code);await worker.goto(route('/worker/process/gc'));
+   await worker.getByRole('button',{name:'Cắt',exact:true}).click();
+   await worker.selectOption('#workerWorkDate',{index:1});date=await worker.locator('#workerWorkDate').inputValue();
+   await worker.locator('input[name=shift]').first().check({force:true});
+   for(const [selector,value] of [['#machineNo-0','E2E-M5'],['#machineProduct-0','E2ESHARED']]){
+    await worker.locator(selector).fill(value);
+    await worker.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:new RegExp('^'+value+'$')}).click();
+   }
+   await worker.locator('[data-machine-time-part="hours"]').first().fill(String(index+3));
+   await worker.locator('.machine-quantity-ok input').first().fill('100');
+   const pending=worker.waitForResponse(r=>/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.request().method()==='POST');
+   await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+   const result=await pending;expect(result.status(),await result.text()).toBe(201);ids.push(Number((await result.json()).id));
+  }
+  const manager=await contexts[2].newPage();await loginManagement(manager,{code:'e2e-gc-life-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  let eventId=0;const approvedIds:number[]=[];
+  for(const [index,id] of ids.entries()){
+   await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
+   await manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})}).click();
+   const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
+   const card=panel.locator('.machine-event-card');
+   if(index===0){
+    await card.getByLabel('Machine hours').fill('8');await card.getByLabel('Khấu trừ vật lý (giờ)').fill('0');
+    const creating=manager.waitForResponse(r=>r.url().endsWith('/api/machine-production-events')&&r.request().method()==='POST');
+    await card.getByRole('button',{name:'Tạo event từ dòng này'}).click();
+    const created=await creating;expect(created.status(),await created.text()).toBe(201);eventId=Number((await created.json()).data.id);
+    const approving=manager.waitForResponse(r=>r.url().endsWith('/machine-production-events/'+eventId+'/approve'));
+    await card.getByRole('button',{name:'Duyệt event',exact:true}).click();expect((await approving).status()).toBe(200);
+   }else{
+    await card.getByLabel('Existing event ID').fill(String(eventId));
+    const linking=manager.waitForResponse(r=>r.url().endsWith('/'+eventId+'/link-participants'));
+    await card.getByRole('button',{name:'Liên kết event có sẵn'}).click();expect((await linking).status()).toBe(200);
+   }
+   const approving=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));
+   await panel.getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
+   const approved=await approving;expect(approved.status(),await approved.text()).toBe(200);approvedIds.push(Number((await approved.json()).data.approved_ids[0]));
+  }
+  const headers={Authorization:'Bearer '+await currentUiToken(manager)};
+  for(const [index,id] of approvedIds.entries()){
+   const response=await request.get(API+'/api/production/'+id,{headers});expect(response.status()).toBe(200);
+   const row=(await response.json()).data;
+   expect(Number(row.training_percent_snapshot)).toBe(index===0?100:50);
+   expect(Number(row.machine_lines[0].machine_event_id)).toBe(eventId);
+   expect(Number(row.machine_lines[0].machine_time_hours)).toBe(index+3);
+  }
+  const event=await request.get(API+'/api/machine-production-events/'+eventId,{headers});expect(event.status()).toBe(200);
+  const physical=(await event.json()).data;expect(Number(physical.machine_time_hours)).toBe(8);expect(physical.physical_deduction_hours).not.toBeNull();expect(Number(physical.physical_deduction_hours)).toBe(0);
+ }finally{await Promise.all(contexts.map(c=>c.close()));}
+});
