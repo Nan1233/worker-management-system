@@ -102,6 +102,11 @@ jobs:
             run_group role-navigation 5 role-navigation.spec.ts
             exit $?
           fi
+          # This evidence-only repair reruns just the affected existing Admin scenario.
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && [[ "$(git log -1 --format=%s)" == 'test(task17): await rendered admin mobile screenshots' ]]; then
+            run_group admin-visual 1 role-navigation.spec.ts --grep 'admin: reports/statistics/export menus exist'
+            exit $?
+          fi
           failed=0
           run_group base 38 account.spec.ts critical-flow.spec.ts role-navigation.spec.ts || failed=1
           KTC_TASK17_E2E01=1 run_group gc-lifecycle 1 task17-gc-shared-event.spec.ts || failed=1

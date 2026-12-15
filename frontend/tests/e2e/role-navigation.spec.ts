@@ -52,8 +52,33 @@ test.describe('Role navigation (real browser)', () => {
       await managementMenuAction(page,'admin',label);
       await expect.poll(() => hashPath(page), label).toBe(path);
       if(mobileAcceptance()){
+        const main=page.locator('.admin-content');
+        const heading={'/admin/reports':'Báo cáo chờ duyệt','/admin/approved':'Báo cáo đã duyệt','/admin/statistics':'Thống kê báo cáo','/admin/export':'Xuất Excel'}[path];
+        await expect(main.getByRole('heading',{name:heading,exact:true,level:1})).toBeVisible();
+        if(path==='/admin/reports'||path==='/admin/approved'){
+          await expect(main.getByRole('button',{name:'Làm mới danh sách',exact:true})).toBeEnabled();
+          await expect(main.getByText('Đang tải báo cáo...',{exact:true})).toHaveCount(0);
+          await expect(main.getByText('Đang tải cảnh báo giờ máy...',{exact:true})).toHaveCount(0);
+          await expect(main.getByRole('button',{name:'Thử tải lại',exact:true})).toHaveCount(0);
+          await expect(main.getByRole('columnheader',{name:'Công nhân',exact:true})).toBeVisible();
+          await expect(main.getByRole('columnheader',{name:'Công đoạn',exact:true})).toBeVisible();
+          await expect(main.locator('table tbody tr').first()).toBeVisible();
+          if(path==='/admin/approved')await expect(main.getByTestId('desktop-excel-notice')).toBeVisible();
+        }else if(path==='/admin/statistics'){
+          await expect(main.locator('.statistics-loading')).toHaveCount(0);
+          await expect(main.getByRole('heading',{name:'Tổng quan chất lượng',exact:true})).toBeVisible();
+          await expect(main.getByRole('button',{name:'Theo ngày',exact:true})).toBeVisible();
+          await expect(main.locator('table tbody tr').first()).toBeVisible();
+        }else{
+          await expect(main.getByTestId('desktop-excel-notice')).toBeVisible();
+          await expect(main.getByRole('heading',{name:'Cách cập nhật Excel',exact:true})).toBeVisible();
+          await expect(main.getByRole('button',{name:'Đến báo cáo đã duyệt',exact:true})).toBeVisible();
+        }
+        await expect(main.getByRole('alert')).toHaveCount(0);
+        await expect.poll(()=>hashPath(page)).toBe(path);
         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
         await page.screenshot({path:test.info().outputPath('admin-mobile-'+path.split('/').pop()+'.png'),animations:'disabled'});
+        console.log('TASK17_E2E04_ADMIN_RENDER_PASS',path,heading);
       }
     }
 
