@@ -42,8 +42,10 @@ const {
 const API_BASE_URL = String(
   process.env.KTC_API_URL || require('./deploymentProfile.cjs').resolveDesktopDeploymentProfile().apiUrl
 ).trim().replace(/\/+$/, '');
+const acceptance = require('./task18Acceptance.cjs').getAcceptance();
 const parsedApiBase = new URL(API_BASE_URL);
-if (parsedApiBase.protocol !== 'https:' || parsedApiBase.username || parsedApiBase.password || parsedApiBase.pathname !== '/api' || parsedApiBase.search || parsedApiBase.hash) {
+if (acceptance) acceptance.assertUrl(API_BASE_URL+'/health');
+if ((!acceptance && parsedApiBase.protocol !== 'https:') || parsedApiBase.username || parsedApiBase.password || parsedApiBase.pathname !== '/api' || parsedApiBase.search || parsedApiBase.hash) {
   throw new Error('KTC_API_URL must be the full API base URL ending in /api');
 }
 function boundedInterval(value, fallback, min) {
@@ -51,7 +53,7 @@ function boundedInterval(value, fallback, min) {
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(2147483647, Math.max(min, Math.trunc(parsed))) : fallback;
 }
 const SYNC_INTERVAL_MS = boundedInterval(process.env.KTC_SYNC_INTERVAL_MS, 300_000, 300_000);
-const AUTO_EXCEL_SYNC_ENABLED = String(process.env.KTC_AUTO_EXCEL_SYNC || '').trim().toLowerCase() === 'true';
+const AUTO_EXCEL_SYNC_ENABLED = !acceptance && String(process.env.KTC_AUTO_EXCEL_SYNC || '').trim().toLowerCase() === 'true';
 const REQUEST_TIMEOUT_MS = boundedInterval(process.env.KTC_REQUEST_TIMEOUT_MS, 120_000, 30_000);
 const RETRY_DELAY_MS = 1200;
 const RETRY_COUNT = 4;
@@ -942,7 +944,7 @@ async function performSyncSingleMonth({ date, source, processCodes = null }) {
   const mirrorErrors = [];
   const sameWindowsPath = (left, right) =>
     path.win32.resolve(left).toLowerCase() === path.win32.resolve(right).toLowerCase();
-  const mirrorRoot = storeTest || process.platform !== 'win32' ? null
+  const mirrorRoot = acceptance || storeTest || process.platform !== 'win32' ? null
     : sameWindowsPath(root, NAS_EXPORT_ROOT) ? LOCAL_FALLBACK_EXPORT_ROOT : NAS_EXPORT_ROOT;
   const manifestEntries = [];
   let mirrorSavedCount = 0;
@@ -1802,6 +1804,7 @@ function startTokenDiscovery() {
 }
 
 function scheduleSyncAfterApprovedMutation(url, statusCode) {
+  if (acceptance) return;
   if (statusCode < 200 || statusCode >= 300) return;
   const lower = String(url || '').toLowerCase();
   const changesApprovedData = lower.includes('/production-temp/approve')
@@ -1871,6 +1874,7 @@ function createWindow() {
     const safeUrl = String(validatedURL || FRONTEND_INDEX)
       .replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c] || c));
     await writeLog('WARN', 'RENDERER_OFFLINE_PAGE', { safeDescription, safeUrl });
+    if (acceptance) { app.exit(1); return; }
     await mainWindow.loadFile(OFFLINE_INDEX);
     mainWindow.show();
   });
@@ -1882,7 +1886,7 @@ function createWindow() {
       elapsedSinceWindowMs: Number((process.hrtime.bigint() - windowStart) / 1000000n),
       processUptimeMs: Math.round(process.uptime() * 1000)
     });
-    startTokenDiscovery();
+    if (!acceptance) startTokenDiscovery();
   });
 
   mainWindow.webContents.session.webRequest.onCompleted({ urls: [`${API_BASE_URL}/*`] }, (details) => {
@@ -1902,7 +1906,7 @@ function createWindow() {
     mainWindow = null;
   });
 
-  void mainWindow.loadFile(FRONTEND_INDEX).catch(async (error) => {
+  void (acceptance ? mainWindow.loadURL(API_BASE_URL.slice(0,-4)+'/') : mainWindow.loadFile(FRONTEND_INDEX)).catch(async (error) => {
     await writeLog('ERROR', 'LOAD_FILE_FAILED', { frontendIndex: FRONTEND_INDEX, ...normalizeError(error) });
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
   });
@@ -2005,12 +2009,14 @@ async function handlePreviewReportImport(payload = {}) {
   if (!token) throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng nhập lại rồi thử.');
   currentToken = token;
   const picked = await dialog.showOpenDialog(mainWindow, {
+    ...(acceptance ? {defaultPath:acceptance.dirs.imports} : {}),
     title: 'Import báo cáo Excel vào KTC',
     properties: ['openFile'],
     filters: [{ name: 'Excel', extensions: ['xlsx'] }]
   });
   if (picked.canceled || !picked.filePaths?.[0]) return { canceled: true, detected: 0, changes: [] };
   const filePath = path.resolve(picked.filePaths[0]);
+  if (acceptance) acceptance.assertPath(filePath);
   const stat = await fs.stat(filePath);
   assertImportFileSize(stat);
   reportImportSnapshot = null;
@@ -2051,6 +2057,7 @@ async function handleApplyReportImport(payload = {}) {
   if (!token) throw new Error('Chưa tìm thấy phiên đăng nhập. Hãy đăng nhập lại rồi thử.');
   currentToken = token;
   const filePath = reportImportPreviewGuard.assertAllowed(payload.filePath);
+  if (acceptance) acceptance.assertPath(filePath);
   if (!filePath.toLowerCase().endsWith('.xlsx') || !fsSync.existsSync(filePath)) throw new Error('File import không còn tồn tại.');
   const stat = await fs.stat(filePath);
   assertImportFileSize(stat);
@@ -2116,6 +2123,7 @@ async function handleApplyReportImport(payload = {}) {
 
 function handleTrustedIpc(channel, handler) {
   ipcMain.handle(channel, (event, ...args) => {
+    if (acceptance) { acceptance.assertTree(acceptance.dirs.exports); acceptance.assertDatabase(); }
     assertTrustedIpcSender(event, TRUSTED_RENDERER_FILES);
     if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
       throw Object.assign(new Error('Cửa sổ Desktop không được phép.'), { code: 'KTC_IPC_FORBIDDEN' });
@@ -2190,6 +2198,12 @@ handleTrustedIpc('ktc-startup-diagnostics', () => {
 
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock || quitting) return;
+  if (acceptance) {
+    await session.defaultSession.setProxy({mode:'direct'});
+    session.defaultSession.webRequest.onBeforeRequest({urls:['<all_urls>']},(details,callback)=>{
+      try { acceptance.assertUrl(details.url,false); callback({cancel:false}); } catch { callback({cancel:true}); }
+    });
+  }
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   // Do not block window creation on disk/cache operations. The remote frontend
   // already requests fresh content with no-cache headers in launcher.cjs.
@@ -2203,7 +2217,7 @@ app.whenReady().then(async () => {
     userData: app.getPath('userData'),
     api: API_BASE_URL
   });
-  startExcelDbSyncWatcher();
+  if (!acceptance) startExcelDbSyncWatcher();
   powerMonitor.on('resume', () => {
     void writeLog('INFO', 'SYSTEM_RESUME_AUTO_SYNC_SKIPPED');
   });

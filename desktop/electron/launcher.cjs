@@ -1,4 +1,17 @@
 const { app, ipcMain, dialog, session, net } = require('electron');
+async function boot() {
+const acceptanceModule = require('./task18Acceptance.cjs');
+const packageMetadata = require('../package.json');
+const acceptance = acceptanceModule.requested(packageMetadata, process.env, app.isPackaged) ? acceptanceModule.activate() : null;
+let acceptanceDeployment;
+if (acceptance) {
+  for (const [name, dir] of Object.entries({userData:acceptance.dirs.UserData,sessionData:acceptance.dirs.UserData,cache:acceptance.dirs.Cache,logs:acceptance.dirs.logs,crashDumps:acceptance.dirs.crashDumps,temp:acceptance.dirs.temp})) app.setPath(name,dir);
+  app.commandLine.appendSwitch('disable-background-networking');
+  app.commandLine.appendSwitch('disable-component-update');
+  app.commandLine.appendSwitch('no-proxy-server');
+  app.on('will-quit',()=>{void acceptance.close();});
+  acceptanceDeployment = await acceptance.listen();
+}
 const startupClock = process.hrtime.bigint();
 const startupElapsedMs = () => Number((process.hrtime.bigint() - startupClock) / 1000000n);
 const startupDiagnostics = {
@@ -33,14 +46,14 @@ const CONFIG_FILE = path.join(app.getPath('userData'), 'excel-export-config.json
 const DESKTOP_ICON = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 if (process.platform === 'win32') {
-  app.setAppUserModelId('vn.ktc.productioncontrol');
+  app.setAppUserModelId(acceptance ? 'vn.ktc.productioncontrol.task18' : 'vn.ktc.productioncontrol');
 }
 
 // The packaged metadata selects the environment. The default package metadata
 // is TEST; the production electron-builder profile overrides it explicitly.
 const { resolveDesktopDeploymentProfile } = require('./deploymentProfile.cjs');
 const desktopPackage = require('../package.json');
-const desktopDeployment = resolveDesktopDeploymentProfile(
+const desktopDeployment = acceptanceDeployment || resolveDesktopDeploymentProfile(
   desktopPackage.ktcDeploymentEnvironment || process.env.KTC_DESKTOP_ENV || 'test'
 );
 const FRONTEND_URL = desktopDeployment.frontendUrl;
@@ -151,6 +164,10 @@ global.__KTC_STARTUP_MARK__('excel_patches_ready');
 void writeLauncherLog('INFO', 'STARTUP_EXCEL_PATCHES_READY', { elapsedMs: startupElapsedMs() });
 
 function normalizeExportRoot(value) {
+  if (acceptance) {
+    if (value && path.resolve(value) !== acceptance.dirs.exports) throw new Error('TASK18 export root is fixed');
+    acceptance.assertTree(acceptance.dirs.exports); return acceptance.dirs.exports;
+  }
   // Store TEST must use its isolated default export root during acceptance.
   if (desktopPackage.ktcStoreDistribution === true) return DEFAULT_EXPORT_ROOT;
   const raw = String(value || '').trim();
@@ -160,6 +177,7 @@ function normalizeExportRoot(value) {
 }
 
 function readConfiguredExportRoot() {
+  if (acceptance) return normalizeExportRoot(acceptance.dirs.exports);
   try {
     if (!fs.existsSync(CONFIG_FILE)) return DEFAULT_EXPORT_ROOT;
     const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
@@ -176,6 +194,7 @@ function readConfiguredExportRoot() {
 }
 
 function resolveWritableExportRoot(configuredRoot) {
+  if (acceptance) return {root:normalizeExportRoot(configuredRoot),fallback:false};
   const configured = normalizeExportRoot(configuredRoot);
   const isNas = /^\\\\/.test(configured);
   if (!isNas) return { root: configured, fallback: false };
@@ -280,6 +299,7 @@ const launcherTrustedFiles = [
 ];
 function handleTrustedIpc(channel, handler) {
   ipcMain.handle(channel, (event, ...args) => {
+    if (acceptance) { acceptance.assertTree(acceptance.dirs.exports); acceptance.assertDatabase(); }
     assertTrustedIpcSender(event, launcherTrustedFiles);
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window || window.isDestroyed() || !BrowserWindow.getAllWindows().includes(window)) throw new Error('Cửa sổ Desktop không được phép.');
@@ -308,7 +328,7 @@ handleTrustedIpc('ktc-reset-export-root', async () => {
 });
 
 handleTrustedIpc('ktc-choose-export-root', async () => {
-  if (desktopPackage.ktcStoreDistribution === true) {
+  if (acceptance || desktopPackage.ktcStoreDistribution === true) {
     return { canceled: true, exportRoot: DEFAULT_EXPORT_ROOT };
   }
   const current = normalizeExportRoot(process.env.KTC_EXPORT_ROOT || DEFAULT_EXPORT_ROOT);
@@ -355,7 +375,7 @@ void writeLauncherLog('INFO', 'STARTUP_MAIN_REQUIRE_BEGIN', { elapsedMs: startup
 // The portable target is manually updated: do not load electron-updater or
 // its dependency graph during startup. Installed builds check after the first
 // window is created; updater setup must never delay first paint.
-if (!process.env.PORTABLE_EXECUTABLE_FILE && app.isPackaged) {
+if (!acceptance && !process.env.PORTABLE_EXECUTABLE_FILE && app.isPackaged) {
   app.whenReady().then(() => {
     setTimeout(() => {
       try {
@@ -397,3 +417,6 @@ if (bundledFrontendEnabled) {
   global.__KTC_STARTUP_MARK__('main_require_end');
   void writeLauncherLog('INFO', 'STARTUP_MAIN_REQUIRE_END', { elapsedMs: startupElapsedMs() });
 }
+
+}
+boot().catch(error=>{ console.error(error.message); app.exit(1); });

@@ -26,11 +26,14 @@ function getTrustedWebOrigin() {
 function isTrustedRendererNavigation(targetUrl, trustedFiles = []) {
   try {
     const parsed = new URL(String(targetUrl || ''));
+    const acceptance = require('./task18Acceptance.cjs').getAcceptance();
+    if (acceptance) { acceptance.assertUrl(String(targetUrl),false); return true; }
     if (parsed.protocol === 'https:' && parsed.origin === getTrustedWebOrigin()) return true;
   } catch {
     // Continue with the packaged file check below.
   }
 
+  if (require('./task18Acceptance.cjs').getAcceptance()) return false;
   const candidate = normalizedFilePathFromUrl(targetUrl);
   if (!candidate) return false;
   const trusted = new Set((trustedFiles || []).map((file) => path.resolve(String(file || ''))));
@@ -56,6 +59,7 @@ function assertTrustedIpcSender(event, trustedFiles = []) {
 }
 
 function isSafeExternalUrl(targetUrl) {
+  if (require('./task18Acceptance.cjs').getAcceptance()) return false;
   try {
     const url = new URL(String(targetUrl || ''));
     return url.protocol === 'https:' || url.protocol === 'http:';

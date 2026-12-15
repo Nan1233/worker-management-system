@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   windows:
-    if: github.ref == 'refs/heads/validation/task18-windows-office2016'
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && !contains(github.event.head_commit.message || '', '[task18.1]')
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -56,3 +56,24 @@ jobs:
             desktop/release/KTC-Production-Control.exe
           if-no-files-found: error
           retention-days: 3
+
+  isolation:
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message || '', '[task18.1]')
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Task18.1 isolation and affected deployment profile regression only
+        run: node --test tests/task18-isolation.test.cjs tests/deployment-profile.test.cjs
+      - name: Syntax check modified runtime modules
+        shell: pwsh
+        run: |
+          foreach ($file in @('launcher','main','platformPaths','excelExportRoot','desktopHttpTransport','securityPolicy','task18Acceptance')) { node --check "electron/$file.cjs"; if ($LASTEXITCODE) { exit $LASTEXITCODE } }

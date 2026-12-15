@@ -6,7 +6,8 @@ function createDesktopHttpTransport({ apiBaseUrl: API_BASE_URL, requestTimeoutMs
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-      const response = await fetch(url, { ...options, signal: controller.signal });
+      const acceptance = require('./task18Acceptance.cjs').getAcceptance();
+      const response = acceptance ? await acceptance.request(url,{ ...options, signal: controller.signal }) : await fetch(url, { ...options, signal: controller.signal });
       // Keep the deadline active until the response body has arrived, not
       // merely until headers arrive. Preserve the Response interface.
       const bytes = response.body && ![204, 205, 304].includes(response.status) ? await response.arrayBuffer() : null;

@@ -1,0 +1,143 @@
+'use strict';
+// Validation only. The API and database are owned by this process; no remote
+// backend configuration is accepted. No production credentials or SQL driver.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const http = require('node:http');
+const { randomUUID } = require('node:crypto');
+let active = null;
+const fail = reason => { throw Object.assign(new Error('TASK18_ISOLATION_BLOCKED: ' + reason), {code:'TASK18_ISOLATION_BLOCKED'}); };
+function requested(pkg, env, packaged) {
+  const flag = env.KTC_TASK18_ACCEPTANCE;
+  if (pkg.ktcAcceptanceProfile !== undefined && pkg.ktcAcceptanceProfile !== true) fail('invalid package metadata');
+  if (flag !== undefined && flag !== '1') fail('invalid acceptance flag');
+  if (flag && packaged && pkg.ktcAcceptanceProfile !== true) fail('ordinary packaged profile cannot opt in');
+  const enabled = pkg.ktcAcceptanceProfile === true || flag === '1';
+  if (enabled) {
+    if (pkg.ktcStoreDistribution === true || pkg.ktcBundledFrontend === true) fail('incompatible package');
+    for (const key of ['KTC_DESKTOP_ENV','KTC_API_URL','KTC_WEB_ORIGIN','KTC_EXPORT_ROOT','KTC_GIA_CONG_SAMPLE_ROOT','KTC_GIA_CONG_SAMPLE_MIRROR','KTC_AUTO_EXCEL_SYNC','KTC_TASK18_ROOT','KTC_TASK18_DATABASE','KTC_TASK18_API','DATABASE_URL','TIDB_DATABASE_URL','MYSQL_URL','DB_HOST','DB_NAME','DB_DATABASE']) {
+      if (Object.prototype.hasOwnProperty.call(env,key)) fail('external configuration: '+key);
+    }
+  }
+  return enabled;
+}
+const equal = (a,b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+function localAbsolute(p) {
+  if (!path.isAbsolute(p) || /^[\\/]{2}/.test(p) || (process.platform === 'win32' && !/^[A-Za-z]:[\\/]/.test(p))) fail('non-local path');
+  if (process.platform === 'win32' && !equal(path.parse(p).root, path.parse(process.env.SystemRoot || 'C:\\Windows').root)) fail('non-system drive');
+  return p;
+}
+function canonical(p) { return localAbsolute(fs.realpathSync.native(localAbsolute(p))); }
+function inspect(p, directory) {
+  const s=fs.lstatSync(p);
+  if (s.isSymbolicLink() || (directory ? !s.isDirectory() : !s.isFile()) || (!directory && s.nlink !== 1)) fail('link or unexpected file type');
+  if (!equal(canonical(p),path.resolve(p))) fail('non-canonical path');
+}
+function createAcceptance() {
+  const temp=canonical(os.tmpdir());
+  const root=fs.mkdtempSync(path.join(temp,'ktc-task18-'));
+  const nonce=randomUUID();
+  const dirs=Object.fromEntries(['UserData','Cache','GPUCache','Documents','exports','logs','crashDumps','temp','imports'].map(n=>[n,path.join(root,n)]));
+  for(const dir of Object.values(dirs)) fs.mkdirSync(dir);
+  const database=path.join(root,'disposable.sqlite');
+  // Exclusive creation prevents reuse of any pre-existing database.
+  fs.closeSync(fs.openSync(database,'wx',0o600));
+  const {DatabaseSync}=require('node:sqlite');
+  const db=new DatabaseSync(database);
+  db.exec('CREATE TABLE acceptance_identity (id TEXT PRIMARY KEY); CREATE TABLE synthetic_reports (id INTEGER PRIMARY KEY, output REAL NOT NULL);');
+  db.prepare('INSERT INTO acceptance_identity VALUES (?)').run(nonce);
+  db.prepare('INSERT INTO synthetic_reports VALUES (?,?)').run(18001,190);
+  let origin=null, closed=false;
+  function assertPath(candidate) {
+    if(closed) fail('closed session');
+    const raw=localAbsolute(candidate);
+    const resolved=path.resolve(raw), relative=path.relative(root,resolved);
+    if (!equal(raw,resolved) || relative==='..' || relative.startsWith('..'+path.sep) || path.isAbsolute(relative)) fail('path outside session');
+    inspect(root,true);
+    let current=root;
+    for (const [i,part] of relative.split(path.sep).filter(Boolean).entries()) {
+      current=path.join(current,part);
+      if (!fs.existsSync(current)) {
+        // A dangling link must not look like a new file.
+        try {fs.lstatSync(current);fail('dangling link');} catch(e){if(e.code!=='ENOENT')throw e;}
+        continue;
+      }
+      const stat=fs.lstatSync(current);
+      inspect(current,stat.isDirectory());
+    }
+    return resolved;
+  }
+  function assertTree(folder=root) {
+    assertPath(folder);
+    for(const entry of fs.readdirSync(folder,{withFileTypes:true})){
+      const target=path.join(folder,entry.name);
+      assertPath(target);
+      if(entry.isDirectory())assertTree(target);
+    }
+  }
+  function assertDatabase() {
+    assertPath(database);
+    if(!fs.existsSync(database))fail('database missing');
+    const rows=db.prepare('PRAGMA database_list').all();
+    if(rows.length!==1 || rows[0].name!=='main' || !equal(canonical(rows[0].file),database) ||
+       db.prepare('SELECT id FROM acceptance_identity').get()?.id!==nonce) fail('database identity mismatch');
+    return true;
+  }
+  function assertUrl(raw, apiOnly=true) {
+    if (!origin || closed) fail('API not active');
+    let u;try{u=new URL(raw);}catch{fail('invalid URL');}
+    if(u.origin!==origin || u.username || u.password || u.hash || !String(raw).startsWith(origin+'/') ||
+       (apiOnly && !u.pathname.startsWith('/api/'))) fail('URL outside loopback API');
+    return u;
+  }
+  const server=http.createServer((req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    if(req.socket.remoteAddress!=='127.0.0.1' || req.headers.host!==new URL(origin).host){res.writeHead(403).end();return;}
+    try{
+      assertDatabase();
+      if(req.method==='GET' && req.url==='/'){
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end('<!doctype html><title>KTC Task18 isolated</title><h1>Task18 isolated validation</h1>');return;
+      }
+      if(req.headers['x-ktc-task18-session']!==nonce){res.writeHead(403).end();return;}
+      if(req.method==='GET' && req.url==='/api/health'){
+        res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({isolated:true,database:'disposable.sqlite',session:nonce,reportCount:db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n}));return;
+      }
+      // Task18.1 intentionally does not simulate the production API contract.
+      res.writeHead(404).end();
+    }catch{res.writeHead(503).end();}
+  });
+  async function listen(){
+    if(closed||origin)fail('invalid server state');
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});
+    const address=server.address();
+    if(address.address!=='127.0.0.1')fail('API bind mismatch');
+    origin='http://127.0.0.1:'+address.port;
+    const response=await request(origin+'/api/health');
+    const body=await response.json();
+    if(response.status!==200 || body.session!==nonce || body.isolated!==true || body.reportCount!==1)fail('API identity mismatch');
+    return {environment:'acceptance',frontendUrl:origin,apiUrl:origin+'/api'};
+  }
+  async function request(raw,options={}){
+    const u=assertUrl(raw);
+    assertDatabase();
+    const headers={...options.headers,'x-ktc-task18-session':nonce};
+    // Direct numeric loopback socket, no proxy, no DNS, no redirects.
+    return new Promise((resolve,reject)=>{
+      const req=http.request({hostname:'127.0.0.1',port:u.port,path:u.pathname+u.search,method:options.method||'GET',headers,signal:options.signal,agent:false},res=>{
+        const chunks=[];let size=0;
+        if(res.statusCode>=300&&res.statusCode<400){res.destroy();reject(new Error('TASK18 redirect blocked'));return;}
+        res.on('data',b=>{size+=b.length;if(size>32*1024*1024){res.destroy();reject(new Error('TASK18 response limit'));}else chunks.push(b);});
+        res.on('error',reject);
+        res.on('end',()=>resolve(new Response([204,205,304].includes(res.statusCode)?null:Buffer.concat(chunks),{status:res.statusCode,headers:res.headers})));
+      });
+      req.on('error',reject);req.setTimeout(10000,()=>req.destroy(new Error('TASK18 API timeout')));req.end(options.body);
+    });
+  }
+  async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));db.close();}
+  return Object.freeze({root,dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close});
+}
+function activate(){if(active)fail('duplicate activation');active=createAcceptance();return active;}
+function getAcceptance(){return active;}
+module.exports={requested,createAcceptance,activate,getAcceptance};
