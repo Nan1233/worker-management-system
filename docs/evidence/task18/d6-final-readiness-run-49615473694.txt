@@ -1,0 +1,70 @@
+
+## T18-D6 technical readiness checkpoint (2026-12-16 ICT)
+D6 TECHNICAL READY — ACTUAL BUILD BLOCKED BY AUTHORIZATION (scoped source/fixture readiness; not D6 PASS LOCK).
+Source 410c04372185c018175f058a9bab72fdb5ec166a; proposed desktop tree d36ff4dcfd929aabb044d67e27ff0c67d3c51ca8; dedicated workflow blob 33fe6eeb4cadeebcbf8b3bb9c2cc8ca132ba8aa3; RC 0c7bcacd3a843c19a88be606b53f485069fcafb5. Historical distinct 246 PASS (240 + 3 final-readiness tests + 3 log-contract tests; Windows repeats same 3 test IDs). Run 49610254129 job 152777286245 4/4 PASS already counted in 240. Run 49614984275 job 152794321971 2 PASS/1 ERROR: root mutation selected ASAR unpacked sidecar member, parser rejected before intended gate. Fixed selection of ordinary root file; retry 49615227053 job 152795207752 source 81dde6cfcca913626743dcd7a7611ded7b82324d 3/3 PASS, original unchanged, real ASAR missing-layer rejected; controlled 7-Zip digest oracle rejects wrong name/version/hash (not actual binary attestation); four synthetic diagnostic stream cases. Run 49615473694 source 410c04372185c018175f058a9bab72fdb5ec166a: Ubuntu 152796112566 3/3 and Windows 152796112915 3/3 PASS, 0 FAIL/0 SKIP, native unhandled nonzero rejected without false PASS, summary field allowlist and invalid checksum/count rejection, technical mode upload/publish exclusions. Final guard change regression tested on Windows PowerShell and Ubuntu pwsh; not actual package execution. Nine negative cases implemented; fixture coverage includes separate controlled pinned ownership gate, not complete actual negative invocation. Actual positive/negative package verification OPEN, actual build count 0; no external authenticity, no distribution approval, no artifact retention. Technical log tests are synthetic and authority approval remains false. No account billing confirmation. Preserve A/B/C and D1-D5 scoped locks; official 85% (17/20), SX3 NULL CAN/EP OFF, PR396 Draft; no MAIN/TEST changes or D7. Evidence docs/evidence/task18/d6-final-readiness-run-49615473694.txt; proposed review docs/evidence/task18/d6-technical-review-dossier.md.
+
+{"run":49610254129,"job":152777286245,"source":"17d5bc07f6b2c756a87ac360b2cfbb12eea86d30","conclusion":"success"}
+2026-12-15T18:04:17.8184440Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T18:04:18.0427604Z test_gate (test_d6_readiness.GateTests.test_gate) ... ok
+2026-12-15T18:04:18.0429425Z test_workflow_contract (test_d6_readiness.GateTests.test_workflow_contract) ... ok
+2026-12-15T18:04:18.0431505Z test_fail_closed (test_d6_readiness.NegativeTests.test_fail_closed) ... ok
+2026-12-15T18:04:18.0984983Z test_negative_cleanup (test_d6_readiness.NegativeTests.test_negative_cleanup) ... ok
+2026-12-15T18:04:18.0986261Z Ran 4 tests in 0.056s
+2026-12-15T18:04:18.0986716Z OK
+2026-12-15T18:04:18.1333474Z 04389a42b1c964ce13a8db47b14b1bc66285eed3a5cf29c1fcb272c00c267107  desktop/scripts/task18/d6-negative-verification.py
+2026-12-15T18:04:18.1334923Z dde07ac902ebd6074722d09a6377f43b5d50bc2303f539d759f7cdd750f66eee  desktop/scripts/task18/d6-technical-gate.py
+2026-12-15T18:04:18.1336239Z 7e8ca563b0e9e58be2e910d722d8bb299d3a8e96408a4c986b246979176850ad  desktop/scripts/task18/test_d6_readiness.py
+
+{"run":49614984275,"job":152794321971,"source":"fe6eec3c19c64479c6079dea3ca3d7900ee85f5e","conclusion":"failure"}
+2026-12-15T18:27:13.2695849Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T18:27:18.1180267Z test_pinned_oracle (test_d6_final_readiness.FinalTests.test_pinned_oracle) ... ok
+2026-12-15T18:27:24.6191084Z test_private_streams (test_d6_final_readiness.FinalTests.test_private_streams) ... ok
+2026-12-15T18:27:24.6931284Z test_real_archive_negative (test_d6_final_readiness.FinalTests.test_real_archive_negative) ... ERROR
+2026-12-15T18:27:24.6932740Z ERROR: test_real_archive_negative (test_d6_final_readiness.FinalTests.test_real_archive_negative)
+2026-12-15T18:27:24.6960106Z ValueError: missing or linked unpacked member
+2026-12-15T18:27:24.6970662Z ValueError: unexpected negative rejection
+2026-12-15T18:27:24.6971533Z Ran 3 tests in 6.586s
+2026-12-15T18:27:24.6971781Z FAILED (errors=1)
+2026-12-15T18:27:24.6972145Z D6_PINNED_NEGATIVE rejected=3 scope=controlled_digest
+2026-12-15T18:27:24.6972525Z D6_LOG_PROTECTION synthetic_streams=4
+2026-12-15T18:27:24.7429475Z 596793b3318d6d5c1c253346fbc9d9a91e404edb275220715d6246694aec49bf  desktop/scripts/task18/d6-negative-verification.py
+2026-12-15T18:27:24.7430527Z dde07ac902ebd6074722d09a6377f43b5d50bc2303f539d759f7cdd750f66eee  desktop/scripts/task18/d6-technical-gate.py
+2026-12-15T18:27:24.7431594Z fee05fa70063b8adf8f1b95fb7ce9b9ceea054a5da4e16ca1d58ef88d87faa3f  desktop/scripts/task18/test_d6_final_readiness.py
+2026-12-15T18:27:24.7433597Z 2f6362d171ed042b338b9615942a80c4b05ab539e31ab668e99097936c27ec49  desktop/scripts/task18/d6-private-log.ps1
+2026-12-15T18:27:24.7435329Z 7fb3282667e40b67b3687694ba7fa73e1ae83918d79b2ffff00177f9d6cf571b  desktop/scripts/task18/d6-public-summary.py
+
+{"run":49615227053,"job":152795207752,"source":"81dde6cfcca913626743dcd7a7611ded7b82324d","conclusion":"success"}
+2026-12-15T18:28:22.4579297Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T18:28:24.0476888Z test_pinned_oracle (test_d6_final_readiness.FinalTests.test_pinned_oracle) ... ok
+2026-12-15T18:28:29.9228600Z test_private_streams (test_d6_final_readiness.FinalTests.test_private_streams) ... ok
+2026-12-15T18:28:30.0404490Z test_real_archive_negative (test_d6_final_readiness.FinalTests.test_real_archive_negative) ... ok
+2026-12-15T18:28:30.0405951Z Ran 3 tests in 5.996s
+2026-12-15T18:28:30.0406357Z OK
+2026-12-15T18:28:30.0407007Z D6_PINNED_NEGATIVE rejected=3 scope=controlled_digest
+2026-12-15T18:28:30.0407778Z D6_LOG_PROTECTION synthetic_streams=4
+2026-12-15T18:28:30.0408589Z D6_ARCHIVE_NEGATIVE REJECTED original_unchanged=true
+2026-12-15T18:28:30.0697568Z ab401e4c0e2f797efa407ad821074d27b3fffb74d208463da98107764b627c3a  desktop/scripts/task18/d6-negative-verification.py
+2026-12-15T18:28:30.0699123Z dde07ac902ebd6074722d09a6377f43b5d50bc2303f539d759f7cdd750f66eee  desktop/scripts/task18/d6-technical-gate.py
+2026-12-15T18:28:30.0700231Z fee05fa70063b8adf8f1b95fb7ce9b9ceea054a5da4e16ca1d58ef88d87faa3f  desktop/scripts/task18/test_d6_final_readiness.py
+2026-12-15T18:28:30.0701929Z 2f6362d171ed042b338b9615942a80c4b05ab539e31ab668e99097936c27ec49  desktop/scripts/task18/d6-private-log.ps1
+2026-12-15T18:28:30.0703039Z 7fb3282667e40b67b3687694ba7fa73e1ae83918d79b2ffff00177f9d6cf571b  desktop/scripts/task18/d6-public-summary.py
+
+{"run":49615473694,"job":152796112566,"source":"410c04372185c018175f058a9bab72fdb5ec166a","conclusion":"success"}
+2026-12-15T18:29:35.8296992Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T18:29:37.4470160Z test_distribution_exclusion (test_d6_log_contract.LogTests.test_distribution_exclusion) ... ok
+2026-12-15T18:29:38.7526365Z test_native_nonzero (test_d6_log_contract.LogTests.test_native_nonzero) ... ok
+2026-12-15T18:29:38.8671579Z test_summary_allowlist (test_d6_log_contract.LogTests.test_summary_allowlist) ... ok
+2026-12-15T18:29:38.8673447Z Ran 3 tests in 1.420s
+2026-12-15T18:29:38.8673838Z OK
+2026-12-15T18:29:38.8919090Z ab401e4c0e2f797efa407ad821074d27b3fffb74d208463da98107764b627c3a  desktop/scripts/task18/d6-negative-verification.py
+2026-12-15T18:29:38.8920377Z dde07ac902ebd6074722d09a6377f43b5d50bc2303f539d759f7cdd750f66eee  desktop/scripts/task18/d6-technical-gate.py
+2026-12-15T18:29:38.8921682Z e6f8696aa638fac9f1a531e8713a1a1defa96b18aa1011d05a18eb8b17de692f  desktop/scripts/task18/test_d6_log_contract.py
+2026-12-15T18:29:38.8923722Z 456fdce36d1a58d845d1f67b8000e0dfc0f8b3ca5a81073dfaae0ef91856d2d4  desktop/scripts/task18/d6-private-log.ps1
+2026-12-15T18:29:38.8925497Z 7fb3282667e40b67b3687694ba7fa73e1ae83918d79b2ffff00177f9d6cf571b  desktop/scripts/task18/d6-public-summary.py
+
+{"run":49615473694,"job":152796112915,"source":"410c04372185c018175f058a9bab72fdb5ec166a","conclusion":"success"}
+2026-12-15T18:29:42.9078311Z test_distribution_exclusion (test_d6_log_contract.LogTests.test_distribution_exclusion) ... ok
+2026-12-15T18:29:43.5085123Z test_native_nonzero (test_d6_log_contract.LogTests.test_native_nonzero) ... ok
+2026-12-15T18:29:43.9416831Z test_summary_allowlist (test_d6_log_contract.LogTests.test_summary_allowlist) ... ok
+2026-12-15T18:29:43.9417947Z Ran 3 tests in 1.038s
+2026-12-15T18:29:43.9418372Z OK
