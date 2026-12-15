@@ -451,17 +451,18 @@ test('GC approved PRODUCT oracle is exposed by Worker, Manager, Dashboard and Mo
 });
 
 test('Task17 shared GC two authenticated workers preserve one event through approved edit and restore into actual XLSX',opts,async()=>{
- const date=h.vnDate(-8);
+ for(const [offset,physicalDeduction] of [[-8,0],[-9,null]]){
+ const date=h.vnDate(offset);
  const ids=[];
  for(const [token,hours,key] of [[state.workerToken,3,'a'],[state.secondWorkerToken,4,'b']]){
-  const body=reportBody('task17-shared-'+key,['SYNTH-X']);
+  const body=reportBody('task17-shared-'+offset+'-'+key,['SYNTH-X']);
   body.work_date=date;body.total_time=hours;body.actual_time=hours;body.machine_lines[0].machine_time_hours=hours;
   body.worker_total_hours=hours;body.worker_deduction_hours=key==='a'?0.5:1;
   const submitted=await h.submitReport(token,body);assert.equal(submitted.status,201,JSON.stringify(submitted.body));ids.push(submitted.body.id);
  }
  const [lines]=await state.db.query('SELECT id,product_code FROM production_temp_machine_lines WHERE temp_report_id IN (?,?) ORDER BY id',ids);
  assert.equal(lines.length,2);
- const created=await postEvent({...eventBody(lines[0]),work_date:date,machine_time_hours:8,physical_deduction_hours:0,temp_machine_line_ids:lines.map(l=>l.id)});
+ const created=await postEvent({...eventBody(lines[0]),work_date:date,machine_time_hours:8,physical_deduction_hours:physicalDeduction,temp_machine_line_ids:lines.map(l=>l.id)});
  assert.equal(created.status,201,JSON.stringify(created.body));
  const eventId=Number(created.body.data.id);
  const approvedEvent=await h.request('POST',eventsUrl+'/'+eventId+'/approve',{token:state['gc-manager']});
@@ -490,14 +491,20 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  const reports=gc.reports.filter(r=>approvedIds.map(Number).includes(Number(r.id)));
  assert.equal(reports.length,2);assert.equal(reports.reduce((n,r)=>n+r.machineAccounting.grossHours,0),8);
  const events=gc.physicalMachineEvents.filter(e=>Number(e.id)===eventId);assert.equal(events.length,1);
- assert.equal(Number(events[0].physical_deduction_hours),0);assert.notEqual(events[0].physical_deduction_hours,null);
+ assert.equal(events[0].physical_deduction_hours===null?null:Number(events[0].physical_deduction_hours),physicalDeduction);
+ const dashboard=await h.request('GET', '/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',{token:state['gc-admin']});
+ assert.equal(dashboard.status,200,JSON.stringify(dashboard.body));
+ const {machine_performance:machine,worker_summary:workers}=dashboard.body.data;
+ assert.equal(machine.gross_machine_hours,8);assert.equal(machine.physical_deduction_hours,physicalDeduction);assert.equal(machine.net_machine_hours,physicalDeduction===null?null:8);
+ if(physicalDeduction===0)assert.equal(machine.maximum_output,800);
+ for(const [worker,net,plan] of [[state.worker,2.5,250],[state.historicalWorker,3,150]]){const row=workers.find(r=>Number(r.worker_id)===worker.workerId);assert.ok(row);assert.equal(row.worker_hours,net);assert.equal(row.planned_output,plan);}
  const {buildProcessWorkbookLocal}=require('../../../desktop/electron/monthlyWorkbookLocal.cjs');
  const ExcelJS=require(require.resolve('exceljs',{paths:[require('node:path').resolve(__dirname,'../../../desktop')]}));
  const built=await buildProcessWorkbookLocal({date,payload,processCode:'GC'});
  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(built.buffer);
  const sheet=workbook.getWorksheet('_KTC_MACHINE_EVENTS');
  const rows=[];for(let i=2;i<=sheet.rowCount;i++)if(Number(sheet.getCell(i,1).value)===eventId)rows.push(i);
- assert.equal(rows.length,1);assert.equal(sheet.getCell(rows[0],11).value,8);assert.equal(sheet.getCell(rows[0],15).value,0);
+ assert.equal(rows.length,1);assert.equal(sheet.getCell(rows[0],11).value,8);assert.equal(sheet.getCell(rows[0],15).value,physicalDeduction);
  const snapshot=workbook.getWorksheet('_KTC_SYNC');
  assert.ok(snapshot);
  const mapping=new Map(JSON.parse(String(snapshot.getCell('A1').value)).columns.map(c=>[c.key,c.index]));
@@ -506,5 +513,6 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  for(let i=5;i<=visible.rowCount;i++){const id=Number(visible.getCell(i,mapping.get('id')).value);if(approvedIds.map(Number).includes(id))workerRows.push(i);}
  assert.equal(workerRows.length,2);
  assert.deepEqual(workerRows.map(i=>Number(visible.getCell(i,mapping.get('deductionTime')).value)).sort((a,b)=>a-b),[0.5,1]);
- console.log('TASK17_SHARED_GC_HTTP_DB_XLSX_PASS');
+ console.log('TASK17_SHARED_GC_HTTP_DB_XLSX_PASS',physicalDeduction);
+ }
 });
