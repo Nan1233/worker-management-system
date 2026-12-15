@@ -25,6 +25,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Desktop Excel smoke and export regression
         run: npm run smoke:excel
+      - name: Verified workbook backup and restore
+        run: node --test tests/verified-workbook-backup.test.cjs
       - name: Shared-machine physical event XLSX round trip
         run: node --test tests/phase2-gc-xlsx-roundtrip.test.cjs tests/monthly-workbook-physical-events.test.cjs tests/company-excel-shared-machine.test.cjs
       - name: Calculation engine parity

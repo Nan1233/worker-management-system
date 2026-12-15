@@ -245,6 +245,7 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
         if (source.length !== stat.size || !source.equals(staged) || staged.length === 0) {
           throw new Error('Excel backup verification failed');
         }
+        await require('./verifiedWorkbookBackup.cjs').validateWorkbook(staged);
         await fs.copyFile(stagedPath, backupPath, fsSync.constants.COPYFILE_EXCL);
       } finally {
         await fs.rm(stagedPath, { force: true }).catch(() => {});
@@ -254,6 +255,7 @@ async function backupExistingExcel(filePath, syncDate, exportRoot) {
       return backupPath;
     } catch (error) {
       if (error?.code === 'EEXIST') {
+        await require('./verifiedWorkbookBackup.cjs').readVerifiedBackup(backupPath);
         await writeLog('INFO', 'EXCEL_DAILY_BACKUP_ALREADY_EXISTS', { filePath, backupPath, syncDate });
         await pruneExcelBackupRetention(processBackupRoot);
         return backupPath;

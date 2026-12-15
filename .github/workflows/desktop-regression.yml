@@ -36,6 +36,8 @@ jobs:
         run: npm run check
       - name: Excel regression suite
         run: npm run smoke:excel
+      - name: Verified workbook backup and restore
+        run: node --test tests/verified-workbook-backup.test.cjs
       - name: Portable update safety
         run: npm run test:portable-upgrade
       - name: Startup regression

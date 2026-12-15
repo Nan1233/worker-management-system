@@ -1,0 +1,44 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const os=require('node:os');
+const path=require('node:path');
+const ExcelJS=require('exceljs');
+const {readVerifiedBackup,restoreWorkbookCopy}=require('../electron/verifiedWorkbookBackup.cjs');
+async function fixture(fn) {
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-restore-'));
+ try {
+  const backup=path.join(dir,'backup.xlsx'),target=path.join(dir,'restored.xlsx');
+  const w=new ExcelJS.Workbook(),s=w.addWorksheet('Production');
+  s.getCell('A1').value=40;s.getCell('B1').value={formula:'A1*2',result:80};s.getCell('B1').numFmt='0.00';s.getCell('B1').font={bold:true};
+  s.mergeCells('A3:B3');w.addWorksheet('_KTC_SYNC').state='veryHidden';
+  await w.xlsx.writeFile(backup);
+  await fn(backup,target);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+}
+test('restore actual XLSX preserves bytes, formulas, formatting and hidden metadata',()=>fixture(async(b,t)=>{
+ await restoreWorkbookCopy(b,t);
+ assert.deepEqual(await fs.readFile(t),await fs.readFile(b));
+ const w=new ExcelJS.Workbook();await w.xlsx.readFile(t);
+ const s=w.getWorksheet('Production');
+ assert.equal(s.getCell('A1').value,40);assert.deepEqual(s.getCell('B1').value,{formula:'A1*2',result:80});
+ assert.equal(s.getCell('B1').numFmt,'0.00');assert.equal(s.getCell('B1').font.bold,true);assert.equal(s.getCell('B3').isMerged,true);
+ assert.equal(w.getWorksheet('_KTC_SYNC').state,'veryHidden');
+}));
+test('corrupt backup is rejected without touching existing workbook',()=>fixture(async(b,t)=>{
+ await fs.copyFile(b,t);const old=await fs.readFile(t);await fs.writeFile(b,'broken');
+ await assert.rejects(readVerifiedBackup(b));await assert.rejects(restoreWorkbookCopy(b,t));assert.deepEqual(await fs.readFile(t),old);
+}));
+test('existing target and simulated locked target never overwrite data',()=>fixture(async(b,t)=>{
+ await fs.copyFile(b,t);const old=await fs.readFile(t);
+ await assert.rejects(restoreWorkbookCopy(b,t),{code:'EEXIST'});
+ await assert.rejects(restoreWorkbookCopy(b,t,{...fs,open:async()=>{throw Object.assign(Error('locked'),{code:'EBUSY'});}}),{code:'EBUSY'});
+ assert.deepEqual(await fs.readFile(t),old);
+}));
+test('partial write failure removes incomplete restore and retains original backup',()=>fixture(async(b,t)=>{
+ const old=await fs.readFile(b);
+ const io={...fs,open:async(...args)=>{const h=await fs.open(...args);return {writeFile:async(bytes)=>{await h.writeFile(bytes.subarray(0,32));throw Object.assign(Error('disk full'),{code:'ENOSPC'});},sync:()=>h.sync(),close:()=>h.close()};}};
+ await assert.rejects(restoreWorkbookCopy(b,t,io),{code:'ENOSPC'});
+ await assert.rejects(fs.stat(t),{code:'ENOENT'});assert.deepEqual(await fs.readFile(b),old);
+}));
