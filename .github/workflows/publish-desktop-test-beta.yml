@@ -102,10 +102,12 @@ jobs:
             ktcUpdateChannel: 'beta'
           };
           config.buildVersion = pkg.version.split('-')[0];
+          config.publish = [{ provider: 'github', owner: 'Nan1233', repo: 'worker-management-system', channel: 'beta' }];
           config.win = {
             ...(config.win || {}),
-            signAndEditExecutable: false
+            signAndEditExecutable: true
           };
+          config.files = [...new Set([...config.files, 'assets/icon.ico', 'assets/icon.png'])];
           config.forceCodeSigning = false;
           fs.writeFileSync(
             '.electron-builder.production-beta.generated.json',
