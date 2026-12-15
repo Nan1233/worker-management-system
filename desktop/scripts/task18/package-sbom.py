@@ -7,6 +7,7 @@ import re
 import stat
 import sys
 import tempfile
+import subprocess
 import zipfile
 
 def load(name):
@@ -91,6 +92,8 @@ def classify(root,files,layer):
             c=component("Node.js",None,"runtime","NOASSERTION",layer)
         elif low in ("runtime/7z.exe","runtime/7z.dll"):
             c=component("7-Zip","26.06","runtime","NOASSERTION",layer)
+        elif low.startswith(("resources/app/electron/","resources/shared/","resources/app/scripts/task18/")) and not low.endswith((".exe",".dll",".node",".pyd")):
+            c=component("KTC application code",None,"first-party","UNLICENSED",layer)
         elif low.endswith((".exe",".dll",".node",".pyd",".pak",".asar",".7z")):
             c=component(pathlib.PurePosixPath(name).name,None,"unresolved-binary","NOASSERTION",layer+"!/"+name)
         else:
@@ -117,7 +120,10 @@ def build(root,source,run,tool,gui_zip=None):
                     if pathlib.PurePosixPath(r["path"]).name.lower()=="app-64.7z":
                         inner=work/("inner-"+str(i)+"-"+str(j))
                         pe.extract(outer/r["path"],inner,tool)
-                        layers.append(classify(inner,scan(inner),name+"!/"+r["path"]))
+                        inner_rows=scan(inner)
+                        require(not any(x["path"].lower().endswith(".asar") for x in inner_rows),"ASAR layout needs dedicated parser")
+                        layers.append(classify(inner,inner_rows,name+"!/"+r["path"]))
+                require(not any(x["path"].lower().endswith(".asar") for x in rows),"ASAR layout needs dedicated parser")
             elif name.lower().endswith("7z2606-src.7z"):
                 dest=work/("source-"+str(i))
                 pe.extract(root/name,dest,tool)
@@ -126,6 +132,7 @@ def build(root,source,run,tool,gui_zip=None):
             dest=work/"gui"
             unzip(pathlib.Path(gui_zip),dest)
             layers.append(classify(dest,scan(dest),"GUI build payload (pre-embed)"))
+    require(sum(len(l["files"]) for l in layers)<=MAX_FILES and sum(f["size"] for l in layers for f in l["files"])<=MAX_BYTES,"aggregate inventory limit")
     return dict(schema="ktc-exact-inventory-v1",source=source,run=str(run),inventory_sha256=digest(top),layers=layers)
 
 def verify(root,manifest,source,run,tool,gui_zip=None):
@@ -137,5 +144,7 @@ if __name__=="__main__":
     root,out,source,run,tool,*extra=sys.argv[1:]
     result=build(root,source,run,tool,extra[0] if extra else None)
     target=pathlib.Path(out)
+    require(not target.resolve().is_relative_to(pathlib.Path(root).resolve()),"output must be outside inventoried bundle")
     target.write_bytes(canonical(result))
+    verify(root,json.loads(target.read_bytes()),source,run,tool,extra[0] if extra else None)
     print(json.dumps(dict(status="INVENTORY_GENERATED",source=source,run=run,inventory_sha256=result["inventory_sha256"],sbom_sha256=pe.sha(target),layers=len(result["layers"]),files=sum(len(l["files"]) for l in result["layers"]),components=sum(len(l["components"]) for l in result["layers"]))))
