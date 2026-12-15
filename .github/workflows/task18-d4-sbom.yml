@@ -1,0 +1,23 @@
+name: Task18 D4 SBOM regression
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  sbom:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-d4-sbom]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
+      - run: python desktop/scripts/task18/validate-cyclonedx.py "$RUNNER_TEMP/cdx"
+      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_standard_sbom.py -v
+      - if: always()
+        run: sha256sum desktop/scripts/task18/{cyclonedx-upstream.json,validate-cyclonedx.py,export-cyclonedx.py,verify-standard-sbom.py,test_standard_sbom.py}
