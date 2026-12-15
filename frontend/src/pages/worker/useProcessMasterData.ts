@@ -267,7 +267,7 @@ const PROCESS_ID_BY_CODE: Record<string, number> = {
  * The process_id relation in the master tables is the single source of truth
  * for which NG / Trừ giờ are available to each công đoạn.
  */
-export function useProcessMasterData(processId: number, processCode: string) {
+export function useProcessMasterData(processId: number, processCode: string, enabled = true) {
   const [machineOptions, setMachineOptions] = useState<MachineOption[]>([]);
   const [productOptions, setProductOptions] = useState<ProductStandardOption[]>([]);
   const [activeNgOptions, setActiveNgOptions] = useState<WorkerMasterOption[]>([]);
@@ -276,6 +276,12 @@ export function useProcessMasterData(processId: number, processCode: string) {
   const requestGeneration = useRef(0);
 
   const load = useCallback(async () => {
+    if (!enabled) {
+      requestGeneration.current += 1;
+      setMachineOptions([]); setProductOptions([]); setActiveNgOptions([]); setActiveDeductionOptions([]);
+      setLoading(true);
+      return;
+    }
     const resolvedProcessId = Number.isInteger(processId) && processId > 0
       ? processId
       : PROCESS_ID_BY_CODE[String(processCode || "").trim().toUpperCase()] || 0;
@@ -378,7 +384,7 @@ export function useProcessMasterData(processId: number, processCode: string) {
         setLoading(false);
       }
     }
-  }, [processId, processCode]);
+  }, [processId, processCode, enabled]);
 
   useEffect(() => {
     let alive = true;

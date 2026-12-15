@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { MutableRefObject } from "react";
 import type {
     DeductionKey, DeductionState, FormState, MachineLineState, NgKey,
@@ -41,6 +41,7 @@ export function useProcessDraftAutosave({
 }: Params): void {
     // Preserve the latest committed snapshot on pagehide for every process.
     const draftSnapshotRef = useRef<ProcessDraft | null>(null);
+    useLayoutEffect(() => () => { draftSnapshotRef.current = null; }, [process]);
     useEffect(() => {
         draftSnapshotRef.current = {
             version: 3, savedAt: Date.now(), process, form, deductions,

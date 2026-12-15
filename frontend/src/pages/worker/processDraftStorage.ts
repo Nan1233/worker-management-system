@@ -464,7 +464,7 @@ const notifyDraftSaveFailure = () => {
   try { window.dispatchEvent(new Event(PROCESS_DRAFT_SAVE_FAILED_EVENT)); } catch { /* noop */ }
 };
 
-export async function loadProcessDraftAsync(process: string): Promise<ProcessDraft | null> {
+export async function loadProcessDraftAsync(process: string, isCurrent: () => boolean = () => true): Promise<ProcessDraft | null> {
   const { workerId, workerCode } = getCurrentWorkerIdentity();
   if (workerId == null && !workerCode) return null;
   const key = keyFor(process, workerId, workerCode);
@@ -488,20 +488,23 @@ export async function loadProcessDraftAsync(process: string): Promise<ProcessDra
     hasMeaningfulProcessDraft(d) &&
     Number(d.savedAt || 0) > clearedAt(key));
   const current = getCurrentWorkerIdentity();
-  if (current.workerId !== workerId || current.workerCode !== workerCode) return null;
+  if (!isCurrent() || current.workerId !== workerId || current.workerCode !== workerCode) return null;
   const draft = candidates.sort((a, b) => b.savedAt - a.savedAt)[0];
   if (!draft) return null;
   const normalized = normalizeDraftForResume(draft);
   if (String(process).toLowerCase() === "do" || isDefaultSameDayShiftDraft(normalized)) return normalized;
   if (!window.confirm(buildDraftResumeMessage(normalized))) {
+    if (!isCurrent()) return null;
     await clearProcessDraftAsync(process);
     return null;
   }
-  return normalized;
+  return isCurrent() ? normalized : null;
 }
 
 export async function saveProcessDraftAsync(draft: ProcessDraft): Promise<void> {
   const { workerId, workerCode } = getCurrentWorkerIdentity();
+  // Never rebind an old mounted form to a newly authenticated worker.
+  if (!workerCode || String(draft.form.workerCode || '').trim() !== workerCode) return;
   if (workerId == null && !workerCode) return;
   const key = keyFor(draft.process, workerId, workerCode);
   try {

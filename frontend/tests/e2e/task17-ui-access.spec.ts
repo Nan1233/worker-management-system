@@ -3,7 +3,8 @@ import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, 
 import { mysql, validateTarget, verifyIdentity } from './task17-parity-harness';
 
 function diagnostics(page:Page){
- const errors:string[]=[],expectedFailures=new Set<string>();
+ const errors:string[]=[],expectedFailures=new Set<string>(), forbiddenMasterRequests:string[]=[];
+ page.on('response',r=>{const u=new URL(r.url());if(r.status()===403&&(/\\/api\\/(machines|product-standards)$/.test(u.pathname)||/\\/api\\/processes\\/\\d+\\/(defects|deductions)$/.test(u.pathname)))forbiddenMasterRequests.push(u.pathname+u.search);});
  page.on('pageerror',e=>errors.push('pageerror: '+e.message));
  page.on('console',m=>{if(m.type()==='error'){
   const url=m.location().url||'';
@@ -12,7 +13,7 @@ function diagnostics(page:Page){
   if([...expectedFailures].some(key=>{const [path,status]=key.split('|');return url.includes(path)&&m.text().includes('status of '+status);}))return;
   errors.push('console: '+m.text()+' '+url);
  }});
- return {errors,expectedFailures};
+ return {errors,expectedFailures,forbiddenMasterRequests};
 }
 async function layout(page:Page,name:string){
  await expect(page.locator('body')).toBeVisible();
@@ -71,6 +72,7 @@ test('E2E03 protected routes and real API role/process/owner scope',async({brows
      await expect(p.getByText(/Không có báo cáo chờ duyệt|Không có báo cáo|Đang tải báo cáo/).first()).toBeVisible();
      await layout(p,actor.role+'-reports');
     }
+    expect(diag.forbiddenMasterRequests).toEqual([]);
     expect(diag.errors).toEqual([]);
     console.log('TASK17_E2E03_ROLE_SCOPE_PASS '+actor.role);
    }finally{await c.close();}
@@ -114,9 +116,12 @@ test('E2E03 shared draft isolation across real logins and process switches',asyn
    await expect(p.locator('#productName')).toHaveValue(product);await expect(p.locator('#ttOk')).toHaveValue(String(ok));await expect(p.locator('#workerWorkDate')).toHaveValue(date);
   };
   await loginWorker(p,'E2E-ALL');const first=await save('kiem-1','E2ELIFEK1',31);
+  const documentMarker=await p.evaluate(()=>{document.documentElement.dataset.draftNavigationProbe='same-document';return performance.timeOrigin;});
   await layout(p,'draft-owner-a-k1');
   // Same component, direct hash switch: no full page reload to mask stale state.
   await open('kiem-2');await expect(p.locator('#productName')).toHaveValue('');await expect(p.locator('#ttOk')).toHaveValue('');
+  expect(await p.evaluate(()=>({origin:performance.timeOrigin,marker:document.documentElement.dataset.draftNavigationProbe}))).toEqual({origin:documentMarker,marker:'same-document'});
+  expect(await p.evaluate(()=>Object.keys(localStorage).some(k=>{try{const d=JSON.parse(localStorage.getItem(k)||'null');return d?.process==='kiem-2'&&d.ownerWorkerCode==='E2E-ALL'&&d.form?.productName==='E2ELIFEK1';}catch{return false;}}))).toBe(false);
   const second=await save('kiem-2','E2ELIFEK2',42);
   await resume('kiem-1','E2ELIFEK1',31,first);
   await layout(p,'draft-process-resume');

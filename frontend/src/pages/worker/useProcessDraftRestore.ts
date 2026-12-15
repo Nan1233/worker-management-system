@@ -41,7 +41,7 @@ export function useProcessDraftRestore({
         let cancelled = false;
         isRestoringDraftRef.current = true;
         if (!ownerReady) return;
-        void loadProcessDraftAsync(process).then((draft) => {
+        void loadProcessDraftAsync(process, () => !cancelled).then((draft) => {
             if (cancelled) return;
             if (!draft) {
                 isRestoringDraftRef.current = false;

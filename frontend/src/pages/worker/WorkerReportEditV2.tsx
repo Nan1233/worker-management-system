@@ -126,6 +126,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const readOnly = !pathname.endsWith("/edit");
   const source = searchParams.get("source") === "approved" ? "approved" : "pending";
   const [report, setReport] = useState<any>(null);
+  const [authorizedReportKey, setAuthorizedReportKey] = useState('');
+  const reportKey = JSON.stringify([storedRole, id, source]);
   const originalUpdatedAtRef = useRef<string | null>(null);
   const [changeReason, setChangeReason] = useState("");
   const [form, setRawForm] = useState<FormState>(initialForm);
@@ -172,7 +174,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const process = slug(report?.process_code);
   const capabilities = useMemo(() => getProcessCapabilities(process), [process]);
   const processId = getCanonicalProcessId(Number(report?.process_id) || 0, capabilities.processCode);
-  const { machineOptions, productOptions, activeNgOptions, activeDeductionOptions, loadingMasterData: masterLoading } = useProcessMasterData(processId, capabilities.processCode);
+  const { machineOptions, productOptions, activeNgOptions, activeDeductionOptions, loadingMasterData: masterLoading } = useProcessMasterData(processId, capabilities.processCode, Boolean(report && authorizedReportKey === reportKey));
   useEffect(() => setLoadingMasterData(masterLoading), [masterLoading]);
   const updateLine = useCallback((index: number, patch: Partial<MachineLineState>) => setMachineLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line)), []);
   const { refreshMachineLineStandard, invalidateMachineLineStandardRequests } = useMachineLineStandardLookup({
@@ -209,6 +211,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         if (!alive) return;
         originalUpdatedAtRef.current = source === "approved" ? (data.updated_at || null) : null;
         setReport(data);
+        setAuthorizedReportKey(reportKey);
         const rawMachineLines = Array.isArray(data.machine_lines) ? data.machine_lines : Array.isArray(data.machineLines) ? data.machineLines : [];
         const isMachineReport = String(data.operation_mode || "").toUpperCase() === "MACHINE" || rawMachineLines.length > 0;
         const legacyMachine = s(data.machine_no).split(",").map((v) => v.trim()).filter(Boolean)[0] || "";
@@ -259,12 +262,12 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         setExtraData(Object.fromEntries(Object.entries(rawExtra).filter(([key, value]) => (typeof value === "string" || typeof value === "number") && key !== "adjustment_count" && key !== "work_type" && key !== "k2_shortage_hours" && key !== "gc_kqd_first_v1").map(([key, value]) => [key, value == null ? "" : String(value)])));
         setReport({ ...data, __edit_machine_lines: editMachineLines, __k2_shortage_hours: k2F, __gc_kqd_first_rows: kqdFirstRows });
       } catch (e: any) {
-        if (alive) setError(e?.response?.data?.message || e?.message || "Không tải được báo cáo.");
+        if (alive) { setReport(null); setAuthorizedReportKey(''); setError(e?.response?.data?.message || e?.message || "Không tải được báo cáo."); }
       } finally { if (alive) setLoading(false); }
     };
     void load();
     return () => { alive = false; };
-  }, [id, managerRoute, readOnly, source, writeForm]);
+  }, [id, managerRoute, readOnly, source, writeForm, reportKey]);
 
   useEffect(() => {
     if (managerRoute) {

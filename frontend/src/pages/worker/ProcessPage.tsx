@@ -123,7 +123,14 @@ import type {
     OperationMode,
     OperationType,
 } from "./processPageConfig";
+// A route/owner change is a new form lifecycle, not a mutation of the old form.
 function ProcessPage() {
+    const { process = "cat-long" } = useParams();
+    const user = getStoredUser();
+    return <ProcessPageSession key={JSON.stringify([user?.id, user?.worker_id, user?.worker_code, process])} />;
+}
+
+function ProcessPageSession() {
 
     const { showToast } = useToast();
     const submitLockRef = useRef(false);
@@ -204,7 +211,10 @@ function ProcessPage() {
         activeNgOptions,
         activeDeductionOptions,
         loadingMasterData,
-    } = useProcessMasterData(processInfo.id, processCode);
+     } = useProcessMasterData(processInfo.id, processCode, Boolean(
+        worker && workerCanAccessProcess(worker, getProcessFormSchema(process).processId, processCode)
+        && String(worker.worker_code) === String(getStoredUser()?.worker_code ?? "")
+    ));
 
 
     useEffect(() => {
@@ -717,10 +727,11 @@ const machineAutocompleteOptions =
                     const workerData =
                         await getCurrentWorker();
 
+                    if (!isCurrentRequest()) return;
                     const schema = getProcessFormSchema(process);
                     if (!workerCanAccessProcess(workerData, schema.processId, schema.processCode)) {
                         showToast("Bạn chưa được phân công công đoạn này.", "error");
-                        navigate("/worker/process", { replace: true });
+                        navigate("/worker/process/select", { replace: true });
                         return;
                     }
 
@@ -832,7 +843,7 @@ const machineAutocompleteOptions =
 
 
         void loadWorkerInfo();
-
+        return () => { workerInfoRequestSeqRef.current += 1; };
     }, [navigate, process, showToast]);
         // =====================================================
     // INPUT THÔNG THƯỜNG
