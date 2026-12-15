@@ -1,0 +1,85 @@
+Sanitized selected execution log; excludes checkout credentials/environment and unrelated setup output. Original runner checksums in evidence JSON.
+  KTC_TASK18_BUDGET_VERIFIED: 1
+  KTC_TASK18_ARTIFACTS: 0
+  KTC_TASK18_BUDGET_VERIFIED: 1
+  KTC_TASK18_ARTIFACTS: 0
+  KTC_TASK18_BUDGET_VERIFIED: 1
+  KTC_TASK18_ARTIFACTS: 0
+  KTC_TASK18_BUDGET_VERIFIED: 1
+  KTC_TASK18_ARTIFACTS: 0
+  KTC_TASK18_BUDGET_VERIFIED: 1
+  KTC_TASK18_ARTIFACTS: 0
+  KTC_TASK18_BUDGET_VERIFIED: 1
+  KTC_TASK18_ARTIFACTS: 0
+TASK18_STORAGE_MODE=0 (0=logs only; no artifact upload)
+TASK18_PREFLIGHT_ONLY_PASS
+# Subtest: both desktop package configurations include complete XLBV dependency closure
+ok 1 - both desktop package configurations include complete XLBV dependency closure
+# Subtest: original Excel adapter loads from isolated packaged resource layout without repository fallback
+ok 2 - original Excel adapter loads from isolated packaged resource layout without repository fallback
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 159.0197
+  • building        target=nsis file=release-task18\1.9.26\KTC-Task18-Setup.exe archs=x64 oneClick=false perMachine=false
+  • file signing skipped via signExecutable configuration  file=release-task18\1.9.26\KTC-Task18-Setup.__uninstaller.exe
+  • file signing skipped via signExecutable configuration  file=release-task18\1.9.26\KTC-Task18-Setup.exe
+  • building        target=portable file=release-task18\1.9.26\KTC-Task18-Portable.exe archs=x64
+  • file signing skipped via signExecutable configuration  file=release-task18\1.9.26\KTC-Task18-Portable.exe
+TASK18_PACKAGED_SHARED_LOAD_PASS version=1.9.26
+  • building        target=nsis file=release-task18\1.9.27\KTC-Task18-Setup.exe archs=x64 oneClick=false perMachine=false
+  • file signing skipped via signExecutable configuration  file=release-task18\1.9.27\KTC-Task18-Setup.__uninstaller.exe
+  • file signing skipped via signExecutable configuration  file=release-task18\1.9.27\KTC-Task18-Setup.exe
+TASK18_PACKAGED_SHARED_LOAD_PASS version=1.9.27
+{"stage":"boot-failed","pid":9072,"kind":"setup","phase":"failed-upgrade","version":"1.9.27","error":"TASK18_EXPECTED_MIGRATION_FAILURE","code":""}
+TASK18_EVIDENCE backup-audit.json
+TASK18_EVIDENCE build-manifest.json
+TASK18_EVIDENCE checksums.sha256
+TASK18_EVIDENCE failed-upgrade-audit.json
+TASK18_EVIDENCE portable-initial-process-tree.json
+TASK18_EVIDENCE portable-restart-process-tree.json
+TASK18_EVIDENCE results.json
+TASK18_EVIDENCE rollback-audit.json
+TASK18_EVIDENCE upgrade-audit.json
+TASK18_EVIDENCE portable-initial\database-audit.json
+TASK18_EVIDENCE portable-initial\independent-after.json
+TASK18_EVIDENCE portable-initial\independent-before.json
+TASK18_EVIDENCE portable-initial\results.json
+TASK18_EVIDENCE portable-initial\runtime-identity.json
+TASK18_EVIDENCE portable-restart\independent-after.json
+TASK18_EVIDENCE portable-restart\restart.json
+TASK18_EVIDENCE portable-restart\runtime-identity.json
+TASK18_EVIDENCE setup-initial\database-audit.json
+TASK18_EVIDENCE setup-initial\independent-after.json
+TASK18_EVIDENCE setup-initial\independent-before.json
+TASK18_EVIDENCE setup-initial\results.json
+TASK18_EVIDENCE setup-initial\runtime-identity.json
+TASK18_EVIDENCE setup-restart\independent-after.json
+TASK18_EVIDENCE setup-restart\restart.json
+TASK18_EVIDENCE setup-restart\runtime-identity.json
+TASK18_EVIDENCE setup-rollback\independent-after.json
+TASK18_EVIDENCE setup-rollback\restart.json
+TASK18_EVIDENCE setup-rollback\runtime-identity.json
+TASK18_EVIDENCE setup-upgrade\independent-after.json
+TASK18_EVIDENCE setup-upgrade\restart.json
+TASK18_EVIDENCE setup-upgrade\runtime-identity.json
+TASK18_DIAGNOSTIC portable-initial.stderr.log
+TASK18_DIAGNOSTIC portable-restart.stderr.log
+TASK18_DIAGNOSTIC setup-failed-upgrade.stderr.log
+TASK18_EXPECTED_MIGRATION_FAILURE
+TASK18_DIAGNOSTIC setup-initial.stderr.log
+Error occurred in handler for 'ktc-apply-excel-db-sync': Error: Hãy xem trước dữ liệu trước khi nhập.
+Error occurred in handler for 'ktc-apply-report-import': Error: Hãy chọn và xem trước file Excel trước khi áp dụng.
+  code: 'KTC_IMPORT_PREVIEW_REQUIRED'
+Error occurred in handler for 'ktc-apply-report-import': Error: Workbook này đã được nhập thành công. Hãy cập nhật Excel từ hệ thống trước khi nhập lại.
+Error occurred in handler for 'ktc-apply-report-import': Error: Phiên xem trước file Excel đã hết hạn. Hãy chọn lại file.
+  code: 'KTC_IMPORT_PREVIEW_EXPIRED'
+Error occurred in handler for 'ktc-apply-report-import': Error: Excel đã thay đổi sau khi xem trước. Hãy xem trước lại.
+[2026-12-15T12:19:49.891Z] [WARN] EXCEL_IMPORT_RECONCILIATION_REQUIRED {"keys":["f8732542845d8a7c7c9d6046fe0b6669ae36b3f38c2a0c1ee14432d21c713350"],"succeeded":0,"failed":1,"results":[{"id":18001,"success":false,"code":"STALE_VERSION","updated_at":"2026-12-14T02:00:02.000Z"}]}
+TASK18_DIAGNOSTIC setup-restart.stderr.log
+TASK18_DIAGNOSTIC setup-rollback.stderr.log
+TASK18_DIAGNOSTIC setup-upgrade.stderr.log

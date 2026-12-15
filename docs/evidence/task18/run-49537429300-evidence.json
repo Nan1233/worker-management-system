@@ -1,0 +1,1167 @@
+{
+  "source": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
+  "run": 49537429300,
+  "job": 152517330330,
+  "scope": "CI emitted JSON; raw EXE/XLSX/SQLite not independently downloaded",
+  "records": {
+    "backup-audit.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 1,
+      "revision": 2,
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "1c1f49895b6e9d5253eb126ef00d2beac5d224305ce28e334728ce5d8320969b"
+    },
+    "build-manifest.json": {
+      "files": [
+        {
+          "signature": "NotSigned",
+          "schema": 1,
+          "version": "1.9.26",
+          "size": 138344289,
+          "sha256": "EA80CB4FEF7D1E4F8C047BC380D0583913966EACA3E5FD0B2ECD1C2EE8C34397",
+          "name": "1.9.26/KTC-Task18-Setup.exe"
+        },
+        {
+          "signature": "NotSigned",
+          "schema": 1,
+          "version": "1.9.26",
+          "size": 123523121,
+          "sha256": "5CE642D2356644B0E1C891BB1522341C6ACE5E8FB8C041BB90A12BEEDFB87B36",
+          "name": "1.9.26/KTC-Task18-Portable.exe"
+        },
+        {
+          "signature": "NotSigned",
+          "schema": 2,
+          "version": "1.9.27",
+          "size": 138344279,
+          "sha256": "5360C01FAC543AFCF2EEBA1FDEA8326C06223CF97594A0710954A61C2FD56F14",
+          "name": "1.9.27/KTC-Task18-Setup.exe"
+        }
+      ],
+      "profile": "acceptance",
+      "sha": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
+      "electron": "45.6.0",
+      "provenance": "same source SHA, two dedicated versions with actual synthetic schema migration",
+      "arch": "x64"
+    },
+    "failed-upgrade-audit.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 1,
+      "revision": 2,
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "993627789b9673b058d23a231ab8974bb2ec9849b689dbdbec3fdbbbce9749f4"
+    },
+    "portable-initial-process-tree.json": [
+      {
+        "ProcessId": 3676,
+        "ParentProcessId": 5884,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      },
+      {
+        "ProcessId": 4608,
+        "ParentProcessId": 3676,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      },
+      {
+        "ProcessId": 5884,
+        "ParentProcessId": 6316,
+        "ExecutablePath": "D:\\a\\worker-management-system\\worker-management-system\\desktop\\release-task18\\1.9.26\\KTC-Task18-Portable.exe"
+      },
+      {
+        "ProcessId": 6160,
+        "ParentProcessId": 3676,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      },
+      {
+        "ProcessId": 8696,
+        "ParentProcessId": 3676,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      }
+    ],
+    "portable-restart-process-tree.json": [
+      {
+        "ProcessId": 2108,
+        "ParentProcessId": 7420,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      },
+      {
+        "ProcessId": 2392,
+        "ParentProcessId": 7420,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      },
+      {
+        "ProcessId": 3580,
+        "ParentProcessId": 7420,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      },
+      {
+        "ProcessId": 7420,
+        "ParentProcessId": 8512,
+        "ExecutablePath": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe"
+      },
+      {
+        "ProcessId": 8512,
+        "ParentProcessId": 6316,
+        "ExecutablePath": "D:\\a\\worker-management-system\\worker-management-system\\desktop\\release-task18\\1.9.26\\KTC-Task18-Portable.exe"
+      }
+    ],
+    "results.json": {
+      "scope": "synthetic packaged runtime only",
+      "identities": {
+        "setup": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+        "portable": "84fee8de-2e98-4e90-8b57-50b822a7fa7a"
+      },
+      "storageMode": "0",
+      "source": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
+      "status": "PASS"
+    },
+    "rollback-audit.json": {
+      "restored": {
+        "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+        "schema": 1,
+        "revision": 2,
+        "row": {
+          "id": 18001,
+          "output": 192,
+          "updated_at": "2026-12-14T02:00:02.000Z",
+          "note": "synthetic only",
+          "revision": 2
+        },
+        "mutations": [
+          {
+            "seq": 1,
+            "report_id": 18001,
+            "old_output": 190,
+            "new_output": 191,
+            "old_version": "2026-12-14T02:00:00.000Z",
+            "new_version": "2026-12-14T02:00:01.000Z"
+          },
+          {
+            "seq": 2,
+            "report_id": 18001,
+            "old_output": 191,
+            "new_output": 192,
+            "old_version": "2026-12-14T02:00:01.000Z",
+            "new_version": "2026-12-14T02:00:02.000Z"
+          }
+        ],
+        "semantics": {
+          "id": 1,
+          "score": null,
+          "deduction": 0,
+          "score_type": "null",
+          "deduction_type": "real"
+        },
+        "count": 1,
+        "integrity": "ok",
+        "sha256": "1c1f49895b6e9d5253eb126ef00d2beac5d224305ce28e334728ce5d8320969b"
+      },
+      "quarantine": "restore-quarantine"
+    },
+    "upgrade-audit.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 2,
+      "revision": 3,
+      "row": {
+        "id": 18001,
+        "output": 193,
+        "updated_at": "2026-12-14T02:00:03.000Z",
+        "note": "synthetic only",
+        "revision": 3
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        },
+        {
+          "seq": 3,
+          "report_id": 18001,
+          "old_output": 192,
+          "new_output": 193,
+          "old_version": "2026-12-14T02:00:02.000Z",
+          "new_version": "2026-12-14T02:00:03.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "migration_tag": "v2",
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "eba9a578e795042eb90f20fcd2275914753b40b5a3ccbd72f2a59175b9e22982"
+    },
+    "portable-initial\\database-audit.json": {
+      "before": {
+        "id": 18001,
+        "output": 190,
+        "updated_at": "2026-12-14T02:00:00.000Z",
+        "note": "synthetic only",
+        "revision": 0,
+        "mutations": 0
+      },
+      "after": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2,
+        "mutations": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ]
+    },
+    "portable-initial\\independent-after.json": {
+      "identity": "84fee8de-2e98-4e90-8b57-50b822a7fa7a",
+      "schema": 1,
+      "revision": 2,
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "8ce90feeac09cfbd8cd5525b339e047927773bf16087d2c61caadbc2d720ef26"
+    },
+    "portable-initial\\independent-before.json": {
+      "identity": "84fee8de-2e98-4e90-8b57-50b822a7fa7a",
+      "schema": 1,
+      "revision": 0,
+      "row": {
+        "id": 18001,
+        "output": 190,
+        "updated_at": "2026-12-14T02:00:00.000Z",
+        "note": "synthetic only",
+        "revision": 0
+      },
+      "mutations": [],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "f723a7ce79b33579a4684cdc1ae6fd1ffa04fb5aa670672e7a333f4bbd70a81b"
+    },
+    "portable-initial\\results.json": {
+      "status": "PASS",
+      "scope": "Packaged Electron runtime, synthetic API/SQLite; no Office claim",
+      "checks": [
+        {
+          "name": "isolated-profile-and-db",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 190,
+            "updated_at": "2026-12-14T02:00:00.000Z",
+            "note": "synthetic only",
+            "revision": 0,
+            "mutations": 0
+          }
+        },
+        {
+          "name": "export-ipc",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 190,
+            "version": "2026-12-14T02:00:00.000Z",
+            "sha256": "393c473601583594133cd6a37cf2b536e18b49ce38384881ad99eef50b287612"
+          }
+        },
+        {
+          "name": "monthly-preview-apply",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 191,
+            "updated_at": "2026-12-14T02:00:01.000Z",
+            "note": "synthetic only",
+            "revision": 1,
+            "mutations": 1
+          }
+        },
+        {
+          "name": "monthly-no-duplicate",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 191,
+            "updated_at": "2026-12-14T02:00:01.000Z",
+            "note": "synthetic only",
+            "revision": 1,
+            "mutations": 1
+          }
+        },
+        {
+          "name": "re-export-version",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 191,
+            "version": "2026-12-14T02:00:01.000Z",
+            "sha256": "aedd17fdeb57b2fe6d5660177d8904282cb7eed495282ad284e944d931d4a1d5"
+          }
+        },
+        {
+          "name": "import-preview-apply",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "import-replay-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "final-workbook",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "version": "2026-12-14T02:00:02.000Z",
+            "sha256": "0cb701e3373c90d8abc2478e0eb8ca86f638e7489ce2cd88f9038ddc645c2cf9"
+          }
+        },
+        {
+          "name": "expired-preview-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "changed-file-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "stale-version-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "expired-api-session-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        }
+      ]
+    },
+    "portable-initial\\runtime-identity.json": {
+      "identity": "84fee8de-2e98-4e90-8b57-50b822a7fa7a",
+      "kind": "portable",
+      "phase": "initial",
+      "schema": 1,
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "arch": "x64",
+      "packaged": true,
+      "ready": true,
+      "pid": 3676,
+      "ppid": 5884,
+      "exe": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe",
+      "exeSha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+      "portableOuter": "D:\\a\\worker-management-system\\worker-management-system\\desktop\\release-task18\\1.9.26\\KTC-Task18-Portable.exe",
+      "portableSha256": "5ce642d2356644b0e1c891bb1522341c6ace5e8fb8c041bb90a12beedfb87b36",
+      "root": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]",
+      "userData": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]\\UserData",
+      "database": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]\\disposable.sqlite",
+      "exportRoot": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]\\exports",
+      "api": "http://127.0.0.1:60807/api",
+      "profile": "acceptance"
+    },
+    "portable-restart\\independent-after.json": {
+      "identity": "84fee8de-2e98-4e90-8b57-50b822a7fa7a",
+      "schema": 1,
+      "revision": 2,
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "8ce90feeac09cfbd8cd5525b339e047927773bf16087d2c61caadbc2d720ef26"
+    },
+    "portable-restart\\restart.json": {
+      "status": "PASS",
+      "identity": "84fee8de-2e98-4e90-8b57-50b822a7fa7a",
+      "kind": "portable",
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "exe": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe",
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "count": 1,
+      "mutations": 2,
+      "integrity": "ok",
+      "schema": 1,
+      "phase": "restart",
+      "portableOuter": "D:\\a\\worker-management-system\\worker-management-system\\desktop\\release-task18\\1.9.26\\KTC-Task18-Portable.exe"
+    },
+    "portable-restart\\runtime-identity.json": {
+      "identity": "84fee8de-2e98-4e90-8b57-50b822a7fa7a",
+      "kind": "portable",
+      "phase": "restart",
+      "schema": 1,
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "arch": "x64",
+      "packaged": true,
+      "ready": true,
+      "pid": 7420,
+      "ppid": 8512,
+      "exe": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\3NVfGTSQMm0B4uOLOPR41w3VltN\\KTC Task18 Acceptance.exe",
+      "exeSha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+      "portableOuter": "D:\\a\\worker-management-system\\worker-management-system\\desktop\\release-task18\\1.9.26\\KTC-Task18-Portable.exe",
+      "portableSha256": "5ce642d2356644b0e1c891bb1522341c6ace5e8fb8c041bb90a12beedfb87b36",
+      "root": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]",
+      "userData": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]\\UserData",
+      "database": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]\\disposable.sqlite",
+      "exportRoot": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-portable-[SESSION]\\exports",
+      "api": "http://127.0.0.1:54191/api",
+      "profile": "acceptance"
+    },
+    "setup-initial\\database-audit.json": {
+      "before": {
+        "id": 18001,
+        "output": 190,
+        "updated_at": "2026-12-14T02:00:00.000Z",
+        "note": "synthetic only",
+        "revision": 0,
+        "mutations": 0
+      },
+      "after": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2,
+        "mutations": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ]
+    },
+    "setup-initial\\independent-after.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 1,
+      "revision": 2,
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "1c1f49895b6e9d5253eb126ef00d2beac5d224305ce28e334728ce5d8320969b"
+    },
+    "setup-initial\\independent-before.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 1,
+      "revision": 0,
+      "row": {
+        "id": 18001,
+        "output": 190,
+        "updated_at": "2026-12-14T02:00:00.000Z",
+        "note": "synthetic only",
+        "revision": 0
+      },
+      "mutations": [],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "d11395b1c8f19ed63d249d96916c3dcdd0b57a2c525e94102f88630d873053f7"
+    },
+    "setup-initial\\results.json": {
+      "status": "PASS",
+      "scope": "Packaged Electron runtime, synthetic API/SQLite; no Office claim",
+      "checks": [
+        {
+          "name": "isolated-profile-and-db",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 190,
+            "updated_at": "2026-12-14T02:00:00.000Z",
+            "note": "synthetic only",
+            "revision": 0,
+            "mutations": 0
+          }
+        },
+        {
+          "name": "export-ipc",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 190,
+            "version": "2026-12-14T02:00:00.000Z",
+            "sha256": "e716caa0389d42ca49b45d4a7352217bb33f37e2da842aaf59e6cb3508fdd330"
+          }
+        },
+        {
+          "name": "monthly-preview-apply",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 191,
+            "updated_at": "2026-12-14T02:00:01.000Z",
+            "note": "synthetic only",
+            "revision": 1,
+            "mutations": 1
+          }
+        },
+        {
+          "name": "monthly-no-duplicate",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 191,
+            "updated_at": "2026-12-14T02:00:01.000Z",
+            "note": "synthetic only",
+            "revision": 1,
+            "mutations": 1
+          }
+        },
+        {
+          "name": "re-export-version",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 191,
+            "version": "2026-12-14T02:00:01.000Z",
+            "sha256": "12ce35f9d07bbb54d35a02d71c283661089def107d74560f094b1b8fd2fabacd"
+          }
+        },
+        {
+          "name": "import-preview-apply",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "import-replay-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "final-workbook",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "version": "2026-12-14T02:00:02.000Z",
+            "sha256": "3c5554ac353fda221047244bb5cfba6734cb186891d40fb32eb62be34ec7b934"
+          }
+        },
+        {
+          "name": "expired-preview-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "changed-file-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "stale-version-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        },
+        {
+          "name": "expired-api-session-blocked",
+          "status": "PASS",
+          "detail": {
+            "id": 18001,
+            "output": 192,
+            "updated_at": "2026-12-14T02:00:02.000Z",
+            "note": "synthetic only",
+            "revision": 2,
+            "mutations": 2
+          }
+        }
+      ]
+    },
+    "setup-initial\\runtime-identity.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "kind": "setup",
+      "phase": "initial",
+      "schema": 1,
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "arch": "x64",
+      "packaged": true,
+      "ready": true,
+      "pid": 6120,
+      "ppid": 6316,
+      "exe": "D:\\a\\_temp\\ktc-task18-install-[SESSION]\\KTC Task18 Acceptance.exe",
+      "exeSha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+      "portableOuter": null,
+      "portableSha256": null,
+      "root": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]",
+      "userData": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\UserData",
+      "database": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\disposable.sqlite",
+      "exportRoot": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\exports",
+      "api": "http://127.0.0.1:54211/api",
+      "profile": "acceptance"
+    },
+    "setup-restart\\independent-after.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 1,
+      "revision": 2,
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "1c1f49895b6e9d5253eb126ef00d2beac5d224305ce28e334728ce5d8320969b"
+    },
+    "setup-restart\\restart.json": {
+      "status": "PASS",
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "kind": "setup",
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "exe": "D:\\a\\_temp\\ktc-task18-install-[SESSION]\\KTC Task18 Acceptance.exe",
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "count": 1,
+      "mutations": 2,
+      "integrity": "ok",
+      "schema": 1,
+      "phase": "restart",
+      "portableOuter": null
+    },
+    "setup-restart\\runtime-identity.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "kind": "setup",
+      "phase": "restart",
+      "schema": 1,
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "arch": "x64",
+      "packaged": true,
+      "ready": true,
+      "pid": 612,
+      "ppid": 6316,
+      "exe": "D:\\a\\_temp\\ktc-task18-install-[SESSION]\\KTC Task18 Acceptance.exe",
+      "exeSha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+      "portableOuter": null,
+      "portableSha256": null,
+      "root": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]",
+      "userData": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\UserData",
+      "database": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\disposable.sqlite",
+      "exportRoot": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\exports",
+      "api": "http://127.0.0.1:58378/api",
+      "profile": "acceptance"
+    },
+    "setup-rollback\\independent-after.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 1,
+      "revision": 2,
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "4b817cc8046f7351024202e7f4a90821956e020ee34d039c30f473e4bb1df01c"
+    },
+    "setup-rollback\\restart.json": {
+      "status": "PASS",
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "kind": "setup",
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "exe": "D:\\a\\_temp\\ktc-task18-install-[SESSION]\\KTC Task18 Acceptance.exe",
+      "row": {
+        "id": 18001,
+        "output": 192,
+        "updated_at": "2026-12-14T02:00:02.000Z",
+        "note": "synthetic only",
+        "revision": 2
+      },
+      "count": 1,
+      "mutations": 2,
+      "integrity": "ok",
+      "schema": 1,
+      "phase": "rollback",
+      "portableOuter": null
+    },
+    "setup-rollback\\runtime-identity.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "kind": "setup",
+      "phase": "rollback",
+      "schema": 1,
+      "version": "1.9.26",
+      "electron": "45.6.0",
+      "arch": "x64",
+      "packaged": true,
+      "ready": true,
+      "pid": 9656,
+      "ppid": 6316,
+      "exe": "D:\\a\\_temp\\ktc-task18-install-[SESSION]\\KTC Task18 Acceptance.exe",
+      "exeSha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+      "portableOuter": null,
+      "portableSha256": null,
+      "root": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]",
+      "userData": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\UserData",
+      "database": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\disposable.sqlite",
+      "exportRoot": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\exports",
+      "api": "http://127.0.0.1:53178/api",
+      "profile": "acceptance"
+    },
+    "setup-upgrade\\independent-after.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "schema": 2,
+      "revision": 3,
+      "row": {
+        "id": 18001,
+        "output": 193,
+        "updated_at": "2026-12-14T02:00:03.000Z",
+        "note": "synthetic only",
+        "revision": 3
+      },
+      "mutations": [
+        {
+          "seq": 1,
+          "report_id": 18001,
+          "old_output": 190,
+          "new_output": 191,
+          "old_version": "2026-12-14T02:00:00.000Z",
+          "new_version": "2026-12-14T02:00:01.000Z"
+        },
+        {
+          "seq": 2,
+          "report_id": 18001,
+          "old_output": 191,
+          "new_output": 192,
+          "old_version": "2026-12-14T02:00:01.000Z",
+          "new_version": "2026-12-14T02:00:02.000Z"
+        },
+        {
+          "seq": 3,
+          "report_id": 18001,
+          "old_output": 192,
+          "new_output": 193,
+          "old_version": "2026-12-14T02:00:02.000Z",
+          "new_version": "2026-12-14T02:00:03.000Z"
+        }
+      ],
+      "semantics": {
+        "id": 1,
+        "score": null,
+        "deduction": 0,
+        "migration_tag": "v2",
+        "score_type": "null",
+        "deduction_type": "real"
+      },
+      "count": 1,
+      "integrity": "ok",
+      "sha256": "eba9a578e795042eb90f20fcd2275914753b40b5a3ccbd72f2a59175b9e22982"
+    },
+    "setup-upgrade\\restart.json": {
+      "status": "PASS",
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "kind": "setup",
+      "version": "1.9.27",
+      "electron": "45.6.0",
+      "exe": "D:\\a\\_temp\\ktc-task18-install-[SESSION]\\KTC Task18 Acceptance.exe",
+      "row": {
+        "id": 18001,
+        "output": 193,
+        "updated_at": "2026-12-14T02:00:03.000Z",
+        "note": "synthetic only",
+        "revision": 3
+      },
+      "count": 1,
+      "mutations": 3,
+      "integrity": "ok",
+      "schema": 2,
+      "phase": "upgrade",
+      "portableOuter": null
+    },
+    "setup-upgrade\\runtime-identity.json": {
+      "identity": "807e02a3-04ec-4a6d-9127-e699ec07827c",
+      "kind": "setup",
+      "phase": "upgrade",
+      "schema": 2,
+      "version": "1.9.27",
+      "electron": "45.6.0",
+      "arch": "x64",
+      "packaged": true,
+      "ready": true,
+      "pid": 2360,
+      "ppid": 6316,
+      "exe": "D:\\a\\_temp\\ktc-task18-install-[SESSION]\\KTC Task18 Acceptance.exe",
+      "exeSha256": "e44a7759dfcba569c1545b6ff252b3a3529ad16be8028169df6b0eb83fe9cd61",
+      "portableOuter": null,
+      "portableSha256": null,
+      "root": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]",
+      "userData": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\UserData",
+      "database": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\disposable.sqlite",
+      "exportRoot": "C:\\Users\\[RUNNER]\\AppData\\Local\\Temp\\ktc-task18-package-setup-[SESSION]\\exports",
+      "api": "http://127.0.0.1:55220/api",
+      "profile": "acceptance"
+    }
+  },
+  "runnerChecksums": "BF4ECBD80E160204851ADD9667FE188B7C2D9FE413CC66252AFA3AAD30CB2CAC  backup-audit.json\nEF247818FB8FA2CE09AEE3FCB2059E5FE78ECFBD0B1C588108ABBC441796C0BB  baseline-install.log\n4F5DF1695C2823F6CB4A6C204B3855EE2B45D37112DB230B16F17816087F17BE  build-1.9.26.log\nE2BE3A7D311368C5B8B05D4EE78C6930E8265F2EE073842988F554D1C915445C  build-1.9.27.log\n9E040E25A41B44B3CAE2FCD5FBB1F7932EA5B5E10E8D2FBE9AB3EB1562CE83DB  build-manifest.json\n30EA7941EE608E8FC12A6F2CB576A67B28D24102D06708828D5E72DD85E5DC66  failed-upgrade-audit.json\n1837AED24971F72EF2B889C214387909A70F4497CDFAB4E95460F3E1CF5BF942  portable-initial-process-tree.json\nB67FF88585417A96564EA633B6C6126A2EEA014EEA63CD5F82936BD5DD1C39C9  portable-initial-startup.jsonl\nE3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-initial.stderr.log\nE3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-initial.stdout.log\n1CB691F8DCA86AB5192DC41DC1CAAD86AD49B34804BCA9AE15C3766472E4E533  portable-restart-process-tree.json\n5128E631F40C80A1AFDB1C19D80502585C944B71BCB053EADCACFFB6ACC363E3  portable-restart-startup.jsonl\nE3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-restart.stderr.log\nE3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-restart.stdout.log\nE5FB8DFEE97A8372F16FFD39EC69EC0CE29F6914975141EE7CA3ED068AA6FC0F  preflight.log\n10B0316C1B6DFA855520CE2A2964EB9082601F600A3576FEEFAA9E233F3C6D80  results.json\n8EF6679CCC8570EA374629E1F702B9670138036DA36EDEFDA6146412429E62D3  rollback-audit.json\nEF247818FB8FA2CE09AEE3FCB2059E5FE78ECFBD0B1C588108ABBC441796C0BB  rollback-install.log\n42B3F68F85777C3870767D7F815D53710C416F076B2E61A7C08CFACA6C7EE46C  setup-failed-upgrade-startup.jsonl\nB7410C258B77F9956551F55B4EB44ADC5260D0782EFAE8758ABC7353D2523117  setup-failed-upgrade.stderr.log\n7EB70257593DA06F682A3DDDA54A9D260D4FC514F645237F5CA74B08F8DA61A6  setup-failed-upgrade.stdout.log\n33D24DE88DD3990B6D525DDF81C61AE319E08DB3BD68F2726FD08C640A18B353  setup-initial-startup.jsonl\n7F5CF6DC122FC5FE075419AF7691991AFDD573ECF2FAE620B84DF3E738030594  setup-initial.stderr.log\nA01BEA96FF3E912EB45E641B5885023B48390088E2DEA23E704185C6AB1F7581  setup-initial.stdout.log\n36C4FD95D4BB16EB14AA0362D96D5ED9A437313CD5295CFBA981423D56986E51  setup-restart-startup.jsonl\nB5E1E8178D9C23D3F8AABD9D78FEDCB28505EE7011EC1A230C786911E52A5B79  setup-restart.stderr.log\nA5CEDDAAA137850F2D4EA3144467D6B60C798187D4D495C9437FBB95DECF0E43  setup-restart.stdout.log\n3429258766B1AA0CE3A7642233556EC3001C11228E7CFC39B71F6F7DD0ED49C8  setup-rollback-startup.jsonl\nB5E1E8178D9C23D3F8AABD9D78FEDCB28505EE7011EC1A230C786911E52A5B79  setup-rollback.stderr.log\n12FBA3B45A394DCB243E32DB2541E3F66C18CEA66511978170A73B68BFCC2B38  setup-rollback.stdout.log\nCA179C0E4030CC4D7EED9D98CC80045A64896871550DE9AED3BD7996A4FCE9FD  setup-upgrade-startup.jsonl\nB5E1E8178D9C23D3F8AABD9D78FEDCB28505EE7011EC1A230C786911E52A5B79  setup-upgrade.stderr.log\n568AEA7FB6C6997E58DCDFF4A5025941048553DF2ECC58C72753BD7A863FAA3C  setup-upgrade.stdout.log\nB6B4D14254AA74270A91FBE478C1CDC977DC17276063AE18519DD3F8A1BC455E  upgrade-audit.json\nEF247818FB8FA2CE09AEE3FCB2059E5FE78ECFBD0B1C588108ABBC441796C0BB  upgrade-install.log\n8CE90FEEAC09CFBD8CD5525B339E047927773BF16087D2C61CAADBC2D720EF26  portable-initial\\after.sqlite\nF723A7CE79B33579A4684CDC1AE6FD1FFA04FB5AA670672E7A333F4BBD70A81B  portable-initial\\before.sqlite\n4B0F9296C78672F7876A9E1AD00ABF62214D4EBA5A97F50C01ADF8A181FF2163  portable-initial\\database-audit.json\n0CB701E3373C90D8ABC2478E0EB8CA86F638E7489CE2CD88F9038DDC645C2CF9  portable-initial\\final-MAI.xlsx\n65AD68CF41D87CCAE2BEC1E5CF707C30ACDFC1CB0BDAA02B172EB4EEFCF5767D  portable-initial\\independent-after.json\n61F6BE7ACC39B7AC6BA2D3BF13206E809AA8F4E6EEA919E3BF6D219F52445577  portable-initial\\independent-before.json\n393C473601583594133CD6A37CF2B536E18B49CE38384881AD99EEF50B287612  portable-initial\\initial-MAI.xlsx\n5AB1BDAF08AF6618AEF54EE4081E71DDCF4F3F0E11F2D05B49C6DDB37F5EE407  portable-initial\\results.json\nF411872B1EF2C238C593C37D92375F0B5834903AEBE98D0FD08DF2888D0AB7E0  portable-initial\\runtime-identity.json\n8CE90FEEAC09CFBD8CD5525B339E047927773BF16087D2C61CAADBC2D720EF26  portable-restart\\after.sqlite\n65AD68CF41D87CCAE2BEC1E5CF707C30ACDFC1CB0BDAA02B172EB4EEFCF5767D  portable-restart\\independent-after.json\nAA32FA1ECFB59C6DF2DB6E14652CB665651AE6E1DE12E80EC74ED6DBDA9327A6  portable-restart\\restart-MAI.xlsx\n461670700951C52E0734356EC155EF895BD88F89A9DC9BF1098D54DA4C6F1F80  portable-restart\\restart.json\n25014952085071644350AC0DB5CED62DFE6738A3D05013B941FE535FA40B7DAE  portable-restart\\runtime-identity.json\n1C1F49895B6E9D5253EB126EF00D2BEAC5D224305CE28E334728CE5D8320969B  setup-initial\\after.sqlite\nD11395B1C8F19ED63D249D96916C3DCDD0B57A2C525E94102F88630D873053F7  setup-initial\\before.sqlite\n4B0F9296C78672F7876A9E1AD00ABF62214D4EBA5A97F50C01ADF8A181FF2163  setup-initial\\database-audit.json\n3C5554AC353FDA221047244BB5CFBA6734CB186891D40FB32EB62BE34EC7B934  setup-initial\\final-MAI.xlsx\nBF4ECBD80E160204851ADD9667FE188B7C2D9FE413CC66252AFA3AAD30CB2CAC  setup-initial\\independent-after.json\n13B7D51D69C5CF0A9BEE8185B975413793B324381008634187405F8DA6382F77  setup-initial\\independent-before.json\nE716CAA0389D42CA49B45D4A7352217BB33F37E2DA842AAF59E6CB3508FDD330  setup-initial\\initial-MAI.xlsx\n8AA8BBE8CC92516A942BCCFE38772769C3AC4F34B42126CE4B32B46B2D498422  setup-initial\\results.json\n5FE910ECEE29623D4662E9EFBBC3F5173BCA50A921443D2DE25CBB0A3914906E  setup-initial\\runtime-identity.json\n1C1F49895B6E9D5253EB126EF00D2BEAC5D224305CE28E334728CE5D8320969B  setup-restart\\after.sqlite\nBF4ECBD80E160204851ADD9667FE188B7C2D9FE413CC66252AFA3AAD30CB2CAC  setup-restart\\independent-after.json\n491A9241A06E19D6D088CAA32F9E1A7E94B70F8B0F0F72511353AE5F97465F76  setup-restart\\restart-MAI.xlsx\n4A0F5B696724D5164B4A827850521CD39584B1D63E82119EF9796B4AEC01B9DE  setup-restart\\restart.json\n8A980DFB645FEDE64E8F6D2F7477ACF7B77E1B2E7B8530F76019976747E418E3  setup-restart\\runtime-identity.json\n4B817CC8046F7351024202E7F4A90821956E020EE34D039C30F473E4BB1DF01C  setup-rollback\\after.sqlite\nFF678860E91C5F53100EB5A4D18236FF49E2C76FF63F48055EF13D6015FD70AE  setup-rollback\\independent-after.json\n68D2307CE0044B307FF994C4DA7BD83D7D9B7AAAAEB98E39C166224328F18338  setup-rollback\\restart-MAI.xlsx\n4DC75FDCE5CD909420CB071D2AB87CDBF912281C920C06C0D084FAC867B5E563  setup-rollback\\restart.json\n718691010937C88F3B3076E9B1237C4D51159E9EBD8249F20B7E1742F593BF54  setup-rollback\\runtime-identity.json\nEBA9A578E795042EB90F20FCD2275914753B40B5A3CCBD72F2A59175B9E22982  setup-upgrade\\after.sqlite\nB6B4D14254AA74270A91FBE478C1CDC977DC17276063AE18519DD3F8A1BC455E  setup-upgrade\\independent-after.json\n0F3C97D9201F26FA7CB8D1A1C1662DB2309A7B0F265DE327066583C46B05BAA4  setup-upgrade\\restart-MAI.xlsx\n7CBB94B2C5834469AD09561A839DB2FCB2BBAFC5371F0C6903F20528DFF74A07  setup-upgrade\\restart.json\n6048CD0111563262533A1CA3CFD98FB1ACA9BDDABE6BF5942E5A050618338ED3  setup-upgrade\\runtime-identity.json\nFB2419E2EC0AC79278ADEF9FB3C319609AE86322025AF7F5AFCCF5182DE40642  setup-upgrade\\upgrade-MAI.xlsx",
+  "markers": [
+    "TASK18_PREFLIGHT_ONLY_PASS",
+    "# tests 2",
+    "# pass 2",
+    "# fail 0",
+    "# skipped 0",
+    "# duration_ms 159.0197",
+    "TASK18_PACKAGED_SHARED_LOAD_PASS version=1.9.26",
+    "TASK18_PACKAGED_SHARED_LOAD_PASS version=1.9.27",
+    "{\"stage\":\"boot-failed\",\"pid\":9072,\"kind\":\"setup\",\"phase\":\"failed-upgrade\",\"version\":\"1.9.27\",\"error\":\"TASK18_EXPECTED_MIGRATION_FAILURE\",\"code\":\"\"}",
+    "TASK18_EXPECTED_MIGRATION_FAILURE"
+  ]
+}
