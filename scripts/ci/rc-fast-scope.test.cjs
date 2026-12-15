@@ -47,11 +47,11 @@ test('full dependency archive is exact, scoped, and preserves per-area cold fall
 test('FAST preserves equal lane scheduling, test scope and all acceptance triggers',()=>{
  const fs=require('node:fs');const path=require('node:path');
  const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
- assert.match(script,/backend\(\) \{ \(cd backend; node --test --test-concurrency=1 /);
- assert.match(script,/frontend_unit\(\) \{ \(cd frontend; node --test --test-concurrency=1 /);
- assert.match(script,/frontend_typecheck\(\) \{ \(cd frontend; node node_modules\/typescript\/bin\/tsc -b --pretty false/);
- assert.match(script,/desktop\(\) \{ \(cd desktop; node --test --test-concurrency=1 /);
- assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 node node_modules\/eslint\/bin\/eslint.js \. --concurrency off/);
+ assert.match(script,/backend\(\) \{ \(cd backend; nice -n 5 node --test --test-concurrency=1 /);
+ assert.match(script,/frontend_unit\(\) \{ \(cd frontend; nice -n 5 node --test --test-concurrency=1 /);
+ assert.match(script,/frontend_typecheck\(\) \{ \(cd frontend; nice -n 5 node node_modules\/typescript\/bin\/tsc -b --pretty false/);
+ assert.match(script,/desktop\(\) \{ \(cd desktop; nice -n 5 node --test --test-concurrency=1 /);
+ assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 node node_modules\/eslint\/bin\/eslint.js \. --concurrency 2/);
  assert.ok(script.includes('start frontend-unit frontend_unit'));
  assert.ok(script.includes('start frontend-typecheck frontend_typecheck'));
  assert.ok(script.includes('start frontend-lint frontend_lint'));
@@ -62,4 +62,14 @@ test('FAST preserves equal lane scheduling, test scope and all acceptance trigge
   assert.equal(legacyMatches(workflow,['scripts/ci/rc-fast-feedback.sh']),false);
  }
  assert.deepEqual(classify(['scripts/ci/rc-fast-feedback.sh'],ref),full);
+});
+
+
+test('warm runner uses verified tool-cache runtime identity without a separate runtime step',()=>{
+ const fs=require('node:fs');const path=require('node:path');
+ const w=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8');
+ assert.ok(w.includes('export PATH="$bin:$PATH"'));
+ assert.ok(w.includes("id: runtime\n        if: steps.scope.outputs.node_ready != 'true'"));
+ assert.ok(w.includes('steps.scope.outputs.node || steps.runtime.outputs.node'));
+ assert.ok(w.includes('steps.scope.outputs.npm || steps.runtime.outputs.npm'));
 });
