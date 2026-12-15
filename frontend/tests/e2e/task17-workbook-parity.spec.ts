@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { ACCOUNTS, API, currentUiToken, loginManagement, loginWorker, phoneContext, route } from './helpers';
 
@@ -41,9 +41,12 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   const card=worker.locator('.machine-line').first();
   await card.locator('[data-machine-time-part="hours"]').fill(String(c.net));
   if(c.cut){
-   await card.locator('.machine-worker-deduction-box button').first().click();
+   await card.locator('.machine-worker-deduction-box button.worker-dropdown-title').click();
    await card.locator('.machine-worker-deduction-box input[type=checkbox]').first().check();
-   await card.locator('input.worker-deduction-input[placeholder="Phút"]').fill(String(c.cut*60));
+   const other=card.locator('input[id^="other-deduction-name-"]');
+   if(await other.count())await other.fill('Synthetic parity deduction');
+   const minutes=card.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input[placeholder="Phút"]');
+   await expect(minutes).toHaveCount(1);await minutes.fill(String(c.cut*60));
   }
   await card.locator('.machine-quantity-ok input').fill(String(c.ok));
   const posting=worker.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,'')==='/api/production-temp'&&r.request().method()==='POST');
@@ -51,7 +54,7 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   const created=await posting;expect(created.status(),await created.text()).toBe(201);
   const body=created.request().postDataJSON();
   expect(body.work_date).toBe(date);expect(body.machine_lines).toHaveLength(1);
-  expect(fields(body.machine_lines[0],['machine_time_hours','deduction_time_hours','ok_quantity','ng_quantity'])).toEqual([c.gross,c.cut,c.ok,c.ng]);
+  expect(fields(body.machine_lines[0],['machine_time_hours','actual_time_hours','deduction_time_hours','ok_quantity','ng_quantity'])).toEqual([c.gross,c.net,c.cut,c.ok,c.ng]);
   const tempId=Number((await created.json()).id);expect(tempId).toBeGreaterThan(0);
   const barrier=databaseAuditBarrier(db);
   const createAudit={requestId:created.headers()['x-request-id'],entityType:'temp_report',entityId:null,action:'CREATE',status:201};
@@ -103,6 +106,9 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   expect(fields(graph.lines[0],lineKeys)).toEqual(lineExpected);expect(fields(api.machine_lines[0],lineKeys)).toEqual(lineExpected);
   expect(graph.lines[0].machine_code).toBe(c.machine);expect(graph.lines[0].product_code).toBe(c.product);
   expect(graph.versions.length).toBeGreaterThan(0);expect(graph.snapshots.length).toBeGreaterThan(0);
+  const legacy=graph.snapshots.find((x:any)=>x.snapshot_type==='approved');expect(legacy).toBeTruthy();
+  expect(fields(json(legacy.snapshot_data).report,parentKeys)).toEqual(parentExpected);
+  expect(json(legacy.snapshot_data).machineLines).toHaveLength(1);
   const snapshot=json(graph.versions.at(-1).snapshot_json);
   expect(snapshot.schemaVersion).toBe(2);expect(fields(snapshot.report,parentKeys)).toEqual(parentExpected);
   expect(snapshot.machineLines).toHaveLength(1);expect(fields(snapshot.machineLines[0].line,lineKeys.slice(1))).toEqual(lineExpected.slice(1));
@@ -138,7 +144,7 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
   expect(metadataRows[0].getCell('B').value).toBeTruthy();
   for(const sh of wb.worksheets)sh.eachRow((r:any)=>r.eachCell((cell:any)=>{
    expect(cell.type,sh.name+'!'+cell.address).not.toBe(ExcelJS.ValueType.Error);
-   if(cell.type===ExcelJS.ValueType.Formula)expect(cell.formula).not.toMatch(/#REF!|#NAME\?|_xlfn\./i);
+   if(cell.type===ExcelJS.ValueType.Formula){expect(cell.formula).not.toMatch(/#REF!|#NAME\?|_xlfn\./i);expect(cell.result?.error).toBeUndefined();}
   }));
   expect(await readGraph()).toEqual(graph);
   await barrier.assertPresent(createAudit);await barrier.assertPresent(approveAudit);

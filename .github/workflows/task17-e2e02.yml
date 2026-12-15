@@ -5,6 +5,7 @@ on:
     paths:
       - 'frontend/tests/e2e/task17-workbook-parity.spec.ts'
       - '.github/workflows/task17-e2e02.yml'
+      - 'backend/tests/integration/e2e02-preflight.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
     env:
       KTC_IT_DB_HOST: 127.0.0.1
       KTC_IT_DB_PORT: 3306
-      KTC_IT_DB_NAME: ktc_it_browser
+      KTC_IT_DB_NAME: ktc_it_e2e02
       KTC_IT_DB_USER: browser_fixture
       KTC_IT_DB_PASSWORD: disposable-browser-fixture
       KTC_PLAYWRIGHT_START_SERVER: '1'
@@ -48,6 +49,8 @@ jobs:
             frontend/package-lock.json
             desktop/package-lock.json
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Disposable database identity and fixture permission preflight
+        run: node backend/tests/integration/e2e02-preflight.cjs
       - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline
       - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund --prefer-offline
       - uses: actions/cache@v4
