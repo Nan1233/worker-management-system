@@ -117,6 +117,9 @@ static class AcceptanceGui {
         var attestation=new CheckBox(){Text="Tôi xác nhận máy có Excel 2016 được cấp phép",AutoSize=true};
         var approved=new CheckBox(){Text="Tôi có quyền sử dụng bộ nghiệm thu và đã xác minh nguồn cung cấp",AutoSize=true};
         var choose=new Button(){Text="Chọn thư mục bộ nghiệm thu",Width=340,Height=38};
+        var nas=new TextBox(){Width=650};
+        var nasLabel=new Label(){Text="Thư mục NAS thử nghiệm được cấp quyền (UNC, bỏ trống nếu chưa có)",AutoSize=true};
+        var nasApproved=new CheckBox(){Text="Tôi được phép tạo thư mục thử nghiệm riêng trên NAS này",AutoSize=true};
         var start=new Button(){Text="Bắt đầu kiểm tra",Width=340,Height=42};
         var export=new Button(){Text="Xuất báo cáo nghiệm thu (ZIP)",Width=340,Height=38,Enabled=false};
         var status=new TextBox(){Multiline=true,ReadOnly=true,Width=650,Height=150,ScrollBars=ScrollBars.Vertical};
@@ -125,6 +128,8 @@ static class AcceptanceGui {
         start.Click+=async(s,e)=>{
             start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=export.Enabled=false;
             bool confirmed=attestation.Checked; bool authorized=approved.Checked; string selected=artifact;
+            string nasPath=nas.Text.Trim(); bool nasAuthorized=nasApproved.Checked;
+            nas.Enabled=nasApproved.Enabled=false;
             status.Text="Đang kiểm tra dữ liệu giả lập...";
             try {
                 evidence=await Task.Run(()=>{
@@ -153,7 +158,7 @@ static class AcceptanceGui {
                                         if(code!=0) summary+="Office2016: BLOCK_TRUST - verifier chưa đạt.\r\n";
                                         else if(!confirmed) summary+="Office2016: BLOCK_ENV - chưa xác nhận bản quyền/phiên bản.\r\n";
                                         else {
-                                            int officeCode=Run(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"),"-NoProfile -NonInteractive -File "+Quote(Path.Combine(root,"verify-office2016.ps1"))+" -FixtureRoot "+Quote(Path.Combine(selected,"fixtures"))+" -EvidenceRoot "+Quote(Path.Combine(report,"office"))+" -ConfirmLicensedExcel2016",root,Path.Combine(report,"office.log"));
+                                            int officeCode=Run(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"),"-NoProfile -NonInteractive -File "+Quote(Path.Combine(root,"verify-office2016.ps1"))+" -FixtureRoot "+Quote(Path.Combine(selected,"fixtures"))+" -EvidenceRoot "+Quote(Path.Combine(report,"office"))+" -ConfirmLicensedExcel2016"+(nasAuthorized && nasPath.Length>0 ? " -NasScratch "+Quote(nasPath) : ""),root,Path.Combine(report,"office.log"));
                                             summary+="Office2016: "+(officeCode==2?"PARTIAL - xem results.json":"FAIL hoặc BLOCK_ENV")+" (exit "+officeCode+")\r\n";
                                         }
                                     }
@@ -168,9 +173,9 @@ static class AcceptanceGui {
                 });
                 status.Text=File.ReadAllText(Path.Combine(evidence,"bao-cao.txt"));export.Enabled=true;
             } catch(Exception ex){status.Text="Lỗi kiểm tra: "+ex.Message;}
-            finally{start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=true;}
+            finally{start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=nas.Enabled=nasApproved.Enabled=true;}
         };
         export.Click+=(s,e)=>{using(var d=new SaveFileDialog(){Filter="ZIP (*.zip)|*.zip",FileName="KTC-Task18-evidence.zip"}){if(d.ShowDialog()==DialogResult.OK){try{ZipFile.CreateFromDirectory(evidence,d.FileName);MessageBox.Show("Đã xuất báo cáo.");}catch(Exception ex){MessageBox.Show(ex.Message);}}}};
-        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,start,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
+        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,nasLabel,nas,nasApproved,start,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
     }
 }

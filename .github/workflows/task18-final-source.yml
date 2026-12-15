@@ -1,0 +1,36 @@
+name: Task18 final source readiness
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  closure:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-final-source]')
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s desktop/scripts/task18 -p test_final_closure.py -v
+      - shell: powershell
+        run: |
+          $path=(Resolve-Path desktop/scripts/task18/verify-office2016.ps1).Path
+          $tokens=$null;$errors=$null
+          $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
+          if($errors.Count){throw 'Office script parse failed'}
+          $fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-KtcNasProbe'},$false)
+          if(!$fn){throw 'NAS probe missing'}
+          . ([scriptblock]::Create($fn.Extent.Text))
+          $root=Join-Path $env:RUNNER_TEMP ('nas-fixture-'+[guid]::NewGuid())
+          New-Item -ItemType Directory $root|Out-Null
+          $source=Join-Path $root 'source.xlsx'
+          [IO.File]::WriteAllBytes($source,[byte[]]@(1,2,3,4,5))
+          $result=Invoke-KtcNasProbe -Root $root -Source $source -LocalFixture
+          foreach($k in @('backup','lock_rejected','partial_preserved','retry','restored','source_preserved')){if(!$result.$k){throw 'NAS probe failed'}}
+          Write-Host 'OF09_LOCAL_FIXTURE_PASS backup lock partial retry restore preservation'
+          Remove-Item -LiteralPath $root -Recurse -Force
