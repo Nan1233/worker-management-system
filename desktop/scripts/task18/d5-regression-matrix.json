@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "suites": [
+    {
+      "id": "D1-ASAR",
+      "scope": "D1",
+      "runner": "ubuntu",
+      "module": "test_sbom_asar",
+      "group": "AsarTests",
+      "expected": 17,
+      "fixture": "ASAR 3.4.1 ordinary fixture",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D3-MAP",
+      "scope": "D3",
+      "runner": "ubuntu",
+      "module": "test_sbom_components",
+      "group": null,
+      "expected": 16,
+      "fixture": "synthetic npm and pinned digest oracle",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D3-COMPLETE",
+      "scope": "D3",
+      "runner": "ubuntu",
+      "module": "test_d3_completion",
+      "group": null,
+      "expected": 5,
+      "fixture": "package-native ASAR, actual Node/Python runner probes",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D3-STRICT",
+      "scope": "D3",
+      "runner": "ubuntu",
+      "module": "test_strict_runtime",
+      "group": "StrictTests",
+      "expected": 2,
+      "fixture": "synthetic strict runtime claims",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D4-STANDARD",
+      "scope": "D4",
+      "runner": "ubuntu",
+      "module": "test_standard_sbom",
+      "group": null,
+      "expected": 10,
+      "fixture": "official pinned schemas, byte oracle",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D4-ARCHIVE-CLI",
+      "scope": "D4",
+      "runner": "ubuntu",
+      "module": "test_d4_final",
+      "group": null,
+      "expected": 3,
+      "fixture": "package-native ASAR, offline schema, CLI",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D4-OWNERSHIP",
+      "scope": "D4",
+      "runner": "ubuntu",
+      "module": "test_d4_ownership",
+      "group": null,
+      "expected": 5,
+      "fixture": "npm roots, pinned digest, coordinated claims",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D5-ASAR-E2E",
+      "scope": "D1-D4",
+      "runner": "ubuntu",
+      "module": "test_d5_integration",
+      "group": "AsarPipeline",
+      "expected": 1,
+      "fixture": "package-native ASAR and external synthetic runtime evidence",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D2-GUI",
+      "scope": "D2",
+      "runner": "windows",
+      "module": "test_gui_resource",
+      "group": "ResourceTests",
+      "expected": 17,
+      "fixture": "managed EXE and AcceptanceGui.cs",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D3-NATIVE-STRICT",
+      "scope": "D3",
+      "runner": "windows",
+      "module": "test_strict_runtime",
+      "group": null,
+      "expected": 3,
+      "fixture": "native DLL, strict claims",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D4-GUI-CLI",
+      "scope": "D4",
+      "runner": "windows",
+      "module": "test_d4_gui",
+      "group": "GuiIndependentTests",
+      "expected": 2,
+      "fixture": "managed EXE and CLI",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    },
+    {
+      "id": "D5-GUI-E2E",
+      "scope": "D2-D4",
+      "runner": "windows",
+      "module": "test_d5_integration",
+      "group": "GuiPipeline",
+      "expected": 1,
+      "fixture": "managed EXE and external synthetic runtime evidence",
+      "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
+    }
+  ]
+}
