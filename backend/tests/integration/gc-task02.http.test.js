@@ -531,3 +531,66 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  console.log('TASK17_SHARED_GC_HTTP_DB_XLSX_PASS',physicalDeduction);
  }
 });
+
+test('Task17 historical snapshot survives current standard change through link approval edit restore',opts,async()=>{
+ const date=h.vnDate(-11),ids=[];
+ for(const [token,key] of [[state.workerToken,'a'],[state.secondWorkerToken,'b']]){
+  const submitted=await h.submitReport(token,{...reportBody('task17-standard-change-'+key,['SYNTH-X']),work_date:date});
+  assert.equal(submitted.status,201,JSON.stringify(submitted.body));ids.push(submitted.body.id);
+ }
+ const [lines]=await state.db.query('SELECT * FROM production_temp_machine_lines WHERE temp_report_id IN (?,?) ORDER BY id',ids);
+ assert.equal(lines.length,2);
+ const created=await postEvent({...eventBody(lines[0]),work_date:date});
+ assert.equal(created.status,201,JSON.stringify(created.body));
+ const eventId=Number(created.body.data.id);
+ const snapshot=async()=>{const [[r]]=await state.db.query('SELECT standard_output,standard_version_id,machine_standard_id,standard_source,exclude_kqd_from_tt_snapshot,maximum_output FROM machine_production_events WHERE id=?',[eventId]);return r;};
+ const original=await snapshot();assert.equal(Number(original.standard_output),100);assert.equal(Number(original.exclude_kqd_from_tt_snapshot),0);
+ const [[old]]=await state.db.query("SELECT id,effective_to,status FROM product_standard_versions WHERE process_id=1 AND product_code='SYNTH-X' AND version_no=1");
+ let nextId;
+ try{
+  await state.db.query("UPDATE product_standards SET standard_output=200 WHERE process_id=1 AND product_code='SYNTH-X'");
+  await state.db.query('UPDATE product_standard_versions SET effective_to=? WHERE id=?',[h.vnDate(-1),old.id]);
+  const [next]=await state.db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (1,'SYNTH-X',200,1,2,?,NULL,'active')",[h.vnDate(0)]);nextId=next.insertId;
+  const [[current]]=await state.db.query('SELECT standard_output,exclude_kqd_from_tt FROM product_standard_versions WHERE id=?',[nextId]);assert.deepEqual([Number(current.standard_output),Number(current.exclude_kqd_from_tt)],[200,1]);
+  const linked=await h.request('POST',eventsUrl+'/'+eventId+'/link-participants',{token:state['gc-manager'],body:{temp_machine_line_ids:[lines[1].id]}});
+  assert.equal(linked.status,200,JSON.stringify(linked.body));assert.deepEqual(await snapshot(),original);
+  const approvedEvent=await h.request('POST',eventsUrl+'/'+eventId+'/approve',{token:state['gc-manager']});
+  assert.equal(approvedEvent.status,200,JSON.stringify(approvedEvent.body));assert.deepEqual(await snapshot(),original);
+  const approved=await approveReports(ids);assert.equal(approved.status,200,JSON.stringify(approved.body));assert.deepEqual(await snapshot(),original);
+  const url='/api/production/'+approved.body.data.approved_ids[0];
+  const read=async()=>{const r=await h.request('GET',url,{token:state['gc-manager']});assert.equal(r.status,200,JSON.stringify(r.body));return r.body.data;};
+  const before=await read();
+  const edited=await h.request('PUT',url,{token:state['gc-manager'],body:{note:'Task17 current standard changed',reason:'Synthetic historical snapshot',expected_updated_at:before.updated_at}});
+  assert.equal(edited.status,200,JSON.stringify(edited.body));assert.deepEqual(await snapshot(),original);
+  const [versions]=await state.db.query("SELECT version_no FROM report_versions WHERE report_type='approved' AND report_id=? ORDER BY version_no",[approved.body.data.approved_ids[0]]);
+  assert.ok(versions.length);
+  const restored=await h.request('POST',url+'/versions/'+versions[0].version_no+'/restore',{token:state['gc-manager'],body:{reason:'Synthetic historical restore',expected_updated_at:(await read()).updated_at}});
+  assert.equal(restored.status,200,JSON.stringify(restored.body));assert.deepEqual(await snapshot(),original);
+ }finally{
+  if(nextId)await state.db.query('DELETE FROM product_standard_versions WHERE id=?',[nextId]);
+  await state.db.query('UPDATE product_standard_versions SET effective_to=?,status=? WHERE id=?',[old.effective_to,old.status,old.id]);
+  await state.db.query("UPDATE product_standards SET standard_output=100 WHERE process_id=1 AND product_code='SYNTH-X'");
+ }
+});
+test('Task17 distinct machine lines supply their own exclusion snapshots to physical events',opts,async()=>{
+ const date=h.vnDate(-12);
+ const body={...reportBody('task17-distinct-machine-snapshots',['SYNTH-X','SYNTH-Y']),work_date:date};
+ Object.assign(body.machine_lines[1],{machine_id:6,machine_code:'ML6'});
+ const submitted=await h.submitReport(state.workerToken,body);assert.equal(submitted.status,201,JSON.stringify(submitted.body));
+ const [lines]=await state.db.query('SELECT ml.* FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id WHERE r.worker_id=? AND r.work_date=? ORDER BY ml.machine_id',[state.worker.workerId,date]);
+ assert.equal(lines.length,2);assert.deepEqual(lines.map(l=>Number(l.machine_id)),[5,6]);
+ await state.db.query('UPDATE production_temp_machine_lines SET exclude_kqd_from_tt=0 WHERE id=?',[lines[0].id]);
+ await state.db.query('UPDATE production_temp_machine_lines SET exclude_kqd_from_tt=1 WHERE id=?',[lines[1].id]);
+ const eventIds=[];
+ for(const [i,line] of lines.entries()){
+  const created=await postEvent({...eventBody(line),work_date:date,machine_id:Number(line.machine_id),machine_code:line.machine_code});
+  assert.equal(created.status,201,JSON.stringify(created.body));
+  const id=Number(created.body.data.id);eventIds.push(id);
+  const [[event]]=await state.db.query('SELECT machine_id,exclude_kqd_from_tt_snapshot FROM machine_production_events WHERE id=?',[id]);
+  assert.deepEqual([Number(event.machine_id),Number(event.exclude_kqd_from_tt_snapshot)],[Number(line.machine_id),i]);
+  const approved=await h.request('POST',eventsUrl+'/'+id+'/approve',{token:state['gc-manager']});assert.equal(approved.status,200,JSON.stringify(approved.body));
+ }
+ assert.notEqual(eventIds[0],eventIds[1]);
+ const [events]=await state.db.query('SELECT machine_id,exclude_kqd_from_tt_snapshot FROM machine_production_events WHERE id IN (?,?) ORDER BY machine_id',eventIds);
+ assert.deepEqual(events.map(e=>[Number(e.machine_id),Number(e.exclude_kqd_from_tt_snapshot)]),[[5,0],[6,1]]);
+});
