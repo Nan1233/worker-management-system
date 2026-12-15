@@ -277,78 +277,12 @@ async function linkMatchingApprovedMachineEvents(targets) {
   console.log(`[KTC] Auto-linked ${links.length} approved machine event(s) to temp machine lines`);
 }
 
-const approvalQueues = new Map();
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const isLockWaitTimeout = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
-
-function approvalQueueKey(targets) {
-  return [...new Set((Array.isArray(targets) ? targets : [])
-    .map((item) => typeof item === "object" ? item?.id : item)
-    .map(Number)
-    .filter((id) => Number.isInteger(id) && id > 0))]
-    .sort((a, b) => a - b)
-    .join(",");
-}
-
-async function loadAlreadyApproved(reportIds) {
-  const ids = [...new Set((Array.isArray(reportIds) ? reportIds : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
-  if (!ids.length) return null;
-  const placeholders = ids.map(() => "?").join(",");
-  const [rows] = await db.promise().query(
-    `SELECT id,source_temp_id,work_date FROM production_reports
-      WHERE source_temp_id IN (${placeholders})
-      ORDER BY source_temp_id,id DESC`, ids);
-  const byTemp = new Map();
-  for (const row of rows || []) {
-    const key = Number(row.source_temp_id);
-    if (!byTemp.has(key)) byTemp.set(key, row);
-  }
-  if (byTemp.size !== ids.length) return null;
-  const approvedIds = ids.map((id) => Number(byTemp.get(id).id));
-  const dates = [...new Set(ids.map((id) => {
-    const value = byTemp.get(id).work_date;
-    return value instanceof Date
-      ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
-      : String(value || "").slice(0, 10);
-  }).filter(Boolean))];
-  return { count: ids.length, temp_ids: ids, approved_ids: approvedIds, dates };
-}
-
+// Workers promises are request-scoped. Never share a promise or queue across requests.
+// ApprovalModel owns the database transaction and checks the locked selection/status.
+// Do not report success based solely on a historical source_temp_id: deleted reports
+// and unauthorized or stale selections must pass the normal approval checks.
 async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
-  const key = approvalQueueKey(targets);
-  const previous = approvalQueues.get(key) || Promise.resolve();
-  let release;
-  const current = new Promise((resolve) => { release = resolve; });
-  approvalQueues.set(key, current);
-  await previous;
-  try {
-    const reportIds = [...new Set((Array.isArray(targets) ? targets : [])
-      .map((item) => typeof item === "object" ? item?.id : item)
-      .map(Number)
-      .filter((id) => Number.isInteger(id) && id > 0))];
-
-    const alreadyApproved = await loadAlreadyApproved(reportIds);
-    if (alreadyApproved) return alreadyApproved;
-
-    for (const delay of [0, 250, 750]) {
-      if (delay) await sleep(delay);
-      try {
-        return await approvalModel.approveSelected(targets, reviewerId, isAdmin);
-      } catch (error) {
-        if (!isLockWaitTimeout(error)) throw error;
-        const recovered = await loadAlreadyApproved(reportIds);
-        if (recovered) return recovered;
-      }
-    }
-    const error = new Error("Yêu cầu duyệt báo cáo đang bị yêu cầu khác xử lý. Vui lòng thử lại.");
-    error.status = 409;
-    error.code = "APPROVAL_CONCURRENT_CONFLICT";
-    error.isPublic = true;
-    throw error;
-  } finally {
-    release();
-    if (approvalQueues.get(key) === current) approvalQueues.delete(key);
-  }
+  return approvalModel.approveSelected(targets, reviewerId, isAdmin);
 }
 
 module.exports = {
