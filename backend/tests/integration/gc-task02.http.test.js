@@ -456,3 +456,43 @@ test('GC approved PRODUCT oracle is exposed by Worker, Manager, Dashboard and Mo
   assert.equal(data.plan_summary.find(row=>row.process_id===1).planned_quantity,200);
   assert.equal(data.machine_performance.counted_output,0,'manual worker credit is not a physical machine event');
 });
+
+test('strict schema GC group-era monthly independent deductions, shared physical event and NULL/zero parity',opts,async()=>{
+ const date=h.vnDate(-12), n=v=>v==null?null:Number(v);
+ const [[column]]=await state.db.query("SELECT IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='machine_production_events' AND COLUMN_NAME='exclude_kqd_from_tt_snapshot'");
+ assert.deepEqual([column.IS_NULLABLE,column.COLUMN_DEFAULT],['NO',null]);
+ const [[mode]]=await state.db.query('SELECT @@SESSION.sql_mode AS mode');
+ assert.match(mode.mode,/STRICT_(TRANS|ALL)_TABLES/);
+ const [event]=await state.db.query(`INSERT INTO machine_production_events
+ (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,physical_counted_output,physical_total_output,machine_time_hours,physical_deduction_hours,maximum_output,standard_output,exclude_kqd_from_tt_snapshot,status,created_by)
+ VALUES (1,5,'5','SYNTH-X',?,'A',145,145,145,8,.5,800,100,0,'approved',?)`,[date,state.worker.userId]);
+ const fixtures=[[state.worker,4,1,100,65],[state.historicalWorker,4,2,50,80]];
+ for(const [worker,gross,deduction,training,output] of fixtures){
+   const requestId='gc02-monthly-'+worker.workerId;
+   await state.db.query('INSERT INTO gc_worker_report_groups (worker_id,gc_group_request_id,process_id,work_date,shift,worker_total_hours,worker_deduction_hours) VALUES (?,?,1,?,\'A\',?,?)',[worker.workerId,Buffer.from(requestId),date,6,.25]);
+   const [r]=await state.db.query(`INSERT INTO production_reports
+   (worker_id,process_id,work_date,shift,operation_mode,machine_no,product_name,total_time,actual_time,deduction_time,standard_output,training_percent_snapshot,actual_output,tt_ok,tt_ng,status,extra_data)
+   VALUES (?,1,?,'A','MACHINE','5','SYNTH-X',0,0,0,100,?,?,?,0,'approved',?)`,[worker.workerId,date,training,output,output,JSON.stringify({gc_group_request_id:requestId})]);
+   await state.db.query(`INSERT INTO production_report_machine_lines
+   (report_id,machine_event_id,machine_id,machine_code,product_code,machine_time_hours,deduction_time_hours,standard_output,ok_quantity,ng_quantity,maximum_output,counted_output,earned_standard_hours,sort_order)
+   VALUES (?,?,5,'5','SYNTH-X',?,?,100,?,0,?,?,?,1)`,[r.insertId,event.insertId,gross,deduction,output,gross*100,output,output/100]);
+ }
+ const query='date_from='+date+'&date_to='+date+'&process_id=1&monthly_worker_summary=1';
+ const monthly=await h.request('GET','/api/production?'+query,{token:state['gc-manager']});
+ assert.equal(monthly.status,200,JSON.stringify(monthly.body));
+ const dash=await h.request('GET','/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',{token:state['gc-admin']});
+ assert.equal(dash.status,200,JSON.stringify(dash.body));
+ const pick=(rows,worker)=>{const r=rows.find(x=>Number(x.worker_id)===worker.workerId);assert.ok(r);return [r.worker_hours,r.worker_deduction_hours,r.planned_output,r.actual_output].map(n);};
+ for(const [worker,gross,deduction,training,output] of fixtures){
+   const expected=[gross,deduction,(gross-deduction)*100*training/100,output];
+   assert.deepEqual(pick(monthly.body.gc_monthly_summary,worker),expected);
+   assert.deepEqual(pick(dash.body.data.gc_monthly_summary,worker),expected);
+ }
+ const phys=dash.body.data.machine_performance;
+ assert.deepEqual([phys.gross_machine_hours,phys.physical_deduction_hours,phys.net_machine_hours,phys.counted_output].map(n),[8,.5,7.5,145]);
+ const [groups]=await state.db.query('SELECT worker_total_hours,worker_deduction_hours FROM gc_worker_report_groups WHERE work_date=? AND shift=\'A\'',[date]);
+ assert.deepEqual(groups.map(g=>[n(g.worker_total_hours),n(g.worker_deduction_hours)]),[[6,.25],[6,.25]]);
+ const [eventRows]=await state.db.query('SELECT physical_deduction_hours,exclude_kqd_from_tt_snapshot FROM machine_production_events WHERE id=?',[event.insertId]);
+ assert.deepEqual(eventRows.map(e=>[n(e.physical_deduction_hours),n(e.exclude_kqd_from_tt_snapshot)]),[[.5,0]]);
+ console.log('TASK16_GC_STRICT_MONTHLY_PARITY_PASS');
+});
