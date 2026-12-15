@@ -90,21 +90,25 @@ jobs:
           $env:KTC_SMOKE_PORTABLE_TARGET = Join-Path $env:TEMP 'ktc-task18-portable'
           $probe = Join-Path $env:RUNNER_TEMP ($prefix + '-probe.exe')
           Copy-Item (Get-Command node.exe).Source $probe
-          $release = Join-Path (Get-Location) 'release'
+          $release = Join-Path (Get-Location).Path 'release'
           $unpacked = Join-Path $release 'win-unpacked'
           if (!(Test-Path $unpacked)) { throw 'Missing packaged executable inventory' }
           if ((Test-Path $env:KTC_SMOKE_SETUP_TARGET) -or (Test-Path $env:KTC_SMOKE_PORTABLE_TARGET)) { throw 'Expected fresh runtime targets' }
           $programs = @($probe, (Join-Path $release 'KTC-Production-Control.exe'), (Join-Path $release 'KTC-Production-Control-Setup.exe'))
+          # Use canonical absolute executable paths; NetSecurity rejects malformed program filters.
           $inventory = @(Get-ChildItem $unpacked -Recurse -File -Filter '*.exe')
           if (!$inventory.Count) { throw 'Empty packaged executable inventory' }
           foreach ($file in $inventory) {
             $relative = [IO.Path]::GetRelativePath($unpacked, $file.FullName)
-            $programs += Join-Path $env:KTC_SMOKE_SETUP_TARGET $relative
-            $programs += Join-Path $env:KTC_SMOKE_PORTABLE_TARGET $relative
+            $programs += (Join-Path $env:KTC_SMOKE_SETUP_TARGET $relative)
+            $programs += (Join-Path $env:KTC_SMOKE_PORTABLE_TARGET $relative)
           }
           try {
             $i = 0
-            foreach ($program in $programs) {
+            foreach ($rawProgram in $programs) {
+              $program = [IO.Path]::GetFullPath([string]$rawProgram)
+              if (![IO.Path]::IsPathFullyQualified($program) -or [IO.Path]::GetExtension($program) -ne '.exe') { throw "Invalid firewall executable: $program" }
+              Write-Host "TASK18_FIREWALL_PROGRAM $program"
               $name = "$prefix-$i"; $i++
               New-NetFirewallRule -Name $name -DisplayName $name -Program $program -Direction Outbound -Action Block -Profile Any -Protocol Any -Enabled True -ErrorAction Stop | Out-Null
               $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $name -ErrorAction Stop
