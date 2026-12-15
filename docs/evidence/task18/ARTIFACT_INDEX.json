@@ -135,6 +135,15 @@
       "storage_status": "LOG_ONLY",
       "release_url": null,
       "evidence": "docs/evidence/task18/delivery-run-49569692855-failure.txt"
+    },
+    {
+      "run": 49572583128,
+      "job": 152641846173,
+      "source": "68f0c40799c3412e674df52e5ffed85ca62d6a39",
+      "type": "NSIS inventory regression",
+      "scope": "5/5 SCOPED PASS LOCK, synthetic listing",
+      "evidence": "docs/evidence/task18/pe-inventory-run-49572583128.txt",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49572583128"
     }
   ]
 }

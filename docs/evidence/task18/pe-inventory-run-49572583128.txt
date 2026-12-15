@@ -1,0 +1,9 @@
+2026-12-15T15:11:54.3795284Z test_invalid_size (test_pe_inventory.Inventory.test_invalid_size) ... ok
+2026-12-15T15:11:54.3797805Z test_known_oversize (test_pe_inventory.Inventory.test_known_oversize) ... ok
+2026-12-15T15:11:54.3800767Z test_traversal (test_pe_inventory.Inventory.test_traversal) ... ok
+2026-12-15T15:11:54.3805823Z test_unknown_actual_oversize (test_pe_inventory.Inventory.test_unknown_actual_oversize) ... ok
+2026-12-15T15:11:54.3809769Z test_unknown_nsis_size (test_pe_inventory.Inventory.test_unknown_nsis_size) ... ok
+2026-12-15T15:11:54.3811438Z Ran 5 tests in 0.002s
+2026-12-15T15:11:54.3812091Z OK
+2026-12-15T15:11:54.4050745Z 6ec03af6d305b2453e00fee7620b1f8fa23c32e28349586b260d8fde4d50d8fb  desktop/scripts/task18/verify-pe-layers.py
+2026-12-15T15:11:54.4051709Z aecfc61a6be7e2384a5facf95410a44963cfd8688941dae808c12a1d57a18a27  desktop/scripts/task18/test_pe_inventory.py

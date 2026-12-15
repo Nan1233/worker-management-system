@@ -7,6 +7,8 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import time
+import stat
 
 def require(ok,message):
     if not ok:
@@ -29,6 +31,43 @@ def architecture(p):
         pair=(machine,magic)
         require(pair in ((0x14c,0x10b),(0x8664,0x20b)),'invalid or unsupported PE architecture')
         return 'x86' if pair==(0x14c,0x10b) else 'x64'
+
+def tree_size(dest,limit):
+    total=0
+    for p in dest.rglob('*'):
+        try:
+            info=p.lstat()
+        except FileNotFoundError:
+            continue
+        require(not stat.S_ISLNK(info.st_mode) and not (getattr(info,'st_file_attributes',0)&0x400) and p.resolve().is_relative_to(dest.resolve()),'unsafe extracted path')
+        if stat.S_ISREG(info.st_mode):
+            require(info.st_nlink==1,'extracted hardlink prohibited')
+            total+=info.st_size
+            require(total<=limit,'actual payload exceeds limit')
+        else:
+            require(stat.S_ISDIR(info.st_mode),'unexpected extracted file type')
+    return total
+
+def monitored_extract(cmd,dest,limit,timeout=180,interval=.05):
+    # Poll the actual output tree during decompression, not just after exit.
+    # This is a watchdog, not a hard filesystem quota; writes may overshoot
+    # between samples. Only use for trusted, exact-hash-pinned inputs.
+    deadline=time.monotonic()+timeout
+    with subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as proc:
+        try:
+            while True:
+                tree_size(dest,limit)
+                status=proc.poll()
+                if status is not None:
+                    require(status==0,'payload extraction failed')
+                    tree_size(dest,limit)
+                    return
+                require(time.monotonic()<deadline,'payload extraction timeout')
+                time.sleep(interval)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
 
 def extract(archive,dest,tool):
     # Inspect archive inventory before extraction. Reject traversal, links and
@@ -56,15 +95,7 @@ def extract(archive,dest,tool):
         require(total<=limit,'payload exceeds limit')
     require(bool(names),'empty payload inventory')
     dest.mkdir()
-    result=subprocess.run([tool,'x','-y','-o'+str(dest),str(archive)],capture_output=True,timeout=180)
-    require(result.returncode==0,'payload extraction failed')
-    actual=0
-    for p in dest.rglob('*'):
-        require(not p.is_symlink() and p.resolve().is_relative_to(dest.resolve()),'unsafe extracted path')
-        if p.is_file():
-            require(p.stat().st_nlink==1,'extracted hardlink prohibited')
-            actual+=p.stat().st_size
-            require(actual<=limit,'actual payload exceeds limit')
+    monitored_extract([tool,'x','-y','-o'+str(dest),str(archive)],dest,limit)
 
 def read_asar(archive, names):
     # Electron ASAR pickle header; read only requested packed regular files.
