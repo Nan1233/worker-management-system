@@ -64,6 +64,20 @@
       "scope": "Compiler CS1504; nine synthetic workbooks generated; no EXE",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49562410926",
       "evidence": "docs/evidence/task18/gui-run-49562410926.txt"
+    },
+    {
+      "run": 49562857301,
+      "job": 152607033838,
+      "source": "f2783b376eb5d0afef0433d1fcf6c38af8116451",
+      "type": "dedicated GUI runner build",
+      "scope": "7/7 self-test PASS; runner-only EXE; no Office/native UI or delivery",
+      "filename": "KTC-Task18-Acceptance.exe",
+      "bytes": 58475008,
+      "sha256": "b55bdecfd2262beb8b4f528fa5a6cb881978b780ad834ca2af532c7c8334540b",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49562857301",
+      "release_url": null,
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/gui-run-49562857301.txt"
     }
   ]
 }
