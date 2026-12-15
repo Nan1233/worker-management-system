@@ -112,7 +112,7 @@ test('single lint worker retains full scope and competing lanes limit background
  const yaml=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8');
  const lines=yaml.split('\n');let count=0;
  for(let i=0;i<lines.length;i++){
-  if(!/^        run: \\|$/.test(lines[i]))continue;
+  if(!/^        run: \|$/.test(lines[i]))continue;
   const block=[];for(let j=i+1;j<lines.length;j++){
    if(lines[j].trim()&&!lines[j].startsWith('          '))break;
    block.push(lines[j].slice(10));
