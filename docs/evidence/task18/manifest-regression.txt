@@ -1,0 +1,26 @@
+test_duplicate_phase (test_delivery_manifest.DeliveryManifest.test_duplicate_phase) ... ok
+test_exe_hash (test_delivery_manifest.DeliveryManifest.test_exe_hash) ... ok
+test_identity_change (test_delivery_manifest.DeliveryManifest.test_identity_change) ... ok
+test_missing_phase (test_delivery_manifest.DeliveryManifest.test_missing_phase) ... ok
+test_missing_workbook (test_delivery_manifest.DeliveryManifest.test_missing_workbook) ... ok
+test_profile_collision (test_delivery_manifest.DeliveryManifest.test_profile_collision) ... ok
+test_rollback_revision (test_delivery_manifest.DeliveryManifest.test_rollback_revision) ... ok
+test_upgrade_revision (test_delivery_manifest.DeliveryManifest.test_upgrade_revision) ... ok
+test_valid_manifest (test_delivery_manifest.DeliveryManifest.test_valid_manifest) ... ok
+test_workbook_version (test_delivery_manifest.DeliveryManifest.test_workbook_version) ... ok
+test_corrupt_zip (test_delivery_xlsx.DeliveryXLSX.test_corrupt_zip) ... ok
+test_duplicate_cell (test_delivery_xlsx.DeliveryXLSX.test_duplicate_cell) ... ok
+test_duplicate_id (test_delivery_xlsx.DeliveryXLSX.test_duplicate_id) ... ok
+test_extra_report (test_delivery_xlsx.DeliveryXLSX.test_extra_report) ... ok
+test_missing_metadata (test_delivery_xlsx.DeliveryXLSX.test_missing_metadata) ... ok
+test_valid (test_delivery_xlsx.DeliveryXLSX.test_valid) ... ok
+test_visible_metadata (test_delivery_xlsx.DeliveryXLSX.test_visible_metadata) ... ok
+test_wrong_id (test_delivery_xlsx.DeliveryXLSX.test_wrong_id) ... ok
+test_wrong_metadata_output (test_delivery_xlsx.DeliveryXLSX.test_wrong_metadata_output) ... ok
+test_wrong_version (test_delivery_xlsx.DeliveryXLSX.test_wrong_version) ... ok
+test_wrong_visible_output (test_delivery_xlsx.DeliveryXLSX.test_wrong_visible_output) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 2.155s
+
+OK
