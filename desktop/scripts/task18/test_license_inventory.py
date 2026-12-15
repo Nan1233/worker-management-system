@@ -71,5 +71,27 @@ class LicenseInventoryTests(unittest.TestCase):
         self.m["components"][0]["notices"] = []
         with self.assertRaises(ValueError): self.verify()
 
+    def test_windows_paths(self):
+        for name in ("CON.txt", "foo/NUL", "COM1.bin", "LPT²", "name.", "name ", "a:stream", "a\\b", "a//b", "a/./b", "a?b"):
+            with self.subTest(name=name):
+                self.assertFalse(v.safe_name(name))
+
+    def test_case_collision(self):
+        self.m["components"][0]["notices"].append(self.file("7-ZIP.txt"))
+        with self.assertRaisesRegex(ValueError, "case-insensitive"): self.verify()
+
+    def test_link(self):
+        target = self.root / "7-Zip.bin"
+        target.rename(self.root / "target.bin")
+        target.symlink_to(self.root / "target.bin")
+        with self.assertRaises(ValueError): self.verify()
+
+    def test_reparse_attribute(self):
+        from unittest.mock import Mock
+        path = Mock()
+        path.lstat.return_value.st_file_attributes = 0x400
+        path.is_symlink.return_value = False
+        self.assertTrue(v.linked(path))
+
 if __name__ == "__main__":
     unittest.main()
