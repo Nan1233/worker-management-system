@@ -32,13 +32,20 @@ jobs:
           node scripts/task18/generate.cjs "$payload/fixtures"
           if ($LASTEXITCODE) { throw 'fixtures failed' }
           Pop-Location
-          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1 $payload
+          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1 $payload
           Copy-Item docs/evidence/task18/delivery-run-49537429300-manifest.json "$payload/delivery-manifest.json"
           Copy-Item (Get-Command node.exe).Source "$payload/runtime/node.exe"
           $pythonRoot=Split-Path (Get-Command python.exe).Source
           Copy-Item "$pythonRoot/python.exe","$pythonRoot/python3.dll","$pythonRoot/python312.dll","$pythonRoot/Lib","$pythonRoot/DLLs" "$payload/runtime" -Recurse
           Get-ChildItem "$pythonRoot/*.dll" | Copy-Item -Destination "$payload/runtime" -Force
           Remove-Item "$payload/runtime/Lib/site-packages" -Recurse -Force -ErrorAction SilentlyContinue
+          $seven=Join-Path $env:ProgramFiles '7-Zip'
+          foreach($name in @('7z.exe','7z.dll','License.txt')) {
+            $file=Join-Path $seven $name
+            if(!(Test-Path -LiteralPath $file)){throw "Missing 7-Zip component: $name"}
+            Copy-Item -LiteralPath $file -Destination "$payload/runtime"
+          }
+          Get-FileHash "$payload/runtime/7z.exe","$payload/runtime/7z.dll","$payload/runtime/License.txt" -Algorithm SHA256 | Format-List
           Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path

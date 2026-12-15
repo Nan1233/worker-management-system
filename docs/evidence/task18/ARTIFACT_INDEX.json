@@ -96,6 +96,15 @@
       "scope": "5/5 SCOPED PASS LOCK; XML/cache and shared mapping only",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49566011765",
       "evidence": "docs/evidence/task18/xlbv-run-49566011765.txt"
+    },
+    {
+      "run": 49566688624,
+      "job": 152620745778,
+      "source": "81576292a6aa96c8e2e5fb619c2610eae85c507e",
+      "type": "PE synthetic regression",
+      "scope": "8/8 SCOPED PASS LOCK; mocked extraction",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49566688624",
+      "evidence": "docs/evidence/task18/pe-run-49566688624.txt"
     }
   ]
 }

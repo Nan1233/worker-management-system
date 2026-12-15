@@ -1,0 +1,12 @@
+2026-12-15T14:44:43.3642790Z test_corrupt_inner (test_pe_layers.Layers.test_corrupt_inner) ... ok
+2026-12-15T14:44:43.3649854Z test_inconsistent_header (test_pe_layers.Layers.test_inconsistent_header) ... ok
+2026-12-15T14:44:43.3658148Z test_missing_payload (test_pe_layers.Layers.test_missing_payload) ... ok
+2026-12-15T14:44:43.3661010Z test_outer_hash (test_pe_layers.Layers.test_outer_hash) ... ok
+2026-12-15T14:44:43.3670233Z test_portable_direct_payload (test_pe_layers.Layers.test_portable_direct_payload) ... ok
+2026-12-15T14:44:43.3680233Z test_setup_x86_wrapper_x64_payload (test_pe_layers.Layers.test_setup_x86_wrapper_x64_payload) ... ok
+2026-12-15T14:44:43.3687079Z test_wrong_archive (test_pe_layers.Layers.test_wrong_archive) ... ok
+2026-12-15T14:44:43.3696678Z test_x86_inner_rejected (test_pe_layers.Layers.test_x86_inner_rejected) ... ok
+2026-12-15T14:44:43.3727908Z Ran 8 tests in 0.009s
+2026-12-15T14:44:43.3728156Z OK
+2026-12-15T14:44:43.3963055Z 1ba8c0f11d01feac8fc9cee6034c1bb0de9ede4c2d9dd19a2daa117d691b8153  desktop/scripts/task18/verify-pe-layers.py
+2026-12-15T14:44:43.3964198Z 3faef58fe7ce2d3a2e78ae773f6d5515f80a73f657a8e51fba784f2338ffbbdd  desktop/scripts/task18/test_pe_layers.py

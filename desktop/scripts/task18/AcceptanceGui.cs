@@ -52,6 +52,8 @@ static class AcceptanceGui {
                 Extract(root);
                 int py=Run(Path.Combine(root,"runtime","python.exe"),"--version",root,Path.Combine(root,"python.log"));
                 int node=Run(Path.Combine(root,"runtime","node.exe"),"--version",root,Path.Combine(root,"node.log"));
+                int seven=Run(Path.Combine(root,"runtime","7z.exe"),"i",root,Path.Combine(root,"7zip.log"));
+                if(seven!=0||!File.Exists(Path.Combine(root,"runtime","License.txt"))||!File.Exists(Path.Combine(root,"verify-pe-layers.py")))return 1;
                 if(py!=0||node!=0||!File.Exists(Path.Combine(root,"fixtures","manifest.json"))||!File.Exists(Path.Combine(root,"verify-office2016.ps1"))) return 1;
                 string unicode=Path.Combine(root,"Kiểm tra đường dẫn có dấu");
                 Directory.CreateDirectory(unicode);
@@ -66,7 +68,7 @@ static class AcceptanceGui {
                     if(entry==null)return 1;
                     using(var reader=new StreamReader(entry.Open()))if(reader.ReadToEnd()!="Kiểm tra tiếng Việt")return 1;
                 }
-                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS fixture manifest\nPASS COM harness\nPASS bundled delivery verifier negative Unicode path\nPASS Unicode report ZIP roundtrip\n");
+                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS fixture manifest\nPASS COM harness\nPASS bundled delivery verifier negative Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\n");
                 return 0;
             } finally {Directory.Delete(root,true);}
         }
