@@ -79,14 +79,15 @@ frontend_lane() {
   # The frontend test commands read the same installed dependencies; only
   # typecheck writes TS build metadata. They do not share mutable test outputs.
   pids=(); labels=()
-  start frontend-unit frontend_unit
-  start frontend-typecheck frontend_typecheck
+  # Start the measured critical path first; retain every command and exit code.
   start frontend-lint frontend_lint
+  start frontend-typecheck frontend_typecheck
+  start frontend-unit frontend_unit
   join_all
 }
 [[ "${SCOPE_BACKEND:-}" =~ ^(true|false)$ && "${SCOPE_FRONTEND:-}" =~ ^(true|false)$ && "${SCOPE_DESKTOP:-}" =~ ^(true|false)$ ]] || { echo "Invalid scope"; exit 1; }
-if [[ "$SCOPE_BACKEND" == true ]]; then start backend backend_lane; fi
 if [[ "$SCOPE_FRONTEND" == true ]]; then start frontend frontend_lane; fi
+if [[ "$SCOPE_BACKEND" == true ]]; then start backend backend_lane; fi
 if [[ "$SCOPE_DESKTOP" == true ]]; then start desktop desktop_lane; fi
 if ((${#pids[@]} == 0)); then echo "No affected module tests executed; this is not a test PASS." >> "$GITHUB_STEP_SUMMARY"; fi
 join_all
