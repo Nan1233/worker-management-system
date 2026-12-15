@@ -94,24 +94,29 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - run: npm ci --no-audit --no-fund --prefer-offline
-      - name: Real Electron preload and IPC synthetic business regression
+      - name: Initialize diagnostic evidence before dependency install
         shell: pwsh
         run: |
-          $env:KTC_TASK18_ACCEPTANCE='1'
-          $env:KTC_TASK18_RUNTIME_TEST='1'
-          $proc=Start-Process -FilePath (Resolve-Path 'node_modules/electron/dist/electron.exe') -ArgumentList '.' -PassThru -RedirectStandardOutput task18-stdout.log -RedirectStandardError task18-stderr.log
-          if (-not $proc.WaitForExit(360000)) { Stop-Process -Id $proc.Id -Force; throw 'Electron runtime timed out' }
-          Get-Content task18-stdout.log,task18-stderr.log
-          if ($proc.ExitCode -ne 0) { throw "Electron exit $($proc.ExitCode)" }
-          $result=Get-Content task18-runtime-evidence/results.json -Raw | ConvertFrom-Json
-          if ($result.status -ne 'PASS' -or $result.checks.Count -ne 12) { throw 'Incomplete runtime evidence' }
+          Set-Content task18-preflight.log "Task18.2 SHA=$env:GITHUB_SHA Run=$env:GITHUB_RUN_ID Job=$env:GITHUB_JOB"
+          Add-Content task18-preflight.log "Node=$(node --version) npm=$(npm --version) ignore-scripts=$(npm config get ignore-scripts)"
+          Set-Content task18-stdout.log 'Runtime not launched'
+          Set-Content task18-stderr.log 'Runtime not launched'
+      - name: Install locked dependencies
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund --prefer-offline 2>&1 | Tee-Object -FilePath task18-npm.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install and verify Electron; launch actual IPC regression
+        run: node scripts/task18/launch-runtime.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: task18-2-electron-runtime-evidence
           path: |
             desktop/task18-runtime-evidence/
+            desktop/task18-preflight.log
+            desktop/task18-npm.log
+            desktop/task18-smoke.log
             desktop/task18-stdout.log
             desktop/task18-stderr.log
           if-no-files-found: error
