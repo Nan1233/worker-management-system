@@ -22,7 +22,7 @@ jobs:
           $path=(Resolve-Path desktop/scripts/task18/verify-office2016.ps1).Path
           $tokens=$null;$errors=$null
           $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
-          if($errors.Count){throw 'Office script parse failed'}
+          if($errors.Count){$errors|ForEach-Object { Write-Host ('Parser {0} line {1}:{2}: {3}' -f $_.ErrorId,$_.Extent.StartLineNumber,$_.Extent.StartColumnNumber,$_.Message) };throw 'Office script parse failed'}
           $fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-KtcNasProbe'},$false)
           if(!$fn){throw 'NAS probe missing'}
           . ([scriptblock]::Create($fn.Extent.Text))
@@ -34,3 +34,13 @@ jobs:
           foreach($k in @('backup','lock_rejected','partial_preserved','retry','restored','source_preserved')){if(!$result.$k){throw 'NAS probe failed'}}
           Write-Host 'OF09_LOCAL_FIXTURE_PASS backup lock partial retry restore preservation'
           Remove-Item -LiteralPath $root -Recurse -Force
+
+      - name: Compile acceptance GUI without package or embedded payload
+        shell: powershell
+        run: |
+          $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          $out=Join-Path $env:RUNNER_TEMP 'AcceptanceGui-compile-only.exe'
+          & $csc /nologo /target:winexe /codepage:65001 /out:$out /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll desktop/scripts/task18/AcceptanceGui.cs
+          if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $out)){throw 'GUI compile failed'}
+          Write-Host 'ACCEPTANCE_GUI_COMPILE_PASS (no package)'
+          Remove-Item -LiteralPath $out -Force
