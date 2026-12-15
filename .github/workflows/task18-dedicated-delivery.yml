@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[task18-technical-ci]')) || (github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified))
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -36,6 +36,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Require recorded redistribution and storage approval before building
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -70,7 +71,7 @@ jobs:
           node scripts/task18/generate.cjs "$payload/fixtures"
           if ($LASTEXITCODE) { throw 'fixtures failed' }
           Pop-Location
-          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1 $payload
+          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
           $nodePath=(Get-Command node.exe).Source
           Copy-Item $nodePath "$payload/runtime/node.exe"
           Copy-Item (Join-Path (Split-Path $nodePath) "LICENSE") "$payload/runtime/Node-LICENSE.txt"
@@ -89,6 +90,11 @@ jobs:
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
           Copy-Item "$payload/fixtures" "$bundle/fixtures" -Recurse
           Remove-Item "$payload/fixtures" -Recurse -Force
+          # Bind both exact same-run manifests independently of the delivered folder.
+          $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+          @("# source=$env:GITHUB_SHA run=$env:GITHUB_RUN_ID","$deliveryHash $fixtureHash") | Set-Content "$payload/trusted-manifests.sha256" -Encoding ascii
+          Get-Content "$payload/trusted-manifests.sha256"
           Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
@@ -97,6 +103,9 @@ jobs:
           $proc=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--self-test `"$root/self-test.txt`"" -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "EXE self-test failed: $($proc.ExitCode)" }
           Get-Content "$root/self-test.txt"
+          $probe=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--verify-provenance `"$bundle`" `"$root/provenance.txt`"" -Wait -PassThru
+          if($probe.ExitCode -ne 0){throw 'Same-run manifest provenance probe failed'}
+          Get-Content "$root/provenance.txt"
           Get-FileHash "$root/KTC-Task18-Acceptance.exe",desktop/scripts/task18/AcceptanceGui.cs -Algorithm SHA256 | Format-List
           Get-Item "$root/KTC-Task18-Acceptance.exe" | Select-Object Length
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
@@ -105,8 +114,9 @@ jobs:
           Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
           Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
           Get-Content "$bundle/checksums.sha256"
-          Write-Host 'Dedicated build completed; private-to-workflow artifact retention only, publication requires exact-byte review'
+          Write-Host 'Dedicated build completed; technical push is logs-only, distribution requires recorded approval and exact-byte review'
       - name: Retain dedicated bundle before runner exits
+        if: github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
         id: retain
         uses: actions/upload-artifact@v4
         with:
@@ -116,6 +126,7 @@ jobs:
           retention-days: 1
           compression-level: 0
       - name: Report retained artifact provenance for publisher admission
+        if: github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
         shell: pwsh
         run: |
           Write-Host "TASK18_ARTIFACT_ID=${{ steps.retain.outputs.artifact-id }}"

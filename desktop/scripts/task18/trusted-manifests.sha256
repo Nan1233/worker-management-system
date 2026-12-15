@@ -1,0 +1,3 @@
+# Reviewed independent pairs only: delivery-manifest SHA256, fixtures/manifest SHA256.
+# Empty by design: standalone builds cannot approve unreviewed external bundles.
+# Dedicated CI embeds its own same-run pair after actual delivery verification.

@@ -13,6 +13,17 @@ using System.Linq;
 static class AcceptanceGui {
     static string Quote(string s) { if(s.Contains("\"") || s.EndsWith("\\")) throw new ArgumentException("Invalid path"); return "\"" + s + "\""; }
     static string Hash(string p) { using(var s=File.OpenRead(p)) using(var h=SHA256.Create()) return BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant(); }
+    // The catalog is part of the trusted GUI payload, never supplied by the selected bundle.
+    // Each line binds the exact delivery and Office fixture manifest bytes as one pair.
+    static bool TrustedPair(string catalog,string delivery,string fixtures) {
+        if(!File.Exists(catalog)||!File.Exists(delivery)||!File.Exists(fixtures)) return false;
+        string d=Hash(delivery), f=Hash(fixtures);
+        return File.ReadLines(catalog).Any(line=>{
+            string[] parts=line.Trim().Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length==2 && String.Equals(parts[0],d,StringComparison.OrdinalIgnoreCase)
+                && String.Equals(parts[1],f,StringComparison.OrdinalIgnoreCase);
+        });
+    }
     static void Extract(string root) {
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
         using(var z=new ZipArchive(s,ZipArchiveMode.Read)) {
@@ -46,6 +57,16 @@ static class AcceptanceGui {
         Directory.CreateDirectory(p); return p;
     }
     [STAThread] static int Main(string[] args) {
+        // CI-only provenance probe; not a full acceptance result.
+        if(args.Length==3 && args[0]=="--verify-provenance") {
+            string root=Scratch();
+            try {
+                Extract(root);
+                bool ok=TrustedPair(Path.Combine(root,"trusted-manifests.sha256"),Path.Combine(args[1],"delivery-manifest.json"),Path.Combine(args[1],"fixtures","manifest.json"));
+                File.WriteAllText(args[2],ok?"PASS embedded manifest pair":"BLOCK_TRUST manifest pair not approved");
+                return ok?0:1;
+            } finally {Directory.Delete(root,true);}
+        }
         if(args.Length==2 && args[0]=="--self-test") {
             string root=Scratch();
             try {
@@ -61,6 +82,19 @@ static class AcceptanceGui {
                 File.WriteAllText(manifest,"{\"synthetic\":false}",new UTF8Encoding(false));
                 int missing=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(unicode)+" "+Quote(manifest),root,Path.Combine(root,"negative.log"));
                 if(missing==0 || !File.ReadAllText(Path.Combine(root,"negative.log")).Contains("synthetic manifest required")) return 1;
+                if(!File.Exists(Path.Combine(root,"trusted-manifests.sha256")))return 1;
+                string fixtureProbe=Path.Combine(root,"fixture-probe.json");
+                string catalogProbe=Path.Combine(root,"catalog-probe.txt");
+                File.WriteAllText(fixtureProbe,"fixture A");
+                File.WriteAllText(catalogProbe,Hash(manifest)+" "+Hash(fixtureProbe));
+                if(!TrustedPair(catalogProbe,manifest,fixtureProbe))return 1;
+                File.WriteAllText(fixtureProbe,"fixture B");
+                if(TrustedPair(catalogProbe,manifest,fixtureProbe))return 1;
+                File.WriteAllText(fixtureProbe,"fixture A");
+                File.WriteAllText(manifest,"modified delivery");
+                if(TrustedPair(catalogProbe,manifest,fixtureProbe))return 1;
+                File.WriteAllText(catalogProbe,"# no trusted entries");
+                if(TrustedPair(catalogProbe,manifest,fixtureProbe))return 1;
                 string probe=Path.Combine(unicode,"báo cáo.txt");
                 File.WriteAllText(probe,"Kiểm tra tiếng Việt",Encoding.UTF8);
                 string zip=Path.Combine(root,"report.zip");
@@ -70,7 +104,7 @@ static class AcceptanceGui {
                     if(entry==null)return 1;
                     using(var reader=new StreamReader(entry.Open()))if(reader.ReadToEnd()!="Kiểm tra tiếng Việt")return 1;
                 }
-                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\n");
+                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\nPASS trusted manifest pair\nPASS modified fixture manifest rejected\nPASS modified delivery manifest rejected\nPASS empty trust catalog rejected\n");
                 return 0;
             } finally {Directory.Delete(root,true);}
         }
@@ -79,7 +113,7 @@ static class AcceptanceGui {
         var form=new Form(){Text="KTC • Công cụ nghiệm thu độc lập",Width=760,Height=600,StartPosition=FormStartPosition.CenterScreen};
         var panel=new FlowLayoutPanel(){Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(18)};
         var label=new Label(){Text="NGHIỆM THU TASK 18 — CHỈ DỮ LIỆU GIẢ LẬP",AutoSize=true,Font=new Font("Segoe UI",15,FontStyle.Bold)};
-        var info=new Label(){Text="Không kết nối MAIN/TEST. Chọn bộ nghiệm thu được cấp phép, có manifest và thư mục fixtures.\nChỉ dùng dữ liệu giả lập. Đóng Excel trước khi kiểm tra.",AutoSize=true};
+        var info=new Label(){Text="Không kết nối MAIN/TEST. Chọn bộ nghiệm thu được cấp phép, có manifest và thư mục fixtures.\nManifest phải khớp bằng chứng SHA256 nhúng trong công cụ. Đóng Excel trước khi kiểm tra.",AutoSize=true};
         var attestation=new CheckBox(){Text="Tôi xác nhận máy có Excel 2016 được cấp phép",AutoSize=true};
         var approved=new CheckBox(){Text="Tôi có quyền sử dụng bộ nghiệm thu và đã xác minh nguồn cung cấp",AutoSize=true};
         var choose=new Button(){Text="Chọn thư mục bộ nghiệm thu",Width=340,Height=38};
@@ -98,16 +132,33 @@ static class AcceptanceGui {
                     try {
                         Extract(root);
                         string summary="KTC TASK18 - PHẠM VI KIỂM TRA ĐỘC LẬP\r\n";
-                        if(selected==null||!authorized) summary+="Artifact EXE/XLSX/SQLite: BLOCK_ENV - chưa có bộ file gốc được phép sử dụng.\r\n";
-                        else {
-                            int code=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(selected)+" "+Quote(Path.Combine(selected,"delivery-manifest.json")),root,Path.Combine(report,"delivery.log"));
-                            summary+="Artifact EXE/XLSX/SQLite: "+(code==0?"PASS (phạm vi verifier)":"FAIL")+" \r\n";
-                        }
-                        if(selected==null||!authorized) summary+="Office2016: BLOCK_ENV - chưa có bộ fixtures được phép sử dụng.\r\n";
-                        else if(!confirmed) summary+="Office2016: BLOCK_ENV - chưa xác nhận bản quyền/phiên bản.\r\n";
-                        else {
-                            int code=Run(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"),"-NoProfile -NonInteractive -File "+Quote(Path.Combine(root,"verify-office2016.ps1"))+" -FixtureRoot "+Quote(Path.Combine(selected,"fixtures"))+" -EvidenceRoot "+Quote(Path.Combine(report,"office"))+" -ConfirmLicensedExcel2016",root,Path.Combine(report,"office.log"));
-                            summary+="Office2016: "+(code==2?"PARTIAL - xem results.json": "FAIL hoặc BLOCK_ENV")+" (exit "+code+")\r\n";
+                        if(selected==null||!authorized) {
+                            summary+="Artifact và Office2016: BLOCK_ENV - chưa có bộ file được phép sử dụng.\r\n";
+                        } else {
+                            string delivery=Path.Combine(selected,"delivery-manifest.json");
+                            string fixtures=Path.Combine(selected,"fixtures","manifest.json");
+                            string catalog=Path.Combine(root,"trusted-manifests.sha256");
+                            if(!File.Exists(delivery)||!File.Exists(fixtures)) {
+                                summary+="Artifact và Office2016: BLOCK_TRUST - thiếu manifest.\r\n";
+                            } else {
+                                // Hold both manifest files read-only through verification/COM.
+                                using(var deliveryLock=new FileStream(delivery,FileMode.Open,FileAccess.Read,FileShare.Read))
+                                using(var fixtureLock=new FileStream(fixtures,FileMode.Open,FileAccess.Read,FileShare.Read)) {
+                                    if(!TrustedPair(catalog,delivery,fixtures)) {
+                                        summary+="Artifact và Office2016: BLOCK_TRUST - cặp SHA256 manifest không khớp bằng chứng tin cậy nhúng trong EXE.\r\n";
+                                    } else {
+                                        summary+="Provenance: PASS cặp manifest đã ghim SHA256.\r\n";
+                                        int code=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(selected)+" "+Quote(delivery),root,Path.Combine(report,"delivery.log"));
+                                        summary+="Artifact EXE/XLSX/SQLite: "+(code==0?"PASS (phạm vi verifier)":"FAIL")+"\r\n";
+                                        if(code!=0) summary+="Office2016: BLOCK_TRUST - verifier chưa đạt.\r\n";
+                                        else if(!confirmed) summary+="Office2016: BLOCK_ENV - chưa xác nhận bản quyền/phiên bản.\r\n";
+                                        else {
+                                            int officeCode=Run(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"),"-NoProfile -NonInteractive -File "+Quote(Path.Combine(root,"verify-office2016.ps1"))+" -FixtureRoot "+Quote(Path.Combine(selected,"fixtures"))+" -EvidenceRoot "+Quote(Path.Combine(report,"office"))+" -ConfirmLicensedExcel2016",root,Path.Combine(report,"office.log"));
+                                            summary+="Office2016: "+(officeCode==2?"PARTIAL - xem results.json":"FAIL hoặc BLOCK_ENV")+" (exit "+officeCode+")\r\n";
+                                        }
+                                    }
+                                }
+                            }
                         }
                         summary+="Native UI, bằng chứng phiên bản và nghiệm thu tổng thể: CHƯA ĐẠT.\r\n";
                         File.WriteAllText(Path.Combine(report,"bao-cao.txt"),summary,Encoding.UTF8);

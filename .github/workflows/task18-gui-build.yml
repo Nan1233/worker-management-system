@@ -1,5 +1,7 @@
 name: Task18 dedicated Vietnamese GUI build
 on:
+  push:
+    branches: [validation/task18-windows-office2016]
   workflow_dispatch:
     inputs:
       public_distribution_approved:
@@ -14,7 +16,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && inputs.public_distribution_approved && inputs.zero_cost_verified
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[task18-technical-ci]')) || (github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified))
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -34,11 +36,13 @@ jobs:
           $root=Join-Path $env:RUNNER_TEMP 'ktc-gui'
           $payload=Join-Path $root 'payload'
           New-Item -ItemType Directory -Path "$payload/runtime" -Force | Out-Null
-          $review=Get-Content docs/evidence/task18/standalone-distribution-review.json -Raw|ConvertFrom-Json
-          if($review.status -ne 'APPROVED' -or !$review.public_distribution_approved -or !$review.zero_cost_verified -or !$review.dependency_license_review -or !$review.approved_tree -or !$review.review_evidence){throw 'BLOCK_DISTRIBUTION'}
-          $tree=git rev-parse HEAD:desktop/scripts/task18
-          if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'Reviewed tool source changed'}
-          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1 $payload
+          if($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'){
+            $review=Get-Content docs/evidence/task18/standalone-distribution-review.json -Raw|ConvertFrom-Json
+            if($review.status -ne 'APPROVED' -or !$review.public_distribution_approved -or !$review.zero_cost_verified -or !$review.dependency_license_review -or !$review.approved_tree -or !$review.review_evidence){throw 'BLOCK_DISTRIBUTION'}
+            $tree=git rev-parse HEAD:desktop/scripts/task18
+            if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'Reviewed tool source changed'}
+          } else { Write-Host 'TECHNICAL ONLY: no artifact upload or publication' }
+          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
           $nodePath=(Get-Command node.exe).Source
           Copy-Item $nodePath "$payload/runtime/node.exe"
           Copy-Item (Join-Path (Split-Path $nodePath) 'LICENSE') "$payload/runtime/Node-LICENSE.txt"
@@ -70,6 +74,7 @@ jobs:
           Get-ChildItem $out -File|ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.Name)" }|Set-Content "$out/checksums.sha256"
           Get-Content "$out/checksums.sha256"
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
         id: retain
         with:
           name: task18-standalone-acceptance
@@ -77,4 +82,5 @@ jobs:
           retention-days: 1
           if-no-files-found: error
           compression-level: 0
-      - run: echo "Artifact ${{ steps.retain.outputs.artifact-id }} digest ${{ steps.retain.outputs.artifact-digest }} source ${{ github.sha }}"
+      - if: github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
+        run: echo "Artifact ${{ steps.retain.outputs.artifact-id }} digest ${{ steps.retain.outputs.artifact-digest }} source ${{ github.sha }}"

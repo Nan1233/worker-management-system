@@ -154,5 +154,15 @@
       "evidence": "docs/evidence/task18/watchdog-run-49573630093.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49573630093"
     }
-  ]
+  ],
+  "technical_checkpoint": {
+    "status": "PENDING_CI",
+    "base_source": "08547f0692f50855b9f547af7b05e1012e258344",
+    "scope": "logs-only technical CI and embedded manifest pair trust; no upload, no distribution approval, no Office/native acceptance",
+    "workflows": [
+      ".github/workflows/task18-gui-build.yml",
+      ".github/workflows/task18-dedicated-delivery.yml"
+    ],
+    "trust_catalog": "desktop/scripts/task18/trusted-manifests.sha256"
+  }
 }
