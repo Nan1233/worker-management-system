@@ -323,7 +323,24 @@ test('GC duration edits, restore, capacity races and rejected resubmits remain a
   const date=h.vnDate(-5);
   const line=hours=>({machine_id:6,machine_code:'ML6',product_code:'SYNTH-X',machine_time_hours:hours,standard_output:100,ok_quantity:150,ng_quantity:0,defects:[],deductions:[]});
   const body=(id,hours,d=date)=>({...reportBody(id,['SYNTH-X']),work_date:d,machine_no:'ML6',total_time:hours,actual_time:hours,machine_lines:[line(hours)]});
-  const submit=(token,id,hours,d=date)=>h.submitReport(token,body(id,hours,d));
+  const barrier = require('./auditBarrier.cjs').databaseAuditBarrier(state.db);
+  const successes = [], rejections = [];
+  // Do not serialize competing HTTP requests: each independently waits for its own
+  // post-response generic audit only after its real transaction has completed.
+  const mutation = async (method, url, options, entityType, entityId = null) => {
+    const result = await h.request(method, url, options);
+    const expected = {requestId:result.headers.get('x-request-id'),entityType,entityId,
+      action:method==='POST'?'CREATE':'UPDATE',status:result.status};
+    if(result.status>=200 && result.status<300){
+      await barrier.wait(expected);
+      successes.push(expected);
+    }else if(result.status===409 || result.status===422){
+      await barrier.assertAbsent(expected);
+      rejections.push(expected);
+    }
+    return result;
+  };
+  const submit=(token,id,hours,d=date)=>mutation('POST','/api/production-temp',{token,body:body(id,hours,d)},'temp_report');
   const read=async(id,approved=false)=>{
     const table=approved?'production_reports':'production_reports_temp';
     const child=approved?'production_report_machine_lines':'production_temp_machine_lines';
@@ -332,12 +349,21 @@ test('GC duration edits, restore, capacity races and rejected resubmits remain a
     const [lines]=await state.db.query('SELECT * FROM '+child+' WHERE '+fk+'=? ORDER BY id',[id]);
     const [versions]=await state.db.query('SELECT * FROM report_versions WHERE report_type=? AND report_id=? ORDER BY version_no',[approved?'approved':'temp',id]);
     const [audit]=await state.db.query('SELECT * FROM activity_logs WHERE entity_type=? AND entity_id=? ORDER BY id',[approved?'approved_report':'temp_report',String(id)]);
-    return {report,lines,versions,audit};
+    const eventIds = [...new Set(lines.map(line=>line.machine_event_id).filter(id=>id!=null))];
+    const [physicalEvents] = eventIds.length ? await state.db.query(
+      'SELECT * FROM machine_production_events WHERE id IN ('+eventIds.map(()=>'?').join(',')+') ORDER BY id', eventIds) : [[]];
+    // Approved semantic audit uses approved_report; generic HTTP audit uses
+    // production_report (restore's inferred entity ID is the version number).
+    // Keep semantic count assertions and capture generic rows separately by path.
+    const [httpAudit] = approved ? await state.db.query(
+      "SELECT * FROM activity_logs WHERE entity_type='production_report' AND (JSON_UNQUOTE(JSON_EXTRACT(metadata_json,'$.path'))=? OR JSON_UNQUOTE(JSON_EXTRACT(metadata_json,'$.path')) LIKE ?) ORDER BY id",
+      ['/api/production/'+id,'/api/production/'+id+'/versions/%/restore']) : [[]];
+    return {report,lines,versions,audit,physicalEvents,httpAudit};
   };
-  const edit=(id,token,hours,snapshot,approved=false)=>h.request('PUT',(approved?'/api/production/':'/api/production-temp/')+id,{token,body:{
+  const edit=(id,token,hours,snapshot,approved=false)=>mutation('PUT',(approved?'/api/production/':'/api/production-temp/')+id,{token,body:{
     expected_updated_at:snapshot.report.updated_at,reason:'Synthetic duration lifecycle',
     machine_lines:[approved?{id:snapshot.lines[0].id,machine_time_hours:hours}:line(hours)]
-  }});
+  }},approved?'production_report':'temp_report',id);
   const rejectCapacity=result=>{assert.equal(result.status,422,JSON.stringify(result.body));assert.equal(result.body.code,'MACHINE_WORKER_LIMIT_EXCEEDED');};
   const checkHours=(snapshot,hours)=>{assert.equal(Number(snapshot.lines[0].machine_time_hours),hours);assert.equal(snapshot.lines[0].participation_start_at,null);assert.equal(snapshot.lines[0].participation_end_at,null);};
   const anchor=await submit(state.workerToken,'gc02-duration-anchor',6);
@@ -347,7 +373,7 @@ test('GC duration edits, restore, capacity races and rejected resubmits remain a
   assert.equal((await edit(id,state.secondWorkerToken,6,await read(id))).status,200);
   const full=await read(id);checkHours(full,6);
   rejectCapacity(await edit(id,state.secondWorkerToken,7,full));assert.deepEqual(await read(id),full);
-  const approval=await approveReports([id]);assert.equal(approval.status,200,JSON.stringify(approval.body));
+  const approval=await mutation('POST','/api/production-temp/approve-selected',{token:state['gc-manager'],body:{ids:[id]}},'temp_report');assert.equal(approval.status,200,JSON.stringify(approval.body));
   const approvedId=approval.body.data.approved_ids[0];assert.ok(approvedId);
   const original=await read(approvedId,true);checkHours(original,6);
   assert.equal((await edit(approvedId,state['gc-manager'],2,original,true)).status,200);
@@ -356,7 +382,7 @@ test('GC duration edits, restore, capacity races and rejected resubmits remain a
   rejectCapacity(await edit(approvedId,state['gc-manager'],7,reduced,true));assert.deepEqual(await read(approvedId,true),reduced);
   const version=reduced.versions.find(v=>Number((typeof v.snapshot_json==='string'?JSON.parse(v.snapshot_json):v.snapshot_json)?.machineLines?.[0]?.line?.machine_time_hours)===6);
   assert.ok(version,'historical six-hour snapshot required');
-  const restore=snapshot=>h.request('POST','/api/production/'+approvedId+'/versions/'+version.version_no+'/restore',{token:state['gc-manager'],body:{expected_updated_at:snapshot.report.updated_at,reason:'Synthetic duration restore'}});
+  const restore=snapshot=>mutation('POST','/api/production/'+approvedId+'/versions/'+version.version_no+'/restore',{token:state['gc-manager'],body:{expected_updated_at:snapshot.report.updated_at,reason:'Synthetic duration restore'}},'production_report',version.version_no);
   const [physicalBefore]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
   const restored=await restore(reduced);assert.equal(restored.status,200,JSON.stringify(restored.body));
   const restoredState=await read(approvedId,true);checkHours(restoredState,6);
@@ -368,7 +394,7 @@ test('GC duration edits, restore, capacity races and rejected resubmits remain a
   if(rr.status===422){rejectCapacity(rr);assert.deepEqual(await read(approvedId,true),beforeRace);}
   else {rejectCapacity(sr);assert.equal((await edit(approvedId,state['gc-manager'],2,await read(approvedId,true),true)).status,200);assert.equal((await submit(state.thirdWorkerToken,'gc02-duration-forced-claim',4)).status,201);}
   const blocked=await read(approvedId,true);rejectCapacity(await restore(blocked));assert.deepEqual(await read(approvedId,true),blocked);
-  const capacity=n=>h.request('PUT','/api/admin/master/machines/6',{token:state['gc-admin'],body:{max_workers_per_machine:n}});
+  const capacity=n=>mutation('PUT','/api/admin/master/machines/6',{token:state['gc-admin'],body:{max_workers_per_machine:n}},'machine',6);
   assert.equal((await capacity(2)).status,200);
   const [restoreRace,reduceRace]=await Promise.all([restore(blocked),capacity(1)]);
   assert.ok((restoreRace.status===200&&reduceRace.status===409)||(restoreRace.status===422&&reduceRace.status===200),JSON.stringify({restoreRace,reduceRace}));
@@ -390,7 +416,7 @@ test('GC duration edits, restore, capacity races and rejected resubmits remain a
   assert.deepEqual(results[0].status===422?afterB:afterC,results[0].status===422?bs:cs);
   const rejectedDate=h.vnDate(-7);
   const rejected=await submit(state.workerToken,'gc02-duration-rejected',6,rejectedDate);assert.equal(rejected.status,201);
-  const reject=()=>h.request('POST','/api/production-temp/reject-selected',{token:state['gc-manager'],body:{ids:[rejected.body.id],reason:'Synthetic capacity lifecycle'}});
+  const reject=()=>mutation('POST','/api/production-temp/reject-selected',{token:state['gc-manager'],body:{ids:[rejected.body.id],reason:'Synthetic capacity lifecycle'}},'temp_report');
   assert.equal((await reject()).status,200);
   assert.equal((await edit(rejected.body.id,state.workerToken,6,await read(rejected.body.id))).status,200);
   assert.equal((await reject()).status,200);
@@ -399,6 +425,11 @@ test('GC duration edits, restore, capacity races and rejected resubmits remain a
   assert.equal(rejectedState.report.status,'rejected');
   assert.equal(rejectedState.audit.filter(x=>x.action==='TEMP_REPORT_RESUBMITTED').length,1);
   assert.ok(state.fourthWorkerToken);
+  // Re-read after all later requests so late duplicates and unexpected successful
+  // mutation audits from rejected requests cannot hide behind the first snapshot.
+  for(const expected of successes) await barrier.assertPresent(expected);
+  for(const expected of rejections) await barrier.assertAbsent(expected);
+  console.log('TASK16_GC_ATOMIC_AUDIT_BARRIER_PASS', {successes:successes.length,rejections:rejections.length});
 });
 
 test('GC accepts four distinct machines and rejects a fifth across reports',opts,async()=>{
