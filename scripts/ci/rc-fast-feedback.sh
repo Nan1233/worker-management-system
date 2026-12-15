@@ -31,6 +31,7 @@ cleanup() {
     terminate_tree "$pid"
   done
   for pid in "${pids[@]}"; do wait "$pid" || true; done
+  if [[ -n "${FAST_BACKEND_DONE_FILE:-}" ]]; then rm -f "$FAST_BACKEND_DONE_FILE"; fi
 }
 terminate_tree() {
   local child
@@ -72,7 +73,20 @@ desktop() { (cd desktop; node --test --test-concurrency=1 tests/production-calcu
 # two lint workers plus nice increased the critical path to 35 seconds.
 # Independent dependency trees; one install per area. Each lane waits for its
 # own install, rather than making every test wait for the slowest install.
-backend_lane() { install backend && backend; }
+backend_lane() {
+  local rc=0
+  install backend && backend || rc=$?
+  # Signal even on failure; the frontend unit lane must still execute.
+  if [[ -n "${FAST_BACKEND_DONE_FILE:-}" ]]; then : > "$FAST_BACKEND_DONE_FILE"; fi
+  return "$rc"
+}
+frontend_unit_after_backend() {
+  if [[ -n "${FAST_BACKEND_DONE_FILE:-}" ]]; then
+    local deadline=$((SECONDS+15))
+    while [[ ! -f "$FAST_BACKEND_DONE_FILE" && $SECONDS -lt $deadline ]]; do sleep 0.1; done
+  fi
+  frontend_unit
+}
 desktop_lane() { install desktop && desktop; }
 frontend_lane() {
   install frontend || return $?
@@ -82,10 +96,18 @@ frontend_lane() {
   # Start the measured critical path first; retain every command and exit code.
   start frontend-lint frontend_lint
   start frontend-typecheck frontend_typecheck
-  start frontend-unit frontend_unit
+  start frontend-unit frontend_unit_after_backend
   join_all
 }
 [[ "${SCOPE_BACKEND:-}" =~ ^(true|false)$ && "${SCOPE_FRONTEND:-}" =~ ^(true|false)$ && "${SCOPE_DESKTOP:-}" =~ ^(true|false)$ ]] || { echo "Invalid scope"; exit 1; }
+# On full scope, limit initial CPU-heavy work to four processes without
+# changing test coverage or ESLint worker count. The backend completion marker
+# is private to this invocation and is never a test-result cache.
+FAST_BACKEND_DONE_FILE=''
+if [[ "$SCOPE_BACKEND" == true && "$SCOPE_FRONTEND" == true && "$SCOPE_DESKTOP" == true ]]; then
+  FAST_BACKEND_DONE_FILE=$(mktemp)
+  rm -f "$FAST_BACKEND_DONE_FILE"
+fi
 if [[ "$SCOPE_FRONTEND" == true ]]; then start frontend frontend_lane; fi
 if [[ "$SCOPE_BACKEND" == true ]]; then start backend backend_lane; fi
 if [[ "$SCOPE_DESKTOP" == true ]]; then start desktop desktop_lane; fi

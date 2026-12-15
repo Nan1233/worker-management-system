@@ -14,7 +14,9 @@ test('FAST precedes every mandatory acceptance workflow on the same ref',()=>{
   assert.match(child,/on:\n  workflow_call:/);
   assert.doesNotMatch(child,/^    branches:.*fix\/gc-accounting-completion/m);
  }
- assert.doesNotMatch(read('rc-fast-ci.yml'),/^    branches:.*fix\/gc-accounting-completion/m);
+ assert.match(read('rc-fast-ci.yml'),/^    branches:.*fix\/gc-accounting-completion/m);
+ assert.match(s,/paths-ignore:\n      - '\.github\/workflows\/rc-fast-ci.yml'/);
+ assert.match(read('rc-fast-ci.yml'),/group: rc-fast-\$\{\{ github.workflow \}\}-\$\{\{ github.ref \}\}/);
  const process=read('rc-2026-12-09-safe-verify.yml');
  for(const name of ['SX3','XLBV','CAN','EP'])assert.ok(process.includes('name: '+name+','));
  assert.match(process,/KTC_XLBV_WORKBOOK_ROUNDTRIP/);

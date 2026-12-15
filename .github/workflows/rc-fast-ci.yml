@@ -2,12 +2,12 @@ name: RC FAST CI (development feedback only)
 on:
   workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping']
+    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', fix/gc-accounting-completion]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: rc-fast-${{ github.ref }}
+  group: rc-fast-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   feedback:
@@ -27,6 +27,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git config --local --get-regexp 'http\..*extraheader' || true)"
           echo TASK16A_CHECKOUT_SHA_AND_NO_PERSISTED_AUTH_PASS
+          echo "FAST_TIMING_METADATA_URL=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "FAST_TIMING_JOBS_URL=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs"
       - id: scope
         env:
           BEFORE: ${{ github.event.before }}

@@ -52,7 +52,7 @@ test('FAST preserves equal lane scheduling, test scope and all acceptance trigge
  assert.match(script,/frontend_typecheck\(\) \{ \(cd frontend; node node_modules\/typescript\/bin\/tsc -b --pretty false/);
  assert.match(script,/desktop\(\) \{ \(cd desktop; node --test --test-concurrency=1 /);
  assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 node node_modules\/eslint\/bin\/eslint.js \. --concurrency off/);
- assert.ok(script.includes('start frontend-unit frontend_unit'));
+ assert.ok(script.includes('start frontend-unit frontend_unit_after_backend'));
  assert.ok(script.includes('start frontend-typecheck frontend_typecheck'));
  assert.ok(script.includes('start frontend-lint frontend_lint'));
  assert.ok(script.includes('wait "${pids[i]}" || rc=$?'));
@@ -73,3 +73,23 @@ test('warm runner uses verified tool-cache runtime identity without a separate r
  assert.ok(w.includes('steps.scope.outputs.node || steps.runtime.outputs.node'));
  assert.ok(w.includes('steps.scope.outputs.npm || steps.runtime.outputs.npm'));
 });
+
+
+test('full FAST scope bounds initial runnable lanes without skipping unit tests on backend failure',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ assert.ok(script.includes('install backend && backend || rc=$?'));
+ assert.ok(script.includes(': > "$FAST_BACKEND_DONE_FILE"'));
+ assert.ok(script.includes('local deadline=$((SECONDS+15))'));
+ assert.ok(script.includes('while [[ ! -f "$FAST_BACKEND_DONE_FILE" && $SECONDS -lt $deadline ]]'));
+ assert.ok(script.includes('frontend_unit\n}'));
+ assert.ok(script.includes('rm -f "$FAST_BACKEND_DONE_FILE"'));
+});
+
+ test('official timing uses completed workflow API timestamps, not log or script duration',()=>{
+ const {measure}=require('./fast-run-timing.cjs');const d=n=>new Date(n*1000).toISOString();
+ const run={status:'completed',conclusion:'success',id:1,head_sha:'sha',created_at:d(0),run_started_at:d(5),updated_at:d(41)};
+ const jobs=[{status:'completed',started_at:d(7),completed_at:d(39)}];
+ const result=measure(run,jobs);assert.equal(result.workflowEndToEndMs,36000);assert.equal(result.includingQueueMs,41000);assert.equal(result.jobSpanMs,32000);
+ assert.throws(()=>measure({...run,status:'in_progress'},jobs));assert.throws(()=>measure({...run,updated_at:undefined},jobs));
+ });

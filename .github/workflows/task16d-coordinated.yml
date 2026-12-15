@@ -2,6 +2,13 @@ name: Task 16D coordinated acceptance
 on:
   push:
     branches: [fix/gc-accounting-completion]
+    paths-ignore:
+      - '.github/workflows/rc-fast-ci.yml'
+      - '.github/workflows/task16d-coordinated.yml'
+      - 'scripts/ci/rc-fast-feedback.sh'
+      - 'scripts/ci/rc-fast-scope.test.cjs'
+      - 'scripts/ci/task16d-coordination.test.cjs'
+      - 'scripts/ci/fast-run-timing.cjs'
   workflow_dispatch:
 permissions:
   contents: read
