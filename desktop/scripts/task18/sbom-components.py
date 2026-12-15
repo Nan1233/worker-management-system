@@ -1,0 +1,137 @@
+"""Component ownership from shipped files; version claims require byte-bound evidence."""
+import json
+import pathlib
+import re
+import hashlib
+
+HERE=pathlib.Path(__file__).parent
+def require(ok,msg):
+    if not ok:raise ValueError(msg)
+def read(p):
+    return json.loads(p.read_text(encoding="utf-8-sig"))
+def sha(p):
+    with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def owner_id(location,name,version):
+    return hashlib.sha256(json.dumps([location,name,version],ensure_ascii=True,separators=(",",":")).encode()).hexdigest()
+
+def make(name,version,kind,location,evidence,license="NOASSERTION",upstream=None):
+    return dict(id=owner_id(location,name,version),name=name,version=version,kind=kind,location=location,
+                evidence=evidence,license_declared=license,license_concluded="NOASSERTION",upstream=upstream,
+                version_status="verified" if version else "unresolved",
+                version_reason=None if version else "No byte-bound version evidence; inspect upstream binary metadata at D6")
+
+def runtime_versions(root,files,evidence):
+    # Evidence is supplied by the trusted build caller, not discovered from untrusted payload metadata.
+    by_path={f["path"]:f for f in files}
+    found={}
+    for path,claim in (evidence or {}).items():
+        require(path in by_path and claim["sha256"]==by_path[path]["sha256"],"runtime evidence hash mismatch")
+        require(isinstance(claim.get("versions"),dict) and all(isinstance(v,str) and v.strip() for v in claim["versions"].values()),"invalid version evidence")
+        found[path]=claim
+    return found
+
+def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=None):
+    root=pathlib.Path(root)
+    metadata_root=pathlib.Path(metadata_root) if metadata_root else root
+    seven=seven or read(HERE/"sevenzip-lock.json")
+    records={f["path"]:f for f in files}
+    require(len(records)==len(files),"duplicate file mapping")
+    claims=runtime_versions(root,files,evidence)
+    packages={}
+    metadata={}
+    # Metadata may be in packed ASAR while native files are in the physical sidecar.
+    for p in metadata_root.rglob("package.json"):
+        rel=p.relative_to(metadata_root).as_posix()
+        folder=rel.rsplit("/",1)[0] if "/" in rel else ""
+        if "node_modules/" not in folder:continue
+        tail=folder.rsplit("node_modules/",1)[-1].split("/")
+        if len(tail)!=(2 if tail[0].startswith("@") else 1):continue
+        m=read(p)
+        require(isinstance(m.get("name"),str),"missing package name")
+        require(m["name"]=="/".join(tail),"package name mismatch")
+        version=m.get("version")
+        require(version is None or isinstance(version,str),"invalid npm version")
+        key="node_modules/"+folder.split("node_modules/",1)[1]
+        matches=(lock or {}).get("packages",{})
+        locked=matches.get(key)
+        if locked is not None:
+            require(version==locked.get("version"),"npm lock version mismatch: "+key)
+        license=m.get("license") if isinstance(m.get("license"),str) else "NOASSERTION"
+        metadata[folder]=m
+        packages[folder]=make(m["name"],version,"npm-runtime",layer+"!/"+folder,
+            {"metadata":rel,"sha256":sha(p),"lock_path":key if locked else None,"lock_dev":locked.get("dev",False) if locked else None},
+            license,locked.get("resolved") if locked else None)
+    appmeta=None
+    for p in [metadata_root/"package.json",metadata_root/"resources/app/package.json"]:
+        if p.is_file():
+            m=read(p)
+            if m.get("name")=="ktc-production-control-desktop":appmeta=(m,p.relative_to(metadata_root).as_posix(),sha(p))
+    components={};mapping=[]
+    def assign(f,c):
+        require(f["path"] not in {x["path"] for x in mapping},"duplicate ownership")
+        components[c["id"]]=c;mapping.append(dict(**f,component=c["id"]))
+    def simple(name,kind,version=None,location=None,ev=None,license="NOASSERTION",upstream=None):
+        return make(name,version,kind,location or layer,ev or {"scope":layer,"basis":"packaging layout"},license,upstream)
+    electron_paths=[p for p in records if pathlib.PurePosixPath(p).name.casefold()=="ktc task18 acceptance.exe"]
+    electron_anchor=electron_paths[0] if len(electron_paths)==1 else None
+    electron_base=electron_anchor.rsplit("/",1)[0]+"/" if electron_anchor and "/" in electron_anchor else ""
+    electron_claim=claims.get(electron_anchor,{})
+    electron_versions=electron_claim.get("versions",{})
+    gui="!/payload.zip" in layer
+    python_claim=claims.get("runtime/python.exe",{})
+    python_version=python_claim.get("versions",{}).get("python")
+    for f in files:
+        path=f["path"];low=path.lower();base=pathlib.PurePosixPath(low).name
+        owners=[k for k in packages if path.startswith(k+"/")]
+        if owners:
+            c=packages[max(owners,key=len)]
+        elif gui and low in ("runtime/7z.exe","runtime/7z.dll","runtime/license.txt") or low.startswith("licenses/7-zip/"):
+            expected={"7z.exe":seven["files"]["7z.exe"],"7z.dll":seven["files"]["7z.dll"],"license.txt":seven["files"]["License.txt"],"binary-license.txt":seven["files"]["License.txt"],"source-license.txt":seven["source_license_sha256"],seven["source"]["name"]:seven["source"]["sha256"]}.get(base)
+            if expected:
+                require(f["sha256"]==expected,"7-Zip digest mismatch: "+path)
+                kind="runtime" if base in ("7z.exe","7z.dll") else "distribution-material"
+                c=simple("7-Zip",kind,seven["version"],layer+"!/"+kind,{"pin_sha256":expected,"source":seven["upstream"]+seven["source"]["name"]},"NOASSERTION",seven["upstream"])
+            else:c=simple("7-Zip distribution metadata","distribution-material",location=layer+"!/"+path,ev={"file":path,"sha256":f["sha256"]})
+        elif gui and low=="runtime/node.exe":
+            c=simple("Node.js","runtime",claims.get(path,{}).get("versions",{}).get("node"),ev=claims.get(path,{"file":path,"sha256":f["sha256"]}),upstream="https://nodejs.org/")
+        elif gui and (low.startswith(("runtime/lib/","runtime/dlls/")) or re.fullmatch(r"runtime/python(?:3|312)?\.(?:exe|dll)",low)):
+            c=simple("Python","runtime",python_version,ev=python_claim or {"anchor":"runtime/python.exe","basis":"runtime copy layout"},upstream="https://www.python.org/")
+        elif electron_anchor and (path==electron_anchor or low.startswith(electron_base.lower()+"locales/") or (path.startswith(electron_base) and "/" not in path[len(electron_base):] and (base in ("icudtl.dat","resources.pak","snapshot_blob.bin","v8_context_snapshot.bin","license.electron.txt","licenses.chromium.html") or base.endswith((".pak",".dll",".bin"))))):
+            if base.startswith(("vcruntime","msvcp","ucrtbase")):
+                c=simple(base,"third-party-native",claims.get(path,{}).get("versions",{}).get("file"),layer+"!/"+path,claims.get(path,{"file":path,"sha256":f["sha256"]}))
+            else:
+                c=simple("Electron","runtime",electron_versions.get("electron"),layer+"!/"+electron_anchor,electron_claim or {"anchor":electron_anchor,"sha256":records[electron_anchor]["sha256"]},upstream="https://github.com/electron/electron")
+        elif base in ("ktc-task18-setup.exe","ktc-task18-portable.exe") or "$pluginsdir" in low or base in ("app-64.7z","app-32.7z"):
+            c=simple(base,"installer-component",claims.get(path,{}).get("versions",{}).get("file"),layer+"!/"+path,claims.get(path,{"file":path,"sha256":f["sha256"],"basis":"installer layout; NSIS version not inferred"}))
+        elif low.startswith("licenses/") or (gui and "license" in base):
+            c=simple(base,"distribution-material",location=layer+"!/"+path,ev={"file":path,"sha256":f["sha256"]})
+        elif low.startswith("fixtures/") or low.endswith((".sqlite",".xlsx")):
+            kind="first-party-fixture" if low.startswith("fixtures/") or re.match(r"(setup|portable)-",low) else "first-party-resource-review"
+            c=simple("KTC synthetic fixture" if kind.endswith("fixture") else "KTC template/resource",kind,location=layer+"!/"+kind)
+        elif low.startswith(("resources/app/electron/","resources/shared/","resources/app/scripts/task18/","electron/","scripts/task18/")) or (appmeta and low in ("package.json","resources/app/package.json")) or (gui and base in ("verify-delivery.py","verify-pe-layers.py","verify-snapshot.cjs","verify-office2016.ps1","trusted-manifests.sha256")) or base=="ktc-task18-acceptance.exe":
+            c=simple("KTC shared modules" if "/shared/" in low else "KTC verifier" if gui else "KTC application/GUI","first-party",appmeta[0].get("version") if appmeta else None,ev={"metadata":appmeta[1],"sha256":appmeta[2]} if appmeta else {"file":path,"sha256":f["sha256"]},license="UNLICENSED")
+        else:
+            c=simple(base,"unresolved-file",location=layer+"!/"+path,ev={"file":path,"sha256":f["sha256"],"basis":"no confirmed owner; inspect file metadata and upstream at D6"})
+        assign(f,c)
+    # Embedded runtime components share the exact Electron executable anchor; no duplicate file ownership.
+    if electron_anchor:
+        for name,key in [("Chromium","chrome"),("Node.js (Electron)","node"),("SQLite","sqlite")]:
+            c=simple(name,"embedded-runtime",electron_versions.get(key),layer+"!/"+electron_anchor+"#"+key,
+                {"anchor":electron_anchor,"sha256":records[electron_anchor]["sha256"],"runtime_evidence":electron_claim,"contained_in":"Electron"})
+            components[c["id"]]=c
+    result=dict(layer=layer,files=mapping,components=sorted(components.values(),key=lambda c:c["id"]))
+    validate(result)
+    return result
+
+def validate(layer):
+    files=layer["files"];comps=layer["components"];ids={c["id"]:c for c in comps}
+    require(len(ids)==len(comps),"duplicate component instance")
+    require(len({f["path"] for f in files})==len(files),"duplicate mapping")
+    used=set()
+    for f in files:
+        require(f.get("component") in ids,"file without component")
+        used.add(f["component"])
+    for c in comps:
+        require(c.get("evidence"),"component without evidence")
+        require(c["id"] in used or (c["kind"]=="embedded-runtime" and any(f["path"]==c["evidence"].get("anchor") and f["sha256"]==c["evidence"].get("sha256") for f in files)),"component without corresponding file")
+    return True
