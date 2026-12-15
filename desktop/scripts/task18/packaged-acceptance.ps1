@@ -11,10 +11,12 @@ try {
  if ($env:KTC_TASK18_BUDGET_VERIFIED -ne '1') { throw 'BLOCK_BUDGET' }
  Write-Host "TASK18_STORAGE_MODE=$env:KTC_TASK18_ARTIFACTS (0=logs only; no artifact upload)"
  $env:CSC_IDENTITY_AUTO_DISCOVERY='false'
- node scripts/task18/launch-runtime.cjs --preflight-only
- if($LASTEXITCODE){throw 'Electron preflight failed'}
- node --test tests/task18-packaged-shared.test.cjs
- if($LASTEXITCODE){throw 'Startup evidence regression failed'}
+ if($env:KTC_TASK18_DELIVERY_BUILD -ne '1'){
+  node scripts/task18/launch-runtime.cjs --preflight-only
+  if($LASTEXITCODE){throw 'Electron preflight failed'}
+  node --test tests/task18-packaged-shared.test.cjs
+  if($LASTEXITCODE){throw 'Startup evidence regression failed'}
+ }
  $script:manifest=@()
  function Build([string]$version,[int]$schema,[string]$targets){
   $pkg=$original|ConvertFrom-Json

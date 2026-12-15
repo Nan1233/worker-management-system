@@ -1,0 +1,36 @@
+2026-12-15T14:53:06.0275348Z test_corrupt_asar (test_pe_identity.Identity.test_corrupt_asar) ... ok
+2026-12-15T14:53:06.0276700Z test_missing_entry (test_pe_identity.Identity.test_missing_entry) ... ok
+2026-12-15T14:53:06.0278600Z test_packed (test_pe_identity.Identity.test_packed) ... ok
+2026-12-15T14:53:06.0282614Z test_unpacked (test_pe_identity.Identity.test_unpacked) ... ok
+2026-12-15T14:53:06.0284759Z test_wrong_layout (test_pe_identity.Identity.test_wrong_layout) ... ok
+2026-12-15T14:53:06.0289240Z test_wrong_profile (test_pe_identity.Identity.test_wrong_profile) ... ok
+2026-12-15T14:53:06.0292833Z test_wrong_version (test_pe_identity.Identity.test_wrong_version) ... ok
+2026-12-15T14:53:06.0294437Z Ran 7 tests in 0.003s
+2026-12-15T14:53:06.0294856Z OK
+2026-12-15T14:53:06.0913605Z test_corrupt_inner (test_pe_layers.Layers.test_corrupt_inner) ... ok
+2026-12-15T14:53:06.0919628Z test_inconsistent_header (test_pe_layers.Layers.test_inconsistent_header) ... ok
+2026-12-15T14:53:06.0924158Z test_missing_payload (test_pe_layers.Layers.test_missing_payload) ... ok
+2026-12-15T14:53:06.0926120Z test_outer_hash (test_pe_layers.Layers.test_outer_hash) ... ok
+2026-12-15T14:53:06.0936928Z test_portable_direct_payload (test_pe_layers.Layers.test_portable_direct_payload) ... ok
+2026-12-15T14:53:06.0945967Z test_setup_x86_wrapper_x64_payload (test_pe_layers.Layers.test_setup_x86_wrapper_x64_payload) ... ok
+2026-12-15T14:53:06.0951319Z test_wrong_archive (test_pe_layers.Layers.test_wrong_archive) ... ok
+2026-12-15T14:53:06.0959718Z test_x86_inner_rejected (test_pe_layers.Layers.test_x86_inner_rejected) ... ok
+2026-12-15T14:53:06.0961593Z Ran 8 tests in 0.006s
+2026-12-15T14:53:06.0962136Z OK
+2026-12-15T14:53:06.2724359Z test_duplicate_phase (test_delivery_manifest.DeliveryManifest.test_duplicate_phase) ... ok
+2026-12-15T14:53:06.2947244Z test_exe_hash (test_delivery_manifest.DeliveryManifest.test_exe_hash) ... ok
+2026-12-15T14:53:06.4752174Z test_identity_change (test_delivery_manifest.DeliveryManifest.test_identity_change) ... ok
+2026-12-15T14:53:06.5003117Z test_missing_phase (test_delivery_manifest.DeliveryManifest.test_missing_phase) ... ok
+2026-12-15T14:53:06.6613356Z test_missing_workbook (test_delivery_manifest.DeliveryManifest.test_missing_workbook) ... ok
+2026-12-15T14:53:06.8217586Z test_profile_collision (test_delivery_manifest.DeliveryManifest.test_profile_collision) ... ok
+2026-12-15T14:53:06.9103945Z test_rollback_revision (test_delivery_manifest.DeliveryManifest.test_rollback_revision) ... ok
+2026-12-15T14:53:06.9831782Z test_upgrade_revision (test_delivery_manifest.DeliveryManifest.test_upgrade_revision) ... ok
+2026-12-15T14:53:07.1495529Z test_valid_manifest (test_delivery_manifest.DeliveryManifest.test_valid_manifest) ... ok
+2026-12-15T14:53:07.3021950Z test_workbook_version (test_delivery_manifest.DeliveryManifest.test_workbook_version) ... ok
+2026-12-15T14:53:07.3023760Z Ran 10 tests in 1.063s
+2026-12-15T14:53:07.3024143Z OK
+2026-12-15T14:53:07.3285459Z 0ff177f24173423e1562df3029e55506708acca779dcf5108a25711201167c6f  desktop/scripts/task18/verify-pe-layers.py
+2026-12-15T14:53:07.3286215Z deddfc1b240b5731452c54016db5c0b8d89de159e8732ce6d660dc54dc1d76f2  desktop/scripts/task18/verify-delivery.py
+2026-12-15T14:53:07.3287455Z 348585de1f7d6b6208532ed2adf83ccad65c2958f33820625fcdc590df2677c8  desktop/scripts/task18/test_pe_identity.py
+2026-12-15T14:53:07.3288431Z 8edd1784e112f8a68f5500f1cb396b3b67638f28697ccbd18fd956e40ce3bbbc  desktop/scripts/task18/test_pe_layers.py
+2026-12-15T14:53:07.3289236Z fd8b0cd4c6f3b887f1fbd9efddbfc32ee277ae7c671078cf35b3d502e4b9662a  desktop/scripts/task18/test_delivery_manifest.py

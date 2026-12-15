@@ -105,6 +105,15 @@
       "scope": "8/8 SCOPED PASS LOCK; mocked extraction",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49566688624",
       "evidence": "docs/evidence/task18/pe-run-49566688624.txt"
+    },
+    {
+      "run": 49568448868,
+      "job": 152627044799,
+      "source": "a48c04646401a182e7a6403d3bd58c38f172faa1",
+      "type": "PE integration regression",
+      "scope": "25 PASS (7 new,18 affected rechecks), synthetic transport only",
+      "evidence": "docs/evidence/task18/pe-integration-run-49568448868.txt",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49568448868"
     }
   ]
 }
