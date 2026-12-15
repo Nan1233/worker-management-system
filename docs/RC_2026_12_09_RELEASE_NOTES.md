@@ -57,7 +57,7 @@ Until reviewed and merged there is no runtime rollback required: close Draft PR 
 | 14 | UI/UX | DONE | Browser 38/38 and FAST 5/5 at 20ded480; Worker Home recovery marker verified. |
 | 15 | Bảo mật | DONE | Integrated Security 7/7, Browser 38/38, FAST 5/5 at 293f531b; both security markers verified. |
 | 16 | SQL và hiệu năng | IN PROGRESS — ACTIVE NEXT | Run 48501225204 failed all three repetitions; 400 persisted and zero timeouts each. Audit parent and version high-water mark now share one SELECT, preserving the separate audit transaction and all three audit writes. Focused regression added; 400/pool20/max3000ms/3-of-3 gate unchanged and pending. |
-| 17 | E2E | IN PROGRESS | Reconstructed corrupted lifecycle tail from verified boundaries, preserving original XLBV and nine form tests. Added DO single-machine fixture and lifecycle; K1/K2/SX3/CAN/EP retained. Browser runtime pending; GC/MAI and full aggregate/export parity remain open. |
+| 17 | E2E | DONE — branch accepted; integration pending | Source 0ae1634479bfb4763b7e87e6abd71c17424e3ff9; Browser 40/40, GC HTTP 10/10, MAI-DO 8/8, backend 239/239, Electron SUCCESS; see final Task 17 runtime acceptance below. |
 | 18 | Desktop và Office 2016 | IN PROGRESS | Misplaced workbook inspection is non-destructive even for identical copies, preventing NAS check/delete races. Synthetic filesystem regression includes concurrent target replacement. Final Setup/Portable runtime, NAS/WPS/Office 2016 and signing remain open. |
 | 19 | Cách ly database test/main | IN PROGRESS | Repository test config declares `worker_management_test`; deployed DB identity, JWT/session separation, and grants remain unverified. Disposable CI DB is separate evidence only. |
 | 20 | Chốt RC | IN PROGRESS | Safe Source Verification passes 6/6 on `2ab3c7461a05e6ebefbda61a89ea4e44ea54fe52` (run 48393858193). Browser rerun after the stale-input fix and final acceptance gates remain pending. PR #396 remains Draft. |
@@ -249,7 +249,7 @@ Source readiness is distinct from acceptance. SOURCE COMPLETE here means the acc
 | 14 | REVIEWING | Existing editor and decimal UI fixes; readonly detail stale request and recovery corrected | Device/browser; remaining component review |
 | 15 | REVIEWING | Transaction and authorization review begun; broader security review outstanding | Runtime security acceptance |
 | 16 | REVIEWING | Submission recovery, review notification and shared proposal post-commit ownership corrected (Batches 03–05); transaction-local statement replay disabled and failed rollback pooled sessions discarded in the task-based static batch. Nested validation pool queries and full successful-path acquisition trace outstanding. | 400 requests, pool 20, max 3000 ms, 3/3 |
-| 17 | SOURCE GAP | MAI multi-run lifecycle implemented; GC browser lifecycle and full parity remain | Browser runtime |
+| 17 | DONE — branch accepted | GC and MAI lifecycle, browser and accounting/export runtime verified on accepted source; integration pending | See final Task 17 runtime acceptance |
 | 18 | NOT REVIEWED | Existing non-destructive workbook handling; desktop implementation review outstanding | Setup/Portable/NAS/WPS/Office/signing |
 | 19 | BLOCK EXTERNAL | Test DB configuration present; isolation source review outstanding | Actual deployed identity, JWT and grants |
 | 20 | REVIEWING | RC verification tooling present; source freeze not reached | Final acceptance |
@@ -528,3 +528,12 @@ Owner explicitly defers SX3 scoring until original Excel is available. Task 10 o
 
 ### Task 17 — Owner requirement supersession (14 December 2026)
 Owner confirms GC duration-only entry and approved edits, no start/end input or fabricated timestamps. This supersedes the 10 December approved GC interval-edit checkpoint. Preserve historical timestamps and snapshots, independent machine/worker hours and deductions, NULL versus zero, capacity and optimistic concurrency. Deduplicate physical hours and output by machine_event_id. Runtime acceptance pending; CAN/EP and SX3 unchanged.
+
+
+### Task 17 — Final branch runtime acceptance (2026-12-15)
+
+- **DONE — 100% on parallel/task17-completion; integration pending.** Accepted source HEAD `0ae1634479bfb4763b7e87e6abd71c17424e3ff9`. Branch checkpoint 16/20 (80%); integrated checkpoint remains 15/20 (75%) until integration and revalidation. This documentation-only closure does not change the accepted source or claim runtime execution on the documentation commit.
+- Browser run 49449684110, job 152219756606: 40/40 PASS, 0 FAIL, marker TASK17_BROWSER_CHECKPOINT PASS; two authenticated workers, manager create/approve physical event, link second worker, approve both reports and API snapshot verification.
+- Safe Verification run 49449684063: backend job 152219877599, 239/239 PASS (28+101+15+95), zero fail/skip, natural exit; multi-machine worker group counted once. GC HTTP job 152219877546, 10/10 PASS, zero fail/skip, TASK17_SHARED_GC_HTTP_DB_XLSX_PASS 0 and null, historical standard change through link/approval/edit/restore, distinct per-line exclusion snapshots, strict schema. MAI-DO job 152219877481, 8/8 PASS, zero fail/skip. Frontend job 152219877551 and Excel inventory job 152219877536 SUCCESS.
+- Electron job 152219877021 SUCCESS: 101 PASS / 0 FAIL / 4 SKIP across 105 tests (3+10+8+41+33+8+2); skips are existing CAN/EP disposable workbook and actual recalculation tests, not GC/MAI-DO acceptance. GC workbook parity and MAI/DO workbook round-trip verified. CAN-policy 152219877616 and EP-policy 152219877415 FAIL separately; aggregate HTTP job 152220409600 FAIL, not represented as a green overall workflow. SX3 HTTP SUCCESS, score NULL unchanged.
+- No application/source/schema changes in this closure; parent is the accepted source SHA above. No new runtime claim for other tasks. Task 16/18/19/20 remain open; Office 2016 and integrated acceptance mandatory. PR #396 remains Draft, NOT RELEASE READY. No MAIN, live DB, deployment or merge.
