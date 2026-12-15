@@ -460,9 +460,23 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  }
  const [lines]=await state.db.query('SELECT id,product_code FROM production_temp_machine_lines WHERE temp_report_id IN (?,?) ORDER BY id',ids);
  assert.equal(lines.length,2);
- const created=await postEvent({...eventBody(lines[0]),work_date:date,machine_time_hours:8,physical_deduction_hours:physicalDeduction,temp_machine_line_ids:lines.map(l=>l.id)});
+ const exclusion=physicalDeduction===0?0:1;
+ await state.db.query('UPDATE production_temp_machine_lines SET exclude_kqd_from_tt=? WHERE id IN (?,?)',[exclusion,lines[0].id,lines[1].id]);
+ await state.db.query('UPDATE production_temp_machine_lines SET exclude_kqd_from_tt=? WHERE id=?',[1-exclusion,lines[1].id]);
+ const [eventsBeforeConflict]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');
+ const [linesBeforeConflict]=await state.db.query('SELECT * FROM production_temp_machine_lines WHERE id IN (?,?) ORDER BY id',[lines[0].id,lines[1].id]);
+ const conflict=await postEvent({...eventBody(lines[0]),work_date:date,machine_time_hours:8,temp_machine_line_ids:lines.map(l=>l.id)});
+ assert.equal(conflict.status,422,JSON.stringify(conflict.body));assert.equal(conflict.body.code,'MACHINE_EVENT_SNAPSHOT_INVALID');
+ const [eventsAfterConflict]=await state.db.query('SELECT * FROM machine_production_events ORDER BY id');assert.deepEqual(eventsAfterConflict,eventsBeforeConflict);
+ const [linesAfterConflict]=await state.db.query('SELECT * FROM production_temp_machine_lines WHERE id IN (?,?) ORDER BY id',[lines[0].id,lines[1].id]);assert.deepEqual(linesAfterConflict,linesBeforeConflict);
+ await state.db.query('UPDATE production_temp_machine_lines SET exclude_kqd_from_tt=? WHERE id=?',[exclusion,lines[1].id]);
+ const created=await postEvent({...eventBody(lines[0]),work_date:date,machine_time_hours:8,physical_deduction_hours:physicalDeduction,temp_machine_line_ids:[lines[0].id]});
  assert.equal(created.status,201,JSON.stringify(created.body));
  const eventId=Number(created.body.data.id);
+ const [[initialEvent]]=await state.db.query('SELECT * FROM machine_production_events WHERE id=?',[eventId]);
+ assert.equal(Number(initialEvent.exclude_kqd_from_tt_snapshot),exclusion);
+ const linked=await h.request('POST',eventsUrl+'/'+eventId+'/link-participants',{token:state['gc-manager'],body:{temp_machine_line_ids:[lines[1].id]}});
+ assert.equal(linked.status,200,JSON.stringify(linked.body));
  const approvedEvent=await h.request('POST',eventsUrl+'/'+eventId+'/approve',{token:state['gc-manager']});
  assert.equal(approvedEvent.status,200,JSON.stringify(approvedEvent.body));
  const approved=await approveReports(ids);assert.equal(approved.status,200,JSON.stringify(approved.body));
@@ -473,6 +487,9 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  assert.deepEqual(await groups(),[[3,0.5],[4,1]]);
  const before=await read();
  const [physicalBefore]=await state.db.query('SELECT * FROM machine_production_events WHERE id=?',[eventId]);
+ assert.equal(Number(physicalBefore[0].exclude_kqd_from_tt_snapshot),exclusion);
+ assert.equal(physicalBefore[0].standard_version_id,initialEvent.standard_version_id);
+ assert.equal(physicalBefore[0].machine_standard_id,initialEvent.machine_standard_id);
  const edit=await h.request('PUT',url,{token:state['gc-manager'],body:{note:'Task17 shared edit',reason:'Synthetic shared edit',expected_updated_at:before.updated_at}});
  assert.equal(edit.status,200,JSON.stringify(edit.body));
  const after=await read();
