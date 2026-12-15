@@ -200,15 +200,29 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
     const url='/api/production/'+approvedIds[0];
     await manager.goto(route('/manager/report/'+approvedIds[0]+'/edit?source=approved'));
     const input=manager.getByLabel('Giờ tham gia thực tế máy '+machine,{exact:true});
-    await expect(input).toHaveValue('4');await input.fill('3');
+    // The approved editor displays NET participation, while API persists GROSS.
+    // Locate the actual labelled field, not a physical-event or group-hours input.
+    await expect(input).toHaveCount(1);
+    await expect(input).toBeEnabled();
+    await expect(input).toHaveValue('3'); // stored gross 4 minus deduction 1
+    const minutes=input.locator('xpath=../following-sibling::label[1]/input');
+    await expect(minutes).toHaveValue('0');
+    await input.fill('2'); // net 2 + unchanged deduction 1 = intended gross 3
     await manager.locator('#approved-change-reason').fill('Synthetic GC participation correction');
     const changed=await waitMutation(manager,url,'PUT',()=>manager.getByRole('button',{name:'Lưu thay đổi'}).click());
     expect(changed.status(),await changed.text()).toBe(200);
+    const approvedPatch=changed.request().postDataJSON();
+    expect(approvedPatch.expected_updated_at).toBeTruthy();
+    expect(approvedPatch.machine_lines).toHaveLength(1);
+    expect(numbers(approvedPatch.machine_lines[0],['id','machine_time_hours'])).toEqual([lineIds[0],3]);
+    console.log('TASK17_E2E01_APPROVED_NET_GROSS_PASS');
     const version=Number((await changed.json()).version);expect(version).toBeGreaterThan(0);
     const after=await verify('edited',3);
     expect(after.event.updated_at).toBe(original.event.updated_at);
     const race=await Promise.all([2,4].map(hours=>request.put(API+url,{headers:mh,data:{reason:'Synthetic GC version race',expected_updated_at:after.rows[0].updated_at,machine_lines:[{id:lineIds[0],machine_time_hours:hours}]}})));
     expect(race.map(r=>r.status()).sort()).toEqual([200,409]);
+    const conflict=race.find(r=>r.status()===409)!;
+    expect((await conflict.json()).code).toBe('REPORT_VERSION_CONFLICT');
     console.log('TASK17_E2E01_VERSION_CONFLICT_PASS');
     const winner=await verify('version-race',race[0].status()===200?2:4);
     const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.rows[0].updated_at,reason:'Synthetic GC restore'}});
