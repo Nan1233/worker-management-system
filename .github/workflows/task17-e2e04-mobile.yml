@@ -60,6 +60,20 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Typecheck affected frontend
         run: npm run typecheck --prefix frontend
+      - name: Chromium mobile runtime preflight
+        working-directory: frontend
+        env:
+          KTC_PLAYWRIGHT_START_SERVER: '0'
+        run: npx playwright test task17-mobile-preflight.spec.ts --project=chromium-mobile --retries=0 --trace=off --output=test-results-mobile/preflight
+      - name: Verify all 56 acceptance scenarios discovered before execution
+        working-directory: frontend
+        env:
+          KTC_PLAYWRIGHT_START_SERVER: '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx playwright test account.spec.ts critical-flow.spec.ts role-navigation.spec.ts task17-gc-shared-event.spec.ts task17-workbook-parity.spec.ts task17-gc-workbook-parity.spec.ts task17-inspection-workbook-parity.spec.ts task17-xlbv-sx3-workbook-parity.spec.ts task17-can-ep-workbook-parity.spec.ts task17-ui-access.spec.ts task17-mobile-interaction.spec.ts --project=chromium-mobile --list | tee /tmp/ktc-mobile-discovery.txt
+          grep -F 'Total: 56 tests in' /tmp/ktc-mobile-discovery.txt
       - name: Discover and execute isolated mobile suites
         working-directory: frontend
         shell: bash
@@ -72,7 +86,7 @@ jobs:
           run_group() {
             local name="$1" count="$2"; shift 2
             local listed
-            listed=$(KTC_PLAYWRIGHT_START_SERVER=0 npx playwright test "$@" --project=chromium-mobile --list)
+            listed=$(KTC_PLAYWRIGHT_START_SERVER=0 npx playwright test "$@" --project=chromium-mobile --list) || return 1
             printf '%s\n' "$listed"
             grep -E "Total: $count tests? in" <<< "$listed" || return 1
             npx playwright test "$@" --project=chromium-mobile --retries=0 --trace=off --output="test-results-mobile/$name"
