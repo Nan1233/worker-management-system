@@ -54,5 +54,22 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
     const [[p]]=await db.query('SELECT id FROM processes WHERE process_code=?',[code]);
     await db.query("INSERT INTO production_reports (worker_id,process_id,work_date,shift,product_name,operation_mode,tt_ok,tt_ng,actual_output,actual_time,total_time,deduction_time,standard_output,status) VALUES (?,?,?,?,?,'MANUAL',?,?,?,2,2,0,80,'approved')",[dashboardActor.workerId,p.id,h.vnDate(0),'A',product,ok,ng,output]);
   }
+  // Dedicated GC browser fixture is opt-in; all existing 38 tests retain their original seed.
+  if (process.env.KTC_TASK17_E2E01 === '1') {
+    const [[gc]] = await db.query("SELECT id FROM processes WHERE process_code='GC'");
+    if (Number(gc.id) !== 1) throw Error('Unexpected synthetic GC process ID');
+    // Reuse a canonical shared-number machine only in this fresh disposable schema.
+    const [existing] = await db.query("SELECT id FROM machines WHERE process_id=? AND machine_code='5'",[gc.id]);
+    if(existing.length>1)throw Error('Ambiguous GC fixture machine');
+    if(existing.length) await db.query("UPDATE machines SET gc_work_type='LONG',is_automatic=1,max_workers_per_machine=2,output_basis='MACHINE',status='active' WHERE id=?",[existing[0].id]);
+    else await db.query("INSERT INTO machines (process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis,status) VALUES (?,'5','Synthetic shared GC 5','LONG',1,2,'MACHINE','active')",[gc.id]);
+    await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,exclude_kqd_from_tt,status) VALUES (?,'Lồng','E2EGC17',100,0,'active')",[gc.id]);
+    await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (?,'E2EGC17',100,0,1,?,NULL,'active')",[gc.id,h.vnDate(-30)]);
+    for (const [code,training] of [['E2E-GC-A',100],['E2E-GC-B',50]]) {
+      await h.createUser(db,{username:code,role:'worker',workerCode:code,processCodes:['GC'],trainingPercent:training});
+    }
+    await h.createUser(db,{username:'e2e-gc-manager',role:'manager',processCodes:['GC']});
+    console.log('TASK17_E2E01_DISPOSABLE_FIXTURE_READY');
+  }
   console.log(`KTC_E2E_API_READY http://127.0.0.1:${port}`);
 })().catch((error) => { console.error('E2E server failed', error); process.exit(1); });
