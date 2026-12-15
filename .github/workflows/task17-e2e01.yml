@@ -6,6 +6,7 @@ on:
       - 'backend/tests/integration/e2e-server.js'
       - 'backend/services/machineProductionEventService.js'
       - 'backend/services/gcMonthlyAccountingData.js'
+      - 'backend/services/gcMonthlyScoreSummary.js'
       - 'backend/tests/gc-monthly-score-summary.test.js'
       - 'backend/tests/gc-task02-accounting.test.js'
       - 'backend/tests/integration/gc-task02.http.test.js'

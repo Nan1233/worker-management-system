@@ -215,3 +215,17 @@ test('group-era GC monthly projection reads independent saved participation dedu
  assert.deepEqual(summarize([{...rows[0],actual_time:0,worker_participation_hours:0,worker_deduction_snapshot:0}]),[[0,0,0,65]]);
  console.log('TASK17_E2E01_MONTHLY_PROJECTION_CONTRACT_PASS');
 });
+
+test('GC monthly known actual and plan totals remain independent when achievement is unavailable',()=>{
+ const pick=rows=>{const [r]=buildGcMonthlyScoreSummaries(rows);return [r.actual_output,r.planned_output,r.percent,r.score];};
+ const a={...base,id:901,actual_output:65,actual_time:null,worker_participation_hours:4,worker_deduction_snapshot:null,training_percent_snapshot:100};
+ const b={...base,id:902,actual_output:80,actual_time:2,training_percent_snapshot:50};
+ assert.deepEqual(pick([a]),[65,null,null,null]);
+ assert.deepEqual(pick([a,b]),[145,null,null,null]);
+ assert.deepEqual(pick([{...a,actual_output:0}]),[0,null,null,null]);
+ assert.deepEqual(pick([{...b,actual_output:null,tt_ok:null,tt_ng:null,tt:null}]),[null,100,null,null]);
+ assert.deepEqual(pick([{...b,actual_output:-1}]),[null,100,null,null]);
+ assert.deepEqual(pick([{...b,actual_output:0,training_percent_snapshot:0}]),[0,0,null,null]);
+ assert.deepEqual(pick([b]),[80,100,80,10]);
+ console.log('TASK17_GC_INDEPENDENT_MONTHLY_FACTS_PASS');
+});

@@ -73,8 +73,10 @@ function buildGcMonthlyScoreSummaries(rows) {
     return {
       ...identity,
       report_count: reportRows.length,
-      actual_output: score.output,
-      planned_output: score.plannedOutput,
+      // Independent saved facts remain available even when the other side
+      // of the ratio is unknown. The shared score helper still fails closed.
+      actual_output: sumNullable(reportRows.map(row => row.output !== null && row.output >= 0 ? row.output : null)),
+      planned_output: sumNullable(reportRows.map(row => row.plannedOutput !== null && row.plannedOutput >= 0 ? row.plannedOutput : null)),
       percent: score.achievement === null ? null : score.achievement * 100,
       score: score.score,
       worker_hours: sumNullable(reportRows.map((row) => row.workerHours)),
