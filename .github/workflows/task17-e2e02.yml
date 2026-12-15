@@ -10,6 +10,7 @@ on:
       - 'desktop/electron/monthlyWorkbookLocal.cjs'
       - 'desktop/tests/task17-mai-metadata.test.cjs'
       - 'desktop/electron/excelDbSync.cjs'
+      - 'desktop/tests/task17-numeric-roundtrip.test.cjs'
       - 'backend/models/productionTempReadModel.js'
       - 'backend/tests/pending-kpi-machine-lines.test.js'
   workflow_dispatch:
@@ -65,7 +66,7 @@ jobs:
         run: node --test backend/tests/pending-kpi-machine-lines.test.js
       - name: MAI metadata and affected MAI DO workbook contracts
         run: |
-          node --test desktop/tests/task17-mai-metadata.test.cjs
+          node --test desktop/tests/task17-mai-metadata.test.cjs desktop/tests/task17-numeric-roundtrip.test.cjs
           node --test --test-name-pattern='MAI|DO|Mài|Đo' desktop/tests/workbook1-process-export.test.cjs
       - uses: actions/cache@v4
         with:
@@ -82,7 +83,7 @@ jobs:
           export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
-          npx playwright test task17-workbook-parity.spec.ts --grep 'TASK17-E2E-02 MAI' --project=chromium-desktop --retries=0 --trace=off
+          npx playwright test task17-workbook-parity.spec.ts --project=chromium-desktop --retries=0 --trace=off
       - name: Upload synthetic screenshots only
         if: always()
         uses: actions/upload-artifact@v4
