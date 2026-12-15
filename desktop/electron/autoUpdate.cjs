@@ -31,7 +31,7 @@ async function checkForUpdates() {
   if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
   checking = true;
   try {
-    logUpdate('CHECK', { currentVersion: app.getVersion() });
+    logUpdate('CHECK', { currentVersion: app.getVersion(), displayVersion: visibleVersion(app.getVersion()), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
     await autoUpdater.checkForUpdates();
   } catch (error) {
     logUpdate('CHECK_FAILED', { message: error?.message || String(error) });
@@ -55,13 +55,14 @@ autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message 
 
 autoUpdater.on('update-available', async (info) => {
   if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
+  logUpdate('AVAILABLE', { currentVersion: app.getVersion(), version: info?.version, channel: updateSettings.channel });
   updateDialogOpen = true;
 
   try {
     const result = await dialog.showMessageBox({
       type: 'info',
       title: 'KTC Production Control - Có bản cập nhật',
-      message: `Đã có bản cập nhật mới cho KTC ${visibleVersion(info.version)}.`,
+      message: `Đã có bản cập nhật mới cho KTC ${info.version}.`,
       detail: 'Ứng dụng sẽ tải bản cập nhật từ GitHub và cài đặt khi bạn xác nhận. Dữ liệu Excel và cấu hình trên máy được giữ nguyên.',
       buttons: ['Cập nhật ngay', 'Để sau'],
       defaultId: 0,
@@ -94,7 +95,7 @@ autoUpdater.on('update-downloaded', async (info) => {
     const result = await dialog.showMessageBox({
       type: 'info',
       title: 'KTC Production Control - Sẵn sàng cập nhật',
-      message: `Bản cập nhật KTC ${visibleVersion(info.version)} đã tải xong.`,
+      message: `Bản cập nhật KTC ${info.version} đã tải xong.`,
       detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
       buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
       defaultId: 0,
