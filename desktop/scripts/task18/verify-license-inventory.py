@@ -4,6 +4,7 @@ import json
 import pathlib
 import re
 import sys
+import stat
 
 REQUIRED = {"7-Zip", "Node.js", "Python", "Electron"}
 
@@ -15,8 +16,22 @@ def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
+def linked(path):
+    info = path.lstat()
+    return path.is_symlink() or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+def safe_name(name):
+    rel = pathlib.PurePosixPath(name)
+    reserved = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {p + n for p in ("COM", "LPT") for n in "123456789¹²³"}
+    return (bool(rel.parts) and not rel.is_absolute() and rel.as_posix() == name
+            and all(p not in (".", "..") and p == p.rstrip(" .")
+                    and not any(ord(ch) < 32 or ch in '<>:"\\|?*' for ch in p)
+                    and p.split(".")[0].upper() not in reserved for p in rel.parts))
+
 def verify(root, manifest, source, run):
-    root = pathlib.Path(root).resolve()
+    root = pathlib.Path(root).absolute()
+    require(root.is_dir() and not any(linked(p) for p in (root, *root.parents)), "linked root")
+    root = root.resolve()
     require(re.fullmatch(r"[0-9a-f]{40}", source) and str(run).isdigit(), "invalid provenance")
     require(manifest["source"] == source and str(manifest["run"]) == str(run), "provenance mismatch")
     rows = manifest["components"]
@@ -26,9 +41,9 @@ def verify(root, manifest, source, run):
     def check(entry):
         name = entry["path"]
         rel = pathlib.PurePosixPath(name)
-        require(not rel.is_absolute() and ".." not in rel.parts and "\\" not in name and ":" not in name and rel.as_posix() == name, "unsafe path")
+        require(safe_name(name), "unsafe path")
         path = root.joinpath(*rel.parts)
-        require(path.is_file() and not any(p.is_symlink() for p in [path, *path.parents] if p != root and root in p.parents), "missing or linked file")
+        require(path.is_file() and not any(linked(p) for p in [path, *path.parents] if p != root and root in p.parents), "missing or linked file")
         require(path.resolve().is_relative_to(root), "outside root")
         require(re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]) and digest(path) == entry["sha256"], "checksum mismatch")
         seen.add(name)
@@ -44,9 +59,10 @@ def verify(root, manifest, source, run):
             for entry in row["corresponding_source"]:
                 check(entry)
     check(manifest["third_party_notices"])
+    require(len({n.casefold() for n in seen}) == len(seen), "case-insensitive path collision")
     actual = set()
     for path in root.rglob("*"):
-        require(not path.is_symlink(), "linked inventory entry")
+        require(not linked(path), "linked inventory entry")
         if path.is_file():
             actual.add(path.relative_to(root).as_posix())
     require(actual == seen, "unaccounted inventory")
