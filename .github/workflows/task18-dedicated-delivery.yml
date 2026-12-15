@@ -35,23 +35,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require scoped D6 processing and zero-cost authorization
-        if: env.KTC_TASK18_D6_TECHNICAL == 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference='Stop'
-          $review=Get-Content docs/evidence/task18/d6-technical-review.json -Raw | ConvertFrom-Json
-          if($review.status -ne 'APPROVED' -or !$review.public_runner_processing_authorized -or !$review.zero_cost_verified -or !$review.sensitive_log_review -or !$review.review_evidence){throw 'BLOCK_D6_TECHNICAL_AUTHORIZATION'}
-          if($review.reviewed_desktop_tree -ne (git rev-parse HEAD:desktop) -or $review.reviewed_workflow_blob -ne (git rev-parse HEAD:.github/workflows/task18-dedicated-delivery.yml)){throw 'BLOCK_D6_REVIEWED_INPUT_CHANGED'}
-          $rc=(git ls-remote origin refs/heads/fix/release-candidate-2026-12-09).Split()[0]
-          if($LASTEXITCODE -or $rc -ne $review.reviewed_rc_sha){throw 'BLOCK_D6_RC_CHANGED'}
-          if(git status --porcelain){throw 'BLOCK_D6_DIRTY_CHECKOUT'}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Require scoped D6 processing and zero-cost authorization
+        if: env.KTC_TASK18_D6_TECHNICAL == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $tree=git rev-parse HEAD:desktop
+          if($LASTEXITCODE){throw 'BLOCK_D6_TREE'}
+          $blob=git rev-parse HEAD:.github/workflows/task18-dedicated-delivery.yml
+          if($LASTEXITCODE){throw 'BLOCK_D6_WORKFLOW'}
+          $remote=git ls-remote origin refs/heads/fix/release-candidate-2026-12-09
+          if($LASTEXITCODE -or !$remote){throw 'BLOCK_D6_RC'}
+          $rc=$remote.Split()[0]
+          python desktop/scripts/task18/d6-technical-gate.py docs/evidence/task18/d6-technical-review.json $tree $blob $rc $env:GITHUB_EVENT_NAME
+          if($LASTEXITCODE){throw 'BLOCK_D6_TECHNICAL_GATE'}
+          if(git status --porcelain){throw 'BLOCK_D6_DIRTY_CHECKOUT'}
       - name: Require recorded redistribution and storage approval before building
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
@@ -86,7 +90,10 @@ jobs:
           $ErrorActionPreference='Stop'
           python desktop/scripts/task18/pinned-sevenzip.py prepare "$env:RUNNER_TEMP/ktc-sevenzip" "$env:ProgramFiles/7-Zip"
           if($LASTEXITCODE){throw 'Pinned dependency gate failed'}
-      - run: npm ci --no-audit --no-fund
+      - shell: pwsh
+        run: |
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){npm ci --no-audit --no-fund *> "$env:RUNNER_TEMP/d6-npm-private.log"}else{npm ci --no-audit --no-fund}
+          if($LASTEXITCODE){throw 'Dependency install failed'}
         working-directory: desktop
       - name: Affected manifest regression
         shell: pwsh
@@ -100,9 +107,9 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $fixtures=Join-Path $env:RUNNER_TEMP 'ktc-reviewed-fixtures'
-          node scripts/task18/generate.cjs $fixtures
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/generate.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-generation-private.log"}else{node scripts/task18/generate.cjs $fixtures}
           if($LASTEXITCODE){throw 'Fixture generation failed'}
-          node scripts/task18/verify-fixtures.cjs $fixtures
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs $fixtures *> "$env:RUNNER_TEMP/d6-fixture-verification-private.log"}else{node scripts/task18/verify-fixtures.cjs $fixtures}
           if($LASTEXITCODE){throw 'Fixture contract failed'}
           Get-FileHash scripts/task18/generate.cjs,scripts/task18/verify-fixtures.cjs -Algorithm SHA256 | Format-List
       - name: Build fresh dedicated packages and required same-binary runtime evidence
@@ -202,9 +209,11 @@ jobs:
           if($LASTEXITCODE){throw 'D6 actual prepare failed'}
           python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
           if($LASTEXITCODE){throw 'D6 actual review failed'}
+          python desktop/scripts/task18/d6-negative-verification.py $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-negative-private.log"
+          if($LASTEXITCODE){throw 'D6 actual negative verification failed'}
           Write-Host 'D6 same-run technical review only; no retention or distribution approval'
       - name: Retain dedicated bundle before runner exits
-        if: github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
+        if: env.KTC_TASK18_D6_TECHNICAL != 'true' && github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
         id: retain
         uses: actions/upload-artifact@v4
         with:
@@ -214,7 +223,7 @@ jobs:
           retention-days: 1
           compression-level: 0
       - name: Report retained artifact provenance for publisher admission
-        if: github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
+        if: env.KTC_TASK18_D6_TECHNICAL != 'true' && github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
         shell: pwsh
         run: |
           Write-Host "TASK18_ARTIFACT_ID=${{ steps.retain.outputs.artifact-id }}"
@@ -223,7 +232,7 @@ jobs:
           Write-Host "TASK18_SOURCE=$env:GITHUB_SHA TASK18_RUN=$env:GITHUB_RUN_ID"
           Write-Host 'Existing task18-release-publisher requires exact digest and reviewed inventory in ARTIFACT_INDEX.json; no automatic public Release before byte review'
       - name: Publish approved private release directly from runner
-        if: github.event_name == 'workflow_dispatch' && inputs.private_release && inputs.zero_cost_verified
+        if: env.KTC_TASK18_D6_TECHNICAL != 'true' && github.event_name == 'workflow_dispatch' && inputs.private_release && inputs.zero_cost_verified
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.KTC_TASK18_PRIVATE_RELEASE_TOKEN }}
