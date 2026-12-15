@@ -38,8 +38,9 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' F='+c.shortage+' Browser SQL
   if(c.code==='K2'){
     // Real autosave, then reload with resume confirmation; never inject draft.
     await expect.poll(()=>worker.evaluate(({f,ok,date})=>Object.keys(localStorage).some(k=>{try{const d=JSON.parse(localStorage.getItem(k)||'null');return d?.process==='kiem-2'&&String(d.form?.k2ShortageHours)===String(f)&&Number(d.form?.ttOk)===ok&&d.form?.workDate===date&&Number(d.form?.actualTime)===2;}catch{return false;}}),{f:c.shortage,ok:c.ok,date}),{timeout:20000}).toBe(true);
-    worker.once('dialog',dialog=>dialog.accept());
-    await worker.reload();
+    const resumed=worker.waitForEvent('dialog',{predicate:d=>d.type()==='confirm'&&d.message().includes('BÁO CÁO ĐANG LÀM DỞ')});
+    const reload=worker.reload();
+    const dialog=await resumed;expect(dialog.message()).toContain(product);await dialog.accept();await reload;
     await expect(worker.locator('#k2-shortage-hours')).toHaveValue(String(c.shortage));
     await expect(worker.locator('#workerWorkDate')).toHaveValue(date);
     await expect(worker.locator('#productName')).toHaveValue(product);

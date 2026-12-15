@@ -15,6 +15,7 @@ import { loadProcessDraftAsync } from "./processDraftStorage";
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type Params = {
     process: string;
+    ownerReady: boolean;
     isRestoringDraftRef: MutableRefObject<boolean>;
     setForm: Setter<FormState>;
     setDeductions: Setter<DeductionState>;
@@ -31,7 +32,7 @@ type Params = {
 
 /** Restore a process draft while preserving worker identity from the current session. */
 export function useProcessDraftRestore({
-    process, isRestoringDraftRef, setForm, setDeductions,
+    process, ownerReady, isRestoringDraftRef, setForm, setDeductions,
     setSelectedDeduction, setSelectedNg, setMachineLines, setMachineCount,
     setOperationType, setIsCvkMode, setCutExecutionMode, setOperationMode,
     setExtraData,
@@ -39,6 +40,7 @@ export function useProcessDraftRestore({
     useLayoutEffect(() => {
         let cancelled = false;
         isRestoringDraftRef.current = true;
+        if (!ownerReady) return;
         void loadProcessDraftAsync(process).then((draft) => {
             if (cancelled) return;
             if (!draft) {
@@ -78,5 +80,5 @@ export function useProcessDraftRestore({
         return () => { cancelled = true; };
         // The setters and ref are stable; only a process change should reload a draft.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [process]);
+    }, [process, ownerReady]);
 }

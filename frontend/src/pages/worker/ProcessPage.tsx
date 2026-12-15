@@ -135,7 +135,7 @@ function ProcessPage() {
     const duplicateForceRequestIdRef = useRef<string | null>(null);
     const workerInfoRequestSeqRef = useRef(0);
     const masterDataRequestSeqRef = useRef(0);
-    const isRestoringDraftRef = useRef(false);
+    const isRestoringDraftRef = useRef(true);
     const draftSaveTimerRef = useRef<number | null>(null);
     const resetVersionRef = useRef(0);
     useProcessDraftSaveWarning(showToast);
@@ -395,7 +395,7 @@ const machineAutocompleteOptions =
                 if (current.k2WorkbookMode === "K2" && shortage !== "") return current;
                 const f = shortage === "" ? "0" : shortage;
                 return { ...current, k2WorkbookMode: "K2", k2ShortageHours: f,
-                    totalTime: String((Number(current.actualTime) || 0) + Number(f)) };
+                    totalTime: String(current.actualTime ?? "").trim() === "" ? current.totalTime : String((Number(current.actualTime) || 0) + Number(f)) };
             });
         } else if (!isRestoringDraftRef.current) {
             setForm(current => current.k2WorkbookMode ? { ...current, k2WorkbookMode: "", k2ShortageHours: "" } : current);
@@ -637,6 +637,7 @@ const machineAutocompleteOptions =
 
     useProcessDraftRestore({
         process,
+        ownerReady: Boolean(worker && form.workerCode && String(worker.worker_code) === form.workerCode),
         isRestoringDraftRef,
         setForm,
         setDeductions,
