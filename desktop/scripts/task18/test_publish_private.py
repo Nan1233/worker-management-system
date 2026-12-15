@@ -1,6 +1,7 @@
 """Private release admission and transport tests; no live network or GitHub writes."""
 import importlib.util,json,os,pathlib,tempfile,unittest,shutil
 from unittest.mock import patch
+import publisher_fixture as fixture
 spec=importlib.util.spec_from_file_location('publisher',pathlib.Path(__file__).with_name('publish-acceptance.py'))
 p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 class Transport:
@@ -34,7 +35,7 @@ class PrivateTests(unittest.TestCase):
         self.write('KTC-Task18-Acceptance.exe','synthetic transport bytes, not actual executable')
         names=sorted(x.name for x in self.bundle.iterdir())
         self.write('checksums.sha256','\n'.join(p.a.digest(self.bundle/n)+'  '+n for n in names))
-        self.review['reviewed_inventory']=names+['checksums.sha256']
+        self.review['reviewed_inventory']=fixture.add(self.bundle,self.review,'a'*40,5)
         env=patch.dict(os.environ,dict(GITHUB_REPOSITORY=p.REPO,GITHUB_REF='refs/heads/'+p.BRANCH,GITHUB_SHA='a'*40,GITHUB_RUN_ID='5'));env.start();self.addCleanup(env.stop)
         api=patch.object(p,'api',side_effect=lambda endpoint:self.info if endpoint==f'repos/{self.client.repository}' else dict(sha=self.commit));api.start();self.addCleanup(api.stop)
         git=patch.object(p.subprocess,'check_output',return_value='c'*40);git.start();self.addCleanup(git.stop)

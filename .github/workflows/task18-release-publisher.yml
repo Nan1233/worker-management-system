@@ -19,7 +19,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s desktop/scripts/task18 -p test_publish_acceptance.py -v
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
+      - run: python3 -m unittest discover -s desktop/scripts/task18 -p 'test_publish*.py' -v
       - run: sha256sum desktop/scripts/task18/publish-acceptance.py desktop/scripts/task18/test_publish_acceptance.py
   publish:
     if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && github.event_name == 'workflow_dispatch'

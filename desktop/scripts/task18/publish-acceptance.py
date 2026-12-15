@@ -114,7 +114,6 @@ def private_target(review,client):
     return commit
 
 def publish_private(bundle,review,client,root):
-    require_final_evidence(bundle,review)
     target_commit=private_target(review,client)
     a.require(os.environ.get('GITHUB_REPOSITORY')==REPO and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH,'wrong execution context')
     source=os.environ['GITHUB_SHA'];run=int(os.environ['GITHUB_RUN_ID'])
@@ -137,10 +136,11 @@ def publish_private(bundle,review,client,root):
         digest,name=line.split('  ',1)
         a.require(name not in checks and re.fullmatch('[a-fA-F0-9]{64}',digest),'invalid checksum inventory')
         checks[name]=digest.lower()
-    a.require(set(checks)==set(actual)-{'checksums.sha256'},'checksum inventory mismatch')
+    a.require(set(checks)=={n for n in actual if not n.startswith('final-evidence/') and n!='checksums.sha256'},'checksum inventory mismatch')
     for name,digest in checks.items():
         p=bundle/name
         a.require(not p.is_symlink() and p.resolve().is_relative_to(bundle.resolve()) and a.digest(p)==digest,'bundle hash mismatch')
+    require_final_evidence(bundle,review)
     archive=root/'dedicated-acceptance.zip'
     with zipfile.ZipFile(archive,'x',compression=zipfile.ZIP_STORED) as z:
         for name in actual:z.write(bundle/name,name)

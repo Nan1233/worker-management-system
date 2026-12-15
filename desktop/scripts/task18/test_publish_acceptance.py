@@ -4,6 +4,7 @@ import shutil
 import tempfile
 import unittest
 import zipfile
+import publisher_fixture as fixture
 
 spec=importlib.util.spec_from_file_location('publisher',pathlib.Path(__file__).with_name('publish-acceptance.py'))
 p=importlib.util.module_from_spec(spec)
@@ -38,9 +39,13 @@ class PublisherTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root=pathlib.Path(tmp.name)
         self.fixture=self.root/'input.zip'
-        with zipfile.ZipFile(self.fixture,'w') as z:z.writestr('synthetic.txt','test')
+        bundle=self.root/'bundle';bundle.mkdir();(bundle/'synthetic.txt').write_text('test')
+        review={};names=fixture.add(bundle,review,'a'*40,2)
+        with zipfile.ZipFile(self.fixture,'w') as z:
+            for name in names:z.write(bundle/name,name)
         sha=p.a.digest(self.fixture)
-        self.e=dict(type='dedicated synthetic acceptance ZIP',artifact_id=1,run=2,source='a'*40,bytes=self.fixture.stat().st_size,sha256=sha,reviewed_sha256=sha,review_evidence='review',reviewed_inventory=['synthetic.txt'],public_review='APPROVED',zero_cost_verified=True)
+        self.e=dict(type='dedicated synthetic acceptance ZIP',artifact_id=1,run=2,source='a'*40,bytes=self.fixture.stat().st_size,sha256=sha,reviewed_sha256=sha,review_evidence='review',reviewed_inventory=names,public_review='APPROVED',zero_cost_verified=True)
+        self.e.update(review)
         self.index=dict(repository=p.REPO,branch=p.BRANCH,artifacts=[self.e])
         self.client=Client(self.fixture,self.e)
     def run_publish(self): return p.publish(self.index,1,self.client,self.root)
