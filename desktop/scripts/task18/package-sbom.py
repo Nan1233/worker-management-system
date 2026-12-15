@@ -46,10 +46,12 @@ def scan(root):
         files.append(dict(path=name,size=info.st_size,sha256=pe.sha(p)))
     return files
 
-def unzip(archive,dest):
+def unzip(archive,dest, max_files=None, max_bytes=None):
+    max_files=MAX_FILES if max_files is None else max_files
+    max_bytes=MAX_BYTES if max_bytes is None else max_bytes
     with zipfile.ZipFile(archive) as z:
         rows=z.infolist();seen=set()
-        require(len(rows)<=MAX_FILES and sum(x.file_size for x in rows)<=MAX_BYTES,"ZIP limits")
+        require(len(rows)<=max_files and sum(x.file_size for x in rows)<=max_bytes,"ZIP limits")
         for x in rows:
             name=x.filename.rstrip("/")
             require(safe.safe_name(name) and name.casefold() not in seen,"unsafe ZIP path")
@@ -58,6 +60,17 @@ def unzip(archive,dest):
         dest.mkdir()
         z.extractall(dest)
     scan(dest)
+
+def gui_resource(exe,output,workspace,expected_sha,original=None,limit=512*1024**2):
+    reader=pathlib.Path(__file__).with_name("read-gui-resource.ps1")
+    result=subprocess.run(["pwsh","-NoProfile","-NonInteractive","-File",str(reader),"-Exe",str(exe.resolve()),"-Output",str(output.resolve()),"-Workspace",str(workspace.resolve()),"-ExpectedSha256",expected_sha,"-Limit",str(limit)],capture_output=True,text=True,encoding="utf-8",timeout=120)
+    require(result.returncode==0,"GUI resource reader failed: "+result.stderr.strip())
+    audit=json.loads(result.stdout)
+    require(audit["exe_sha256"]==expected_sha==pe.sha(exe),"GUI EXE checksum mismatch")
+    require(audit["embedded_sha256"]==pe.sha(output) and audit["size"]==output.stat().st_size,"embedded ZIP checksum mismatch")
+    if original is not None:
+        require(pe.sha(pathlib.Path(original))==audit["embedded_sha256"],"pre-embed ZIP mismatch")
+    return audit
 
 def component(name,version,kind,license,location):
     return dict(id=digest([location,name,version]),name=name,version=version,kind=kind,
@@ -119,9 +132,19 @@ def build(root,source,run,tool,gui_zip=None):
     with tempfile.TemporaryDirectory(prefix="ktc-sbom-") as tmp:
         work=pathlib.Path(tmp)
         add_asar(root,top,"bundle",work)
+        gui_count=0
         for i,f in enumerate(top):
             name=f["path"]
-            if name.lower().endswith(".exe") and "/" in name:
+            if pathlib.PurePosixPath(name).name.casefold()=="ktc-task18-acceptance.exe":
+                gui_count+=1
+                resource=work/("gui-"+str(i)+".zip")
+                audit=gui_resource(root/name,resource,work,f["sha256"],gui_zip)
+                dest=work/("gui-"+str(i))
+                unzip(resource,dest)
+                entry=classify(dest,scan(dest),name+"!/payload.zip")
+                entry["resource"]=audit
+                layers.append(entry)
+            elif pathlib.PurePosixPath(name).name.casefold() in ("ktc-task18-setup.exe","ktc-task18-portable.exe"):
                 outer=work/("outer-"+str(i))
                 pe.extract(root/name,outer,tool)
                 rows=scan(outer)
@@ -138,10 +161,7 @@ def build(root,source,run,tool,gui_zip=None):
                 dest=work/("source-"+str(i))
                 pe.extract(root/name,dest,tool)
                 layers.append(classify(dest,scan(dest),name))
-        if gui_zip:
-            dest=work/"gui"
-            unzip(pathlib.Path(gui_zip),dest)
-            layers.append(classify(dest,scan(dest),"GUI build payload (pre-embed)"))
+        require(gui_zip is None or gui_count==1,"pre-embed ZIP requires exactly one GUI EXE")
     require(sum(len(l["files"]) for l in layers)<=MAX_FILES and sum(f["size"] for l in layers for f in l["files"])<=MAX_BYTES,"aggregate inventory limit")
     return dict(schema="ktc-exact-inventory-v1",source=source,run=str(run),inventory_sha256=digest(top),layers=layers)
 
