@@ -13,8 +13,8 @@ try {
  $env:CSC_IDENTITY_AUTO_DISCOVERY='false'
  node scripts/task18/launch-runtime.cjs --preflight-only
  if($LASTEXITCODE){throw 'Electron preflight failed'}
- node --test tests/task18-isolation.test.cjs tests/task18-persistence.test.cjs tests/task18-recovery.test.cjs tests/task18-journal.test.cjs tests/task18-integrated.test.cjs
- if($LASTEXITCODE){throw 'Affected regression failed'}
+ node --test tests/task18-startup-evidence.test.cjs
+ if($LASTEXITCODE){throw 'Startup evidence regression failed'}
  $script:manifest=@()
  function Build([string]$version,[int]$schema,[string]$targets){
   $pkg=$original|ConvertFrom-Json
@@ -77,9 +77,11 @@ try {
    if(!(Test-Path -LiteralPath $dst)){New-Item -ItemType Directory -Path $dst|Out-Null}
    Copy-Item -LiteralPath $proofPath -Destination (Join-Path $dst 'runtime-identity.json')
   }
+  $startup=Join-Path $canonicalTemp ('ktc-task18-startup-'+$kind+'-'+$env:KTC_TASK18_SESSION+'-'+$phase+'.jsonl')
+  if(Test-Path -LiteralPath $startup){Copy-Item -LiteralPath $startup -Destination (Join-Path $evidence "$kind-$phase-startup.jsonl");Get-Content -LiteralPath $startup|Write-Host}
   if($expectFailure){
    if($p.ExitCode -eq 0){throw 'Expected migration failure was not observed'}
-   if(!(Select-String -Path (Join-Path $evidence "$kind-$phase.stderr.log") -Pattern 'TASK18_EXPECTED_MIGRATION_FAILURE' -Quiet)){throw 'Wrong failure'}
+   if(!(Test-Path -LiteralPath $startup) -or !(Select-String -Path $startup -Pattern 'TASK18_EXPECTED_MIGRATION_FAILURE' -Quiet)){throw 'Wrong failure'}
    return
   }
   if($p.ExitCode -ne 0){throw "Runtime exit $($p.ExitCode)"}

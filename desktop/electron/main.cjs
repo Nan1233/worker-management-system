@@ -1874,7 +1874,7 @@ function createWindow() {
     const safeUrl = String(validatedURL || FRONTEND_INDEX)
       .replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c] || c));
     await writeLog('WARN', 'RENDERER_OFFLINE_PAGE', { safeDescription, safeUrl });
-    if (acceptance) { app.exit(1); return; }
+    if (acceptance) { global.__KTC_TASK18_MARK__?.('renderer-load-failed',new Error(safeDescription));app.exit(1); return; }
     await mainWindow.loadFile(OFFLINE_INDEX);
     mainWindow.show();
   });
@@ -1889,7 +1889,8 @@ function createWindow() {
     if (!acceptance) startTokenDiscovery();
     if (acceptance?.runtimeTest && !global.__KTC_TASK18_RUNTIME_STARTED__) {
       global.__KTC_TASK18_RUNTIME_STARTED__=true;
-      void require('../scripts/task18/runtime-electron.cjs').run({window:mainWindow,acceptance,app});
+      global.__KTC_TASK18_MARK__?.('runtime-enter');
+      Promise.resolve().then(()=>require('../scripts/task18/runtime-electron.cjs').run({window:mainWindow,acceptance,app})).catch(error=>{global.__KTC_TASK18_MARK__?.('runtime-failed',error);app.exit(1);});
     }
   });
 

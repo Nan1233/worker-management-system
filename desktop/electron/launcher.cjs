@@ -1,8 +1,12 @@
 const { app, ipcMain, dialog, session, net } = require('electron');
+let acceptanceMark=null;
 async function boot() {
 const acceptanceModule = require('./task18Acceptance.cjs');
 const packageMetadata = require('../package.json');
+acceptanceMark=require('./task18StartupEvidence.cjs').create(packageMetadata,process.env,app.isPackaged);
+if(acceptanceMark){global.__KTC_TASK18_MARK__=acceptanceMark;acceptanceMark('launcher-enter');process.on('uncaughtExceptionMonitor',error=>acceptanceMark('uncaught',error));process.on('unhandledRejection',error=>acceptanceMark('unhandled',error));}
 const acceptance = acceptanceModule.requested(packageMetadata, process.env, app.isPackaged) ? acceptanceModule.activate(packageMetadata.ktcTask18Package === true ? {persistent:true,kind:process.env.PORTABLE_EXECUTABLE_FILE?'portable':'setup',session:process.env.KTC_TASK18_SESSION,schema:packageMetadata.ktcTask18Schema,phase:process.env.KTC_TASK18_PHASE} : undefined) : null;
+acceptanceMark?.('profile-activated');
 let acceptanceDeployment;
 if (acceptance) {
   for (const [name, dir] of Object.entries({userData:acceptance.dirs.UserData,sessionData:acceptance.dirs.UserData,cache:acceptance.dirs.Cache,logs:acceptance.dirs.logs,crashDumps:acceptance.dirs.crashDumps,temp:acceptance.dirs.temp})) app.setPath(name,dir);
@@ -10,7 +14,9 @@ if (acceptance) {
   app.commandLine.appendSwitch('disable-component-update');
   app.commandLine.appendSwitch('no-proxy-server');
   app.on('will-quit',()=>{void acceptance.close();});
+  acceptanceMark?.('paths-ready');
   acceptanceDeployment = await acceptance.listen();
+  acceptanceMark?.('api-ready');
 }
 const startupClock = process.hrtime.bigint();
 const startupElapsedMs = () => Number((process.hrtime.bigint() - startupClock) / 1000000n);
@@ -154,11 +160,14 @@ app.on('browser-window-created', (_event, window) => {
 });
 
 // v5 is the single active GC Excel contract. Older contract patches are no longer loaded.
+acceptanceMark?.('patch-v5');
 require('./excelExportContractPatch.v5.cjs');
 void writeLauncherLog('INFO', 'STARTUP_EXCEL_PATCH_V5_READY', { elapsedMs: startupElapsedMs() });
 // Compact one-sheet GC template is layered after v5 and remains DB-first.
+acceptanceMark?.('patch-compact');
 require('./compactGcExcelPatch.cjs');
 // v6 replaces the legacy split/monthly layout with the worker-report template.
+acceptanceMark?.('patch-v6');
 require('./excelExportContractPatch.v6.cjs');
 global.__KTC_STARTUP_MARK__('excel_patches_ready');
 void writeLauncherLog('INFO', 'STARTUP_EXCEL_PATCHES_READY', { elapsedMs: startupElapsedMs() });
@@ -413,10 +422,12 @@ if (bundledFrontendEnabled) {
     app.quit();
   });
 } else {
+  acceptanceMark?.('main-require');
   require('./main.cjs');
+  acceptanceMark?.('main-loaded');
   global.__KTC_STARTUP_MARK__('main_require_end');
   void writeLauncherLog('INFO', 'STARTUP_MAIN_REQUIRE_END', { elapsedMs: startupElapsedMs() });
 }
 
 }
-boot().catch(error=>{ console.error(error.message); app.exit(1); });
+boot().catch(error=>{ acceptanceMark?.('boot-failed',error);console.error(error.message); app.exit(1); });

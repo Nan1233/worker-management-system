@@ -1,0 +1,74 @@
+Source c17bd96e8247be0b38b738bcf145572936c8029b; job 152462065357; selected actual GitHub log lines (not full log).
+2026-12-15T10:43:50.7553091Z TASK18_PREFLIGHT_ONLY_PASS
+2026-12-15T10:43:53.8821332Z ok 1 - actual HTTP writes, migration fault, upgraded token and revision, killed restore, restart
+2026-12-15T10:43:53.8829139Z ok 2 - failed non-initial creation must not leave an orphan profile
+2026-12-15T10:43:55.9084207Z ok 3 - dangling journal marker is fail-closed (does not become absent)
+2026-12-15T10:43:57.4778593Z ok 4 - backup interrupted at snapshot is retryable and immutable
+2026-12-15T10:43:58.7363961Z ok 5 - backup interrupted at exports is retryable and immutable
+2026-12-15T10:43:59.3181789Z ok 6 - backup interrupted at prepared is retryable and immutable
+2026-12-15T10:43:59.5969973Z ok 7 - backup interrupted at published is retryable and immutable
+2026-12-15T10:43:59.8644930Z ok 8 - foreign identity or tampered backup cannot replace the live data
+2026-12-15T10:43:59.9212030Z ok 9 - unsafe database sidecar is rejected before open and offline verification
+2026-12-15T10:43:59.9366249Z ok 10 - ordinary TEST/production remain unchanged; explicit source or acceptance package only
+2026-12-15T10:43:59.9371078Z ok 11 - invalid flags, package metadata, and conflicting external configuration fail closed
+2026-12-15T10:43:59.9374393Z ok 12 - owned loopback API and fresh SQLite identity, reject external origins and missing proof
+2026-12-15T10:43:59.9377685Z ok 13 - canonical storage rejects outside, traversal, symlink/junction and hardlink
+2026-12-15T10:43:59.9380511Z ok 14 - launcher isolation precedes profile resolution; real runtime network/storage paths wired
+2026-12-15T10:43:59.9384336Z ok 15 - kill stage-db
+2026-12-15T10:43:59.9386193Z ok 16 - kill stage-exports
+2026-12-15T10:43:59.9387716Z ok 17 - kill intent
+2026-12-15T10:43:59.9390880Z ok 18 - kill quarantine-disposable.sqlite
+2026-12-15T10:43:59.9392964Z ok 19 - kill install-disposable.sqlite
+2026-12-15T10:43:59.9395694Z ok 20 - kill quarantine-exports
+2026-12-15T10:43:59.9397585Z ok 21 - kill install-exports
+2026-12-15T10:43:59.9400129Z ok 22 - kill verified
+2026-12-15T10:43:59.9402325Z ok 23 - kill committed
+2026-12-15T10:43:59.9404824Z ok 24 - live lock and tampered backup rejected
+2026-12-15T10:43:59.9408936Z ok 25 - persistent acceptance is explicit and distinct; normal packages cannot opt in
+2026-12-15T10:43:59.9411390Z ok 26 - restart retains DB identity; concurrent open blocked; portable separate
+2026-12-15T10:43:59.9416257Z ok 27 - migration fault rolls back; upgrade and restore preserve identity, count, NULL/0 and history
+2026-12-15T10:43:59.9418510Z # tests 27
+2026-12-15T10:43:59.9419060Z # pass 27
+2026-12-15T10:43:59.9419586Z # fail 0
+2026-12-15T10:43:59.9421048Z # skipped 0
+2026-12-15T10:43:59.9422327Z # duration_ms 9114.6529
+2026-12-15T10:44:11.7911956Z   • building        target=nsis file=release-task18\1.9.26\KTC-Task18-Setup.exe archs=x64 oneClick=false perMachine=false
+2026-12-15T10:45:02.8523592Z   • file signing skipped via signExecutable configuration  file=release-task18\1.9.26\KTC-Task18-Setup.__uninstaller.exe
+2026-12-15T10:45:04.4903466Z   • file signing skipped via signExecutable configuration  file=release-task18\1.9.26\KTC-Task18-Setup.exe
+2026-12-15T10:45:10.0918537Z   • building        target=portable file=release-task18\1.9.26\KTC-Task18-Portable.exe archs=x64
+2026-12-15T10:47:37.5640812Z   • file signing skipped via signExecutable configuration  file=release-task18\1.9.26\KTC-Task18-Portable.exe
+2026-12-15T10:47:49.1107135Z   • building        target=nsis file=release-task18\1.9.27\KTC-Task18-Setup.exe archs=x64 oneClick=false perMachine=false
+2026-12-15T10:48:37.8487364Z   • file signing skipped via signExecutable configuration  file=release-task18\1.9.27\KTC-Task18-Setup.__uninstaller.exe
+2026-12-15T10:48:39.4756249Z   • file signing skipped via signExecutable configuration  file=release-task18\1.9.27\KTC-Task18-Setup.exe
+2026-12-15T10:49:37.6622353Z TASK18_EVIDENCE build-manifest.json
+2026-12-15T10:49:37.6634327Z       "signature": "NotSigned",
+2026-12-15T10:49:37.6635969Z       "size": 138338038,
+2026-12-15T10:49:37.6636565Z       "sha256": "60D0C9B58F57E81A9C736978C7696191D68D44308430B5D2CB5BBB361A3D13C2",
+2026-12-15T10:49:37.6637200Z       "name": "1.9.26/KTC-Task18-Setup.exe"
+2026-12-15T10:49:37.6640379Z       "signature": "NotSigned",
+2026-12-15T10:49:37.6641828Z       "size": 123521526,
+2026-12-15T10:49:37.6642935Z       "sha256": "9172C715285563F09D1DA6CC74291F1D0CF6A91EF3BD4ADD9243B83032265C3F",
+2026-12-15T10:49:37.6643919Z       "name": "1.9.26/KTC-Task18-Portable.exe"
+2026-12-15T10:49:37.6647622Z       "signature": "NotSigned",
+2026-12-15T10:49:37.6649084Z       "size": 138338028,
+2026-12-15T10:49:37.6649923Z       "sha256": "C0852B80286220ECC8D217DFCF35E4851059B294011720A86BCDE6A37478FF55",
+2026-12-15T10:49:37.6650618Z       "name": "1.9.27/KTC-Task18-Setup.exe"
+2026-12-15T10:49:37.6661857Z TASK18_EVIDENCE checksums.sha256
+2026-12-15T10:49:37.6668014Z 3A7C066294194A43E73029E40D87F63C5381DDFBF98372D073DF1191B9997223  baseline-install.log
+2026-12-15T10:49:37.6669368Z 4F5DF1695C2823F6CB4A6C204B3855EE2B45D37112DB230B16F17816087F17BE  build-1.9.26.log
+2026-12-15T10:49:37.6670153Z E2BE3A7D311368C5B8B05D4EE78C6930E8265F2EE073842988F554D1C915445C  build-1.9.27.log
+2026-12-15T10:49:37.6670955Z 5F2BFAC69B2B5C0803FC8B8E2F6545A1089AD36793C1D485F69E74DF1229BE38  build-manifest.json
+2026-12-15T10:49:37.6672209Z 7C5CC3551B1AD3285CB84991C607E9E62FE97C278368598FC627AF6C17560A42  portable-initial-process-tree.json
+2026-12-15T10:49:37.6673308Z E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-initial.stderr.log
+2026-12-15T10:49:37.6674134Z E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  portable-initial.stdout.log
+2026-12-15T10:49:37.6675339Z 97B36DF9C8D36641654C923EC48B29E5FBFA733171E7351799F9C12C946F9178  preflight.log
+2026-12-15T10:49:37.6676025Z 23DA98898133C3883B8339B3FAF1306B06F1E4547D6D02B89F0AE73B07D0BCFF  results.json
+2026-12-15T10:49:37.6679426Z TASK18_EVIDENCE portable-initial-process-tree.json
+2026-12-15T10:49:37.6687508Z     "ExecutablePath": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\3NVUJX2lXHc2X1WcC91HY3xtRQo\\KTC Task18 Acceptance.exe"
+2026-12-15T10:49:37.6691399Z     "ExecutablePath": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\3NVUJX2lXHc2X1WcC91HY3xtRQo\\KTC Task18 Acceptance.exe"
+2026-12-15T10:49:37.6695148Z     "ExecutablePath": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\3NVUJX2lXHc2X1WcC91HY3xtRQo\\KTC Task18 Acceptance.exe"
+2026-12-15T10:49:37.6699213Z     "ExecutablePath": "D:\\a\\worker-management-system\\worker-management-system\\desktop\\release-task18\\1.9.26\\KTC-Task18-Portable.exe"
+2026-12-15T10:49:37.6705648Z TASK18_EVIDENCE results.json
+2026-12-15T10:49:37.6711211Z   "error": "Runtime exit 1",
+2026-12-15T10:49:37.6712148Z   "status": "FAIL"
+2026-12-15T10:49:37.7667656Z [31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mRuntime exit 1[0m

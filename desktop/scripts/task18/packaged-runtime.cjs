@@ -41,6 +41,6 @@ async function run({window,acceptance:a,app,runFresh}){
    fs.writeFileSync(path.join(evidence,'restart.json'),JSON.stringify({status:'PASS',identity:a.identity.id,kind:a.kind,version:app.getVersion(),electron:process.versions.electron,exe:process.execPath,row:final,count:1,mutations:final.revision,integrity:'ok',schema:a.schema,phase:a.phase,portableOuter:process.env.PORTABLE_EXECUTABLE_FILE||null},null,2));
   }finally{db.close();}
   await a.close();app.exit(0);
- }catch(e){console.error(e);await a.close().catch(()=>{});app.exit(1);}
+ }catch(e){global.__KTC_TASK18_MARK__?.('packaged-runtime-failed',e);console.error(e);await a.close().catch(()=>{});app.exit(1);}
 }
 module.exports={run};
