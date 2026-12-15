@@ -62,14 +62,14 @@ install() {
     echo "CI_INSTALL_END $area duration_s=$((SECONDS-begin))"
   )
 }
-backend() { (cd backend; node --test --test-concurrency=1 tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js tests/task16-persistence-duplicate.test.js tests/production-temp-facade-atomicity.test.js tests/production-temp-audit-existence.test.js); }
-frontend_unit() { (cd frontend; node --test --test-concurrency=1 tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs tests/worker-report-gc-duration.behavior.test.cjs); }
-frontend_typecheck() { (cd frontend; node node_modules/typescript/bin/tsc -b --pretty false); }
-# React compiler's static-components analysis dominates rule time (91.6%).
-# Give the single lint process a larger young generation to reduce allocation
-# churn. Bound memory and emit CPU/RSS evidence; never cache lint results.
-frontend_lint() { (cd frontend; TIMING=1 /usr/bin/time -f 'FAST_LINT_RESOURCE wall=%e user=%U sys=%S max_rss_kib=%M' node --max-semi-space-size=64 --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --concurrency off); }
-desktop() { (cd desktop; node --test --test-concurrency=1 tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs); }
+backend() { (cd backend; node --v8-pool-size=1 --test --test-concurrency=1 tests/inspection-k2-workbook.test.js tests/shared-machine-accounting-flow.test.js tests/mai-do-monthly-summary.test.js tests/can-quantity-detail-regression.test.js tests/common-process-excel-row-values.test.js tests/can-ep-machine-policy.test.js tests/dashboard-plan-accounting.contract.test.js tests/gc-monthly-score-summary.test.js tests/xlbv-workbook-arithmetic.test.js tests/xlbv-mapping-candidate.test.js tests/xlbv-persistence.test.js tests/xlbv-saved-summary.test.js tests/xlbv-workbook-sheets.test.js tests/task16-master-validation.test.js tests/submit-profiler.test.js tests/task16-persistence-duplicate.test.js tests/production-temp-facade-atomicity.test.js tests/production-temp-audit-existence.test.js); }
+frontend_unit() { (cd frontend; node --v8-pool-size=1 --test --test-concurrency=1 tests/k2-form-edit.behavior.test.cjs tests/worker-home-stats.test.cjs tests/worker-monthly-process-summary.contract.test.cjs tests/manager-reports-presentation.test.cjs tests/report-edit-parity.test.cjs tests/xlbv-form-contract.test.cjs tests/worker-report-gc-duration.behavior.test.cjs); }
+frontend_typecheck() { (cd frontend; node --v8-pool-size=1 node_modules/typescript/bin/tsc -b --pretty false); }
+# Restore default heap sizing: run 49455986453 showed no wall-time benefit.
+# Limit background V8 worker pools in competing lanes, not the lint process.
+# Preserve every test, independent process and exit code.
+frontend_lint() { (cd frontend; TIMING=1 /usr/bin/time -f 'FAST_LINT_RESOURCE wall=%e user=%U sys=%S max_rss_kib=%M' node node_modules/eslint/bin/eslint.js . --concurrency off); }
+desktop() { (cd desktop; node --v8-pool-size=1 --test --test-concurrency=1 tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs); }
 # Validation-focus regression runs in report-edit-parity above; retain full acceptance scope.
 # Restore equal-priority scheduling: run 49453147912 demonstrated that
 # two lint workers plus nice increased the critical path to 35 seconds.

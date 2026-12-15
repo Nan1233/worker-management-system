@@ -47,11 +47,11 @@ test('full dependency archive is exact, scoped, and preserves per-area cold fall
 test('FAST preserves equal lane scheduling, test scope and all acceptance triggers',()=>{
  const fs=require('node:fs');const path=require('node:path');
  const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
- assert.match(script,/backend\(\) \{ \(cd backend; node --test --test-concurrency=1 /);
- assert.match(script,/frontend_unit\(\) \{ \(cd frontend; node --test --test-concurrency=1 /);
- assert.match(script,/frontend_typecheck\(\) \{ \(cd frontend; node node_modules\/typescript\/bin\/tsc -b --pretty false/);
- assert.match(script,/desktop\(\) \{ \(cd desktop; node --test --test-concurrency=1 /);
- assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 \/usr\/bin\/time .* node --max-semi-space-size=64 --max-old-space-size=4096 node_modules\/eslint\/bin\/eslint.js \. --concurrency off/);
+ assert.match(script,/backend\(\) \{ \(cd backend; node --v8-pool-size=1 --test --test-concurrency=1 /);
+ assert.match(script,/frontend_unit\(\) \{ \(cd frontend; node --v8-pool-size=1 --test --test-concurrency=1 /);
+ assert.match(script,/frontend_typecheck\(\) \{ \(cd frontend; node --v8-pool-size=1 node_modules\/typescript\/bin\/tsc -b --pretty false/);
+ assert.match(script,/desktop\(\) \{ \(cd desktop; node --v8-pool-size=1 --test --test-concurrency=1 /);
+ assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 \/usr\/bin\/time .* node node_modules\/eslint\/bin\/eslint.js \. --concurrency off/);
  assert.ok(script.includes('start frontend-unit frontend_unit'));
  assert.ok(script.includes('start frontend-typecheck frontend_typecheck'));
  assert.ok(script.includes('start frontend-lint frontend_lint'));
@@ -75,11 +75,11 @@ test('warm runner uses verified tool-cache runtime identity without a separate r
 });
 
 
-test('single lint worker retains full scope with bounded heap and reports resource usage',()=>{
+test('single lint worker retains full scope and competing lanes limit background workers',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
  const lint=script.split('\n').find(l=>l.startsWith('frontend_lint()'));
- assert.ok(lint.includes('--max-semi-space-size=64 --max-old-space-size=4096'));
+ assert.ok(!lint.includes('--max-semi-space-size'));assert.ok(!lint.includes('--max-old-space-size'));assert.ok(!lint.includes('--v8-pool-size'));for(const name of ['backend','frontend_unit','frontend_typecheck','desktop'])assert.ok(script.split('\n').find(l=>l.startsWith(name+'()')).includes('node --v8-pool-size=1 '));
  assert.ok(lint.includes('FAST_LINT_RESOURCE wall=%e user=%U sys=%S max_rss_kib=%M'));
  assert.ok(lint.includes('eslint.js . --concurrency off'));
  assert.ok(!lint.includes('--cache'));
