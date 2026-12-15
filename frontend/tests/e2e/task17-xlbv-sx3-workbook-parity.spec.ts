@@ -144,7 +144,18 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' L='+c.eligible+' Browser SQL
   for(const [col,n] of Object.entries(c.cells))expect(value(x.getCell(col)),c.code+' '+col).toBeCloseTo(n,8);
   const sr:any[]=[];sync.eachRow((r:any)=>{if(r.getCell('A').value===id)sr.push(r);});expect(sr).toHaveLength(1);
   const original=json(sr[0].getCell('D').value);expect(fields(original,['training_percent','actual_time','tt_ok'])).toEqual([c.training,c.net,c.ok]);
-  if(c.code==='XLBV'&&c.eligible===0)expect([null,'']).toContain(value(x.getCell('R')));
+  if(c.code==='XLBV'&&c.eligible===0){
+    const ratio=x.getCell('R');
+    // ExcelJS reload represents an empty cached formula result as undefined.
+    // Require the real guarded formula and exact zero target; never accept numeric zero ratio.
+    expect(ratio.type).toBe(ExcelJS.ValueType.Formula);
+    expect(ratio.formula).toContain('P'+x.number+'>0');
+    expect(ratio.formula).toContain('P'+x.number);
+    expect(ratio.formula).toContain('Q'+x.number);
+    expect(ratio.formula).toMatch(/,""\)$/);
+    expect(value(x.getCell('P'))).toBe(0);
+    expect([null,'',undefined]).toContain(value(ratio));
+  }
   for(const sh of wb.worksheets)sh.eachRow((r:any)=>r.eachCell((cell:any)=>{expect(cell.type).not.toBe(ExcelJS.ValueType.Error);if(cell.type===ExcelJS.ValueType.Formula){expect(cell.formula).not.toMatch(/#REF!|#NAME\?|_xlfn\./i);expect(cell.result?.error).toBeUndefined();}}));
   const file=join(dir,'actual.xlsx');const read=async()=>{await wb.xlsx.writeFile(file);return readExcelChanges(file,{readOnly:true});};
   const untouched=await read();expect(untouched.managed).toBe(true);expect(untouched.changes).toEqual([]);
