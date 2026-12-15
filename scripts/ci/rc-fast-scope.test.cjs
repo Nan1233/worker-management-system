@@ -106,3 +106,23 @@ test('single lint worker retains full scope and competing lanes limit background
  assert.ok(!w.includes('node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs'));
  assert.match(s,/start scope-contracts node --test scripts\/ci\/rc-fast-scope.test.cjs scripts\/ci\/task16d-coordination.test.cjs\njoin_all/);
  });
+
+ test('FAST workflow shell blocks parse with bash -n, including heredoc terminators',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
+ const yaml=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8');
+ const lines=yaml.split('\n');let count=0;
+ for(let i=0;i<lines.length;i++){
+  if(!/^        run: \\|$/.test(lines[i]))continue;
+  const block=[];for(let j=i+1;j<lines.length;j++){
+   if(lines[j].trim()&&!lines[j].startsWith('          '))break;
+   block.push(lines[j].slice(10));
+  }
+  const result=spawnSync('bash',['-n'],{input:block.join('\n')+'\n',encoding:'utf8'});
+  assert.equal(result.error,undefined);assert.equal(result.status,0,result.stderr);
+  count++;
+ }
+ assert.equal(count,3,'all multiline shell blocks must be parsed');
+ const broken=spawnSync('bash',['-n'],{input:"if true; then\ncat <<'NODE'\nhello\n  NODE\nfi\n",encoding:'utf8'});
+ assert.notEqual(broken.status,0,'regression must detect indented heredoc terminator');
+ console.log('TASK16_FAST_BASH_SYNTAX_PASS');
+ });

@@ -65,7 +65,7 @@ jobs:
             if(!npm) npm=require('node:child_process').execFileSync(process.argv[2],['--version'],{encoding:'utf8'}).trim();
             fs.appendFileSync(process.env.GITHUB_OUTPUT,'node='+process.version+'\nnpm='+npm+'\n');
             console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}));
-            NODE
+          NODE
           fi
       - uses: actions/setup-node@v4
         if: steps.scope.outputs.node_ready != 'true' && (steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true')
