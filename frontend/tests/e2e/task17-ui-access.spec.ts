@@ -4,7 +4,7 @@ import { mysql, validateTarget, verifyIdentity } from './task17-parity-harness';
 
 function diagnostics(page:Page){
  const errors:string[]=[],expectedFailures=new Set<string>(), forbiddenMasterRequests:string[]=[];
- page.on('response',r=>{const u=new URL(r.url());if(r.status()===403&&(/\\/api\\/(machines|product-standards)$/.test(u.pathname)||/\\/api\\/processes\\/\\d+\\/(defects|deductions)$/.test(u.pathname)))forbiddenMasterRequests.push(u.pathname+u.search);});
+ page.on('response',r=>{const u=new URL(r.url());const parts=u.pathname.split('/');const master=parts[1]==='api'&&((parts.length===3&&['machines','product-standards'].includes(parts[2]))||(parts.length===5&&parts[2]==='processes'&&Number.isInteger(Number(parts[3]))&&['defects','deductions'].includes(parts[4])));if(r.status()===403&&master)forbiddenMasterRequests.push(u.pathname+u.search);});
  page.on('pageerror',e=>errors.push('pageerror: '+e.message));
  page.on('console',m=>{if(m.type()==='error'){
   const url=m.location().url||'';

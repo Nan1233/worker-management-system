@@ -58,7 +58,9 @@ jobs:
           key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
       - working-directory: frontend
         run: npx playwright install --with-deps chromium
-      - name: E2E-03 incremental coverage only
+      - name: Typecheck affected frontend
+        run: npm run typecheck --prefix frontend
+      - name: E2E-03 incremental coverage and affected shared form regressions
         working-directory: frontend
         shell: bash
         run: |
@@ -68,11 +70,22 @@ jobs:
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
           npx playwright test task17-ui-access.spec.ts --project=chromium-desktop --retries=0 --trace=off
+      - name: Affected shared hooks browser regression
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          npx playwright test critical-flow.spec.ts role-navigation.spec.ts --project=chromium-desktop --retries=0 --trace=off --output=test-results-affected
       - name: Upload synthetic screenshots only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: task17-e2e03-synthetic-screenshots
           path: frontend/test-results/**/*.png
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 3
