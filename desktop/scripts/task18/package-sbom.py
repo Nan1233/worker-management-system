@@ -17,6 +17,7 @@ def load(name):
 safe=load("verify-license-inventory")
 pe=load("verify-pe-layers")
 asar=load("sbom-asar")
+components=load("sbom-components")
 MAX_FILES=100000
 MAX_BYTES=8*1024**3
 
@@ -72,54 +73,17 @@ def gui_resource(exe,output,workspace,expected_sha,original=None,limit=512*1024*
         require(pe.sha(pathlib.Path(original))==audit["embedded_sha256"],"pre-embed ZIP mismatch")
     return audit
 
-def component(name,version,kind,license,location):
-    return dict(id=digest([location,name,version]),name=name,version=version,kind=kind,
-                license_declared=license,license_concluded="NOASSERTION",location=location)
-
-def classify(root,files,layer):
-    packages={}
-    for f in files:
-        name=f["path"]
-        if name.endswith("/package.json") and "/node_modules/" in "/"+name:
-            folder=name.rsplit("/",1)[0]
-            # Only package roots, not arbitrary nested package metadata.
-            tail=folder.rsplit("node_modules/",1)[-1].split("/")
-            if len(tail)!=(2 if tail[0].startswith("@") else 1):continue
-            meta=json.loads((root/name).read_text(encoding="utf-8-sig"))
-            if not isinstance(meta.get("name"),str):continue
-            license=meta.get("license")
-            if not isinstance(license,str):license="NOASSERTION"
-            packages[folder]=component(meta["name"],meta.get("version"),"npm-runtime",license,layer+"!/"+folder)
-    components={};mapping=[]
-    for f in files:
-        name=f["path"];low=name.lower()
-        owners=[k for k in packages if name.startswith(k+"/")]
-        if owners:
-            c=packages[max(owners,key=len)]
-        elif low.startswith("licenses/") or "license" in pathlib.PurePosixPath(low).name:
-            c=component("license/source material",None,"distribution-material","NOASSERTION",layer)
-        elif low.startswith("fixtures/") or low.endswith((".sqlite",".xlsx")):
-            c=component("KTC acceptance data/resource",None,"resource-review","NOASSERTION",layer)
-        elif low.startswith(("runtime/lib/","runtime/dlls/")) or low.startswith("runtime/python"):
-            c=component("Python runtime files",None,"runtime","NOASSERTION",layer)
-        elif low=="runtime/node.exe":
-            c=component("Node.js",None,"runtime","NOASSERTION",layer)
-        elif low in ("runtime/7z.exe","runtime/7z.dll"):
-            c=component("7-Zip","26.06","runtime","NOASSERTION",layer)
-        elif low.startswith(("resources/app/electron/","resources/shared/","resources/app/scripts/task18/")) and not low.endswith((".exe",".dll",".node",".pyd")):
-            c=component("KTC application code",None,"first-party","UNLICENSED",layer)
-        elif low.endswith((".exe",".dll",".node",".pyd",".pak",".asar",".7z")):
-            c=component(pathlib.PurePosixPath(name).name,None,"unresolved-binary","NOASSERTION",layer+"!/"+name)
-        else:
-            c=component("unresolved resource or code",None,"unresolved","NOASSERTION",layer+"!/"+name)
-        components[c["id"]]=c
-        mapping.append(dict(**f,component=c["id"]))
-    return dict(layer=layer,files=mapping,components=sorted(components.values(),key=lambda c:c["id"]))
-
-def build(root,source,run,tool,gui_zip=None):
+def build(root,source,run,tool,gui_zip=None, *, npm_lock=None, runtime_evidence=None):
     require(re.fullmatch("[a-f0-9]{40}",source) and str(run).isdigit(),"invalid provenance")
     root=pathlib.Path(root)
     top=scan(root)
+    evidence=runtime_evidence
+    if evidence is not None:
+        require(evidence.get("source")==source and evidence.get("run")==str(run),"runtime evidence provenance mismatch")
+        require(isinstance(evidence.get("layers"),dict),"invalid runtime evidence layers")
+    claims=dict(evidence["layers"]) if evidence else {}
+    def classify(base,rows,layer):
+        return components.classify(base,rows,layer,lock=npm_lock,evidence=claims.pop(layer,None))
     layers=[classify(root,top,"bundle")]
     def add_asar(base,rows,layer,work):
         for i,row in enumerate(rows):
@@ -128,6 +92,8 @@ def build(root,source,run,tool,gui_zip=None):
                 refs=asar.inspect(base/row["path"],dest,safe,MAX_FILES,MAX_BYTES)
                 entry=classify(dest,scan(dest),layer+"!/"+row["path"])
                 entry["unpacked_references"]=refs
+                physical=next(x for x in layers if x["layer"]==layer)
+                components.bind_unpacked(physical,entry,row["path"],refs)
                 layers.append(entry)
     with tempfile.TemporaryDirectory(prefix="ktc-sbom-") as tmp:
         work=pathlib.Path(tmp)
@@ -162,11 +128,12 @@ def build(root,source,run,tool,gui_zip=None):
                 pe.extract(root/name,dest,tool)
                 layers.append(classify(dest,scan(dest),name))
         require(gui_zip is None or gui_count==1,"pre-embed ZIP requires exactly one GUI EXE")
+        require(not claims,"unused runtime evidence layer")
     require(sum(len(l["files"]) for l in layers)<=MAX_FILES and sum(f["size"] for l in layers for f in l["files"])<=MAX_BYTES,"aggregate inventory limit")
     return dict(schema="ktc-exact-inventory-v1",source=source,run=str(run),inventory_sha256=digest(top),layers=layers)
 
-def verify(root,manifest,source,run,tool,gui_zip=None):
-    expected=build(root,source,run,tool,gui_zip)
+def verify(root,manifest,source,run,tool,gui_zip=None, *, npm_lock=None, runtime_evidence=None):
+    expected=build(root,source,run,tool,gui_zip,npm_lock=npm_lock,runtime_evidence=runtime_evidence)
     require(manifest==expected,"inventory/component/provenance mismatch")
     return expected
 

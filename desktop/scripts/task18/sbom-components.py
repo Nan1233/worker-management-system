@@ -52,7 +52,7 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         require(isinstance(m.get("name"),str),"missing package name")
         installed="/".join(tail)
         version=m.get("version")
-        require(version is None or isinstance(version,str),"invalid npm version")
+        require(version is None or (isinstance(version,str) and version.strip()),"invalid npm version")
         key="node_modules/"+folder.split("node_modules/",1)[1]
         matches=(lock or {}).get("packages",{})
         locked=matches.get(key)
@@ -65,6 +65,7 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         packages[folder]=make(m["name"],version,"npm-runtime",layer+"!/"+folder,
             {"metadata":rel,"sha256":sha(p),"lock_path":key if locked else None,"lock_dev":locked.get("dev",False) if locked else None,"lock_status":"match" if locked else "unavailable","packaging_anomaly":bool(locked and locked.get("dev"))},
             license,locked.get("resolved") if locked else None)
+        if version and not locked:packages[folder]["version_status"]="metadata-only"
     appmeta=None
     for p in [metadata_root/"package.json",metadata_root/"resources/app/package.json"]:
         if p.is_file():
@@ -80,7 +81,8 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         mapping.append(dict(**f,component=c["id"]))
     def simple(name,kind,version=None,location=None,ev=None,license="NOASSERTION",upstream=None):
         return make(name,version,kind,location or layer,ev or {"scope":layer,"basis":"packaging layout"},license,upstream)
-    electron_paths=[p for p in records if pathlib.PurePosixPath(p).name.casefold()=="ktc task18 acceptance.exe"]
+    electron_paths=[p for p in records if "electron" in claims.get(p,{}).get("versions",{}) or (pathlib.PurePosixPath(p).name.casefold()=="ktc task18 acceptance.exe" and "!/payload.zip" not in layer)]
+    require(len(electron_paths)<=1,"ambiguous Electron anchor")
     electron_anchor=electron_paths[0] if len(electron_paths)==1 else None
     electron_base=electron_anchor.rsplit("/",1)[0]+"/" if electron_anchor and "/" in electron_anchor else ""
     electron_claim=claims.get(electron_anchor,{})
@@ -94,7 +96,7 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         while parent and parent not in packages:parent=parent.rpartition("/")[0]
         if parent:
             c=packages[parent]
-        elif gui and low in ("runtime/7z.exe","runtime/7z.dll","runtime/license.txt") or low.startswith("licenses/7-zip/"):
+        elif (gui and low in ("runtime/7z.exe","runtime/7z.dll","runtime/license.txt")) or low.startswith("licenses/7-zip/") or low=="licenses/license.txt":
             expected={"7z.exe":seven["files"]["7z.exe"],"7z.dll":seven["files"]["7z.dll"],"license.txt":seven["files"]["License.txt"],"binary-license.txt":seven["files"]["License.txt"],"source-license.txt":seven["source_license_sha256"],seven["source"]["name"]:seven["source"]["sha256"]}.get(base)
             if expected:
                 require(f["sha256"]==expected,"7-Zip digest mismatch: "+path)
@@ -131,6 +133,29 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
     result=dict(layer=layer,files=mapping,components=sorted(components.values(),key=lambda c:c["id"]))
     validate(result)
     return result
+
+def bind_unpacked(physical,packed,archive_path,refs):
+    """Share logical npm identity without copying physical files into the ASAR layer."""
+    prefix=archive_path+".unpacked/"
+    owners={c["location"][len(packed["layer"]+"!/"):]:c for c in packed["components"] if c["kind"]=="npm-runtime"}
+    rows={f["path"]:f for f in physical["files"]}
+    comps={c["id"]:c for c in physical["components"]}
+    for rel in refs:
+        require(prefix+rel in rows,"missing physical unpacked inventory")
+        f=rows[prefix+rel]
+        parent=rel.rpartition("/")[0]
+        while parent and parent not in owners:parent=parent.rpartition("/")[0]
+        if not parent:continue
+        c=owners[parent]
+        if f["component"]==c["id"]:continue
+        old=comps[f["component"]]
+        old["file_evidence"]=[e for e in old.get("file_evidence",[]) if e["path"]!=f["path"]]
+        f["component"]=c["id"]
+        if c["id"] not in comps:comps[c["id"]]=dict(c,file_evidence=[])
+        comps[c["id"]]["file_evidence"].append({"path":f["path"],"sha256":f["sha256"],"detail":c["evidence"]})
+    used={f["component"] for f in physical["files"]}
+    physical["components"]=sorted((c for c in comps.values() if c["id"] in used or c["kind"]=="embedded-runtime"),key=lambda c:c["id"])
+    validate(physical)
 
 def validate(layer):
     files=layer["files"];comps=layer["components"];ids={c["id"]:c for c in comps}

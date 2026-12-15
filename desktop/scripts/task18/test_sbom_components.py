@@ -1,0 +1,80 @@
+import importlib.util,json,pathlib,tempfile,unittest
+spec=importlib.util.spec_from_file_location("sbom",pathlib.Path(__file__).with_name("package-sbom.py"))
+s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
+class MappingTests(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
+        self.root=pathlib.Path(t.name).resolve()
+    def write(self,p,b):
+        f=self.root/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(b)
+    def pkg(self,p,n,v):
+        self.write(p+"/package.json",json.dumps(dict(name=n,version=v)).encode())
+        self.write(p+"/index.js",b"x")
+    def classify(self,layer="bundle",**kw):
+        return s.components.classify(self.root,s.scan(self.root),layer,**kw)
+    def test_generator_and_versions(self):
+        self.pkg("node_modules/a","a","1.0.0")
+        self.pkg("node_modules/a/node_modules/a","a","2.0.0")
+        self.pkg("node_modules/@scope/b","@scope/b","3.0.0")
+        m=s.build(self.root,"a"*40,1,None)
+        self.assertEqual({(c["name"],c["version"]) for c in m["layers"][0]["components"]},{("a","1.0.0"),("a","2.0.0"),("@scope/b","3.0.0")})
+        self.assertTrue(all(c["version_status"]=="metadata-only" for c in m["layers"][0]["components"]))
+    def test_lock_mismatch(self):
+        self.pkg("node_modules/a","a","1")
+        with self.assertRaisesRegex(ValueError,"lock version"):self.classify(lock={"packages":{"node_modules/a":{"version":"2"}}})
+    def test_dev_shipped(self):
+        self.pkg("node_modules/a","a","1")
+        c=self.classify(lock={"packages":{"node_modules/a":{"version":"1","dev":True},"node_modules/absent":{"version":"1"}}})["components"]
+        self.assertEqual(len(c),1);self.assertTrue(c[0]["evidence"]["packaging_anomaly"])
+    def test_alias(self):
+        self.pkg("node_modules/a","real","1")
+        self.assertEqual(self.classify(lock={"packages":{"node_modules/a":{"version":"1","name":"real"}}})["components"][0]["name"],"real")
+    def test_unpacked_owner(self):
+        self.pkg("node_modules/a","a","1")
+        packed=self.classify("bundle!/app.asar")
+        with tempfile.TemporaryDirectory() as d:
+            base=pathlib.Path(d).resolve();p=base/"app.asar.unpacked/node_modules/a/native.node";p.parent.mkdir(parents=True);p.write_bytes(b"native")
+            physical=s.components.classify(base,s.scan(base),"bundle")
+            s.components.bind_unpacked(physical,packed,"app.asar",["node_modules/a/native.node"])
+            self.assertEqual(physical["files"][0]["component"],packed["components"][0]["id"])
+            self.assertEqual(len(physical["files"]),1)
+    def test_provenance(self):
+        with self.assertRaisesRegex(ValueError,"provenance"):s.build(self.root,"a"*40,1,None,runtime_evidence={"source":"b"*40,"run":"1","layers":{}})
+    def test_unknown_layer(self):
+        with self.assertRaisesRegex(ValueError,"unused"):s.build(self.root,"a"*40,1,None,runtime_evidence={"source":"a"*40,"run":"1","layers":{"missing":{}}})
+    def test_electron(self):
+        self.write("app.exe",b"exe");self.write("resources.pak",b"pak")
+        h=s.pe.sha(self.root/"app.exe")
+        claim={"sha256":h,"versions":{"electron":"45.6.0","chrome":"1","node":"2","sqlite":"3"}}
+        m=s.build(self.root,"a"*40,1,None,runtime_evidence={"source":"a"*40,"run":"1","layers":{"bundle":{"app.exe":claim}}})
+        c=m["layers"][0]["components"]
+        self.assertEqual({x["name"]:x["version"] for x in c},{"Electron":"45.6.0","Chromium":"1","Node.js (Electron)":"2","SQLite":"3"})
+        self.assertEqual(len(next(x for x in c if x["name"]=="Electron")["file_evidence"]),2)
+    def test_bad_hash(self):
+        self.write("runtime/node.exe",b"node")
+        with self.assertRaisesRegex(ValueError,"hash mismatch"):self.classify("gui!/payload.zip",evidence={"runtime/node.exe":{"sha256":"0"*64,"versions":{"node":"22"}}})
+    def test_gui_runtime(self):
+        self.write("runtime/node.exe",b"node");self.write("runtime/python.exe",b"py");self.write("runtime/Lib/a.py",b"pass")
+        e={p:{"sha256":s.pe.sha(self.root/p),"versions":{k:v}} for p,k,v in [("runtime/node.exe","node","22"),("runtime/python.exe","python","3.12")]}
+        c=self.classify("gui!/payload.zip",evidence=e)["components"]
+        self.assertEqual({x["name"]:x["version"] for x in c},{"Python":"3.12","Node.js":"22"})
+    def test_seven_tamper(self):
+        self.write("runtime/7z.exe",b"not pinned")
+        with self.assertRaisesRegex(ValueError,"7-Zip digest"):self.classify("gui!/payload.zip")
+    def test_unknown_native(self):
+        self.write("electron/a.dll",b"native");self.write("electron/main.cjs",b"code")
+        c=self.classify()["components"]
+        self.assertEqual({x["kind"] for x in c},{"first-party","unresolved-file"})
+    def test_installer(self):
+        self.write("$PLUGINSDIR/a.dll",b"plugin");self.write("app-64.7z",b"archive")
+        self.assertTrue(all(c["kind"]=="installer-component" for c in self.classify()["components"]))
+    def test_missing_owner(self):
+        self.write("x",b"x");m=self.classify();m["files"][0]["component"]="bad"
+        with self.assertRaisesRegex(ValueError,"without component"):s.components.validate(m)
+    def test_duplicate(self):
+        self.write("x",b"x");m=self.classify();m["components"]*=2
+        with self.assertRaisesRegex(ValueError,"duplicate component"):s.components.validate(m)
+    def test_no_evidence(self):
+        self.write("x",b"x");m=self.classify();m["components"][0]["evidence"]={}
+        with self.assertRaisesRegex(ValueError,"without evidence"):s.components.validate(m)
+if __name__=="__main__":unittest.main()
