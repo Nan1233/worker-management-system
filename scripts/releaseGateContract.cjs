@@ -63,7 +63,7 @@ for (const marker of [
   'Backdate -14',
   'Backdate -15',
   'MAI multi-machine',
-  'GC auto machines 5/6/7/11: four distinct accepted, fifth rejected',
+  'GC one worker max4 machines',
   'Shared-machine accounting',
   'manager_processes authorization',
   'Approve/reject',
@@ -73,6 +73,14 @@ for (const marker of [
 ]) {
   assert.ok(criticalE2e.includes(marker), `Critical E2E thiếu case: ${marker}`);
 }
+// Bind the renamed scenario to its actual boundary assertions, not merely its label.
+const gcLimitCase = criticalE2e.split('\n').find(line => line.includes("tc(15,'GC one worker max4 machines'"));
+assert.ok(gcLimitCase, 'GC max4 HTTP scenario missing');
+assert.ok(gcLimitCase.includes("required=['5','6','7','11']"), 'GC required machine roster missing');
+assert.ok(gcLimitCase.includes('new Set(four.map(x=>String(x.id))).size!==4'), 'GC distinct machine identity check missing');
+assert.ok(gcLimitCase.includes('if(!fifth)return {ok:false'), 'GC fifth machine fixture must fail closed');
+assert.ok(gcLimitCase.includes('machine_lines:[...four.map(makeLine),makeLine(fifth)]'), 'GC overflow request missing');
+assert.ok(gcLimitCase.includes('a.status===201&&b.status===422'), 'GC four accepted/fifth rejected HTTP assertion missing');
 assert.match(p0Contract, /P0 approval path keeps transaction/);
 assert.match(p0Contract, /P0 worker submission keeps idempotency/);
 
