@@ -1,0 +1,20 @@
+name: Task18 orchestration regression
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-orchestration]')
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: New wrapper regressions only
+        shell: powershell
+        run: |
+          python --version
+          & desktop/scripts/task18/test-local-orchestration.ps1
+          if ($LASTEXITCODE -and $LASTEXITCODE -ne 1) { throw "Unexpected exit" }
+          Get-FileHash desktop/scripts/task18/run-office-local.ps1,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/test-local-orchestration.ps1 -Algorithm SHA256 | Format-List
