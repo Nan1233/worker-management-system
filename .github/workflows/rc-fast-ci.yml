@@ -12,10 +12,20 @@ jobs:
   feedback:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-          persist-credentials: false
+      - name: Minimal exact-SHA checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" -c protocol.version=2 fetch --no-tags --depth=2 --no-recurse-submodules origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git config --local --get-regexp 'http\..*extraheader' || true)"
+          echo TASK16A_CHECKOUT_SHA_AND_NO_PERSISTED_AUTH_PASS
       - id: scope
         env:
           BEFORE: ${{ github.event.before }}
