@@ -32,7 +32,7 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
@@ -81,7 +81,9 @@ jobs:
       - name: Verify source and Excel contracts
         run: |
           npm run check
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop checks failed' }
           npm run smoke:excel
+          if ($LASTEXITCODE -ne 0) { throw 'Excel smoke tests failed' }
 
       - name: Generate a clean electron-builder config from package build settings
         shell: pwsh
@@ -96,7 +98,7 @@ jobs:
           config.extraMetadata = {
             ...(config.extraMetadata || {}),
             ktcDeploymentEnvironment: 'production',
-            ktcDisplayVersion: '1.9.18',
+            ktcDisplayVersion: pkg.version,
             ktcUpdateChannel: 'beta'
           };
           config.buildVersion = pkg.version.split('-')[0];
