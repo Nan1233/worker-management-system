@@ -95,3 +95,44 @@ test('Cloudflare split TiDB credentials are percent-encoded before driver connec
     delete require.cache[require.resolve('../config/db')];
   }
 });
+
+test('Task19 effective identity rejects both directions before business SQL or transaction; successful connection checks once', async()=>{
+ const keys=['KTC_CLOUDFLARE_WORKER','KTC_ENVIRONMENT','TIDB_DATABASE_URL'];
+ const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ const globals=['__KTC_CLOUDFLARE_WORKER','__KTC_TIDB_CONNECT','__KTC_CLOUDFLARE_ENV'];
+ const previous=Object.fromEntries(globals.map(k=>[k,globalThis[k]]));
+ try{
+  for(const [environment,expected,wrong] of [['test','worker_management_test','worker_management'],['production','worker_management','worker_management_test']]){
+   for(const actual of [wrong,null,expected]){
+    process.env.KTC_CLOUDFLARE_WORKER='true';
+    process.env.KTC_ENVIRONMENT=environment;
+    process.env.TIDB_DATABASE_URL='mysql://fixture:fixture@invalid.example:4000/'+expected;
+    globalThis.__KTC_CLOUDFLARE_WORKER=true;
+    globalThis.__KTC_CLOUDFLARE_ENV={};
+    const calls=[];
+    globalThis.__KTC_TIDB_CONNECT=()=>({
+      async execute(sql){calls.push(sql);return {rows:[sql==='SELECT DATABASE() AS database_name'?{database_name:actual}:{ok:1}]};},
+      async begin(){calls.push('BEGIN');throw new Error('unexpected begin');}
+    });
+    delete require.cache[require.resolve('../config/db')];
+    const db=require('../config/db');
+    const conn=await db.promise().getConnection();
+    try{
+      if(actual!==expected){
+       await assert.rejects(conn.query('SELECT * FROM production_reports'),{code:'KTC_DB_IDENTITY_MISMATCH'});
+       await assert.rejects(conn.execute('UPDATE production_reports SET status=?',['approved']),{code:'KTC_DB_IDENTITY_MISMATCH'});
+       await assert.rejects(conn.beginTransaction(),{code:'KTC_DB_IDENTITY_MISMATCH'});
+       assert.deepEqual(calls,['SELECT DATABASE() AS database_name']);
+      }else{
+       await conn.query('SELECT 1');await conn.query('SELECT 2');
+       assert.deepEqual(calls,['SELECT DATABASE() AS database_name','SELECT 1','SELECT 2']);
+      }
+    }finally{await conn.release();await db.closePool();}
+   }
+  }
+ }finally{
+  for(const [k,v] of Object.entries(saved)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
+  for(const [k,v] of Object.entries(previous)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}
+  delete require.cache[require.resolve('../config/db')];
+ }
+});
