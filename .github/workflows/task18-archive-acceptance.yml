@@ -1,0 +1,17 @@
+name: Task18 archive acceptance
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message || '', '[task18-archive-test]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s desktop/scripts/task18 -p test_archive_acceptance.py -v
+      - run: sha256sum desktop/scripts/task18/archive-acceptance.py desktop/scripts/task18/test_archive_acceptance.py docs/evidence/task18/ARTIFACT_INDEX.json

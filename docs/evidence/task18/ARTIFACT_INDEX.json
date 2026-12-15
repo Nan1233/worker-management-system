@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "repository": "Nan1233/worker-management-system",
+  "branch": "validation/task18-windows-office2016",
+  "policy": "Only explicitly reviewed public synthetic acceptance assets; never production publishing. Hashes do not imply acceptance.",
+  "artifacts": [
+    {
+      "artifact_id": 16881823751,
+      "run": 49546156936,
+      "source": "fcb9fd3c63d3c8f5d2cb2085cd5da7a428aeb117",
+      "type": "legacy scoped synthetic ZIP with production-profile binaries",
+      "scope": "CRC and checksums verified; no SQLite; no native acceptance",
+      "bytes": 261828407,
+      "sha256": "6be90338756a023f1d6967ca1184f095ee22a10d7df1da8f94bdde2f0eb44421",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49546156936/artifacts/16881823751",
+      "expires_at": "2026-12-18T13:06:40Z",
+      "release_url": null,
+      "public_review": "BLOCKED",
+      "zero_cost_verified": false,
+      "evidence": "docs/evidence/task18/artifact-16881823751-audit.txt"
+    },
+    {
+      "run": 49537429300,
+      "source": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
+      "type": "packaged runtime logs only",
+      "scope": "SCOPED PASS LOCK; raw artifacts not uploaded",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49537429300",
+      "release_url": null,
+      "evidence": "docs/evidence/task18/run-49537429300-evidence.json",
+      "manifest": "docs/evidence/task18/delivery-run-49537429300-manifest.json"
+    },
+    {
+      "run": 49548589555,
+      "job": 152556400054,
+      "source": "28ae9647c772c4abcbf001820e0d87fc33007ac8",
+      "type": "orchestration log",
+      "scope": "5/5 SCOPED PASS LOCK",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49548589555",
+      "evidence": "docs/evidence/task18/orchestration-run-49548589555.txt"
+    }
+  ]
+}
