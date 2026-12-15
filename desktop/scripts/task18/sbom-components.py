@@ -169,3 +169,32 @@ def validate(layer):
         require(c.get("evidence"),"component without evidence")
         require(c["id"] in used or (c["kind"]=="embedded-runtime" and any(f["path"]==c["evidence"].get("anchor") and f["sha256"]==c["evidence"].get("sha256") for f in files)),"component without corresponding file")
     return True
+
+
+def consolidate(layers):
+    """One logical component per ID, preserving physical layer-qualified evidence."""
+    combined={}; seen=set(); used=set()
+    for layer in layers:
+        validate(layer)
+        name=layer["layer"]
+        rows={f["path"]:f for f in layer["files"]}
+        for f in rows.values():
+            key=(name,f["path"])
+            require(key not in seen,"duplicate physical file")
+            seen.add(key);used.add(f["component"])
+        ownership={}
+        for f in rows.values():ownership.setdefault(f["component"],{})[f["path"]]=f
+        for c in layer["components"]:
+            cid=c["id"]
+            core={k:v for k,v in c.items() if k not in ("file_evidence",)}
+            if cid not in combined:combined[cid]=dict(core,file_evidence=[])
+            target=combined[cid]
+            require({k:v for k,v in target.items() if k!="file_evidence"}==core,"logical component metadata conflict")
+            evidence={e["path"]:e for e in c.get("file_evidence",[])}
+            owned=ownership.get(cid,{})
+            require(len(evidence)==len(c.get("file_evidence",[])) and set(evidence)==set(owned),"component file evidence mismatch")
+            for path,e in evidence.items():
+                require(e["sha256"]==owned[path]["sha256"],"component evidence checksum mismatch")
+                target["file_evidence"].append(dict(e,layer=name))
+    require(all(cid in used or c["kind"]=="embedded-runtime" for cid,c in combined.items()),"orphan component")
+    return sorted(combined.values(),key=lambda c:c["id"])

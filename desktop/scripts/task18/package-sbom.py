@@ -130,7 +130,7 @@ def build(root,source,run,tool,gui_zip=None, *, npm_lock=None, runtime_evidence=
         require(gui_zip is None or gui_count==1,"pre-embed ZIP requires exactly one GUI EXE")
         require(not claims,"unused runtime evidence layer")
     require(sum(len(l["files"]) for l in layers)<=MAX_FILES and sum(f["size"] for l in layers for f in l["files"])<=MAX_BYTES,"aggregate inventory limit")
-    return dict(schema="ktc-exact-inventory-v1",source=source,run=str(run),inventory_sha256=digest(top),layers=layers)
+    return dict(schema="ktc-exact-inventory-v1",source=source,run=str(run),inventory_sha256=digest(top),layers=layers,components=components.consolidate(layers))
 
 def verify(root,manifest,source,run,tool,gui_zip=None, *, npm_lock=None, runtime_evidence=None):
     expected=build(root,source,run,tool,gui_zip,npm_lock=npm_lock,runtime_evidence=runtime_evidence)
