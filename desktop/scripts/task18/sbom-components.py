@@ -8,6 +8,7 @@ HERE=pathlib.Path(__file__).parent
 def require(ok,msg):
     if not ok:raise ValueError(msg)
 def read(p):
+    require(p.stat().st_size<=16*1024**2,"metadata size limit")
     return json.loads(p.read_text(encoding="utf-8-sig"))
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
@@ -34,6 +35,7 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
     root=pathlib.Path(root)
     metadata_root=pathlib.Path(metadata_root) if metadata_root else root
     seven=seven or read(HERE/"sevenzip-lock.json")
+    require(seven["version"]=="26.06" and seven["architecture"]=="x64" and all(re.fullmatch("[a-f0-9]{64}",h) for h in [*seven["files"].values(),seven["source"]["sha256"],seven["source_license_sha256"]]),"invalid 7-Zip lock")
     records={f["path"]:f for f in files}
     require(len(records)==len(files),"duplicate file mapping")
     claims=runtime_versions(root,files,evidence)
@@ -48,28 +50,34 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         if len(tail)!=(2 if tail[0].startswith("@") else 1):continue
         m=read(p)
         require(isinstance(m.get("name"),str),"missing package name")
-        require(m["name"]=="/".join(tail),"package name mismatch")
+        installed="/".join(tail)
         version=m.get("version")
         require(version is None or isinstance(version,str),"invalid npm version")
         key="node_modules/"+folder.split("node_modules/",1)[1]
         matches=(lock or {}).get("packages",{})
         locked=matches.get(key)
         if locked is not None:
-            require(version==locked.get("version"),"npm lock version mismatch: "+key)
+            require(version==locked.get("version") and m["name"]==locked.get("name",installed),"npm lock version/name mismatch: "+key)
+        else:
+            require(m["name"]==installed,"unverified npm alias: "+key)
         license=m.get("license") if isinstance(m.get("license"),str) else "NOASSERTION"
         metadata[folder]=m
         packages[folder]=make(m["name"],version,"npm-runtime",layer+"!/"+folder,
-            {"metadata":rel,"sha256":sha(p),"lock_path":key if locked else None,"lock_dev":locked.get("dev",False) if locked else None},
+            {"metadata":rel,"sha256":sha(p),"lock_path":key if locked else None,"lock_dev":locked.get("dev",False) if locked else None,"lock_status":"match" if locked else "unavailable","packaging_anomaly":bool(locked and locked.get("dev"))},
             license,locked.get("resolved") if locked else None)
     appmeta=None
     for p in [metadata_root/"package.json",metadata_root/"resources/app/package.json"]:
         if p.is_file():
             m=read(p)
             if m.get("name")=="ktc-production-control-desktop":appmeta=(m,p.relative_to(metadata_root).as_posix(),sha(p))
-    components={};mapping=[]
+    components={};mapping=[];assigned=set()
     def assign(f,c):
-        require(f["path"] not in {x["path"] for x in mapping},"duplicate ownership")
-        components[c["id"]]=c;mapping.append(dict(**f,component=c["id"]))
+        require(f["path"] not in assigned,"duplicate ownership")
+        assigned.add(f["path"])
+        if c["id"] not in components:
+            components[c["id"]]=dict(c,file_evidence=[])
+        components[c["id"]]["file_evidence"].append({"path":f["path"],"sha256":f["sha256"],"detail":c["evidence"]})
+        mapping.append(dict(**f,component=c["id"]))
     def simple(name,kind,version=None,location=None,ev=None,license="NOASSERTION",upstream=None):
         return make(name,version,kind,location or layer,ev or {"scope":layer,"basis":"packaging layout"},license,upstream)
     electron_paths=[p for p in records if pathlib.PurePosixPath(p).name.casefold()=="ktc task18 acceptance.exe"]
@@ -82,9 +90,10 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
     python_version=python_claim.get("versions",{}).get("python")
     for f in files:
         path=f["path"];low=path.lower();base=pathlib.PurePosixPath(low).name
-        owners=[k for k in packages if path.startswith(k+"/")]
-        if owners:
-            c=packages[max(owners,key=len)]
+        parent=path.rpartition("/")[0]
+        while parent and parent not in packages:parent=parent.rpartition("/")[0]
+        if parent:
+            c=packages[parent]
         elif gui and low in ("runtime/7z.exe","runtime/7z.dll","runtime/license.txt") or low.startswith("licenses/7-zip/"):
             expected={"7z.exe":seven["files"]["7z.exe"],"7z.dll":seven["files"]["7z.dll"],"license.txt":seven["files"]["License.txt"],"binary-license.txt":seven["files"]["License.txt"],"source-license.txt":seven["source_license_sha256"],seven["source"]["name"]:seven["source"]["sha256"]}.get(base)
             if expected:
@@ -108,7 +117,7 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         elif low.startswith("fixtures/") or low.endswith((".sqlite",".xlsx")):
             kind="first-party-fixture" if low.startswith("fixtures/") or re.match(r"(setup|portable)-",low) else "first-party-resource-review"
             c=simple("KTC synthetic fixture" if kind.endswith("fixture") else "KTC template/resource",kind,location=layer+"!/"+kind)
-        elif low.startswith(("resources/app/electron/","resources/shared/","resources/app/scripts/task18/","electron/","scripts/task18/")) or (appmeta and low in ("package.json","resources/app/package.json")) or (gui and base in ("verify-delivery.py","verify-pe-layers.py","verify-snapshot.cjs","verify-office2016.ps1","trusted-manifests.sha256")) or base=="ktc-task18-acceptance.exe":
+        elif (low.startswith(("resources/app/electron/","resources/shared/","resources/app/scripts/task18/","electron/","scripts/task18/")) and not low.endswith((".exe",".dll",".node",".pyd"))) or (appmeta and low in ("package.json","resources/app/package.json")) or (gui and base in ("verify-delivery.py","verify-pe-layers.py","verify-snapshot.cjs","verify-office2016.ps1","trusted-manifests.sha256")) or base=="ktc-task18-acceptance.exe":
             c=simple("KTC shared modules" if "/shared/" in low else "KTC verifier" if gui else "KTC application/GUI","first-party",appmeta[0].get("version") if appmeta else None,ev={"metadata":appmeta[1],"sha256":appmeta[2]} if appmeta else {"file":path,"sha256":f["sha256"]},license="UNLICENSED")
         else:
             c=simple(base,"unresolved-file",location=layer+"!/"+path,ev={"file":path,"sha256":f["sha256"],"basis":"no confirmed owner; inspect file metadata and upstream at D6"})
