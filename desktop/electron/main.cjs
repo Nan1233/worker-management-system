@@ -2173,6 +2173,8 @@ ipcMain.on('ktc-frontend-painted', (event) => {
   if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && isTrustedIpcSender(event, TRUSTED_RENDERER_FILES)) {
     global.__KTC_STARTUP_MARK__?.('frontend_painted');
     void writeLog('INFO', 'TRUSTED_FRONTEND_PAINTED');
+  } else {
+    void writeLog('WARN', 'FRONTEND_PAINT_IPC_REJECTED');
   }
 });
 

@@ -51,6 +51,24 @@ if (/\/login\/?$/.test(window.location.pathname)) {
 initializeReliableReportRecovery();
 initializeProductivityWarning75();
 
+// A committed React tree, not the document load event, owns the paint signal.
+// External resources must not delay the local renderer readiness handshake.
+function DesktopFirstPaint() {
+  React.useEffect(() => {
+    const desktop=(window as Window & {ktcDesktop?:{isDesktop?:boolean;markFrontendPaint?:()=>void}}).ktcDesktop;
+    if(!desktop?.isDesktop)return;
+    let second=0, timer=0;
+    const first=window.requestAnimationFrame(()=>{
+      second=window.requestAnimationFrame(()=>{
+        desktop.markFrontendPaint?.();
+        timer=window.setTimeout(()=>{void import("./services/desktopStartupTelemetry").then(({uploadDesktopStartupTelemetry})=>uploadDesktopStartupTelemetry()).catch(()=>undefined);},1500);
+      });
+    });
+    return ()=>{window.cancelAnimationFrame(first);window.cancelAnimationFrame(second);window.clearTimeout(timer);};
+  },[]);
+  return null;
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
         <AppErrorBoundary>
@@ -59,6 +77,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                 <AuthBootstrap>
                     <HashRouter>
                         <App />
+                        <DesktopFirstPaint />
                     </HashRouter>
                 </AuthBootstrap>
             </ToastProvider>
@@ -75,26 +94,6 @@ if (!isNativeCapacitor && import.meta.env.VITE_KTC_BUNDLED_FE !== "1" && "servic
             console.warn("Không thể đăng ký PWA service worker:", error);
         });
     });
-}
-
-// Run diagnostics strictly AFTER the frontend load and initial paint.
-// Dynamic import keeps telemetry code and network requests outside the startup path.
-if ((window as Window & { ktcDesktop?: { isDesktop?: boolean } }).ktcDesktop?.isDesktop) {
-  const afterPaint = () => {
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        // Notify Electron after the first visible frames, before any telemetry I/O.
-        (window as Window & { ktcDesktop?: { markFrontendPaint?: () => void } }).ktcDesktop?.markFrontendPaint?.();
-        window.setTimeout(() => {
-          void import("./services/desktopStartupTelemetry")
-            .then(({ uploadDesktopStartupTelemetry }) => uploadDesktopStartupTelemetry())
-            .catch(() => undefined);
-        }, 1500);
-      });
-    });
-  };
-  if (document.readyState === "complete") afterPaint();
-  else window.addEventListener("load", afterPaint, { once: true });
 }
 
 console.info(`[KTC] frontendVersion=${FRONTEND_VERSION} commitSha=${FRONTEND_COMMIT_SHA}`);

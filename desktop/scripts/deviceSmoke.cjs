@@ -35,7 +35,8 @@ async function smoke(exe,label,root) {
   const size=p=>fs.existsSync(p)?fs.statSync(p).size:0;
   const offsets=[size(logPath),size(launcherPath)];
   const read=(p,i)=>fs.existsSync(p)?fs.readFileSync(p).subarray(offsets[i]).toString('utf8'):'';
-  const state=launch(exe,['--proxy-server=http://127.0.0.1:9','--proxy-bypass-list=<-loopback>']);
+  // The workflow already enforces OS-wide outbound blocking. Do not introduce a proxy into the packaged HTTPS protocol path.
+  const state=launch(exe,[]);
   try {
     const deadline=Date.now()+120000;
     while(true) {
@@ -49,6 +50,11 @@ async function smoke(exe,label,root) {
       }
       await sleep(500);
     }
+  } catch(error) {
+    // Only event names, never renderer payloads or credentials, enter CI output.
+    const log=read(logPath,0)+'\n'+read(launcherPath,1);
+    const events=log.split(/\r?\n/).flatMap(line=>{const m=line.match(/\[(?:INFO|WARN|ERROR)\] ([A-Z_]+)\b/);if(m)return [m[1]];try{return [JSON.parse(line).event].filter(v=>typeof v==='string'&&/^[A-Z_]+$/.test(v));}catch{return [];}});
+    console.error('TASK18_RUNTIME_EVENTS',label,events.join(','));throw error;
   } finally { kill(state.child.pid); }
 }
 async function main() {
