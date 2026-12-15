@@ -33,6 +33,78 @@ const resolveProcessIds = (ids:string|number[]|null|undefined, names:string|null
   return [...new Set(selected)];
 };
 
+// Form policy stays independent of React render/state analysis.
+function validatePersonnelForm(modal:FormState,processes:Process[]):string|null{
+  const fail=(message:string)=>message;
+    if(!modal.full_name.trim() || !modal.username.trim()) return fail("Vui lòng nhập họ tên và tên đăng nhập.");
+    if(!modal.id && modal.password.trim().length < 6) return fail("Tài khoản mới cần mật khẩu tối thiểu 6 ký tự.");
+    if(modal.password && modal.password.length < 6) return fail("Mật khẩu mới cần ít nhất 6 ký tự.");
+    if(!modal.process_ids.length || modal.process_ids.some(id=>!processes.some(p=>Number(p.id)===Number(id)))) return fail("Vui lòng chọn công đoạn hợp lệ.");
+    if(modal.role === "worker"){
+      if(!modal.worker_code.trim()) return fail("Vui lòng nhập mã công nhân.");
+      const percentage=Number(modal.training_percent);
+      if(!modal.training_percent.trim() || !Number.isFinite(percentage) || percentage<0 || percentage>100) return fail("% học việc phải từ 0 đến 100.");
+    }
+
+  return null;
+}
+function buildPersonnelBody(modal:FormState):Record<string,unknown>{
+      const body:any = {
+        username: modal.username.trim(),
+        full_name: modal.full_name.trim(),
+        status: modal.status,
+        process_ids: modal.process_ids,
+        processes: modal.process_ids,
+        processIds: modal.process_ids,
+        role: modal.role,
+        department: modal.department,
+        position: modal.position
+      };
+      if (modal.password) body.password = modal.password;
+      if (modal.role === "worker") {
+        body.training_percent = Number(modal.training_percent);
+        body.worker_code = modal.worker_code.trim();
+        body.phone = modal.phone.trim();
+      }
+
+  return body;
+}
+function buildPersonnelDetail(detail:Person,person:Person,processes:Process[]):FormState{
+      const selected = resolveProcessIds(detail.process_ids, detail.process_names, processes);
+      const fallbackSelected = selected.length ? selected : resolveProcessIds(person.process_ids, person.process_names, processes);
+
+      return {
+        id: detail.id ?? person.id,
+        role: detail.role ?? person.role,
+        username: detail.username || person.username || "",
+        password: "",
+        full_name: detail.full_name || person.full_name || "",
+        worker_code: detail.worker_code || person.worker_code || "",
+        phone: detail.phone || person.phone || "",
+        department: detail.department || person.department || "Sản xuất",
+        position: detail.position || person.position || roleText(detail.role ?? person.role),
+        training_percent: String(detail.training_percent ?? person.training_percent ?? 100),
+        process_ids: fallbackSelected,
+        status: detail.status === "inactive" || person.status === "inactive" ? "inactive" : "active"
+      };
+}
+function buildPersonnelFallback(person:Person,processes:Process[]):FormState{
+      return {
+        id: person.id,
+        role: person.role,
+        username: person.username || "",
+        password: "",
+        full_name: person.full_name || "",
+        worker_code: person.worker_code || "",
+        phone: person.phone || "",
+        department: person.department || "Sản xuất",
+        position: person.position || roleText(person.role),
+        training_percent: String(person.training_percent ?? 100),
+        process_ids: resolveProcessIds(person.process_ids, person.process_names, processes),
+        status: person.status === "inactive" ? "inactive" : "active"
+      };
+}
+
 export default function AdminWorkers() {
   const { can } = usePermissions();
   const { showToast } = useToast();
@@ -133,74 +205,21 @@ export default function AdminWorkers() {
       const response = await api.get(`/users/${person.id}`);
       if(seq !== editSeqRef.current) return;
       const detail = response.data?.data || person;
-      const selected = resolveProcessIds(detail.process_ids, detail.process_names, processes);
-      const fallbackSelected = selected.length ? selected : resolveProcessIds(person.process_ids, person.process_names, processes);
-
-      setModal({
-        id: detail.id ?? person.id,
-        role: detail.role ?? person.role,
-        username: detail.username || person.username || "",
-        password: "",
-        full_name: detail.full_name || person.full_name || "",
-        worker_code: detail.worker_code || person.worker_code || "",
-        phone: detail.phone || person.phone || "",
-        department: detail.department || person.department || "Sản xuất",
-        position: detail.position || person.position || roleText(detail.role ?? person.role),
-        training_percent: String(detail.training_percent ?? person.training_percent ?? 100),
-        process_ids: fallbackSelected,
-        status: detail.status === "inactive" || person.status === "inactive" ? "inactive" : "active"
-      });
+      setModal(buildPersonnelDetail(detail, person, processes));
     } catch {
       if(seq !== editSeqRef.current) return;
-      setModal({
-        id: person.id,
-        role: person.role,
-        username: person.username || "",
-        password: "",
-        full_name: person.full_name || "",
-        worker_code: person.worker_code || "",
-        phone: person.phone || "",
-        department: person.department || "Sản xuất",
-        position: person.position || roleText(person.role),
-        training_percent: String(person.training_percent ?? 100),
-        process_ids: resolveProcessIds(person.process_ids, person.process_names, processes),
-        status: person.status === "inactive" ? "inactive" : "active"
-      });
+      setModal(buildPersonnelFallback(person, processes));
     } finally { if(seq === editSeqRef.current) setEditLoading(false); }
   };
 
   const save = async () => {
     if (!modal || actionBusy) return;
-    const fail = (message:string) => { setFormError(message); return; };
-    if(!modal.full_name.trim() || !modal.username.trim()) return fail("Vui lòng nhập họ tên và tên đăng nhập.");
-    if(!modal.id && modal.password.trim().length < 6) return fail("Tài khoản mới cần mật khẩu tối thiểu 6 ký tự.");
-    if(modal.password && modal.password.length < 6) return fail("Mật khẩu mới cần ít nhất 6 ký tự.");
-    if(!modal.process_ids.length || modal.process_ids.some(id=>!processes.some(p=>Number(p.id)===Number(id)))) return fail("Vui lòng chọn công đoạn hợp lệ.");
-    if(modal.role === "worker"){
-      if(!modal.worker_code.trim()) return fail("Vui lòng nhập mã công nhân.");
-      const percentage=Number(modal.training_percent);
-      if(!modal.training_percent.trim() || !Number.isFinite(percentage) || percentage<0 || percentage>100) return fail("% học việc phải từ 0 đến 100.");
-    }
+    const validationError = validatePersonnelForm(modal, processes);
+    if (validationError) { setFormError(validationError); return; }
     setFormError("");
     setSaving(true);
     try {
-      const body:any = {
-        username: modal.username.trim(),
-        full_name: modal.full_name.trim(),
-        status: modal.status,
-        process_ids: modal.process_ids,
-        processes: modal.process_ids,
-        processIds: modal.process_ids,
-        role: modal.role,
-        department: modal.department,
-        position: modal.position
-      };
-      if (modal.password) body.password = modal.password;
-      if (modal.role === "worker") {
-        body.training_percent = Number(modal.training_percent);
-        body.worker_code = modal.worker_code.trim();
-        body.phone = modal.phone.trim();
-      }
+      const body = buildPersonnelBody(modal);
       if (modal.id) await api.put(`/users/${modal.id}`, body);
       else await api.post("/users", { ...body, password: modal.password });
       showToast(modal.id ? "Đã cập nhật tài khoản" : "Đã tạo tài khoản", "success");
