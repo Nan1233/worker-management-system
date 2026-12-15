@@ -883,7 +883,9 @@ test('GC shared machine: two browser workers and manager link and approve one ph
    }
    await worker.locator('[data-machine-time-part="hours"]').first().fill(String(index+3));
    await worker.locator('.machine-quantity-ok input').first().fill('100');
-   const pending=worker.waitForResponse(r=>/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.request().method()==='POST');
+   await worker.locator('#gc-worker-total-hours').fill(String(index+3));
+   await worker.locator('#gc-worker-deduction-hours').fill(index===0?'0.5':'1');
+   const pending=worker.waitForResponse(r=>/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.request().method()==='POST',{timeout:20000});
    await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
    const result=await pending;expect(result.status(),await result.text()).toBe(201);ids.push(Number((await result.json()).id));
   }

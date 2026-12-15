@@ -191,6 +191,21 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
 
   }
 
+  // Group-level worker deductions are independent of physical machine events.
+  // Only single-machine groups have an unambiguous per-report allocation.
+  const gcGroupByReport = new Map();
+  const gcIds = reports.filter(r=>String(r.process_code).toUpperCase()==='GC' && String(r.operation_mode).toUpperCase()==='MACHINE').map(r=>Number(r.id));
+  for(const ids of chunkArray(gcIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))){
+    const groups=await query(
+      `SELECT pr.id,g.worker_total_hours,g.worker_deduction_hours
+       FROM production_reports pr JOIN gc_worker_report_groups g
+       ON g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date
+       AND BINARY g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
+       WHERE pr.id IN (${ids.map(()=>'?').join(',')})
+       AND JSON_EXTRACT(pr.extra_data,'$.gc_group_machine_count')=1`,ids);
+    for(const g of groups)gcGroupByReport.set(Number(g.id),{gross:g.worker_total_hours,deduction:g.worker_deduction_hours});
+  }
+
   const reportIds = reports.map((report) => Number(report.id));
   const [physicalMachineEvents, deductionTypes, defectTypes] = await Promise.all([
     page ? Promise.resolve([]) : query(
@@ -419,6 +434,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
           isApprovedDatabaseRecord: true,
           deductions,
           approvedDetailIntegrity: approvedDetailIntegrity(report, deductions, defects),
+          ...(gcGroupByReport.has(reportId)?{gcWorkerGroup:gcGroupByReport.get(reportId)}:{}),
           machineDeductions: machineAccounting?.deductions || [],
           defects,
           machineLines,

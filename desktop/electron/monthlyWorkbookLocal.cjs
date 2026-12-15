@@ -304,7 +304,7 @@ function reportSnapshot(report, settings = {}) {
   const detailDeductionHours = isGcMachine ? 0 : reportDetailItems(report, report.process_code, 'deduction')
     .reduce((sum, item) => sum + Math.max(0, detailValue(item, 'deduction') || 0), 0);
   const reportedDeductionHours = asNumber(metrics.deductionTime);
-  const exportDeductionHours = !can && !ep && !xlbv && !isGcMachine && detailDeductionHours > 0
+  const exportDeductionHours = isGcMachine && report.gcWorkerGroup ? asNumber(report.gcWorkerGroup.deduction) : !can && !ep && !xlbv && !isGcMachine && detailDeductionHours > 0
     && (reportedDeductionHours === null || Math.abs(reportedDeductionHours) < 0.000001)
     ? detailDeductionHours : reportedDeductionHours;
   // Source-of-truth rule: effective work time, output, and the hourly
@@ -323,8 +323,8 @@ function reportSnapshot(report, settings = {}) {
     product: productDisplay(report),
     training: metrics.trainingFactor,
     standard: xlbv ? null : metrics.standard,
-    workingTime: metrics.workingTime,
-    actualTime: metrics.actualTime,
+    workingTime: isGcMachine && report.gcWorkerGroup ? asNumber(report.gcWorkerGroup.gross) : metrics.workingTime,
+    actualTime: isGcMachine && report.gcWorkerGroup ? (asNumber(report.gcWorkerGroup.gross)===null || asNumber(report.gcWorkerGroup.deduction)===null ? null : Math.max(0,asNumber(report.gcWorkerGroup.gross)-asNumber(report.gcWorkerGroup.deduction))) : metrics.actualTime,
     deductionTime: exportDeductionHours,
     ok: metrics.ok,
     ng: metrics.allNg,

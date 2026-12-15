@@ -489,7 +489,7 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  const response=await excel(date);assert.equal(response.status,200,JSON.stringify(response.body));
  const payload=response.body.data,gc=payload.processes.GC;
  const reports=gc.reports.filter(r=>approvedIds.map(Number).includes(Number(r.id)));
- assert.equal(reports.length,2);assert.equal(reports.reduce((n,r)=>n+r.machineAccounting.grossHours,0),8);
+ assert.equal(reports.length,2);assert.deepEqual(reports.map(r=>Number(r.gcWorkerGroup?.deduction)).sort((a,b)=>a-b),[0.5,1]);assert.equal(reports.reduce((n,r)=>n+r.machineAccounting.grossHours,0),8);
  const events=gc.physicalMachineEvents.filter(e=>Number(e.id)===eventId);assert.equal(events.length,1);
  assert.equal(events[0].physical_deduction_hours===null?null:Number(events[0].physical_deduction_hours),physicalDeduction);
  const dashboard=await h.request('GET', '/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',{token:state['gc-admin']});
