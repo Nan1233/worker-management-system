@@ -1,0 +1,412 @@
+KTC Task18.3 Linux integration evidence
+Baseline: c4167a96b15005a98446d108512912df0fda838d
+Tested fix commit: ce7723d84166e93bd123d2d801da01f082f61b75
+v22.16.0
+
+Final local Git blob SHA and SHA256 manifest:
+6c0b5cdaf5aa323d9d9b262f6a0964da2d74f6c1 f03e7de34c0eb0a406740af6d5b3b9028198d91be53b7005b0f893113aa83018 desktop/electron/recovery-journal.cjs
+c8642c94f6f3b429573aabf2b523387a410a08ac 2d9a3210632805d83c20fa5313dec8633adc946555da33c44c8bac1a337309c3 desktop/electron/task18Acceptance.cjs
+a12a5917758ae1df91c5daaecd86aa8d997c1e29 de6980c411e0dfd17499b22392db83c08f16f148bc4273a0fdd62506c0b8a9c0 desktop/electron/task18Schema.cjs
+af24d13cae262fd4582e9f98e54b324f9faebd6e a9db5d09543b0da094c6787579566f42a3d62bcac19dc3f8ab913e2a0198f671 desktop/electron/task18SyntheticBusiness.cjs
+2f68a15ce0b0ee6dbb4ab6a6018ef6d0019f62f8 6176e8e97c93943213e0a857edbca17a3b10e91d4f0496beb6e127331b77cbf1 desktop/scripts/task18/profile-recovery.cjs
+ca1a9f07bc70f86fbc2c0c298982c1572258655e 772016bb8156356b2b7977a75caa79aed4e06e45662469d5324ff9334b2b4877 desktop/scripts/task18/verify-snapshot.cjs
+dfcd44371105c4df87ba8c4d8d9cdd2cfc569b22 40c82ce5cb25abeb63ca1e668c718694f9da285ee5c45d88611387da91e89607 desktop/tests/task18-integrated.test.cjs
+fe5e1473b3f79e8bab719ad9a44aa61ed480cfe5 2a88b4719c35e8a1ccc87d1b3b9f68c8351927af1aa3b18f3121ed2853b67dd1 desktop/tests/task18-isolation.test.cjs
+db61581d07c53cdf34b695e80aed6e2c1ec42b2a 598cf14c03c06dd87215bc5e2d0f5333b88f863daa862a2818ce5e5cc1fe3725 desktop/tests/task18-journal.test.cjs
+5c078ce786a06d9ea2c4f024c576e37deb0b44cd c99a5fad288d8000a93bcb8b68f4a3a291840b5c3bf12d84e3d1cb6aa877ab4e desktop/tests/task18-persistence.test.cjs
+a3d50f9df1f890fb41baf163518d9d847f938f86 05f1e8023f52da159bf4ccbb93b0363c26c9fcfa307212d1e46181496049c905 desktop/tests/task18-recovery.test.cjs
+
+BASELINE PERSISTENCE/RECOVERY
+TAP version 13
+# (node:969) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: persistent acceptance is explicit and distinct; normal packages cannot opt in
+ok 1 - persistent acceptance is explicit and distinct; normal packages cannot opt in
+  ---
+  duration_ms: 2.259064
+  type: 'test'
+  ...
+# Subtest: restart retains DB identity; concurrent open blocked; portable separate
+ok 2 - restart retains DB identity; concurrent open blocked; portable separate
+  ---
+  duration_ms: 163.622947
+  type: 'test'
+  ...
+# (node:975) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: migration fault rolls back; upgrade and restore preserve identity, count, NULL/0 and history
+ok 3 - migration fault rolls back; upgrade and restore preserve identity, count, NULL/0 and history
+  ---
+  duration_ms: 165.212438
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 279.477816
+
+BASELINE NEW INTEGRATION (EXPECTED DISCOVERY FAILURES)
+TAP version 13
+# (node:1009) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: actual HTTP writes, migration fault, upgraded token and revision, killed restore, restart
+ok 1 - actual HTTP writes, migration fault, upgraded token and revision, killed restore, restart
+  ---
+  duration_ms: 294.008674
+  type: 'test'
+  ...
+# Subtest: failed non-initial creation must not leave an orphan profile
+not ok 2 - failed non-initial creation must not leave an orphan profile
+  ---
+  duration_ms: 2.230767
+  type: 'test'
+  location: '/tmp/ktc-head/desktop/tests/task18-integrated.test.cjs:36:2'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/tmp/ktc-head/desktop/tests/task18-integrated.test.cjs:36:161)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: dangling journal marker is fail-closed (does not become absent)
+not ok 3 - dangling journal marker is fail-closed (does not become absent)
+  ---
+  duration_ms: 54.092768
+  type: 'test'
+  location: '/tmp/ktc-head/desktop/tests/task18-integrated.test.cjs:37:2'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/tmp/ktc-head/desktop/tests/task18-integrated.test.cjs:37:293)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: backup publish is retryable after a failed preparation; identity and checksum retained
+not ok 4 - backup publish is retryable after a failed preparation; identity and checksum retained
+  ---
+  duration_ms: 54.407728
+  type: 'test'
+  location: '/tmp/ktc-head/desktop/tests/task18-integrated.test.cjs:38:2'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/tmp/ktc-head/desktop/tests/task18-integrated.test.cjs:38:154)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 524.455145
+
+FINAL AFFECTED RUNTIME
+TAP version 13
+# (node:1322) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: actual HTTP writes, migration fault, upgraded token and revision, killed restore, restart
+ok 1 - actual HTTP writes, migration fault, upgraded token and revision, killed restore, restart
+  ---
+  duration_ms: 334.069109
+  type: 'test'
+  ...
+# Subtest: failed non-initial creation must not leave an orphan profile
+ok 2 - failed non-initial creation must not leave an orphan profile
+  ---
+  duration_ms: 0.93597
+  type: 'test'
+  ...
+# Subtest: dangling journal marker is fail-closed (does not become absent)
+ok 3 - dangling journal marker is fail-closed (does not become absent)
+  ---
+  duration_ms: 70.619667
+  type: 'test'
+  ...
+# Subtest: backup interrupted at snapshot is retryable and immutable
+ok 4 - backup interrupted at snapshot is retryable and immutable
+  ---
+  duration_ms: 100.086268
+  type: 'test'
+  ...
+# Subtest: backup interrupted at exports is retryable and immutable
+ok 5 - backup interrupted at exports is retryable and immutable
+  ---
+  duration_ms: 55.209545
+  type: 'test'
+  ...
+# Subtest: backup interrupted at prepared is retryable and immutable
+ok 6 - backup interrupted at prepared is retryable and immutable
+  ---
+  duration_ms: 74.231084
+  type: 'test'
+  ...
+# Subtest: backup interrupted at published is retryable and immutable
+ok 7 - backup interrupted at published is retryable and immutable
+  ---
+  duration_ms: 63.141583
+  type: 'test'
+  ...
+# Subtest: foreign identity or tampered backup cannot replace the live data
+ok 8 - foreign identity or tampered backup cannot replace the live data
+  ---
+  duration_ms: 60.187701
+  type: 'test'
+  ...
+# Subtest: unsafe database sidecar is rejected before open and offline verification
+ok 9 - unsafe database sidecar is rejected before open and offline verification
+  ---
+  duration_ms: 40.485415
+  type: 'test'
+  ...
+# (node:1328) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: kill stage-db
+ok 10 - kill stage-db
+  ---
+  duration_ms: 160.832536
+  type: 'test'
+  ...
+# Subtest: kill stage-exports
+ok 11 - kill stage-exports
+  ---
+  duration_ms: 122.90813
+  type: 'test'
+  ...
+# Subtest: kill intent
+ok 12 - kill intent
+  ---
+  duration_ms: 139.837152
+  type: 'test'
+  ...
+# Subtest: kill quarantine-disposable.sqlite
+ok 13 - kill quarantine-disposable.sqlite
+  ---
+  duration_ms: 149.69037
+  type: 'test'
+  ...
+# Subtest: kill install-disposable.sqlite
+ok 14 - kill install-disposable.sqlite
+  ---
+  duration_ms: 84.345923
+  type: 'test'
+  ...
+# Subtest: kill quarantine-exports
+ok 15 - kill quarantine-exports
+  ---
+  duration_ms: 74.16769
+  type: 'test'
+  ...
+# Subtest: kill install-exports
+ok 16 - kill install-exports
+  ---
+  duration_ms: 86.016319
+  type: 'test'
+  ...
+# Subtest: kill verified
+ok 17 - kill verified
+  ---
+  duration_ms: 71.581191
+  type: 'test'
+  ...
+# Subtest: kill committed
+ok 18 - kill committed
+  ---
+  duration_ms: 68.437874
+  type: 'test'
+  ...
+# Subtest: live lock and tampered backup rejected
+ok 19 - live lock and tampered backup rejected
+  ---
+  duration_ms: 16.284841
+  type: 'test'
+  ...
+# (node:1329) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: persistent acceptance is explicit and distinct; normal packages cannot opt in
+ok 20 - persistent acceptance is explicit and distinct; normal packages cannot opt in
+  ---
+  duration_ms: 1.953164
+  type: 'test'
+  ...
+# Subtest: restart retains DB identity; concurrent open blocked; portable separate
+ok 21 - restart retains DB identity; concurrent open blocked; portable separate
+  ---
+  duration_ms: 177.459477
+  type: 'test'
+  ...
+# (node:1351) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: migration fault rolls back; upgrade and restore preserve identity, count, NULL/0 and history
+ok 22 - migration fault rolls back; upgrade and restore preserve identity, count, NULL/0 and history
+  ---
+  duration_ms: 202.497779
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1072.447161
+
+FINAL ACTUAL ISOLATION
+TAP version 13
+# (node:1427) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: ordinary TEST/production remain unchanged; explicit source or acceptance package only
+ok 1 - ordinary TEST/production remain unchanged; explicit source or acceptance package only
+  ---
+  duration_ms: 1.45314
+  type: 'test'
+  ...
+# Subtest: invalid flags, package metadata, and conflicting external configuration fail closed
+ok 2 - invalid flags, package metadata, and conflicting external configuration fail closed
+  ---
+  duration_ms: 0.564261
+  type: 'test'
+  ...
+# Subtest: owned loopback API and fresh SQLite identity, reject external origins and missing proof
+ok 3 - owned loopback API and fresh SQLite identity, reject external origins and missing proof
+  ---
+  duration_ms: 96.449237
+  type: 'test'
+  ...
+# Subtest: canonical storage rejects outside, traversal, symlink/junction and hardlink
+ok 4 - canonical storage rejects outside, traversal, symlink/junction and hardlink
+  ---
+  duration_ms: 23.167894
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 182.356501
+
+WINDOWS FIXTURE CANONICAL ROOT RETRY (local Linux affected test)
+Commit: c17bd96e8247be0b38b738bcf145572936c8029b
+Journal test Git blob: a0a07335a7b2595a2dfe51b9c88e80ba39e0583e
+TAP version 13
+# (node:1697) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: kill stage-db
+ok 1 - kill stage-db
+  ---
+  duration_ms: 112.102694
+  type: 'test'
+  ...
+# Subtest: kill stage-exports
+ok 2 - kill stage-exports
+  ---
+  duration_ms: 93.856556
+  type: 'test'
+  ...
+# Subtest: kill intent
+ok 3 - kill intent
+  ---
+  duration_ms: 134.745793
+  type: 'test'
+  ...
+# Subtest: kill quarantine-disposable.sqlite
+ok 4 - kill quarantine-disposable.sqlite
+  ---
+  duration_ms: 77.068194
+  type: 'test'
+  ...
+# Subtest: kill install-disposable.sqlite
+ok 5 - kill install-disposable.sqlite
+  ---
+  duration_ms: 84.390529
+  type: 'test'
+  ...
+# Subtest: kill quarantine-exports
+ok 6 - kill quarantine-exports
+  ---
+  duration_ms: 96.810832
+  type: 'test'
+  ...
+# Subtest: kill install-exports
+ok 7 - kill install-exports
+  ---
+  duration_ms: 114.254107
+  type: 'test'
+  ...
+# Subtest: kill verified
+ok 8 - kill verified
+  ---
+  duration_ms: 99.449936
+  type: 'test'
+  ...
+# Subtest: kill committed
+ok 9 - kill committed
+  ---
+  duration_ms: 65.283814
+  type: 'test'
+  ...
+# Subtest: live lock and tampered backup rejected
+ok 10 - live lock and tampered backup rejected
+  ---
+  duration_ms: 15.959084
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 977.29618
+
+RECOVERY OF EXISTING ACTUAL XLSX FIXTURE (not new Desktop export)
+Input artifact 16866201060 SHA256 8be1dd851974a770e2b4a0b5e37c57959811b8252e3ffc16a57a1d1f0954f5f8; ZIP CRC clean.
+{
+  "status": "PASS",
+  "scope": "recovery of existing Task18.2 workbook fixture bytes; not new export or Office",
+  "baselineSHA256": "2eb78d6e58f04d5d8ff033d804270627e51aca91095fc3d4605d3d96ae66b29c",
+  "restoredSHA256": "2eb78d6e58f04d5d8ff033d804270627e51aca91095fc3d4605d3d96ae66b29c",
+  "changedFixtureSHA256": "48de9de5d49880d8985ed5b511632e2dfc57707d45f7664cc489737d06cd62a2",
+  "quarantinedSHA256": "48de9de5d49880d8985ed5b511632e2dfc57707d45f7664cc489737d06cd62a2",
+  "restoredRevision": 2,
+  "quarantinedRevision": 3
+}
