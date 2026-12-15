@@ -208,6 +208,16 @@
       "storage_status": "LOG_ONLY",
       "release_url": null,
       "evidence": "docs/evidence/task18/delivery-run-49578628379-audit.json"
+    },
+    {
+      "source": "be1aa70742dbe67cce3b68d41589d1a69023cb8c",
+      "run": 49581472913,
+      "job": 152673767952,
+      "type": "nine fixture contract scoped PASS",
+      "scope": "9/9 stored values/formulas/cache PASS; not native recalculation",
+      "sha256": "697a0df6b5456c14a69a9c043369e0ec1cf88e9b9c108d1d53132c1846d5f879",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/fixture-contract-run-49581472913.json"
     }
   ],
   "technical_checkpoint": {

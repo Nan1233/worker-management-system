@@ -1,0 +1,314 @@
+{
+  "source": "be1aa70742dbe67cce3b68d41589d1a69023cb8c",
+  "run": 49581472913,
+  "job": 152673767952,
+  "scope": "stored values, formulas and caches; not native Excel recalculation",
+  "manifest_sha256": "697a0df6b5456c14a69a9c043369e0ec1cf88e9b9c108d1d53132c1846d5f879",
+  "cases": [
+    {
+      "code": "GC",
+      "file": "GC.xlsx",
+      "id": 18001,
+      "row": 5,
+      "sha256": "9f727b9c343c8d1924f6dd64dbe22ef2076e1df6634416a45e3cbca6a96a86a8",
+      "checks": [
+        {
+          "address": "AC5",
+          "value": 190,
+          "formula": false
+        },
+        {
+          "address": "AG5",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "AB5",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "AD5",
+          "value": 0.95,
+          "formula": true
+        },
+        {
+          "address": "AF5",
+          "value": 190,
+          "formula": false
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "MAI",
+      "file": "MAI.xlsx",
+      "id": 18002,
+      "row": 3,
+      "sha256": "afb0c8269a5009411524c1572abc406fff42e898b42e10d037cef730e71a6268",
+      "checks": [
+        {
+          "address": "AI3",
+          "value": 190,
+          "formula": false
+        },
+        {
+          "address": "AN3",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "AH3",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "AJ3",
+          "value": 0.95,
+          "formula": true
+        },
+        {
+          "address": "AM3",
+          "value": 190,
+          "formula": false
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "DO",
+      "file": "DO.xlsx",
+      "id": 18003,
+      "row": 3,
+      "sha256": "5a371eb542807f9b0a4dfa0153d3fc23eb87f4552a1e373e88037918c505275f",
+      "checks": [
+        {
+          "address": "AE3",
+          "value": 190,
+          "formula": false
+        },
+        {
+          "address": "AJ3",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "AD3",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "AF3",
+          "value": 0.95,
+          "formula": true
+        },
+        {
+          "address": "AI3",
+          "value": 190,
+          "formula": false
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "K1",
+      "file": "K1.xlsx",
+      "id": 18004,
+      "row": 6,
+      "sha256": "85b93d3118d4710e990876f21d57197d99486390a5902b029915de227cd3e10b",
+      "checks": [
+        {
+          "address": "P6",
+          "value": 190,
+          "formula": false
+        },
+        {
+          "address": "U6",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "O6",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "Q6",
+          "value": 0.95,
+          "formula": true
+        },
+        {
+          "address": "T6",
+          "value": 190,
+          "formula": false
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "K2",
+      "file": "K2.xlsx",
+      "id": 18005,
+      "row": 6,
+      "sha256": "fdd20e60dcfbe9cbdfa8cfe49d5cb0b03ed1a465775dc2f16a46fd4a79fe6439",
+      "checks": [
+        {
+          "address": "Z6",
+          "value": 190,
+          "formula": false
+        },
+        {
+          "address": "AE6",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "Y6",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "AA6",
+          "value": 0.95,
+          "formula": true
+        },
+        {
+          "address": "AD6",
+          "value": 190,
+          "formula": false
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "CAN",
+      "file": "CAN.xlsx",
+      "id": 18008,
+      "row": 3,
+      "sha256": "34869789333e2910e8a0d712f13f5b960712499799ef6683b05402d95faf5b59",
+      "checks": [
+        {
+          "address": "K3",
+          "value": 12.5,
+          "formula": false
+        },
+        {
+          "address": "O3",
+          "value": 0.15,
+          "formula": false
+        },
+        {
+          "address": "J3",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "L3",
+          "value": 0.0625,
+          "formula": true
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "EP",
+      "file": "EP.xlsx",
+      "id": 18007,
+      "row": 3,
+      "sha256": "365112e84144f3e74afa29bdd4c97e2db06ba345830f689a071da73761623373",
+      "checks": [
+        {
+          "address": "L3",
+          "value": 190,
+          "formula": false
+        },
+        {
+          "address": "P3",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "K3",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "M3",
+          "value": 0.95,
+          "formula": true
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "XLBV",
+      "file": "XLBV.xlsx",
+      "id": 18006,
+      "row": 3,
+      "sha256": "66fb79f754bfe4be84cd1390c28b5f85e8cf4270869ef2719e0b70d989d5ba98",
+      "checks": [
+        {
+          "address": "Q3",
+          "value": 40,
+          "formula": false
+        },
+        {
+          "address": "U3",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "P3",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "R3",
+          "value": null,
+          "formula": true
+        },
+        {
+          "address": "K3",
+          "value": 40,
+          "formula": false
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    },
+    {
+      "code": "SX3",
+      "file": "SX3.xlsx",
+      "id": 18009,
+      "row": 7,
+      "sha256": "ce94355ad1daf4d22deac4ed5e8282259ec7c8692dda85273b44a9f9fca24e93",
+      "checks": [
+        {
+          "address": "P7",
+          "value": 40,
+          "formula": false
+        },
+        {
+          "address": "T7",
+          "value": 0,
+          "formula": false
+        },
+        {
+          "address": "N7",
+          "value": 200,
+          "formula": false
+        },
+        {
+          "address": "Q7",
+          "value": 0.2,
+          "formula": true
+        },
+        {
+          "address": "S7",
+          "value": 40,
+          "formula": false
+        }
+      ],
+      "scope": "stored values/formulas/cache only"
+    }
+  ]
+}
