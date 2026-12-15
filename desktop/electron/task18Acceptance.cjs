@@ -53,10 +53,11 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
   if(![1,2].includes(schema)||(!persistent&&schema!==1))fail('unsupported schema');
   if(persistent && ((phase==='initial')===existing))fail('phase/root mismatch');
   const nonce=randomUUID();
-  const lock=path.join(root,'acceptance-running.lock');
-  fs.closeSync(fs.openSync(lock,'wx'));
+  const journal=require('./recovery-journal.cjs');
+  const release=journal.acquire(root);
   let db;
   try {
+  if(persistent && journal.pending(root))fail('restore pending; offline recovery required');
   const dirs=Object.fromEntries(['UserData','Cache','GPUCache','Documents','exports','logs','crashDumps','temp','imports'].map(n=>[n,path.join(root,n)]));
   for(const dir of Object.values(dirs)){if(!existing)fs.mkdirSync(dir);inspect(dir,true);}
   const database=path.join(root,'disposable.sqlite');
@@ -166,9 +167,9 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
       req.on('error',reject);req.setTimeout(10000,()=>req.destroy(new Error('TASK18 API timeout')));req.end(options.body);
     });
   }
-  async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));db.close();fs.unlinkSync(lock);}
+  async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));db.close();release();}
   return Object.freeze({root,persistent,kind,existing,schema,phase,identity:Object.freeze(identity),dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close,runtimeTest,selectImport,takeImport,advancePreviewClock,previewNow,testToken:()=>{if(!runtimeTest)fail('runtime test control disabled');return business.token;},expireToken:()=>{if(!runtimeTest)fail('runtime test control disabled');business.expire();}});
-  } catch(error) {try{db?.close();}finally{fs.unlinkSync(lock);}throw error;}
+  } catch(error) {try{db?.close();}finally{release();}throw error;}
 }
 function activate(options){if(active)fail('duplicate activation');active=createAcceptance(options);return active;}
 function getAcceptance(){return active;}
