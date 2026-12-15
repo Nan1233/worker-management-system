@@ -15,6 +15,11 @@ REPO='Nan1233/worker-management-system'
 BRANCH='validation/task18-windows-office2016'
 INDEX='docs/evidence/task18/ARTIFACT_INDEX.json'
 
+def require_final_evidence(bundle,review):
+    spec=importlib.util.spec_from_file_location('final_evidence',pathlib.Path(__file__).with_name('final-delivery-evidence.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module.admission(bundle,review)
+
 def select(index, artifact_id):
     a.require(index['repository']==REPO and index['branch']==BRANCH,'wrong index')
     entries=[x for x in index['artifacts'] if x.get('artifact_id')==artifact_id]
@@ -45,6 +50,10 @@ def publish(index, artifact_id, client, root):
     names=a.verify_archive(archive,e)
     a.require(sorted(names)==sorted(e['reviewed_inventory']),'inventory review mismatch')
     a.require(not any('KTC-Production-Control' in n or n.lower().endswith(('latest.yml','latest.yaml')) for n in names),'production asset prohibited')
+    with tempfile.TemporaryDirectory() as tmp:
+        extracted=pathlib.Path(tmp)
+        with zipfile.ZipFile(archive) as z:z.extractall(extracted)
+        require_final_evidence(extracted,e)
     release=client.release(tag,e['source'])
     a.require(release['tag_name']==tag and release['draft'] is True and release['prerelease'] is True,'unexpected release state')
     if not a.existing_asset(release['assets'],name,e):
@@ -105,6 +114,7 @@ def private_target(review,client):
     return commit
 
 def publish_private(bundle,review,client,root):
+    require_final_evidence(bundle,review)
     target_commit=private_target(review,client)
     a.require(os.environ.get('GITHUB_REPOSITORY')==REPO and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH,'wrong execution context')
     source=os.environ['GITHUB_SHA'];run=int(os.environ['GITHUB_RUN_ID'])

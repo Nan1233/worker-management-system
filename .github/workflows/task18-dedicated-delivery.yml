@@ -393,6 +393,15 @@ jobs:
             if($LASTEXITCODE){throw 'D6 actual negative verification failed'}
             Write-Host 'D6 same-run technical review only; no retention or distribution approval'
           }
+      - name: Assemble detached final technical evidence
+        if: env.KTC_TASK18_D6_TECHNICAL == 'true'
+        shell: pwsh
+        run: |
+          . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+          Invoke-D6Private -Code FINAL_EVIDENCE -Action {
+            python desktop/scripts/task18/final-delivery-evidence.py "$env:RUNNER_TEMP/ktc-dedicated" "$env:RUNNER_TEMP/d6-stage" "$env:RUNNER_TEMP/d6-inputs" "$env:RUNNER_TEMP/d6-cdx" "$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe" "$env:RUNNER_TEMP/final-evidence"
+            if($LASTEXITCODE){throw 'Final evidence failed'}
+          }
       - name: Emit allowlisted D6 summary
         if: env.KTC_TASK18_D6_TECHNICAL == 'true'
         shell: pwsh

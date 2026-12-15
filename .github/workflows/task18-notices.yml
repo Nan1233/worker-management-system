@@ -18,6 +18,6 @@ jobs:
           python-version: '3.12'
       - run: pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
       - run: python desktop/scripts/task18/validate-cyclonedx.py "$RUNNER_TEMP/cdx"
-      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_third_party_notices.py -v
+      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_final_delivery_evidence.py -v
       - if: always()
-        run: sha256sum desktop/scripts/task18/{third-party-notices.py,test_third_party_notices.py}
+        run: sha256sum desktop/scripts/task18/{final-delivery-evidence.py,test_final_delivery_evidence.py,publish-acceptance.py}
