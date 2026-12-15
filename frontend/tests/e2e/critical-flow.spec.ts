@@ -268,6 +268,10 @@ test.describe('Production process browser lifecycle', () => {
     }
     await loginWorker(worker,workerCode);
     await worker.goto(route('/worker/process/'+slug));
+    if(code==='GC') {
+      await worker.getByRole('button',{name:'Lồng',exact:true}).click();
+      await worker.getByRole('button',{name:'Tay',exact:true}).click();
+    }
     await worker.selectOption('#workerWorkDate',{index:1});
     await worker.locator('input[name=shift]').first().check({force:true});
     if(machine){
