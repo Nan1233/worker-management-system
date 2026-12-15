@@ -69,6 +69,14 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
       await h.createUser(db,{username:code,role:'worker',workerCode:code,processCodes:['GC'],trainingPercent:training});
     }
     await h.createUser(db,{username:'e2e-gc-manager',role:'manager',processCodes:['GC']});
+    if(process.env.KTC_TASK17_E2E02_GC==='1'){
+      for(const [machine,automatic,basis] of [['E2EGC-N',0,'PRODUCT'],['6',1,'MACHINE']]){
+        const [rows]=await db.query('SELECT id FROM machines WHERE process_id=? AND machine_code=?',[gc.id,machine]);
+        if(rows.length>1)throw Error('Ambiguous GC fixture machine');
+        if(rows.length)await db.query("UPDATE machines SET gc_work_type='LONG',is_automatic=?,max_workers_per_machine=1,output_basis=?,status='active' WHERE id=?",[automatic,basis,rows[0].id]);
+        else await db.query("INSERT INTO machines (process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis,status) VALUES (?,?,?,'LONG',?,1,?,'active')",[gc.id,machine,machine,automatic,basis]);
+      }
+    }
     console.log('TASK17_E2E01_DISPOSABLE_FIXTURE_READY');
   }
   console.log(`KTC_E2E_API_READY http://127.0.0.1:${port}`);
