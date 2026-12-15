@@ -177,10 +177,14 @@ for(const scenario of [{name:'shared',machine:'5',count:2,physicalGross:8,physic
     const monthly=await get(request,'/api/production?date_from='+date+'&date_to='+date+'&process_id=1&monthly_worker_summary=1',mh);
     const dashboard=await read(request,'/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',ah);
     for(const [i,w] of selected.entries()){
-      const expected=[4,w.deduction,i===0?300:100,w.initialOk];
+      // Locked E2E-01 monthly projection owns participation, not attendance.
+      // SQL group assertion above independently retains attendance 4/1 (net3).
+      // For automatic, saved participation 4/0 earns KH400 at 100% training.
+      const expected=[4,w.lineCut,scenario.name==='automatic'?400:i===0?300:100,w.initialOk];
       for(const summary of [monthly.gc_monthly_summary,dashboard.gc_monthly_summary]){
         const row=summary.find((x:any)=>Number(x.worker_id)===Number(pending[i].worker_id));
         expect(fields(row,['worker_hours','worker_deduction_hours','planned_output','actual_output'])).toEqual(expected);
+        expect(Number(row.percent)).toBeCloseTo(w.initialOk/expected[2]*100,8);
       }
     }
     const month=monthly.gc_machine_monthly_summary.find((x:any)=>x.year_month===date.slice(0,7));
