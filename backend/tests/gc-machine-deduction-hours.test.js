@@ -16,7 +16,7 @@ test('GC shared physical event hours and deductions are counted once', () => {
   const result = buildGiaCongMachineAccounting({ machineLines: [
     { id: 1, machine_event_id: 7, deduction_time_hours: 0.5, adjustment_minutes: 90 },
     { id: 2, machine_event_id: 7, deduction_time_hours: 0.5, adjustment_minutes: 90 },
-  ] }, new Map([[7, { machine_time_hours: 8 }]]));
+  ] }, new Map([[7, { machine_time_hours: 8, physical_deduction_hours: 1.5 }]]));
   assert.equal(result.grossHours, 8);
   assert.equal(result.deductionHours, 1.5);
   assert.equal(result.netHours, 6.5);
