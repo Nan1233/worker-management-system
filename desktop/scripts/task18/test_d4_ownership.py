@@ -36,4 +36,48 @@ class OwnershipTests(unittest.TestCase):
         runtime=copy.deepcopy(self.runtime);runtime["layers"]["bundle"]["extra.exe"]=self.claim
         with self.assertRaises(ValueError):self.check(self.inv,runtime)
         print("D4_RUNTIME_TAMPER rejected=10")
+    def test_wrong_file_owner(self):
+        for name,data in [("package.json",b'{"name":"b","version":"2.0.0"}'),("index.js",b"b")]:
+            p=self.root/"node_modules/b"/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data)
+            self.expected["bundle"][p.relative_to(self.root).as_posix()]=[len(data),v.sha(data)]
+        inv=s.build(self.root,"a"*40,1,None,runtime_evidence=self.runtime)
+        self.check(inv,self.runtime)
+        l=inv["layers"][0];a=next(c for c in l["components"] if c["name"]=="@x/a");b=next(c for c in l["components"] if c["name"]=="b")
+        p="node_modules/@x/a/index.js"
+        f=next(f for f in l["files"] if f["path"]==p)
+        ev=next(x for x in a["file_evidence"] if x["path"]==p)
+        a["file_evidence"].remove(ev);b["file_evidence"].append(dict(ev,detail=b["evidence"]));f["component"]=b["id"]
+        inv["components"]=s.components.consolidate(inv["layers"])
+        with self.assertRaisesRegex(ValueError,"npm ownership identity mismatch"):self.check(inv,self.runtime)
+        print("D4_WRONG_OWNER rejected=1")
+    def test_pinned_identity_forgery(self):
+        # Controlled digest oracle for the actual lock, not a fresh binary attestation.
+        pin=s.components.read(s.components.HERE/"sevenzip-lock.json")
+        layer="gui!/payload.zip";path="runtime/7z.dll";digest=pin["files"]["7z.dll"]
+        c=s.components.make("7-Zip",pin["version"],"runtime",layer+"!/runtime",{"pin_sha256":digest})
+        f=dict(path=path,size=1,sha256=digest,component=c["id"])
+        def verify(row,component):
+            v.verify_ownership({layer:dict(files=[row],components=[component])},{layer:{path:(row["size"],row["sha256"])}},{layer:{}},{},{},None)
+        verify(f,c)
+        for change in (dict(name="forged"),dict(version="99.0"),dict(kind="first-party"),dict(location=layer+"!/other")):
+            bad=dict(c,**change);bad["id"]=v.sha(v.canonical([bad["location"],bad["name"],bad["version"]]))
+            with self.assertRaisesRegex(ValueError,"pinned identity mismatch"):verify(dict(f,component=bad["id"]),bad)
+        with self.assertRaisesRegex(ValueError,"pinned identity mismatch"):verify(dict(f,sha256="0"*64),c)
+        print("D4_PINNED_ORACLE rejected=5 scope=controlled-digest-not-binary-attestation")
+    def test_coordinated_runtime_tampering(self):
+        runtime=copy.deepcopy(self.runtime)
+        runtime["layers"]["bundle"]["app.exe"]["versions"]["electron"]="99.0.0"
+        forged=s.build(self.root,"a"*40,1,None,runtime_evidence=runtime)
+        self.check(forged,runtime)
+        with self.assertRaisesRegex(ValueError,"runtime evidence mismatch"):self.check(forged,self.runtime)
+        p=self.root/"other.exe";p.write_bytes(b"other binary")
+        self.expected["bundle"]["other.exe"]=[p.stat().st_size,s.pe.sha(p)]
+        moved=copy.deepcopy(self.runtime)
+        claim=moved["layers"]["bundle"].pop("app.exe")
+        claim.update(path="other.exe",sha256=s.pe.sha(p))
+        moved["layers"]["bundle"]["other.exe"]=claim
+        forged=s.build(self.root,"a"*40,1,None,runtime_evidence=moved)
+        self.check(forged,moved)
+        with self.assertRaisesRegex(ValueError,"runtime evidence mismatch"):self.check(forged,self.runtime)
+        print("D4_COORDINATED_RUNTIME rejected=2")
 if __name__=="__main__":unittest.main()
