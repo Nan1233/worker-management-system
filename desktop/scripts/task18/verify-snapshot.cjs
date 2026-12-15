@@ -5,6 +5,8 @@ const {DatabaseSync}=require('node:sqlite');
 function verify(file,{schema,revision,identity}){
  assert.ok([1,2].includes(schema));assert.ok([0,2,3].includes(revision));
  const stat=fs.lstatSync(file);assert.ok(stat.isFile()&&!stat.isSymbolicLink());assert.equal(stat.nlink,1);
+ const real=fs.realpathSync.native(file),absolute=path.resolve(file);assert.equal(process.platform==='win32'?real.toLowerCase():real,process.platform==='win32'?absolute.toLowerCase():absolute);
+ for(const suffix of ['-wal','-shm','-journal']){try{fs.lstatSync(file+suffix);assert.fail('snapshot sidecar exists');}catch(e){if(e.code!=='ENOENT')throw e;}}
  const db=new DatabaseSync(file,{readOnly:true});
  try{
   const scalar=q=>Object.values(db.prepare(q).get())[0];

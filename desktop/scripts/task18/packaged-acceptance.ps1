@@ -8,7 +8,7 @@ try {
  $env:CSC_IDENTITY_AUTO_DISCOVERY='false'
  node scripts/task18/launch-runtime.cjs --preflight-only
  if($LASTEXITCODE){throw 'Electron preflight failed'}
- node --test tests/task18-isolation.test.cjs tests/task18-persistence.test.cjs tests/task18-recovery.test.cjs tests/task18-journal.test.cjs
+ node --test tests/task18-isolation.test.cjs tests/task18-persistence.test.cjs tests/task18-recovery.test.cjs tests/task18-journal.test.cjs tests/task18-integrated.test.cjs
  if($LASTEXITCODE){throw 'Affected regression failed'}
  $manifest=@()
  function Build([string]$version,[int]$schema,[string]$targets){

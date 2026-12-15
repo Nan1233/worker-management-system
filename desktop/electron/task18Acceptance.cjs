@@ -43,17 +43,17 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
   const temp=canonical(os.tmpdir());
   if(persistent && (!['setup','portable'].includes(kind)||!/^[a-f0-9]{32}$/.test(session||''))) fail('invalid persistent identity');
   const root=persistent?path.join(temp,'ktc-task18-package-'+kind+'-'+session):fs.mkdtempSync(path.join(temp,'ktc-task18-'));
-  const existing=persistent && fs.existsSync(root);
+  const journal=require('./recovery-journal.cjs');
+  const existing=persistent && journal.exists(root);
+  if(![1,2].includes(schema)||(!persistent&&schema!==1))fail('unsupported schema');
+  if(persistent && (!['initial','restart','upgrade','failed-upgrade','rollback'].includes(phase)||(phase==='initial')===existing))fail('phase/root mismatch');
   if(persistent && !existing)fs.mkdirSync(root);
   inspect(root,true);
   const marker=path.join(root,'acceptance-owner.json');
   let identity;
   if(existing){inspect(marker,false);identity=JSON.parse(fs.readFileSync(marker,'utf8'));if(identity.kind!==kind||identity.session!==session||identity.schema!==1||!/^[a-f0-9-]{36}$/.test(identity.id))fail('persistent owner mismatch');}
   else{identity={kind:persistent?kind:'source',session:persistent?session:null,schema:1,id:randomUUID()};fs.writeFileSync(marker,JSON.stringify(identity),{flag:'wx'});}
-  if(![1,2].includes(schema)||(!persistent&&schema!==1))fail('unsupported schema');
-  if(persistent && ((phase==='initial')===existing))fail('phase/root mismatch');
   const nonce=randomUUID();
-  const journal=require('./recovery-journal.cjs');
   const release=journal.acquire(root);
   let db;
   try {
@@ -64,6 +64,8 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
   // Exclusive creation prevents reuse of any pre-existing database.
   if(!existing)fs.closeSync(fs.openSync(database,'wx',0o600));
   inspect(database,false);
+  const assertSidecars=()=>{for(const suffix of ['-wal','-shm','-journal'])if(journal.exists(database+suffix))inspect(database+suffix,false);};
+  assertSidecars();
   const {DatabaseSync}=require('node:sqlite');
   db=new DatabaseSync(database);
   if(!existing){
@@ -109,7 +111,7 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
     }
   }
   function assertDatabase() {
-    assertPath(database);
+    assertPath(database);assertSidecars();
     if(!fs.existsSync(database))fail('database missing');
     if(db.prepare('PRAGMA user_version').get().user_version!==schema)fail('schema changed');
     const rows=db.prepare('PRAGMA database_list').all();
@@ -167,7 +169,7 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
       req.on('error',reject);req.setTimeout(10000,()=>req.destroy(new Error('TASK18 API timeout')));req.end(options.body);
     });
   }
-  async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));db.close();release();}
+  async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));try{db.close();}finally{release();}}
   return Object.freeze({root,persistent,kind,existing,schema,phase,identity:Object.freeze(identity),dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close,runtimeTest,selectImport,takeImport,advancePreviewClock,previewNow,testToken:()=>{if(!runtimeTest)fail('runtime test control disabled');return business.token;},expireToken:()=>{if(!runtimeTest)fail('runtime test control disabled');business.expire();}});
   } catch(error) {try{db?.close();}finally{release();}throw error;}
 }
