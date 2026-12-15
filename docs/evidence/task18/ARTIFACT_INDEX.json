@@ -87,6 +87,15 @@
       "scope": "P3 formula value copy returned undefined; actual cache not established in failed run",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49565230738",
       "evidence": "docs/evidence/task18/xlbv-run-49565230738.txt"
+    },
+    {
+      "run": 49566011765,
+      "job": 152618303562,
+      "source": "29549bbe7c40032fd7e703750242e5d996608910",
+      "type": "XLBV fixture regression",
+      "scope": "5/5 SCOPED PASS LOCK; XML/cache and shared mapping only",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49566011765",
+      "evidence": "docs/evidence/task18/xlbv-run-49566011765.txt"
     }
   ]
 }
