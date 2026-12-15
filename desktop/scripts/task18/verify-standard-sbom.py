@@ -31,7 +31,7 @@ def enumerate_tree(root):
         rows[name]=(st.st_size,primitive.pe.sha(p))
     return rows
 def discover(root,tool,work):
-    actual={};refs={};resources={};counter=0
+    actual={};refs={};resources={};metadata={};counter=0
     def folder():
         nonlocal counter
         counter+=1;return work/str(counter)
@@ -39,6 +39,12 @@ def discover(root,tool,work):
         rows=enumerate_tree(base)
         require(layer not in actual,"duplicate archive layer")
         actual[layer]=rows
+        metadata[layer]={}
+        for name,(size,digest) in rows.items():
+            if pathlib.PurePosixPath(name).name=='package.json':
+                require(size<=16*1024**2,'package metadata limit')
+                data=(base/name).read_bytes();require(sha(data)==digest,'metadata changed')
+                metadata[layer][name]=parse(data.decode('utf-8-sig'))
         require(sum(map(len,actual.values()))<=100000 and sum(v[0] for a in actual.values() for v in a.values())<=8*1024**3,"aggregate inventory limit")
         for name,(size,digest) in rows.items():
             p=base/name;leaf=p.name.lower()
@@ -56,8 +62,78 @@ def discover(root,tool,work):
             elif kind=="installer" and leaf=="app-64.7z":
                 dest=folder();primitive.pe.extract(p,dest,tool);visit(dest,layer+"!/"+name,"application")
     visit(root,"bundle","bundle")
-    return actual,refs,resources
-def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_evidence=None):
+    return actual,refs,resources,metadata
+
+def verify_ownership(layers,actual,metadata,refs,claims,npm_lock):
+    """Check byte-grounded identity assertions, not regenerate classification."""
+    packages={}
+    for layer,docs in metadata.items():
+        for path,doc in docs.items():
+            folder=path.rpartition("/")[0]
+            if "node_modules/" not in folder:continue
+            tail=folder.rsplit("node_modules/",1)[-1].split("/")
+            if len(tail)!=(2 if tail[0].startswith("@") else 1):continue
+            key="node_modules/"+folder.split("node_modules/",1)[1]
+            locked=(npm_lock or {}).get("packages",{}).get(key)
+            require(doc.get("name")== (locked.get("name","/".join(tail)) if locked is not None else "/".join(tail)),"actual npm name mismatch")
+            if locked is not None:require(doc.get("version")==locked.get("version"),"actual npm lock version mismatch")
+            packages[layer,folder]=(doc,path,locked,key)
+    aliases={}
+    for child,members in refs.items():
+        parent,archive=child.rsplit("!/",1)
+        for p in members:aliases[parent,archive+".unpacked/"+p]=(child,p)
+    pin=primitive.components.read(HERE/"sevenzip-lock.json")
+    def package_for(layer,path):
+        parent=path.rpartition("/")[0]
+        while parent:
+            if (layer,parent) in packages:return parent,packages[layer,parent]
+            parent=parent.rpartition("/")[0]
+        return None
+    for layer,l in layers.items():
+        cs={c["id"]:c for c in l["components"]}
+        for f in l["files"]:
+            p=f["path"];low=p.lower();base=pathlib.PurePosixPath(low).name;c=cs[f["component"]];ev=c["evidence"]
+            logical_layer,logical_path=aliases.get((layer,p),(layer,p))
+            pkg=package_for(logical_layer,logical_path)
+            if pkg:
+                folder,(doc,meta,locked,key)=pkg
+                require(c["kind"]=="npm-runtime" and c["location"]==logical_layer+"!/"+folder and c["name"]==doc["name"] and c["version"]==doc.get("version"),"npm ownership identity mismatch")
+                expected={"metadata":meta,"sha256":actual[logical_layer][meta][1],"lock_path":key if locked is not None else None,"lock_dev":locked.get("dev",False) if locked is not None else None,"lock_status":"match" if locked is not None else "unavailable","packaging_anomaly":bool(locked and locked.get("dev"))}
+                require(ev==expected and c["version_status"]==("verified" if locked is not None and doc.get("version") else "metadata-only" if doc.get("version") else "unresolved"),"npm evidence mismatch")
+                require(c["license_declared"]==(doc.get("license") if isinstance(doc.get("license"),str) else "NOASSERTION") and c["upstream"]==(locked.get("resolved") if locked is not None else None),"npm metadata mismatch")
+                continue
+            require(c["kind"]!="npm-runtime","npm owner without actual package root")
+            gui="!/payload.zip" in layer
+            pinned=(gui and low in ("runtime/7z.exe","runtime/7z.dll","runtime/license.txt")) or low.startswith("licenses/7-zip/") or low=="licenses/license.txt"
+            if pinned:
+                expected={"7z.exe":pin["files"]["7z.exe"],"7z.dll":pin["files"]["7z.dll"],"license.txt":pin["files"]["License.txt"],"binary-license.txt":pin["files"]["License.txt"],"source-license.txt":pin["source_license_sha256"],pin["source"]["name"]:pin["source"]["sha256"]}.get(base)
+                if expected:
+                    kind="runtime" if base in ("7z.exe","7z.dll") else "distribution-material"
+                    require(f["sha256"]==expected and c["name"]=="7-Zip" and c["version"]==pin["version"] and c["kind"]==kind and c["location"]==layer+"!/"+kind,"pinned identity mismatch")
+                    continue
+            claim=claims.get(layer,{}).get(p)
+            if claim and claim["method"]=="packaged-main-process.versions":
+                require(c["name"]=="Electron" and c["kind"]=="runtime" and c["version"]==claim["versions"]["electron"] and ev==claim,"Electron runtime identity mismatch")
+            if gui and low=="runtime/node.exe":
+                require(c["name"]=="Node.js" and c["kind"]=="runtime" and c["version"]==(claim or {}).get("versions",{}).get("node"),"Node runtime identity mismatch")
+            if gui and (low.startswith(("runtime/lib/","runtime/dlls/")) or re.fullmatch(r"runtime/python(?:3|312)?\.(?:exe|dll)",low)):
+                py=claims.get(layer,{}).get("runtime/python.exe",{})
+                require(c["name"]=="Python" and c["kind"]=="runtime" and c["version"]==py.get("versions",{}).get("python"),"Python runtime identity mismatch")
+            if c["kind"]=="first-party":
+                source_path=low.startswith(("resources/app/electron/","resources/shared/","resources/app/scripts/task18/","electron/","scripts/task18/")) and not low.endswith((".exe",".dll",".node",".pyd"))
+                app_metadata=low in ("package.json","resources/app/package.json") and metadata[layer].get(p,{}).get("name")=="ktc-production-control-desktop"
+                gui_script=gui and base in ("verify-delivery.py","verify-pe-layers.py","verify-snapshot.cjs","verify-office2016.ps1","trusted-manifests.sha256")
+                require(source_path or app_metadata or gui_script or base=="ktc-task18-acceptance.exe","unsupported first-party ownership")
+            if c["kind"]=="unresolved-file":
+                require(ev==(claim or {"file":p,"sha256":f["sha256"],"basis":"no confirmed owner; inspect file metadata and upstream at D6"}),"unresolved evidence mismatch")
+                require(c["version"]==(claim or {}).get("versions",{}).get("file"),"unresolved runtime version mismatch")
+        for c in cs.values():
+            if c["kind"]=="embedded-runtime":
+                anchor=c["evidence"]["anchor"];runtime=claims.get(layer,{}).get(anchor,{})
+                key={"Chromium":"chrome","Node.js (Electron)":"node","SQLite":"sqlite"}.get(c["name"])
+                require(key and c["version"]==runtime.get("versions",{}).get(key) and c["evidence"]["runtime_evidence"]==runtime,"embedded runtime version mismatch")
+
+def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_evidence=None,npm_lock=None):
     require(isinstance(trust,dict) and set(trust)=={"source","run","inventory_sha256","sbom_sha256","expected_files"},"invalid trust manifest")
     require(isinstance(trust["source"],str) and re.fullmatch("[a-f0-9]{40}",trust["source"]) and isinstance(trust["run"],str) and re.fullmatch("[0-9]+",trust["run"]),"invalid trust provenance")
     require(all(isinstance(trust[k],str) and re.fullmatch("[a-f0-9]{64}",trust[k]) for k in ("inventory_sha256","sbom_sha256")),"invalid trust checksum")
@@ -70,7 +146,7 @@ def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_ev
     inv=parse(inventory_bytes);bom=parse(sbom_bytes)
     require(inv["schema"]=="ktc-exact-inventory-v1" and inv["source"]==trust["source"] and inv["run"]==str(trust["run"]),"inventory provenance mismatch")
     schema.validate(bom,schema_dir)
-    with tempfile.TemporaryDirectory() as tmp:actual,refs,resources=discover(pathlib.Path(root),tool,pathlib.Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp:actual,refs,resources,metadata=discover(pathlib.Path(root),tool,pathlib.Path(tmp))
     require(actual=={k:{p:tuple(v) for p,v in rows.items()} for k,rows in trust["expected_files"].items()},"trusted expected inventory mismatch")
     layers={l["layer"]:l for l in inv["layers"]}
     require(len(layers)==len(inv["layers"]) and set(layers)==set(actual),"missing/extra archive layer")
@@ -114,6 +190,7 @@ def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_ev
             require((parent,archive+".unpacked/"+p) in owners and (child,p) not in owners,"packed/unpacked duplicate or missing file")
             candidates=[c for c in layers[child]["components"] if c["kind"]=="npm-runtime" and (child+"!/"+p).startswith(c["location"]+"/")]
             if candidates:require(owners[parent,archive+".unpacked/"+p]==max(candidates,key=lambda c:len(c["location"]))["id"],"packed/unpacked ownership mismatch")
+    verify_ownership(layers,actual,metadata,refs,claims,npm_lock)
     consolidated={c["id"]:c for c in inv["components"]}
     require(len(consolidated)==len(inv["components"]) and set(consolidated)==set(global_components),"duplicate/missing logical component")
     for cid,c in consolidated.items():
@@ -152,7 +229,7 @@ def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_ev
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     for name in ("root","inventory","bom","trust","schemas"):p.add_argument(name)
-    p.add_argument("--tool");p.add_argument("--runtime-evidence")
+    p.add_argument("--tool");p.add_argument("--runtime-evidence");p.add_argument("--npm-lock")
     a=p.parse_args()
-    result=verify(a.root,pathlib.Path(a.inventory).read_bytes(),pathlib.Path(a.bom).read_bytes(),parse(pathlib.Path(a.trust).read_bytes()),a.schemas,a.tool,parse(pathlib.Path(a.runtime_evidence).read_bytes()) if a.runtime_evidence else None)
+    result=verify(a.root,pathlib.Path(a.inventory).read_bytes(),pathlib.Path(a.bom).read_bytes(),parse(pathlib.Path(a.trust).read_bytes()),a.schemas,a.tool,parse(pathlib.Path(a.runtime_evidence).read_bytes()) if a.runtime_evidence else None,parse(pathlib.Path(a.npm_lock).read_bytes()) if a.npm_lock else None)
     print(json.dumps(result))

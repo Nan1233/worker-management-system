@@ -28,8 +28,9 @@ jobs:
           mkdir "$RUNNER_TEMP/package-native"
           node desktop/scripts/task18/create-asar-fixture.cjs "$RUNNER_TEMP/package-native" --package-native
           TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" TASK18_PACKAGE_NATIVE="$RUNNER_TEMP/package-native" python -m unittest discover -s desktop/scripts/task18 -p test_d4_final.py -v
+      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_d4_ownership.py -v
       - if: always()
-        run: sha256sum desktop/scripts/task18/{cyclonedx-upstream.json,validate-cyclonedx.py,export-cyclonedx.py,verify-standard-sbom.py,test_standard_sbom.py,generate-standard-sbom.py,test_d4_final.py,test_d4_gui.py}
+        run: sha256sum desktop/scripts/task18/{cyclonedx-upstream.json,validate-cyclonedx.py,export-cyclonedx.py,verify-standard-sbom.py,test_standard_sbom.py,generate-standard-sbom.py,test_d4_final.py,test_d4_gui.py,test_d4_ownership.py}
   gui:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-d4-sbom]')
     runs-on: windows-latest

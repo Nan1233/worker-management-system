@@ -17,7 +17,7 @@ def main():
     runtime=optional(a.runtime_evidence)
     inv=s.build(root,trust["source"],trust["run"],a.tool,npm_lock=optional(a.npm_lock),runtime_evidence=runtime)
     ib=v.canonical(inv);bb=v.canonical(e.export(inv,ib))
-    result=v.verify(root,ib,bb,trust,a.schemas,a.tool,runtime)
+    result=v.verify(root,ib,bb,trust,a.schemas,a.tool,runtime,optional(a.npm_lock))
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage=pathlib.Path(tmp)/"output";stage.mkdir()
         for name,data in [("exact-inventory.json",ib),("sbom.cdx.json",bb),("verification-manifest.json",v.canonical(result))]:(stage/name).write_bytes(data)
