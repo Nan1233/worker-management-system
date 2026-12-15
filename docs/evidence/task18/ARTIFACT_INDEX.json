@@ -234,6 +234,14 @@
       "type": "7-Zip upstream provenance probe",
       "scope": "26.06 x64 runtime hashes, matching upstream source digest, extraction, source header and LF/CRLF; not official installer byte comparison",
       "evidence": "docs/evidence/task18/t18-b-c-upstream-evidence.txt"
+    },
+    {
+      "run": 49589382428,
+      "job": 152702195796,
+      "source": "5033fc0f77a01bc8aac7ecf01ddf94e1f80c49eb",
+      "type": "pinned 7-Zip official installer and source staging",
+      "scope": "10/10 scoped regressions PASS; real Windows preparation and staging SUCCESS; official binary/DLL hashes match prior dedicated run; no full dedicated rebuild, no upload, no reproducible build or distribution approval",
+      "evidence": "docs/evidence/task18/pinned-sevenzip-run-49589382428.txt"
     }
   ],
   "technical_checkpoint": {
