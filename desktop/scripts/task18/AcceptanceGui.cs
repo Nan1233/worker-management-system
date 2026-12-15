@@ -30,6 +30,10 @@ static class AcceptanceGui {
         p.StartInfo=new ProcessStartInfo(exe,args){WorkingDirectory=cwd,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         p.StartInfo.EnvironmentVariables["PATH"]=Path.Combine(cwd,"runtime")+";"+Environment.GetEnvironmentVariable("PATH");
         p.StartInfo.EnvironmentVariables["PYTHONNOUSERSITE"]="1";
+        p.StartInfo.EnvironmentVariables.Remove("PYTHONHOME");
+        p.StartInfo.EnvironmentVariables["PYTHONUTF8"]="1";
+        p.StartInfo.StandardOutputEncoding=Encoding.UTF8;
+        p.StartInfo.StandardErrorEncoding=Encoding.UTF8;
         p.StartInfo.EnvironmentVariables.Remove("PYTHONPATH");
         p.Start();
         var output=p.StandardOutput.ReadToEndAsync(); var error=p.StandardError.ReadToEndAsync();
@@ -49,7 +53,20 @@ static class AcceptanceGui {
                 int py=Run(Path.Combine(root,"runtime","python.exe"),"--version",root,Path.Combine(root,"python.log"));
                 int node=Run(Path.Combine(root,"runtime","node.exe"),"--version",root,Path.Combine(root,"node.log"));
                 if(py!=0||node!=0||!File.Exists(Path.Combine(root,"fixtures","manifest.json"))||!File.Exists(Path.Combine(root,"verify-office2016.ps1"))) return 1;
-                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS fixture manifest\nPASS COM harness\n");
+                string unicode=Path.Combine(root,"Kiểm tra đường dẫn có dấu");
+                Directory.CreateDirectory(unicode);
+                int missing=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(unicode)+" "+Quote(Path.Combine(root,"delivery-manifest.json")),root,Path.Combine(root,"negative.log"));
+                if(missing==0 || !File.ReadAllText(Path.Combine(root,"negative.log")).Contains("missing or unsafe file")) return 1;
+                string probe=Path.Combine(unicode,"báo cáo.txt");
+                File.WriteAllText(probe,"Kiểm tra tiếng Việt",Encoding.UTF8);
+                string zip=Path.Combine(root,"report.zip");
+                ZipFile.CreateFromDirectory(unicode,zip);
+                using(var z=ZipFile.OpenRead(zip)){
+                    var entry=z.GetEntry("báo cáo.txt");
+                    if(entry==null)return 1;
+                    using(var reader=new StreamReader(entry.Open()))if(reader.ReadToEnd()!="Kiểm tra tiếng Việt")return 1;
+                }
+                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS fixture manifest\nPASS COM harness\nPASS bundled delivery verifier negative Unicode path\nPASS Unicode report ZIP roundtrip\n");
                 return 0;
             } finally {Directory.Delete(root,true);}
         }

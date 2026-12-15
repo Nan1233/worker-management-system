@@ -1,0 +1,8 @@
+2026-12-15T14:24:40.9629239Z 72b0b95e39ea8bebd32212df6fac9fdadd9e2591
+2026-12-15T14:24:47.7850086Z [36;1mif ($LASTEXITCODE) { throw 'compile failed' }[0m
+2026-12-15T14:24:58.3555720Z added 335 packages in 10s
+2026-12-15T14:25:04.1511890Z TASK18_SYNTHETIC_EXPORTS_READY 9
+2026-12-15T14:25:23.4872576Z error CS1504: Source file 'd:\a\worker-management-system\worker-management-system\AcceptanceGui.cs' could not be opened ('The system cannot find the file specified. ')
+2026-12-15T14:25:23.5966194Z [31;1m[0m[36;1m[36;1m  22 | [0m if ($LASTEXITCODE) { [36;1mthrow 'compile failed'[0m }[0m
+2026-12-15T14:25:23.5968579Z [31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mcompile failed[0m
+2026-12-15T14:25:23.6332737Z ##[error]Process completed with exit code 1.

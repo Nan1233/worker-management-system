@@ -55,6 +55,15 @@
       "scope": "7/7 SCOPED PASS LOCK; no live upload",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49558433513",
       "evidence": "docs/evidence/task18/publisher-run-49558433513.txt"
+    },
+    {
+      "run": 49562410926,
+      "job": 152605444339,
+      "source": "72b0b95e39ea8bebd32212df6fac9fdadd9e2591",
+      "type": "dedicated GUI build failure log",
+      "scope": "Compiler CS1504; nine synthetic workbooks generated; no EXE",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49562410926",
+      "evidence": "docs/evidence/task18/gui-run-49562410926.txt"
     }
   ]
 }

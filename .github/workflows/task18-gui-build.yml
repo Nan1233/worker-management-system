@@ -41,7 +41,8 @@ jobs:
           Remove-Item "$payload/runtime/Lib/site-packages" -Recurse -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          & $csc /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$root/payload.zip,payload.zip" "/out:$root/KTC-Task18-Acceptance.exe" desktop/scripts/task18/AcceptanceGui.cs
+          $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
+          & $csc /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$root/payload.zip,payload.zip" "/out:$root/KTC-Task18-Acceptance.exe" "$source"
           if ($LASTEXITCODE) { throw 'compile failed' }
           $proc=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--self-test `"$root/self-test.txt`"" -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "EXE self-test failed: $($proc.ExitCode)" }
