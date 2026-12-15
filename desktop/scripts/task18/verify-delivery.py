@@ -57,8 +57,15 @@ def xlsx(p,expected):
             if v is None: return None
             if cell.get('t')=='s': return strings[int(v.text)]
             return v.text
+        def cell_values(sheet):
+            cells={}
+            for c in sheet.findall('.//m:c',ns):
+                address=c.get('r')
+                require(address and address not in cells,'duplicate cell or missing address')
+                cells[address]=value(c)
+            return cells
         meta=sheet_xml(matches[0])
-        cells={c.get('r'):value(c) for c in meta.findall('.//m:c',ns)}
+        cells=cell_values(meta)
         cfg=json.loads(cells['A1'])
         require(cfg['sheetName']==expected['sheet'],'sheet metadata mismatch')
         require(cells.get('A3')==str(expected['id']),'metadata report identity mismatch')
@@ -74,9 +81,9 @@ def xlsx(p,expected):
                 i,j=divmod(i-1,26);out=chr(65+j)+out
             return out
         data=sheet_xml(visible[0])
-        vals={c.get('r'):value(c) for c in data.findall('.//m:c',ns)}
-        ids=[k for k,v in vals.items() if re.fullmatch(letter(columns['id'])+r'\d+',k) and v==str(expected['id'])]
-        require(len(ids)==1,'visible report count mismatch')
+        vals=cell_values(data)
+        ids=[k for k,v in vals.items() if re.fullmatch(letter(columns['id'])+r'\d+',k) and int(re.search(r'\d+$',k).group())>=3 and v not in (None,'')]
+        require(len(ids)==1 and vals[ids[0]]==str(expected['id']),'visible report count or identity mismatch')
         row=re.search(r'\d+$',ids[0]).group()
         require(float(vals[letter(columns['ok'])+row])==expected['output'],'visible output mismatch')
         require(not any(c.get('t')=='e' for c in data.findall('.//m:c',ns)),'cached Excel error')

@@ -1,0 +1,34 @@
+test_corrupt_zip (test_delivery_xlsx.DeliveryXLSX.test_corrupt_zip) ... ok
+test_duplicate_cell (test_delivery_xlsx.DeliveryXLSX.test_duplicate_cell) ... FAIL
+test_duplicate_id (test_delivery_xlsx.DeliveryXLSX.test_duplicate_id) ... ok
+test_extra_report (test_delivery_xlsx.DeliveryXLSX.test_extra_report) ... FAIL
+test_missing_metadata (test_delivery_xlsx.DeliveryXLSX.test_missing_metadata) ... ok
+test_valid (test_delivery_xlsx.DeliveryXLSX.test_valid) ... ok
+test_visible_metadata (test_delivery_xlsx.DeliveryXLSX.test_visible_metadata) ... ok
+test_wrong_id (test_delivery_xlsx.DeliveryXLSX.test_wrong_id) ... ok
+test_wrong_metadata_output (test_delivery_xlsx.DeliveryXLSX.test_wrong_metadata_output) ... ok
+test_wrong_version (test_delivery_xlsx.DeliveryXLSX.test_wrong_version) ... ok
+test_wrong_visible_output (test_delivery_xlsx.DeliveryXLSX.test_wrong_visible_output) ... ok
+
+======================================================================
+FAIL: test_duplicate_cell (test_delivery_xlsx.DeliveryXLSX.test_duplicate_cell)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/ktc-delivery/test_delivery_xlsx.py", line 98, in test_duplicate_cell
+    with self.assertRaisesRegex(ValueError, 'duplicate cell'): v.xlsx(self.p, EXPECTED)
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_extra_report (test_delivery_xlsx.DeliveryXLSX.test_extra_report)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/ktc-delivery/test_delivery_xlsx.py", line 94, in test_extra_report
+    with self.assertRaisesRegex(ValueError, 'report count'): v.xlsx(self.p, EXPECTED)
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.015s
+
+FAILED (failures=2)

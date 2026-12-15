@@ -1,0 +1,16 @@
+test_corrupt_zip (test_delivery_xlsx.DeliveryXLSX.test_corrupt_zip) ... ok
+test_duplicate_cell (test_delivery_xlsx.DeliveryXLSX.test_duplicate_cell) ... ok
+test_duplicate_id (test_delivery_xlsx.DeliveryXLSX.test_duplicate_id) ... ok
+test_extra_report (test_delivery_xlsx.DeliveryXLSX.test_extra_report) ... ok
+test_missing_metadata (test_delivery_xlsx.DeliveryXLSX.test_missing_metadata) ... ok
+test_valid (test_delivery_xlsx.DeliveryXLSX.test_valid) ... ok
+test_visible_metadata (test_delivery_xlsx.DeliveryXLSX.test_visible_metadata) ... ok
+test_wrong_id (test_delivery_xlsx.DeliveryXLSX.test_wrong_id) ... ok
+test_wrong_metadata_output (test_delivery_xlsx.DeliveryXLSX.test_wrong_metadata_output) ... ok
+test_wrong_version (test_delivery_xlsx.DeliveryXLSX.test_wrong_version) ... ok
+test_wrong_visible_output (test_delivery_xlsx.DeliveryXLSX.test_wrong_visible_output) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.018s
+
+OK
