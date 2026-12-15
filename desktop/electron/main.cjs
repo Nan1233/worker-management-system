@@ -2170,6 +2170,7 @@ ipcMain.on('ktc-frontend-painted', (event) => {
   // Only our own window may mark first paint; no renderer data is accepted.
   if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && isTrustedIpcSender(event, TRUSTED_RENDERER_FILES)) {
     global.__KTC_STARTUP_MARK__?.('frontend_painted');
+    void writeLog('INFO', 'TRUSTED_FRONTEND_PAINTED');
   }
 });
 

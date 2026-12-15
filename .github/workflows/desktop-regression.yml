@@ -40,10 +40,14 @@ jobs:
         run: npm run test:portable-upgrade
       - name: Startup regression
         run: npm run test:startup-performance && npm run test:startup-crash
+      - name: Smoke verdict regression
+        run: node --test tests/device-smoke.test.cjs
+      - name: Build bundled TEST frontend
+        run: node scripts/buildBundledFrontend.cjs
       - name: Build Windows x64 portable EXE (TEST profile)
-        run: npm run dist:portable:quick
+        run: npx electron-builder --win portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never
       - name: Build Windows x64 Setup (TEST profile, no publish)
-        run: npm run dist:setup:quick
+        run: npx electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
       - name: Verify Setup EXE exists
         shell: pwsh
         run: |
@@ -71,5 +75,21 @@ jobs:
         with:
           name: ktc-portable-test-windows-x64
           path: desktop/release/KTC-Production-Control.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: Actual Setup and Portable renderer smoke
+        run: npm run device:smoke
+      - name: Artifact checksums and field acceptance kit
+        shell: pwsh
+        run: |
+          Get-FileHash release/KTC-Production-Control*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content release/SHA256SUMS.txt
+          Copy-Item ../docs/TASK18_FIELD_RUNTIME_ACCEPTANCE.md release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: task18-field-acceptance-kit
+          path: |
+            desktop/release/KTC-Production-Control*.exe
+            desktop/release/SHA256SUMS.txt
+            desktop/release/TASK18_FIELD_RUNTIME_ACCEPTANCE.md
           if-no-files-found: error
           retention-days: 7
