@@ -299,7 +299,7 @@ async function createEvent({ actor, data, req = null }) {
     } else {
       await assertUniquePhysicalEvent(connection, { processId: ctx.process.id, machineId: ctx.machine.id, productCode: ctx.resolved.productCode, workDate, shift });
     }
-    const snapshots = lines.map(line => line.exclude_kqd_from_tt_snapshot ?? line.exclude_kqd_from_tt);
+    const snapshots = lines.map(line => line.exclude_kqd_from_tt);
     const rawSnapshot = snapshots.length ? snapshots[0] : ctx.resolved.excludeKqdFromTt;
     const validSnapshot = value => value === 0 || value === 1 || value === '0' || value === '1';
     if (!validSnapshot(rawSnapshot) || snapshots.some(value => !validSnapshot(value) || Number(value) !== Number(rawSnapshot))) {

@@ -48,7 +48,7 @@ test('one GC worker operating several physical machines counts each event once',
 
 // VM isolates the real service's lazy DB imports without touching any other
 // test process or opening a production/TiDB connection.
-function serviceFixture({ tempLineEventId = null, participantWorkers = [11], runProducts = [] } = {}) {
+function serviceFixture({ tempLineEventId = null, participantWorkers = [11], runProducts = [], lineSnapshots = [0], reportSnapshot = 1 } = {}) {
   const servicePath = path.resolve(__dirname, '../services/machineProductionEventService.js');
   const source = fs.readFileSync(servicePath, 'utf8');
   const state = {
@@ -90,7 +90,7 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11], run
       if (/COALESCE\(max_workers_per_machine/.test(sql)) return [[{ id: 5, machine_code: '5', max_workers_per_machine: 2 }]];
       if (/INSERT INTO machine_production_events/.test(sql)) {
         const id = 800 + state.runs.size;
-        state.runs.set(id, { ...state.event, id, product_code: params[3] });
+        state.runs.set(id, { ...state.event, id, product_code: params[3], exclude_kqd_from_tt_snapshot: params[16] });
         return [{ insertId: id }];
       }
       if (/SELECT id FROM machines WHERE id=\? FOR UPDATE/.test(sql)) return [[{ id: 5 }]];
@@ -106,6 +106,7 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11], run
         return [[{
           id: run ? params[0] : 20, machine_event_id: run ? run.eventId : state.tempLineEventId,
           machine_id: 5, machine_code: '5', product_code: run?.product || 'PX',
+          exclude_kqd_from_tt: lineSnapshots[run ? params[0]-30 : 0], exclude_kqd_from_tt_snapshot: reportSnapshot,
           report_id: 99, worker_id: 11, process_id: 1,
           work_date: '2026-11-12', shift: 'A', status: 'pending'
         }]];
@@ -142,7 +143,7 @@ function serviceFixture({ tempLineEventId = null, participantWorkers = [11], run
     if (request === '../config/db') return db;
     if (request === './standardResolutionService') return {
       createStandardResolver: () => ({ resolveStandard: async ({ productCode }) => ({
-        productCode, standardOutput: 100, source: 'DEFAULT'
+        productCode, standardOutput: 100, source: 'DEFAULT', excludeKqdFromTt: 0
       }) })
     };
     if (request === './auditService') return {
@@ -201,7 +202,7 @@ test('two concurrent approvals of the same event yield exactly one transition', 
 
 test('GC X → Y → X creates three events while retrying the same pending line reuses its event', async () => {
   const products = ['PX', 'PY', 'PX'];
-  const { service, state } = serviceFixture({ runProducts: products });
+  const { service, state } = serviceFixture({ runProducts: products, lineSnapshots: [0,1,0] });
   const actor = { id: 3, role: 'manager' };
   const create = (index) => service.createEvent({ actor, data: {
     process_id: 1, machine_id: 5, machine_code: '5', product_code: products[index],
@@ -215,6 +216,7 @@ test('GC X → Y → X creates three events while retrying the same pending line
   assert.equal(new Set([first.id, second.id, third.id]).size, 3);
   assert.equal(retry.id, third.id);
   assert.equal(state.runs.size, 3);
+  assert.deepEqual([first,second,third,retry].map(e=>e.exclude_kqd_from_tt_snapshot),[0,1,0,0]);
   assert.equal(state.auditCalls, 3);
 });
 
@@ -324,4 +326,10 @@ test('an unlinked GC run does not inherit an earlier approved event for the same
     context: { processCode: 'GC', candidateRows: [earlierRun], machineByCode: new Map([['5',{max_workers_per_machine:2}]]) }
   }), { code: 'MACHINE_EVENT_REQUIRED' });
   assert.equal(line.machine_event_id, undefined);
+});
+
+test('event creation rejects missing line snapshot and rolls back before insert', async()=>{
+ const {service,state}=serviceFixture({runProducts:['PX'],lineSnapshots:[null],reportSnapshot:1});
+ await assert.rejects(service.createEvent({actor:{id:3,role:'manager'},data:{process_id:1,machine_id:5,machine_code:'5',product_code:'PX',work_date:'2026-11-12',shift:'A',physical_ok_quantity:100,machine_time_hours:2,temp_machine_line_ids:[30]}}),{code:'MACHINE_EVENT_SNAPSHOT_INVALID'});
+ assert.equal(state.rollbacks,1);assert.equal(state.commits,0);assert.equal(state.runs.size,0);assert.equal(state.auditCalls,0);
 });
