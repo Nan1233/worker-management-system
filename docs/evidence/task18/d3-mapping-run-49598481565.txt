@@ -1,0 +1,96 @@
+T18-D3 regression evidence
+Source a90711add745f227ab95a79f4018252eef8ad87b
+Run 49598481565 completed SUCCESS
+
+## T18-D3 — component mapping / runtime collection regression checkpoint (2026-12-16 ICT)
+Source a90711add745f227ab95a79f4018252eef8ad87b; run 49598481565 completed SUCCESS; Ubuntu job 152734904098 38/38 (17 D1 rerun, 16 existing mapping rerun, 5 new completion); Windows job 152734904687 17/17 D2 rerun. 55 PASS, 0 FAIL, 0 SKIP; 203 distinct historical scoped checks (198+5). Official 17/20 (85%). Real @electron/asar 3.4.1 package-native fixture SHA256 91e5c4cf4a4980bd357857f4354822c864cc4d0ff7ceebbcb6a309e209f9f33a; logical owner 9e311fa4404df68e24a7a443097a7dc4fa2ce9a8987b3bf8347238873903f6bf; 10 member oracle, 0 ownership/duplicate/orphan/consolidation mismatch. Actual trusted runner Node 22.23.5 and Python 3.14.4 probes pass; source/run values in unit tests are synthetic contract values, not package attestation. Electron packaged-main identity expanded to capture four process.versions values and source/run; contract test PASS, actual dedicated runtime capture deferred D6. 7-Zip digest/evidence mapping regression uses pinned digest rows, not fresh distributed bytes. 12,000-row synthetic mapping test PASS. Windows actual managed EXE and AcceptanceGui.cs synthetic payload PASS, no entrypoint execution in fixture. Evidence docs/evidence/task18/d3-mapping-run-49598481565.txt. No actual package SBOM, distribution approval, or license compliance claim. D3 scoped regression PASS; actual-package verification remains D6. Native DLL file-version collection not implemented in collector; native components without trusted version claims remain unresolved. Generator runtime evidence envelope checks source/run and per-layer binary digest but does not yet strictly enforce every per-claim provenance/method/status field (legacy test claims remain accepted). Actual same-build provenance and native metadata must be completed before full D3 lock. T18-D3 OPEN; D4–D7 not started. Preserve T18-A/B/C, D1/D2 scoped PASS, SX3 NULL, CAN/EP OFF, PR396 Draft. No upload/publish/DB changes.
+
+Job 152734904098
+2026-12-15T17:08:45.3750750Z ASAR_MINIMATCH_VERSION=3.1.5
+2026-12-15T17:08:45.3940782Z ASAR_VERSION=3.4.1
+2026-12-15T17:08:45.3941276Z FIXTURE_SHA256=1d1d5fa9d1acb5e76fde22d4be1e465566c1a45553a839c63005b59f2b5799f9
+2026-12-15T17:08:45.4999954Z test_case_collision (test_sbom_asar.AsarTests.test_case_collision) ... ok
+2026-12-15T17:08:45.5007156Z test_count_limit (test_sbom_asar.AsarTests.test_count_limit) ... ok
+2026-12-15T17:08:45.5012950Z test_duplicate_json (test_sbom_asar.AsarTests.test_duplicate_json) ... ok
+2026-12-15T17:08:45.5030574Z test_extra (test_sbom_asar.AsarTests.test_extra) ... ok
+2026-12-15T17:08:45.5041102Z test_invalid_offset (test_sbom_asar.AsarTests.test_invalid_offset) ... ok
+2026-12-15T17:08:45.5047174Z test_limits (test_sbom_asar.AsarTests.test_limits) ... ok
+2026-12-15T17:08:45.5054749Z test_missing (test_sbom_asar.AsarTests.test_missing) ... ok
+2026-12-15T17:08:45.5089987Z test_nested_integration (test_sbom_asar.AsarTests.test_nested_integration) ... ok
+2026-12-15T17:08:45.5110251Z test_no_integrity_independent_oracle (test_sbom_asar.AsarTests.test_no_integrity_independent_oracle) ... ok
+2026-12-15T17:08:45.5129044Z test_overlap (test_sbom_asar.AsarTests.test_overlap) ... ok
+2026-12-15T17:08:45.5146943Z test_packed_tamper (test_sbom_asar.AsarTests.test_packed_tamper) ... ok
+2026-12-15T17:08:45.5170049Z test_real_oracle (test_sbom_asar.AsarTests.test_real_oracle) ... ok
+2026-12-15T17:08:45.5200644Z test_root_integration (test_sbom_asar.AsarTests.test_root_integration) ... ok
+2026-12-15T17:08:45.5209404Z test_symlink (test_sbom_asar.AsarTests.test_symlink) ... ok
+2026-12-15T17:08:45.5226279Z test_truncated (test_sbom_asar.AsarTests.test_truncated) ... ok
+2026-12-15T17:08:45.5236003Z test_unpacked_tamper (test_sbom_asar.AsarTests.test_unpacked_tamper) ... ok
+2026-12-15T17:08:45.5253191Z test_unsafe (test_sbom_asar.AsarTests.test_unsafe) ... ok
+2026-12-15T17:08:45.5253967Z Ran 17 tests in 0.028s
+2026-12-15T17:08:45.5254171Z OK
+2026-12-15T17:08:45.5254645Z ASAR_ORACLE packed=9 unpacked=1 mismatch=0
+2026-12-15T17:08:45.5854208Z test_alias (test_sbom_components.MappingTests.test_alias) ... ok
+2026-12-15T17:08:45.5859017Z test_bad_hash (test_sbom_components.MappingTests.test_bad_hash) ... ok
+2026-12-15T17:08:45.5866548Z test_dev_shipped (test_sbom_components.MappingTests.test_dev_shipped) ... ok
+2026-12-15T17:08:45.5871165Z test_duplicate (test_sbom_components.MappingTests.test_duplicate) ... ok
+2026-12-15T17:08:45.5878836Z test_electron (test_sbom_components.MappingTests.test_electron) ... ok
+2026-12-15T17:08:45.5896228Z test_generator_and_versions (test_sbom_components.MappingTests.test_generator_and_versions) ... ok
+2026-12-15T17:08:45.5904941Z test_gui_runtime (test_sbom_components.MappingTests.test_gui_runtime) ... ok
+2026-12-15T17:08:45.5911048Z test_installer (test_sbom_components.MappingTests.test_installer) ... ok
+2026-12-15T17:08:45.5918321Z test_lock_mismatch (test_sbom_components.MappingTests.test_lock_mismatch) ... ok
+2026-12-15T17:08:45.5922623Z test_missing_owner (test_sbom_components.MappingTests.test_missing_owner) ... ok
+2026-12-15T17:08:45.5927177Z test_no_evidence (test_sbom_components.MappingTests.test_no_evidence) ... ok
+2026-12-15T17:08:45.5929253Z test_provenance (test_sbom_components.MappingTests.test_provenance) ... ok
+2026-12-15T17:08:45.5934109Z test_seven_tamper (test_sbom_components.MappingTests.test_seven_tamper) ... ok
+2026-12-15T17:08:45.5937857Z test_unknown_layer (test_sbom_components.MappingTests.test_unknown_layer) ... ok
+2026-12-15T17:08:45.5943539Z test_unknown_native (test_sbom_components.MappingTests.test_unknown_native) ... ok
+2026-12-15T17:08:45.5957149Z test_unpacked_owner (test_sbom_components.MappingTests.test_unpacked_owner) ... ok
+2026-12-15T17:08:45.5958067Z Ran 16 tests in 0.012s
+2026-12-15T17:08:45.5965438Z OK
+2026-12-15T17:08:45.6534296Z ASAR_MINIMATCH_VERSION=3.1.5
+2026-12-15T17:08:45.6722609Z ASAR_VERSION=3.4.1
+2026-12-15T17:08:45.6723284Z FIXTURE_SHA256=91e5c4cf4a4980bd357857f4354822c864cc4d0ff7ceebbcb6a309e209f9f33a
+2026-12-15T17:08:45.7133171Z test_electron_contract (test_d3_completion.CompletionTests.test_electron_contract) ... ok
+2026-12-15T17:08:45.8589457Z test_large_inventory (test_d3_completion.CompletionTests.test_large_inventory) ... ok
+2026-12-15T17:08:45.8635477Z test_real_package_native (test_d3_completion.CompletionTests.test_real_package_native) ... ok
+2026-12-15T17:08:47.5349896Z test_runtime_actual (test_d3_completion.CompletionTests.test_runtime_actual) ... ok
+2026-12-15T17:08:47.5354895Z test_seven_all_evidence (test_d3_completion.CompletionTests.test_seven_all_evidence) ... ok
+2026-12-15T17:08:47.5355955Z Ran 5 tests in 1.823s
+2026-12-15T17:08:47.5356818Z D3_ORACLE {"component": "9e311fa4404df68e24a7a443097a7dc4fa2ce9a8987b3bf8347238873903f6bf", "ownership_mismatch": 0, "duplicate_files": 0, "orphans": 0, "consolidation_mismatch": 0, "files": 10}
+2026-12-15T17:08:47.5358472Z D3_RUNTIME {"source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "layer": "bundle", "path": "node", "sha256": "2f822d544601dfff107f57d945b649d15c5bf6302595735a6bd9cdc7ee9669bd", "versions": {"node": "22.23.5"}, "method": "trusted-build-runtime-probe", "status": "verified"}
+2026-12-15T17:08:47.5360268Z D3_RUNTIME {"source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "run": "1", "layer": "bundle", "path": "python3.14", "sha256": "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd", "versions": {"python": "3.14.4"}, "method": "trusted-build-runtime-probe", "status": "verified"}
+2026-12-15T17:08:47.5362271Z OK
+2026-12-15T17:08:47.5574915Z 02a674aacc9b279998a7e3daa61477ed9cd3c1c66a61a5bc584ab5791bcf3c37  desktop/scripts/task18/sbom-asar.py
+2026-12-15T17:08:47.5575899Z 332e029195d6eb3a6b8a794784d8bbf7cdfee19abd5fdee198c8c104857b9592  desktop/scripts/task18/package-sbom.py
+2026-12-15T17:08:47.5576673Z ef3da6f2d62ea1beafd200fed70b805b3e96d986e768d57dd4d6926749389ec0  desktop/scripts/task18/create-asar-fixture.cjs
+2026-12-15T17:08:47.5577445Z ea20a69c29fcd1dc70c3f216aee0902a1ac2cb56fe463b4d79b3c1c39808096f  desktop/scripts/task18/test_sbom_asar.py
+2026-12-15T17:08:47.5578199Z 10e91baea88032ee7f96c3339c3dc10e724a649da1cbd68f9f8eeecd31fd78d5  desktop/scripts/task18/sbom-components.py
+2026-12-15T17:08:47.5578974Z c2d1eda15b544b5aad5c275f1b7d37206ef5168b3b639ab4ab3ec33a41948b44  desktop/scripts/task18/test_sbom_components.py
+2026-12-15T17:08:47.5579768Z c744aaeb25c0b4956379d9553934bcb17c143740b1a986ad4f89b3b39866b715  desktop/scripts/task18/collect-runtime-evidence.py
+2026-12-15T17:08:47.5580238Z 61df6a6d7f05552a3dc5c180dbaa24c26a58c86511bd88cad835515d2fcfc392  desktop/scripts/task18/test_d3_completion.py
+2026-12-15T17:08:47.5580694Z 1d5920243dc70c3e8c4ab0eeafefed9514b4f786e4046b74bf61287ca8cf95c5  desktop/scripts/task18/packaged-runtime.cjs
+2026-12-15T17:08:47.5581184Z 6331cf1097fb82b35caa92cb44e5c91abde2943b711e7a7ba3481dc044d430ae  desktop/scripts/task18/asar-fixture-tool/package.json
+2026-12-15T17:08:47.5581798Z 90071fcaca295eb48547ad5ad4aa7805035cf33ee7dd19d893aa23d6bbcd29a6  desktop/scripts/task18/asar-fixture-tool/package-lock.json
+
+Job 152734904687
+2026-12-15T17:08:54.5051014Z test_actual_gui_source (test_gui_resource.ResourceTests.test_actual_gui_source) ... ok
+2026-12-15T17:08:55.1876491Z test_case_collision (test_gui_resource.ResourceTests.test_case_collision) ... ok
+2026-12-15T17:08:56.0194342Z test_changed_resource (test_gui_resource.ResourceTests.test_changed_resource) ... ok
+2026-12-15T17:08:56.0407281Z test_duplicate (test_gui_resource.ResourceTests.test_duplicate) ... C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\zipfile\__init__.py:1611: UserWarning: Duplicate name: 'same'
+2026-12-15T17:08:57.6236446Z test_extraction_limit (test_gui_resource.ResourceTests.test_extraction_limit) ... ok
+2026-12-15T17:08:58.2787770Z test_invalid_exe (test_gui_resource.ResourceTests.test_invalid_exe) ... ok
+2026-12-15T17:08:58.9802880Z test_invalid_zip (test_gui_resource.ResourceTests.test_invalid_zip) ... ok
+2026-12-15T17:08:59.7561651Z test_missing_resource (test_gui_resource.ResourceTests.test_missing_resource) ... ok
+2026-12-15T17:09:00.4779683Z test_nested_integration (test_gui_resource.ResourceTests.test_nested_integration) ... ok
+2026-12-15T17:09:01.1614224Z test_original_mismatch (test_gui_resource.ResourceTests.test_original_mismatch) ... ok
+2026-12-15T17:09:01.1683505Z test_preembed_without_gui (test_gui_resource.ResourceTests.test_preembed_without_gui) ... ok
+2026-12-15T17:09:01.8710359Z test_real_fixture_oracle (test_gui_resource.ResourceTests.test_real_fixture_oracle) ... ok
+2026-12-15T17:09:02.7493584Z test_resource_limit (test_gui_resource.ResourceTests.test_resource_limit) ... ok
+2026-12-15T17:09:03.4924238Z test_root_integration (test_gui_resource.ResourceTests.test_root_integration) ... ok
+2026-12-15T17:09:04.2157739Z test_traversal (test_gui_resource.ResourceTests.test_traversal) ... ok
+2026-12-15T17:09:05.0203032Z test_wrong_exe_hash (test_gui_resource.ResourceTests.test_wrong_exe_hash) ... ok
+2026-12-15T17:09:05.7893767Z test_wrong_name (test_gui_resource.ResourceTests.test_wrong_name) ... ok
+2026-12-15T17:09:05.7895314Z Ran 17 tests in 13.971s
+2026-12-15T17:09:05.7895642Z OK
+2026-12-15T17:09:05.7896828Z GUI_SOURCE_ORACLE {"size": 730, "embedded_sha256": "ed350e384734d6ce7dce1efba969469e779cd7f90948ebc5d160c4e2bb9efbf6", "exe_sha256": "92e86db654a8d18362f5e338b16833388fb86609ee174d7a6dbc31aa4ed9fa1f"}
+2026-12-15T17:09:05.7899960Z GUI_ORACLE {"exe_sha256": "04f20a1f210e8e4e36c491945a7a0dcc0ca080862ef796b216af1e286780b90e", "embedded_sha256": "3d19a6e10afe727adb250a90c4d40a5c0c58b1c1f4d690f84d29ab8b2c666517", "size": 730, "original_sha256": "3d19a6e10afe727adb250a90c4d40a5c0c58b1c1f4d690f84d29ab8b2c666517", "files": 6, "mismatch": 0, "duplicates": 0, "entrypoint_executed": false}
