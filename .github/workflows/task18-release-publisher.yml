@@ -1,0 +1,47 @@
+name: Task18 dedicated release publisher
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: Approved dedicated synthetic artifact ID
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false && github.event_name == 'push' && contains(github.event.head_commit.message || '', '[task18-publisher-test]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s desktop/scripts/task18 -p test_publish_acceptance.py -v
+      - run: sha256sum desktop/scripts/task18/publish-acceptance.py desktop/scripts/task18/test_publish_acceptance.py
+  publish:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: task18-release-publisher
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish only previously reviewed bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCEPTANCE_ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: python3 desktop/scripts/task18/publish-acceptance.py
+      - name: Persist verified index
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/evidence/task18/ARTIFACT_INDEX.json
+          git commit -m "docs(task18): index verified dedicated release [skip ci]"
+          git push origin HEAD:validation/task18-windows-office2016

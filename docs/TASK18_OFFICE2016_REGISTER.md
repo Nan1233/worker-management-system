@@ -155,3 +155,7 @@ Created docs/evidence/task18/ARTIFACT_INDEX.json with original run/source/checks
 
 ## Archive admission SCOPED PASS LOCK
 Run49550590605 Job152563474130 SUCCESS, 7/7 PASS, 0 FAIL in 0.004s. Actual log and runner SHA256 in docs/evidence/task18/archive-run-49550590605.txt. Indexed this evidence. Lock admission functions only, no real release or publisher acceptance. Artifact16881823751 remains blocked (production-profile binaries not approved); do not publish. Official17/20 (85%), Task18 OPEN, no repeat of locked tests.
+
+
+## Dedicated release publisher implementation
+Added publish-acceptance.py, seven new publisher tests with fake transport and real ZIP/hash checks, and dedicated read-only marker regression / explicit manual write-permission workflow. Only reviewed dedicated synthetic archives allowed; legacy production-profile entry explicitly rejected. Draft prerelease creation, exact source and inventory, duplicate checks, independent asset redownload before publishing, non-latest release and index update implemented. No real upload requested; no approved entry exists. Regression triggered, not yet verified. Live GitHub transport and post-publication idempotence remain untested; do not claim release acceptance. Next verify new run and implement dedicated GUI. Official17/20 (85%), no live changes or repeated locked tests.
