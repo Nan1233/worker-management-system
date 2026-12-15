@@ -56,7 +56,7 @@ function classify(paths,ref='') {
  }
  return result;
 }
-if(require.main===module){
+function main(){
  let paths;
  try {
   if(process.env.EVENT!=='push'||!/^[a-f0-9]{40}$/.test(process.env.BEFORE||'')||/^0+$/.test(process.env.BEFORE))throw Error('unknown base');
@@ -67,9 +67,10 @@ if(require.main===module){
   fs.appendFileSync(process.env.GITHUB_OUTPUT,'run='+run+'\n');
   console.log(JSON.stringify({paths,run}));
  }else{
- const result=classify(paths,process.env.GITHUB_REF);
+ const result=process.env.GITHUB_REF==='refs/heads/validation/task16-fast-lint-cache'?{backend:true,frontend:true,desktop:true}:classify(paths,process.env.GITHUB_REF);
  fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(result).map(([k,v])=>k+'='+v+'\n').join(''));
  console.log(JSON.stringify({paths,result}));
  }
 }
-module.exports={classify,legacyMatches};
+if(require.main===module)main();
+module.exports={classify,legacyMatches,main};

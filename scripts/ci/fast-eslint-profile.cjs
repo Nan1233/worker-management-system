@@ -25,6 +25,12 @@ async function formatter(results){
  const stylish=await new ESLint().loadFormatter('stylish');
  const report=summarize(results);
  if(!report.observedFiles)throw Error('Missing static-components per-file ESLint statistics');
+ if(process.env.FAST_LINT_PARITY_FILE){
+  const fs=require('node:fs'),crypto=require('node:crypto');
+  const stable=results.map(({stats,...r})=>({...r,filePath:path.relative(process.cwd(),r.filePath)})).sort((a,b)=>a.filePath.localeCompare(b.filePath));
+  const digest=crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex');
+  fs.writeFileSync(process.env.FAST_LINT_PARITY_FILE,JSON.stringify({files:stable.length,digest}));
+ }
  return (await stylish.format(results))+'\nFAST_STATIC_COMPONENTS_PROFILE '+JSON.stringify(report)+'\n';
 }
 module.exports=formatter;
