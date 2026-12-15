@@ -11,6 +11,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   feedback:
+    # Read docs/FAST_OPTIMIZATION_REGISTER.md before changing this architecture.
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [core, lint]
     runs-on: ubuntu-latest
     steps:
       - name: Minimal exact-SHA checkout
@@ -82,7 +87,7 @@ jobs:
       # retain existing per-area archives and npm ci fallback.
       - uses: actions/cache/restore@v4
         id: installed-full
-        if: steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true'
+        if: matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true'
         with:
           path: |
             backend/node_modules
@@ -91,7 +96,7 @@ jobs:
           key: installed-full-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', 'frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', 'desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
       - uses: actions/cache/restore@v4
         id: installed-backend
-        if: steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+        if: matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
         with:
           path: backend/node_modules
           key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-backend-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', '.npmrc') }}
@@ -103,12 +108,13 @@ jobs:
           key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc') }}
       - uses: actions/cache/restore@v4
         id: installed-desktop
-        if: steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+        if: matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
         with:
           path: desktop/node_modules
           key: installed-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-desktop-${{ hashFiles('desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
-      - name: Run all affected regression lanes and aggregate exit codes
+      - name: Run assigned FAST lane (all matrix jobs required)
         env:
+          FAST_LANE: ${{ matrix.lane }}
           CACHE_BACKEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-backend.outputs.cache-hit == 'true' }}
           CACHE_FRONTEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-frontend.outputs.cache-hit == 'true' }}
           CACHE_DESKTOP: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-desktop.outputs.cache-hit == 'true' }}
@@ -117,22 +123,22 @@ jobs:
           SCOPE_DESKTOP: ${{ steps.scope.outputs.desktop }}
         run: bash scripts/ci/rc-fast-feedback.sh
       - uses: actions/cache/save@v4
-        if: success() && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-backend.outputs.cache-hit != 'true'
+        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-backend.outputs.cache-hit != 'true'
         with:
           path: backend/node_modules
           key: ${{ steps.installed-backend.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
-        if: success() && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-frontend.outputs.cache-hit != 'true'
+        if: success() && matrix.lane == 'core' && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-frontend.outputs.cache-hit != 'true'
         with:
           path: frontend/node_modules
           key: ${{ steps.installed-frontend.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
-        if: success() && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-desktop.outputs.cache-hit != 'true'
+        if: success() && matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-desktop.outputs.cache-hit != 'true'
         with:
           path: desktop/node_modules
           key: ${{ steps.installed-desktop.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
-        if: success() && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
         with:
           path: |
             backend/node_modules

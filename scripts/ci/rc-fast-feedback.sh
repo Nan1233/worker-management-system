@@ -88,12 +88,29 @@ frontend_lane() {
   # typecheck writes TS build metadata. They do not share mutable test outputs.
   pids=(); labels=()
   # Start the measured critical path first; retain every command and exit code.
-  start frontend-lint frontend_lint
+  if [[ "${FAST_LANE:-all}" == all ]]; then start frontend-lint frontend_lint; fi
   start frontend-typecheck frontend_typecheck
   start frontend-unit frontend_unit
   join_all
 }
 [[ "${SCOPE_BACKEND:-}" =~ ^(true|false)$ && "${SCOPE_FRONTEND:-}" =~ ^(true|false)$ && "${SCOPE_DESKTOP:-}" =~ ^(true|false)$ ]] || { echo "Invalid scope"; exit 1; }
+# The dedicated lint sibling uses the same exact frontend archive and full lint command.
+# Core owns every regression and contract, plus typecheck. GitHub requires both
+# sibling jobs; neither can mask failure or cancel the other.
+case "${FAST_LANE:-all}" in
+  lint)
+    if [[ "$SCOPE_FRONTEND" == true ]]; then
+      install frontend
+      start frontend-lint frontend_lint
+      join_all
+    else
+      echo "No affected frontend lint executed; this is not a lint PASS." >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit 0
+    ;;
+  core|all) ;;
+  *) echo "Invalid FAST_LANE"; exit 1 ;;
+esac
 if [[ "$SCOPE_FRONTEND" == true ]]; then start frontend frontend_lane; fi
 if [[ "$SCOPE_BACKEND" == true ]]; then start backend backend_lane; fi
 if [[ "$SCOPE_DESKTOP" == true ]]; then start desktop desktop_lane; fi

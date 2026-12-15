@@ -33,7 +33,7 @@ test('full dependency archive is exact, scoped, and preserves per-area cold fall
   assert.ok(full.includes("steps.scope.outputs."+area+" == 'true'"));
   for(const name of ['package-lock.json','package.json','.npmrc'])assert.ok(full.includes(area+'/'+name));
   assert.ok(full.includes(area+'/node_modules'));
-  assert.ok(workflow.includes("id: installed-"+area+"\n        if: steps.scope.outputs."+area+" == 'true' && steps.installed-full.outputs.cache-hit != 'true'"));
+  assert.ok(workflow.includes("id: installed-"+area+"\n        if: "+(area==="frontend"?"":"matrix.lane == 'core' && ")+"steps.scope.outputs."+area+" == 'true' && steps.installed-full.outputs.cache-hit != 'true'"));
   assert.ok(workflow.includes("steps.installed-full.outputs.cache-hit == 'true' || steps.installed-"+area+".outputs.cache-hit == 'true'"));
  }
  assert.ok(full.includes('steps.runtime.outputs.node'));assert.ok(full.includes('steps.runtime.outputs.npm'));assert.ok(full.includes('runner.arch'));assert.ok(full.includes('runner.os'));assert.ok(full.includes("'.npmrc'"));
@@ -179,4 +179,25 @@ test('desktop cache guard rejects missing, wrong-version, wrong-integrity or dev
   fs.rmSync(path.join(dir,'node_modules/dev'),{recursive:true});fs.unlinkSync(path.join(dir,'node_modules/a/package.json'));assert.throws(()=>checkDesktop(dir),/Missing desktop package/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
  console.log('TASK16_FAST_DEPENDENCY_POLICY_PASS');
+});
+
+test('FAST two sibling lanes require all results, preserve exact V2 cache and never cache test results',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const w=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8');
+ const s=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ const reg=fs.readFileSync(path.resolve(__dirname,'../../docs/FAST_OPTIMIZATION_REGISTER.md'),'utf8');
+ assert.ok(reg.includes('Mandatory continuation policy'));assert.ok(reg.includes('49250202019'));
+ assert.match(w,/strategy:\n      fail-fast: false\n      matrix:\n        lane: \[core, lint\]/);
+ assert.ok(!w.includes('continue-on-error'));assert.ok(!w.includes('needs:'));
+ assert.ok(w.includes('FAST_LANE: ${{ matrix.lane }}'));
+ for(const id of ['installed-full','installed-backend','installed-desktop'])assert.ok(w.includes("id: "+id+"\n        if: matrix.lane == 'core' && "));
+ assert.ok(w.includes("id: installed-frontend\n        if: steps.scope.outputs.frontend == 'true'"));
+ assert.equal((w.match(/if: success\(\) && matrix\.lane == 'core'/g)||[]).length,4);
+ assert.ok(w.includes('installed-full-v2-desktop-prod-'));assert.ok(!w.includes('restore-keys:'));
+ assert.match(s,/case "\$\{FAST_LANE:-all\}" in\n  lint\)[\s\S]*?install frontend\n      start frontend-lint frontend_lint\n      join_all[\s\S]*?exit 0\n    ;;\n  core\|all\) ;;/);
+ assert.ok(s.includes('if [[ "${FAST_LANE:-all}" == all ]]; then start frontend-lint frontend_lint; fi'));
+ assert.ok(s.includes('start frontend-typecheck frontend_typecheck'));assert.ok(s.includes('start frontend-unit frontend_unit'));
+ assert.ok(s.includes('start backend backend_lane'));assert.ok(s.includes('start desktop desktop_lane'));
+ assert.ok(s.includes('start scope-contracts node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs'));
+ console.log('TASK16_FAST_SIBLING_LANES_PASS');
 });
