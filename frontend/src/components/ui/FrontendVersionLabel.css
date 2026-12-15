@@ -1,0 +1,4 @@
+.ktc-frontend-version { font-size: 10px; font-weight: 500; line-height: 1.2; white-space: nowrap; color: inherit; opacity: .8; flex-shrink: 0; }
+.ktc-frontend-version-mobile { display: none; }
+@media (max-width: 800px) { .ktc-frontend-version-mobile { display: inline-block; } }
+.management-sidebar-brand .ktc-frontend-version, .login-brand .ktc-frontend-version { display: block; text-align: center; }

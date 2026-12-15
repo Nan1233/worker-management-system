@@ -120,14 +120,34 @@ test('missing permission override tables use role defaults only when metadata qu
 test('permission overrides are applied when both override tables exist', async () => {
   await withPermissionDb(async (sql) => {
     if (/information_schema\.tables/i.test(sql)) return [[{ total: 2 }], []];
-    if (/FROM role_permission_overrides/i.test(sql)) {
-      return [[{ permission_code: 'REPORT_APPROVE', allowed: 0 }], []];
-    }
-    if (/FROM user_permission_overrides/i.test(sql)) return [[], []];
+    if (/UNION ALL/i.test(sql)) return [[{ permission_code: 'REPORT_APPROVE', allowed: 0, override_scope: 'role' }], []];
     throw new Error(`Unexpected query: ${sql}`);
   }, async (service) => {
     const permissions = await service.getEffectivePermissions({ id: 940002, role: 'lead' });
     assert.equal(permissions.has('REPORT_APPROVE'), false, 'explicit role deny must override the default');
+  });
+});
+
+test('cold concurrent permission checks share schema lookup and batch role/user overrides in one query', async () => {
+  let schemaLookups = 0;
+  let overrideLookups = 0;
+  await withPermissionDb(async (sql) => {
+    if (/information_schema\.tables/i.test(sql)) {
+      schemaLookups += 1;
+      await new Promise((resolve) => setImmediate(resolve));
+      return [[{ total: 2 }], []];
+    }
+    if (/UNION ALL/i.test(sql) && /override_scope/i.test(sql)) {
+      overrideLookups += 1;
+      return [[], []];
+    }
+    throw new Error(`Unexpected query: ${sql}`);
+  }, async (service) => {
+    await Promise.all(Array.from({ length: 32 }, (_, index) =>
+      service.getEffectivePermissions({ id: 950000 + index, role: 'worker' })
+    ));
+    assert.equal(schemaLookups, 1, 'concurrent requests share cold schema metadata read');
+    assert.equal(overrideLookups, 32, 'each user still receives an authoritative override lookup');
   });
 });
 

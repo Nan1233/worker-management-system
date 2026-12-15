@@ -77,12 +77,12 @@ test('worker process crash regression: accounting identifiers stay declared and 
 
 test('worker quality section runs hooks before mode-dependent early returns', () => {
   const quality = fs.readFileSync(path.join(root, 'src/pages/worker/components/ProcessQualitySection.tsx'), 'utf8');
-  const stateHook = quality.indexOf('useState<');
-  const layoutEffectHook = quality.indexOf('useLayoutEffect(');
-  const effectHook = quality.indexOf('useEffect(');
   const hiddenReturn = quality.indexOf('if (shouldHide) return null;');
-  assert.ok(stateHook >= 0 && layoutEffectHook > stateHook && effectHook > layoutEffectHook);
-  assert.ok(hiddenReturn > effectHook);
+  assert.ok(hiddenReturn >= 0);
+  // A stateless component is safe too; any future hook must precede the mode return.
+  for (const hook of quality.matchAll(/\buse[A-Z]\w*\s*(?:<[^>]+>)?\s*\(/g)) {
+    assert.ok(hook.index < hiddenReturn, 'hook must precede conditional return: '+hook[0]);
+  }
   assert.ok(!quality.includes('if (usesMultiMachineLines) return null;'));
 });
 
@@ -145,10 +145,12 @@ test('production bundle version replacement matches the frontend and service-wor
   const version = fs.readFileSync(path.join(root, 'src/config/version.ts'), 'utf8');
   const serviceWorker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
   const forceVersion = fs.readFileSync(path.join(root, 'scripts/forceFrontendVersion.cjs'), 'utf8');
-  const frontendVersion = version.match(/FRONTEND_VERSION = desktopDisplayVersion \|\| "([^"]+)"/)?.[1];
+  const frontendVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   assert.match(forceVersion, /const VERSION = require\("\.\.\/package\.json"\)\.version;/);
   const forcedVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   const workerVersion = serviceWorker.match(/const BUILD_VERSION = "([^"]+)"/)?.[1];
+  assert.match(version, /import packageMetadata from "\.\.\/\.\.\/package\.json"/);
+  assert.match(version, /FRONTEND_VERSION = desktopDisplayVersion \|\| packageMetadata\.version/);
   assert.ok(frontendVersion);
   assert.ok(forcedVersion);
   assert.ok(workerVersion);

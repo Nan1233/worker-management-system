@@ -65,57 +65,15 @@ async function repairMachineLineReferences(ids) {
   );
 }
 
-async function findMachineLines(ids) {
+async function findAlreadyApproved(ids, reviewerId, isAdmin = false) {
+  if (!ids.length) return [[]];
   const placeholders = ids.map(() => "?").join(",");
+  const scope = isAdmin ? "" : "AND EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.manager_id=? AND mp.process_id=a.process_id)";
   return db.promise().query(
-    `SELECT ml.id,ml.machine_event_id,ml.machine_id,ml.machine_code,ml.product_code,
-            r.process_id,r.work_date,r.shift,r.machine_no,r.product_name,p.process_code
-       FROM production_temp_machine_lines ml
-       JOIN production_reports_temp r ON r.id=ml.temp_report_id
-       JOIN processes p ON p.id=r.process_id
-      WHERE r.id IN (${placeholders}) AND r.status IN ('pending','need_fix')
-        AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'`, ids);
+    `SELECT a.id,a.source_temp_id,a.work_date FROM production_reports a
+      JOIN production_reports_temp t ON t.id=a.source_temp_id AND t.status='approved' AND t.process_id=a.process_id
+      WHERE a.source_temp_id IN (${placeholders}) AND a.status='approved' ${scope}
+      ORDER BY a.source_temp_id,a.id DESC`, isAdmin ? ids : [...ids, reviewerId]);
 }
 
-async function findApprovedEvents(processIds, workDates) {
-  return db.promise().query(
-    `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status
-       FROM machine_production_events
-      WHERE status='approved'
-        AND process_id IN (${processIds.map(() => "?").join(",")})
-        AND work_date IN (${workDates.map(() => "?").join(",")})
-      ORDER BY id DESC`,
-    [...processIds, ...workDates]);
-}
-
-async function linkMachineEvents(links) {
-  const caseOf = (column) => `CASE id ${links.map(() => "WHEN ? THEN ?").join(" ")} ELSE ${column} END`;
-  const params = [];
-  const pairs = (valueOf) => { for (const link of links) params.push(link.lineId, valueOf(link)); };
-  pairs((l) => l.eventId);
-  const eventParams = params.splice(0);
-  pairs((l) => l.machineId);
-  const machineIdParams = params.splice(0);
-  pairs((l) => l.machineCode);
-  const machineCodeParams = params.splice(0);
-  pairs((l) => l.productCode);
-  const productCodeParams = params.splice(0);
-  return db.promise().query(
-    `UPDATE production_temp_machine_lines
-        SET machine_id=COALESCE(${caseOf("NULL")},machine_id),
-            machine_code=COALESCE(NULLIF(TRIM(machine_code),''),${caseOf("NULL")}),
-            product_code=COALESCE(NULLIF(TRIM(product_code),''),${caseOf("NULL")}),
-            machine_event_id=${caseOf("machine_event_id")}
-      WHERE id IN (${links.map(() => "?").join(",")}) AND machine_event_id IS NULL`,
-    [...machineIdParams, ...machineCodeParams, ...productCodeParams, ...eventParams, ...links.map((l) => l.lineId)]);
-}
-
-async function findAlreadyApproved(ids) {
-  const placeholders = ids.map(() => "?").join(",");
-  return db.promise().query(
-    `SELECT id,source_temp_id,work_date FROM production_reports
-      WHERE source_temp_id IN (${placeholders})
-      ORDER BY source_temp_id,id DESC`, ids);
-}
-
-module.exports = { findLegacyReports, findActiveMachines, insertLegacyMachineLine, repairMachineLineReferences, findMachineLines, findApprovedEvents, linkMachineEvents, findAlreadyApproved };
+module.exports = { findLegacyReports, findActiveMachines, insertLegacyMachineLine, repairMachineLineReferences, findAlreadyApproved };

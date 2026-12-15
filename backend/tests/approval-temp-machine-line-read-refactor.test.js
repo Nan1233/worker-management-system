@@ -13,7 +13,7 @@ vm.runInNewContext(source.slice(start,end),ctx);
 const build=vm.runInNewContext('buildTempMachineLinesRead',ctx);
 test('temp machine line query preserves table, filter and stable ordering',()=>{
  const result=build(42);
- assert.match(result.sql,/SELECT \*\s+FROM production_temp_machine_lines\s+WHERE temp_report_id=\?\s+ORDER BY sort_order ASC, id ASC/);
+ assert.match(result.sql,/SELECT ml\.\*, m\.max_workers_per_machine\s+FROM production_temp_machine_lines ml\s+LEFT JOIN machines m ON m\.id=ml\.machine_id\s+WHERE ml\.temp_report_id=\?\s+ORDER BY ml\.sort_order ASC, ml\.id ASC/);
  assert.deepEqual(Array.from(result.params),[42]);
  assert.equal((result.sql.match(/\?/g)||[]).length,1);
 });

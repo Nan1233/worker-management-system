@@ -15,16 +15,17 @@ export function getStoredReportDeductions(report: any) {
     return parent;
 }
 
-export function mergeEditNgOptions(activeNgOptions: readonly any[], sourceDefects: readonly any[]) {
+export function mergeEditNgOptions(activeNgOptions: readonly any[], sourceDefects: readonly any[], gc = false) {
     const result = [...activeNgOptions] as any[];
     const seen = new Set(result.map((x: any) => String(x.key || x.code || x.label).toUpperCase()));
     sourceDefects.forEach((d: any, index: number) => {
       if (/^CUSTOM_NG_/i.test(s(d.defect_code))) return;
       const code = s(d.defect_code).trim();
       const label = s(d.defect_name || d.defect_label || code || `Lỗi ${index + 1}`).trim();
-      const key = code ? `legacy_ng_${code.toUpperCase()}` : `legacy_ng_${label.toUpperCase().replace(/\W+/g, "_")}`;
+      if (gc && result.some(o => Number(d.defect_type_id) > 0 ? Number(o.id) === Number(d.defect_type_id) : code && s(o.code).toUpperCase() === code.toUpperCase())) return;
+      const key = gc && Number(d.defect_type_id) > 0 ? `legacy_ng_id_${d.defect_type_id}` : code ? `legacy_ng_${code.toUpperCase()}` : `legacy_ng_${label.toUpperCase().replace(/\W+/g, "_")}`;
       if (!seen.has(key.toUpperCase())) {
-        result.push({ key, id: d.defect_type_id, code: code || key, label: code ? `${code} — ${label}` : label });
+        result.push({ key, id: d.defect_type_id, code: code || key, label: gc ? label : code ? `${code} — ${label}` : label });
         seen.add(key.toUpperCase());
       }
     });

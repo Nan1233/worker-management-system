@@ -1,9 +1,9 @@
 # F03 · Lịch sử, chi tiết, chỉnh sửa báo cáo công nhân (nhánh test)
 
 ## Chính sách tạm thời
-- **TẮT** giới hạn công nhân chỉ sửa được trong vòng 10 phút. Chỉ cho công nhân sửa báo cáo tạm `pending`; báo cáo `rejected`, `approved`, `deleted` và trạng thái `need_fix` cũ đều chỉ được xem. `need_fix` đã bị loại khỏi bộ lọc lịch sử; dữ liệu cũ không bị tự động xóa hay thay đổi.
+- **TẮT** giới hạn công nhân chỉ sửa được trong vòng 10 phút. Cho công nhân sửa báo cáo tạm `pending` và `rejected` của chính mình; sửa báo cáo `rejected` sẽ xóa trạng thái từ chối và chuyển lại `pending` trong cùng transaction. Trạng thái `need_fix` cũ chỉ hỗ trợ đọc và vẫn không được sửa; `approved`/`deleted` chỉ được xem.
 - Backend là nguồn xác nhận cuối cùng. Quyền sở hữu vẫn bắt buộc; FE chỉ hiển thị nút.
-- Không cho phép sửa hoặc gửi lại `rejected`.
+- Chỉ cho gửi lại report `rejected` thuộc worker hiện tại; bắt buộc version token, kiểm tra lại scope/validation/capacity, ghi audit và transition `rejected -> pending`. Không chuyển đổi legacy `need_fix`.
 - Mọi thao tác công nhân sửa phải gửi `expected_updated_at`, thiếu hoặc phiên bản cũ bị từ chối HTTP 409 trước khi cập nhật dữ liệu.
 - Giới hạn giờ **cộng dồn/ngày** tiếp tục tắt cho cả tạo và sửa theo quyết định F02; vẫn kiểm tra thời gian hợp lệ của từng dòng máy. Không sửa quy tắc máy dùng chung.
 
@@ -37,7 +37,7 @@ Lưu ý: `temp-edit-regressions.test.js` tạo một HTTP server **cục bộ** 
 ## Tình huống kiểm tra thêm trước khi chốt production
 1. Mở cùng báo cáo `pending` ở hai tab A và B. A sửa lưu thành công; B gửi bản cũ phải nhận 409, không ghi đè.
 2. Công nhân A mở báo cáo của B phải bị từ chối.
-3. Báo cáo `rejected` luôn bị chặn sửa; `need_fix` cũ cũng bị chặn.
+3. Báo cáo `rejected` của worker được sửa và gửi lại; `need_fix` cũ vẫn bị chặn.
 4. Báo cáo `approved` vẫn chỉ xem.
 5. Form sửa máy/NG/trừ giờ khớp validation F02.
 6. Lịch sử chứa `temp id=1` và `approved id=1` vẫn hiển thị hai dòng độc lập.

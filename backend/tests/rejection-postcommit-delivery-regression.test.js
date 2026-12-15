@@ -66,8 +66,10 @@ test('rejection persists audit and commits before any notification delivery', ()
     'recordRejectedTempVersion(row, cleanReason, reviewerId, connection)',
     'AuditService.logActivity(',
     'await commit(connection)',
+    'result = buildRejectionBatchResult(rows)',
+    'await releaseReviewConnection(connection)',
     'await deliverRejectedPostCommitNotifications(postCommitNotifications)',
-    'return buildRejectionBatchResult(rows)',
+    'return result;',
   ];
   const positions = markers.map((marker) => flow.indexOf(marker));
   assert.ok(positions.every((position) => position >= 0), JSON.stringify(positions));

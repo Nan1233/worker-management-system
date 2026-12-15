@@ -28,8 +28,9 @@ export const toggleMachineLineDefect = (
     current: MachineLineState[],
     index: number,
     key: string,
+    processCode = "",
 ): MachineLineState[] => current.map(
-    (line, lineIndex) => lineIndex === index ? toggleMachineDefectLine(line, key) : line,
+    (line, lineIndex) => lineIndex === index ? toggleMachineDefectLine(line, key, undefined, processCode) : line,
 );
 
 /** Edit a defect quantity on a single row, preserving all other machine rows. */
@@ -38,6 +39,7 @@ export const updateMachineLineDefectValue = (
     index: number,
     key: string,
     value: string,
+    processCode = "",
 ): MachineLineState[] => current.map(
-    (line, lineIndex) => lineIndex === index ? updateMachineDefectLine(line, key, value) : line,
+    (line, lineIndex) => lineIndex === index ? updateMachineDefectLine(line, key, value, processCode) : line,
 );

@@ -4,7 +4,7 @@
 -- Before running, create/select the intended target database with utf8mb4.
 -- This file intentionally does NOT CREATE, DROP, or USE a database.
 -- No migrations are executed or required by this file.
--- It creates the 50 canonical tables and seeds process, machine, product-standard,
+-- It creates the 51 canonical tables and seeds process, machine, product-standard,
 -- defect, deduction, machine-standard and global formula master data.
 -- Bootstrap the first administrator separately with backend/scripts/createSuperAdmin.js.
 -- REQUIRED after SQL initialization: run backend/scripts/syncKtcTemplateMasterData.js
@@ -372,6 +372,8 @@ CREATE TABLE production_temp_machine_lines (
   machine_event_id BIGINT NULL,
   machine_id BIGINT NULL,
   machine_code VARCHAR(100) NOT NULL,
+  participation_start_at DATETIME(3) NULL,
+  participation_end_at DATETIME(3) NULL,
   product_standard_id BIGINT NULL,
   standard_version_id BIGINT NULL,
   machine_standard_id BIGINT NULL,
@@ -404,6 +406,8 @@ CREATE TABLE production_report_machine_lines (
   machine_event_id BIGINT NULL,
   machine_id BIGINT NULL,
   machine_code VARCHAR(100) NOT NULL,
+  participation_start_at DATETIME(3) NULL,
+  participation_end_at DATETIME(3) NULL,
   product_standard_id BIGINT NULL,
   standard_version_id BIGINT NULL,
   machine_standard_id BIGINT NULL,
@@ -871,6 +875,23 @@ CREATE TABLE product_standard_variants (
   UNIQUE KEY uq_standard_variant (process_id, work_type, product_code),
   KEY idx_standard_variant_product (process_id, product_code)
 );
+
+-- Report edit proposals: lead/manager can create and maintain proposals without directly changing the pending report.
+CREATE TABLE report_edit_proposals (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    report_id BIGINT NOT NULL,
+    proposer_user_id BIGINT NOT NULL,
+    proposer_role VARCHAR(20) NOT NULL,
+    reason VARCHAR(1000) NOT NULL,
+    proposed_data JSON NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_rep_edit_proposals_report (report_id),
+    KEY idx_rep_edit_proposals_user (proposer_user_id),
+    KEY idx_rep_edit_proposals_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ==================== MASTER DATA SNAPSHOT ====================
 -- ============================================================================
@@ -9948,6 +9969,12 @@ INSERT INTO production_formula_settings
 VALUES ('GLOBAL', NULL, 1, 'ENTERED_X_TRAINING', 'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME', 'OUTPUT_PER_HOUR_DIV_STANDARD', 'NG_DIV_OK_PLUS_NG', 'DATABASE_SNAPSHOT', 80, 95, 100, 110)
 ON DUPLICATE KEY UPDATE apply_training_percent=VALUES(apply_training_percent), output_formula=VALUES(output_formula), output_per_hour_formula=VALUES(output_per_hour_formula), achievement_formula=VALUES(achievement_formula), ng_rate_formula=VALUES(ng_rate_formula), actual_time_formula=VALUES(actual_time_formula), threshold_red=VALUES(threshold_red), threshold_orange=VALUES(threshold_orange), threshold_yellow=VALUES(threshold_yellow), threshold_green=VALUES(threshold_green);
 
+INSERT INTO production_formula_settings
+(scope_code, process_id, apply_training_percent, output_formula, output_per_hour_formula, achievement_formula, ng_rate_formula, actual_time_formula, threshold_red, threshold_orange, threshold_yellow, threshold_green)
+SELECT 'PROCESS:GC', id, 1, 'ENTERED_OUTPUT', 'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME', 'OUTPUT_DIV_PLANNED_OUTPUT', 'NG_DIV_OK_PLUS_NG', 'DATABASE_SNAPSHOT', 80, 95, 100, 110
+FROM processes WHERE UPPER(TRIM(process_code))='GC'
+ON DUPLICATE KEY UPDATE process_id=VALUES(process_id), apply_training_percent=VALUES(apply_training_percent), output_formula=VALUES(output_formula), output_per_hour_formula=VALUES(output_per_hour_formula), achievement_formula=VALUES(achievement_formula), ng_rate_formula=VALUES(ng_rate_formula), actual_time_formula=VALUES(actual_time_formula), threshold_red=VALUES(threshold_red), threshold_orange=VALUES(threshold_orange), threshold_yellow=VALUES(threshold_yellow), threshold_green=VALUES(threshold_green);
+
 -- ==================== 012_factory_machine_rules_20260810.sql ====================
 -- KTC 012 - Quy tắc máy theo thực tế xưởng ngày 10/08/2026.
 -- One-time initialization only; do not rerun against an existing database.
@@ -9981,7 +10008,7 @@ WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ','
  '26','M26','MAY26','MAY-26','MACHINE26','MACHINE-26');
 
 UPDATE machines m JOIN processes p ON p.id = m.process_id
-SET m.max_workers_per_machine = 4, m.output_basis = 'MACHINE'
+SET m.output_basis = 'MACHINE'
 WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ',''),'MÁY','MAY')) IN
 ('5','05','M5','M05','MAY5','MAY05','MAY-5','MACHINE5','MACHINE-5',
  '6','06','M6','M06','MAY6','MAY06','MAY-6','MACHINE6','MACHINE-6',
@@ -12913,7 +12940,7 @@ WHERE source_name = 'Book2(3).xlsx';
 
 -- ============================================================================
 -- POST-INITIALIZATION READ-ONLY CHECKS
--- Expected: table_count=50; processes=9; report rows=0; users/workers=0.
+-- Expected: table_count=51; processes=9; report rows=0; users/workers=0.
 -- All orphan counts and retired MAI standard counts should be 0.
 -- ============================================================================
 SELECT DATABASE() AS selected_database;

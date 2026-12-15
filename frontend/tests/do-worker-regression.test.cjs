@@ -30,7 +30,10 @@ test('DO rejects mismatched NG without a machine and preserves user numbers',()=
   assert.equal(validate([line()]),null);
 });
 test('DO validates every row even if opposite errors cancel in the parent total',()=>{
-  assert.match(validate([line({ngQuantity:'38',defects:{a:'74'}}),line({ngQuantity:'36',defects:{a:'0'}})]),/74.*38/);
+  // Isolate the per-row NG reconciliation invariant from DO's separately
+  // enforced one-machine policy; two synthetic rows are needed to show that
+  // opposite errors cannot cancel at the parent total.
+  assert.match(validateMachineLines({processCode:'DO',machineLines:[line({ngQuantity:'38',defects:{a:'74'}}),line({ngQuantity:'36',defects:{a:'0'}})],isProductValid:()=>true,maxMachines:2}),/74.*38/);
 });
 test('DO explicit AUTO never maps to base; exact canonical spelling retained',()=>{
   const base={product_code:'6270-r7',standard_output:255};

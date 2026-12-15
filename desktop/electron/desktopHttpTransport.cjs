@@ -9,7 +9,7 @@ function createDesktopHttpTransport({ apiBaseUrl: API_BASE_URL, requestTimeoutMs
       const response = await fetch(url, { ...options, signal: controller.signal });
       // Keep the deadline active until the response body has arrived, not
       // merely until headers arrive. Preserve the Response interface.
-      const bytes = response.body ? await response.arrayBuffer() : null;
+      const bytes = response.body && ![204, 205, 304].includes(response.status) ? await response.arrayBuffer() : null;
       return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
     } catch (error) {
       if (error?.name === 'AbortError') {

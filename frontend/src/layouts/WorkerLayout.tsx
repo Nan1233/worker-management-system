@@ -1,3 +1,4 @@
+import { FrontendVersionLabel } from "../components/ui/FrontendVersionLabel";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Bell, ClipboardPenLine, History, Home, LogOut, UserRound } from "lucide-react";
 import { logout } from "../services/authService";
@@ -49,7 +50,7 @@ export default function WorkerLayout() {
           <img src="/ktc-hanoi-logo.png" alt="KTC HANOI" className="worker-brand-logo" />
           <span>
             <strong>KTC HANOI</strong>
-            <small>Công nhân</small>
+            <small>Công nhân <FrontendVersionLabel /></small>
           </span>
         </button>
 
@@ -75,6 +76,7 @@ export default function WorkerLayout() {
       <section className="worker-main">
         <header className="worker-header">
           <button className="worker-header-brand" type="button" onClick={() => navigate("/worker")} aria-label="Về trang chủ"><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" /></button>
+          <FrontendVersionLabel mobileOnly />
           <div className="worker-header-spacer" />
           {can("NOTIFICATION_VIEW")&&<button type="button" className="worker-header-notification" onClick={() => navigate("/worker/notifications")} aria-label="Thông báo">
             <Bell size={20} />

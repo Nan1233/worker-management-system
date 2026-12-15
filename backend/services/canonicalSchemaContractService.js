@@ -85,8 +85,9 @@ function findCreateTableBodies(sql) {
 function normalizeDefault(value) {
   if (value === null || value === undefined) return null;
   let v = String(value).trim().replace(/^DEFAULT\s+/i, '').trim();
+  if (v.toUpperCase() === 'NULL') return null;
   if ((v.startsWith("'") && v.endsWith("'")) || (v.startsWith('"') && v.endsWith('"'))) v = v.slice(1, -1).replace(/''/g, "'");
-  return v.toUpperCase() === 'NULL' ? null : v;
+  return v;
 }
 
 function parseColumnDefinition(definition) {
@@ -95,7 +96,7 @@ function parseColumnDefinition(definition) {
   // it used to fall through to the column regex and surface as a bogus column called "index"
   // (health/ready 503 DATABASE_CONTRACT_INVALID on a freshly built database).
   if (/^(PRIMARY|UNIQUE|KEY|INDEX|CONSTRAINT|FULLTEXT|SPATIAL|FOREIGN|CHECK)\b/i.test(text)) return null;
-  const match = /^`?([A-Za-z0-9_]+)`?\s+([A-Za-z]+(?:\s+UNSIGNED)?(?:\s*\([^)]*\))?)([\s\S]*)$/i.exec(text);
+  const match = /^`?([A-Za-z0-9_]+)`?\s+([A-Za-z]+(?:\s*\([^)]*\))?(?:\s+UNSIGNED)?)([\s\S]*)$/i.exec(text);
   if (!match) return null;
   const name = match[1].toLowerCase();
   const type = match[2].replace(/\s+/g, ' ').trim().toLowerCase();
@@ -135,8 +136,27 @@ function loadCanonicalSchema() {
       }
       const index = parseIndexDefinition(definition);
       if (index) indexes[index.name] = index;
+      else throw new Error(`Canonical SQL parse error: unsupported definition in ${tableName}: ${definition}`);
+    }
+    if (tables[tableName] || !Object.keys(columns).length || Object.values(indexes).some((index) => index.columns.some((name) => !columns[name]))) {
+      throw new Error(`Canonical SQL parse error: invalid table ${tableName}`);
     }
     tables[tableName] = { columns, indexes };
+  }
+  const externalIndex = /^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+`?([A-Za-z0-9_]+)`?\s+ON\s+`?([A-Za-z0-9_]+)`?\s*\(([^;]+)\)\s*;/gim;
+  const externalStatements = sql.match(/^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b/gim) || [];
+  let parsedExternal = 0;
+  for (const match of sql.matchAll(externalIndex)) {
+    const table = tables[match[3].toLowerCase()];
+    const index = parseIndexDefinition((match[1] || '') + 'INDEX ' + match[2] + ' (' + match[4] + ')');
+    if (!table || !index || table.indexes[index.name] || index.columns.some((name) => !table.columns[name])) {
+      throw new Error('Canonical SQL parse error: invalid external index ' + match[2]);
+    }
+    table.indexes[index.name] = index;
+    parsedExternal += 1;
+  }
+  if (parsedExternal !== externalStatements.length || !Object.keys(tables).length) {
+    throw new Error('Canonical SQL parse error: incomplete schema definitions');
   }
   return Object.freeze({ tables, version: CONTRACT_VERSION, source: schemaPath });
 }
@@ -152,7 +172,7 @@ function compareColumn(expected, actual) {
   if (String(actual.COLUMN_TYPE || '').toLowerCase() !== expected.type) diffs.push(`type=${actual.COLUMN_TYPE || 'NULL'} expected=${expected.type}`);
   const nullable = String(actual.IS_NULLABLE || '').toUpperCase() === 'YES';
   if (nullable !== expected.nullable) diffs.push(`nullable=${nullable} expected=${expected.nullable}`);
-  const actualDefault = normalizeDefault(actual.COLUMN_DEFAULT);
+  const actualDefault = actual.COLUMN_DEFAULT == null ? null : String(actual.COLUMN_DEFAULT);
   if (actualDefault !== expected.default) diffs.push(`default=${actualDefault ?? 'NULL'} expected=${expected.default ?? 'NULL'}`);
   const actualExtra = String(actual.EXTRA || '').toLowerCase();
   const expectedAuto = expected.extra.includes('auto_increment');

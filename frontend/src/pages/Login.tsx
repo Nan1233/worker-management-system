@@ -1,3 +1,4 @@
+import { FrontendVersionLabel } from "../components/ui/FrontendVersionLabel";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -104,7 +105,7 @@ function Login() {
     return (
         <main className="login-page">
             <section className="login-card" aria-label="Đăng nhập hệ thống KTC">
-                <div className="login-brand"><img src={loginLogoSrc} onError={() => { if (loginLogoSrc !== LOGIN_LOGO_FALLBACK_URL) setLoginLogoSrc(LOGIN_LOGO_FALLBACK_URL); }} alt="KTC HANOI" className="login-logo" width="192" height="192" decoding="async" /></div>
+                <div className="login-brand"><img src={loginLogoSrc} onError={() => { if (loginLogoSrc !== LOGIN_LOGO_FALLBACK_URL) setLoginLogoSrc(LOGIN_LOGO_FALLBACK_URL); }} alt="KTC HANOI" className="login-logo" width="192" height="192" decoding="async" /><FrontendVersionLabel /></div>
                 <header className="login-heading"><h1>{step === "role-choice" ? "Chọn vai trò" : step === "management-password" ? "Đăng nhập quản lý" : "Chào mừng bạn!"}</h1><p>{step === "employee-code" && "Nhập mã nhân viên để tiếp tục"}{step === "role-choice" && <>Mã nhân viên: <strong>{username.trim()}</strong><br />Chọn loại tài khoản để tiếp tục</>}{step === "management-password" && <>Mã nhân viên: <strong>{username.trim()}</strong></>}</p></header>
                 {step === "employee-code" && <form className="login-form" onSubmit={continueWithCode}>
                     <div className="login-field"><label htmlFor="login-username">Mã nhân viên</label><div className="login-input-wrap"><span className="login-input-icon" aria-hidden="true">♙</span><input data-testid="login-username" id="login-username" type="text" inputMode="text" autoComplete="username" placeholder="Nhập mã nhân viên" value={username} onChange={(event) => setUsername(event.target.value)} disabled={loading} autoFocus maxLength={20} /></div></div>

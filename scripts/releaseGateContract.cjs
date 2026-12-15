@@ -6,8 +6,8 @@ const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const packageJson = JSON.parse(read('package.json'));
-const backendRender = read('backend/render.yaml');
-const frontendRender = read('frontend/render.yaml');
+const workerConfig = read('backend/wrangler.jsonc');
+const safeWorkflow = read('.github/workflows/rc-2026-12-09-safe-verify.yml');
 const requirementLock = read('docs/KTC_REQUIREMENT_LOCK_WAVE0_20260812.md');
 const approvalModel = read('backend/models/productionTempApprovalModel.js');
 const workerController = read('backend/controllers/productionTempWorkerController.js');
@@ -33,16 +33,16 @@ for (const script of [
   assert.equal(typeof packageJson.scripts?.[script], 'string', `Root package phải có script ${script}`);
 }
 
-// KTC intentionally has GitHub Actions disabled. Local release contracts are the source of truth.
-assert.ok(!fs.existsSync(path.join(root, '.github', 'workflows')), 'GitHub Actions must remain disabled');
+// RC validation is read-only, no deployment.
+assert.match(safeWorkflow, /contents:\s*read/);
+assert.match(safeWorkflow, /persist-credentials:\s*false/);
 for (const script of ['quality:all', 'audit:final', 'audit:performance', 'audit:excel:roundtrip']) {
   assert.equal(typeof packageJson.scripts?.[script], 'string', `Root package phải có script ${script}`);
 }
 
-assert.match(backendRender, /buildCommand: npm install && npm run verify && npm prune --omit=dev/g);
-assert.match(backendRender, /preDeployCommand: npm run db:schema:verify/);
-assert.match(backendRender, /healthCheckPath: \/api\/health\/ready/);
-assert.match(frontendRender, /buildCommand: npm ci && npm run check/);
+assert.match(workerConfig, /worker_management_test/);
+assert.match(workerConfig, /worker_management/);
+assert.match(workerConfig, /KTC_ENVIRONMENT/);
 
 // P0 business-safety contracts: keep these executable assertions close to the release gate.
 assert.match(approvalModel, /await beginTransaction\(connection\)/);
@@ -63,7 +63,7 @@ for (const marker of [
   'Backdate -14',
   'Backdate -15',
   'MAI multi-machine',
-  'GC auto machines 5/6/7/11: four distinct accepted, fifth rejected',
+  'GC one worker max4 machines',
   'Shared-machine accounting',
   'manager_processes authorization',
   'Approve/reject',
@@ -73,6 +73,14 @@ for (const marker of [
 ]) {
   assert.ok(criticalE2e.includes(marker), `Critical E2E thiếu case: ${marker}`);
 }
+// Bind the renamed scenario to its actual boundary assertions, not merely its label.
+const gcLimitCase = criticalE2e.split('\n').find(line => line.includes("tc(15,'GC one worker max4 machines'"));
+assert.ok(gcLimitCase, 'GC max4 HTTP scenario missing');
+assert.ok(gcLimitCase.includes("required=['5','6','7','11']"), 'GC required machine roster missing');
+assert.ok(gcLimitCase.includes('new Set(four.map(x=>String(x.id))).size!==4'), 'GC distinct machine identity check missing');
+assert.ok(gcLimitCase.includes('if(!fifth)return {ok:false'), 'GC fifth machine fixture must fail closed');
+assert.ok(gcLimitCase.includes('machine_lines:[...four.map(makeLine),makeLine(fifth)]'), 'GC overflow request missing');
+assert.ok(gcLimitCase.includes('a.status===201&&b.status===422'), 'GC four accepted/fifth rejected HTTP assertion missing');
 assert.match(p0Contract, /P0 approval path keeps transaction/);
 assert.match(p0Contract, /P0 worker submission keeps idempotency/);
 

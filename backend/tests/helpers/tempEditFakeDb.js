@@ -14,7 +14,7 @@ const ts = (offsetMs) => new Date(Date.now() - offsetMs).toISOString().slice(0, 
 const UPD = ts(60e3);
 
 const storedLines = (n) => Array.from({ length: n }, (_, i) => ({
-  id: 100 + i, temp_report_id: 900001, machine_id: 10 + i, machine_code: `M0${5 + i}`, product_code: `P${i + 1}`, product_standard_id: 1,
+  id: 100 + i, temp_report_id: 900001, machine_id: 10 + i, machine_code: `M0${5 + i}`, participation_start_at: `${today} 08:00:00`, participation_end_at: `${today} 10:00:00`, product_code: `P${i + 1}`, product_standard_id: 1,
   standard_version_id: 9, machine_time_hours: 3, deduction_time_hours: 1, deductions_json: '[]', standard_output: 500, standard_source: 'PRODUCT_VERSION',
   exclude_kqd_from_tt: 0, ok_quantity: 100, ng_quantity: 2, maximum_output: 1500, counted_output: 102, earned_standard_hours: 0.2,
   defects_json: JSON.stringify([{ defect_type_id: 11, defect_code: 'X', defect_name: 'Vỡ', quantity: 2 }]), sort_order: i + 1,
@@ -46,7 +46,7 @@ const answer = (raw, p = []) => {
   if (/FROM production_temp_defects|FROM production_temp_deductions|FROM production_temp_machine_defects/.test(s)) return [];
   if (/FROM worker_processes/.test(s)) return state.workerAssigned ? [{ 1: 1 }] : [];
   if (/FROM machines/.test(s)) {
-    const all = Array.from({ length: n }, (_, i) => ({ id: 10 + i, machine_code: `M0${5 + i}`, gc_work_type: state.machineType, is_automatic: 1, process_code: 'GC' }));
+    const all = Array.from({ length: n }, (_, i) => ({ id: 10 + i, machine_code: `M0${5 + i}`, gc_work_type: state.machineType, is_automatic: 1, max_workers_per_machine: 1, process_code: 'GC' }));
     const codes = p.filter((x) => typeof x === 'string').map((x) => x.toUpperCase());
     const ids = p.filter((x) => typeof x === 'number' && x > 5);
     const f = all.filter((m) => codes.includes(m.machine_code) || ids.includes(m.id));

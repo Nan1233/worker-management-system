@@ -80,6 +80,16 @@ async function replaceApprovedChildrenFromSnapshot({ reportId, snapshot, executo
     const line = entry.line;
     const values = insertColumns.map((field) => {
       if (field === 'deductions_json' || field === 'defects_json') return dbJson(line[field]);
+      if (field === 'participation_start_at' || field === 'participation_end_at') {
+        const value = line[field];
+        if (value == null) return null;
+        const raw = value instanceof Date ? value.toISOString() : String(value).trim();
+        // DATETIME stores wall-clock time, not an ISO timezone suffix.
+        if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z?$/.test(raw)) {
+          throw httpError(422,'ROLLBACK_SNAPSHOT_INVALID','Khoảng tham gia trong snapshot không hợp lệ');
+        }
+        return raw.replace('T',' ').replace(/Z$/,'');
+      }
       return line[field] ?? null;
     });
     const [insertResult] = await executor.query(

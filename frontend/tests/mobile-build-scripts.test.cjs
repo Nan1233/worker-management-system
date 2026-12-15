@@ -18,3 +18,14 @@ test('Android release AAB script enters the Android directory exactly once', () 
   assert.doesNotMatch(script, /cd android\s*&&\s*cd android/);
   assert.match(script, /gradlew\.bat bundleRelease$/);
 });
+
+test('native preparation uses the declared Capacitor version', () => {
+  const version = packageJson.dependencies['@capacitor/core'];
+  assert.equal(packageJson.dependencies['@capacitor/android'], version);
+  assert.equal(packageJson.devDependencies['@capacitor/cli'], version);
+  for (const platform of ['android', 'ios']) {
+    for (const pkg of ['core', 'cli', platform]) {
+      assert.ok(scripts[platform + ':prepare'].split(/\s+/).includes('@capacitor/' + pkg + '@' + version));
+    }
+  }
+});

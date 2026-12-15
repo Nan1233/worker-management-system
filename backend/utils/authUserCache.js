@@ -1,3 +1,4 @@
+const profile = require('./submitProfiler');
 const { TtlCache } = require("./cache");
 
 const authUserCache = new TtlCache({ maxEntries: 1000 });
@@ -38,7 +39,9 @@ function getCachedAuthUser(userId) {
 function setCachedAuthUser(user, ttlMs = AUTH_USER_TTL_MS) {
   const normalized = normalizeAuthUser(user);
   if (!normalized?.id) return;
-  authUserCache.set(keyFor(normalized.id), normalized, ttlMs);
+  const cacheKey = keyFor(normalized.id);
+  pendingLoads.delete(cacheKey);
+  authUserCache.set(cacheKey, normalized, ttlMs);
 }
 
 function deleteCachedAuthUser(userId) {
@@ -51,15 +54,22 @@ function deleteCachedAuthUser(userId) {
 async function getOrLoadAuthUser(userId, loader) {
   const cacheKey = keyFor(userId);
   const cached = authUserCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) { profile.count('cache_hit'); return cached; }
 
-  if (pendingLoads.has(cacheKey)) return pendingLoads.get(cacheKey);
+  if (pendingLoads.has(cacheKey)) { profile.count('cache_join'); return pendingLoads.get(cacheKey); }
+  profile.count('cache_miss');
 
   const pending = Promise.resolve()
     .then(loader)
     .then((user) => {
       const normalized = normalizeAuthUser(user);
-      if (normalized && pendingLoads.get(cacheKey) === pending) {
+      if (pendingLoads.get(cacheKey) !== pending) {
+        // An invalidated load must not authorize its original waiters either.
+        // Do not replay the invalidated loader: it may retain a stale request snapshot.
+        // Fail closed; a subsequent request can load a fresh identity.
+        return null;
+      }
+      if (normalized) {
         authUserCache.set(cacheKey, normalized, AUTH_USER_TTL_MS);
       }
       return normalized;

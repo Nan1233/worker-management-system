@@ -14,6 +14,11 @@ export type FormState = {
     actualHours: string;
     actualMinutes: string;
     deductionTime: string;
+    xlbvClassification: string;
+    xlbvEligibleHours: string;
+    xlbvDescription: string;
+    k2ShortageHours: string;
+    k2WorkbookMode: string;
     productName: string;
     standardOutput: string;
     actualOutput: string;
@@ -62,10 +67,15 @@ export type OperationType = "CUT" | "LONG";
 export type OperationMode = "MANUAL" | "MACHINE";
 
 export type MachineLineState = {
+  id?: number;
+    machineEventId?: number | null;
+    kqdFirst?: string;
     machineCode: string;
     productCode: string;
     materialCode: string;
     grindingMachineNo: string;
+    participationStart: string;
+    participationEnd: string;
     otherNgName?: string;
     otherDeductionName?: string;
     hours: string;
@@ -88,9 +98,12 @@ export type MachineLineState = {
 
 export const createEmptyMachineLine = (): MachineLineState => ({
     machineCode: "",
+    kqdFirst: "",
     productCode: "",
     materialCode: "",
     grindingMachineNo: "",
+    participationStart: "",
+    participationEnd: "",
     otherNgName: "",
     otherDeductionName: "",
     hours: "",
@@ -217,8 +230,8 @@ export const decimalHoursToText = (value: string): string => {
 
 export const initialForm: FormState = {
     workDate: getCurrentLocalDate(), shift: "A", workerCode: "", workerName: "", trainingPercent: "",
-    machineNo: "", totalTime: "", actualTime: "", actualHours: "", actualMinutes: "", deductionTime: "",
-    productName: "", standardOutput: "", actualOutput: "", ttOk: "", ttNg: "", otherNgName: "", otherDeductionName: "", k1DeductionWork: "", kqdDapLai: "", kqdTuot: "",
+    machineNo: "", xlbvClassification: "", xlbvEligibleHours: "", xlbvDescription: "", k2ShortageHours: "", k2WorkbookMode: "", totalTime: "", actualTime: "", actualHours: "", actualMinutes: "", deductionTime: "",
+    productName: "", standardOutput: "", actualOutput: "", ttOk: "", ttNg: "", otherNgName: "", otherDeductionName: "", k1DeductionWork: "", kqdFirst: "", kqdDapLai: "", kqdTuot: "",
     voDoLong: "", xuocDoLong: "", congGay: "", xoay: "", khongDut: "", baviaHut: "", ppcm: "", loiCaoSu: "",
     ngKichThuoc: "", catLem: "", note: "", executionMethod: "AUTO",
 };

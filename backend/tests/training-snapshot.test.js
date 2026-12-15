@@ -168,3 +168,27 @@ test('runtime schema audit uses read-only SHOW COLUMNS metadata queries only', a
   ]);
   assert.ok(calls.every((sql) => /^SHOW COLUMNS FROM /i.test(sql)));
 });
+
+
+test('Excel historical training is accepted only with server evidence and remains immutable in monthly calculation', async()=>{
+ const {resolveExcelTrainingSnapshot}=require('../services/trainingSnapshotService');
+ const {buildMaiDoMonthlySummaries}=require('../services/maiDoMonthlySummary');
+ const now=new Date('2026-12-10T10:00:00Z');
+ let master={training_percent:'50.00',updated_epoch:Date.parse('2026-11-30T00:00:00Z')/1000};
+ const query=async(sql,params)=>{assert.match(sql,/UNIX_TIMESTAMP\(updated_at\)/);assert.deepEqual(params,[7]);return [master];};
+ const snapshot=await resolveExcelTrainingSnapshot({workerId:7,workDate:'2026-12-01',now,query,trainingPercent:100});
+ assert.equal(snapshot,50);
+ const r={id:1,worker_id:7,process_code:'MAI',status:'approved',work_date:'2026-12-01',actual_time:2,standard_output:100,actual_output:100,training_percent_snapshot:snapshot};
+ const before=buildMaiDoMonthlySummaries([r])[0];
+ master={training_percent:100,updated_epoch:Date.parse('2026-12-02T00:00:00Z')/1000};
+ await assert.rejects(()=>resolveExcelTrainingSnapshot({workerId:7,workDate:'2026-12-01',now,query}),{code:'TRAINING_SNAPSHOT_HISTORY_REQUIRED'});
+ assert.deepEqual(buildMaiDoMonthlySummaries([{...r,training_percent:master.training_percent}])[0],before);
+ assert.deepEqual([before.planned_output,before.percent,before.score],[100,100,25]);
+ for(const value of [null,'',-1,101,'bad']){
+   master={training_percent:value,updated_epoch:Date.parse('2026-11-30T00:00:00Z')/1000};
+   await assert.rejects(()=>resolveExcelTrainingSnapshot({workerId:7,workDate:'2026-12-01',now,query}),{code:'TRAINING_SNAPSHOT_UNAVAILABLE'});
+ }
+ master={training_percent:0,updated_epoch:null};
+ assert.equal(await resolveExcelTrainingSnapshot({workerId:7,workDate:'2026-12-10',now,query}),0);
+ await assert.rejects(()=>resolveExcelTrainingSnapshot({workerId:7,workDate:'2026-12-01',now,query}),{code:'TRAINING_SNAPSHOT_HISTORY_REQUIRED'});
+});

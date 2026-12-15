@@ -32,3 +32,18 @@ test('KQD is ordinary NG in Desktop metrics; a legacy exclude flag has no effect
   assert.equal(engine.calculateNg(base).countedNg, 5, 'KQD 3 + BAVIA 2 are all counted');
   assert.equal(engine.calculateNg(base).allNg, 5);
 });
+
+test('Desktop K2 explicit uses V-F, historical training and counted NG, legacy is unchanged',()=>{
+ const defects=[{defect_name:'Tái đi CVN',quantity:8},{defect_name:'KQD',quantity:4},{defect_name:'THIẾU LIỆU',quantity:5},{defect_name:'CHỜ XLBV',quantity:10}];
+ const base={process_code:'K2',total_time:5,actual_time:4,deduction_time:2,standard_output:100,training_percent_snapshot:50,training_percent:100,tt_ok:185,tt_ng:15,actual_output:200,defects,extra_data:{k2_shortage_hours:1}};
+ const m=engine.calculateProductionMetrics(base);
+ assert.deepEqual([m.workingTime,m.actualTime,m.deductionTime,m.plannedOutput,m.countedNg,m.detailNg,m.adjustedOutput,m.achievement],[5,4,2,200,15,27,200,1]);
+ assert.equal(engine.calculateProductionMetrics({...base,total_time:4,extra_data:{k2_shortage_hours:0}}).actualTime,4);
+ assert.throws(()=>engine.calculateProductionMetrics({...base,actual_time:3}),/V-F/);
+ for(const process_code of ['K1','K2']) assert.equal(engine.calculateProductionMetrics({...base,process_code,extra_data:{},tt_ng:27}).countedNg,27);
+});
+
+test('CAN approved quantity snapshots retain kg hundredths without changing other process precision',()=>{
+ const base={process_code:'CAN',tt_ok:12.35,tt_ng:.15,actual_output:12.50,actual_time:2,total_time:2,deduction_time:0,standard_output:10,training_percent_snapshot:100,defects:[{quantity:.15}]};
+ const m=engine.calculateProductionMetrics(base);assert.deepEqual([m.ok,m.allNg,m.detailNg,m.adjustedOutput],[12.35,.15,.15,12.5]);
+});

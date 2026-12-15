@@ -3,13 +3,14 @@ const { clearWorkerProfile } = require('../utils/workerProfileCache');
 const { getActorProcessScope, assertProcessScope, assertProcessesScope, scopeSql } = require('../services/processAuthorizationService');
 const { revokeAllUserFamilies } = require('../services/refreshSessionService');
 const { validateMasterNumeric } = require('../services/masterNumericValidationService');
+const { masterDataCache } = require('../utils/masterDataCache');
 
 const TABLES = {
   processes: { table:'processes', fields:['process_code','process_name','description','status'], required:['process_code','process_name'], order:'process_name' },
   defects: { table:'defect_types', fields:['process_id','defect_code','defect_name','sort_order','status'], required:['process_id','defect_code','defect_name'], order:'process_id, sort_order, defect_name' },
   deductions: { table:'deduction_types', fields:['process_id','deduction_code','deduction_name','sort_order','status'], required:['process_id','deduction_code','deduction_name'], order:'process_id, sort_order, deduction_name' },
-  machines: { table:'machines', fields:['process_id','machine_code','machine_name','status'], required:['process_id','machine_code','machine_name'], order:'process_id, machine_code' },
-  standards: { table:'product_standards', fields:['process_id','work_type','product_code','standard_output','status'], required:['process_id','product_code','standard_output'], order:'process_id, product_code' }
+  machines: { table:'machines', fields:['process_id','machine_code','machine_name','status','max_workers_per_machine'], required:['process_id','machine_code','machine_name'], order:'process_id, machine_code' },
+  standards: { table:'product_standards', fields:['process_id','work_type','product_code','standard_output','status','gc_kqd_first_enabled'], required:['process_id','product_code','standard_output'], order:'process_id, product_code' }
 };
 
 // Serverless TiDB cannot expand object bindings in SQL SET ? statements.
@@ -69,13 +70,15 @@ function requireAdminForManagers(req, res) {
   return true;
 }
 
-async function assertGcMachineCode(processId, machineCode, executor = db.promise()) {
+async function assertGcMachineCode(processId, machineCode, executor = db.promise(), capacity = undefined) {
   const code = String(machineCode ?? '').trim();
   const [processRows] = await executor.query(
     "SELECT process_code FROM processes WHERE id=? LIMIT 1",
     [Number(processId)]
   );
-  if (String(processRows[0]?.process_code || '').trim().toUpperCase() === 'GC' && /^\d+$/.test(code)) {
+  const isGc = String(processRows[0]?.process_code || '').trim().toUpperCase() === 'GC';
+  if (capacity !== undefined && !isGc) throw Object.assign(new Error('Chỉ cấu hình số người trên máy Gia công'), {status:422,code:'GC_MACHINE_CAPACITY_PROCESS_INVALID'});
+  if (isGc && /^\d+$/.test(code)) {
     throw Object.assign(
       new Error('Mã máy công đoạn GC phải có tiền tố C hoặc ML; không chấp nhận mã số thuần như 2 hoặc 15'),
       { status: 400, code: 'GC_MACHINE_CODE_INVALID' }
@@ -108,6 +111,15 @@ function cleanPayload(body, cfg, partial=false) {
     const error = new Error('Trạng thái không hợp lệ'); error.status = 400; throw error;
   }
   if ('process_id' in payload) payload.process_id = validateMasterNumeric('process_id', payload.process_id).value;
+  if ('max_workers_per_machine' in payload) {
+    const raw=payload.max_workers_per_machine;
+    if (![1,2,'1','2'].includes(raw)) throw Object.assign(new Error('Số công nhân tối đa trên máy Gia công phải là 1 hoặc 2'), {status:422,code:'GC_MACHINE_CAPACITY_INVALID'});
+    payload.max_workers_per_machine=Number(raw);
+  }
+  if ('gc_kqd_first_enabled' in payload) {
+    if (![0,1,'0','1'].includes(payload.gc_kqd_first_enabled)) throw Object.assign(new Error('Cấu hình KQD lần 1 phải là 0 hoặc 1'), {status:422,code:'GC_KQD_POLICY_INVALID'});
+    payload.gc_kqd_first_enabled=Number(payload.gc_kqd_first_enabled);
+  }
   if ('sort_order' in payload) payload.sort_order = validateMasterNumeric('sort_order', payload.sort_order).value;
   if ('standard_output' in payload) {
     try {
@@ -152,6 +164,7 @@ exports.create = async (req,res,next) => {
     if (req.params.resource === 'managers') return res.status(410).json({success:false,message:'Chức năng manager đã chuyển sang Quản lý người dùng'});
     const cfg=config(req,res); if(!cfg) return;
     const payload=cleanPayload(req.body,cfg);
+    if ('gc_kqd_first_enabled' in payload && req.user?.role !== 'admin') return res.status(403).json({success:false,code:'GC_KQD_POLICY_FORBIDDEN',message:'Chỉ admin được cấu hình KQD lần 1'});
     if (cfg.table === 'processes' && req.user?.role !== 'admin') {
       return res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:'Chỉ admin được tạo công đoạn'});
     }
@@ -159,7 +172,7 @@ exports.create = async (req,res,next) => {
       await assertProcessScope(req.user, payload.process_id, { action:'MASTER_CREATE' });
     }
     if (req.params.resource === 'machines') {
-      await assertGcMachineCode(payload.process_id, payload.machine_code);
+      await assertGcMachineCode(payload.process_id, payload.machine_code, db.promise(), payload.max_workers_per_machine);
     }
     if (req.params.resource === 'standards') {
       // work_type is NOT NULL in TiDB; older clients may omit it.
@@ -172,6 +185,7 @@ exports.create = async (req,res,next) => {
     const {fields, values} = masterWriteFields(cfg,payload);
     try {
       const [result] = await db.promise().query(`INSERT INTO ${cfg.table} (${fields.join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`, values);
+      if (cfg.table === 'machines') masterDataCache.deleteByPrefix('machines:');
       return res.status(201).json({success:true,message:'Tạo mới thành công',data:{id:result.insertId}});
     } catch(error) {
       const code = error?.code || error?.cause?.code || error?.details?.code;
@@ -189,6 +203,7 @@ exports.update = async (req,res,next) => {
     const cfg=config(req,res); if(!cfg) return;
     const id=Number(req.params.id); if(!Number.isInteger(id)||id<=0) return res.status(400).json({success:false,message:'ID không hợp lệ'});
     const payload=cleanPayload(req.body,cfg,true);
+    if ('gc_kqd_first_enabled' in payload && req.user?.role !== 'admin') return res.status(403).json({success:false,code:'GC_KQD_POLICY_FORBIDDEN',message:'Chỉ admin được cấu hình KQD lần 1'});
     if(!Object.keys(payload).length) return res.status(400).json({success:false,message:'Không có dữ liệu cập nhật'});
     if (cfg.table === 'processes' && req.user?.role !== 'admin') {
       return res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:'Chỉ admin được sửa công đoạn'});
@@ -196,6 +211,12 @@ exports.update = async (req,res,next) => {
     const connection = await db.promise().getConnection();
     try {
       await connection.beginTransaction();
+      // Capacity changes share the machine master lock with submit/edit/restore.
+      // Acquire it BEFORE any consistent read creates a REPEATABLE READ snapshot.
+      // A later plain overlap query must see the restore that released this lock.
+      if (req.params.resource === 'machines') {
+        await connection.query('SELECT id FROM machines WHERE id=? FOR UPDATE', [id]);
+      }
       const existingProcessId = await assertMasterResourceScope(req.user, cfg, id, connection);
       if (existingProcessId === null) { await connection.rollback(); return res.status(404).json({success:false,message:'Không tìm thấy dữ liệu'}); }
       if ('process_id' in payload && PROCESS_BOUND_RESOURCES.has(req.params.resource)) {
@@ -205,11 +226,44 @@ exports.update = async (req,res,next) => {
         const targetProcessId = 'process_id' in payload ? payload.process_id : existingProcessId;
         const [machineRows] = await connection.query('SELECT machine_code FROM machines WHERE id=? LIMIT 1', [id]);
         const targetMachineCode = 'machine_code' in payload ? payload.machine_code : machineRows[0]?.machine_code;
-        await assertGcMachineCode(targetProcessId, targetMachineCode, connection);
+        await assertGcMachineCode(targetProcessId, targetMachineCode, connection, payload.max_workers_per_machine);
+        // Lock the same master row before changing its participation policy.
+        const [capacityRows] = await connection.query('SELECT COALESCE(max_workers_per_machine,1) AS capacity FROM machines WHERE id=? FOR UPDATE', [id]);
+        const currentCapacity = Number(capacityRows[0]?.capacity ?? 1);
+        if (targetProcessId !== existingProcessId && currentCapacity === 2) {
+          throw Object.assign(new Error('Đưa cấu hình máy về một công nhân trước khi chuyển công đoạn'), {status:409,code:'GC_MACHINE_CAPACITY_MOVE_CONFLICT'});
+        }
+        if (currentCapacity === 2 && payload.max_workers_per_machine === 1) {
+          // Historical approved participation is immutable. Reject a reduction
+          // while pending or approved participation overlaps, regardless of date:
+          // approved edits are not restricted to the submission backdate window.
+          const [conflicts] = await connection.query(
+            `SELECT 1 FROM (
+              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at AS starts,ml.participation_end_at AS ends
+                FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
+                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected')
+              UNION ALL
+              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at,ml.participation_end_at
+                FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id
+                WHERE ml.machine_id=? AND r.status<>'deleted'
+            ) a JOIN (
+              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at AS starts,ml.participation_end_at AS ends
+                FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
+                WHERE ml.machine_id=? AND r.status NOT IN ('deleted','rejected')
+              UNION ALL
+              SELECT r.worker_id,r.work_date,r.shift,ml.participation_start_at,ml.participation_end_at
+                FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id
+                WHERE ml.machine_id=? AND r.status<>'deleted'
+            ) b ON a.worker_id<>b.worker_id AND a.work_date=b.work_date AND UPPER(TRIM(a.shift))=UPPER(TRIM(b.shift))
+            WHERE a.starts IS NULL OR a.ends IS NULL OR b.starts IS NULL OR b.ends IS NULL OR a.ends<=a.starts OR b.ends<=b.starts OR (a.starts<b.ends AND b.starts<a.ends) LIMIT 1`,
+            [id,id,id,id]);
+          if (conflicts.length) throw Object.assign(new Error('Máy còn báo cáo có hai công nhân tham gia đồng thời'), {status:409,code:'GC_MACHINE_CAPACITY_REDUCTION_CONFLICT'});
+        }
       }
       const {fields,values} = masterWriteFields(cfg,payload);
       const [result] = await connection.query(`UPDATE ${cfg.table} SET ${fields.map(field => field + '=?').join(', ')} WHERE id=?`,[...values,id]);
       await connection.commit();
+      if (cfg.table === 'machines') masterDataCache.deleteByPrefix('machines:');
       return res.json({success:true,message:'Cập nhật thành công'});
     } catch (error) {
       try { await connection.rollback(); } catch (_) {}

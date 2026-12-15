@@ -31,6 +31,7 @@ export async function loginWorker(page: Page, code = ACCOUNTS.worker.code) {
 export async function loginManagement(page: Page, account: { code: string; password: string }, home: RegExp) {
   await page.goto(route('/login'));
   await page.getByPlaceholder('Nhập mã nhân viên').fill(account.code);
+  await expect(page.getByPlaceholder('Nhập mã nhân viên')).toHaveValue(account.code);
   await page.getByRole('button', { name: /Tiếp tục/ }).click();
   await page.getByTestId('login-role-management').click();
   await page.locator('input[type=password]').fill(account.password);
@@ -44,4 +45,11 @@ export async function apiToken(request: import('@playwright/test').APIRequestCon
   expect(res.status(), await res.text()).toBe(200);
   const json = await res.json();
   return json.token || json.accessToken;
+}
+
+/** Read the live UI session without creating another login or persisting credentials. */
+export async function currentUiToken(page: Page): Promise<string> {
+  const token = await page.evaluate(() => sessionStorage.getItem('accessToken'));
+  if (!token) throw new Error('Missing current UI access token');
+  return token;
 }

@@ -40,7 +40,9 @@ function createApprovedEditGuard() {
           try {
             return await operation(args);
           } catch (error) {
-            if (!isRetryableLockError(error) || attempt === 3) throw error;
+            // A transport failure during COMMIT can carry a lock error code.
+            // Never replay an edit whose persistence outcome is unknown.
+            if (error?.commitOutcomeUnknown || error?.rollbackFailed || !isRetryableLockError(error) || attempt === 3) throw error;
             await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
           }
         }

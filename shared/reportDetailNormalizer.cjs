@@ -100,15 +100,15 @@ function canonicalDefect(item = {}) {
   return { ...item, defect_code: canonicalCode, defect_name: CANONICAL_GC_DEFECTS.get(canonicalCode) };
 }
 
-function parseMachineDefects(machineLines = []) {
+function parseMachineDefects(machineLines = [], preserveDecimal = false) {
   const result = [];
   for (const line of Array.isArray(machineLines) ? machineLines : []) {
     let parsed = line?.defects;
-    if (!Array.isArray(parsed)) parsed = parseJson(line?.defects_json);
+    if (!Array.isArray(parsed) || (preserveDecimal && parsed.length === 0)) parsed = parseJson(line?.defects_json);
     if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.defects)) parsed = parsed.defects;
     if (Array.isArray(parsed)) {
       for (const item of parsed) {
-        const quantity = Math.trunc(positiveNumber(item?.quantity ?? item?.qty ?? item?.ng_quantity));
+        const quantity = (preserveDecimal ? positiveNumber(item?.quantity ?? item?.qty ?? item?.ng_quantity) : Math.trunc(positiveNumber(item?.quantity ?? item?.qty ?? item?.ng_quantity)));
         if (!quantity) continue;
         const normalized = canonicalDefect({
           id: Number(item?.id) || undefined,
@@ -123,7 +123,7 @@ function parseMachineDefects(machineLines = []) {
       for (const [key, value] of Object.entries(parsed)) {
         if (["selectedDefects", "selectedNg", "total", "ngQuantity"].includes(key)) continue;
         const raw = value && typeof value === "object" ? value : {};
-        const quantity = Math.trunc(positiveNumber(raw.quantity ?? raw.qty ?? raw.ng_quantity ?? value));
+        const quantity = (preserveDecimal ? positiveNumber(raw.quantity ?? raw.qty ?? raw.ng_quantity ?? value) : Math.trunc(positiveNumber(raw.quantity ?? raw.qty ?? raw.ng_quantity ?? value)));
         if (!quantity) continue;
         const item = canonicalDefect({
           id: Number(raw.id) || undefined,
@@ -191,10 +191,10 @@ function extractLegacyDefects(extra) {
   return result.filter(Boolean);
 }
 
-function mergeByKey(values, kind) {
+function mergeByKey(values, kind, preserveDecimal = false) {
   const map = new Map();
   for (const item of Array.isArray(values) ? values : []) {
-    const value = kind === "defect" ? Math.trunc(positiveNumber(item?.quantity)) : positiveNumber(item?.hours);
+    const value = kind === "defect" ? (preserveDecimal ? positiveNumber(item?.quantity) : Math.trunc(positiveNumber(item?.quantity))) : positiveNumber(item?.hours);
     if (!value) continue;
     const id = kind === "defect" ? Number(item?.defect_type_id ?? item?.id) || 0 : Number(item?.deduction_type_id ?? item?.id) || 0;
     const code = normalizeKey(kind === "defect" ? (item?.defect_code || item?.code) : (item?.deduction_code || item?.code));
@@ -202,7 +202,7 @@ function mergeByKey(values, kind) {
     const key = id ? `ID:${id}` : code ? `CODE:${code}` : `NAME:${name}`;
     const existing = map.get(key);
     if (existing) {
-      if (kind === "defect") existing.quantity += value; else existing.hours += value;
+      if (kind === "defect") existing.quantity = preserveDecimal ? (Math.round(existing.quantity * 100) + Math.round(value * 100)) / 100 : existing.quantity + value; else existing.hours += value;
     } else {
       map.set(key, { ...item, ...(kind === "defect" ? { quantity: value } : { hours: value }) });
     }
@@ -238,7 +238,19 @@ function reconcileSources(sources, expected, kind) {
 }
 
 function mergeDefects(report, rows = [], machineLines = []) {
+  const can = String(report?.process_code ?? "").trim().toUpperCase()==="CAN" || (!report?.process_code && Number(report?.process_id)===8);
+  if (can) { const child = mergeByKey(rows,"defect",true); return sortDefects(child.length ? child : mergeByKey(parseMachineDefects(machineLines,true),"defect",true)); }
   const child = mergeByKey(rows, "defect");
+  // Explicit K2 stores counted NG in tt_ng, not the sum of all defect rows.
+  // Never cap authoritative child details at that smaller aggregate.
+  const processCode = String(report?.process_code ?? '').trim().toUpperCase();
+  const extraData = parseJson(report?.extra_data);
+  const explicitK2 = (processCode === 'K2' || (!processCode && Number(report?.process_id) === 5))
+    && extraData && Object.prototype.hasOwnProperty.call(extraData, 'k2_shortage_hours')
+    && typeof extraData.k2_shortage_hours === 'number'
+    && Number.isFinite(extraData.k2_shortage_hours)
+    && extraData.k2_shortage_hours >= 0 && extraData.k2_shortage_hours <= 12;
+  if (explicitK2) return sortDefects(child.length ? child : mergeByKey(parseMachineDefects(machineLines), "defect"));
   const machine = mergeByKey(parseMachineDefects(machineLines), "defect");
   const legacy = mergeByKey(legacyDefectValues(report), "defect");
   const extra = mergeByKey(extractLegacyDefects(parseJson(report?.extra_data)), "defect");

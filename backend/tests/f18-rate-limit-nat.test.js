@@ -109,7 +109,7 @@ test('refresh throttling occurs before controller and cannot mutate session fami
 
 test('worker report limiter is after authentication and identity keyed', () => {
   const routes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'productionTempRoutes.js'), 'utf8');
-  assert.match(routes, /authMiddleware,\s*workerReportLimiter,\s*checkRole\("worker"\)/s);
+  assert.match(routes, /authMiddleware,\s*workerReportLimiter,\s*profile\.wrap\("role",\s*checkRole\("worker"\)\)/s);
 });
 
 test('global limiter is mounted before routes but verifies bearer identity', () => {

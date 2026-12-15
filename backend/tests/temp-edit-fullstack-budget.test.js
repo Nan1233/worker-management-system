@@ -13,7 +13,7 @@ const { TEST_SESSION_ID, state, today, UPD, freshRequire } = require('./helpers/
 const SAFE_LIMIT = 42;
 const MANAGER_LIMIT = 43;
 
-const line = (i) => ({ machine_code: `M0${5 + i}`, product_code: `P${i + 1}`, actual_time_hours: 2, machine_time_hours: 3, deduction_time_hours: 1, deductions: [], ok_quantity: 100, ng_quantity: 2, standard_output: 500, defects: [{ defect_type_id: 11, defect_code: 'X', defect_name: 'Vỡ', quantity: 2 }] });
+const line = (i) => ({ machine_code: `M0${5 + i}`, product_code: `P${i + 1}`, participation_start_at: `${today} 08:00:00`, participation_end_at: `${today} 10:00:00`, actual_time_hours: 2, machine_time_hours: 3, deduction_time_hours: 1, deductions: [], ok_quantity: 100, ng_quantity: 2, standard_output: 500, defects: [{ defect_type_id: 11, defect_code: 'X', defect_name: 'Vỡ', quantity: 2 }] });
 const body = (n) => {
   const ms = Array.from({ length: n }, (_, i) => line(i));
   return { process_id: 1, work_date: today, shift: 'A', operation_mode: 'MACHINE', machine_no: ms.map((m) => m.machine_code).join(', '), product_name: ms.map((m) => m.product_code).join(', '), total_time: 0, actual_time: 0, deduction_time: 0, standard_output: 1000, actual_output: 0, tt_ok: 100 * n, tt_ng: 2 * n, note: 'sửa', extra_data: { adjustment_count: 0 }, defects: [], deductions: [], machine_lines: ms, updated_at: UPD, expected_updated_at: UPD };

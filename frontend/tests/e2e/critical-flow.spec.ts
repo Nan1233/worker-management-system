@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ACCOUNTS, API, apiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
+import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
 
 // Real browser + real frontend + real backend + real database
 // (backend/tests/integration/e2e-server.js). Nothing is mocked and no step is
@@ -10,22 +10,71 @@ import { ACCOUNTS, API, apiToken, hashPath, loginManagement, loginWorker, phoneC
 // Excel: workbooks are produced by the Desktop app only, so on the web the
 // export page must say so (and link to the Desktop download).
 
-const state: { reportId: number; managerToken: string; workerToken: string } = { reportId: 0, managerToken: '', workerToken: '' };
+const state = { reportId: 0, workDate: '' };
 
 async function openFirstPendingReport(page: Page) {
   await page.goto(route('/manager/reports'));
+  const pendingResponses: unknown[] = [];
+  const capture = async (response: import('@playwright/test').Response) => {
+    if (new URL(response.url()).pathname.endsWith('/production-temp/pending')) {
+      try { const body=await response.json(); pendingResponses.push({url:response.url(),status:response.status(),body}); } catch { /* cancelled requests have no response body */ }
+    }
+  };
+  page.on('response',capture);
   await page.getByRole('button', { name: 'Tháng này' }).click();
-  const row = page.locator('main table tbody tr').filter({ hasText: ACCOUNTS.worker.code }).first();
+  const row = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `Chọn báo cáo ${state.reportId}`, exact: true }) });
+  try { await expect(row).toContainText(ACCOUNTS.worker.code); }
+  finally { console.log('MANAGER_PENDING_LIST',JSON.stringify({reportId:state.reportId,workDate:state.workDate,responses:pendingResponses})); page.off('response',capture); }
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.click();
-  await expect(page.getByRole('button', { name: 'Từ chối' })).toBeEnabled({ timeout: 20_000 });
+  const detail = page.getByRole('complementary', { name: `Chi tiết báo cáo #${state.reportId}` });
+  await expect(detail.getByRole('button', { name: 'Từ chối báo cáo', exact: true })).toBeEnabled({ timeout: 20_000 });
+  return detail;
+}
+
+// Independent read-only validation cases: no invalid case may mutate the DB.
+for(const scenario of ['fractional OK','fractional NG','negative deduction','zero hours','missing product'] as const){
+  test('XLBV independent '+scenario,async({browser})=>{
+    const context=await phoneContext(browser),page=await context.newPage();
+    try{
+      await loginWorker(page);await page.goto(route('/worker/process/select'));
+      await page.getByText('Xử lý bavia').first().click();
+      await page.waitForSelector('#productName:not([disabled])');
+      await page.selectOption('#workerWorkDate',{index:2});
+      await page.locator('input[name=shift]').first().check({force:true});
+      if(scenario!=='missing product'){
+        await page.locator('#productName').fill('0603');
+        await page.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:/^0603$/}).click();
+      }
+      await page.locator('.worker-time-part input').first().fill('7');
+      const ok=page.locator('#ttOk');await ok.fill('100');
+      let posts=0;
+      page.on('request',r=>{if(new URL(r.url()).pathname.replace(/\/$/,'')==='/api/production-temp'&&r.method()==='POST')posts++;});
+      let message:RegExp;
+      if(scenario==='fractional OK'){await ok.fill('12.5');await expect(ok).toHaveValue('12.5');message=/số nguyên/i;}
+      else if(scenario==='fractional NG'||scenario==='negative deduction'){
+        const ng=scenario==='fractional NG',key=ng?'ng':'deduction';
+        const toggle=page.locator('button[aria-controls="worker-'+key+'-options"]');
+        if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded','true');
+        const option=page.locator('#worker-'+key+'-options input[type=checkbox]').first();
+        await option.check();await expect(option).toBeChecked();
+        const otherName=page.locator(ng?'#other-ng-name':'#other-deduction-name');
+        if(await otherName.count())await otherName.fill('Synthetic validation detail');
+        const detail=page.locator(ng?'.worker-ng-grid input[inputmode=numeric]':'.worker-deduction-detail-grid input.worker-deduction-input').first();
+        await expect(detail).toBeVisible();await expect(detail).toBeEnabled();
+        const invalid=ng?'1.5':'-1';await detail.fill(invalid);await expect(detail).toHaveValue(invalid);
+        message=ng?/số nguyên/i:/không âm/i;
+      }else if(scenario==='zero hours'){await page.locator('.worker-time-part input').first().fill('0');message=/thời gian/i;}
+      else{await expect(page.locator('#productName')).toHaveValue('');message=/sản phẩm/i;}
+      await page.getByRole('button',{name:'Nộp dữ liệu'}).click();
+      await expect(page.locator('.worker-submit-validation-error')).toContainText(message);
+      expect(posts).toBe(0);
+    }finally{await context.close();}
+  });
 }
 
 test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
-  test.beforeAll(async ({ request }) => {
-    state.managerToken = await apiToken(request, { username: ACCOUNTS.manager.code, password: ACCOUNTS.manager.password, access_type: 'management' });
-    state.workerToken = await apiToken(request, { username: ACCOUNTS.worker.code, access_type: 'worker' });
-  });
 
   test('worker submits a report through the real phone form', async ({ browser }) => {
     const context = await phoneContext(browser);
@@ -41,16 +90,18 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await page.locator('.autocomplete-menu .autocomplete-option-main').filter({ hasText: /^0603$/ }).click();
     await page.locator('.worker-time-part input').nth(0).fill('7');
     await page.locator('#ttOk').fill('100');
-
-    await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();
-    // The form asks for confirmation and shows the hours that will be counted.
-    await expect(page.getByText('Tổng thời gian hôm nay sau khi nộp')).toBeVisible();
     const created = page.waitForResponse((r) => new URL(r.url()).pathname.replace(/\/$/, '') === '/api/production-temp' && r.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Xác nhận nộp' }).click();
+    await page.getByRole('button', { name: 'Nộp dữ liệu' }).click();
     const response = await created;
     expect(response.status()).toBe(201);
+    expect(Number(response.request().postDataJSON().tt_ok)).toBe(100);
     state.reportId = (await response.json()).id;
+    state.workDate = response.request().postDataJSON().work_date;
+    expect(state.workDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(state.reportId).toBeGreaterThan(0);
+    const persisted=await page.request.get(API+'/api/production-temp/'+state.reportId,{headers:{Authorization:'Bearer '+await currentUiToken(page)}});
+    expect(persisted.status()).toBe(200);
+    expect(Number((await persisted.json()).data.tt_ok)).toBe(100);
     await expect(page.getByText('Báo cáo đã được gửi chờ duyệt')).toBeVisible();
     await context.close();
   });
@@ -59,15 +110,21 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
-    await openFirstPendingReport(page);
-
-    await page.getByRole('button', { name: 'Từ chối' }).click();
-    await page.locator('textarea').fill('Nhập sai số lượng OK');
+    await page.goto(route('/manager/report/'+state.reportId+'?source=pending'));
+    const savedCard=page.getByTestId('xlbv-saved-kpi');
+    await expect(savedCard.getByText('Tổng sản lượng').locator('..').locator('strong')).toHaveText('100');
+    await expect(savedCard.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');
+    const panel = await openFirstPendingReport(page);
+    await panel.getByRole('button', { name: 'Từ chối báo cáo', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Từ chối báo cáo' });
+    await dialog.getByLabel('Lý do từ chối', { exact: false }).first().selectOption('Khác');
+    await dialog.getByRole('textbox', { name: 'Lý do từ chối cụ thể' }).fill('Nhập sai số lượng OK');
     const rejected = page.waitForResponse((r) => r.url().endsWith('/api/production-temp/reject-selected'));
-    await page.getByRole('button', { name: 'Xác nhận từ chối' }).click();
+    page.once('dialog', async prompt => { expect(prompt.message()).toContain('Nhập sai số lượng OK'); await prompt.accept(); });
+    await dialog.getByRole('button', { name: 'Xác nhận từ chối 1 báo cáo', exact: true }).click();
     expect((await rejected).status()).toBe(200);
 
-    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${state.managerToken}` } });
+    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     expect(detail.status()).toBe(200);
     const report = (await detail.json()).data;
     expect(report.status).toBe('rejected');
@@ -87,23 +144,57 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await expect(page.getByText(/Báo cáo ngày \d{4}-\d{2}-\d{2}/)).toBeVisible();
 
     // …and the report detail offers the way back in.
+    const quantityTrace: unknown[] = [];
+    await page.exposeFunction('ktcCaptureEditQuantity', (detail: unknown) => { quantityTrace.push(detail); });
+
     await page.goto(route(`/worker/history/${state.reportId}?source=temp`));
+    // HashRouter navigation may reuse the current document. Register on the
+    // actual document after goto and before opening the edit component.
+    await page.evaluate(() => window.addEventListener('ktc:edit-quantity-trace', event => {
+      void (window as unknown as {ktcCaptureEditQuantity:(detail:unknown)=>Promise<void>}).ktcCaptureEditQuantity((event as CustomEvent).detail);
+    }));
     const callout = page.getByTestId('worker-edit-callout');
     await expect(callout).toContainText('Báo cáo đã bị từ chối');
     await expect(callout).toContainText('Nhập sai số lượng OK');
+    await expect(page.locator('#ttOk')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toHaveCount(0);
     await callout.getByRole('button', { name: 'Sửa và gửi lại' }).click();
     await expect.poll(() => hashPath(page)).toBe(`/worker/history/${state.reportId}/edit`);
 
-    await page.locator('#ttOk').fill('90');
+    page.on('request', req => {
+      if (req.method() === 'PUT' && /\/api\/production(?:-temp)?\/\d+$/.test(new URL(req.url()).pathname)) {
+        quantityTrace.push({stage:'http',ttOk:req.postDataJSON()?.tt_ok});
+        console.log('EDIT_QUANTITY_TRACE', JSON.stringify(quantityTrace));
+      }
+    });
+    const okInput = page.locator('#ttOk');
+    await expect(okInput).toBeEnabled();
+    await expect(okInput).toHaveValue('100');
+    await okInput.fill('90');
+    await expect(okInput).toHaveValue('90');
+    await okInput.blur();
+    await expect(okInput).toHaveValue('90');
+    console.log('WORKER_STATE_BEFORE_SUBMIT', JSON.stringify(quantityTrace));
+    expect(quantityTrace.length, 'worker state trace must be captured in the current document').toBeGreaterThan(0);
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/production-temp/${state.reportId}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
-    expect((await saved).status()).toBe(200);
+    const resubmitted = await saved;
+    expect(resubmitted.status()).toBe(200);
+    expect(resubmitted.request().postDataJSON().tt_ok).toBe(90);
+    expect(resubmitted.request().postDataJSON().expected_updated_at).toBeTruthy();
 
-    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${state.workerToken}` } });
+    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     const report = (await detail.json()).data;
+    expect(Number(report.id)).toBe(state.reportId);
+    expect(report.updated_at).toBeTruthy();
     expect(report.status).toBe('pending');
     expect(Number(report.tt_ok)).toBe(90);
     expect(report.review_note ?? null).toBeNull();
+    expect(String(report.work_date).slice(0,10)).toBe(state.workDate);
+    await page.goto(route(`/worker/history/${state.reportId}/edit`));
+    await expect(page.locator('#ttOk')).toHaveValue('90');
+    await page.reload();
+    await expect(page.locator('#ttOk')).toHaveValue('90');
     await context.close();
   });
 
@@ -111,15 +202,13 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
-    await openFirstPendingReport(page);
+    const panel = await openFirstPendingReport(page);
 
     const approved = page.waitForResponse((r) => r.url().endsWith('/api/production-temp/approve-selected'));
-    await page.getByRole('button', { name: /Duyệt/ }).first().click();
-    const confirm = page.getByRole('button', { name: /Xác nhận|Đồng ý/ });
-    if (await confirm.count()) await confirm.first().click();
+    await panel.getByRole('button', { name: 'Duyệt báo cáo', exact: true }).click();
     expect((await approved).status()).toBe(200);
 
-    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${state.managerToken}` } });
+    const detail = await request.get(`${API}/api/production-temp/${state.reportId}`, { headers: { Authorization: `Bearer ${await currentUiToken(page)}` } });
     expect((await detail.json()).data.status).toBe('approved');
 
     await page.goto(route('/manager/approved'));
@@ -132,4 +221,573 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
     await expect(page.getByRole('link', { name: 'Tải KTC Desktop' })).toHaveAttribute('href', /github\.com\/.+\/releases/);
     await context.close();
   });
+});
+
+// Browser form coverage is deliberately separate from HTTP lifecycle coverage.
+// The original restricted worker and its review lifecycle remain unchanged.
+test.describe('All nine assigned production forms',()=>{
+ const cases=[['GC','cat-long'],['MAI','mai'],['DO','do'],['K1','kiem-1'],['K2','kiem-2'],['CAN','can'],['EP','ep'],['XLBV','bavia'],['SX3','sx3']] as const;
+ for(const [code,slug] of cases){
+  test(`${code}: assigned worker opens real production form on phone`,async({browser})=>{
+   const context=await phoneContext(browser);
+   try{const page=await context.newPage();await loginWorker(page,'E2E-ALL');await page.goto(route('/worker/process/select'));
+    const card=page.locator('.worker-process-card').filter({has:page.locator('.worker-process-code').getByText(code,{exact:true})});
+    await expect(card).toHaveCount(1);await card.click();await expect.poll(()=>hashPath(page)).toBe('/worker/process/'+slug);
+    await expect(page.locator('#workerWorkDate')).toBeVisible({timeout:20000});
+    await expect(page.getByRole('button',{name:'Nộp dữ liệu'})).toBeVisible();
+   }finally{await context.close();}
+  });
+ }
+});
+
+// Parameterized real browser lifecycle. API reads verify persisted state.
+test.describe('Production process browser lifecycle', () => {
+ for (const [code,slug] of [['K1','kiem-1'],['K2','kiem-2'],['SX3','sx3'],['CAN','can'],['EP','ep'],['DO','do']] as const) {
+  test(`${code}: submit, pending edit, approve, concurrent approved edit and restore`, async ({browser,request}) => {
+   test.setTimeout(120000);
+   const mobile=await phoneContext(browser);
+   const desktop=await browser.newContext({viewport:{width:1440,height:900}});
+   try {
+    const worker=await mobile.newPage(), manager=await desktop.newPage();
+    const workerCode='E2E-LIFE-'+code, product='E2ELIFE'+code;
+    const machine=['CAN','EP','DO'].includes(code);
+    const initialOk=code==='CAN'?12.35:40, editedOk=code==='CAN'?13.25:35;
+    const productSelector=machine?'#machineProduct-0':'#productName';
+    const quantitySelector=machine?'.machine-quantity-ok input':'#ttOk';
+    async function choose(selector:string,value:string) {
+      const input=worker.locator(selector);
+      await expect(input).toBeEnabled({timeout:20000});
+      await input.fill(value);
+      await worker.locator('.autocomplete-menu .autocomplete-option-main').filter({hasText:new RegExp('^'+value+'$')}).click();
+    }
+    await loginWorker(worker,workerCode);
+    await worker.goto(route('/worker/process/'+slug));
+    await worker.selectOption('#workerWorkDate',{index:1});
+    await worker.locator('input[name=shift]').first().check({force:true});
+    if(machine){
+      await choose('#machineNo-0','E2ELIFEM'+code);
+      if(code==='CAN') await worker.getByPlaceholder('Nhập mã nguyên liệu').fill('SYNTH-MATERIAL');
+    }
+    await choose(productSelector,product);
+    await worker.locator(machine?'[data-machine-time-part="hours"]':'.worker-time-part input').first().fill('2');
+    await test.step('Complete required process-specific fields', async () => {
+      if(code==='CAN'){
+        // Synthetic two-hour participation, not an authoritative shift schedule.
+        const interval=worker.locator('[data-can-participation-interval="0"]');
+        await interval.locator('input[type=time]').nth(0).fill('08:00');
+        await interval.locator('input[type=time]').nth(1).fill('10:00');
+      }
+      if(code==='EP') {
+        await worker.locator('.machine-quantity-ng input').fill('0');
+        const interval=worker.locator('[data-ep-participation-interval="0"]');
+        await interval.locator('input[type=time]').nth(0).fill('23:00');
+        await interval.locator('input[type=time]').nth(1).fill('01:00');
+      }
+      await worker.locator(quantitySelector).fill(String(initialOk));
+      await worker.locator(quantitySelector).blur();
+    });
+    if(code==='CAN') await test.step('CAN rejects invalid browser inputs before any create request',async()=>{
+      const interval=worker.locator('[data-can-participation-interval="0"]');
+      const start=interval.locator('input[type=time]').nth(0), end=interval.locator('input[type=time]').nth(1);
+      const ok=worker.locator(quantitySelector), error=worker.locator('.worker-submit-validation-error');
+      let posts=0;
+      const observe=(r:import('@playwright/test').Request)=>{if(/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.method()==='POST')posts++;};
+      worker.on('request',observe);
+      const reject=async(pattern:RegExp)=>{
+        const before=posts;
+        await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        await expect(error).toBeVisible();
+        await expect(error).toContainText(pattern);
+        expect(posts).toBe(before);
+      };
+      try{
+        await end.fill('08:00');
+        await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('21:00');
+        await reject(/tối đa 12 giờ/);
+        await end.fill('');
+        await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('09:00');
+        await reject(/vượt khoảng tham gia/);
+        await end.fill('10:00');
+        await ok.fill('-1');
+        await reject(/kg không âm/);
+        await ok.fill('12.345');
+        await reject(/hai chữ số thập phân/);
+        await ok.fill(String(initialOk));
+        await ok.blur();
+        const ng=worker.locator('.machine-quantity-ng input');
+        await ng.fill('0.15');
+        await ng.blur();
+        await reject(/tổng chi tiết lỗi/);
+        await ng.fill('0');
+        await ng.blur();
+        const deductions=worker.locator('.machine-worker-deduction-box');
+        await deductions.locator('button.worker-dropdown-title').click();
+        const option=deductions.locator('input[type=checkbox]').first();
+        await option.check();
+        const minutes=worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first();
+        await minutes.fill('30');
+        await reject(/vượt khoảng tham gia/);
+        await option.uncheck();
+        await deductions.locator('button.worker-dropdown-title').click();
+        // The existing overnight rule accepts 23:00 to 01:00 as two hours.
+        // Submit this actual interval in the original lifecycle below.
+        await start.fill('23:00');
+        await end.fill('01:00');
+        expect(posts).toBe(0);
+      }finally{worker.off('request',observe);}
+    });
+    if(code==='EP') await test.step('EP rejects invalid input without creating a report',async()=>{
+      const interval=worker.locator('[data-ep-participation-interval="0"]');
+      const start=interval.locator('input[type=time]').nth(0),end=interval.locator('input[type=time]').nth(1);
+      const ok=worker.locator(quantitySelector),ng=worker.locator('.machine-quantity-ng input');
+      const hours=worker.locator('[data-machine-time-part="hours"]').first();
+      const error=worker.locator('.worker-submit-validation-error');
+      let posts=0;
+      const observe=(r:import('@playwright/test').Request)=>{if(/^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname)&&r.method()==='POST')posts++;};
+      worker.on('request',observe);
+      const reject=async(pattern:RegExp)=>{
+        const before=posts;
+        await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        await expect(error).toBeVisible();
+        await expect(error).toContainText(pattern);
+        expect(posts).toBe(before);
+      };
+      try{
+        await end.fill('23:00');await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('12:00');await reject(/tối đa 12 giờ/);
+        await end.fill('');await reject(/bắt đầu\/kết thúc tham gia hợp lệ/);
+        await end.fill('00:00');await reject(/vượt khoảng tham gia/);
+        await end.fill('01:00');
+        await hours.fill('0');
+        await expect(hours).toHaveValue('0');
+        await reject(/thời gian thực tế phải lớn hơn 0/i);
+        await hours.fill('2');
+        // Integer input must never retain a decimal value. The UI rejects
+        // non-digit characters before the production validator sees them.
+        await ok.fill('12.5');
+        await expect(ok).not.toHaveValue('12.5');
+        expect(posts).toBe(0);
+        await ok.fill(String(initialOk));await ok.blur();
+        await ng.fill('1');await ng.blur();await reject(/tổng chi tiết lỗi/);
+        await ng.fill('0');await ng.blur();
+        const deductions=worker.locator('.machine-worker-deduction-box');
+        await deductions.locator('button.worker-dropdown-title').click();
+        const option=deductions.locator('input[type=checkbox]').first();
+        await option.check();
+        await worker.locator('.machine-worker-deduction-detail-grid input.worker-deduction-input').first().fill('30');
+        await reject(/vượt khoảng tham gia/);
+        await option.uncheck();await deductions.locator('button.worker-dropdown-title').click();
+        await start.fill('23:00');await end.fill('01:00');
+        expect(posts).toBe(0);
+      }finally{worker.off('request',observe);}
+    });
+    const created=await test.step('Submit valid report and verify HTTP response', async () => {
+      const submit=worker.waitForResponse(r=>['/api/production-temp','/api/production-temp/'].includes(new URL(r.url()).pathname)&&r.request().method()==='POST',{timeout:20000});
+      try {
+        await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();
+        return await submit;
+      } catch(error) {
+        await submit.catch(()=>undefined);
+        console.log('LIFECYCLE_SUBMIT_DIAGNOSTIC',JSON.stringify({code,route:hashPath(worker),formText:await worker.locator('main').innerText().catch(()=>''),invalid:await worker.locator('input:invalid').evaluateAll(inputs=>inputs.map(input=>({id:input.id,message:(input as HTMLInputElement).validationMessage}))).catch(()=>[])}));
+        throw error;
+      }
+    });
+    expect(created.status(),await created.text()).toBe(201);
+    if(code==='CAN'||code==='EP'){
+      const sent=created.request().postDataJSON();
+      const line=sent.machine_lines[0];
+      expect(String(line.participation_start_at).slice(0,10)).toBe(sent.work_date);
+      expect(String(line.participation_end_at).slice(0,10)).toBe(new Date(Date.parse(sent.work_date+'T00:00:00Z')+86400000).toISOString().slice(0,10));
+      const start=String(line.participation_start_at),end=String(line.participation_end_at);
+      expect(start.slice(11,16)).toBe('23:00');
+      expect(end.slice(11,16)).toBe('01:00');
+      expect(Date.parse(end.replace(' ','T')+'Z')-Date.parse(start.replace(' ','T')+'Z')).toBe(7200000);
+    }
+    const id=Number((await created.json()).id);expect(id).toBeGreaterThan(0);
+    const wh={Authorization:'Bearer '+await currentUiToken(worker)};
+    const read=async(url:string,headers:Record<string,string>)=>{const res=await request.get(API+url,{headers});expect(res.status(),await res.text()).toBe(200);return (await res.json()).data;};
+    const temp='/api/production-temp/'+id;
+    const initial=await read(temp,wh);expect(initial.status).toBe('pending');expect(Number(initial.tt_ok)).toBe(initialOk);if(machine){expect(initial.machine_lines).toHaveLength(1);expect(Number(initial.machine_lines[0].ok_quantity)).toBe(initialOk);expect(initial.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(initial.standard_output)).toBe(100);
+    await worker.goto(route('/worker/history/'+id+'/edit'));
+    if(code==='EP'){
+      const interval=worker.locator('[data-ep-participation-interval="0"]');
+      await expect(interval.locator('input[type=time]').nth(0)).toHaveValue('23:00');
+      await expect(interval.locator('input[type=time]').nth(1)).toHaveValue('01:00');
+    }
+    const quantity=worker.locator(quantitySelector);await expect(quantity).toHaveValue(String(initialOk));await quantity.fill(String(editedOk));await quantity.blur();
+    const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
+    const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
+    await loginManagement(manager,{code:'e2e-life-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
+    await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
+    const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
+    const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
+    const approval=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));await panel.getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
+    const approved=await approval;expect(approved.status(),await approved.text()).toBe(200);const approvedId=Number((await approved.json()).data.approved_ids[0]);expect(approvedId).toBeGreaterThan(0);
+    const mh={Authorization:'Bearer '+await currentUiToken(manager)}, url='/api/production/'+approvedId;
+    const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(editedOk);
+    // A different worker must not read or mutate this report, even with process assignment.
+    const outsider=await browser.newContext();
+    try {
+      const outsiderPage=await outsider.newPage();
+      await loginWorker(outsiderPage,'E2E-ALL');
+      const outsiderHeaders={Authorization:'Bearer '+await currentUiToken(outsiderPage)};
+      const forbidden=await request.get(API+url,{headers:outsiderHeaders});
+      expect([403,404]).toContain(forbidden.status());
+      const forbiddenEdit=await request.put(API+url,{headers:outsiderHeaders,data:{note:'Unauthorized edit',reason:'E2E ownership boundary',expected_updated_at:before.updated_at}});
+      expect([403,404]).toContain(forbiddenEdit.status());
+      const unchanged=await read(url,mh);
+      expect(unchanged.updated_at).toBe(before.updated_at);
+      expect(unchanged.note).toBe(before.note);
+    } finally { await outsider.close(); }
+    // Use actual API concurrency for the race; never simulate a successful write.
+    const change=await request.put(API+url,{headers:mh,data:{note:'Browser lifecycle baseline',reason:'Synthetic E2E edit',expected_updated_at:before.updated_at}});expect(change.status(),await change.text()).toBe(200);const version=Number((await change.json()).version);expect(version).toBeGreaterThan(0);
+    const baseline=await read(url,mh);
+    const race=await Promise.all(['A','B'].map(note=>request.put(API+url,{headers:mh,data:{note:'Concurrent '+note,reason:'Synthetic E2E race',expected_updated_at:baseline.updated_at}})));
+    expect(race.map(r=>r.status()).sort()).toEqual([200,409]);const winner=await read(url,mh);expect(winner.note).toBe(race[0].status()===200?'Concurrent A':'Concurrent B');
+    const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
+    const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
+    await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
+    if(code==='CAN'||code==='EP') await test.step('Dashboard renders actual API accounting',async()=>{
+      const isSummary=(r:import('@playwright/test').Response)=>new URL(r.url()).pathname==='/api/dashboard/summary'&&r.request().method()==='GET';
+      const first=manager.waitForResponse(isSummary);
+      await manager.goto(route('/manager'));
+      expect((await first).status()).toBe(200);
+      await expect(manager.getByLabel('Chọn khoảng thời gian')).toBeVisible();
+      const summary=manager.waitForResponse(r=>isSummary(r)&&new URL(r.url()).searchParams.get('from')?.endsWith('-01')===true);
+      await manager.getByLabel('Chọn khoảng thời gian').selectOption('thisMonth');
+      const response=await summary;
+      expect(response.status()).toBe(200);
+      const data=(await response.json()).data;
+      // Mixed-process summary deliberately returns null for unavailable totals.
+      // Assert the actual UI null contract, then check CAN alone independently.
+      const fmt=(n:unknown)=>n==null?'—':new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(Number(n));
+      const cards=manager.locator('.dashboard-kpi-card');
+      for(const [label,value] of [['Sản lượng OK',data.total_ok],['Sản lượng NG',data.total_ng],['Tổng giờ công',data.worker_performance.actual_worker_hours]] as const){
+        await expect(cards.filter({hasText:label}).locator('strong')).toContainText(fmt(value));
+      }
+      const total=data.total_ok==null||data.total_ng==null?null:Number(data.total_ok)+Number(data.total_ng);
+      await expect(manager.locator('.dashboard-daily-summary')).toContainText('Tổng sản lượng: '+fmt(total));
+      const processId=Number(final.process_id);expect(processId).toBeGreaterThan(0);
+      const day=String(final.work_date).slice(0,10);
+      const scoped=await request.get(API+'/api/dashboard/summary',{headers:mh,params:{from:day,to:day,process_id:processId}});
+      expect(scoped.status()).toBe(200);
+      const can=(await scoped.json()).data;
+      const workerRow=can.worker_summary.find((x:any)=>Number(x.worker_id)===Number(final.worker_id));
+      expect(workerRow).toBeTruthy();
+      expect(Number(workerRow.actual_output)).toBe(editedOk);
+      expect(Number(workerRow.planned_output)).toBe(Number(final.standard_output)*Number(final.actual_time));
+      expect(Number(workerRow.worker_hours)).toBe(Number(final.actual_time));
+      expect(Number(can.total_ok)).toBeGreaterThanOrEqual(editedOk);
+      expect(Number(can.machine_performance.total_machine_hours)).toBeGreaterThanOrEqual(Number(final.machine_lines[0].machine_time_hours));
+      const detailResponse=manager.waitForResponse(r=>isSummary(r)&&new URL(r.url()).searchParams.get('process_id')===String(processId));
+      await manager.goto(route('/manager/processes/'+processId));
+      const detail=await detailResponse;expect(detail.status()).toBe(200);
+      const k=(await detail.json()).data;
+      const unit=code==='CAN'?'kg':'sp';
+      const group=manager.getByRole('region',{name:code==='CAN'?'KPI Cán':'KPI Ép'});
+      expect(k.deduction_hours).not.toBeNull();
+      expect(k.machine_performance.maximum_output).toBeGreaterThan(0);
+      const expected=[['KQSX',fmt(Number(k.total_ok)+Number(k.total_ng))+' '+unit],['OK / NG',fmt(k.total_ok)+' / '+fmt(k.total_ng)+' '+unit],['Định mức kế hoạch',fmt(k.plan_summary.find((x:any)=>Number(x.process_id)===processId).planned_quantity)+' '+unit],['Hiệu suất máy',fmt(k.machine_performance.counted_output/k.machine_performance.maximum_output*100)+'%'],['Giờ máy',fmt(k.machine_performance.total_machine_hours)+' giờ'],['Giờ công',fmt(k.worker_performance.actual_worker_hours)+' giờ'],['Khấu trừ',fmt(k.deduction_hours)+' giờ']];
+      await expect(group).toBeVisible();
+      await expect(group.locator('article')).toHaveCount(expected.length);
+      // Playwright filter.has is evaluated relative to each article.
+      // A region-prefixed inner locator searches for a nested region that does not exist.
+      for(const [label,value] of expected){
+        const card=group.locator('article').filter({has:manager.getByText(label,{exact:true})});
+        await expect(card).toHaveCount(1);
+        await expect(card.locator('strong')).toHaveText(value);
+      }
+
+    });
+   }finally{await mobile.close();await desktop.close();}
+  });
+ }
+});
+
+
+test('MAI: repeated machine/product runs retain child identity through browser lifecycle', async ({ browser, request }) => {
+  test.setTimeout(180000);
+  const mobile = await phoneContext(browser);
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const worker = await mobile.newPage();
+    const manager = await desktop.newPage();
+    const runs = [
+      { machine: 'E2EMA', product: 'E2EMX', rate: 100, ok: 40 },
+      { machine: 'E2EMA', product: 'E2EMY', rate: 120, ok: 50 },
+      { machine: 'E2EMA', product: 'E2EMX', rate: 100, ok: 30 },
+      { machine: 'E2EMB', product: 'E2EMY', rate: 120, ok: 60 },
+    ];
+    await loginWorker(worker, 'E2E-LIFE-MAI');
+    await worker.goto(route('/worker/process/mai'));
+    await expect(worker.locator('#machineNo-0')).toBeEnabled({ timeout: 20000 });
+    await worker.selectOption('#workerWorkDate', { index: 1 });
+    const date = await worker.locator('#workerWorkDate').inputValue();
+    await worker.locator('input[name=shift]').first().check({ force: true });
+    await worker.locator('.worker-machine-count select').selectOption('4');
+    await expect(worker.locator('.machine-line')).toHaveCount(4);
+    async function choose(selector: string, value: string) {
+      const input = worker.locator(selector);
+      await expect(input).toBeEnabled();
+      await input.fill(value);
+      await worker.locator('.autocomplete-menu .autocomplete-option-main').filter({ hasText: new RegExp('^' + value + '$') }).click();
+    }
+    for (const [index, run] of runs.entries()) {
+      await choose('#machineNo-' + index, run.machine);
+      await choose('#machineProduct-' + index, run.product);
+      const card = worker.locator('.machine-line').nth(index);
+      await card.locator('[data-machine-time-part="hours"]').fill('1');
+      await card.locator('.machine-quantity-ok input').fill(String(run.ok));
+    }
+    const submission = worker.waitForResponse(r => /^\/api\/production-temp\/?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
+    await worker.getByRole('button', { name: 'Nộp dữ liệu' }).click();
+    const created = await submission;
+    expect(created.status(), await created.text()).toBe(201);
+    const body = await created.json();
+    const ids: number[] = body.ids.map(Number);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.every(id => Number.isSafeInteger(id) && id > 0)).toBe(true);
+    expect(created.request().postDataJSON().machine_lines).toHaveLength(4);
+    const wh = { Authorization: 'Bearer ' + await currentUiToken(worker) };
+    async function get(url: string, headers: Record<string, string>) {
+      const response = await request.get(API + url, { headers });
+      expect(response.status(), await response.text()).toBe(200);
+      return response.json();
+    }
+    const read = async (url: string, headers: Record<string, string>) => (await get(url, headers)).data;
+    function checkRun(row: any, run: typeof runs[number], ok: number) {
+      expect(Number(row.tt_ok)).toBe(ok);
+      expect(Number(row.tt_ng)).toBe(0);
+      expect(Number(row.actual_output)).toBe(ok);
+      expect(Number(row.standard_output)).toBe(run.rate);
+      expect(Number(row.training_percent_snapshot)).toBe(50);
+      expect(Number(row.actual_time)).toBe(1);
+      expect(row.machine_lines).toHaveLength(1);
+      const line = row.machine_lines[0];
+      expect(line.machine_code).toBe(run.machine);
+      expect(line.product_code).toBe(run.product);
+      expect(Number(line.ok_quantity)).toBe(ok);
+      expect(Number(line.standard_output)).toBe(run.rate);
+      expect(Number(line.standard_version_id)).toBeGreaterThan(0);
+      return line;
+    }
+    const pending = await Promise.all(ids.map(id => read('/api/production-temp/' + id, wh)));
+    const originalLines = pending.map((row, index) => {
+      expect(row.status).toBe('pending');
+      expect(Number(row.id)).toBe(ids[index]);
+      return checkRun(row, runs[index], runs[index].ok);
+    });
+    expect(new Set(originalLines.map(line => Number(line.id))).size).toBe(4);
+    expect(Number(originalLines[0].standard_version_id)).toBe(Number(originalLines[2].standard_version_id));
+
+    // Edit only the second occurrence of the same machine/product, not its sibling.
+    const target = ids[2];
+    const temp = '/api/production-temp/' + target;
+    await worker.goto(route('/worker/history/' + target + '/edit'));
+    const lineId = Number(originalLines[2].id);
+    expect(Number.isSafeInteger(lineId) && lineId > 0).toBe(true);
+    const targetLine = worker.locator(`.machine-line[data-machine-line-id="${lineId}"]`);
+    await expect(targetLine).toHaveCount(1);
+    const quantity = targetLine.locator('.machine-quantity-ok input');
+    await expect(quantity).toHaveCount(1);
+    await expect(quantity).toHaveValue('30');
+    await quantity.fill('35');
+    await quantity.blur();
+    const saving = worker.waitForResponse(r => new URL(r.url()).pathname === temp && r.request().method() === 'PUT');
+    await worker.getByRole('button', { name: 'Lưu thay đổi' }).click();
+    const saved = await saving;
+    expect(saved.status(), await saved.text()).toBe(200);
+    expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();
+    for (const [index, id] of ids.entries()) {
+      const row = await read('/api/production-temp/' + id, wh);
+      expect(Number(row.id)).toBe(id);
+      expect(row.status).toBe('pending');
+      const line = checkRun(row, runs[index], index === 2 ? 35 : runs[index].ok);
+      expect(Number(line.standard_version_id)).toBe(Number(originalLines[index].standard_version_id));
+    }
+
+    await loginManagement(manager, { code: 'e2e-mai-manager', password: ACCOUNTS.manager.password }, /^\/manager/);
+    const mh = { Authorization: 'Bearer ' + await currentUiToken(manager) };
+    const approvedIds: number[] = [];
+    for (const id of ids) {
+      await manager.goto(route('/manager/reports'));
+      await manager.getByRole('button', { name: 'Tháng này' }).click();
+      const row = manager.getByRole('row').filter({ has: manager.getByRole('checkbox', { name: 'Chọn báo cáo ' + id, exact: true }) });
+      await expect(row).toContainText('E2E-LIFE-MAI');
+      await row.click();
+      const panel = manager.getByRole('complementary', { name: 'Chi tiết báo cáo #' + id });
+      const approving = manager.waitForResponse(r => r.url().endsWith('/api/production-temp/approve-selected'));
+      await panel.getByRole('button', { name: 'Duyệt báo cáo', exact: true }).click();
+      const approved = await approving;
+      expect(approved.status(), await approved.text()).toBe(200);
+      const result = await approved.json();
+      expect(result.data.approved_ids).toHaveLength(1);
+      approvedIds.push(Number(result.data.approved_ids[0]));
+    }
+    expect(new Set(approvedIds).size).toBe(4);
+    const approvedRows = await Promise.all(approvedIds.map(id => read('/api/production/' + id, mh)));
+    const approvedLines = approvedRows.map((row, index) => {
+      expect(row.status).toBe('approved');
+      expect(Number(row.source_temp_id)).toBe(ids[index]);
+      const line = checkRun(row, runs[index], index === 2 ? 35 : runs[index].ok);
+      expect(Number(line.standard_version_id)).toBe(Number(originalLines[index].standard_version_id));
+      return line;
+    });
+
+    const url = '/api/production/' + approvedIds[2];
+    await manager.goto(route('/manager/report/' + approvedIds[2] + '/edit?source=approved'));
+    const editor = manager.getByTestId('approved-mai-do-quantity-editor');
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('#approved-ok-0')).toHaveValue('35');
+    await editor.locator('#approved-ok-0').fill('36');
+    await manager.locator('#approved-change-reason').fill('Synthetic MAI quantity correction');
+    const editing = manager.waitForResponse(r => new URL(r.url()).pathname === url && r.request().method() === 'PUT');
+    await manager.getByRole('button', { name: 'Lưu thay đổi' }).click();
+    const edited = await editing;
+    expect(edited.status(), await edited.text()).toBe(200);
+    const version = Number((await edited.json()).version);
+    expect(version).toBeGreaterThan(0);
+    const baseline = await read(url, mh);
+    expect(Number(checkRun(baseline, runs[2], 36).id)).toBe(Number(approvedLines[2].id));
+    const race = await Promise.all([37, 38].map(ok => request.put(API + url, { headers: mh, data: {
+      reason: 'Synthetic MAI concurrent edit', expected_updated_at: baseline.updated_at,
+      machine_lines: [{ id: Number(approvedLines[2].id), ok_quantity: ok, ng_quantity: 0, actual_quantity: ok, defects: [] }],
+    } })));
+    expect(race.map(r => r.status()).sort()).toEqual([200, 409]);
+    const winner = await read(url, mh);
+    expect(Number(checkRun(winner, runs[2], race[0].status() === 200 ? 37 : 38).id)).toBe(Number(approvedLines[2].id));
+    const restoring = await request.post(API + url + '/versions/' + version + '/restore', { headers: mh, data: {
+      expected_updated_at: winner.updated_at, reason: 'Synthetic MAI restore',
+    } });
+    expect(restoring.status(), await restoring.text()).toBe(200);
+    for (const [index, id] of approvedIds.entries()) {
+      const row = await read('/api/production/' + id, mh);
+      expect(Number(row.source_temp_id)).toBe(ids[index]);
+      const line = checkRun(row, runs[index], index === 2 ? 36 : runs[index].ok);
+      expect(Number(line.standard_version_id)).toBe(Number(originalLines[index].standard_version_id));
+    }
+
+    const summary = await get('/api/production/?date_from=' + date + '&date_to=' + date + '&monthly_worker_summary=1', mh);
+    const workerId = Number(approvedRows[0].worker_id);
+    const monthly = summary.mai_do_monthly_summary.find((row: any) => Number(row.worker_id) === workerId && row.process_code === 'MAI');
+    expect(monthly).toBeTruthy();
+    expect(monthly.report_count).toBe(4);
+    expect(monthly.actual_output).toBe(186);
+    expect(monthly.planned_output).toBe(220);
+    const dashboard = await read('/api/dashboard/summary?from=' + date + '&to=' + date + '&process_id=' + approvedRows[0].process_id, mh);
+    const workerSummary = dashboard.worker_summary.find((row: any) => Number(row.worker_id) === workerId);
+    expect(workerSummary).toBeTruthy();
+    expect(workerSummary.actual_output).toBe(186);
+    expect(workerSummary.planned_output).toBe(220);
+    expect(workerSummary.worker_hours).toBe(4);
+    const admin = await desktop.newPage();
+    await loginManagement(admin, ACCOUNTS.admin, /^\/admin/);
+    const ah = { Authorization: 'Bearer ' + await currentUiToken(admin) };
+    const exported = await read('/api/reports/export-excel/company-data?date=' + date + '&process_codes=MAI&fresh=1', ah);
+    const reports = exported.processes.MAI.reports.filter((row: any) => approvedIds.includes(Number(row.id)));
+    expect(reports).toHaveLength(4);
+    for (const [index, id] of approvedIds.entries()) {
+      const row = reports.find((item: any) => Number(item.id) === id);
+      expect(row).toBeTruthy();
+      expect(Number(row.tt_ok)).toBe(index === 2 ? 36 : runs[index].ok);
+      expect(Number(row.standard_output)).toBe(runs[index].rate);
+    }
+  } finally {
+    await mobile.close();
+    await desktop.close();
+  }
+});
+
+
+test('XLBV dashboard actual API renders unavailable and zero distinctly',async({browser})=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ try{
+  await loginManagement(page,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  const token=await currentUiToken(page);
+  const header={Authorization:'Bearer '+token};
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
+  const summary=await page.request.get(API+'/api/dashboard/summary?from='+today+'&to='+today,{headers:header});
+  expect(summary.status()).toBe(200);
+  const data=(await summary.json()).data;
+  expect(data.worker_performance.efficiency_percent).toBeNull();
+  const process=data.processes.find((p:{process_code:string})=>p.process_code==='XLBV');expect(process).toBeTruthy();
+  const loaded=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/dashboard/summary')&&new URL(r.url()).searchParams.get('process_id')===String(process.id));
+  await page.goto(route('/manager/processes/'+process.id));
+  const response=await loaded;expect(response.status()).toBe(200);
+  const d=(await response.json()).data;
+  expect(d.total_ok).toBeNull();
+  await expect(page.locator('.ptd-kpis').first().locator('article').nth(0).locator('strong')).toContainText('—');
+  await expect(page.locator('.ptd-kpis').first().locator('article').nth(1).locator('strong')).toContainText('—');
+  await expect(page.locator('.ptd-kpis').first().locator('article').nth(2).locator('strong')).toHaveText('—');
+  await expect(page.locator('.ptd-donut')).toHaveCSS('background-color','rgb(229, 231, 235)');
+  await page.getByRole('tab',{name:'Sản phẩm'}).click();
+  const table=page.locator('.ptd-table tbody');
+  await expect(table.getByRole('row').filter({hasText:'UI-ZERO'}).locator('td').nth(3)).toHaveText('0');
+  await expect(table.getByRole('row').filter({hasText:'UI-VALID'}).locator('td').nth(3)).toHaveText('93');
+  await expect(table.getByRole('row').filter({hasText:'UI-INVALID'}).locator('td').nth(3)).toHaveText('—');
+  await page.getByLabel('Sắp xếp').selectOption('actual');
+  await expect(table.getByRole('row').last()).toContainText('UI-INVALID');
+  await page.getByRole('tab',{name:'Công nhân'}).click();
+  const worker=table.getByRole('row').filter({hasText:'E2E-DASH'});
+  await expect(worker.locator('td').nth(3)).toHaveText('—');
+  await expect(worker.locator('td').nth(4)).toHaveText('—');
+ }finally{await context.close();}
+});
+
+
+test('XLBV dashboard worker statistics preserve historical unavailable values',async({browser})=>{
+ const context=await phoneContext(browser);
+ try{
+  const page=await context.newPage();await loginWorker(page,'E2E-DASH');
+  await page.goto(route('/worker/statistics'));
+  await page.getByRole('button',{name:'Tất cả',exact:true}).click();
+  await expect(page.locator('.ws-kpi').filter({hasText:'Sản lượng OK'}).locator('strong')).toHaveText('—');
+  await expect(page.locator('.ws-kpi').filter({hasText:'Sản lượng NG'}).locator('strong')).toHaveText('—');
+  await expect(page.locator('.ws-kpi').filter({hasText:'Giờ làm'}).locator('strong')).toHaveText('12');
+ }finally{await context.close();}
+});
+test('Dashboard shared renderer retains CAN EP SX3 saved quantities and plan contract',async({browser})=>{
+ const context=await browser.newContext();
+ try{
+  const page=await context.newPage();await loginManagement(page,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);
+  const headers={Authorization:'Bearer '+await currentUiToken(page)};
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
+  const response=await page.request.get(API+'/api/dashboard/summary?from='+today+'&to='+today,{headers});
+  expect(response.status()).toBe(200);
+  const processes=(await response.json()).data.processes;
+  for(const [code,product,quantity] of [['CAN','UI-CAN','0'],['EP','UI-EP','80'],['SX3','UI-SX3','20']]){
+    const p=processes.find((x:{process_code:string})=>x.process_code===code);expect(p).toBeTruthy();
+    const loaded=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/dashboard/summary')&&new URL(r.url()).searchParams.get('process_id')===String(p.id));
+    await page.goto(route('/manager/processes/'+p.id));
+    const res=await loaded;expect(res.status()).toBe(200);
+    const data=(await res.json()).data;
+    await page.getByRole('tab',{name:'Sản phẩm'}).click();
+    const row=page.locator('.ptd-table tbody').getByRole('row').filter({hasText:product});
+    const apiRow=data.product_summary.find((x:{product_code:string})=>x.product_code===product);expect(apiRow).toBeTruthy();
+    expect(Number(apiRow.quantity)).toBe(Number(quantity));
+    await expect(row.locator('td').nth(3)).toHaveText(quantity);
+    const plan=apiRow.planned_quantity==null?'—':Number(apiRow.planned_quantity).toLocaleString('vi-VN',{maximumFractionDigits:1});
+    await expect(row.locator('td').nth(2)).toHaveText(plan);
+    const achievement=apiRow.planned_quantity>0? (Number(quantity)/Number(apiRow.planned_quantity)*100).toLocaleString('vi-VN',{maximumFractionDigits:1})+'%':'—';
+    await expect(row.locator('td').nth(6)).toHaveText(achievement);
+  }
+ }finally{await context.close();}
+});
+
+
+test('XLBV historical quantities render distinctly in worker history',async({browser})=>{
+ const context=await phoneContext(browser);
+ try{
+  const page=await context.newPage();await loginWorker(page,'E2E-DASH');await page.goto(route('/worker/history'));
+  for(const [product,expected] of [['UI-ZERO','0'],['UI-VALID','90'],['UI-INVALID','—']]){
+   const row=page.getByRole('row').filter({hasText:product});await expect(row).toHaveCount(1);await expect(row.locator('td.ok')).toHaveText(expected);
+  }
+ }finally{await context.close();}
+});
+
+ test('XLBV saved detail parity in worker and manager approved views',async({browser})=>{
+ const c=await phoneContext(browser),d=await browser.newContext();try{const w=await c.newPage();await loginWorker(w,'E2E-DASH');await w.goto(route('/worker/history'));const row=w.getByRole('row').filter({hasText:'UI-VALID'});await row.getByRole('button',{name:'Chi tiết'}).click();const card=w.getByTestId('xlbv-saved-kpi');await expect(card).toContainText('93');await expect(card.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');const id=hashPath(w).split('/').pop();expect(Number(id)).toBeGreaterThan(0);const m=await d.newPage();await loginManagement(m,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);await m.goto(route('/manager/report/'+id+'?source=approved'));await expect(m.getByTestId('xlbv-saved-kpi')).toContainText('93');await expect(m.getByTestId('xlbv-saved-kpi').getByText('% năng suất').locator('..').locator('strong')).toHaveText('—');}finally{await c.close();await d.close();}
 });

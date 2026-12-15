@@ -10,7 +10,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('F02 worker create route requires authentication, worker role and WORKER_ENTRY', () => {
   const routes = read('backend/routes/productionTempRoutes.js');
-  assert.match(routes, /router\.post\("\/", authMiddleware, workerReportLimiter, checkRole\("worker"\), permission\("WORKER_ENTRY"\)/);
+  assert.match(routes, /router\.post\("\/",\s*authMiddleware,\s*workerReportLimiter,\s*profile\.wrap\("role",\s*checkRole\("worker"\)\),\s*profile\.wrap\("permission",\s*permission\("WORKER_ENTRY"\)\)/);
 });
 
 test('F02 submission requires an idempotency request ID before writing data', () => {

@@ -23,7 +23,7 @@ test('approval copies all persisted child collections before marking the temp re
   const machineCopy = flow.indexOf('copyMachineLinesToApproved(item.id, approvedReportId');
   const tempApproved = flow.indexOf('buildApprovedTempTransitionQuery(item, reviewerId)');
   assert.match(parentQuery, /INSERT INTO production_reports/);
-  assert.match(transitionQuery, /SET status='approved',reviewed_by=\?,approved_at=NOW\(\),updated_at=NOW\(\)/);
+  assert.match(transitionQuery, /SET status='approved',reviewed_by=\?,approved_at=NOW\(\),updated_at=GREATEST\(CURRENT_TIMESTAMP, DATE_ADD\(updated_at, INTERVAL 1 SECOND\)\)/);
   const commit = flow.indexOf('await commit(connection)', tempApproved);
 
   assert.match(builders, /INSERT INTO production_report_defects/);

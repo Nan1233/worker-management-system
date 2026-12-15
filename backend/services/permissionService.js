@@ -103,6 +103,7 @@ function applyPermissionOverride(target, role, code, allowed) {
 }
 
 let schemaAvailable;
+let schemaAvailabilityPromise = null;
 const cache = new Map();
 let cacheGeneration = 0;
 const CACHE_TTL_MS = 60_000;
@@ -119,59 +120,81 @@ function applyMandatoryRolePermissions(role, permissions) {
 }
 async function ensureSchemaAvailable() {
   if (schemaAvailable !== undefined) return schemaAvailable;
-
-  // Missing override tables are a supported legacy-schema state: the metadata
-  // query succeeds and returns a count below 2. A query/connection/privilege
-  // error is different: do not silently ignore configured permission overrides.
-  const [rows] = await getDb().promise().query(`SELECT COUNT(*) total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('role_permission_overrides','user_permission_overrides')`);
-  schemaAvailable = Number(rows?.[0]?.total || 0) === 2;
-  return schemaAvailable;
+  if (!schemaAvailabilityPromise) {
+    // Missing override tables are a supported legacy-schema state: the metadata
+    // query succeeds and returns a count below 2. A query/connection/privilege
+    // error is different: do not silently ignore configured permission overrides.
+    // Coalesce cold-start checks so a simultaneous worker login/report burst does
+    // not issue the same information_schema lookup once per request.
+    schemaAvailabilityPromise = getDb().promise().query(`SELECT COUNT(*) total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('role_permission_overrides','user_permission_overrides')`)
+      .then(([rows]) => {
+        schemaAvailable = Number(rows?.[0]?.total || 0) === 2;
+        return schemaAvailable;
+      })
+      .finally(() => { schemaAvailabilityPromise = null; });
+  }
+  return schemaAvailabilityPromise;
 }
 function clearPermissionCache(userId) {
   cacheGeneration += 1;
   if (userId) cache.delete(Number(userId));
   else cache.clear();
 }
-async function getEffectivePermissions(user) {
+async function getEffectivePermissions(user, { query = null } = {}) {
   const role = normalizeRole(user?.role);
   if (role === 'admin') return new Set(ALL_CODES);
   const userId = Number(user?.id || 0);
   const cached = cache.get(userId);
-  if (userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
+  if (!query && userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
   const generation = cacheGeneration;
   const result = defaultSet(role);
-  if (await ensureSchemaAvailable()) {
-    const [roleRows, userRows] = await Promise.all([
-      getDb().promise().query('SELECT permission_code,allowed FROM role_permission_overrides WHERE role=?',[role]),
-      userId ? getDb().promise().query('SELECT permission_code,allowed FROM user_permission_overrides WHERE user_id=?',[userId]) : Promise.resolve([[]])
-    ]);
+  // Transaction-bound reads bypass shared cache and schema promises. Never
+  // publish permission data observed inside an uncommitted transaction.
+  const schemaReady = query
+    ? Number((await query(`SELECT COUNT(*) total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('role_permission_overrides','user_permission_overrides')`, []))?.[0]?.total || 0) === 2
+    : await ensureSchemaAvailable();
+  if (schemaReady) {
+    const readRows = query || (async (sql, params) => (await getDb().promise().query(sql, params))[0]);
+    const overrideRows = await readRows(`
+      SELECT permission_code,allowed,'role' AS override_scope
+        FROM role_permission_overrides WHERE role=?
+      UNION ALL
+      SELECT permission_code,allowed,'user' AS override_scope
+        FROM user_permission_overrides WHERE user_id=?
+    `, [role, userId]);
     // Precedence: Default Role → Role Override → User Override → Mandatory.
-    for (const row of roleRows[0] || []) {
+    for (const row of overrideRows || []) {
+      if (row.override_scope !== 'role') continue;
       const code = normalizeCode(row.permission_code);
       if (!ALL_CODES.includes(code)) continue;
       applyPermissionOverride(result, role, code, Number(row.allowed) === 1);
     }
-    for (const row of userRows[0] || []) {
+    for (const row of overrideRows || []) {
+      if (row.override_scope !== 'user') continue;
       const code = normalizeCode(row.permission_code);
       if (!ALL_CODES.includes(code)) continue;
       applyPermissionOverride(result, role, code, Number(row.allowed) === 1);
     }
   }
   applyMandatoryRolePermissions(role, result);
-  if (role === 'admin_ops') {
-    // Role/user overrides may revoke operational rights, but cannot grant beyond this hard ceiling.
-    for (const code of [...result]) if (!CAPABILITIES.admin_ops.has(code)) result.delete(code);
+  // Persisted overrides may outlive role changes or predate write-side ceilings.
+  // Enforce the current role ceiling on every effective-permission read.
+  for (const code of [...result]) if (!CAPABILITIES[role]?.has(code)) result.delete(code);
+  // Do not authorize with an override snapshot invalidated during its read.
+  // Fail closed for this request rather than grant a stale permission.
+  if (!query && generation !== cacheGeneration) {
+    throw permissionError(503, 'PERMISSION_SNAPSHOT_CHANGED', 'Quyền vừa thay đổi. Vui lòng thử lại.');
   }
   // Do not re-cache permission rows loaded before a concurrent override change.
-  if (userId && generation === cacheGeneration) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
+  if (!query && userId && generation === cacheGeneration) cache.set(userId,{ role, permissions:[...result], expiresAt:Date.now()+CACHE_TTL_MS });
   return result;
 }
-async function hasPermission(user, code) {
+async function hasPermission(user, code, options = {}) {
   const role = normalizeRole(user?.role);
   const normalized = normalizeCode(code);
   if (role === 'admin') return true;
   if (role === 'admin_ops' && normalized === 'PERMISSION_MANAGE') return false;
-  const set = await getEffectivePermissions(user);
+  const set = await getEffectivePermissions(user, options);
   return set.has(normalized);
 }
 async function getAdminMatrix() {
@@ -211,9 +234,10 @@ const toOverrideState = (row) => (row ? Number(row.allowed) === 1 : null);
 
 async function writeOverride({ table, keyColumn, keyValue, code, allowed, audit }) {
   const connection = await getDb().promise().getConnection();
+  let reusable = true;
   try {
     await connection.beginTransaction();
-    const [beforeRows] = await connection.query(`SELECT allowed FROM ${table} WHERE ${keyColumn}=? AND permission_code=? LIMIT 1`, [keyValue, code]);
+    const [beforeRows] = await connection.query(`SELECT allowed FROM ${table} WHERE ${keyColumn}=? AND permission_code=? LIMIT 1 FOR UPDATE`, [keyValue, code]);
     const before = toOverrideState(beforeRows?.[0]);
     if (allowed === null) {
       await connection.query(`DELETE FROM ${table} WHERE ${keyColumn}=? AND permission_code=?`, [keyValue, code]);
@@ -224,10 +248,10 @@ async function writeOverride({ table, keyColumn, keyValue, code, allowed, audit 
     await connection.commit();
     return { before, after: allowed };
   } catch (error) {
-    try { await connection.rollback(); } catch (_) { /* original error wins */ }
+    try { await connection.rollback(); } catch (_) { reusable = false; connection.destroy(); }
     throw error;
   } finally {
-    connection.release();
+    if (reusable) connection.release();
   }
 }
 

@@ -214,4 +214,4 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
 // Shared runtime calls must not retain resolved standards across requests.
 // Explicit request-scoped resolvers keep their existing memoization.
 const runtimeResolver=createStandardResolver({cacheResults:false});
-module.exports={...runtimeResolver,createStandardResolver,assertStandardSnapshotConsistency,normalizeWorkDate,businessError};
+module.exports={...runtimeResolver,resolveStandard:(...args)=>require('../utils/submitProfiler').measure('standard_resolution',()=>runtimeResolver.resolveStandard(...args)),createStandardResolver,assertStandardSnapshotConsistency,normalizeWorkDate,businessError};

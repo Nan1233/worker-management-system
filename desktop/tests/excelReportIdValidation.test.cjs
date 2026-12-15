@@ -132,3 +132,24 @@ test('edited display value generates only its intended patch',async t=>{
   assert.equal(result.changes.length,1);
   assert.deepEqual(result.changes[0].patch,{product_name:'P1'});
 });
+
+test('Excel sync rejects invalid whole-piece quantities without rounding',()=>{
+  for(const code of ['GC','MAI','DO','K1','K2','EP','XLBV','SX3']){
+    for(const value of [1.5,-1,true,'abc','12,5',Number.MAX_SAFE_INTEGER+1]){
+      assert.throws(()=>_private.normalizeEditable({ok:value},[],'MANUAL',{},code),/số nguyên không âm/);
+    }
+    assert.equal(_private.normalizeEditable({ok:0},[],'MANUAL',{},code).tt_ok,0);
+    assert.equal(_private.normalizeEditable({ok:'12'},[],'MANUAL',{},code).tt_ok,12);
+  }
+});
+test('Excel sync preserves valid CAN decimal quantities',()=>{
+  for(const value of [12.5,'12,5','12.50']){
+    assert.equal(_private.normalizeEditable({ok:value},[],'MANUAL',{},'CAN').tt_ok,12.5);
+  }
+});
+test('invalid deduction input cannot silently remove an existing detail',()=>{
+  const columns=[{key:'deduction:1',typeId:1}];
+  const original={deductions:[{deduction_type_id:1,hours:2}]};
+  assert.throws(()=>_private.normalizeEditable({'deduction:1':'abc'},columns,'MANUAL',original,'MAI'),/số hữu hạn không âm/);
+  assert.deepEqual(_private.normalizeEditable({'deduction:1':''},columns,'MANUAL',original,'MAI').deductions,[]);
+});

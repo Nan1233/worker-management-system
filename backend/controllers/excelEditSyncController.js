@@ -30,13 +30,14 @@ exports.syncExcelEdits = async (req, res) => {
 
   const results = [];
   const affectedDates = new Set();
+  const addAffectedDate = (value) => affectedDates.add(value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
   for (const change of changes) {
     const id = Number(change?.id);
     try {
       if (change?.create === true) {
         if (change?.invalid) throw Object.assign(new Error(change.error || 'Dòng Excel mới không hợp lệ'), { status: 422, code: 'EXCEL_NEW_ROW_INVALID', isPublic: true });
         const created = await createApprovedReportFromExcel({ data: change?.data || {}, userId: req.user.id, actor: req.user, req, sourceMeta: change?.source || null });
-        affectedDates.add(String(created.report.work_date).slice(0, 10));
+        addAffectedDate(created.report.work_date);
         results.push({ id: created.report.id, create: true, success: true, version: created.version, updated_at: created.report.updated_at || created.report.created_at || null });
         continue;
       }
@@ -64,8 +65,8 @@ exports.syncExcelEdits = async (req, res) => {
         source: 'excel',
         sourceMeta: change?.source || null
       });
-      affectedDates.add(String(result.before.work_date).slice(0, 10));
-      affectedDates.add(String(result.report.work_date).slice(0, 10));
+      addAffectedDate(result.before.work_date);
+      addAffectedDate(result.report.work_date);
       results.push({ id, success: true, version: result.version, updated_at: result.report.updated_at || null });
     } catch (error) {
       results.push({
@@ -79,8 +80,15 @@ exports.syncExcelEdits = async (req, res) => {
     }
   }
 
+  let excelSync = { status: 'disabled' };
   if (affectedDates.size && envEnabled('ENABLE_SERVER_HEAVY_EXCEL') && envEnabled('ENABLE_EXCEL_EXPORT_WORKER')) {
-    await require('../services/excelExportJobQueue').enqueueMonthlyDates([...affectedDates], req.user?.id).catch(() => {});
+    try {
+      await require('../services/excelExportJobQueue').enqueueMonthlyDates([...affectedDates], req.user?.id);
+      excelSync = { status: 'queued' };
+    } catch (error) {
+      console.error('APPROVED_REPORT_EXCEL_ENQUEUE_FAILED', { code: error?.code || null });
+      excelSync = { status: 'failed', code: 'EXCEL_SYNC_ENQUEUE_FAILED' };
+    }
   }
 
   const failed = results.filter((item) => !item.success);
@@ -90,6 +98,7 @@ exports.syncExcelEdits = async (req, res) => {
     total: results.length,
     succeeded: results.length - failed.length,
     failed: failed.length,
+    excel_sync: excelSync,
     results
   });
 };

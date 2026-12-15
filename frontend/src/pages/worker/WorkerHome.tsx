@@ -101,6 +101,8 @@ export default function WorkerHome() {
   const navigate = useNavigate();
   const [worker, setWorker] = useState<WorkerProfile | null>(null);
   const [reports, setReports] = useState<ProductionReport[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const [reportsError, setReportsError] = useState(false);
 
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -126,10 +128,12 @@ export default function WorkerHome() {
     });
 
     void getMyTempReports().then((reportData) => {
-      if (alive) setReports(Array.isArray(reportData) ? reportData : []);
+      if (alive) { setReports(Array.isArray(reportData) ? reportData : []); setReportsError(false); }
     }).catch(() => {
-      // Keep the home page usable if the recent-report endpoint is slow or unavailable.
-      if (alive) setReports([]);
+      // Never silently represent a network failure as an empty production history.
+      if (alive) setReportsError(true);
+    }).finally(() => {
+      if (alive) setReportsLoading(false);
     });
 
     return () => { alive = false; };
@@ -204,7 +208,7 @@ export default function WorkerHome() {
             <button type="button" className="worker-home-see-all" onClick={() => navigate("/worker/history")}>Xem tất cả <ChevronRight size={15} /></button>
           </div>
           <div className="worker-home-report-list">
-            {displayReports.length ? displayReports.map((report) => {
+            {reportsLoading ? <div className="worker-home-empty" role="status" aria-live="polite">Đang tải báo cáo gần đây...</div> : reportsError ? <div className="worker-home-empty" role="alert">Không thể tải lịch sử báo cáo. <button type="button" onClick={() => navigate("/worker/history")}>Mở lịch sử để thử lại</button></div> : displayReports.length ? displayReports.map((report) => {
               const status = statusMeta(report.status);
               const reportTime = getReportActualHours(report);
               return (

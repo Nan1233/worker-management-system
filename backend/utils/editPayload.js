@@ -31,4 +31,25 @@ function preserveStoredMachineData(body, update) {
   return next;
 }
 
-module.exports = { omitUnsentCollections, preserveStoredMachineData };
+// JSON columns may be returned as objects by mysql2. String(object) collapses
+// all metadata values to "[object Object]", hiding real edits such as F=1 -> 0.
+const { serializeExtraData } = require("./serializeReportExtraData");
+function pendingEditableValueChanged(field, before, after) {
+  if (field === "extra_data") return serializeExtraData(before) !== serializeExtraData(after);
+  return String(before ?? "") !== String(after ?? "");
+}
+function pendingEditableSqlValue(field, value) {
+  return field === "extra_data" ? serializeExtraData(value) : value;
+}
+// Persisted EP lines store gross and deduction hours, not the input DTO's
+// actual_time_hours. Only callers with server-loaded rows may use this adapter.
+function hydrateStoredEpMachineLines(lines) {
+  const valid = value => (typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()))) && Number.isFinite(Number(value)) && Number(value) >= 0;
+  return (lines || []).map(line => {
+    if (line.actual_time_hours != null || !valid(line.machine_time_hours) || !valid(line.deduction_time_hours)) return line;
+    const gross = Number(line.machine_time_hours), deduction = Number(line.deduction_time_hours);
+    if (deduction > gross) return line;
+    return {...line, actual_time_hours: Number((gross - deduction).toFixed(4))};
+  });
+}
+module.exports = { hydrateStoredEpMachineLines, omitUnsentCollections, preserveStoredMachineData, pendingEditableValueChanged, pendingEditableSqlValue };

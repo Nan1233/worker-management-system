@@ -1,26 +1,110 @@
+const xlbv = require("../services/xlbvPersistence");
+const {discardConnection}=require('../services/unsafeConnectionDiscard');
+const { pendingEditableValueChanged, pendingEditableSqlValue } = require("../utils/editPayload");
+const {shortageHours,countedNg,validateK2Hours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
+const {preserveFingerprint}=require('../services/submissionRequestFingerprint');
+const {parseExtraData,quantityUnits,validProcessQuantity}=require('../../shared/productionMetricPrimitives.cjs');
+const {getProcessMachinePolicy}=require('../domain/processMachinePolicy');
+const epQuantityError=()=>Object.assign(new Error('Sản lượng Ép không hợp lệ'),{status:422,code:'EP_QUANTITY_INVALID',isPublic:true});
+const { mergeFirstObservationEdit } = require("../domain/gcKqdObservations");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
 const { recalculateReportOutput } = require("../utils/productionOutputCalculation");
-const { validateMachineLines } = require("../services/machineLineValidationService");
+const { createMachineLineValidator } = require("../services/machineLineValidationService");
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback, editableFields } = require("./productionTempModelShared");
 const { validateMachineWorkerCapacityLocked } = require("../domain/factoryMachineRuleService");
 
 const { WORKER_EDIT_TIME_LIMIT_ENABLED, WORKER_EDIT_WINDOW_MS, WORKER_EDITABLE_STATUSES, getWorkerEditWindowStart } = require("../utils/workerEditWindowPolicy");
 
-module.exports = {
+function machineIntervalTimestamp(value) {
+    if (value == null || value === "") return null;
+    if (value instanceof Date) return value.getTime();
+    const raw = String(value).trim();
+    if (!raw) return null;
+    // GC participation intervals use the shift's local wall time in DATETIME(3).
+    // Normalize SQL, ISO-T, optional Z, and fractional-second representations to
+    // one epoch value before comparison; the API validator rejects unsupported
+    // offsets and invalid calendar values before this helper is reached.
+    const iso = raw.replace("T", " ").replace(/Z$/i, "").replace(" ", "T");
+    const timestamp = Date.parse(`${iso}Z`);
+    return Number.isFinite(timestamp) ? timestamp : `invalid:${raw}`;
+}
+
+// CAN-02 stays disabled until the six writers share one activation gate.
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
+const {canIdentityKeys}=require('../domain/canCapacityTransaction');
+const {canInterval}=require('../domain/canParticipationPolicy');
+async function lockAndCheckCanPendingScope(connection, scope) {
+    return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
+}
+function machineIntervalSignature(lines) {
+    return (Array.isArray(lines) ? lines : []).map((line) => [
+        Number(line?.machine_id) || 0,
+        String(line?.machine_code || "").trim().toUpperCase(),
+        String(line?.product_code || "").trim(),
+        machineIntervalTimestamp(line?.participation_start_at),
+        machineIntervalTimestamp(line?.participation_end_at)
+    ]).map((parts) => JSON.stringify(parts)).sort();
+}
+
+const updateModel = {
     async updateReport(id, data, changedBy, reason = null, options = {}) {
         const connection = options.connection || await getConnection();
         const ownsTransaction = !options.connection;
+        let finishingTransaction = false;
+        let unsafeConnection = false;
         try {
             if (ownsTransaction) await beginReadCommittedTransaction(connection);
             const { isAdmin = false, workerId = null } = options;
             const isWorkerEdit = Number(workerId) > 0;
             const scopeJoin = isAdmin || isWorkerEdit ? "" : "JOIN manager_processes mp ON mp.process_id = pr.process_id";
             const scopeWhere = isAdmin ? "" : isWorkerEdit ? "AND pr.worker_id = ?" : "AND mp.manager_id = ?";
+            let canPendingAdmission = null;
+            if (CAN_PARTICIPATION_WRITERS_READY || EP_PARTICIPATION_WRITERS_READY) {
+                // Discover under the same authorization predicate, before locking
+                // the parent or worker row. Acquire the union once, in A3 order.
+                const observedRows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere}`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
+                const observed = observedRows[0];
+                if (observed && participationReady(observed.process_id) && (observed.status === 'pending' || (!isWorkerEdit && observed.status === 'need_fix') || observed.status === 'rejected')) {
+                    const stored = await query(connection, 'SELECT * FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY sort_order,id', [id]);
+                    const previousLines = stored.length ? stored : String(observed.machine_no || '').split(',').map(machine_code => ({machine_code:machine_code.trim()})).filter(line => line.machine_code);
+                    const requestedLines = Object.prototype.hasOwnProperty.call(data,'machine_lines') ? data.machine_lines : previousLines;
+                    const oldScope = {workerId:observed.worker_id,machineLines:previousLines,identityOnly:true};
+                    const nextScope = {workerId:observed.worker_id,machineLines:requestedLines,identityOnly:true};
+                    // Resolve the incoming machine ID from the authoritative master
+                    // before locking; do not rely on a client-supplied numeric ID.
+                    const resolvedLines = [];
+                    for (const line of Array.isArray(requestedLines) ? requestedLines : []) {
+                        const matches = await query(connection, "SELECT id,machine_code FROM machines WHERE process_id=? AND UPPER(TRIM(machine_code))=? AND status='active'", [observed.process_id,String(line.machine_code || '').trim().toUpperCase()]);
+                        if (matches.length !== 1) {
+                            // Unchanged legacy assignments remain editable.
+                            if (!Object.prototype.hasOwnProperty.call(data,'machine_lines')) { resolvedLines.push(line); continue; }
+                            throw Object.assign(new Error('Cán: máy không hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                        }
+                        resolvedLines.push({...line,machine_id:matches[0].id,machine_code:matches[0].machine_code});
+                    }
+                    nextScope.machineLines = resolvedLines;
+                    const keys = new Set([...canIdentityKeys(oldScope),...canIdentityKeys(nextScope)]);
+                    await createModel.lockCanParticipationKeys([oldScope,nextScope],connection);
+                    canPendingAdmission = {observed,previousLines,keys};
+                }
+            }
             const rows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere} FOR UPDATE`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
             const current = rows[0];
             if (!current) throw new Error("Không tìm thấy báo cáo hoặc ngoài phạm vi phụ trách");
+            if (participationReady(current.process_id) && (current.status === 'pending' || (!isWorkerEdit && current.status === 'need_fix') || current.status === 'rejected')) {
+                const observed = canPendingAdmission?.observed;
+                if (!observed || Number(observed.worker_id)!==Number(current.worker_id) ||
+                    Number(observed.process_id)!==Number(current.process_id) ||
+                    String(observed.work_date)!==String(current.work_date) ||
+                    String(observed.shift)!==String(current.shift) ||
+                    String(observed.machine_no)!==String(current.machine_no) ||
+                    String(observed.status)!==String(current.status) ||
+                    new Date(observed.updated_at).getTime()!==new Date(current.updated_at).getTime()) {
+                    throw Object.assign(new Error('Báo cáo đã thay đổi trong khi lấy khóa'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
+                }
+            }
             if (current.status === "approved") throw new Error("Báo cáo đã duyệt không thể sửa ở bảng tạm");
             if (current.status === "deleted") throw Object.assign(new Error("Báo cáo đã xóa không thể chỉnh sửa"), { status: 409, code: "TEMP_REPORT_STATUS_NOT_EDITABLE", isPublic: true });
 
@@ -72,6 +156,37 @@ module.exports = {
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
             const oldSnapshot = await AuditService.loadTempReportSnapshot(id, connection, { report: current });
+            if (canPendingAdmission && (current.status !== canPendingAdmission.observed.status ||
+                machineIntervalSignature(canPendingAdmission.previousLines).join('|') !==
+                machineIntervalSignature(oldSnapshot?.machine_lines?.length ? oldSnapshot.machine_lines : canPendingAdmission.previousLines).join('|'))) {
+                throw Object.assign(new Error('Phạm vi máy đã thay đổi trong khi lấy khóa'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
+            }
+            const ep=getProcessMachinePolicy(current.process_id).code==='EP';
+            const noteOnlyEp=ep && current.status==='pending' && Object.keys(data).length===1 && Object.prototype.hasOwnProperty.call(data,'note');
+            if(ep){
+                const fields=['tt_ok','tt_ng','actual_output'];
+                for(const field of fields) if(Object.prototype.hasOwnProperty.call(data,field)&&!validProcessQuantity(data[field],'EP')) throw epQuantityError();
+                if(Object.prototype.hasOwnProperty.call(data,'defects')&&(!Array.isArray(data.defects)||data.defects.some(item=>!validProcessQuantity(item?.quantity,'EP')))) throw epQuantityError();
+                if(Object.prototype.hasOwnProperty.call(data,'machine_lines')&&(!Array.isArray(data.machine_lines)||data.machine_lines.length!==1)) throw epQuantityError();
+                if(!Object.prototype.hasOwnProperty.call(data,'machine_lines')&&(fields.some(field=>Object.prototype.hasOwnProperty.call(data,field))||Object.prototype.hasOwnProperty.call(data,'defects'))){
+                    const merged={...current,...data};
+                    if(fields.some(field=>!validProcessQuantity(merged[field],'EP'))||Number(merged.actual_output)!==Number(merged.tt_ok)+Number(merged.tt_ng)) throw epQuantityError();
+                    // Quantity changes on a machine report require the authoritative line.
+                    if(fields.some(field=>Object.prototype.hasOwnProperty.call(data,field)&&Number(data[field])!==Number(current[field]))||Object.prototype.hasOwnProperty.call(data,'defects')) throw epQuantityError();
+                }
+            }
+            const k2=Number(current.process_id)===5;
+            const previousF=k2?shortageHours(current.extra_data):{present:false,valid:true};
+            const requestedF=k2&&Object.prototype.hasOwnProperty.call(data,'extra_data')?shortageHours(data.extra_data):{present:false,valid:true};
+            if(!previousF.valid||!requestedF.valid)throw Object.assign(new Error('Metadata Kiểm 2 không hợp lệ'),{status:422,code:'INVALID_K2_EXTRA_DATA',isPublic:true});
+            const explicitK2=k2&&(requestedF.present||previousF.present);
+            if(explicitK2)data.extra_data={...parseExtraData(current.extra_data,true),[FIELD]:requestedF.present?requestedF.value:previousF.value};
+            const explicitMachineEdit = explicitK2 && Array.isArray(data.machine_lines) && data.machine_lines.length > 0;
+            if (explicitMachineEdit && data.machine_lines.length !== 1) throw Object.assign(new Error("Kiểm 2 chỉ có một dòng máy"), {status:422,isPublic:true});
+            if (explicitMachineEdit) {
+                data.defects = data.machine_lines[0].defects || [];
+                data.deductions = data.machine_lines[0].deductions || [];
+            }
             const hasDeductions = Object.prototype.hasOwnProperty.call(data, "deductions");
             const hasDefects = Object.prototype.hasOwnProperty.call(data, "defects");
             const hasMachineLines = Object.prototype.hasOwnProperty.call(data, "machine_lines");
@@ -125,7 +240,7 @@ module.exports = {
                 const requestedId = Number(item.defect_type_id) || 0;
                 const master = (requestedId && defectById.get(requestedId)) || defectByName.get(String(item.defect_name || "").trim());
                 if (!master) throw new Error(`Loại NG "${String(item.defect_name || "").trim() || "không xác định"}" không tồn tại trong công đoạn`);
-                return { defect_type_id: Number(master.id), quantity: Math.max(0, Math.trunc(Number(item.quantity) || 0)) };
+                return { defect_type_id: Number(master.id), quantity: ep ? Number(item.quantity) : Math.max(0, Number(current.process_id) === 8 ? Number(item.quantity) || 0 : Math.trunc(Number(item.quantity) || 0)) };
             });
             const deductionTotals = new Map();
             for (const item of normalizedDeductions) deductionTotals.set(item.deduction_type_id, (deductionTotals.get(item.deduction_type_id) || 0) + item.hours);
@@ -134,11 +249,11 @@ module.exports = {
             const defectTotals = new Map();
             for (const item of normalizedDefects) defectTotals.set(item.defect_type_id, (defectTotals.get(item.defect_type_id) || 0) + item.quantity);
             normalizedDefects.length = 0;
-            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: Math.trunc(quantity) })));
+            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: ep ? quantity : Number(current.process_id) === 8 ? Math.round(quantity * 100) / 100 : Math.trunc(quantity) })));
             if (hasDeductions) {
                 data.deduction_time = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
                 data.actual_time = Math.max(0, Number(Object.prototype.hasOwnProperty.call(data, "actual_time") ? data.actual_time : current.actual_time) || 0);
-                data.total_time = data.actual_time + data.deduction_time;
+                if(!explicitK2)data.total_time = data.actual_time + data.deduction_time;
             }
             // Machine reports: NG lives on the machine lines and the controller already set tt_ng to their
             // total. The parent defect list is only the worker-declared list and must not overwrite it
@@ -146,13 +261,18 @@ module.exports = {
             const machineLinesOwnNg = (hasMachineLines && Array.isArray(data.machine_lines) && data.machine_lines.length > 0)
                 || (!hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE");
             if (hasDefects) {
-                if (!machineLinesOwnNg) data.tt_ng = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+                if (!explicitK2 && !machineLinesOwnNg) data.tt_ng = Number(current.process_id) === 8 ? normalizedDefects.reduce((sum,item)=>sum+quantityUnits(item.quantity,'CAN'),0)/100 : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
                 if (!hasMachineLines) {
                     // The normalized defect ids all came from defectMaster above.
                     const calculationDefects = normalizedDefects.map((item) => ({ ...item, defect_code: defectById.get(Number(item.defect_type_id))?.defect_code || null, defect_name: defectById.get(Number(item.defect_type_id))?.defect_name || null }));
-                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects });
+                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects, processCode: Number(current.process_id) === 8 ? 'CAN' : undefined });
                     data.tt_ok = output.ttOk; data.actual_output = output.actualOutput;
+                    if(explicitK2){data.tt_ng=countedNg(calculationDefects);data.actual_output=data.tt_ok+data.tt_ng;}
                 }
+            }
+            if(explicitK2){
+                if(!validateK2Hours({...current,...data}).valid)throw Object.assign(new Error('Kiểm 2: V-F không khớp W'),{status:422,code:'INVALID_K2_HOURS',isPublic:true});
+                if(!machineLinesOwnNg&&!hasDefects&&Object.prototype.hasOwnProperty.call(data,'tt_ok'))data.actual_output=Number(data.tt_ok)+Number(current.tt_ng);
             }
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
@@ -167,11 +287,24 @@ module.exports = {
                 // The controller validated these exact lines moments ago in the same request (options.machineLinesValidated);
                 // repeating the master-data reads here only burns Worker subrequests. The locked capacity check below
                 // still runs inside the transaction. Direct callers keep the full validation.
-                const validation = options.machineLinesValidated === true && Array.isArray(data.machine_lines)
+                const validation = !canPendingAdmission && options.machineLinesValidated === true && Array.isArray(data.machine_lines)
                     ? { valid: true, lines: data.machine_lines, errors: {} }
-                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate });
+                    : await createMachineLineValidator({ query: (sql, params) => query(connection, sql, params) })({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: {...current,...data}, storedCanReport: Number(current.process_id) === 8 ? {...current,machine_lines:oldSnapshot?.machine_lines} : null });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                if(ep){
+                    const line=normalizedMachineLines[0];
+                    if(normalizedMachineLines.length!==1||!line||!validProcessQuantity(line.ok_quantity,'EP')||!validProcessQuantity(line.ng_quantity,'EP')||!validProcessQuantity(line.counted_output,'EP')||Number(line.counted_output)!==Number(line.ok_quantity)+Number(line.ng_quantity)||!Array.isArray(line.defects)||line.defects.some(item=>!validProcessQuantity(item?.quantity,'EP'))||line.defects.reduce((sum,item)=>sum+Number(item.quantity),0)!==Number(line.ng_quantity)) throw epQuantityError();
+                    data.tt_ok=Number(line.ok_quantity);data.tt_ng=Number(line.ng_quantity);data.actual_output=Number(line.counted_output);
+                    if(hasDefects&&normalizedDefects.reduce((sum,item)=>sum+item.quantity,0)!==data.tt_ng) throw epQuantityError();
+                }
+                if (explicitMachineEdit) {
+                    const line = normalizedMachineLines[0];
+                    if (!line || Math.abs(Number(line.machine_time_hours)-Number(data.total_time ?? current.total_time)) > .02 || Math.abs(Number(line.deduction_time_hours)-Number(data.deduction_time ?? current.deduction_time)) > .02 || Math.abs(Number(line.actual_time_hours)-Number(data.actual_time ?? current.actual_time)) > .02) throw Object.assign(new Error("Giờ dòng máy Kiểm 2 không khớp"),{status:422,isPublic:true});
+                    data.tt_ok = Number(line.ok_quantity); data.tt_ng = countedNg(line.defects); data.actual_output = data.tt_ok + data.tt_ng;
+                    normalizedDefects.splice(0,normalizedDefects.length,...line.defects.map(d=>({defect_type_id:d.defect_type_id,quantity:d.quantity})));
+                    normalizedDeductions.splice(0,normalizedDeductions.length,...line.deductions.map(d=>({deduction_type_id:d.deduction_type_id,hours:d.hours})));
+                }
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const nextWorkerId = Number(data.worker_id || current.worker_id);
                 const previousCodes = Array.isArray(oldSnapshot?.machine_lines)
@@ -184,9 +317,35 @@ module.exports = {
                     || String(current.work_date || "").slice(0, 10) !== nextWorkDate
                     || String(current.shift || "").trim().toUpperCase() !== String(nextShift || "").trim().toUpperCase()
                     || nextWorkerId !== Number(current.worker_id);
+                const previousIntervals = machineIntervalSignature(oldSnapshot?.machine_lines);
+                const nextIntervals = machineIntervalSignature(normalizedMachineLines);
+                const intervalChanged = previousIntervals.length !== nextIntervals.length
+                    || previousIntervals.some((signature, index) => signature !== nextIntervals[index]);
                 // A note/output-only edit does not create a new machine assignment.
                 // Keep historical reports editable without re-checking their legacy sharing state.
-                if (assignmentChanged) {
+                // Interval-only changes alter the occupied time window, and rejected
+                // reports release capacity until resubmitted, so both must be checked
+                // against current rows while holding the machine-capacity locks.
+                if (canPendingAdmission) {
+                    if (Object.prototype.hasOwnProperty.call(data,'operation_mode') && String(data.operation_mode).toUpperCase()!=='MACHINE') {
+                        throw Object.assign(new Error('Cán: không chuyển sang báo cáo làm tay'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    }
+                    if (Object.prototype.hasOwnProperty.call(data,'machine_no') && String(data.machine_no??'').trim().toUpperCase()!==String(normalizedMachineLines[0]?.machine_code??'').trim().toUpperCase()) {
+                        throw Object.assign(new Error('Cán: máy trên báo cáo không khớp dòng máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    }
+                    const scope = {processId:current.process_id,workerId:current.worker_id,machineLines:normalizedMachineLines,workDate:nextWorkDate,shift:nextShift,excludeTempReportId:id};
+                    if (normalizedMachineLines.length !== 1 || nextWorkerId !== Number(current.worker_id) ||
+                        canIdentityKeys(scope).some(key => !canPendingAdmission.keys.has(key))) {
+                        throw Object.assign(new Error('Cán: phạm vi khóa đã thay đổi'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
+                    }
+                    // Preserve unknown historical intervals for unchanged assignments;
+                    // never allow an assignment change to invent an interval.
+                    if ((current.status !== 'rejected' || resubmittingRejected) && (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0]))) {
+                        if (!canInterval(normalizedMachineLines[0])) throw Object.assign(new Error('Cán: thiếu khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                        const lockedCapacity = await lockAndCheckCanPendingScope(connection,scope);
+                        if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
+                    }
+                } else if (assignmentChanged || intervalChanged || resubmittingRejected) {
                     await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, normalizedMachineLines, connection);
                     const lockedCapacity = await validateMachineWorkerCapacityLocked({
                         executor: connection, processCode: processRows[0]?.process_code,
@@ -202,6 +361,37 @@ module.exports = {
                 }
                 data.machine_lines = normalizedMachineLines;
             }
+            if (!canPendingAdmission && resubmittingRejected && !hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE") {
+                const stored = Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : [];
+                const capacityLines = stored.length ? stored : String(current.machine_no || "").split(",").map(code => ({ machine_code: code.trim() })).filter(line => line.machine_code);
+                if (capacityLines.length) {
+                    const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
+                    await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, capacityLines, connection);
+                    const lockedCapacity = await validateMachineWorkerCapacityLocked({
+                        executor: connection, processCode: processRows[0]?.process_code,
+                        processId: current.process_id, machineLines: capacityLines,
+                        workerId: current.worker_id, workDate: nextWorkDate, shift: nextShift,
+                        excludeTempReportId: id
+                    });
+                    if (!lockedCapacity.valid) throw Object.assign(new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca."), { status:422, code:"MACHINE_WORKER_LIMIT_EXCEEDED", isPublic:true, details:lockedCapacity.errors });
+                }
+            }
+            // A parent-only change cannot silently move a CAN assignment.
+            if (canPendingAdmission && !hasMachineLines) {
+                for (const field of ['work_date','shift','machine_no','operation_mode','worker_id']) {
+                    if (Object.prototype.hasOwnProperty.call(data,field) && String(data[field]) !== String(current[field])) {
+                        throw Object.assign(new Error('Cán: thay đổi phạm vi cần dòng máy hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    }
+                }
+                const machineLines = canPendingAdmission.previousLines;
+                if (resubmittingRejected && (machineLines.length !== 1 || !canInterval(machineLines[0]))) {
+                    throw Object.assign(new Error('Cán: gửi lại cần khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                }
+                if ((current.status !== 'rejected' || resubmittingRejected) && machineLines.length === 1 && canInterval(machineLines[0])) {
+                    const lockedCapacity = await lockAndCheckCanPendingScope(connection,{processId:current.process_id,workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id});
+                    if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
+                }
+            }
             let dailyHoursMachineLines = normalizedMachineLines;
             if (isParallelMachineProcess && !Array.isArray(dailyHoursMachineLines)) {
                 const storedLines = Array.isArray(oldSnapshot?.machine_lines)
@@ -209,21 +399,37 @@ module.exports = {
                     : await query(connection, `SELECT machine_code, machine_time_hours, deduction_time_hours FROM production_temp_machine_lines WHERE temp_report_id=?`, [id]);
                 dailyHoursMachineLines = storedLines.map(line => ({ machine_code: line.machine_code, machine_time_hours: Number(line.machine_time_hours || 0), deduction_time_hours: Number(line.deduction_time_hours || 0) }));
             }
-            await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
-            const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => String(current[field] ?? "") !== String(data[field] ?? ""));
+            if (!noteOnlyEp) await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
+            const processCode = String(processRows?.[0]?.process_code || "").trim().toUpperCase();
+            if (processCode === "GC" && (Object.prototype.hasOwnProperty.call(data,"extra_data") || Object.prototype.hasOwnProperty.call(parseExtraData(current.extra_data,true),"gc_kqd_first_v1"))) {
+                data.extra_data = await mergeFirstObservationEdit({
+                    previous: current.extra_data, incoming: data.extra_data, processCode,
+                    processId: current.process_id, operationType: data.operation_type ?? current.operation_type,
+                    lines: normalizedMachineLines ?? oldSnapshot?.machine_lines ?? [],
+                    productName: data.product_name ?? current.product_name,
+                    query: (sql,params) => query(connection,sql,params)
+                });
+            }
+            const xlbvExtra=xlbv.prepare({...current,...data},current,data.extra_data);
+            if(xlbvExtra)data.extra_data=xlbvExtra;
+            if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
+                data.extra_data = preserveFingerprint(current.extra_data,data.extra_data);
+            }
+            const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => pendingEditableValueChanged(field, current[field], data[field]));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
-            if (changes.length === 0 && !detailChanged) {
+            if (changes.length === 0 && !detailChanged && !resubmittingRejected) {
                 if (ownsTransaction) {
+                    finishingTransaction = true;
                     const result = await rollback(connection);
-                    if (result?.ok === false) throw result.error || new Error("TEMP_REPORT_ROLLBACK_FAILED");
+                    if (result?.ok === false) { unsafeConnection = true; throw result.error || new Error("TEMP_REPORT_ROLLBACK_FAILED"); }
                 }
                 return { changed: false, report: current };
             }
             if (changes.length > 0) {
                 const assignments = changes.map(field => `\`${field}\` = ?`).join(", ");
-                await query(connection, `UPDATE production_reports_temp SET ${assignments},updated_by=?,updated_at=NOW() ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [...changes.map(field => data[field]), changedBy, id]);
+                await query(connection, `UPDATE production_reports_temp SET ${assignments},updated_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [...changes.map(field => pendingEditableSqlValue(field, data[field])), changedBy, id]);
             } else {
-                await query(connection, `UPDATE production_reports_temp SET updated_by=?,updated_at=NOW() ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [changedBy, id]);
+                await query(connection, `UPDATE production_reports_temp SET updated_by=?,updated_at=GREATEST(CURRENT_TIMESTAMP, DATE_ADD(updated_at, INTERVAL 1 SECOND)) ${resubmittingRejected ? ",status='pending',review_note=NULL,reviewed_by=NULL,approved_at=NULL" : ""} WHERE id=?`, [changedBy, id]);
             }
             if (hasDeductions) {
                 // oldSnapshot was read in this transaction under the report row lock; nothing to delete when it was empty.
@@ -245,7 +451,7 @@ module.exports = {
             if (hasMachineLines) {
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const preserveEventLinks = String(nextWorkDate).slice(0,10) === String(current.work_date).slice(0,10) && String(nextShift || "").trim() === String(current.shift || "").trim();
-                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { preserveEventLinks, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
+                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { processId: current.process_id, preserveEventLinks, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
             }
             // Rows this edit did not touch (or touched from empty to empty) are identical to the "before" snapshot read in
             // this same transaction under the report row lock, so they are not read a second time.
@@ -267,21 +473,59 @@ module.exports = {
                 const notification = { type:"report_resubmitted",title:"Báo cáo đã được sửa và gửi lại",message:`Báo cáo #${id} đã được công nhân chỉnh sửa sau khi bị từ chối và đang chờ duyệt lại.`,entityType:"temp_report",entityId:id };
                 for (const [role,linkUrl] of [["lead","/lead/reports"],["manager","/manager/reports"],["admin","/admin/reports"]]) { const ids=reviewerGroups[role]; if (ids.length) await AuditService.notifyUsers(ids,{...notification,linkUrl},connection); }
             }
-            if (ownsTransaction) await commit(connection);
+            finishingTransaction = true;
+            if (ownsTransaction) {
+                await commit(connection);
+                require("../services/managerReportListCache").invalidateManagerReportLists();
+            }
             return { changed:true,fields:changes,details:{deductions:hasDeductions,defects:hasDefects,machine_lines:hasMachineLines} };
         } catch (error) {
             const rolledBack = ownsTransaction ? await rollback(connection) : { ok: true };
+            unsafeConnection = unsafeConnection || !!error.commitOutcomeUnknown || rolledBack?.ok === false;
             if (rolledBack && rolledBack.ok === false) {
                 // COMMIT never ran, so the database discards the open transaction; surface the original error and
                 // flag that the explicit ROLLBACK failed (never report it as a clean rollback).
                 error.rollbackFailed = true;
                 console.error("[KTC] ROLLBACK failed after temp-report edit error", { reportId: id, original: error?.code || error?.message, rollback: rolledBack.error?.code || rolledBack.error?.message });
             }
+            if (ownsTransaction && !finishingTransaction && rolledBack?.ok
+                && (error.code === "ER_LOCK_DEADLOCK" || Number(error.errno) === 1213)) {
+                error.retryableTempReportDeadlock = true;
+            }
             throw error;
         }
-        finally { if (ownsTransaction) connection.release(); }
+        finally {
+            if (ownsTransaction && unsafeConnection) await discardConnection(connection);
+            else if (ownsTransaction) {
+                try { await connection.release(); }
+                catch (releaseError) {
+                    console.error("TEMP_UPDATE_RELEASE_FAILED", releaseError?.code || releaseError?.name);
+                    if (typeof connection.destroy === "function") {
+                        await discardConnection(connection);
+                    }
+                }
+            }
+        }
     }
     ,_getWorkerEditWindowStart: getWorkerEditWindowStart,
     _checkDailyHours: checkDailyHours,
     _WORKER_EDIT_WINDOW_MS: WORKER_EDIT_WINDOW_MS
+};
+
+module.exports = {
+    ...updateModel,
+    async updateReport(id, data, changedBy, reason = null, options = {}) {
+        const retryDelays = [25, 75];
+        for (let attempt = 0; ; attempt += 1) {
+            try {
+                // Start from the original payload because the transaction normalizes edit fields in place.
+                return await updateModel.updateReport.call(this, id, { ...data }, changedBy, reason, options);
+            } catch (error) {
+                if (!error.retryableTempReportDeadlock || attempt >= retryDelays.length) throw error;
+                // The failed transaction has rolled back and released its connection.
+                // Recheck the report version and machine capacity in a new transaction.
+                await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+            }
+        }
+    }
 };

@@ -42,7 +42,10 @@ function loadCreateModelHarness() {
         return requestRows.has(key) ? [requestRows.get(key)] : [];
       }
       if (/JSON_UNQUOTE\(JSON_EXTRACT\(extra_data, '\$\.gc_group_request_id'\)\)=\?/i.test(normalized)) return [];
-      if (/SELECT process_code FROM processes/i.test(normalized)) return [{ process_code: 'EP' }];
+      if (/SELECT t\.\*,.*_ktc_audit_max_version,.*_ktc_has_defects,.*_ktc_has_deductions,.*_ktc_has_machine_lines FROM production_reports_temp t WHERE t\.id IN/i.test(normalized)) {
+        return rows.filter(row => params.includes(row.id)).map(row => ({...row,_ktc_audit_max_version:0,_ktc_has_defects:0,_ktc_has_deductions:0,_ktc_has_machine_lines:0}));
+      }
+      if (/SELECT process_code FROM processes/i.test(normalized)) return [{ process_code: 'MAI' }];
       if (/SUM\(group_hours\)/i.test(normalized)) return [{ counted_hours: 0 }];
       return [];
     },
@@ -58,6 +61,9 @@ function loadCreateModelHarness() {
     loadTempReportSnapshot: async (id) => ({ id }),
     createReportVersion: async () => 1,
   });
+  // The audit writer captures the shared query at module load time. Reload it
+  // with each fixture so a second report is read from this fixture's own rows.
+  delete require.cache[require.resolve('../services/productionTempSubmissionAuditService')];
   delete require.cache[submissionServicePath];
   delete require.cache[modelPath];
   const model = require(modelPath);
@@ -81,7 +87,7 @@ function loadCreateModelHarness() {
   model.findSimilarApprovedReportWithoutRowLock = async () => null;
   model.create = async (data) => {
     const id = nextId++;
-    const row = { id, status: 'pending', ...data };
+    const row = { ...data, id, status: 'pending' };
     rows.push(row);
     requestRows.set(`${data.worker_id}:${data.client_request_id}`, row);
     return id;
@@ -172,7 +178,7 @@ test('arbitrary force_create without a server duplicate challenge cannot bypass 
 });
 
 test('server-issued duplicate challenge allows an explicit separate run while retaining the logical lock', async () => {
-  const { model, rows } = loadCreateModelHarness();
+  const { model, rows, committed } = loadCreateModelHarness();
   const first = await model.createCompleteReport(payload({ client_request_id: 'A' }));
   const token = issueDuplicateConfirmation({
     workerId: 1,
@@ -183,4 +189,7 @@ test('server-issued duplicate challenge allows an explicit separate run while re
   const second = await model.createCompleteReport(payload({ client_request_id: 'B', force_create: true, duplicate_confirmation_token: token }));
   assert.equal(second.duplicate, false);
   assert.equal(rows.length, 2);
+  assert.notEqual(second.id, first.id);
+  assert.equal(rows[1].client_request_id, 'B');
+  assert.equal(committed.length, 2);
 });

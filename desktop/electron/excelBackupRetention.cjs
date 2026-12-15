@@ -9,6 +9,23 @@ function compareYearMonth(yearA, monthA, yearB, monthB) {
   return Number(`${yearA}${monthA}`) - Number(`${yearB}${monthB}`);
 }
 
+function resolveBackupFolderName({ relativePath, filePath }) {
+  const parts = String(relativePath || '').split(path.sep);
+  const folder = parts.length >= 2 ? parts[1] : '';
+  if (/^(?:0?[1-9]|1[0-2])$/.test(folder)) {
+    const base = path.basename(String(filePath || ''), path.extname(String(filePath || '')));
+    const stable = base.replace(/(?:\s+THÁNG\s+|[_\s-]+)(?:0?[1-9]|1[0-2])[-_]\d{4}$/iu, '');
+    return stable || 'Tong hop';
+  }
+  return folder || path.basename(String(filePath || ''), path.extname(String(filePath || ''))) || 'Tong hop';
+}
+
+function backupSeriesKey(fileName) {
+  const value = path.basename(String(fileName || ''));
+  const match = value.match(/_(\d{4}-\d{2}-\d{2})\.xlsx$/i);
+  return match ? value.slice(0, match.index) : value;
+}
+
 async function keepOnlyLastBackupInMonth(monthFolder) {
   let entries;
   try {
@@ -23,17 +40,31 @@ async function keepOnlyLastBackupInMonth(monthFolder) {
     .map((entry) => entry.name)
     .sort((a, b) => a.localeCompare(b));
 
-  if (files.length <= 1) return;
-  const keep = files[files.length - 1];
-  for (const fileName of files.slice(0, -1)) {
-    await fs.rm(path.join(monthFolder, fileName), { force: true });
+  const byWorkbook = new Map();
+  for (const fileName of files) {
+    const key = backupSeriesKey(fileName);
+    if (!byWorkbook.has(key)) byWorkbook.set(key, []);
+    byWorkbook.get(key).push(fileName);
   }
-  await writeLog('INFO', 'EXCEL_BACKUP_MONTH_COMPACTED', {
+
+  let removedCount = 0;
+  const keptFiles = [];
+  for (const workbookFiles of byWorkbook.values()) {
+    if (!workbookFiles.length) continue;
+    const keep = workbookFiles[workbookFiles.length - 1];
+    keptFiles.push(keep);
+    for (const fileName of workbookFiles.slice(0, -1)) {
+      await fs.rm(path.join(monthFolder, fileName), { force: true });
+      removedCount += 1;
+    }
+  }
+  if (removedCount) await writeLog('INFO', 'EXCEL_BACKUP_MONTH_COMPACTED', {
     monthFolder,
-    keptFile: keep,
-    removedCount: files.length - 1
+    keptFiles,
+    removedCount
   });
 }
+
 
 async function compactCompletedBackupMonths(processBackupRoot, currentYear, currentMonth) {
   let yearEntries;
@@ -88,25 +119,39 @@ async function pruneExcelBackupRetention(processBackupRoot, policy = { daily: 14
       if (entry.isDirectory()) await walk(full);
       else if (entry.isFile()) {
         const date = backupDateFromName(entry.name);
-        if (date) files.push({ full, name: entry.name, date });
+        if (date) files.push({ full, name: entry.name, series: backupSeriesKey(entry.name), date });
       }
     }
   };
   await walk(processBackupRoot);
-  files.sort((a,b) => b.date - a.date || b.name.localeCompare(a.name));
+
+  const byWorkbook = new Map();
+  for (const item of files) {
+    if (!byWorkbook.has(item.series)) byWorkbook.set(item.series, []);
+    byWorkbook.get(item.series).push(item);
+  }
+
   const keep = new Set();
-  const keepBy = (keyFn, limit) => {
+  const keepBy = (items, keyFn, limit) => {
+    const safeLimit = Math.max(0, Number(limit) || 0);
+    if (!safeLimit) return;
     const seen = new Set();
-    for (const item of files) {
-      if (seen.size >= limit) break;
+    for (const item of items) {
+      if (seen.size >= safeLimit) break;
       const key = keyFn(item.date);
       if (seen.has(key)) continue;
-      seen.add(key); keep.add(item.full);
+      seen.add(key);
+      keep.add(item.full);
     }
   };
-  keepBy(backupDayKey, policy.daily);
-  keepBy(backupWeekKey, policy.weekly);
-  keepBy(backupMonthKey, policy.monthly);
+
+  for (const workbookFiles of byWorkbook.values()) {
+    workbookFiles.sort((a, b) => b.date - a.date || b.name.localeCompare(a.name));
+    keepBy(workbookFiles, backupDayKey, policy.daily);
+    keepBy(workbookFiles, backupWeekKey, policy.weekly);
+    keepBy(workbookFiles, backupMonthKey, policy.monthly);
+  }
+
   let removed = 0;
   for (const item of files) {
     if (keep.has(item.full)) continue;
@@ -117,7 +162,7 @@ async function pruneExcelBackupRetention(processBackupRoot, policy = { daily: 14
 }
 
 
-  return { compactCompletedBackupMonths, pruneExcelBackupRetention };
+  return { compactCompletedBackupMonths, pruneExcelBackupRetention, resolveBackupFolderName };
 }
 
 module.exports = { createExcelBackupRetention };

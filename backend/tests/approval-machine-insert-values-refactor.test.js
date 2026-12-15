@@ -22,6 +22,8 @@ function previousValues(lines, approvedReportId) {
     line.machine_event_id || null,
     line.machine_id || null,
     line.machine_code,
+    line.participation_start_at || null,
+    line.participation_end_at || null,
     line.product_standard_id || null,
     line.standard_version_id || null,
     line.machine_standard_id || null,
@@ -42,7 +44,7 @@ function previousValues(lines, approvedReportId) {
   ]);
 }
 
-test('machine INSERT mapping preserves 21 columns and all defaults', () => {
+test('machine INSERT mapping preserves 23 columns and all defaults', () => {
   const lines = [
     { machine_code: 'M05', product_code: 'P1', machine_time_hours: 8, standard_output: 150,
       standard_source: 'PRODUCT', ok_quantity: 120, ng_quantity: 3, maximum_output: 160,
@@ -56,9 +58,9 @@ test('machine INSERT mapping preserves 21 columns and all defaults', () => {
   ];
   const actual = buildValues(lines, 999);
   assert.deepEqual(Array.from(actual), previousValues(lines, 999));
-  assert.equal(actual.length, 42);
+  assert.equal(actual.length, 46);
   assert.equal(actual[0], 999);
-  assert.equal(actual[21], 999);
+  assert.equal(actual[23], 999);
 });
 
 test('machine INSERT mapping preserves empty input and falsy values', () => {

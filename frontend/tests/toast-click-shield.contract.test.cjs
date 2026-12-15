@@ -14,7 +14,9 @@ assert.match(css, /\.ktc-toast-container\s*\{[\s\S]*pointer-events:\s*none\s*!im
 assert.match(css, /\.ktc-toast-container\s*>\s*\.ktc-toast\s*\{[\s\S]*pointer-events:\s*auto;/);
 assert.match(css, /inset:\s*20px\s+20px\s+auto\s+auto;/);
 assert.match(css, /width:\s*min\(380px,\s*calc\(100vw\s*-\s*32px\)\);/);
-const frontendVersion = version.match(/FRONTEND_VERSION\s*=\s*desktopDisplayVersion\s*\|\|\s*"([^"]+)"/)?.[1];
+assert.match(version, /import packageMetadata from "\.\.\/\.\.\/package\.json"/);
+assert.match(version, /FRONTEND_VERSION\s*=\s*desktopDisplayVersion\s*\|\|\s*packageMetadata\.version/);
+const frontendVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 assert.ok(frontendVersion, "frontend version must be declared");
 assert.match(sw, new RegExp(`BUILD_VERSION\\s*=\\s*"${frontendVersion.replace(/\./g, "\\.")}`));
 assert.doesNotMatch(css, /\.toast-container\s*\{/);

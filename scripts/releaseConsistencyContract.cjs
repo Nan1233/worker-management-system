@@ -12,9 +12,8 @@ for (const p of [
   'frontend/android/app/src/main/AndroidManifest.xml','frontend/android/app/src/main/java/com/ktchanoi/productioncontrol/MainActivity.java'
 ]) assert.ok(fs.existsSync(path.join(root,p)), `missing release path: ${p}`);
 
-// Backend intentionally has no committed npm lockfile. Its CI/Render policy
-// therefore uses npm install. Frontend and desktop remain lockfile-pinned.
-for (const dir of ['frontend','desktop']) {
+// All application dependency trees are lockfile-pinned.
+for (const dir of ['backend','frontend','desktop']) {
   const pkg=json(`${dir}/package.json`), lock=json(`${dir}/package-lock.json`);
   assert.ok(Number.isInteger(lock.lockfileVersion),`${dir} lockfileVersion missing`);
   assert.equal(lock.packages[''].name,pkg.name,`${dir} lock package name drift`);
@@ -28,7 +27,7 @@ for (const dir of ['frontend','desktop']) {
 
 const backendPkg = json('backend/package.json');
 assert.ok(backendPkg.name === 'backend', 'backend package manifest missing or invalid');
-assert.ok(!fs.existsSync(path.join(root,'backend/package-lock.json')), 'backend lockfile policy drift: add the lockfile and switch CI/Render back to npm ci');
+assert.ok(fs.existsSync(path.join(root,'backend/package-lock.json')), 'backend lockfile required');
 
 const rootPkg=json('package.json');
 const rootLock=json('package-lock.json');
@@ -52,8 +51,9 @@ assert.match(releaseBat,/npm --prefix \.\.\/frontend ci/);
 assert.match(releaseBat,/npm run dist:portable/);
 assert.doesNotMatch(releaseBat,/dist:portable:fast/);
 
-// GitHub Actions are intentionally disabled; validation runs locally via npm scripts.
-assert.ok(!fs.existsSync(path.join(root,'.github','workflows')), 'GitHub Actions must remain disabled');
+const safeWorkflow=read('.github/workflows/rc-2026-12-09-safe-verify.yml');
+assert.match(safeWorkflow,/contents:\s*read/);
+assert.match(safeWorkflow,/persist-credentials:\s*false/);
 for(const script of ['validate:zero-cost:seed','validate:zero-cost:security','validate:zero-cost:e2e','validate:zero-cost:perf','validate:zero-cost:excel','validate:zero-cost']) {
   assert.ok(rootPkg.scripts[script],`zero-cost validation script missing: ${script}`);
 }
@@ -61,9 +61,9 @@ const env=read('frontend/src/config/env.ts');
 assert.match(env,/import\.meta\.env\.PROD/);
 assert.match(env,/VITE_API_URL is required for production builds/);
 assert.doesNotMatch(env,/worker-management-system-2-5jqv\.onrender\.com/);
-const render=read('frontend/render.yaml');
-assert.match(render,/key: VITE_API_URL/);
-assert.match(render,/worker-management-system-2-5jqv\.onrender\.com\/api/);
+const workerConfig=read('backend/wrangler.jsonc');
+assert.match(workerConfig,/worker_management_test/);
+assert.match(workerConfig,/KTC_ENVIRONMENT/);
 
 const manifest=read('frontend/android/app/src/main/AndroidManifest.xml');
 assert.match(manifest,/android:allowBackup="false"/);

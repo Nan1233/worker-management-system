@@ -202,6 +202,7 @@ function createCloudflareConnection() {
   parsedUrl.searchParams.set("sslMode", "verify_identity");
   const conn = tidbConnect({ url: parsedUrl.toString() });
   let transaction = null;
+  let commitOutcomeUnknown = false;
   let closed = false;
   let closePromise = null;
   let queryQueue = Promise.resolve();
@@ -238,7 +239,7 @@ function createCloudflareConnection() {
   }
 
   async function queryPromise(sql, params) {
-    if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng");
+    if (closed || closePromise || commitOutcomeUnknown) throw new Error("Database connection không còn an toàn để truy vấn");
     if (!sql) throw new Error("SQL query rỗng");
     const run = () => executeRaw(sql, params);
     const current = queryQueue.then(run, run);
@@ -265,12 +266,13 @@ function createCloudflareConnection() {
       const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
       const options = optionsOrCallback && typeof optionsOrCallback === "object" ? optionsOrCallback : null;
       const isolation = options?.isolation === "READ COMMITTED" || options?.isolation === "REPEATABLE READ" ? options.isolation : null;
-      const promise = (async () => { if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
+      const promise = (async () => { if (closed || closePromise || commitOutcomeUnknown) throw new Error("Database connection không còn an toàn để mở transaction"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
       if (typeof callback === "function") { promise.then(() => callback(null), callback); return undefined; }
       return promise;
     },
     async commit(callback) {
       const promise = (async () => {
+        if (commitOutcomeUnknown) throw Object.assign(new Error("COMMIT outcome is unknown"), { commitOutcomeUnknown: true });
         if (!transaction) throw new Error("Không có transaction đang mở");
         const current = transaction;
         try {
@@ -278,7 +280,10 @@ function createCloudflareConnection() {
           if (transaction === current) transaction = null;
         } catch (error) {
           // Keep the handle so the caller/release path can attempt rollback after a failed COMMIT.
-          throw wrapCloudflareError(error, "COMMIT");
+          commitOutcomeUnknown = true;
+          const wrapped = wrapCloudflareError(error, "COMMIT");
+          wrapped.commitOutcomeUnknown = true;
+          throw wrapped;
         }
       })();
       if (typeof callback === "function") { promise.then(() => callback(null), callback); return undefined; }
@@ -316,6 +321,11 @@ function createCloudflareConnection() {
         })();
       }
       return closePromise;
+    },
+    // HTTP connections are request-local, never returned to a reusable pool.
+    // Expose the same discard contract as mysql2 for uncertain transactions.
+    destroy() {
+      return connection.release();
     },
     async end() {
       return connection.release();
@@ -393,6 +403,7 @@ if (isCloudflareWorker) {
     // is false) and render as "Wed Oct 07" in messages. TIMESTAMP/DATETIME are unaffected.
     dateStrings: ["DATE"],
   });
+  require('../utils/submitProfiler').instrumentPool(pool);
   let connectionCheckPromise = null;
   async function testConnection() {
     if (connectionCheckPromise) return connectionCheckPromise;

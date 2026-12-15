@@ -1,7 +1,12 @@
 // Shared limits for the multi-machine report policy and factory validation.
 const MAX_MACHINES_PER_WORKER = 4;
 const MAX_MAI_MACHINES_PER_WORKER = 10;
-const getMaxMachinesPerWorker = (code) => ["MAI", "DO", "CAN", "EP"].includes(String(code || "").trim().toUpperCase()) ? MAX_MAI_MACHINES_PER_WORKER : MAX_MACHINES_PER_WORKER;
+const getMaxMachinesPerWorker = (code) => {
+  const normalized = String(code || "").trim().toUpperCase();
+  if (["CAN", "EP", "DO", "K1", "K2"].includes(normalized)) return 1;
+  if (normalized === "MAI") return MAX_MAI_MACHINES_PER_WORKER;
+  return MAX_MACHINES_PER_WORKER;
+};
 
 const PROCESS_IDS = Object.freeze({
   GC: 1,
@@ -36,7 +41,7 @@ const CODE_BY_ID = new Map(Object.entries(PROCESS_IDS).map(([code, id]) => [Numb
 
 /**
  * Quy tắc máy theo thực tế xưởng KTC.
- * - Mài: có thể ghi tối đa 10 dòng máy-sản phẩm; Cán tối đa 4 máy.
+ * - Mài: có thể ghi tối đa 10 dòng máy-sản phẩm; Cán và Ép dùng 1 máy.
  * - Đo: tối đa 1 máy, có thể tra định mức theo sản phẩm khi không chọn máy.
  * - Ép: đúng 1 công nhân / 1 máy cho mỗi báo cáo.
  * - GC: manual hoặc smart-machine, tối đa 4 máy/công nhân; mỗi máy chỉ một công nhân trong cùng ngày/ca.
@@ -46,11 +51,14 @@ const CODE_BY_ID = new Map(Object.entries(PROCESS_IDS).map(([code, id]) => [Numb
 const getProcessMachinePolicy = (processId) => {
   const canonicalId = normalizeProcessId(processId);
   const code = CODE_BY_ID.get(canonicalId) || "";
-  if (["MAI", "DO", "CAN"].includes(code)) {
+  if (code === "MAI") {
     return { code, mode: "MULTI_MACHINE_OPTIONAL", minMachines: 0, maxMachines: MAX_MAI_MACHINES_PER_WORKER };
   }
-  if (code === "EP") {
-    return { code, mode: "MULTI_MACHINE_REQUIRED", minMachines: 1, maxMachines: MAX_MAI_MACHINES_PER_WORKER };
+  if (code === "DO") {
+    return { code, mode: "MULTI_MACHINE_OPTIONAL", minMachines: 0, maxMachines: 1 };
+  }
+  if (["CAN", "EP"].includes(code)) {
+    return { code, mode: "MULTI_MACHINE_REQUIRED", minMachines: 1, maxMachines: 1 };
   }
   if (code === "GC") {
     return { code, mode: "MANUAL_OR_SMART_MACHINE", minMachines: 0, maxMachines: MAX_MACHINES_PER_WORKER };

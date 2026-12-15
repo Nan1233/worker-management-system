@@ -1,0 +1,90 @@
+name: RC Windows installer verification (no publish)
+on:
+  push:
+    branches: [fix/release-candidate-2026-12-09]
+    paths:
+      - '.github/workflows/rc-2026-12-09-windows-verify.yml'
+      - 'desktop/**'
+      - 'frontend/**'
+      - 'shared/**'
+      - 'backend/templates/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/fix/release-candidate-2026-12-09'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            frontend/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/package-lock.json') }}
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - run: npm ci --prefix ../frontend --no-audit --no-fund --prefer-offline
+      - run: npm run check
+      - run: npm run test:deployment-profile
+      - run: npm run smoke:excel
+      - run: node scripts/buildBundledFrontend.cjs
+      - name: Build unsigned TEST-profile installer without publication
+        run: npx --no-install electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --config.win.signAndEditExecutable=false --config.win.signExecutable=false --publish never
+      - name: Verify actual installer and bundled frontend
+        id: installer_verify
+        shell: pwsh
+        run: |
+          $file = Get-Item 'release/KTC-Production-Control-Setup.exe' -ErrorAction Stop
+          if ($file.Length -le 0) { throw 'Empty installer' }
+          if (-not (Test-Path 'frontend/dist/index.html')) { throw 'Bundled frontend missing' }
+          $hash = Get-FileHash $file.FullName -Algorithm SHA256
+          $hash | Format-List
+          "$($hash.Hash.ToLowerInvariant())  $($file.Name)" | Set-Content 'release/SHA256SUMS.txt' -Encoding ascii
+          npm run device:smoke
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact check failed' }
+      - name: Offline Electron runtime startup smoke (not application acceptance)
+        shell: pwsh
+        run: |
+          $packaged = @(Get-ChildItem 'release/win-unpacked' -File -Filter '*.exe' -ErrorAction Stop | Where-Object { $_.Name -notmatch '^(chrome_crashpad_handler|elevate|uninstall)' })
+          if ($packaged.Count -ne 1) { throw "Expected one packaged app executable, found: $($packaged.Name -join ', ')" }
+          $exe = $packaged[0].FullName
+          Write-Host "Packaged executable: $exe"
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $out = Join-Path $env:RUNNER_TEMP 'electron-runtime-version.txt'
+          $err = Join-Path $env:RUNNER_TEMP 'electron-runtime-error.txt'
+          try {
+            $proc = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '-p', 'process.versions.electron' -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
+            $version = (Get-Content $out -Raw).Trim()
+            Get-Content $err -ErrorAction SilentlyContinue | Write-Host
+            if ($proc.ExitCode -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+') { throw "Offline packaged Electron Node runtime failed: exit $($proc.ExitCode), output $version" }
+            Write-Host "Packaged Electron runtime: $version"
+          } finally {
+            Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+          }
+          Write-Host 'Packaged application launch BLOCKED: deployment profile targets remote TEST; no isolated backend configured for this workflow.'
+          Write-Host 'Office 2016 runtime BLOCKED: no verified Office 2016 installation.'
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.installer_verify.outcome == 'success'
+        with:
+          name: rc-windows-unsigned-setup
+          path: |
+            desktop/release/KTC-Production-Control-Setup.exe
+            desktop/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 3

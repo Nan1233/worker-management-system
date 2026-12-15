@@ -1,3 +1,5 @@
+const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
+const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const { calculateActualOutput } = require('./outputCalculation');
 const { normalizeTrainingPercent } = require('./trainingPercent');
 const { getProcessMachinePolicy } = require('../domain/processMachinePolicy');
@@ -52,7 +54,7 @@ const finiteNumber = (value, field, errors, { min = 0, max = Number.MAX_SAFE_INT
     return numberValue;
 };
 
-const normalizeDetails = (items, idField, valueField, label, errors) => {
+const normalizeDetails = (items, idField, valueField, label, errors, decimalQuantity = false) => {
     if (!Array.isArray(items)) {
         errors[label] = `${label} phải là danh sách`;
         return [];
@@ -94,7 +96,7 @@ const normalizeDetails = (items, idField, valueField, label, errors) => {
         const key = typeId > 0 ? `id:${typeId}` : `name:${typeName.toUpperCase()}`;
         const existing = merged.get(key);
         if (existing) {
-            existing[valueField] += value;
+            existing[valueField] = decimalQuantity ? (Math.round(existing[valueField] * 100) + Math.round(value * 100)) / 100 : existing[valueField] + value;
         } else {
             merged.set(key, { ...item, [idField]: typeId, [valueField]: value });
         }
@@ -142,7 +144,7 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const isGiaCongMachineReport = getProcessMachinePolicy(payload.process_id).code === 'GC' &&
         Array.isArray(payload.machine_lines) && payload.machine_lines.length > 0;
 
-    if (!parsedDate || Number.isNaN(parsedDate.getTime())) {
+    if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0,10) !== workDate) {
         errors.work_date = 'Ngày làm việc không hợp lệ';
     } else {
         // Both sides are UTC midnights of calendar dates: "today" is the Vietnam date, not the server's.
@@ -161,30 +163,90 @@ const validateProductionReport = (payload = {}, options = {}) => {
     if (!shift) errors.shift = 'Thiếu ca làm việc';
     else if (!ALLOWED_SHIFTS.has(shift)) errors.shift = 'Ca làm việc không hợp lệ';
 
-    const totalTime = finiteNumber(payload.total_time, 'total_time', errors, { max: MAX_TOTAL_TIME_HOURS });
-    const deductionTime = finiteNumber(payload.deduction_time, 'deduction_time', errors, { max: MAX_TOTAL_TIME_HOURS });
-    const actualTime = finiteNumber(payload.actual_time, 'actual_time', errors, { max: MAX_TOTAL_TIME_HOURS });
+    const quantityPolicy = getProcessMachinePolicy(payload.process_id).code;
+    // Canonical/legacy numeric identity is authoritative. Code-only snapshots
+    // can identify EP when no known numeric identity is available.
+    const quantityProcess = quantityPolicy || (processCodeForPolicy === 'EP' ? 'EP' : quantityPolicy);
+    const ep = quantityProcess === 'EP';
+    const missing = value => value == null || (typeof value === 'string' && value.trim() === '');
+    // This is a write validator, not a historical read normalizer. Pending edits
+    // are validated against the caller's merged stored report plus patch.
+    // Never replace absent required EP values with zero in normalized data.
+    const reportNumber = (field, limits) => {
+        if (ep && missing(payload[field])) {
+            errors[field] = 'Thiếu dữ liệu bắt buộc của Ép';
+            return null;
+        }
+        return finiteNumber(payload[field], field, errors, limits);
+    };
+    const totalTime = reportNumber('total_time', { max: MAX_TOTAL_TIME_HOURS });
+    const deductionTime = reportNumber('deduction_time', { max: MAX_TOTAL_TIME_HOURS });
+    const actualTime = reportNumber('actual_time', { max: MAX_TOTAL_TIME_HOURS });
     const standardOutput = isNonProductWork || isZeroStandardLongWork
-        ? finiteNumber(payload.standard_output, 'standard_output', errors, { max: 100000000 })
-        : finiteNumber(payload.standard_output, 'standard_output', errors, { min: Number.MIN_VALUE, max: 100000000 });
-    const actualOutput = finiteNumber(payload.actual_output, 'actual_output', errors, { max: 100000000 });
-    const ttOk = finiteNumber(payload.tt_ok, 'tt_ok', errors, { max: 100000000 });
-    const ttNg = finiteNumber(payload.tt_ng, 'tt_ng', errors, { max: 100000000 });
+        ? reportNumber('standard_output', { max: 100000000 })
+        : reportNumber('standard_output', { min: Number.MIN_VALUE, max: 100000000 });
+    const actualOutput = reportNumber('actual_output', { max: 100000000 });
+    const ttOk = reportNumber('tt_ok', { max: 100000000 });
+    const ttNg = reportNumber('tt_ng', { max: 100000000 });
+    for (const field of ['actual_output','tt_ok','tt_ng']) {
+        const value=payload[field];
+        if ((ep || (value != null && value !== '')) && !validProcessQuantity(value,quantityProcess)) errors[field]='Sản lượng không hợp lệ (Cán tối đa 2 chữ số thập phân, công đoạn khác số nguyên)';
+    }
+    for (const [index,item] of (Array.isArray(payload.defects)?payload.defects:[]).entries()) {
+        const rawQuantity = ep
+            ? (item && Object.prototype.hasOwnProperty.call(item,'quantity') ? item.quantity : item?.value)
+            : item?.quantity ?? item?.value ?? 0;
+        if (!validProcessQuantity(rawQuantity,quantityProcess)) errors['defects.'+index+'.quantity']='Số lượng NG không hợp lệ';
+    }
 
-    if (!isGiaCongMachineReport && actualTime <= 0) errors.actual_time = 'Thời gian làm thực tế phải lớn hơn 0';
+    if (ep && !['actual_output','tt_ok','tt_ng'].some(field=>errors[field]) && actualOutput !== ttOk + ttNg) {
+        errors.actual_output = 'Sản lượng thực tế phải bằng TT OK cộng TT NG';
+    }
+    if (!isGiaCongMachineReport && actualTime !== null && actualTime <= 0) errors.actual_time = 'Thời gian làm thực tế phải lớn hơn 0';
     if (!isNonProductWork && (!Array.isArray(payload.machine_lines) || payload.machine_lines.length === 0) && ttOk + ttNg <= 0) {
         errors.tt_ok = 'Phải nhập sản lượng OK hoặc NG lớn hơn 0';
     }
     if (totalTime > MAX_TOTAL_TIME_HOURS) errors.total_time = 'Tổng thời gian không được vượt quá 12 giờ';
-    if (Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
+    const k2 = getProcessMachinePolicy(payload.process_id).code === 'K2' ? validateK2Hours(payload) : {legacy:true,valid:true};
+    const explicitK2 = !k2.legacy;
+    if (!k2.valid) errors.extra_data = 'Thiếu sản lượng Kiểm 2 hoặc thời gian V-F không hợp lệ';
+    // Explicit K2 has exactly one machine line. Its V/W/E must agree with
+    // the parent; authoritative deduction and defect identities are resolved below
+    // in the machine-line service, not from untrusted client labels.
+    if (explicitK2 && isMachineReport) {
+        const lines = payload.machine_lines;
+        if (!Array.isArray(lines) || lines.length !== 1) {
+            errors.machine_lines = 'Kiểm 2 yêu cầu đúng một dòng máy';
+        } else {
+            const line = lines[0] || {};
+            const sameHours = (value, expected) => value !== null && value !== undefined && value !== '' &&
+                Number.isFinite(Number(value)) && Math.abs(Number(value) - expected) <= EPSILON;
+            if (!sameHours(line.machine_time_hours, totalTime) ||
+                !sameHours(line.actual_time_hours, actualTime) ||
+                !sameHours(line.deduction_time_hours, deductionTime)) {
+                errors.machine_lines = 'Giờ máy Kiểm 2 phải khớp V, W và E của báo cáo';
+            }
+        }
+    }
+    const hasStoredGcParentTime = options.allowStoredGcParentTime === true
+        && isGiaCongMachineReport && actualTime === 0;
+    if (!explicitK2 && !hasStoredGcParentTime && totalTime !== null && actualTime !== null && deductionTime !== null && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
         errors.total_time = 'Tổng thời gian phải bằng thời gian làm thực tế cộng thời gian trừ';
     }
-    const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors);
+    const rawDefects = payload.defects || [];
+    // Invalid EP detail values must not enter the legacy normalizer, which
+    // defaults missing quantities to zero. Preserve the validation error.
+    const safeDefects = ep && Array.isArray(rawDefects) ? rawDefects.filter((item,index)=>!errors['defects.'+index+'.quantity']) : rawDefects;
+    const defects = normalizeDetails(safeDefects, 'defect_type_id', 'quantity', 'defects', errors, quantityProcess === 'CAN');
     // GC machine-line reports validate output per machine/product in
     // machineLineValidationService; never apply the parent single-product formula.
+    const canQuantitiesValid = quantityProcess === "CAN" && ["actual_output","tt_ok","tt_ng"].every(field => !errors[field]) && !Object.keys(errors).some(key => key === "defects" || key.startsWith("defects."));
     if (!isMachineReport && !isGiaCongMachineReport && options.skipActualOutputFormula !== true) {
-        const expectedActualOutput = calculateActualOutput({ ttOk, defects });
-        if (Math.abs(actualOutput - expectedActualOutput) > EPSILON) {
+        const expectedActualOutput = explicitK2 ? ttOk + ttNg : calculateActualOutput({ ttOk, defects });
+        const mismatch = quantityProcess === "CAN"
+            ? canQuantitiesValid && quantityUnits(actualOutput,"CAN") !== quantityUnits(ttOk,"CAN") + defects.reduce((sum,item)=>sum+quantityUnits(item.quantity,"CAN"),0)
+            : Math.abs(actualOutput - expectedActualOutput) > EPSILON;
+        if (mismatch) {
             errors.actual_output = 'Sản lượng thực tế phải bằng TT OK cộng toàn bộ NG';
         }
     }
@@ -196,11 +258,17 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const defectTotal = defects.reduce((sum, item) => sum + item.quantity, 0);
     const normalizedDeductionTotal = deductions.reduce((sum, item) => sum + item.hours, 0);
 
-    if (!isMachineReport && Math.abs(defectTotal - ttNg) > EPSILON) {
+    const defectMismatch = quantityProcess === "CAN"
+        ? canQuantitiesValid && defects.reduce((sum,item)=>sum+quantityUnits(item.quantity,"CAN"),0) !== quantityUnits(ttNg,"CAN")
+        : Math.abs(defectTotal - ttNg) > EPSILON;
+    if (!explicitK2 && !isMachineReport && (!ep || !errors.tt_ng) && defectMismatch) {
         errors.tt_ng = 'TT NG phải bằng tổng số lượng trong chi tiết lỗi';
     }
 
-    if (Math.abs(finiteMinutes(normalizedDeductionTotal) - finiteMinutes(deductionTime)) > 1) {
+    // Explicit K2 totals are verified against server-resolved catalogue
+    // identities in validateMasterData and validateChildTotals, never client names.
+    if (explicitK2 && Math.abs(actualOutput - ttOk - ttNg) > EPSILON) errors.actual_output = 'TT phải bằng OK cộng NG được tính';
+    if (!(explicitK2 && isMachineReport && deductions.length === 0) && Math.abs(finiteMinutes(normalizedDeductionTotal) - finiteMinutes(deductionTime)) > 1) {
         errors.deduction_time = 'Thời gian trừ phải bằng tổng thời gian trong chi tiết khấu trừ';
     }
 

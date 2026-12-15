@@ -8,7 +8,7 @@ type CalloutReport = { status?: string; review_note?: string | null; created_at?
 /**
  * Entry point to the worker edit screen from the report detail page.
  * Shows the rejection reason and a "edit and resubmit" action while the
- * worker has permission to edit a pending/need_fix/rejected report.
+ * worker has permission to edit a pending or rejected report. Legacy need_fix is read-only.
  * The time limit can be re-enabled centrally. Approved reports render nothing.
  */
 export default function WorkerReportEditCallout() {
@@ -59,7 +59,7 @@ export default function WorkerReportEditCallout() {
             ? WORKER_EDIT_TIME_LIMIT_ENABLED
               ? `${rejected ? "Sửa và gửi lại" : "Có thể sửa"} trong ${formatRemaining(editWindow.remainingMs)} nữa.`
               : "Có thể chỉnh sửa báo cáo không giới hạn thời gian khi chưa được duyệt."
-            : "Báo cáo bị từ chối chỉ có thể xem, không thể sửa."}
+            : "Trạng thái báo cáo không cho phép công nhân sửa."}
         </div>
       </div>
       {editWindow.editable && (

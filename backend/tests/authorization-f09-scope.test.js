@@ -204,7 +204,7 @@ test('pending approve/reject and edit require functional permission plus process
   assert.match(ctrl, /await assertReviewProcessesScope\(req\.user, ids, "REPORT_APPROVE"\)/);
   assert.match(ctrl, /await assertReviewProcessesScope\(req\.user, ids, "REPORT_REJECT"\)/);
   assert.match(ctrl, /requiredPermission[\s\S]*REPORT_PENDING_EDIT/);
-  assert.match(ctrl, /assertProcessesScope\(req\.user, \[current\.process_id\], \{ action:"REPORT_PENDING_EDIT" \}\)/);
+  assert.match(ctrl, /assertProcessesScope\(req\.user, \[current\.process_id\], \{ action:"REPORT_PENDING_EDIT", \.\.\.\(connection \? \{ executor: connection \} : \{\}\) \}\)/);
   assert.match(ctrl, /WORKER_OWNERSHIP_FORBIDDEN/);
 });
 

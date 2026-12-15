@@ -26,7 +26,11 @@ function loadController(target, { auditFails = false } = {}) {
       if (/^SELECT u\.id,u\.role,u\.status/.test(s)) return [[target], []];
       return [{ affectedRows: 1 }, []];
     },
-    release() {},
+    async beginTransaction() { sqls.push({ sql: 'BEGIN' }); },
+    async commit() { sqls.push({ sql: 'COMMIT' }); },
+    async rollback() { sqls.push({ sql: 'ROLLBACK' }); },
+    release() { sqls.push({ sql: 'RELEASE' }); },
+    destroy() { sqls.push({ sql: 'DESTROY' }); },
   };
   const stubs = {
     'config/db': { promise: () => ({ getConnection: async () => conn, query: conn.query }) },
@@ -58,6 +62,12 @@ test('locking a Lead flips users.status only, revokes sessions, audits USER_LOCK
   assert.equal(r.status, 200);
   assert.ok(sqls.some((x) => /^UPDATE users SET/.test(x.sql) && x.params.includes('inactive')));
   assert.ok(sqls.some((x) => x.sql === 'REVOKE_SESSIONS 7'));
+  const index = (pattern) => sqls.findIndex(x => pattern.test(x.sql));
+  assert.ok(index(/^BEGIN$/) >= 0);
+  assert.ok(index(/^BEGIN$/) < index(/^UPDATE users SET/));
+  assert.ok(index(/^UPDATE users SET/) < index(/^REVOKE_SESSIONS 7$/));
+  assert.ok(index(/^REVOKE_SESSIONS 7$/) < index(/^COMMIT$/));
+  assert.ok(index(/^COMMIT$/) < index(/^RELEASE$/));
   assert.ok(!sqls.some((x) => /^DELETE/i.test(x.sql)), 'no row may be deleted');
   assert.equal(audits.length, 1);
   assert.equal(audits[0].action, 'USER_LOCKED');

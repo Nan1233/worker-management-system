@@ -9,7 +9,7 @@ test('canonical schema contract parses the full production source', () => {
 
   assert.equal(schema.version, 26);
   assert.equal(CONTRACT_VERSION, 26);
-  assert.equal(Object.keys(schema.tables).length, 50);
+  assert.equal(Object.keys(schema.tables).length, 51);
 
   for (const table of [
     'users',
@@ -17,6 +17,7 @@ test('canonical schema contract parses the full production source', () => {
     'machines',
     'product_standards',
     'production_reports_temp',
+    'report_edit_proposals',
     'production_reports',
     'master_personnel_source',
     'worker_code_aliases',
@@ -101,4 +102,19 @@ test('the canonical SQL has no column called "index" or "foreign"', () => {
   for (const [table, def] of Object.entries(getCanonicalSchema().tables)) {
     for (const bogus of ['index', 'foreign', 'check', 'key']) assert.equal(Boolean(def.columns[bogus]), false, `${table}.${bogus}`);
   }
+});
+
+
+test('canonical proposal table preserves archived migration 028 contract', () => {
+  const fs=require('node:fs'),path=require('node:path');
+  const migration=fs.readFileSync(path.join(__dirname,'../migrations/028_report_edit_proposals.sql'),'utf8').trim();
+  const sql=fs.readFileSync(path.join(__dirname,'../database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'),'utf8');
+  assert.ok(sql.includes(migration));
+  const table=getCanonicalSchema().tables.report_edit_proposals;
+  assert.equal(table.columns.proposed_data.type,'json');
+  assert.equal(table.columns.status.default,'pending');
+  assert.equal(table.columns.updated_at.extra,'on_update_current_timestamp');
+  assert.deepEqual(table.indexes.idx_rep_edit_proposals_report.columns,['report_id']);
+  assert.deepEqual(table.indexes.idx_rep_edit_proposals_user.columns,['proposer_user_id']);
+  assert.deepEqual(table.indexes.idx_rep_edit_proposals_status.columns,['status']);
 });

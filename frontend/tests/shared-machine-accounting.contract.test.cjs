@@ -21,9 +21,9 @@ test('manager/lead report detail exposes physical-event management without worke
 
 test('worker shared-machine wording distinguishes credited output from physical machine truth',()=>{
   const source=read('src/pages/worker/components/ProcessBasicInfoSection.tsx');
-  assert.match(source,/Shared machine:/);
-  assert.match(source,/sản lượng được credit/);
-  assert.match(source,/production event riêng/);
+  assert.match(source,/max_workers_per_machine|cấu hình danh mục/);
+  assert.match(source,/cờ tự động không xác định khả năng dùng chung/);
+  assert.match(source,/khoảng thời gian để kiểm tra bàn giao/);
 });
 
 test('frontend event API separates event physical truth from report service',()=>{

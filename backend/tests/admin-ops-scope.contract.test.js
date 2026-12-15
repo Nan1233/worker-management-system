@@ -8,7 +8,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 test('admin_ops has operational defaults but a hard permission ceiling', () => {
   const service = read('services/permissionService.js');
   assert.match(service, /admin_ops:\s*\['DASHBOARD_VIEW','REPORT_PENDING_VIEW','REPORT_APPROVE','REPORT_APPROVED_VIEW','REPORT_APPROVED_EDIT','REPORT_EXPORT','USER_VIEW','USER_CREATE','USER_EDIT','MASTER_VIEW','STATISTICS_VIEW','NOTIFICATION_VIEW','AUDIT_VIEW','PROFILE_VIEW'\]/);
-  assert.match(service, /if \(role === 'admin_ops'\)[\s\S]*?CAPABILITIES\.admin_ops\.has\(code\)/);
+  assert.match(service, /for \(const code of \[\.\.\.result\]\) if \(!CAPABILITIES\[role\]\?\.has\(code\)\) result\.delete\(code\)/);
   for (const denied of ['REPORT_DELETE','EXCEL_DB_SYNC','EXCEL_MASTER_SYNC','MASTER_EDIT','GOVERNANCE_VIEW','SYSTEM_HEALTH_VIEW','PERMISSION_MANAGE','WORKER_ENTRY','WORKER_HISTORY','REPORT_PENDING_EDIT']) {
     assert.match(service, new RegExp(denied));
   }
@@ -164,7 +164,7 @@ test('admin_ops cannot edit pending reports or use edit-proposal endpoints', () 
   const permissions = read('services/permissionService.js');
   const routes = read('routes/productionTempRoutes.js');
   assert.match(permissions, /'REPORT_PENDING_EDIT'/);
-  assert.match(permissions, /if \(role === 'admin_ops'\)[\s\S]*?CAPABILITIES\.admin_ops\.has\(code\)/);
+  assert.match(permissions, /for \(const code of \[\.\.\.result\]\) if \(!CAPABILITIES\[role\]\?\.has\(code\)\) result\.delete\(code\)/);
   assert.match(routes, /router\.put\("\/:id",authMiddleware,checkRole\("admin","admin_ops","manager","lead","worker"\)[\s\S]*?controller\.updateTempReport/);
   assert.match(routes, /const denyAdminOpsPendingEdit[\s\S]*?Admin vận hành không được sửa báo cáo đang chờ duyệt/);
   assert.ok(routes.includes('checkRole("admin","admin_ops","manager","lead","worker"),denyAdminOpsPendingEdit,validate'));
@@ -180,7 +180,7 @@ test('admin_ops master data is read-only and process-bound reads remain scoped',
   assert.match(routes, /MANAGEMENT_ROLES=\['admin','admin_ops','manager','lead'\]/);
   assert.match(routes, /req\.method==='GET'\?'MASTER_VIEW':'MASTER_EDIT'/);
   assert.match(permissions, /MASTER_EDIT/);
-  assert.match(permissions, /CAPABILITIES\.admin_ops\.has\(code\)/);
+  assert.match(permissions, /for \(const code of \[\.\.\.result\]\) if \(!CAPABILITIES\[role\]\?\.has\(code\)\) result\.delete\(code\)/);
   assert.match(controller, /const scope = await getActorProcessScope\(req\.user\)/);
   assert.match(controller, /scopeSql\(scope, 't\.process_id'/);
 });

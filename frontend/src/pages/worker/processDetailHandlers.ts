@@ -7,6 +7,7 @@ import { applyNgToggleToForm, applyNgValueToForm, applyTtOkToForm, isValidIntege
 import { clearZeroNumberField } from "./processInputLogic";
 
 type Input = {
+    processCode?: string;
     form: FormState;
     setForm: Dispatch<SetStateAction<FormState>>;
     setDeductions: Dispatch<SetStateAction<DeductionState>>;
@@ -19,7 +20,7 @@ type Input = {
 
 // Keep the existing render-scoped handlers and state update ordering.
 export function createProcessDetailHandlers({
-    form, setForm, setDeductions, setSelectedDeduction, setSelectedNg,
+    processCode, form, setForm, setDeductions, setSelectedDeduction, setSelectedNg,
     activeNgOptions, calculateActualOutput, showToast
 }: Input) {
     const updateTotalDeduction = (
@@ -37,7 +38,7 @@ export function createProcessDetailHandlers({
                 ...prev,
                 actualTime: String(summary.actualTime),
                 deductionTime: String(summary.deductionHours),
-                totalTime: String(summary.totalTime)
+                totalTime: String(prev.k2WorkbookMode === "K2" && String(prev.k2ShortageHours ?? "").trim() !== "" ? summary.actualTime + Number(prev.k2ShortageHours) : summary.totalTime)
             };
         });
     };
@@ -49,7 +50,8 @@ export function createProcessDetailHandlers({
 
 const normalizeDeductionValue = (key: DeductionKey) => {
     setDeductions((prev) => {
-        const normalizedValue = normalizeDeductionStoredValue(String(prev[key] || ""));
+        const raw = String(prev[key] || "");
+        const normalizedValue = processCode === 'XLBV' && !/^\d*(?:[.,]\d*)?$/.test(raw) ? raw : normalizeDeductionStoredValue(raw);
         const next = { ...prev, [key]: normalizedValue };
         updateTotalDeduction(next);
         return next;
@@ -61,7 +63,7 @@ const updateDeductionValue = (
     value: string
 ) => {
 
-    const normalizedValue = normalizeDeductionInput(value);
+    const normalizedValue = processCode === 'XLBV' && !/^\d*(?:[.,]\d*)?$/.test(value) ? value : normalizeDeductionInput(value);
 
     if (normalizedValue !== "" && Number(normalizedValue) > MAX_TOTAL_WORK_MINUTES) {
         showToast("Tổng thời gian tối đa là 12 giờ", "warning");
@@ -203,7 +205,7 @@ const updateDeductionValue = (
     // =====================================================
 
     const handleNgValue = (key: NgKey, value: string) => {
-        if (!isValidIntegerInput(value)) return;
+        if (processCode !== 'XLBV' && !isValidIntegerInput(value)) return;
         setForm((prev) =>
             applyNgValueToForm(prev, key, value, activeNgOptions, calculateActualOutput)
         );
@@ -232,9 +234,15 @@ const updateDeductionValue = (
     const handleTtOkChange = (
         event: React.ChangeEvent<HTMLInputElement>
     ) => {
-        const value = parseIntegerDisplay(event.target.value);
+        const raw = event.target.value;
+        // XLBV must not silently turn decimal pieces into a different integer.
+        const value = processCode === 'XLBV' ? raw : parseIntegerDisplay(raw);
+        if (processCode === 'XLBV') {
+            setForm(prev => applyTtOkToForm(prev, value, calculateActualOutput, activeNgOptions));
+            return;
+        }
         if (!isValidIntegerInput(value)) return;
-        setForm((prev) => applyTtOkToForm(prev, value, calculateActualOutput));
+        setForm((prev) => applyTtOkToForm(prev, value, calculateActualOutput, activeNgOptions));
     };
 
 

@@ -1,3 +1,4 @@
+import FirstKqdSummary from "../../components/common/FirstKqdSummary";
 import ReportRejectDialog from "./ReportRejectDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getWorkerDeclaredDefects } from "../../utils/workerDeclaredDefects";
@@ -14,6 +15,7 @@ import {
   rejectSelectedTempReports,
   updateReport,
 } from "../../services/productionService";
+import type { ApprovedGcIntervalPatch } from "../../services/productionService";
 import type { ProductionDeduction, ProductionDefect, ProductionReport } from "../../types/production";
 import { getAllReportDefects } from "../../utils/reportDetails";
 import { formatMinutes, sumDeductionMinutes } from "../../utils/timeDisplay";
@@ -79,10 +81,13 @@ export default function ReportReviewDetail() {
   const [actionLoading, setActionLoading] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [edit, setEdit] = useState<ProductionReport | null>(null);
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("0");
   const [changeReason, setChangeReason] = useState("");
+  const [machineIntervalsChanged, setMachineIntervalsChanged] = useState(false);
   const [error, setError] = useState("");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("Sai sản lượng");
@@ -113,9 +118,11 @@ export default function ReportReviewDetail() {
     try {
       const full = await getReportById(Number(item.id), source);
       setReport(full || item);
+      setStale(!full || !full.updated_at);
       setCurrentIndex(-1);
     } catch (err: unknown) {
       setReport(item);
+      setStale(true);
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể tải chi tiết báo cáo." : "Không thể tải chi tiết báo cáo.");
     } finally {
       setLoading(false);
@@ -152,6 +159,7 @@ export default function ReportReviewDetail() {
       setCurrentIndex(rows.findIndex(r => Number(r.id) === Number(target!.id)));
       const full = await getReportById(Number(target.id), source);
       setReport(full || target);
+      setStale(!full || !full.updated_at);
     } catch (err: unknown) {
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể tải báo cáo." : "Không thể tải báo cáo.");
       setReport(null);
@@ -178,13 +186,13 @@ export default function ReportReviewDetail() {
   const missingStandardWarning = !nonStandard && n(report?.standard_output) <= 0;
 
   const goTo = useCallback(async (direction: -1 | 1) => {
-    if (!list.length || currentIndex < 0 || actionLoading) return;
+    if (!list.length || currentIndex < 0 || actionLoading || saving || reloading || loading || editing) return;
     const nextIndex = currentIndex + direction;
     if (nextIndex < 0 || nextIndex >= list.length) return;
     await loadOne(list[nextIndex]);
     setCurrentIndex(nextIndex);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [actionLoading, currentIndex, list, loadOne]);
+  }, [actionLoading, currentIndex, list, loadOne, saving, reloading, loading, editing]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -207,14 +215,14 @@ export default function ReportReviewDetail() {
     const nextIndex = Math.min(oldIndex, rows.length - 1);
     const next = rows[nextIndex];
     const full = await getReportById(Number(next.id), source);
-    setList(rows); setCurrentIndex(nextIndex); setReport(full || next); setEditing(false); setEdit(null);
+    setList(rows); setCurrentIndex(nextIndex); setReport(full || next); setStale(!full || !full.updated_at); setEditing(false); setEdit(null);
     showToast(source === "pending" ? "Đã xử lý. Đang chuyển sang báo cáo tiếp theo." : "Đã cập nhật. Đang chuyển sang báo cáo tiếp theo.", "success");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const approve = async () => {
     const reportId = Number(report?.id);
-    if (!report || !canReview || actionLoading) return;
+    if (!report || !canReview || actionLoading || stale || loading || reloading || saving) return;
     if (!Number.isSafeInteger(reportId) || reportId <= 0) {
       setError("ID báo cáo không hợp lệ. Vui lòng quay lại danh sách và mở lại báo cáo.");
       return;
@@ -229,7 +237,7 @@ export default function ReportReviewDetail() {
   };
 
   const reject = async () => {
-    if (!report || !canReview || actionLoading) return;
+    if (!report || !canReview || actionLoading || stale || loading || reloading || saving) return;
     const reason = [rejectReason, rejectDetail.trim()].filter(Boolean).join(": ");
     if (!reason) { setError("Vui lòng nhập lý do từ chối."); return; }
     setActionLoading(true); setError("");
@@ -243,7 +251,7 @@ export default function ReportReviewDetail() {
   };
 
   const beginEdit = async () => {
-    if (!report || !canEdit) return;
+    if (!report || !canEdit || stale || loading || reloading || saving) return;
     setError("");
     try {
       const processId = Number(report.process_id);
@@ -255,13 +263,14 @@ export default function ReportReviewDetail() {
       setEdit({ ...report, defects: mergeDefects(defs, getWorkerDeclaredDefects<any>(report)), deductions: mergeDeductions(deds, report.deductions || []) });
       const actual = n(report.actual_time); const h = Math.floor(actual); setHours(String(h)); setMinutes(String(Math.min(59, Math.round((actual - h) * 60))));
       setChangeReason(""); setEditing(true);
+      setMachineIntervalsChanged(false);
     } catch (err: unknown) {
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể mở chế độ sửa." : "Không thể mở chế độ sửa.");
     }
   };
 
   const saveEdit = async () => {
-    if (!edit || !report || saving) return;
+    if (!edit || !report || saving || stale || reloading || loading) return;
     const incompleteMessage = detectIncompleteMachineData(report as never);
     if (incompleteMessage) { setError(incompleteMessage); return; }
     if (source === "approved" && !changeReason.trim()) { setError("Vui lòng nhập lý do chỉnh sửa báo cáo đã duyệt."); return; }
@@ -272,15 +281,55 @@ export default function ReportReviewDetail() {
       const deductionsPayload = (edit.deductions || []).filter(x => n(x.hours) > 0).map(x => ({ deduction_type_id: Number(x.deduction_type_id || x.id), deduction_code: x.deduction_code, deduction_name: x.deduction_name, hours: n(x.hours) }));
       const dt = deductionsPayload.reduce((s, x) => s + x.hours, 0);
       const ng = defectsPayload.reduce((s, x) => s + x.quantity, 0);
-      const payload: ProductionReport = { ...edit, work_date: String(edit.work_date || "").slice(0, 10), actual_time: actual, deduction_time: dt, total_time: actual + dt, tt_ng: ng, actual_output: n(edit.tt_ok) + ng, defects: defectsPayload, deductions: deductionsPayload, reason: source === "approved" ? changeReason.trim() : undefined };
+      const { machine_lines: editMachineLines, ...editFields } = edit;
+      const approvedGcMachine = source === "approved" && Number(report.process_id) === 1 && String(report.operation_mode || "").toUpperCase() === "MACHINE";
+      const payload: ApprovedGcIntervalPatch = approvedGcMachine
+        ? { process_id: Number(edit.process_id), reason: changeReason.trim() }
+        : { ...editFields, work_date: String(edit.work_date || "").slice(0, 10), actual_time: actual, deduction_time: dt, total_time: actual + dt, tt_ng: ng, actual_output: n(edit.tt_ok) + ng, defects: defectsPayload, deductions: deductionsPayload, reason: source === "approved" ? changeReason.trim() : undefined };
+      if (source === "pending" && Array.isArray(editMachineLines)) payload.machine_lines = editMachineLines;
+      if (source === "approved" && machineIntervalsChanged) {
+        const intervalLines = (editMachineLines || []).map((line) => {
+          const lineId = Number(line.id);
+          if (!Number.isInteger(lineId) || lineId <= 0) throw new Error("Thiếu định danh dòng máy; hãy tải lại báo cáo.");
+          return {
+            id: lineId,
+            participation_start_at: String(line.participation_start_at || "").replace("T", " ").replace(/Z$/, "").slice(0, 19),
+            participation_end_at: String(line.participation_end_at || "").replace("T", " ").replace(/Z$/, "").slice(0, 19),
+          };
+        });
+        payload.machine_lines = intervalLines;
+      }
       const result = await updateReport(Number(report.id), payload, source, source === "approved" ? (report.updated_at || null) : null);
-      const refreshed = await getReportById(Number(report.id), source);
-      setReport(refreshed || { ...payload, ...(result?.data || {}) });
+      const refreshed = await getReportById(Number(report.id), source).catch(() => null);
+      if (refreshed?.updated_at) setReport(refreshed);
+      setStale(!refreshed?.updated_at);
       setEditing(false); setEdit(null); setChangeReason("");
-      showToast("Đã lưu thay đổi báo cáo.", "success");
+      setMachineIntervalsChanged(false);
+      if (source === "approved" && result?.excel_sync?.status === "failed") {
+        showToast("Đã lưu báo cáo trong hệ thống nhưng chưa xếp được yêu cầu đồng bộ Excel. Hãy xuất lại Excel.", "warning");
+      } else if (!refreshed?.updated_at) {
+        showToast("Đã lưu báo cáo nhưng chưa tải lại được dữ liệu. Hãy mở lại báo cáo trước khi chỉnh sửa tiếp.", "warning");
+      } else {
+        showToast("Đã lưu thay đổi báo cáo.", "success");
+      }
     } catch (err: unknown) {
       setError(axios.isAxiosError(err) ? err.response?.data?.message || "Không thể lưu báo cáo." : "Không thể lưu báo cáo.");
     } finally { setSaving(false); }
+  };
+
+  const reloadReport = async () => {
+    if (!report || reloading || saving || loading || editing) return;
+    setReloading(true);
+    setError("");
+    try {
+      const fresh = await getReportById(Number(report.id), source);
+      if (!fresh?.updated_at) throw new Error("Thiếu phiên bản báo cáo mới nhất.");
+      setReport(fresh);
+      setStale(false);
+    } catch {
+      setStale(true);
+      setError("Không thể tải lại báo cáo. Vui lòng thử lại.");
+    } finally { setReloading(false); }
   };
 
   const setEditField = (field: keyof ProductionReport, value: string | number) => setEdit(cur => cur ? { ...cur, [field]: value } : cur);
@@ -315,15 +364,16 @@ export default function ReportReviewDetail() {
       </header>
 
       {error && <div className="review-error-banner">{error}</div>}
+      {stale && <div className="review-alert" role="status">Dữ liệu hiển thị có thể đã cũ. Hãy tải lại báo cáo trước khi thao tác tiếp. <button type="button" disabled={reloading || saving || loading} onClick={() => void reloadReport()}>{reloading ? "Đang tải..." : "Tải lại báo cáo"}</button></div>}
       {(outputWarning || missingStandardWarning) && !nonStandard && (
         <div className="review-alert">⚠ <strong>Cần kiểm tra:</strong> {outputWarning ? `Sản lượng ${fmt(totalOutput)} vượt giới hạn tham chiếu ${fmt(ceiling)}.` : "Báo cáo chưa có định mức sản lượng."}</div>
       )}
       {nonStandard && <div className="review-info">ℹ Công việc <strong>{report.product_name || report.process_name}</strong> không có định mức sản lượng: không áp dụng các chỉ tiêu OK/NG, % đạt, năng suất và chi tiết lỗi.</div>}
 
       <section className="review-actions">
-        {source === "pending" && canReview && <button ref={approveRef} className="review-btn approve" type="button" onClick={() => void approve()} disabled={actionLoading || !Number.isSafeInteger(Number(report?.id)) || Number(report?.id) <= 0}>{actionLoading ? "Đang xử lý..." : "✓ Duyệt"}</button>}
-        {source === "pending" && canReview && <button className="review-btn reject" type="button" onClick={() => setRejectOpen(true)} disabled={actionLoading}>✕ Từ chối</button>}
-        {canEdit && <button className="review-btn edit" type="button" onClick={() => void beginEdit()} disabled={editing}>✎ Sửa báo cáo</button>}
+        {source === "pending" && canReview && <button ref={approveRef} className="review-btn approve" type="button" onClick={() => void approve()} disabled={stale || loading || reloading || saving || actionLoading || !Number.isSafeInteger(Number(report?.id)) || Number(report?.id) <= 0}>{actionLoading ? "Đang xử lý..." : "✓ Duyệt"}</button>}
+        {source === "pending" && canReview && <button className="review-btn reject" type="button" onClick={() => setRejectOpen(true)} disabled={stale || loading || reloading || saving || actionLoading}>✕ Từ chối</button>}
+        {canEdit && <button className="review-btn edit" type="button" onClick={() => void beginEdit()} disabled={editing || stale || reloading || loading || saving}>✎ Sửa báo cáo</button>}
         <span className="review-key-hint">← → hoặc ↑ ↓ để chuyển báo cáo · Esc để đóng</span>
       </section>
 
@@ -344,6 +394,25 @@ export default function ReportReviewDetail() {
             <label>Giờ thực tế<input type="number" min="0" value={hours} onChange={e => setHours(e.target.value)} /></label>
             <label>Phút thực tế<input type="number" min="0" max="59" value={minutes} onChange={e => setMinutes(e.target.value)} /></label>
           </div>
+          {source === "approved" && Number(report.process_id) === 1 && String(report.operation_mode || "").toUpperCase() === "MACHINE" && Array.isArray(edit.machine_lines) && edit.machine_lines.length > 0 && (
+            <div className="review-edit-section" data-testid="approved-gc-interval-editor">
+              <h3>Khoảng tham gia máy Gia công</h3>
+              {edit.machine_lines.map((line: any, index: number) => {
+                const localValue = (value: unknown) => String(value || "").replace("T", " ").replace(/Z$/, "").slice(0, 16).replace(" ", "T");
+                const setInterval = (field: "participation_start_at" | "participation_end_at", value: string) => setEdit((current) => current ? ({
+                  ...current,
+                  machine_lines: (current.machine_lines || []).map((entry: any, entryIndex: number) => entryIndex === index
+                    ? { ...entry, [field]: value ? `${value.replace("T", " ")}:00` : "" }
+                    : entry)
+                }) : current);
+                return <div className="edit-line" key={line.id || index}>
+                  <span>{line.machine_code || `Máy ${index + 1}`} / {line.product_code || ""}</span>
+                  <label>Bắt đầu<input aria-label={`Máy ${line.machine_code} giờ bắt đầu`} type="datetime-local" value={localValue(line.participation_start_at)} onChange={(event) => { setMachineIntervalsChanged(true); setInterval("participation_start_at", event.target.value); }} /></label>
+                  <label>Kết thúc<input aria-label={`Máy ${line.machine_code} giờ kết thúc`} type="datetime-local" value={localValue(line.participation_end_at)} onChange={(event) => { setMachineIntervalsChanged(true); setInterval("participation_end_at", event.target.value); }} /></label>
+                </div>;
+              })}
+            </div>
+          )}
           {!nonStandard && <>
             <div className="review-edit-section"><h3>Lỗi NG</h3>{(edit.defects || []).map((d, i) => <div className="edit-line" key={`${d.defect_type_id}-${i}`}><span>{d.defect_name || d.defect_code || "Lỗi"}</span><input type="number" min="0" value={n(d.quantity)} onChange={e => setDefectQty(i, n(e.target.value))} /></div>)}</div>
             <div className="review-edit-section"><h3>Thời gian trừ</h3>{(edit.deductions || []).map((d, i) => <div className="edit-line" key={`${d.deduction_type_id}-${i}`}><span>{d.deduction_name || d.deduction_code || "Mục trừ"}</span><input type="number" min="0" value={Math.round(n(d.hours) * 60)} onChange={e => setDeductionMinutes(i, n(e.target.value))} /><small>phút</small></div>)}</div>
@@ -390,6 +459,7 @@ export default function ReportReviewDetail() {
             </div>
           </section>}
 
+          <FirstKqdSummary report={report} />
           <div className="review-two-column">
             {!nonStandard && <section className="review-card"><div className="review-card-title"><h2>Chi tiết lỗi NG</h2><span>{defects.length} loại · {fmt(defects.reduce((s, x) => s + n(x.quantity), 0))}</span></div>{defects.length ? <div className="review-list">{defects.map((d, i) => <div className="review-list-row" key={`${d.defect_type_id || d.id}-${i}`}><span>{d.defect_name || d.defect_code || "Lỗi"}</span><strong>{fmt(d.quantity)}</strong></div>)}</div> : <div className="empty">Không có lỗi NG.</div>}</section>}
             <section className="review-card"><div className="review-card-title"><h2>Thời gian trừ</h2><span>{deductions.length} mục</span></div>{deductions.length ? <div className="review-list">{deductions.map((d, i) => <div className="review-list-row" key={`${d.deduction_type_id || d.id}-${i}`}><span>{d.deduction_name || d.deduction_code || "Mục trừ"}</span><strong>{formatMinutes(d.hours)}</strong></div>)}</div> : <div className="empty">Không có thời gian trừ.</div>}<div className="review-total">Tổng trừ: <strong>{sumDeductionMinutes(deductions)} phút</strong></div></section>

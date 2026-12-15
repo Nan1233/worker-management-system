@@ -40,13 +40,30 @@ function fillDetails(row, header, report, startColumn, endColumn) {
     else if (deduction) row.getCell(col).value = num(deduction.hours ?? deduction.time ?? deduction.value);
   }
 }
+function restoreVerifiedTemplateHeaders(sheet, processCode) {
+  // Workbook1's DO template has #REF! in Z1. The December TT Đo source and
+  // the verified column contract both identify column Z as the "kiểm kho"
+  // deduction. Restore the semantic label before detail values are mapped.
+  const value = sheet.getCell('Z1').value;
+  const formula = typeof value === 'string' ? value : String(value?.formula || '');
+  if (processCode === 'DO' && /#REF!|#NAME\?/i.test(formula)) {
+    sheet.getCell('Z1').value = 'kiểm kho';
+  }
+}
 function stripExternalLinks(workbook) {
+  let removed = 0;
   workbook.eachSheet((sheet) => sheet.eachRow((row) => row.eachCell((cell) => {
     const value = cell.value;
     if (value && typeof value === 'object' && value.formula) {
-      if (/\[[^\]]+\]|#REF!|VLOOKUP\s*\(/i.test(value.formula)) cell.value = null;
+      // Formula functions such as VLOOKUP are supported by Office 2016. Strip
+      // broken/external references, not valid formulas solely by function name.
+      if (/\[[^\]]+\][^!]*!|#REF!|#NAME\?/i.test(value.formula)) {
+        cell.value = null;
+        removed += 1;
+      }
     }
   })));
+  return removed;
 }
 async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
   const processCode = String(options.processCode || reports?.[0]?.process_code || '').toUpperCase();
@@ -57,6 +74,7 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
   await workbook.xlsx.readFile(templatePath);
   const sheet = workbook.getWorksheet(sheetName);
   if (!sheet) throw new Error('Workbook1.xlsx missing sheet ' + sheetName);
+  restoreVerifiedTemplateHeaders(sheet, processCode);
   // Each process export must contain only its own worksheet.
   for (const other of [...workbook.worksheets]) if (other.name !== sheetName) workbook.removeWorksheet(other.id);
   const columns = COLUMNS[processCode], first = FIRST_ROW[processCode], header = sheet.getRow(HEADER_ROW[processCode]);
@@ -64,8 +82,15 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
   const styles = [];
   for (let c = 1; c <= sheet.columnCount; c += 1) styles[c] = { style: sample.getCell(c).style, numFmt: sample.getCell(c).numFmt };
   // Remove old sample data and formulas, including broken cached lookups.
+  // ExcelJS spliceRows can leave shared-formula clones attached to shifted
+  // rows; explicitly clear the former detail region before writing records.
   if (sheet.rowCount >= first) sheet.spliceRows(first, sheet.rowCount - first + 1);
   const ordered = [...reports].sort((a,b) => String(a.work_date || '').localeCompare(String(b.work_date || '')) || String(a.worker_code || '').localeCompare(String(b.worker_code || '')));
+  const clearThrough = Math.max(sheet.rowCount, first + ordered.length - 1);
+  for (let rowNumber = first; rowNumber <= clearThrough; rowNumber += 1) {
+    const row = sheet.getRow(rowNumber);
+    for (let column = 1; column <= sheet.columnCount; column += 1) row.getCell(column).value = null;
+  }
   let previousDate = '', seq = 0;
   for (let i = 0; i < ordered.length; i += 1) {
     const report = ordered[i], row = sheet.getRow(first + i);
@@ -88,7 +113,7 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
     fillDetails(row, header, report, 1, sheet.columnCount);
     row.commit();
   }
-  stripExternalLinks(workbook);
+  const removedBrokenFormulas = stripExternalLinks(workbook);
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   const [year, month] = String(yearMonth).split('-');
   const folder = path.join(options.exportRoot || path.join(process.cwd(), 'exports-process'), year, options.processName || processCode, month);
@@ -96,6 +121,6 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
   const fileName = options.fileName || `Bao-cao-${processCode}-${month}-${year}.xlsx`;
   const outputPath = path.join(folder, fileName);
   await workbook.xlsx.writeFile(outputPath);
-  return { archivePath: outputPath, fileName, processCode, templateFile: 'Workbook1.xlsx', templateSheet: sheetName, templateHeaderRow: HEADER_ROW[processCode], dataStartRow: first, reportCount: reports.length, rowCount: ordered.length, removedBrokenFormulas: 0 };
+  return { archivePath: outputPath, fileName, processCode, templateFile: 'Workbook1.xlsx', templateSheet: sheetName, templateHeaderRow: HEADER_ROW[processCode], dataStartRow: first, reportCount: reports.length, rowCount: ordered.length, removedBrokenFormulas };
 }
-module.exports = { buildSixProcessWorkbook, SHEETS, COLUMNS };
+module.exports = { buildSixProcessWorkbook, SHEETS, COLUMNS, __test: { restoreVerifiedTemplateHeaders, stripExternalLinks } };

@@ -45,7 +45,15 @@ async function deleteTempReport(id, userId, isAdmin, reason, meta = {}, expected
         }
         throw error;
     } finally {
-        connection.release();
+        try {
+            await connection.release();
+        } catch (releaseError) {
+            console.error("TEMP_DELETE_RELEASE_FAILED", releaseError?.code || releaseError?.name);
+            if (typeof connection.destroy === "function") {
+                try { await connection.destroy(); }
+                catch (destroyError) { console.error("TEMP_DELETE_DISCARD_FAILED", destroyError?.code || destroyError?.name); }
+            }
+        }
     }
 }
 

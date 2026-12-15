@@ -56,7 +56,8 @@ test('P0 runtime schema verifier uses a minimum structural contract and keeps fu
   assert.match(source, /extraColumns/);
   assert.match(source, /extraIndexes/);
   assert.match(source, /const ready =/);
-  assert.match(verifier, /Database runtime contract READY/);
+  assert.match(verifier, /if \(result\.ready\) \{\s*console\.log\(`Database canonical contract READY/);
+  assert.match(verifier, /process\.exitCode = 1/);
 });
 
 
@@ -65,9 +66,11 @@ test('P0 GC machine policy enforces one worker per machine and preserves physica
   const facade = read('services/factoryMachineRuleService.js');
   assert.match(facade, /require\('\.\.\/domain\/factoryMachineRuleService'\)/);
   const createModel = read('models/productionTempCreateModel.js');
-  assert.match(factory, /GC_SHARED_MACHINE_NUMBERS/);
   assert.match(factory, /DEFAULT_GC_WORKERS_PER_MACHINE = 1/);
-  assert.ok(factory.includes('occupied.worker_id<>'));
+  assert.match(factory, /max_workers_per_machine/);
+  assert.match(factory, /participation_start_at/);
+  assert.match(factory, /oldStart < end && start < oldEnd/);
+  assert.doesNotMatch(factory, /occupied\.worker_id<>/);
   assert.match(factory, /production_temp_machine_lines/);
   assert.match(factory, /production_report_machine_lines/);
   assert.match(createModel, /const requestedEventId = line\.machine_event_id \|\| null/);

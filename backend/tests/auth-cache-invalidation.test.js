@@ -27,7 +27,7 @@ test('an in-flight stale auth load cannot repopulate cache after account invalid
   deleteCachedAuthUser(userId);
   release();
   const staleResult = await pending;
-  assert.equal(staleResult.status, 'active'); // the already-started request may finish
+  assert.equal(staleResult, null); // an invalidated identity must not authorize even its original waiter
   assert.equal(getCachedAuthUser(userId), undefined); // but it must not poison later requests
 
   const fresh = await getOrLoadAuthUser(userId, async () => ({

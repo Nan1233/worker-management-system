@@ -7,11 +7,11 @@ const {
 } = require('../services/databaseSchemaService');
 
 async function main() {
-  const result = await verifyDatabaseSchema();
+  const result = await verifyDatabaseSchema({ strict: true });
   const diagnostics = toSafeSchemaDiagnostics(result);
 
   if (result.ready) {
-    console.log(`Database runtime contract READY (v${diagnostics.contractVersion}; ${diagnostics.runtimeContract || 'MINIMUM_STRUCTURAL_V1'})`);
+    console.log(`Database canonical contract READY (v${diagnostics.contractVersion}; ${diagnostics.runtimeContract || 'MINIMUM_STRUCTURAL_V1'})`);
     return;
   }
 

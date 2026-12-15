@@ -12,8 +12,23 @@ class RefreshSessionError extends Error {
   }
 }
 
+function refreshEnvironment() {
+  const value = String(process.env.KTC_ENVIRONMENT || '').trim().toLowerCase();
+  return ['test', 'production'].includes(value) ? value : null;
+}
+
+function refreshTokenMatchesEnvironment(token) {
+  const environment = refreshEnvironment();
+  if (!environment) return true;
+  if (typeof token !== 'string') return false;
+  const prefix = environment + '.';
+  return token.startsWith(prefix) && /^[0-9a-f]{64}$/.test(token.slice(prefix.length));
+}
+
 function generateRefreshToken() {
-  return crypto.randomBytes(32).toString('hex');
+  const environment = refreshEnvironment();
+  const random = crypto.randomBytes(32).toString('hex');
+  return environment ? `${environment}.${random}` : random;
 }
 
 function generateFamilyId() {
@@ -46,6 +61,7 @@ async function createFamilyRoot(data, options = {}) {
   const executor = options.executor || getDefaultPool().promise();
   const familyId = data.family_id || generateFamilyId();
   const rawToken = data.refresh_token || generateRefreshToken();
+  if (!refreshTokenMatchesEnvironment(rawToken)) throw new RefreshSessionError('REFRESH_TOKEN_RELOGIN_REQUIRED', 'Session requires re-login in this environment');
   const tokenHash = hashRefreshToken(rawToken);
   if (!tokenHash) throw new RefreshSessionError('REFRESH_TOKEN_INVALID', 'Missing refresh token');
 
@@ -160,6 +176,7 @@ async function revokeFamilyWithExecutor(executor, familyId, { reuseGenerationId 
 }
 
 async function rotateRefreshToken({ refreshToken, userAgent = null, ipAddress = null }, options = {}) {
+  if (!refreshTokenMatchesEnvironment(refreshToken)) throw new RefreshSessionError('REFRESH_TOKEN_RELOGIN_REQUIRED', 'Session requires re-login in this environment');
   const pool = options.pool || getDefaultPool();
   const connection = options.connection || await pool.promise().getConnection();
   const ownsConnection = !options.connection;
@@ -210,6 +227,7 @@ async function rotateRefreshToken({ refreshToken, userAgent = null, ipAddress = 
     }
 
     const successorToken = options.successorToken || generateRefreshToken();
+    if (!refreshTokenMatchesEnvironment(successorToken)) throw new RefreshSessionError('REFRESH_TOKEN_RELOGIN_REQUIRED', 'Session requires re-login in this environment');
     const successorHash = hashRefreshToken(successorToken);
     const insertResult = await connection.query(`
       INSERT INTO user_sessions (
@@ -274,6 +292,7 @@ async function resolveFamilyByToken(refreshToken, executor) {
 }
 
 async function revokeFamilyByRefreshToken(refreshToken, options = {}) {
+  if (!refreshTokenMatchesEnvironment(refreshToken)) return { found: false, familyId: null };
   const executor = options.executor || getDefaultPool().promise();
   const generation = await resolveFamilyByToken(refreshToken, executor);
   if (!generation) return { found: false, familyId: null };

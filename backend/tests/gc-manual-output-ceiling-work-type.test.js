@@ -5,14 +5,17 @@ const path = require('node:path');
 
 // Isolated: db stubbed, nothing leaves this process.
 const dbPath = require.resolve('../config/db');
+const queries = [];
 function rows(sql) {
   const t = String(sql).replace(/\s+/g, ' ').toLowerCase();
+  queries.push(t);
+  if (t.includes('from worker_processes')) return [{ assigned: 1 }];
   if (t.includes('from processes')) return [{ process_code: 'GC' }];
-  if (t.includes('from product_aliases') || t.includes('from product_machine_standards') || t.includes('from product_standard_versions')) return [];
   if (t.includes('from product_standards')) {
-    if (t.includes("in ('lồng','long')")) return [{ product_standard_id: 1, product_code: '15U-L', encoding_code: null, work_type: 'Lồng', standard_output: 200, exclude_kqd_from_tt: 0 }];
+    if (t.includes("in ('lồng','long')") || t.includes('select ps.id, ps.product_code')) return [{ id: 1, product_standard_id: 1, product_code: '15U-L', encoding_code: null, work_type: 'Lồng', standard_output: 200, exclude_kqd_from_tt: 0, process_code: 'GC', has_machine_specific_standard: 0 }];
     return [];
   }
+  if (t.includes('from product_aliases') || t.includes('from product_machine_standards') || t.includes('from product_standard_versions')) return [];
   return [];
 }
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
@@ -24,11 +27,24 @@ const { explicitGcWorkType } = require('../utils/gcMachineWorkType');
 
 const body = { process_id: 1, process_code: 'GC', product_name: '15U-L', operation_mode: 'MANUAL', work_date: '2026-10-07', actual_time: 2.5, tt_ok: 100 };
 const mkRes = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } });
-const run = async (over) => { const res = mkRes(); const ok = await validateManualOutputCeiling({ body: { ...body, ...over } }, res); return { ok, res }; };
+const run = async (over) => { const res = mkRes(); const req = { body: { ...body, ...over } }; const ok = await validateManualOutputCeiling(req, res); return { ok, res, req }; };
 
 test('manual GC Lồng without a machine passes the output-ceiling resolver (the reported POST /production-temp failure)', async () => {
-  const { ok } = await run({ operation_type: 'NEST' });
+  const { ok, req } = await run({ operation_type: 'NEST' });
   assert.equal(ok, true);
+  assert.equal(req._manual_output_standard_snapshot.value.standardOutput, 200);
+  const before = queries.filter((sql) => sql.includes('from product_standard_versions')).length;
+  const { validateMasterData } = require('../services/reportBusinessValidationService');
+  const master = await validateMasterData({
+    workerId: 1, processId: 1, machineNo: '', productName: '15U-L', operationMode: 'MANUAL',
+    operationType: 'NEST', workDate: body.work_date, resolvedStandardSnapshot: req._manual_output_standard_snapshot,
+    allowEmptyMachine: true, skipActualOutputValidation: true
+  });
+  assert.equal(master.valid, true, JSON.stringify({ master, queries }));
+  assert.equal(master.standardOutput, 200);
+  assert.equal(queries.filter((sql) => sql.includes('from product_standard_versions')).length, before,
+    'same-request output-ceiling resolution is reused instead of reacquiring a connection for standards');
+  assert.equal(master.processCode, 'GC');
 });
 
 test('LONG / Lồng spellings are accepted; over-200% output is still rejected (ceiling rule unchanged)', async () => {

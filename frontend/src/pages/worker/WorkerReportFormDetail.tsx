@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { getWorkerDeclaredDefects } from "../../utils/workerDeclaredDefects";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getReportById } from "../../services/productionService";
+import { getWorkerEditWindow, WORKER_EDIT_TIME_LIMIT_ENABLED } from "./reportEditWindow";
 
-const EDIT_WINDOW_MS = 10 * 60 * 1000;
 const n = (v: any) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
 const text = (v: any, fallback = "") => String(v ?? fallback);
 const fmt = (v: any, d = 0) => n(v).toLocaleString("vi-VN", { maximumFractionDigits: d });
-const dateMs = (v: any) => { if (!v) return NaN; const s = String(v); const x = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(s) ? `${s.replace(" ", "T")}Z` : s; return new Date(x).getTime(); };
 
 function Field({ label, value }: { label: string; value: any }) {
   return <div className="wrfd-field"><label>{label}</label><div className="wrfd-input">{value === null || value === undefined || value === "" ? "—" : value}</div></div>;
@@ -29,13 +28,14 @@ export default function WorkerReportFormDetail() {
   const navigate = useNavigate();
   const [report,setReport] = useState<any>(null); const [loading,setLoading] = useState(true); const [error,setError] = useState(""); const [now,setNow] = useState(0);
   useEffect(() => { let live=true; (async()=>{ try { const rid=Number(id); if(!Number.isInteger(rid)||rid<=0) throw new Error("ID báo cáo không hợp lệ."); const raw:any=await getReportById(rid,source); const data=raw?.report||raw?.data||raw; if(!data) throw new Error("Không tìm thấy báo cáo."); if(live) setReport(data); } catch(e:any){ if(live) setError(e?.response?.data?.message||e?.message||"Không thể tải chi tiết báo cáo."); } finally { if(live) setLoading(false); } })(); return ()=>{live=false;}; },[id,source]);
-  useEffect(()=>{setNow(Date.now());const t=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(t);},[]);
-  const remaining=useMemo(()=>{if(!report||source==="approved")return 0;const created=dateMs(report.created_at);return Number.isFinite(created)?Math.max(0,created+EDIT_WINDOW_MS-now):0;},[report,source,now]);
+  useEffect(()=>{setNow(Date.now());if(!WORKER_EDIT_TIME_LIMIT_ENABLED)return;const t=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(t);},[]);
+  const editWindow=useMemo(()=>getWorkerEditWindow(report,now),[report,now]);
+  const remaining=editWindow.remainingMs;
   if(loading) return <main className="worker-form-page"><div className="wrfd-shell">Đang tải báo cáo...</div></main>;
   if(error) return <main className="worker-form-page"><div className="wrfd-shell"><div className="wrfd-error">{error}</div></div></main>;
-  const r=report||{}; const machines=parseList(r.machine_lines); const workerDefects=parseList(getWorkerDeclaredDefects(r)); const deductions=parseList(r.deductions); const status=text(r.status,"pending").toLowerCase(); const canEdit=source!=="approved"&&["pending","need_fix"].includes(status)&&remaining>0; const sec=Math.ceil(remaining/1000);
+  const r=report||{}; const machines=parseList(r.machine_lines); const workerDefects=parseList(getWorkerDeclaredDefects(r)); const deductions=parseList(r.deductions); const status=text(r.status,"pending").toLowerCase(); const rejected=status==="rejected"; const canEdit=source!=="approved"&&editWindow.editable; const sec=Math.ceil(remaining/1000);
   return <main className="worker-form-page wrfd-page"><div className="wrfd-shell">
-    <header className="wrfd-header"><button className="wrfd-back" onClick={()=>navigate(-1)}>←</button><div><h1>Chi tiết báo cáo sản xuất</h1><small>{canEdit?`Có thể sửa · còn ${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`:"Chỉ xem · dữ liệu đã khóa"}</small></div>{canEdit&&<button className="wrfd-edit" onClick={()=>navigate(`/worker/history/${id}/edit`)}>Sửa báo cáo</button>}</header>
+    <header className="wrfd-header"><button className="wrfd-back" onClick={()=>navigate(-1)}>←</button><div><h1>Chi tiết báo cáo sản xuất</h1><small>{canEdit?WORKER_EDIT_TIME_LIMIT_ENABLED?`${rejected?"Có thể sửa và gửi lại":"Có thể sửa"} · còn ${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`:rejected?"Bị từ chối · có thể sửa và gửi lại":"Có thể chỉnh sửa khi chưa được duyệt":"Chỉ xem · dữ liệu đã khóa"}</small></div>{canEdit&&<button className="wrfd-edit" onClick={()=>navigate(`/worker/history/${id}/edit`)}>{rejected?"Sửa và gửi lại":"Sửa báo cáo"}</button>}</header>
     <section className="wrfd-card"><h2>Thông tin nhập báo cáo</h2><div className="wrfd-grid">
       <Field label="Công nhân" value={r.full_name||r.worker_name}/><Field label="Mã công nhân" value={r.worker_code}/><Field label="Công đoạn" value={r.process_name||r.process_code}/>
       <Field label="Ngày sản xuất" value={r.work_date?new Date(r.work_date).toLocaleDateString("vi-VN"):"—"}/><Field label="Ca" value={r.shift}/><Field label="Sản phẩm" value={r.product_name||r.product_code}/>

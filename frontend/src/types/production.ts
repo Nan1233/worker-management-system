@@ -29,6 +29,24 @@ export interface ProductionDeduction {
     hours: number;
 }
 
+export type XlbvClassification = "DIRECT" | "INDIRECT" | "OUTSIDE";
+export interface XlbvMappingInput {
+    version: "xlbv-v1";
+    classification: XlbvClassification;
+    eligibleHours: number;
+    description: string | null;
+}
+export interface XlbvMappingSnapshot extends XlbvMappingInput {
+    workerHours: number;
+    trainingFactor: number;
+    hourlyRate: number | null;
+    output: number | null;
+    ok: number | null;
+    ng: number | null;
+    maxReportHours: number;
+}
+export type ProductionExtraData = Record<string, string | number | boolean | null | Array<{ machine_code: string; product_code: string; quantity: number }> | XlbvMappingInput | undefined> & { xlbv_mapping_v1?: XlbvMappingInput | XlbvMappingSnapshot };
+
 export interface ProductionReport {
     id?: number;
     worker_id?: number;
@@ -41,7 +59,7 @@ export interface ProductionReport {
 
     work_date: string;
     entry_date?: string;
-    extra_data?: Record<string, string | number | boolean | null>;
+    extra_data?: ProductionExtraData;
     shift: string;
     machine_no: string;
     /** CVK only: canonical work type such as XUATNHAP, KTCD or TAIPP. */
@@ -55,6 +73,8 @@ export interface ProductionReport {
         machine_id?: number;
         machine_code: string;
         product_code: string;
+        participation_start_at?: string | null;
+        participation_end_at?: string | null;
         machine_time_hours: number;
         actual_time_hours?: number;
         adjustment_minutes?: number;

@@ -12,9 +12,11 @@ Canonical business rules for release-gate validation.
 
 - MAI (Mài) may use multiple machines in one worker report.
 - DO (Đo) and EP (Ép) are exactly one worker / one machine for the report-level machine policy.
-- GC machines 5, 6, 7 and 11 follow the normal automatic-machine behavior.
-- GC machine assignment: one worker per physical machine in the same work date/shift; a different worker may use it in another shift.
-- Physical machine-event accounting and worker credited output remain separate accounting domains for legacy/history compatibility; this does not permit new multi-worker assignments.
+- GC capacity is explicit on `machines.max_workers_per_machine`: 1 means an ordinary machine (one active worker); 2 means shared (up to two active workers); other values are invalid for GC. `is_automatic` describes automation only and does not imply sharing. Do not hardcode a machine-number list to designate shared equipment.
+- GC allows a machine handoff in the same shift only when participation intervals do not overlap. Simultaneous shared-machine participation is capped at two; a third overlapping worker is rejected. A worker may be assigned at most four GC machines.
+- Each physical return/run is a distinct event identity, including X → Y → X. Physical machine hours/output and worker participation/credit are independent and are never multiplied or divided by worker count. Physical event totals are counted once by event ID; credited worker output may differ from physical output.
+- Machine deductions and worker deductions are independent. Training adjusts worker planned output only, not physical capacity. GC PRODUCT achievement is worker actual output divided by training-adjusted worker plan; points follow the verified Gia công workbook thresholds.
+- Historical snapshots without participation intervals remain readable and retain their captured accounting; new or edited overlapping GC assignments require interval data and validation.
 
 ## R5 — Temporary report lifecycle
 

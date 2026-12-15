@@ -1,7 +1,16 @@
+const xlbv = require("./xlbvPersistence");
 'use strict';
 
 // Dependencies are supplied by the edit facade to preserve one concurrency
 // guard and avoid capturing a second pool or stale test doubles.
+// Staged CAN-06: activate only with all CAN writers.
+const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
+async function lockCanApprovedScopes(connection, scopes) {
+  await require('../models/productionTempCreateModel').lockCanParticipationKeys(scopes,connection);
+}
+async function checkCanApprovedScope(connection, scope) {
+  return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:async(sql,params)=>(await connection.query(sql,params))[0]});
+}
 function createApprovedReportRestoreService({
   db, withApprovedReportTransaction, approvedReportData, AuditService,
   assertProcessScope, hasPermission, createApprovedReportVersion,
@@ -80,15 +89,11 @@ function createApprovedReportRestoreService({
     return withApprovedReportTransaction(db, reportId, async (connection) => {
       await AuditService.ensureSchema();
 
-      const [currentRows] = await connection.query('SELECT * FROM production_reports WHERE id=? FOR UPDATE', [id]);
-      const currentRow = currentRows[0];
-      if (!currentRow) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
-
-      await assertProcessScope(actor, currentRow.process_id, { executor: connection, action: 'REPORT_VERSION_RESTORE' });
-      if (expectedUpdatedAt && !timestampsEqual(expectedUpdatedAt, currentRow.updated_at || currentRow.created_at)) {
-        throw restoreConflict(expectedUpdatedAt, currentRow);
-      }
-
+      // Discover the immutable target and current scope before any parent lock.
+      const [observedRows] = await connection.query('SELECT * FROM production_reports WHERE id=?', [id]);
+      const observed = observedRows[0];
+      if (!observed) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
+      await assertProcessScope(actor, observed.process_id, { executor: connection, action: 'REPORT_VERSION_RESTORE' });
       const [versionRows] = await connection.query(
         `SELECT snapshot_json
            FROM report_versions
@@ -102,6 +107,54 @@ function createApprovedReportRestoreService({
       const validation = validateApprovedVersionSnapshot(target);
       if (!validation.valid) throw unsafeSnapshotError(validation);
       assertApprovedVersionSnapshotSafe(target);
+      xlbv.validateStored(target.report);
+
+
+      if (Number(target.report.id) !== id || Number(target.report.process_id) !== Number(observed.process_id)) {
+        throw httpError(422, 'ROLLBACK_SNAPSHOT_INVALID', 'Snapshot không thuộc phạm vi báo cáo hiện tại');
+      }
+      let canRestoreKeys = null;
+      if (participationReady(observed.process_id)) {
+        const [currentLines] = await connection.query('SELECT * FROM production_report_machine_lines WHERE report_id=? ORDER BY sort_order,id',[id]);
+        const targetLines = target.machineLines.map(entry=>entry.line);
+        const {canIdentityKeys} = require('../domain/canCapacityTransaction');
+        const oldScope = {workerId:observed.worker_id,machineLines:currentLines,identityOnly:true};
+        const nextScope = {workerId:target.report.worker_id,machineLines:targetLines,identityOnly:true};
+        canRestoreKeys = new Set([...canIdentityKeys(oldScope),...canIdentityKeys(nextScope)]);
+        await lockCanApprovedScopes(connection,[oldScope,nextScope]);
+      }
+      if (Number(observed.process_id) === 1) {
+        const [currentLines] = await connection.query('SELECT machine_id,machine_code FROM production_report_machine_lines WHERE report_id=? ORDER BY machine_id,id', [id]);
+        const targetLines = target.machineLines.map(entry => entry.line);
+        const model = require('../models/productionTempCreateModel');
+        // Lock the union of machine IDs before either date/shift scope, so
+        // changing scope cannot reverse the master-row acquisition order.
+        const allLines = [...currentLines, ...targetLines];
+        await model.lockMachineCapacityKeys(observed.process_id, normalizeDateValue(observed.work_date), observed.shift, allLines, connection);
+        await model.lockMachineCapacityKeys(target.report.process_id, normalizeDateValue(target.report.work_date), target.report.shift, allLines, connection);
+      }
+      const [currentRows] = await connection.query('SELECT * FROM production_reports WHERE id=? FOR UPDATE', [id]);
+      const currentRow = currentRows[0];
+      if (!currentRow) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
+      if (Number(currentRow.process_id) !== Number(observed.process_id) ||
+          Number(currentRow.worker_id) !== Number(observed.worker_id) ||
+          normalizeDateValue(currentRow.work_date) !== normalizeDateValue(observed.work_date) ||
+          String(currentRow.shift) !== String(observed.shift) ||
+          String(currentRow.status) !== String(observed.status) ||
+          String(currentRow.operation_mode) !== String(observed.operation_mode) ||
+          !timestampsEqual(observed.updated_at || observed.created_at, currentRow.updated_at || currentRow.created_at)) {
+        throw restoreConflict(observed.updated_at || observed.created_at, currentRow);
+      }
+      const [lockedVersion] = await connection.query(
+        "SELECT snapshot_json FROM report_versions WHERE report_type='approved' AND report_id=? AND version_no=? FOR UPDATE", [id, version]);
+      if (!lockedVersion[0] || JSON.stringify(parseSnapshotJson(lockedVersion[0].snapshot_json)) !== JSON.stringify(target)) {
+        throw restoreConflict(expectedUpdatedAt, currentRow);
+      }
+
+      await assertProcessScope(actor, currentRow.process_id, { executor: connection, action: 'REPORT_VERSION_RESTORE' });
+      if (expectedUpdatedAt && !timestampsEqual(expectedUpdatedAt, currentRow.updated_at || currentRow.created_at)) {
+        throw restoreConflict(expectedUpdatedAt, currentRow);
+      }
 
       if (Number(target.report.id) !== id) {
         throw httpError(422, 'ROLLBACK_SNAPSHOT_INVALID', 'Snapshot không thuộc report hiện tại');
@@ -113,6 +166,48 @@ function createApprovedReportRestoreService({
 
       const current = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
       if (!current) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy aggregate báo cáo hiện tại');
+
+      if (canRestoreKeys) {
+        const {canIdentityKeys} = require('../domain/canCapacityTransaction');
+        const {canProductionInterval} = require('../domain/canParticipationPolicy');
+        const currentLines = current.machineLines.map(entry=>entry.line);
+        const machineLines = target.machineLines.map(entry=>entry.line);
+        const scope = {processId:target.report.process_id,workerId:target.report.worker_id,machineLines,excludeApprovedReportId:id,excludeTempReportId:currentRow.source_temp_id};
+        const currentScope = {workerId:currentRow.worker_id,machineLines:currentLines};
+        if (currentRow.status!=='approved' || target.report.status!=='approved' ||
+            String(target.report.source_temp_id)!==String(currentRow.source_temp_id) ||
+            [...canIdentityKeys(currentScope),...canIdentityKeys(scope)].some(key=>!canRestoreKeys.has(key))) {
+          throw restoreConflict(expectedUpdatedAt,currentRow);
+        }
+        // A restore is a new occupancy decision. Unknown historical
+        // intervals cannot be promoted to an invented reservation.
+        if (machineLines.length!==1 || !canProductionInterval(machineLines[0],target.report.work_date,target.report.shift)) throw httpError(422,'CAN_CAPACITY_SCOPE_INVALID','Cán: phiên bản khôi phục có khoảng tham gia, ngày sản xuất hoặc ca không hợp lệ');
+        const capacity = await checkCanApprovedScope(connection,scope);
+        if (!capacity.valid) throw httpError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Cán: phiên bản khôi phục bị chồng lấn',capacity.errors);
+      }
+
+      // A restored GC interval is a new capacity decision, not an exemption
+      // from today's master policy. Validate before version or audit writes.
+      if (Number(target.report.process_id) === 1 && target.machineLines.length) {
+        const machineLines = target.machineLines.map(entry => entry.line);
+        const workDate = normalizeDateValue(target.report.work_date);
+        const shift = target.report.shift;
+        const { validateMachineWorkerCapacityLocked } = require('../domain/factoryMachineRuleService');
+        const capacity = await validateMachineWorkerCapacityLocked({
+          executor: connection,
+          processCode: 'GC',
+          processId: target.report.process_id,
+          machineLines,
+          workerId: target.report.worker_id,
+          workDate,
+          shift,
+          excludeApprovedReportId: id,
+          excludeTempReportId: currentRow.source_temp_id
+        });
+        if (!capacity.valid) {
+          throw httpError(422, 'MACHINE_WORKER_LIMIT_EXCEEDED', 'Phiên bản khôi phục không đáp ứng giới hạn tham gia máy Gia công', capacity.errors);
+        }
+      }
 
       // Validate every F05 reference before any destructive child replacement.
       await validateRestoreEventLinks({ snapshot: target, executor: connection });
@@ -129,7 +224,7 @@ function createApprovedReportRestoreService({
         return target.report[field] ?? null;
       });
       await connection.query(
-        `UPDATE production_reports SET ${parentFields.map((field) => `${field}=?`).join(',')}, updated_at=NOW() WHERE id=?`,
+        `UPDATE production_reports SET ${parentFields.map((field) => `${field}=?`).join(',')}, updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND) WHERE id=?`,
         [...parentValues, id]
       );
 

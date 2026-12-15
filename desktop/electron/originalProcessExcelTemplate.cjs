@@ -1,3 +1,6 @@
+const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
+const {project}=require('../../shared/xlbvMappingCandidate.cjs');
+const {addXlbvSnapshotSheets}=require('../../shared/xlbvWorkbookSheets.cjs');
 "use strict";
 // KTC process-specific original workbook adapter. Never substitute a GC layout for another process.
 const fs = require("fs");
@@ -12,7 +15,7 @@ const FORMS = Object.freeze({
   MAI: { file:"01_MAU_MAI.xlsx", sheet:"MÀI", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",H:"training",I:"workingTime",J:"actualTime",K:"deductionTime",AF:"product",AG:"standard",AH:"output",AI:"achievement",AK:"outputPerHour",AL:"ok",AM:"ng"}, deductions:["L","AE"], defects:["AN","AT"] },
   DO: { file:"02_MAU_DO.xlsx", sheet:"ĐO", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",G:"training",H:"workingTime",I:"actualTime",J:"deductionTime",AB:"product",AC:"standard",AD:"output",AE:"achievement",AG:"outputPerHour",AH:"ok",AI:"ngRate",AJ:"ng"}, deductions:["K","AA"], defects:["AK","AO"] },
   K1: { file:"03_MAU_KIEM_1.xlsx", sheet:"KIỂM 1", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",D:"product",F:"extra:press_date",G:"machine",H:"extra:press_box_shift",I:"deductionTime",J:"extra:deduction_work",K:"extra:late_early_hours",L:"extra:xlbv_deduction_worker",N:"actualTime",O:"expectedOutput",P:"output",Q:"achievement",S:"outputPerHour",T:"ok",U:"ng",V:"ngRate"}, defects:["W","BE"] },
-  K2: { file:"04_MAU_KIEM_2.xlsx", sheet:"KIỂM 2", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",D:"training",E:"deductionTime",V:"workingTime",W:"actualTime",X:"product",Y:"standard",Z:"output",AA:"achievement",AC:"outputPerHour",AD:"ok",AE:"ng",AF:"ngRate"}, deductions:["F","T"], deductionHeader:2, defects:["AG","CE"] },
+  K2: { file:"04_MAU_KIEM_2.xlsx", sheet:"KIỂM 2", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",D:"training",E:"deductionTime",F:"extra:k2_shortage_hours",V:"workingTime",W:"actualTime",X:"product",Y:"standard",Z:"output",AA:"achievement",AC:"outputPerHour",AD:"ok",AE:"ng",AF:"ngRate"}, deductions:["F","T"], deductionHeader:2, defects:["AG","CH"] },
   CAN: { file:"05_MAU_CAN.xlsx", sheet:"CÁN", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",F:"actualTime",G:"product",H:"extra:material_code",I:"expectedOutput",J:"output",K:"achievement",M:"outputPerHour",N:"ngRate",O:"ng"}, defects:["P","S"] },
   EP: { file:"06_MAU_EP.xlsx", sheet:"ÉP", header:3, first:4, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",F:"deductionTime",G:"actualTime",H:"product",I:"product",J:"standard",K:"output",L:"achievement",N:"outputPerHour",O:"ng",AF:"workingTime"}, deductions:["W","AE"], defects:["P","V"] },
   XLBV: { file:"07_MAU_XLBV.xlsx", sheet:"XLBV", header:4, first:5, fields:{A:"stt",B:"workerCode",C:"workerName",J:"ok",K:"actualTime",M:"product",O:"expectedOutput",P:"output",Q:"achievement",S:"outputPerHour",T:"ng",U:"ngRate"}, defects:["V","AI"] }
@@ -165,9 +168,9 @@ function masterAliases(item) {
   }
   return [...new Set(keys)];
 }
-async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded}) {
-  const config = WORKBOOK1_FORMS[code] || FORMS[code];
-  const workbook1 = Boolean(WORKBOOK1_FORMS[code]);
+async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded, xlbvOriginalLayout=false}) {
+  let config = code==="XLBV" && xlbvOriginalLayout ? FORMS[code] : WORKBOOK1_FORMS[code] || FORMS[code];
+  const workbook1 = Boolean(WORKBOOK1_FORMS[code]) && !(code==="XLBV" && xlbvOriginalLayout);
   if (!config) return null;
   const filename = path.join(TEMPLATE_ROOT, config.file);
   if (!fs.existsSync(filename)) {
@@ -199,11 +202,15 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const sourceReports = processData?.reports ?? [];
   if (!Array.isArray(sourceReports)) throw new Error("Dữ liệu báo cáo "+code+" không phải danh sách.");
   const reports = helpers.sortReports(sourceReports);
+  const xlbvInputs = code==="XLBV" && reports.some(savedMapping) ? workbook.addWorksheet("_KTC_XLBV_INPUTS",{state:"veryHidden"}) : null;
+  if(xlbvInputs){xlbvInputs.getRow(1).values=["Classification","Eligible hours","Historical rate","Training factor","Max hours","Worker hours"];workbook.calcProperties.fullCalcOnLoad=true;}
+  const hasExplicitK2 = code==="K2" && reports.some(report=>Object.prototype.hasOwnProperty.call(helpers.parseExtraData(report),"k2_shortage_hours"));
   // Excel has a hard worksheet row limit. Reserve one separator per report
   // as a conservative bound; fail before mutating report rows.
   if (config.first + reports.length * 2 > 1048576) {
     throw Object.assign(new Error("Dữ liệu vượt giới hạn dòng Excel của mẫu "+code), { code: "KTC_EXCEL_ROW_LIMIT" });
   }
+  if(code==="K2" && !hasExplicitK2) config={...config,defects:["AG","CE"]};
   const deductionTypes = helpers.processDetailTypes(code,processData,"deductionTypes","deductions","deduction");
   const defectTypes = helpers.processDetailTypes(code,processData,"defectTypes","defects","defect");
   const matchDeduction = compileMasterMatcher(deductionTypes);
@@ -218,7 +225,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const expectedOutputColumn = Object.entries(config.fields).find(([, key]) => key === "expectedOutput")?.[0] || null;
   const achievementColumn = Object.entries(config.fields).find(([, key]) => key === "achievement")?.[0] || null;
   const outputPerHourColumn = Object.entries(config.fields).find(([, key]) => key === "outputPerHour")?.[0] || null;
-  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn);
+  const inspection = ['K1','K2'].includes(code);
+  const workerHourlyPlan = ["CAN","EP"].includes(code);
+  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn) && !inspection && !workerHourlyPlan;
   const mapping = [];
   const putMap = (letter,key) => mapping.push({index:toNumber(letter),key,header:templateCellText(sheet.getCell(config.header,toNumber(letter)))});
   Object.entries(config.fields).forEach(([c,k])=>putMap(c,k));
@@ -235,6 +244,13 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   // Preserve every named NG category in the company's form, including zero-count types.
   // Resolve its display label from the FE/API master list, never from sample daily totals.
   const defectCols=buildDetailColumns("defect",config.defects);
+  if(hasExplicitK2) {
+    for(const [letter,header] of Object.entries({CE:"Tái đi CVN",CF:"THIẾU LIỆU",CG:"CHỜ XLBV",CH:"KQD"})) {
+      const col=toNumber(letter), existing=defectCols.find(d=>d.col===col);
+      if(existing) existing.header=header; else defectCols.push({col,header,kind:"defect"});
+      sheet.getCell(config.header,col).value=header;
+    }
+  }
   // MAI's production form has exactly seven active NG types (AN:AT).
   // Historical/inactive API masters must not generate duplicate, unstyled columns.
   const maiDefectLabels=["KQD ĐẢO","Xô cs","PPCM Mất điện","Hàng rơi","K-coleet","Thiếu - lẫn cs CSH","Lỗi cao su"];
@@ -262,7 +278,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         return norm(raw.replace(/^code:/i,""))===expectedCode;
       })
     ) : [];
-    const matches=codedMatches.length===1 ? codedMatches : workbook1
+    const k2Fixed = hasExplicitK2 ? ({[toNumber("CE")]:"Tái đi CVN",[toNumber("CF")]:"THIẾU LIỆU",[toNumber("CG")]:"CHỜ XLBV",[toNumber("CH")]:"KQD"})[d.col] : null;
+    const matches=k2Fixed ? defectTypes.filter(t=>[t.label,...(t.aliases||[])].some(v=>norm(String(v).replace(/^name:/,""))===norm(k2Fixed))) : codedMatches.length===1 ? codedMatches : workbook1
       ? defectTypes.filter(t=>[t.label,...(t.aliases||[])].some(v=>{
           const raw=String(v); const normalized=norm(raw.replace(/^(name:|code:)/,""));
           if(raw.startsWith("id:") || !normalized) return false;
@@ -482,6 +499,16 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     const snapshot=helpers.reportSnapshot(report,helpers.settingsForReport(report,settings,processData?.settingsByDate||{}));
     const extra=helpers.parseExtraData(report);
+    const xlbvMapping=code==='XLBV'?savedMapping(report):null;
+    const xlbvProjection=xlbvMapping?project(xlbvMapping,{maxReportHours:xlbvMapping.maxReportHours}):null;
+    // K2 explicit shortage is optional for legacy exports. Never infer it from E.
+    if(code==="K2" && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")){
+      const shortage=extra.k2_shortage_hours;
+      if(typeof shortage!=="number" || !Number.isFinite(shortage) || shortage<0 || shortage>12 ||
+         Math.abs(Number(snapshot.workingTime)-shortage-Number(snapshot.actualTime))>.02)
+        throw new Error("K2: thời gian thiếu sản lượng không khớp giờ thực tế");
+      row.getCell("F").value=shortage;
+    }
     // ExcelJS stores Date values as UTC serial dates. Construct at UTC
     // midnight, otherwise a +07 local midnight is displayed one day early.
     const [dayYear,dayMonth,dayNumber]=day.split("-").map(Number);
@@ -490,6 +517,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       expectedOutput:asNumeric(snapshot.standard) !== null
         && asNumeric(snapshot.actualTime) !== null
         ? asNumeric(snapshot.standard) * asNumeric(snapshot.actualTime) : null};
+    if(code==='XLBV'&&xlbvMapping){values.training=xlbvMapping.trainingFactor;values.expectedOutput=xlbvProjection.plannedOutput;values.achievement=xlbvProjection.achievement;}
     if (unifiedTimeColumns) {
       // Export presentation only: J=K in MAI, H=I in GC, I=J in DO,
       // V=W in K2, etc. Do not modify approved records in TiDB.
@@ -508,6 +536,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     for (const [col,key] of Object.entries(config.fields)) {
       const value=key.startsWith("extra:")?extra[key.slice(6)]:values[key];
+      if(key==="training") row.getCell(toNumber(col)).numFmt="0%";
       if(value!==undefined && value!==null) {
         const cell=row.getCell(toNumber(col));
         cell.value=value instanceof Date ? value : (typeof value==="number" && !Number.isFinite(value) ? null:value);
@@ -520,24 +549,39 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // The approved DB standard is a per-hour rate. Excel's "Định mức"
     // column is the target for this report's hours, not the hourly rate.
     // Keep it editable as a native formula so recalculation follows edits.
-    const visibleHoursColumn = workingTimeColumn || actualTimeColumn;
+    if(code==='K2' && Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours'))row.getCell('W').value={formula:'V'+row.number+'-F'+row.number,result:snapshot.actualTime};
+    const visibleHoursColumn = inspection || workerHourlyPlan ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
     const visibleHours = asNumeric(unifiedTimeColumns ? values.workingTime : values.actualTime);
     const standardRate = asNumeric(snapshot.standard);
-    const expectedQuantity = visibleHours !== null && visibleHours >= 0 && standardRate !== null
-      ? visibleHours * standardRate : null;
+    const factor = inspection ? asNumeric(snapshot.training) : 1;
+    const expectedQuantity = visibleHours !== null && visibleHours >= 0 && standardRate !== null && factor !== null
+      ? visibleHours * standardRate * factor : null;
     const targetColumn = standardColumn || expectedOutputColumn;
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;
-      if (standardRate !== null) {
+      if(code==='XLBV'){
+        cell.value=null;
+        if(xlbvMapping && xlbvInputs){
+          xlbvInputs.getRow(r).values=[xlbvMapping.classification,xlbvMapping.eligibleHours,xlbvMapping.hourlyRate,xlbvMapping.trainingFactor,xlbvMapping.maxReportHours,xlbvMapping.workerHours];
+          const ref=c=>"'_KTC_XLBV_INPUTS'!"+c+r;
+          const training=(workbook1?'J':'I')+r;
+          const eligible=workbook1?ref('B'):'L'+r;
+          const hours=visibleHoursColumn+r;
+          if(xlbvMapping.classification==='DIRECT')cell.value={formula:`IF(AND(${ref('A')}="DIRECT",ISNUMBER(${training}),${training}>=0,${training}<=1,ISNUMBER(${hours}),${hours}>=0,${hours}<=${ref('E')},ISNUMBER(${eligible}),${eligible}>=0,${eligible}<=${hours},ISNUMBER(${ref('C')}),${ref('C')}>=0),${training}*${eligible}*${ref('C')},"")`,result:xlbvProjection.plannedOutput??''};
+        }
+      }
+      else if (standardRate !== null && factor !== null) {
+        const trainingColumn = inspection ? Object.entries(config.fields).find(([,key])=>key==='training')?.[0] : null;
+        const multiplier = inspection ? '*' + (trainingColumn ? trainingColumn+r : String(factor)) : '';
         cell.value = {
-          formula: 'IFERROR(' + String(standardRate) + '*' + visibleHoursColumn + r + ',"")',
+          formula: 'IFERROR(' + String(standardRate) + '*' + visibleHoursColumn + r + multiplier + ',"")',
           result: expectedQuantity ?? ''
         };
       } else {
         cell.value = null;
       }
-      cell.numFmt = '#,##0';
+      cell.numFmt = code === 'CAN' ? '#,##0.##' : '#,##0';
     }
     if (achievementColumn && outputColumn && targetColumn) {
       const cell = row.getCell(toNumber(achievementColumn));
@@ -545,7 +589,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const output = asNumeric(values.output);
       const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null
         ? output / expectedQuantity : null;
-      cell.value = {
+      cell.value = code === 'XLBV' ? (xlbvMapping?.classification!=='DIRECT'?null:{formula:'IF(AND(ISNUMBER('+targetColumn+r+'),'+targetColumn+r+'>0,ISNUMBER('+outputColumn+r+'),'+outputColumn+r+'>=0,INT('+outputColumn+r+')='+outputColumn+r+'),'+outputColumn+r+'/'+targetColumn+r+',"")',result:xlbvProjection.achievement??''}) : {
         formula: 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
         result: ratio ?? ''
@@ -565,10 +609,11 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         "<=0," + outputColumn + r + "=\"\"),\"\"," +
         outputColumn + r + "/" + visibleHoursColumn + r + "),\"\")";
       target.value = { formula, result: preview };
-      target.numFmt = "#,##0";
+      target.numFmt = code === "CAN" ? "#,##0.##" : "#,##0";
     }
     const deductionDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"deduction"),"deduction");
     for(const d of detailCols){
+      if(code==="K2" && d.col===6 && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")) continue;
       const value=matchDeduction(d.header,deductionDetails);
       if(value!==null)row.getCell(d.col).value=value;
     }
@@ -579,6 +624,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
           return sum + (Number.isFinite(n) && n > 0 ? n : 0);
         }, 0);
       const mappedDeductionHours = detailCols.reduce((sum, item) => {
+        if(code==="K2" && item.col===6 && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")) return sum;
         const n = Number(row.getCell(item.col).value);
         return sum + (Number.isFinite(n) && n > 0 ? n : 0);
       }, 0);
@@ -612,10 +658,21 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         totalCell.value=displayedDetail;
       }
     }
-    const defectDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"defect"),"defect");
+    const defectDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"defect"),"defect",code);
     for(const d of [...mappedDefects,...extraDefects]){
       const value=d.type ? [d.type.key,...(d.type.aliases||[])].map(key=>defectDetails.get(key)).find(v=>v!==undefined) ?? null : matchDefect(d.header,defectDetails);
       if(value!==null)row.getCell(d.col).value=value;
+    }
+    if(code==="K2" && Object.prototype.hasOwnProperty.call(extra,"k2_shortage_hours")) {
+      const r=row.number;
+      const overflow=unmatchedMaiDeductionCol===null ? "" : ","+row.getCell(unmatchedMaiDeductionCol).address;
+      // Historical reports without detail retain their saved E; do not emit a formula whose recalculation would erase it.
+      const displayedE=detailCols.filter(d=>d.col>=7 && d.col<=20).reduce((sum,d)=>sum+(Number(row.getCell(d.col).value)||0),0)+(unmatchedMaiDeductionCol===null?0:Number(row.getCell(unmatchedMaiDeductionCol).value)||0);
+      if(Math.abs(displayedE-Number(snapshot.deductionTime))<=.000001) row.getCell("E").value={formula:"SUM(G"+r+":T"+r+overflow+")",result:displayedE};
+      const included=[...mappedDefects,...extraDefects].filter(d=>d.col>toNumber("CH") && d.type && !["TÁI ĐI CVN","KQD"].includes(String(d.type.label||"").normalize("NFC").trim().toUpperCase())).map(d=>row.getCell(d.col).address);
+      const displayedNg=[...Array.from({length:toNumber("CD")-toNumber("AG")+1},(_,i)=>row.getCell(toNumber("AG")+i)),row.getCell("CF"),row.getCell("CG"),...included.map(address=>sheet.getCell(address))].reduce((sum,cell)=>sum+(Number(cell.value)||0),0);
+      if(Math.abs(displayedNg-Number(snapshot.countedNg))<=.000001) row.getCell("AE").value={formula:"SUM(AG"+r+":CD"+r+",CF"+r+":CG"+r+(included.length?","+included.join(","):"")+")",result:displayedNg};
+      row.getCell("AD").value={formula:"Z"+r+"-AE"+r,result:snapshot.ok};
     }
   }
   if (workbook1) {
@@ -638,6 +695,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
           ? JSON.parse(JSON.stringify(original.fill))
           : { type:'pattern', pattern:'none' };
         cell.style = independentStyle;
+        // Restore training percentage format after replacing the template style.
+        if (Object.entries(config.fields).some(([letter, field]) => field === "training" && toNumber(letter) === col)) cell.numFmt = "0%";
       }
     }
     // Apply separator fills LAST. ExcelJS imported cells can share an
@@ -868,7 +927,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if (!isNumeric) continue;
         if (ratioCols.has(col)) cell.numFmt="0%";
         else if (sourceMappedTimeCols.has(col)) cell.numFmt="#,##0.00";
-        else cell.numFmt="#,##0";
+        else cell.numFmt=code==="CAN" && col!==1 ? "#,##0.##" : "#,##0";
       }
     }
     // Header alignment applies to every retained column and every header row.
@@ -998,8 +1057,42 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       column.width=Math.min(80,Math.ceil(width));
     }
   }
+  // Apply semantic formats to every managed report cell, even unavailable
+  // values. Do this after ALL style restoration and width/layout passes.
+  // Null is still null; formatting must not invent a numeric snapshot.
+  const finalRatioKeys=new Set(["training","achievement","ngRate"]);
+  const finalQuantityKeys=new Set(["stt","standard","expectedOutput","enteredOutput","output","outputPerHour","ok","ng","countedNg"]);
+  for(const entry of syncReportRows){
+    const row=sheet.getRow(entry.row);
+    for(const [letter,key] of Object.entries(config.fields)){
+      const cell=row.getCell(toNumber(letter));
+      if(finalRatioKeys.has(key))cell.numFmt="0%";
+      else if(finalQuantityKeys.has(key))cell.numFmt=code==="CAN"&&key!=="stt"?"#,##0.##":"#,##0";
+      else if(/(?:time|hours|minutes|duration)/i.test(key)&&key!=="entryDate")cell.numFmt="#,##0.00";
+    }
+    if(config.deductions)for(let col=toNumber(config.deductions[0]);col<=toNumber(config.deductions[1]);col++){
+      // Explicit mapped fields take precedence over overlapping detail ranges.
+      if(!Object.keys(config.fields).some(letter=>toNumber(letter)===col))row.getCell(col).numFmt="#,##0.00";
+    }
+    if(config.defects)for(let col=toNumber(config.defects[0]);col<=toNumber(config.defects[1]);col++){
+      if(!Object.keys(config.fields).some(letter=>toNumber(letter)===col))row.getCell(col).numFmt=code==="CAN"?"#,##0.##":"#,##0";
+    }
+  }
   // Append sync identity only after all layout/print-area calculations.
   // Never insert a column into the user-approved visible template.
+  // CAN/XLBV approved templates have no note column. Append a permitted note
+  // field after the original layout, without shifting any existing columns.
+  if (["CAN","XLBV"].includes(code) && !mapping.some(field => field.key === "note")) {
+    const noteColumn = Math.max(sheet.columnCount, ...mapping.map(field => field.index)) + 1;
+    if (noteColumn >= 16384) throw new Error("Không còn cột Excel để lưu ghi chú và ID đồng bộ");
+    sheet.getCell(config.header, noteColumn).value = "Ghi chú";
+    sheet.getColumn(noteColumn).width = 32;
+    const byId = new Map(reports.map(report => [Number(report.id), report]));
+    for (const entry of syncReportRows) {
+      sheet.getCell(entry.row, noteColumn).value = String(byId.get(Number(entry.id))?.note ?? "");
+    }
+    mapping.push({ index: noteColumn, key: "note", header: "Ghi chú" });
+  }
   const syncIdColumn = Math.max(sheet.columnCount, ...mapping.map(field => field.index)) + 1;
   if (syncIdColumn > 16384) throw new Error("Không còn cột Excel để lưu ID đồng bộ");
   sheet.getCell(config.header, syncIdColumn).value = "_KTC_REPORT_ID";
@@ -1016,6 +1109,23 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   // Freeze through the employee name column in the actual template layout.
   const workerNameColumn = mapping.find(field => field.key === "workerName")?.index;
   sheet.views=[{state:"frozen",ySplit:config.header,xSplit:Number.isSafeInteger(workerNameColumn) && workerNameColumn > 0 ? workerNameColumn : 3,showGridLines:false}];
+  if(code==="XLBV"&&!workbook1){
+    sheet.getColumn("I").hidden=false;
+    sheet.getRow(config.header).getCell("I").value="% học việc";
+    sheet.getRow(config.header).getCell("L").value="Giờ trực tiếp KH";
+    sheet.getColumn("I").width=Math.max(13,sheet.getColumn("I").width||0);
+    sheet.getColumn("L").width=Math.max(20,sheet.getColumn("L").width||0);
+    const byId=new Map(reports.map(report=>[String(report.id),report]));
+    for(const entry of syncReportRows){
+      const m=savedMapping(byId.get(String(entry.id)));
+      const row=sheet.getRow(entry.row);
+      row.getCell("I").value=m?.trainingFactor??null;row.getCell("I").numFmt="0%";
+      row.getCell("L").value=m?.eligibleHours??null;row.getCell("L").numFmt="#,##0.00";
+    }
+  }
+  if(xlbvInputs){
+    addXlbvSnapshotSheets(workbook,reports,yearMonth,{hidden:true,visibleScore:true,sourceSheet:sheet,sourceRows:syncReportRows,trainingColumn:workbook1?'J':'I',eligibleColumn:workbook1?null:'L',hoursColumn:actualTimeColumn,outputColumn});
+  }
   workbook.creator="KTC Production Control";
   workbook.modified=new Date();
   return {workbook,sheet,result:{processCode:code,reportCount:reports.length,templateKind:"original-company",templatePath:filename},mapping,maiOriginalFormulas};

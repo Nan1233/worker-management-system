@@ -1,3 +1,4 @@
+const profile = require('../utils/submitProfiler');
 const express = require("express");
 
 const router = express.Router();
@@ -17,7 +18,7 @@ const proposalController = require("../controllers/reportEditProposalController"
 
 const productionTempValidation = validate({ process_id:{required:true,type:"positiveInt"}, work_date:{required:true}, shift:{required:true,maxLength:20}, machine_no:{required:false,maxLength:100}, product_name:{required:false,maxLength:150} });
 
-router.post("/", authMiddleware, workerReportLimiter, checkRole("worker"), permission("WORKER_ENTRY"), productionTempValidation, controller.createTempReport);
+router.post("/", authMiddleware, workerReportLimiter, profile.wrap("role", checkRole("worker")), profile.wrap("permission", permission("WORKER_ENTRY")), profile.wrap("request_validation", productionTempValidation), controller.createTempReport);
 router.post("/check-similar", authMiddleware, checkRole("worker"), permission("WORKER_ENTRY"), productionTempValidation, controller.checkSimilarReport);
 router.get("/my", authMiddleware, checkRole("worker"), permission("WORKER_HISTORY"), controller.getMyTempReports);
 router.get("/daily-hours", authMiddleware, checkRole("worker"), permission("WORKER_ENTRY"), getDailyHours);

@@ -1,8 +1,8 @@
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { resolveUpdateChannel } = require('./updateChannel.cjs');
-const { ktcDeploymentEnvironment, ktcDisplayVersion, ktcStoreDistribution } = require('../package.json');
-const visibleVersion = (version) => ktcDeploymentEnvironment === 'test' && ktcDisplayVersion ? ktcDisplayVersion : version;
+const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
+// Update notifications identify the incoming release, not the installed build's display label.
 
 // electron-builder portable executables are replaced manually; the installer
 // updater must not attempt to install over a portable running executable.
@@ -42,7 +42,7 @@ async function checkForUpdates() {
 
 // TEST installers are updated only from beta.yml / prerelease GitHub assets.
 // Never let an experimental TEST build receive production latest.yml releases.
-const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment);
+const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment, ktcUpdateChannel);
 autoUpdater.channel = updateSettings.channel;
 // Do not switch channels automatically when resolving a newer release.
 autoUpdater.allowDowngrade = false;
@@ -63,7 +63,7 @@ autoUpdater.on('update-available', async (info) => {
     const result = await dialog.showMessageBox({
       type: 'info',
       title: 'KTC Production Control - Có bản cập nhật',
-      message: `Đã có bản cập nhật mới cho KTC ${visibleVersion(info.version)}.`,
+      message: `Đã có bản cập nhật mới cho KTC ${info.version}.`,
       detail: 'Ứng dụng sẽ tải bản cập nhật từ GitHub và cài đặt khi bạn xác nhận. Dữ liệu Excel và cấu hình trên máy được giữ nguyên.',
       buttons: ['Cập nhật ngay', 'Để sau'],
       defaultId: 0,
@@ -96,7 +96,7 @@ autoUpdater.on('update-downloaded', async (info) => {
   const result = await dialog.showMessageBox({
     type: 'info',
     title: 'KTC Production Control - Sẵn sàng cập nhật',
-    message: `Bản cập nhật KTC ${visibleVersion(info.version)} đã tải xong.`,
+    message: `Bản cập nhật KTC ${info.version} đã tải xong.`,
     detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
     buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
     defaultId: 0,

@@ -32,6 +32,7 @@ const loadGcProductStandardsDirect = async (processId, processCode) => {
           ELSE NULL
         END AS work_type,
         ps.product_code,
+        ps.gc_kqd_first_enabled,
         ps.standard_output,
         EXISTS(
           SELECT 1 FROM product_machine_standards pms

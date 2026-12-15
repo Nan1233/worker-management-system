@@ -1,4 +1,6 @@
 'use strict';
+const {shortageHours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
+const {parseExtraData}=require('../../shared/productionMetricPrimitives.cjs');
 
 // Normalize manual report edits without mutating the submitted patch or snapshot.
 function normalizeApprovedReportPatch(inputPatch, before, isMachineReport) {
@@ -6,6 +8,21 @@ function normalizeApprovedReportPatch(inputPatch, before, isMachineReport) {
   delete normalizedPatch.standard_output;
   delete normalizedPatch.standard_version_id;
   delete normalizedPatch.machine_standard_id;
+  const k2=Number(before.process_id)===5;
+  if(k2){
+    const old=shortageHours(before.extra_data);
+    const incoming=Object.prototype.hasOwnProperty.call(inputPatch,'extra_data')?shortageHours(inputPatch.extra_data):{present:false,valid:true};
+    if(!incoming.valid||!old.valid)throw Object.assign(new Error('Metadata Kiểm 2 không hợp lệ'),{status:422,code:'INVALID_K2_EXTRA_DATA',isPublic:true});
+    if(incoming.present)normalizedPatch.extra_data={...parseExtraData(before.extra_data,true),[FIELD]:incoming.value};
+    else delete normalizedPatch.extra_data;
+    const next=incoming.present?incoming:old;
+    if(next.present&&!isMachineReport){
+      if(Array.isArray(normalizedPatch.deductions))normalizedPatch.deduction_time=normalizedPatch.deductions.reduce((s,x)=>s+Number(x.hours||0),0);
+      // Explicit F is independent of E; preserve V unless the caller edits V/W.
+      if(!Object.prototype.hasOwnProperty.call(normalizedPatch,'total_time')&&Object.prototype.hasOwnProperty.call(normalizedPatch,'actual_time'))normalizedPatch.total_time=Number(normalizedPatch.actual_time)+next.value;
+      return normalizedPatch;
+    }
+  }
   if (!isMachineReport) {
     if (Array.isArray(normalizedPatch.deductions)) {
       normalizedPatch.deduction_time = normalizedPatch.deductions.reduce((sum, item) => sum + Number(item?.hours || 0), 0);

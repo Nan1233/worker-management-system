@@ -12,13 +12,18 @@ function monthRange(yearMonth) {
   return { start, next };
 }
 
+function resolveVolumeLimit(value, fallback, minimum) {
+  const limit = Number(value);
+  return Number.isSafeInteger(limit) && limit > 0 ? Math.max(limit, minimum) : fallback;
+}
+
 async function assertReportVolume({ yearMonth, processIds = [], perProcess = false }) {
   const ids = [...new Set(processIds.map(Number).filter(Number.isInteger))];
   if (!ids.length) return { monthlyCount: 0, maxDailyCount: 0 };
   const { start, next } = monthRange(yearMonth);
   const placeholders = ids.map(() => '?').join(',');
-  const maxMonthly = Math.max(Number(process.env.EXCEL_MAX_REPORTS_PER_MONTH || 5000), 100);
-  const maxDaily = Math.max(Number(process.env.EXCEL_MAX_REPORTS_PER_DAY || 350), 20);
+  const maxMonthly = resolveVolumeLimit(process.env.EXCEL_MAX_REPORTS_PER_MONTH, 5000, 100);
+  const maxDaily = resolveVolumeLimit(process.env.EXCEL_MAX_REPORTS_PER_DAY, 350, 20);
   const params = [start, next, ...ids];
   // A company export combines independent process workbooks. Preserve a hard
   // aggregate bound as well as the existing per-workbook safety limits.
@@ -89,4 +94,4 @@ function chunkArray(values, size = 400) {
   return chunks;
 }
 
-module.exports = { assertReportVolume, chunkArray, monthRange };
+module.exports = { assertReportVolume, chunkArray, monthRange, resolveVolumeLimit };

@@ -14,7 +14,7 @@ function fixture(overrides = {}) {
         machineValidation: { lines: [], totals: null },
         masterValidation: {
             machineCode: null, productCode: "SP1", standardOutput: 100,
-            standardVersionId: 4, machineStandardId: 8, authoritativeDefects: []
+            standardVersionId: 4, machineStandardId: 8, authoritativeDefects: [], processCode: "GC"
         },
         extraDataInput: {},
         workerId: 49,
@@ -30,6 +30,8 @@ test("manual report preserves legacy payload and logical duplicate identity", ()
     const result = buildProductionTempReportPayload(input);
     assert.equal(result.worker_id, 49);
     assert.equal(result.process_id, 1);
+    assert.equal(result.process_code, "GC");
+    assert.equal(result._resolved_process_code, "GC");
     assert.equal(result.machine_no, null);
     assert.equal(result.product_name, "SP1");
     assert.equal(result.actual_output, 10);

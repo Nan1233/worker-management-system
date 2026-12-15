@@ -27,15 +27,15 @@ const aggregateMachineDefects = (lines = []) => {
   return [...merged.values()];
 };
 
-const calculateMachineLinePerformance = (line = {}) => {
+const calculateMachineLinePerformance = (line = {}, can = false) => {
   const ok = Math.max(0, safeNumber(line.ok_quantity));
   // Production quantity is authoritative from the saved report line.
   // Defect detail is a breakdown and must never rewrite the saved NG total.
   const defects = parseDefects(line.defects ?? line.defects_json);
   const ng = Math.max(0, safeNumber(line.ng_quantity));
   const countedNg = ng;
-  const physicalOutput = ok + ng;
-  const countedOutput = ok + countedNg;
+  const physicalOutput = can === true ? (Math.round(ok * 100) + Math.round(ng * 100)) / 100 : ok + ng;
+  const countedOutput = can === true ? physicalOutput : ok + countedNg;
   const machineHours = Math.max(0, safeNumber(line.machine_time_hours));
   const standardOutput = Math.max(0, safeNumber(line.standard_output));
   const maximumOutput = Math.max(0, safeNumber(line.maximum_output)) || standardOutput * machineHours;
@@ -97,7 +97,8 @@ const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => 
   const mode = String(report.operation_mode || "").trim().toUpperCase();
   if (mode === "MANUAL" || rawLines.length === 0) return calculateManualPerformance(report);
 
-  const lines = rawLines.map(calculateMachineLinePerformance);
+  const can = Number(report.process_id) === 8 || String(report.process_code || '').toUpperCase() === 'CAN';
+  const lines = rawLines.map(line => calculateMachineLinePerformance(line, can));
   const machineCount = lines.length;
   let totalOk = 0;
   let totalNg = 0;

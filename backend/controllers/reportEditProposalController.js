@@ -81,6 +81,8 @@ exports.reviewProposal = async (req,res)=>{
             if (Number(updated.affectedRows) !== 1) throw Object.assign(new Error("Đề xuất đã được xử lý"), {status:409});
             await commitTransaction(connection);
             committed = true;
+            connection.release();
+            connection = null;
             try { invalidateManagerReportLists(); } catch (cacheError) { console.error("PROPOSAL REJECTION POST-COMMIT CACHE ERROR:",cacheError); }
             let rejectedProposal = {id,report_id:current.report_id,status:"rejected"};
             try { rejectedProposal = await proposalDetail(id) || rejectedProposal; }
@@ -153,6 +155,8 @@ exports.reviewProposal = async (req,res)=>{
 
         await commitTransaction(connection);
         committed = true;
+        connection.release();
+        connection = null;
         try { invalidateManagerReportLists(); } catch (cacheError) { console.error("PROPOSAL REVIEW POST-COMMIT CACHE ERROR:",cacheError); }
         for (const callback of postCommitCallbacks) {
             try { await callback(); } catch (notificationError) {
@@ -167,9 +171,14 @@ exports.reviewProposal = async (req,res)=>{
         if (connection && !committed) {
             try {
                 const rolledBack = await rollbackTransaction(connection);
-                if (rolledBack?.ok === false) console.error("PROPOSAL REVIEW ROLLBACK ERROR:",rolledBack.error);
+                if (rolledBack?.ok === false) {
+                    console.error("PROPOSAL REVIEW ROLLBACK ERROR:",rolledBack.error);
+                    await require("../services/unsafeConnectionDiscard").discardConnection(connection);
+                    connection = null;
+                }
             } catch (rollbackError) {
                 console.error("PROPOSAL REVIEW ROLLBACK THREW:",rollbackError);
+                if (connection) { await require("../services/unsafeConnectionDiscard").discardConnection(connection); connection = null; }
             }
         }
         console.error("REVIEW EDIT PROPOSAL ERROR:",error);

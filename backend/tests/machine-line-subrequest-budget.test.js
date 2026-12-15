@@ -18,6 +18,7 @@ test("machine line validation resolves many defects with bulk master queries", a
                 id: 101,
                 machine_code: "C11",
                 is_automatic: 1,
+                max_workers_per_machine: 1,
                 process_code: "GC"
             }];
         }
@@ -51,6 +52,8 @@ test("machine line validation resolves many defects with bulk master queries", a
         machineLines: [{
             machine_code: "C11",
             product_code: "C502",
+            participation_start_at: "2026-09-16 08:00:00",
+            participation_end_at: "2026-09-16 09:00:00",
             machine_time_hours: 1,
             ok_quantity: 1000,
             ng_quantity: 20,
