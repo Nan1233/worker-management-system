@@ -441,6 +441,25 @@ test.describe('Production process browser lifecycle', () => {
     expect(race.map(r=>r.status()).sort()).toEqual([200,409]);const winner=await read(url,mh);expect(winner.note).toBe(race[0].status()===200?'Concurrent A':'Concurrent B');
     const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.updated_at,reason:'Synthetic E2E restore'}});expect(restore.status(),await restore.text()).toBe(200);
     const final=await read(url,mh);expect(final.note).toBe('Browser lifecycle baseline');expect(Number(final.tt_ok)).toBe(editedOk);if(machine){expect(final.machine_lines).toHaveLength(1);expect(Number(final.machine_lines[0].ok_quantity)).toBe(editedOk);expect(final.machine_lines[0].machine_code).toBe('E2ELIFEM'+code);}expect(Number(final.standard_output)).toBe(100);
+    if(code==='GC'){
+      expect(Number(final.training_percent_snapshot)).toBe(50);
+      expect(Number(final.standard_version_id)).toBe(Number(initial.standard_version_id));
+      expect(Number(final.actual_time)).toBe(2);
+      expect(Number(final.actual_output)).toBe(editedOk);
+      expect(final.machine_lines||[]).toHaveLength(0);
+      const adminContext=await browser.newContext();
+      try {
+        const admin=await adminContext.newPage();
+        await loginManagement(admin,ACCOUNTS.admin,new RegExp('^/admin'));
+        const ah={Authorization:'Bearer '+await currentUiToken(admin)};
+        const day=String(final.work_date).slice(0,10);
+        const response=await request.get(API+'/api/reports/export-excel/company-data',{headers:ah,params:{date:day,process_codes:'GC',fresh:1}});
+        expect(response.status(),await response.text()).toBe(200);
+        const exported=(await response.json()).data.processes.GC.reports.find((x:any)=>Number(x.id)===approvedId);
+        expect(exported).toBeTruthy();expect(Number(exported.tt_ok)).toBe(editedOk);expect(Number(exported.standard_output)).toBe(100);
+      }finally{await adminContext.close();}
+      console.log('TASK17_GC_MANUAL_LIFECYCLE_EXPORT_API_PASS');
+    }
     await manager.goto(route('/manager/approved'));await manager.getByRole('button',{name:'Tháng này'}).click();await expect(manager.locator('main')).toContainText(workerCode);
     if(code==='CAN'||code==='EP') await test.step('Dashboard renders actual API accounting',async()=>{
       const isSummary=(r:import('@playwright/test').Response)=>new URL(r.url()).pathname==='/api/dashboard/summary'&&r.request().method()==='GET';
