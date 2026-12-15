@@ -1,0 +1,15 @@
+{
+  "status": "BLOCKED",
+  "public_distribution_approved": false,
+  "zero_cost_verified": false,
+  "dependency_license_review": false,
+  "approved_tree": null,
+  "review_evidence": null,
+  "missing": [
+    "KTC proprietary source and workbook template public redistribution authorization",
+    "Exact bundled 7-Zip version and corresponding LGPL source/redistribution compliance",
+    "Exact Python, Node, Electron and transitive dependency notices and redistribution review",
+    "Verified zero incremental artifact storage charges",
+    "Exact artifact byte digest and inventory review before publisher admission"
+  ]
+}

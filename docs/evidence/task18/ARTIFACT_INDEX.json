@@ -114,6 +114,17 @@
       "scope": "25 PASS (7 new,18 affected rechecks), synthetic transport only",
       "evidence": "docs/evidence/task18/pe-integration-run-49568448868.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49568448868"
+    },
+    {
+      "run": 49569692855,
+      "job": 152631544554,
+      "source": "1044862713bca70d2179629fb4ce0830e874e823",
+      "type": "dedicated delivery build checkpoint",
+      "storage_status": "PENDING_LOG_ONLY_LEGACY_RUN",
+      "public_review": "BLOCKED",
+      "zero_cost_verified": false,
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49569692855",
+      "release_url": null
     }
   ]
 }

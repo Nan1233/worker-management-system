@@ -2,11 +2,23 @@ name: Task18 dedicated delivery integration
 on:
   push:
     branches: [validation/task18-windows-office2016]
+  workflow_dispatch:
+    inputs:
+      public_distribution_approved:
+        description: Reviewed dedicated application, templates and dependency redistribution rights
+        type: boolean
+        required: true
+        default: false
+      zero_cost_verified:
+        description: Verified zero incremental storage and runner charges
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && contains(github.event.head_commit.message || '', '[task18-dedicated-delivery]')
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -23,6 +35,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Require recorded redistribution and storage approval before building
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $review=Get-Content docs/evidence/task18/dedicated-distribution-review.json -Raw | ConvertFrom-Json
+          if($review.status -ne 'APPROVED' -or !$review.public_distribution_approved -or !$review.zero_cost_verified -or !$review.dependency_license_review -or !$review.approved_tree -or !$review.review_evidence){throw 'BLOCK_DISTRIBUTION: recorded rights, dependency compliance and zero cost required'}
+          $tree=git rev-parse HEAD:desktop
+          if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'BLOCK_DISTRIBUTION: reviewed desktop tree changed'}
       - run: npm ci --no-audit --no-fund
         working-directory: desktop
       - name: Build fresh dedicated packages and required same-binary runtime evidence
@@ -84,4 +104,21 @@ jobs:
           Copy-Item "$payload/runtime/License.txt","$payload/runtime/Node-LICENSE.txt","$payload/runtime/Python-LICENSE.txt" "$bundle/licenses"
           Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
           Get-Content "$bundle/checksums.sha256"
-          Write-Host 'Distribution BLOCKED until exact-byte public/license/cost approval; no upload'
+          Write-Host 'Dedicated build completed; private-to-workflow artifact retention only, publication requires exact-byte review'
+      - name: Retain dedicated bundle before runner exits
+        id: retain
+        uses: actions/upload-artifact@v4
+        with:
+          name: task18-dedicated-delivery
+          path: ${{ runner.temp }}/ktc-dedicated/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Report retained artifact provenance for publisher admission
+        shell: pwsh
+        run: |
+          Write-Host "TASK18_ARTIFACT_ID=${{ steps.retain.outputs.artifact-id }}"
+          Write-Host "TASK18_ARTIFACT_DIGEST=${{ steps.retain.outputs.artifact-digest }}"
+          Write-Host "TASK18_ARTIFACT_URL=${{ steps.retain.outputs.artifact-url }}"
+          Write-Host "TASK18_SOURCE=$env:GITHUB_SHA TASK18_RUN=$env:GITHUB_RUN_ID"
+          Write-Host 'Existing task18-release-publisher requires exact digest and reviewed inventory in ARTIFACT_INDEX.json; no automatic public Release before byte review'
