@@ -89,6 +89,8 @@ def xlsx(p,expected):
         require(not any(c.get('t')=='e' for c in data.findall('.//m:c',ns)),'cached Excel error')
 
 def sqlite_snapshot(p,expected):
+    before=digest(p)
+    require(before==expected['sha256'].lower(),'SQLite manifest hash mismatch')
     require(re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',expected['identity']),'invalid expected identity')
     cmd=['node',str(pathlib.Path(__file__).with_name('verify-snapshot.cjs')),str(p),str(expected['schema']),str(expected['revision']),expected['identity']]
     result=subprocess.run(cmd,capture_output=True,text=True,timeout=30)
@@ -96,7 +98,7 @@ def sqlite_snapshot(p,expected):
     audit=json.loads(result.stdout)
     require(audit['identity']==expected['identity'] and audit['schema']==expected['schema'] and audit['revision']==expected['revision'],'SQLite identity/schema/revision mismatch')
     require(audit['count']==1 and audit['integrity']=='ok' and audit['semantics']['score'] is None and audit['semantics']['deduction']==0,'SQLite semantics mismatch')
-    require(audit['sha256']==digest(p),'SQLite hash changed')
+    require(audit['sha256']==before==digest(p),'SQLite hash changed')
     return audit
 
 def verify(root,m):

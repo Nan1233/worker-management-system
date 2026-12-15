@@ -1,0 +1,30 @@
+test_corrupt (test_delivery_sqlite.DeliverySQLite.test_corrupt) ... ok
+test_duplicate_report (test_delivery_sqlite.DeliverySQLite.test_duplicate_report) ... ok
+test_identity (test_delivery_sqlite.DeliverySQLite.test_identity) ... ok
+test_missing_report (test_delivery_sqlite.DeliverySQLite.test_missing_report) ... ok
+test_mutation_history (test_delivery_sqlite.DeliverySQLite.test_mutation_history) ... ok
+test_null_to_zero (test_delivery_sqlite.DeliverySQLite.test_null_to_zero) ... ok
+test_revision (test_delivery_sqlite.DeliverySQLite.test_revision) ... ok
+test_schema (test_delivery_sqlite.DeliverySQLite.test_schema) ... ok
+test_sidecar (test_delivery_sqlite.DeliverySQLite.test_sidecar) ... ok
+test_upgrade (test_delivery_sqlite.DeliverySQLite.test_upgrade) ... ok
+test_valid (test_delivery_sqlite.DeliverySQLite.test_valid) ... ok
+test_wrong_hash (test_delivery_sqlite.DeliverySQLite.test_wrong_hash) ... FAIL
+test_zero_to_null (test_delivery_sqlite.DeliverySQLite.test_zero_to_null) ... ok
+
+======================================================================
+FAIL: test_wrong_hash (test_delivery_sqlite.DeliverySQLite.test_wrong_hash)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/ktc-delivery/test_delivery_sqlite.py", line 65, in test_wrong_hash
+    self.reject()
+    ~~~~~~~~~~~^^
+  File "/tmp/ktc-delivery/test_delivery_sqlite.py", line 45, in reject
+    with self.assertRaises(ValueError):
+         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.786s
+
+FAILED (failures=1)
