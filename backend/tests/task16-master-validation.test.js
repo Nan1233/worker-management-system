@@ -137,3 +137,23 @@ test('indexed idempotency lookup keeps legacy fallback, full predicates and tran
  for(const errno of [1205,1213,1045,2013]){let n=0;await assert.rejects(lookup(executor,async()=>{n++;throw Object.assign(Error('failure'),{errno});},9,'a'),{errno});assert.equal(n,1);}
  console.log('TASK16B_INDEXED_LOOKUP_FALLBACK_PASS');
 });
+
+
+test('manual exact MAI/DO history batch retains legacy, gap, conflict and fallback',async()=>{
+ const {createStandardResolver,resolveManualStandardWithLease}=require('../services/standardResolutionService');
+ for(const pid of [2,3]){
+ const input={processId:pid,productCode:'P1',workDate:'2026-12-14',operationMode:'MANUAL'};
+ const p={product_standard_id:5,product_code:'P1',encoding_code:null,work_type:pid===2?'MAI':'DO',standard_output:100};
+ const v={id:17,process_id:pid,product_code:'P1',standard_output:80,version_no:1,effective_from:'2026-12-01',effective_to:'2026-12-31',status:'active'};
+ const flatten=(r,exists)=>({...p,history_id:r?.id??null,history_process_id:r?.process_id,history_product_code:r?.product_code,history_standard_output:r?.standard_output,history_version_no:r?.version_no,history_effective_from:r?.effective_from,history_effective_to:r?.effective_to,history_status:r?.status,history_exists:exists});
+ const cases=[[[],[flatten(null,0)]],[[{...v,history_witness:1}],[flatten(null,1)]],[[v],[flatten(v,1)]],[[v,{...v,id:18}],[flatten(v,1),flatten({...v,id:18},1)]]];
+ const settle=async promise=>{try{return {value:await promise};}catch(e){return {code:e.code,message:e.message,details:e.details};}};
+ for(const [old,batch] of cases){let queries=0,releases=0;
+ const legacy=createStandardResolver({cacheResults:false,query:async sql=>sql.includes('FROM product_standards ps')?[p]:old});
+ const pool={getConnection:async()=>({query:async(sql,params)=>{queries++;assert.ok(sql.includes('LEFT JOIN product_standard_versions'));assert.deepEqual(params,[pid,'P1',pid,'P1',pid,'P1','2026-12-14','2026-12-14']);return [batch];},release(){releases++;}})};
+ assert.deepEqual(await settle(resolveManualStandardWithLease(input,pool,{batchExactHistory:true})),await settle(legacy.resolveStandard(input)));assert.equal(queries,1);assert.equal(releases,1);
+ }
+ for(const batch of [[],[flatten(null,0),{...flatten(null,0),product_standard_id:6}],[{...flatten(null,0),product_code:'P1 '}],[{...flatten(null,0),history_exists:null}]]){let queries=0,releases=0;const pool={getConnection:async()=>({query:async sql=>{queries++;return [sql.includes('LEFT JOIN product_standard_versions')?batch:sql.includes('FROM product_standards ps')?[p]:[]];},release(){releases++;}})};const result=await resolveManualStandardWithLease(input,pool,{batchExactHistory:true});assert.equal(result.standardOutput,100);assert.equal(result.standardVersionId,null);assert.equal(queries,3);assert.equal(releases,1);}
+ }
+ console.log('TASK16_MANUAL_EXACT_HISTORY_BATCH_PASS');
+});
