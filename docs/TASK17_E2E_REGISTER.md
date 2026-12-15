@@ -49,3 +49,6 @@ Run 49475093227 job 152304619964 source 4654ca5324961c5195e8100de464c323849c2a1b
 
 ### Shard A attempt 2 failure / attempt 3 correction
 Exact SHA b32aaf7ae97636d18d23027c3aed65ead4f1c9ea, run 49475568456 job 152306200479 failed only at SHOW GRANTS text assertion, after successful fixture connection, identity and disposable marker bootstrap. Browser not executed. MySQL database grant may quote/escape underscores; parse scope and privilege separately, normalize escaped underscores and identifier quotes, require exact disposable schema ALL PRIVILEGES and only global USAGE, reject other scopes/roles, emit sanitized scope diagnostic on mismatch. No privileges changed. No business assertions modified, runtime pending.
+
+### Shard A attempt 3 preflight PASS / parser regression
+Run 49475781920 job 152306878681: actual MySQL preflight step SUCCESS on f8210b59; Browser runtime still pending at inspection. Extract pure grant scope validator, require exact quoted schema and optional escaped underscores, reject global privileges beyond USAGE, unexpected scope, role grants, delegation and missing ALL PRIVILEGES. Four independent regression groups run before real preflight. No production or business assertion changes, no GRANT. Shard A remains OPEN.
