@@ -16,6 +16,7 @@ def load(name):
 
 safe=load("verify-license-inventory")
 pe=load("verify-pe-layers")
+asar=load("sbom-asar")
 MAX_FILES=100000
 MAX_BYTES=8*1024**3
 
@@ -107,6 +108,14 @@ def build(root,source,run,tool,gui_zip=None):
     root=pathlib.Path(root)
     top=scan(root)
     layers=[classify(root,top,"bundle")]
+    def add_asar(base,rows,layer,work):
+        for i,row in enumerate(rows):
+            if row["path"].lower().endswith(".asar"):
+                dest=work/("asar-"+str(len(layers))+"-"+str(i))
+                refs=asar.inspect(base/row["path"],dest,safe,MAX_FILES,MAX_BYTES)
+                entry=classify(dest,scan(dest),layer+"!/"+row["path"])
+                entry["unpacked_references"]=refs
+                layers.append(entry)
     with tempfile.TemporaryDirectory(prefix="ktc-sbom-") as tmp:
         work=pathlib.Path(tmp)
         for i,f in enumerate(top):
@@ -121,9 +130,9 @@ def build(root,source,run,tool,gui_zip=None):
                         inner=work/("inner-"+str(i)+"-"+str(j))
                         pe.extract(outer/r["path"],inner,tool)
                         inner_rows=scan(inner)
-                        require(not any(x["path"].lower().endswith(".asar") for x in inner_rows),"ASAR layout needs dedicated parser")
                         layers.append(classify(inner,inner_rows,name+"!/"+r["path"]))
-                require(not any(x["path"].lower().endswith(".asar") for x in rows),"ASAR layout needs dedicated parser")
+                        add_asar(inner,inner_rows,name+"!/"+r["path"],work)
+                add_asar(outer,rows,name,work)
             elif name.lower().endswith("7z2606-src.7z"):
                 dest=work/("source-"+str(i))
                 pe.extract(root/name,dest,tool)
