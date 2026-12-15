@@ -63,8 +63,16 @@ export async function managementMenuAction(page:Page,role:'admin'|'manager'|'lea
   await page.getByRole('navigation',{name:role==='admin'?'Điều hướng quản trị viên':'Điều hướng quản lý'}).getByRole('button',{name:label,exact:true}).click();return;
  }
  if(role==='admin'){
-  await page.getByRole('button',{name:'Mở menu',exact:true}).tap();
-  await page.getByRole('navigation',{name:'Điều hướng quản trị viên'}).getByRole('button',{name:label,exact:true}).tap();return;
+  const nav=page.getByRole('navigation',{name:'Điều hướng quản trị trên di động'});
+  // The mobile bottom bar owns primary routes; the remaining routes live in More.
+  // Do not use the hidden desktop sidebar or bypass the actual touch target.
+  if(label==='Chờ duyệt'||label==='Tổng quan hệ thống'){
+   await nav.getByRole('button',{name:label==='Tổng quan hệ thống'?'Tổng quan':label,exact:true}).tap();return;
+  }
+  const more=nav.getByRole('button',{name:'Mở danh sách trang khác',exact:true});
+  await more.tap();await expect(page.locator('#admin-mobile-overflow')).toBeVisible();
+  await page.locator('#admin-mobile-overflow').getByRole('button',{name:label,exact:true}).tap();
+  await expect(page.locator('#admin-mobile-overflow')).toHaveCount(0);return;
  }
  const nav=page.locator('.management-mobile-nav');
  const direct=nav.getByRole('button',{name:label,exact:true});

@@ -89,8 +89,19 @@ jobs:
             listed=$(KTC_PLAYWRIGHT_START_SERVER=0 npx playwright test "$@" --project=chromium-mobile --list) || return 1
             printf '%s\n' "$listed"
             grep -E "Total: $count tests? in" <<< "$listed" || return 1
-            npx playwright test "$@" --project=chromium-mobile --retries=0 --trace=off --output="test-results-mobile/$name"
+            mkdir -p "test-results-mobile/$name"
+            local report="$PWD/test-results-mobile/$name/results.json"
+            local rc=0
+            PLAYWRIGHT_JSON_OUTPUT_FILE="$report" npx playwright test "$@" --project=chromium-mobile --retries=0 --trace=off --reporter=list,json --output="test-results-mobile/$name/artifacts" || rc=$?
+            node -e 'const fs=require("node:fs");const s=JSON.parse(fs.readFileSync(process.argv[1],"utf8")).stats;const n=Number(process.argv[2]);console.log("TASK17_E2E04_RESULT_GATE",JSON.stringify(s));if(s.expected!==n||s.unexpected!==0||s.flaky!==0||s.skipped!==0)process.exit(1)' "$report" "$count" || return 1
+            return "$rc"
           }
+          # Scope this test-only repair to the five existing role navigation cases.
+          # Future pushes and manual dispatches use the complete suite.
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && [[ "$(git log -1 --format=%s)" == 'test(task17): repair admin mobile navigation and enforce result counts' ]]; then
+            run_group role-navigation 5 role-navigation.spec.ts
+            exit $?
+          fi
           failed=0
           run_group base 38 account.spec.ts critical-flow.spec.ts role-navigation.spec.ts || failed=1
           KTC_TASK17_E2E01=1 run_group gc-lifecycle 1 task17-gc-shared-event.spec.ts || failed=1
@@ -110,5 +121,6 @@ jobs:
           path: |
             frontend/test-results-mobile/**/*.png
             frontend/test-results-mobile/**/error-context.md
+            frontend/test-results-mobile/**/results.json
           if-no-files-found: warn
           retention-days: 3

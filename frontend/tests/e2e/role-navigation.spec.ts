@@ -51,6 +51,10 @@ test.describe('Role navigation (real browser)', () => {
     for (const [label, path] of [['Chờ duyệt', '/admin/reports'], ['Đã duyệt', '/admin/approved'], ['Thống kê', '/admin/statistics'], ['Xuất Excel', '/admin/export']] as const) {
       await managementMenuAction(page,'admin',label);
       await expect.poll(() => hashPath(page), label).toBe(path);
+      if(mobileAcceptance()){
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+        await page.screenshot({path:test.info().outputPath('admin-mobile-'+path.split('/').pop()+'.png'),animations:'disabled'});
+      }
     }
 
     await page.goto(route('/admin/master/machines'));
