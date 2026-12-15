@@ -35,6 +35,12 @@ jobs:
       - name: Initialize diagnostics
         shell: pwsh
         run: Set-Content task18-install.log "SHA=$env:GITHUB_SHA Run=$env:GITHUB_RUN_ID"
+      - name: Parse PowerShell acceptance harness before dependencies
+        shell: pwsh
+        run: |
+          $tokens=$null; $errors=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/task18/packaged-acceptance.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Format-List; throw 'Task18.3 PowerShell parser errors' }
       - run: npm ci --no-audit --no-fund --prefer-offline
       - name: Dedicated package build and runtime
         shell: pwsh
