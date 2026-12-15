@@ -68,7 +68,7 @@ frontend_typecheck() { (cd frontend; node --v8-pool-size=1 node_modules/typescri
 # Restore default heap sizing: run 49455986453 showed no wall-time benefit.
 # Limit background V8 worker pools in competing lanes, not the lint process.
 # Preserve every test, independent process and exit code.
-frontend_lint() { (cd frontend; TIMING=1 /usr/bin/time -f 'FAST_LINT_RESOURCE wall=%e user=%U sys=%S max_rss_kib=%M' node node_modules/eslint/bin/eslint.js . --concurrency off); }
+frontend_lint() { (cd frontend; TIMING=1 /usr/bin/time -f 'FAST_LINT_RESOURCE wall=%e user=%U sys=%S max_rss_kib=%M' node node_modules/eslint/bin/eslint.js . --concurrency off --stats --format ../scripts/ci/fast-eslint-profile.cjs); }
 desktop() { (cd desktop; node --v8-pool-size=1 --test --test-concurrency=1 tests/production-calculation-engine.test.cjs tests/workbook1-process-export.test.cjs tests/mai-do-december-formula-golden.test.cjs); }
 # Validation-focus regression runs in report-edit-parity above; retain full acceptance scope.
 # Restore equal-priority scheduling: run 49453147912 demonstrated that

@@ -126,3 +126,13 @@ test('single lint worker retains full scope and competing lanes limit background
  assert.notEqual(broken.status,0,'regression must detect indented heredoc terminator');
  console.log('TASK16_FAST_BASH_SYNTAX_PASS');
  });
+
+ test('file profiling sums all rule passes without hiding lint diagnostics or changing scope',()=>{
+ const {summarize}=require('./fast-eslint-profile.cjs');const path=require('node:path'),fs=require('node:fs');
+ const cwd=process.cwd();const make=(file,values)=>({filePath:path.join(cwd,file),stats:{times:{passes:values.map(total=>({rules:{'react-hooks/static-components':{total},other:{total:999}}}))}}});
+ const report=summarize([make('a.tsx',[3,4]),make('b.tsx',[9]),{filePath:path.join(cwd,'ignored.js')}],cwd);
+ assert.equal(report.lintedFiles,3);assert.equal(report.observedFiles,2);assert.equal(report.totalRuleMs,16);assert.deepEqual(report.files,[{file:'b.tsx',ruleMs:9},{file:'a.tsx',ruleMs:7}]);
+ const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ assert.ok(script.includes('eslint.js . --concurrency off --stats --format ../scripts/ci/fast-eslint-profile.cjs'));
+ const source=fs.readFileSync(path.resolve(__dirname,'fast-eslint-profile.cjs'),'utf8');assert.ok(source.includes("loadFormatter('stylish')"));assert.ok(source.includes('stylish.format(results)'));
+ });
