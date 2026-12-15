@@ -14,6 +14,50 @@ import "./ReportsSplitReference.css";
 import "./ReportTableSimplified.css";
 import "./ReportsDetailCompact.css";
 
+// Execute mutations outside render analysis. The component continues to own
+// selection scopes, request fences, dialog state and all user-visible feedback.
+async function rejectReportBatch(targets:ProductionReport[],reason:string,getVersion:(id:number)=>string|null|undefined){
+            const failedIds: number[] = [];
+            const failures: string[] = [];
+            let succeeded = 0;
+            for (const report of targets) {
+                try { await rejectSelectedTempReports([{id: Number(report.id), expected_updated_at: getVersion(Number(report.id)) ?? null}], reason); succeeded += 1; }
+                catch (e: any) { failedIds.push(Number(report.id)); failures.push(`#${report.id}: ${e?.response?.data?.message || e?.message || "Không thể từ chối"}`); }
+            }
+
+    return {failedIds,failures,succeeded};
+}
+async function approveReportBatch(targets:ProductionReport[],onProgress:(progress:{completed:number;total:number})=>void){
+        const failedIds: number[] = [];
+        const failures: string[] = [];
+        let succeeded = 0;
+            // Keep individual approval outcomes; only two independent requests run at once.
+            // This reduces multi-select latency without making the backend's
+            // transaction/validation checks optional or retrying an unknown result.
+            let nextIndex = 0;
+            let completed = 0;
+            const approveWorker = async () => {
+                while (nextIndex < targets.length) {
+                    const report = targets[nextIndex++];
+                    const id = Number(report.id);
+                    try {
+                        await approveSelectedTempReports([{id, expected_updated_at: report.updated_at ?? null}]);
+                        succeeded += 1;
+                    } catch (e: any) {
+                        failedIds.push(id);
+                        const code = `PR${String(report.work_date || "REPORT").slice(0, 10).replace(/-/g, "")}-${report.worker_code || id}`;
+                        failures.push(`${code} (#${id}): ${describeApprovalError(e, "Không thể duyệt")}`);
+                    } finally {
+                        completed += 1;
+                        onProgress({ completed, total: targets.length });
+                    }
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(2, targets.length) }, () => approveWorker()));
+
+    return {failedIds,failures,succeeded};
+}
+
 export default function Reports() {
     const [date, setDate] = useState(getToday());
     const [range, setRange] = useState<{ dateFrom: string; dateTo: string } | null>(null);
@@ -258,13 +302,7 @@ export default function Reports() {
         managerActionLockRef.current = true;
         setRejecting(true);
         try {
-            const failedIds: number[] = [];
-            const failures: string[] = [];
-            let succeeded = 0;
-            for (const report of targets) {
-                try { await rejectSelectedTempReports([{id: Number(report.id), expected_updated_at: rejectVersionsRef.current.get(Number(report.id)) ?? null}], reason); succeeded += 1; }
-                catch (e: any) { failedIds.push(Number(report.id)); failures.push(`#${report.id}: ${e?.response?.data?.message || e?.message || "Không thể từ chối"}`); }
-            }
+            const {failedIds,failures,succeeded} = await rejectReportBatch(targets, reason, id => rejectVersionsRef.current.get(id));
             if (selectionScopeRef.current === selectionScope) {
                 setSelectedIds(previous => [...new Set([...previous.filter(id => !rejectedIds.includes(id)), ...failedIds])]);
             }
@@ -302,34 +340,9 @@ export default function Reports() {
         const selectionScope = selectionScopeRef.current;
         managerActionLockRef.current = true;
         setBulkApproving(true); setBulkProgress({ completed: 0, total: targets.length }); setError("");
-        const failedIds: number[] = [];
-        const failures: string[] = [];
-        let succeeded = 0;
         try {
-            // Keep individual approval outcomes; only two independent requests run at once.
-            // This reduces multi-select latency without making the backend's
-            // transaction/validation checks optional or retrying an unknown result.
             setBulkProgress({ completed: 0, total: targets.length });
-            let nextIndex = 0;
-            let completed = 0;
-            const approveWorker = async () => {
-                while (nextIndex < targets.length) {
-                    const report = targets[nextIndex++];
-                    const id = Number(report.id);
-                    try {
-                        await approveSelectedTempReports([{id, expected_updated_at: report.updated_at ?? null}]);
-                        succeeded += 1;
-                    } catch (e: any) {
-                        failedIds.push(id);
-                        const code = `PR${String(report.work_date || "REPORT").slice(0, 10).replace(/-/g, "")}-${report.worker_code || id}`;
-                        failures.push(`${code} (#${id}): ${describeApprovalError(e, "Không thể duyệt")}`);
-                    } finally {
-                        completed += 1;
-                        setBulkProgress({ completed, total: targets.length });
-                    }
-                }
-            };
-            await Promise.all(Array.from({ length: Math.min(2, targets.length) }, () => approveWorker()));
+            const {failedIds,failures,succeeded} = await approveReportBatch(targets, setBulkProgress);
             if (selectionScopeRef.current === selectionScope) setSelectedIds(failedIds);
             if (detail && detailRequestSeqRef.current === detailRequestSeq && approvedIds.includes(Number(detail.id)) && !failedIds.includes(Number(detail.id))) closeDetail();
             // The current filter/page owns its own request; never abort it with stale parameters.
