@@ -49,6 +49,9 @@ function Invoke-KtcNasProbe {
  $backup=Join-Path $scratch 'backup.xlsx'
  $stage=Join-Path $scratch 'staged.xlsx'
  $replacement=Join-Path $scratch 'replacement.xlsx'
+ $lockBackup=Join-Path $scratch 'locked-replace-backup.xlsx'
+ $retryBackup=Join-Path $scratch 'retry-replace-backup.xlsx'
+ $restoreBackup=Join-Path $scratch 'restore-replace-backup.xlsx'
  [IO.File]::Copy($Source,$target,$false)
  [IO.File]::Copy($target,$backup,$false)
  AssertProbe ((Digest $target) -eq $original -and (Digest $backup) -eq $original) 'Backup checksum mismatch'
@@ -68,14 +71,17 @@ function Invoke-KtcNasProbe {
  $lock=[IO.File]::Open($target,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
  $blocked=$false
  try{
-   try{[IO.File]::Replace($stage,$target,$null)}catch [IO.IOException]{$blocked=$true}
+   try{[IO.File]::Replace($stage,$target,$lockBackup)}catch [IO.IOException]{$blocked=$true}
  }finally{$lock.Dispose()}
  AssertProbe $blocked 'Exclusive lock did not reject replacement'
+ AssertProbe (-not (Test-Path -LiteralPath $lockBackup)) 'Lock failure created replacement backup'
  AssertProbe ((Digest $target) -eq $original -and (Digest $backup) -eq $original -and (Digest $stage) -eq $expected) 'Lock failure changed bytes'
- [IO.File]::Replace($stage,$target,$null)
+ [IO.File]::Replace($stage,$target,$retryBackup)
+ AssertProbe ((Digest $retryBackup) -eq $original) 'Retry backup checksum mismatch'
  AssertProbe ((Digest $target) -eq $expected -and (Digest $backup) -eq $original -and (Digest $Source) -eq $original) 'Retry or source preservation failed'
  [IO.File]::Copy($backup,$stage,$false)
- [IO.File]::Replace($stage,$target,$null)
+ [IO.File]::Replace($stage,$target,$restoreBackup)
+ AssertProbe ((Digest $restoreBackup) -eq $expected) 'Restore backup checksum mismatch'
  AssertProbe ((Digest $target) -eq $original -and (Digest $backup) -eq $original -and (Digest $Source) -eq $original) 'Restore failed'
  [pscustomobject]@{scope='SYNTHETIC_FILESYSTEM_ONLY';scratch=$scratch;original_sha256=$original;replacement_sha256=$expected;backup=$true;lock_rejected=$true;partial_preserved=$true;retry=$true;restored=$true;source_preserved=$true}
 }
