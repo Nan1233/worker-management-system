@@ -21,24 +21,43 @@ def make(name,version,kind,location,evidence,license="NOASSERTION",upstream=None
                 version_status="verified" if version else "unresolved",
                 version_reason=None if version else "No byte-bound version evidence; inspect upstream binary metadata at D6")
 
-def runtime_versions(root,files,evidence):
-    # Evidence is supplied by the trusted build caller, not discovered from untrusted payload metadata.
+def runtime_versions(root,files,evidence,source,run,layer):
     by_path={f["path"]:f for f in files}
     found={}
+    require(evidence is None or isinstance(evidence,dict),"invalid runtime claims")
     for path,claim in (evidence or {}).items():
-        require(path in by_path and claim["sha256"]==by_path[path]["sha256"],"runtime evidence hash mismatch")
-        require(isinstance(claim.get("versions"),dict) and all(isinstance(v,str) and v.strip() for v in claim["versions"].values()),"invalid version evidence")
+        require(isinstance(source,str) and re.fullmatch("[a-f0-9]{40}",source) and str(run).isdigit(),"expected runtime provenance required")
+        require(isinstance(claim,dict) and claim.get("source")==source and claim.get("run")==str(run),"runtime claim provenance mismatch")
+        require(claim.get("layer")==layer and claim.get("path")==path,"runtime claim location mismatch")
+        require(path in by_path and claim.get("sha256")==by_path[path]["sha256"] and re.fullmatch("[a-f0-9]{64}",claim["sha256"]),"runtime evidence hash mismatch")
+        method=claim.get("method");status=claim.get("status");versions=claim.get("versions")
+        require(isinstance(versions,dict),"invalid version schema")
+        base=pathlib.PurePosixPath(path).name.casefold()
+        def numeric(v,pattern=r"\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?"):
+            return isinstance(v,str) and re.fullmatch(pattern,v)
+        if method=="trusted-build-runtime-probe":
+            require(status=="verified" and ((set(versions)=={"node"} and base in ("node","node.exe")) or (set(versions)=={"python"} and re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?",base))),"runtime method/status/schema mismatch")
+            require(all(numeric(v,r"\d+\.\d+\.\d+(?:[-+][\w.-]+)?") for v in versions.values()),"invalid runtime version")
+        elif method=="packaged-main-process.versions":
+            require(status=="verified" and base.endswith(".exe") and set(versions)=={"electron","chrome","node","sqlite"} and all(numeric(v) for v in versions.values()),"Electron method/status/schema mismatch")
+        elif method=="windows-pe-file-version":
+            require(base.endswith((".dll",".exe",".node",".pyd")) and claim.get("upstream_verified") is False,"native evidence scope mismatch")
+            if status=="metadata-only":
+                require("file" in versions and set(versions)<= {"file","product"} and numeric(versions["file"],r"\d+(?:\.\d+){3}") and ("product" not in versions or numeric(versions["product"])),"invalid native version metadata")
+            else:
+                require(status=="unresolved" and not versions and isinstance(claim.get("reason"),str) and bool(claim["reason"].strip()),"invalid unresolved native evidence")
+        else:raise ValueError("unsupported runtime evidence method")
         found[path]=claim
     return found
 
-def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=None):
+def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=None,source=None,run=None):
     root=pathlib.Path(root)
     metadata_root=pathlib.Path(metadata_root) if metadata_root else root
     seven=seven or read(HERE/"sevenzip-lock.json")
     require(seven["version"]=="26.06" and seven["architecture"]=="x64" and all(re.fullmatch("[a-f0-9]{64}",h) for h in [*seven["files"].values(),seven["source"]["sha256"],seven["source_license_sha256"]]),"invalid 7-Zip lock")
     records={f["path"]:f for f in files}
     require(len(records)==len(files),"duplicate file mapping")
-    claims=runtime_versions(root,files,evidence)
+    claims=runtime_versions(root,files,evidence,source,run,layer)
     packages={}
     metadata={}
     # Metadata may be in packed ASAR while native files are in the physical sidecar.
@@ -79,6 +98,8 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
             components[c["id"]]=dict(c,file_evidence=[])
         components[c["id"]]["file_evidence"].append({"path":f["path"],"sha256":f["sha256"],"detail":c["evidence"]})
         mapping.append(dict(**f,component=c["id"]))
+        if f["path"] in claims:
+            components[c["id"]]["file_evidence"][-1]["runtime_claim"]=claims[f["path"]]
     def simple(name,kind,version=None,location=None,ev=None,license="NOASSERTION",upstream=None):
         return make(name,version,kind,location or layer,ev or {"scope":layer,"basis":"packaging layout"},license,upstream)
     electron_paths=[p for p in records if "electron" in claims.get(p,{}).get("versions",{}) or (pathlib.PurePosixPath(p).name.casefold()=="ktc task18 acceptance.exe" and "!/payload.zip" not in layer)]
@@ -122,7 +143,10 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         elif (low.startswith(("resources/app/electron/","resources/shared/","resources/app/scripts/task18/","electron/","scripts/task18/")) and not low.endswith((".exe",".dll",".node",".pyd"))) or (appmeta and low in ("package.json","resources/app/package.json")) or (gui and base in ("verify-delivery.py","verify-pe-layers.py","verify-snapshot.cjs","verify-office2016.ps1","trusted-manifests.sha256")) or base=="ktc-task18-acceptance.exe":
             c=simple("KTC shared modules" if "/shared/" in low else "KTC verifier" if gui else "KTC application/GUI","first-party",appmeta[0].get("version") if appmeta else None,ev={"metadata":appmeta[1],"sha256":appmeta[2]} if appmeta else {"file":path,"sha256":f["sha256"]},license="UNLICENSED")
         else:
-            c=simple(base,"unresolved-file",location=layer+"!/"+path,ev={"file":path,"sha256":f["sha256"],"basis":"no confirmed owner; inspect file metadata and upstream at D6"})
+            c=simple(base,"unresolved-file",claims.get(path,{}).get("versions",{}).get("file"),location=layer+"!/"+path,ev=claims.get(path,{"file":path,"sha256":f["sha256"],"basis":"no confirmed owner; inspect file metadata and upstream at D6"}))
+        if c["evidence"].get("method")=="windows-pe-file-version":
+            c["version_status"]=c["evidence"]["status"]
+            c["version_reason"]="PE resource only; upstream not verified" if c["version"] else c["evidence"]["reason"]
         assign(f,c)
     # Embedded runtime components share the exact Electron executable anchor; no duplicate file ownership.
     if electron_anchor:

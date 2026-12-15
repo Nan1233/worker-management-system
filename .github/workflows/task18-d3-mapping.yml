@@ -29,8 +29,9 @@ jobs:
           mkdir "$RUNNER_TEMP/package-native"
           node desktop/scripts/task18/create-asar-fixture.cjs "$RUNNER_TEMP/package-native" --package-native
           TASK18_PACKAGE_NATIVE="$RUNNER_TEMP/package-native" python3 -m unittest discover -s desktop/scripts/task18 -p test_d3_completion.py -v
+      - run: python3 -m unittest discover -s desktop/scripts/task18 -p test_strict_runtime.py -k StrictTests -v
       - if: always()
-        run: sha256sum desktop/scripts/task18/{sbom-asar.py,package-sbom.py,create-asar-fixture.cjs,test_sbom_asar.py,sbom-components.py,test_sbom_components.py,collect-runtime-evidence.py,test_d3_completion.py,packaged-runtime.cjs} desktop/scripts/task18/asar-fixture-tool/{package.json,package-lock.json}
+        run: sha256sum desktop/scripts/task18/{sbom-asar.py,package-sbom.py,create-asar-fixture.cjs,test_sbom_asar.py,sbom-components.py,test_sbom_components.py,collect-runtime-evidence.py,test_d3_completion.py,packaged-runtime.cjs,test_strict_runtime.py} desktop/scripts/task18/asar-fixture-tool/{package.json,package-lock.json}
   gui-revalidation:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-d3-mapping]')
     runs-on: windows-latest
@@ -40,3 +41,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python -m unittest discover -s desktop/scripts/task18 -p test_gui_resource.py -v
+      - run: python -m unittest discover -s desktop/scripts/task18 -p test_strict_runtime.py -v

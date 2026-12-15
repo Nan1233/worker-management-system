@@ -11,7 +11,7 @@ class MappingTests(unittest.TestCase):
         self.write(p+"/package.json",json.dumps(dict(name=n,version=v)).encode())
         self.write(p+"/index.js",b"x")
     def classify(self,layer="bundle",**kw):
-        return s.components.classify(self.root,s.scan(self.root),layer,**kw)
+        return s.components.classify(self.root,s.scan(self.root),layer,source="a"*40,run="1",**kw)
     def test_generator_and_versions(self):
         self.pkg("node_modules/a","a","1.0.0")
         self.pkg("node_modules/a/node_modules/a","a","2.0.0")
@@ -45,19 +45,19 @@ class MappingTests(unittest.TestCase):
     def test_electron(self):
         self.write("app.exe",b"exe");self.write("resources.pak",b"pak")
         h=s.pe.sha(self.root/"app.exe")
-        claim={"sha256":h,"versions":{"electron":"45.6.0","chrome":"1","node":"2","sqlite":"3"}}
+        claim={"source":"a"*40,"run":"1","layer":"bundle","path":"app.exe","method":"packaged-main-process.versions","status":"verified","sha256":h,"versions":{"electron":"45.6.0","chrome":"1.0.0.0","node":"2.0.0","sqlite":"3.0.0"}}
         m=s.build(self.root,"a"*40,1,None,runtime_evidence={"source":"a"*40,"run":"1","layers":{"bundle":{"app.exe":claim}}})
         c=m["layers"][0]["components"]
-        self.assertEqual({x["name"]:x["version"] for x in c},{"Electron":"45.6.0","Chromium":"1","Node.js (Electron)":"2","SQLite":"3"})
+        self.assertEqual({x["name"]:x["version"] for x in c},{"Electron":"45.6.0","Chromium":"1.0.0.0","Node.js (Electron)":"2.0.0","SQLite":"3.0.0"})
         self.assertEqual(len(next(x for x in c if x["name"]=="Electron")["file_evidence"]),2)
     def test_bad_hash(self):
         self.write("runtime/node.exe",b"node")
-        with self.assertRaisesRegex(ValueError,"hash mismatch"):self.classify("gui!/payload.zip",evidence={"runtime/node.exe":{"sha256":"0"*64,"versions":{"node":"22"}}})
+        with self.assertRaisesRegex(ValueError,"hash mismatch"):self.classify("gui!/payload.zip",evidence={"runtime/node.exe":{"source":"a"*40,"run":"1","layer":"gui!/payload.zip","path":"runtime/node.exe","method":"trusted-build-runtime-probe","status":"verified","sha256":"0"*64,"versions":{"node":"22.0.0"}}})
     def test_gui_runtime(self):
         self.write("runtime/node.exe",b"node");self.write("runtime/python.exe",b"py");self.write("runtime/Lib/a.py",b"pass")
-        e={p:{"sha256":s.pe.sha(self.root/p),"versions":{k:v}} for p,k,v in [("runtime/node.exe","node","22"),("runtime/python.exe","python","3.12")]}
+        e={p:{"source":"a"*40,"run":"1","layer":"gui!/payload.zip","path":p,"method":"trusted-build-runtime-probe","status":"verified","sha256":s.pe.sha(self.root/p),"versions":{k:v}} for p,k,v in [("runtime/node.exe","node","22.0.0"),("runtime/python.exe","python","3.12.0")]}
         c=self.classify("gui!/payload.zip",evidence=e)["components"]
-        self.assertEqual({x["name"]:x["version"] for x in c},{"Python":"3.12","Node.js":"22"})
+        self.assertEqual({x["name"]:x["version"] for x in c},{"Python":"3.12.0","Node.js":"22.0.0"})
     def test_seven_tamper(self):
         self.write("runtime/7z.exe",b"not pinned")
         with self.assertRaisesRegex(ValueError,"7-Zip digest"):self.classify("gui!/payload.zip")

@@ -83,7 +83,7 @@ def build(root,source,run,tool,gui_zip=None, *, npm_lock=None, runtime_evidence=
         require(isinstance(evidence.get("layers"),dict),"invalid runtime evidence layers")
     claims=dict(evidence["layers"]) if evidence else {}
     def classify(base,rows,layer):
-        return components.classify(base,rows,layer,lock=npm_lock,evidence=claims.pop(layer,None))
+        return components.classify(base,rows,layer,lock=npm_lock,evidence=claims.pop(layer,None),source=source,run=str(run))
     layers=[classify(root,top,"bundle")]
     def add_asar(base,rows,layer,work):
         for i,row in enumerate(rows):
