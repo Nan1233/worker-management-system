@@ -1,0 +1,26 @@
+name: Task18 D1 ASAR regression
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  asar:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-d1-asar]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: desktop
+      - run: |
+          mkdir "$RUNNER_TEMP/asar-fixture"
+          node desktop/scripts/task18/create-asar-fixture.cjs "$RUNNER_TEMP/asar-fixture"
+          TASK18_ASAR_FIXTURE="$RUNNER_TEMP/asar-fixture" python3 -m unittest discover -s desktop/scripts/task18 -p test_sbom_asar.py -v
+      - if: always()
+        run: sha256sum desktop/scripts/task18/{sbom-asar.py,package-sbom.py,create-asar-fixture.cjs,test_sbom_asar.py}
