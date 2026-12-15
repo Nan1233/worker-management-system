@@ -267,61 +267,66 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         data.process_code = authoritativeCode;
         data._resolved_process_code = authoritativeCode;
 
-        const training = await profile.within('master_data',()=>resolveInitialTrainingSnapshot({ executor: db, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent }));
-        data.training_percent_snapshot = Number(training);
-        data.standard_version_id = data.standard_version_id || null;
-        data.machine_standard_id = data.machine_standard_id || null;
-
-        const auditUserId = Number(audit?.userId || 0);
-        if (!Number.isInteger(auditUserId) || auditUserId <= 0) { const e = new Error("Không xác định được người tạo báo cáo để ghi audit"); e.status = 422; e.code = "REPORT_AUDIT_ACTOR_REQUIRED"; e.isPublic = true; throw e; }
-
-        // Preflight the exact master rows before the parent INSERT. This makes
-        // it impossible to create a report that only has tt_ng/deduction_time.
-        let defects;
-        let deductions;
-        // This preflight performs SELECT-only master-data lookups and arithmetic checks.
-        // Do not open a transaction just to roll it back: on the Cloudflare/TiDB
-        // Serverless HTTP driver that extra transaction lifecycle can fail independently
-        // and mask the real report error as TRANSACTION_ROLLBACK_FAILED. The authoritative
-        // write path below revalidates under its own transaction before inserting rows.
-        const preResolvedChildren = [];
-        if (splitMachines) {
-            const children = reportMachineLines.map((line, index) =>
-                splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length));
-            const resolvedChildren = await resolveMasterDetailsBatch(data.process_id, children, db);
-            for (const [index, childData] of children.entries()) {
-                const resolved = resolvedChildren[index];
-                validateChildTotals(childData, resolved.defects, resolved.deductions);
-                childData._skip_daily_hours_enforcement = index > 0;
-                preResolvedChildren.push({ childData, resolved });
-            }
-            defects = [];
-            deductions = [];
-        } else {
-            // The parent quantity is built from validated machine totals, even when
-            // there is only one line and no split. Resolve the matching line
-            // breakdown instead of the possibly empty/stale legacy parent array.
-            const reportDefects = selectReportDefects(machineLines, defectsInput);
-            const resolved = k2.present && machineLines.length
-                ? await resolveMasterDetails(data.process_id, reportDefects, machineLines[0].deductions, db)
-                : await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
-            defects = resolved.defects;
-            deductions = resolved.deductions;
-            validateChildTotals(data, defects, deductions);
-        }
-
-        // The validated child payload already owns its exact persisted request ID.
-        // Reuse it for audit instead of hashing the same machine/product/index
-        // again while the transaction owns a connection and locks.
-        const auditRequestIds = splitMachines
-            ? preResolvedChildren.map(({ childData }) => childData.client_request_id)
-            : [requestId];
+        // Keep the live training read, master-detail preflight and write on one
+        // request-owned connection. Preflight is still autocommit: BEGIN stays
+        // after validation, and recovery still uses the pool only after release.
         let tempId;
         let recoveryError = null;
         const createdIds = [];
         const parentConnection = await getConnection();
         let endTransaction = () => {};
+        let transactionAttempted = false;
         try {
+            const training = await profile.within('master_data',()=>resolveInitialTrainingSnapshot({ executor: parentConnection, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent }));
+            data.training_percent_snapshot = Number(training);
+            data.standard_version_id = data.standard_version_id || null;
+            data.machine_standard_id = data.machine_standard_id || null;
+
+            const auditUserId = Number(audit?.userId || 0);
+            if (!Number.isInteger(auditUserId) || auditUserId <= 0) { const e = new Error("Không xác định được người tạo báo cáo để ghi audit"); e.status = 422; e.code = "REPORT_AUDIT_ACTOR_REQUIRED"; e.isPublic = true; throw e; }
+
+            // Preflight the exact master rows before the parent INSERT. This makes
+            // it impossible to create a report that only has tt_ng/deduction_time.
+            let defects;
+            let deductions;
+            // This preflight performs SELECT-only master-data lookups and arithmetic checks.
+            // Do not open a transaction just to roll it back: on the Cloudflare/TiDB
+            // Serverless HTTP driver that extra transaction lifecycle can fail independently
+            // and mask the real report error as TRANSACTION_ROLLBACK_FAILED. The authoritative
+            // write path below revalidates under its own transaction before inserting rows.
+            const preResolvedChildren = [];
+            if (splitMachines) {
+                const children = reportMachineLines.map((line, index) =>
+                    splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length));
+                const resolvedChildren = await resolveMasterDetailsBatch(data.process_id, children, parentConnection);
+                for (const [index, childData] of children.entries()) {
+                    const resolved = resolvedChildren[index];
+                    validateChildTotals(childData, resolved.defects, resolved.deductions);
+                    childData._skip_daily_hours_enforcement = index > 0;
+                    preResolvedChildren.push({ childData, resolved });
+                }
+                defects = [];
+                deductions = [];
+            } else {
+                // The parent quantity is built from validated machine totals, even when
+                // there is only one line and no split. Resolve the matching line
+                // breakdown instead of the possibly empty/stale legacy parent array.
+                const reportDefects = selectReportDefects(machineLines, defectsInput);
+                const resolved = k2.present && machineLines.length
+                    ? await resolveMasterDetails(data.process_id, reportDefects, machineLines[0].deductions, parentConnection)
+                    : await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, parentConnection);
+                defects = resolved.defects;
+                deductions = resolved.deductions;
+                validateChildTotals(data, defects, deductions);
+            }
+
+            // The validated child payload already owns its exact persisted request ID.
+            // Reuse it for audit instead of hashing the same machine/product/index
+            // again while the transaction owns a connection and locks.
+            const auditRequestIds = splitMachines
+                ? preResolvedChildren.map(({ childData }) => childData.client_request_id)
+                : [requestId];
+            transactionAttempted = true;
             // Keep the report parent and every child row in ONE transaction.
             // Committing the parent first allowed a detail-write failure to leave
             // a partial report marked need_fix; a retry with the same request ID
@@ -450,6 +455,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 }
             }
         } catch (error) {
+            // A failed preflight never started a transaction. Preserve its
+            // original validation/read error and do not run write recovery.
+            if (!transactionAttempted) throw error;
             // Admission checks also hold row locks. Resolve the transaction before
             // returning a rejected submission's connection to the pool.
             if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);

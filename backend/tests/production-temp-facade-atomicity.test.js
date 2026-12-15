@@ -8,7 +8,7 @@ const Module = require('node:module');
 const dbPath = require.resolve('../config/db');
 require.cache[dbPath] = {id:dbPath,filename:dbPath,loaded:true,exports:{query(){throw Error('Unexpected database query in atomicity unit test');},promise(){throw Error('Unexpected database query in atomicity unit test');}}};
 
-function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambiguousCommit = null } = {}) {
+function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambiguousCommit = null, failTraining = false } = {}) {
   const persisted = [];
   const sqlLog = [];
   let nextId = 100;
@@ -16,6 +16,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
   let failAudit = auditFailure;
   const history = [];
   const connections = [];
+  const leaseEvents = [];
   let mutationCount = 0;
   let recoveryReads = 0;
   let lostResponse = false;
@@ -50,6 +51,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
   const getConnection = async () => {
     const connection = { pendingReport: null, pendingHistory: [], commits: 0, rollbacks: 0, released: false, release() { assert.equal(this.released, false); this.released = true; } };
     connections.push(connection);
+    leaseEvents.push({stage:'acquire',connection});
     return connection;
   };
   const commit = async (connection) => {
@@ -81,7 +83,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
       connection.pendingReport = {
         id, worker_id: Number(data.worker_id),
         client_request_id: String(data.client_request_id),
-        status: 'pending', detailsSaved: false
+        status: 'pending', training_percent_snapshot: data.training_percent_snapshot, detailsSaved: false
       };
       return id;
     },
@@ -116,7 +118,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
   const shared = {
     query, getConnection,
     beginTransaction: async () => {},
-    beginReadCommittedTransaction: async () => {},
+    beginReadCommittedTransaction: async (connection) => { leaseEvents.push({stage:'begin',connection}); },
     commit, rollback,
     editableFields: [],
   };
@@ -146,7 +148,13 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
       ['./productionTempSubmissionAuditService',{createSubmissionAuditWriter:()=>async({tempIds,requestIds,connection})=>{assert.deepEqual(requestIds,['child-0','child-1']);for(const [i,id] of tempIds.entries())connection.pendingHistory.push({id,requestId:requestIds[i]});}}]
     ] : []),
     ['./auditService', audit],
-    ['./trainingSnapshotService', { resolveInitialTrainingSnapshot: async () => 100 }],
+    ['./trainingSnapshotService', { resolveInitialTrainingSnapshot: async ({executor}) => {
+      assert.ok(connections.includes(executor), 'training must use the request-owned lease');
+      assert.equal(executor.released,false);
+      leaseEvents.push({stage:'training',connection:executor});
+      if(failTraining)throw Object.assign(new Error('training unavailable'),{code:'TRAINING_SNAPSHOT_WORKER_NOT_FOUND',status:422});
+      return 73;
+    } }],
     ['./factoryMachineRuleService', { validateMachineWorkerCapacityLocked: async () => ({ valid: true }) }],
     ['./logicalDuplicateReportService', { buildLogicalDuplicateKey: () => 'logical-key' }],
     ['./duplicateConfirmationService', { verifyDuplicateConfirmation: () => ({ valid: true }) }],
@@ -165,7 +173,7 @@ function loadSubmissionHarness({ failDetails = true, auditFailure = null, ambigu
   try { submissionService = require(servicePath); }
   finally { Module._load = originalLoad; }
 
-  return { submissionService, persisted, sqlLog, connections, history, counters: () => ({mutationCount,recoveryReads}) };
+  return { submissionService, persisted, sqlLog, connections, history, leaseEvents, counters: () => ({mutationCount,recoveryReads}) };
 }
 
 const payload = () => ({
@@ -287,4 +295,37 @@ test('ambiguous grouped COMMIT with only one visible child must not confirm succ
   assert.equal(h.history.length,2,'each child audit must be attempted only once');
   assert.deepEqual(h.history.map(x=>x.requestId),['child-0','child-1']);
   assert.equal(h.persisted.length,1,'fault fixture exposes only one child identity');
+});
+
+
+test('submission training shares one pre-BEGIN lease with the transaction, not a pool read', async () => {
+  const h=loadSubmissionHarness({failDetails:false});
+  const result=await h.submissionService.createCompleteReport(payload());
+  assert.equal(result.duplicate,false);
+  assert.equal(h.connections.length,1);
+  assert.deepEqual(h.leaseEvents.map(x=>x.stage),['acquire','training','begin']);
+  assert.ok(h.leaseEvents.every(x=>x.connection===h.connections[0]));
+  assert.equal(h.persisted[0].training_percent_snapshot,73);
+  assert.equal(h.connections[0].commits,1);
+  assert.equal(h.connections[0].released,true);
+  assert.equal(h.history.length,3);
+});
+
+test('pre-BEGIN training or audit validation failure releases lease without rollback, replay or write',async()=>{
+  for(const training of [true,false]){
+    const h=loadSubmissionHarness({failDetails:false,failTraining:training});
+    const input=payload();if(!training)input.audit.userId=0;
+    await assert.rejects(h.submissionService.createCompleteReport(input),{
+      code:training?'TRAINING_SNAPSHOT_WORKER_NOT_FOUND':'REPORT_AUDIT_ACTOR_REQUIRED',status:422
+    });
+    assert.equal(h.connections.length,1);
+    assert.deepEqual(h.leaseEvents.map(x=>x.stage),['acquire','training']);
+    assert.equal(h.connections[0].commits,0);
+    assert.equal(h.connections[0].rollbacks,0);
+    assert.equal(h.connections[0].released,true);
+    assert.equal(h.counters().mutationCount,0);
+    assert.equal(h.counters().recoveryReads,0);
+    assert.equal(h.history.length,0);
+  }
+  console.log('TASK16_SUBMISSION_PREFLIGHT_SINGLE_LEASE_PASS');
 });
