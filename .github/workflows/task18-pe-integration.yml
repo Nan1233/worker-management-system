@@ -1,0 +1,24 @@
+name: Task18 affected PE integration
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message || '', '[task18-pe-integration]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python3 -m unittest discover -s desktop/scripts/task18 -p test_pe_identity.py -v
+          python3 -m unittest discover -s desktop/scripts/task18 -p test_pe_layers.py -v
+          python3 -m unittest discover -s desktop/scripts/task18 -p test_delivery_manifest.py -v
+      - if: always()
+        run: sha256sum desktop/scripts/task18/verify-pe-layers.py desktop/scripts/task18/verify-delivery.py desktop/scripts/task18/test_pe_identity.py desktop/scripts/task18/test_pe_layers.py desktop/scripts/task18/test_delivery_manifest.py

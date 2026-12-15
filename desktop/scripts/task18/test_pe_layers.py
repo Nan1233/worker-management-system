@@ -1,5 +1,6 @@
 import importlib.util
 import pathlib
+import json
 import struct
 import tempfile
 import unittest
@@ -41,10 +42,13 @@ class Layers(unittest.TestCase):
         header(app,self.inner)
         if self.bad:app.write_bytes(b'MZ')
         (dest/'resources').mkdir()
-        (dest/'resources'/'app.asar').write_bytes(b'synthetic')
+        directory=dest/'resources'/'app'
+        (directory/'electron').mkdir(parents=True)
+        (directory/'electron'/'launcher.cjs').write_text('synthetic entry')
+        (directory/'package.json').write_text(json.dumps(dict(name='ktc-production-control-desktop',main='electron/launcher.cjs',version='1.9.26',ktcTask18Schema=1,ktcAcceptanceProfile=True,ktcTask18Package=True,ktcDeploymentEnvironment='acceptance')))
     def verify(self):
         with patch.object(v,'extract',side_effect=self.extract):
-            return v.verify_layers(self.outer,v.sha(self.outer),'mock transport')
+            return v.verify_layers(self.outer,v.sha(self.outer),'mock transport',dict(asar=False,version='1.9.26',schema=1))
     def test_setup_x86_wrapper_x64_payload(self):
         result=self.verify()
         self.assertEqual((result['outer_arch'],result['inner_arch']),('x86','x64'))
@@ -64,7 +68,7 @@ class Layers(unittest.TestCase):
         self.archive='app-32.7z'
         with self.assertRaisesRegex(ValueError,'non-x64'):self.verify()
     def test_outer_hash(self):
-        with self.assertRaisesRegex(ValueError,'outer hash mismatch'):v.verify_layers(self.outer,'0'*64,'unused')
+        with self.assertRaisesRegex(ValueError,'outer hash mismatch'):v.verify_layers(self.outer,'0'*64,'unused',dict(asar=False,version='1.9.26',schema=1))
     def test_inconsistent_header(self):
         h=bytearray(self.outer.read_bytes())
         struct.pack_into('<H',h,88,0x20b)

@@ -34,7 +34,8 @@
     "sha": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
     "electron": "45.6.0",
     "provenance": "same source SHA, two dedicated versions with actual synthetic schema migration",
-    "arch": "x64"
+    "arch": "x64",
+    "asar": false
   },
   "files": [
     {

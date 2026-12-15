@@ -1,5 +1,6 @@
 """Inspect actual NSIS payload offline, without launching the supplied executable."""
 import hashlib
+import json
 import pathlib
 import re
 import shutil
@@ -56,7 +57,55 @@ def extract(archive,dest,tool):
         require(not p.is_symlink() and p.resolve().is_relative_to(dest.resolve()),'unsafe extracted path')
         if p.is_file():require(p.stat().st_nlink==1,'extracted hardlink prohibited')
 
-def verify_layers(outer,expected_sha,tool):
+def read_asar(archive, names):
+    # Electron ASAR pickle header; read only requested packed regular files.
+    with archive.open('rb') as f:
+        prefix=f.read(8)
+        require(len(prefix)==8,'truncated ASAR')
+        size,header_size=struct.unpack('<II',prefix)
+        require(size==4 and 8<=header_size<=16*1024*1024,'invalid ASAR header size')
+        header=f.read(header_size)
+        require(len(header)==header_size,'truncated ASAR header')
+        payload_size,json_size=struct.unpack_from('<II',header)
+        require(payload_size==header_size-4 and 0<json_size<=header_size-8,'invalid ASAR pickle')
+        tree=json.loads(header[8:8+json_size].decode('utf-8'))
+        output={}
+        for name in names:
+            node=tree
+            for part in name.split('/'):
+                node=node.get('files',{}).get(part,{})
+            require('offset' in node and 'size' in node and not node.get('unpacked') and 'link' not in node,'missing packed ASAR member: '+name)
+            offset=int(node['offset']);length=node['size']
+            require(isinstance(length,int) and 0<length<=16*1024*1024 and offset>=0 and 8+header_size+offset+length<=archive.stat().st_size,'invalid ASAR member bounds')
+            f.seek(8+header_size+offset)
+            output[name]=f.read(length)
+        return output
+
+def app_identity(resources,expected):
+    require(isinstance(expected,dict) and type(expected.get('asar')) is bool,'explicit build ASAR configuration required')
+    require(re.fullmatch(r'\d+\.\d+\.\d+',expected.get('version','')) is not None,'expected build version required')
+    require(type(expected.get('schema')) is int and expected['schema'] in (1,2),'expected schema required')
+    entry='electron/launcher.cjs'
+    archive=resources/'app.asar'
+    directory=resources/'app'
+    if expected['asar']:
+        require(archive.is_file() and not directory.exists(),'expected ASAR layout')
+        files=read_asar(archive,['package.json',entry])
+    else:
+        require(directory.is_dir() and not archive.exists(),'expected unpacked app layout')
+        files={}
+        for name in ('package.json',entry):
+            p=directory/name
+            require(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(directory.resolve()),'missing app member: '+name)
+            require(0<p.stat().st_size<=16*1024*1024,'invalid app member size')
+            files[name]=p.read_bytes()
+    pkg=json.loads(files['package.json'].decode('utf-8-sig'))
+    require(pkg.get('name')=='ktc-production-control-desktop' and pkg.get('main')==entry,'application identity mismatch')
+    require(pkg.get('version')==expected['version'] and pkg.get('ktcTask18Schema')==expected['schema'],'application version/schema mismatch')
+    require(pkg.get('ktcAcceptanceProfile') is True and pkg.get('ktcTask18Package') is True and pkg.get('ktcDeploymentEnvironment')=='acceptance','not dedicated acceptance profile')
+    return {'asar':expected['asar'],'version':pkg['version'],'schema':expected['schema'],'entry_sha256':hashlib.sha256(files[entry]).hexdigest(),'package_sha256':hashlib.sha256(files['package.json']).hexdigest()}
+
+def verify_layers(outer,expected_sha,tool,expected):
     outer=outer.resolve()
     before=sha(outer)
     require(before==expected_sha.lower(),'outer hash mismatch')
@@ -78,9 +127,9 @@ def verify_layers(outer,expected_sha,tool):
         require(len(apps)==1,'dedicated Electron executable missing or ambiguous')
         app=apps[0]
         require(architecture(app)=='x64','inner Electron must be x64 PE32+')
-        require((app.parent/'resources'/'app.asar').is_file(),'Electron app.asar missing')
+        identity=app_identity(app.parent/'resources',expected)
         require(sha(outer)==before,'outer changed during inspection')
-        return {'outer_arch':arch,'outer_sha256':before,'inner_arch':'x64','inner_sha256':sha(app),'inner_name':app.name}
+        return {'outer_arch':arch,'outer_sha256':before,'inner_arch':'x64','inner_sha256':sha(app),'inner_name':app.name,'application':identity}
 
 def main():
     import argparse,json
@@ -88,8 +137,11 @@ def main():
     p.add_argument('outer',type=pathlib.Path)
     p.add_argument('sha256')
     p.add_argument('--sevenzip',default=shutil.which('7z') or shutil.which('7zz'))
+    p.add_argument('--version',required=True)
+    p.add_argument('--schema',required=True,type=int)
+    p.add_argument('--asar',action='store_true')
     a=p.parse_args()
     require(a.sevenzip,'trusted 7-Zip unavailable')
-    print(json.dumps(verify_layers(a.outer,a.sha256,a.sevenzip),indent=2))
+    print(json.dumps(verify_layers(a.outer,a.sha256,a.sevenzip,dict(asar=a.asar,version=a.version,schema=a.schema)),indent=2))
 
 if __name__=='__main__':main()

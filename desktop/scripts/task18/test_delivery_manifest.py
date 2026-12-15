@@ -2,9 +2,10 @@ import pathlib
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_delivery_sqlite import make_db, stamp, IDENTITY, OTHER, v
-from test_delivery_xlsx import DeliveryXLSX
+import test_delivery_xlsx
 
 PHASES = {'setup-initial': (1,2), 'setup-restart': (1,2), 'setup-upgrade': (2,3), 'setup-rollback': (1,2), 'portable-initial': (1,2), 'portable-restart': (1,2)}
 
@@ -13,7 +14,7 @@ class DeliveryManifest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name).resolve()
-        self.m = dict(synthetic=True, files=[], snapshots=[], workbooks=[])
+        self.m = dict(synthetic=True, build=dict(asar=False), files=[], snapshots=[], workbooks=[])
         for name in ('1.9.26/KTC-Task18-Setup.exe', '1.9.26/KTC-Task18-Portable.exe', '1.9.27/KTC-Task18-Setup.exe'):
             p = self.root / name
             p.parent.mkdir(exist_ok=True)
@@ -24,20 +25,24 @@ class DeliveryManifest(unittest.TestCase):
             struct.pack_into('<H', data, 68, 0x8664)
             struct.pack_into('<H', data, 88, 0x20b)
             p.write_bytes(data)
-            self.m['files'].append(dict(name=name, size=len(data), sha256=v.digest(p)))
+            self.m['files'].append(dict(name=name, size=len(data), sha256=v.digest(p),version=name.split('/')[0],schema=2 if name.startswith('1.9.27') else 1))
         for phase, (schema, revision) in PHASES.items():
             folder = self.root / phase
             folder.mkdir()
             identity = IDENTITY if phase.startswith('setup-') else OTHER
             record = make_db(folder / 'after.sqlite', schema, revision, identity)
             self.m['snapshots'].append(dict(phase=phase, name=phase+'/after.sqlite', **record))
-            fixture = DeliveryXLSX()
+            fixture = test_delivery_xlsx.DeliveryXLSX()
             fixture.p = folder / 'final-MAI.xlsx'
             fixture.fixture(version=stamp(revision), output=190+revision, visible_output=190+revision)
             self.m['workbooks'].append(dict(phase=phase, name=phase+'/final-MAI.xlsx', sha256=v.digest(fixture.p)))
 
     def verify(self):
-        return v.verify(self.root, self.m)
+        # Mock only package extraction; this suite proves manifest composition, not real EXE acceptance.
+        with patch.object(v,'packaged_pe',side_effect=lambda p,sha,expected: (v.pe(p),dict(inner_arch='x64',synthetic_transport=True))[1]) as mocked:
+            result=v.verify(self.root,self.m)
+            self.assertEqual(mocked.call_count,3)
+            return result
 
     def reject(self, msg):
         with self.assertRaisesRegex(ValueError, msg):
@@ -86,7 +91,7 @@ class DeliveryManifest(unittest.TestCase):
 
     def test_workbook_version(self):
         record = self.m['workbooks'][2]
-        fixture = DeliveryXLSX()
+        fixture = test_delivery_xlsx.DeliveryXLSX()
         fixture.p = self.root / record['name']
         fixture.fixture()
         record['sha256'] = v.digest(fixture.p)

@@ -101,14 +101,14 @@ def sqlite_snapshot(p,expected):
     require(audit['sha256']==before==digest(p),'SQLite hash changed')
     return audit
 
-def packaged_pe(p, expected_sha):
+def packaged_pe(p, expected_sha, expected):
     spec=importlib.util.spec_from_file_location('pe_layers',pathlib.Path(__file__).with_name('verify-pe-layers.py'))
     layers=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(layers)
     bundled=pathlib.Path(__file__).with_name('runtime')/'7z.exe'
     tool=str(bundled) if bundled.is_file() else (shutil.which('7z') or shutil.which('7zz'))
     require(tool,'trusted 7-Zip unavailable')
-    return layers.verify_layers(p,expected_sha,tool)
+    return layers.verify_layers(p,expected_sha,tool,expected)
 
 def verify(root,m):
     root=root.resolve()
@@ -116,7 +116,7 @@ def verify(root,m):
     require(len(m['files'])==3 and {x['name'] for x in m['files']}=={'1.9.26/KTC-Task18-Setup.exe','1.9.26/KTC-Task18-Portable.exe','1.9.27/KTC-Task18-Setup.exe'},'wrong EXE set')
     rows=[]
     for x in m['files']:
-        p=checked(root,x['name'],x['sha256']);require(p.stat().st_size==x['size'],'size mismatch');audit=packaged_pe(p,x['sha256']);rows.append({'name':x['name'],'sha256':digest(p),'architecture':audit})
+        p=checked(root,x['name'],x['sha256']);require(p.stat().st_size==x['size'],'size mismatch');audit=packaged_pe(p,x['sha256'],dict(asar=m['build']['asar'],version=x['version'],schema=x['schema']));rows.append({'name':x['name'],'sha256':digest(p),'architecture':audit})
     phases={'setup-initial':(1,2),'setup-restart':(1,2),'setup-upgrade':(2,3),'setup-rollback':(1,2),'portable-initial':(1,2),'portable-restart':(1,2)}
     require(len(m['snapshots'])==len(phases) and {x['phase'] for x in m['snapshots']}==set(phases),'wrong snapshot set')
     require(len(m['workbooks'])==len(phases) and {x['phase'] for x in m['workbooks']}==set(phases),'wrong workbook set')
