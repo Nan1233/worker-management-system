@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/task16-gc-strict-http.yml'
       - 'backend/tests/integration/gc-task02.http.test.js'
+      - 'backend/tests/integration/auditBarrier.cjs'
+      - 'backend/tests/integration/auditBarrier.test.cjs'
       - 'backend/services/gcMonthlyAccountingData.js'
       - 'backend/services/gcMonthlyScoreSummary.js'
       - 'backend/services/machineProductionEventService.js'
@@ -39,6 +41,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: GC snapshot and monthly regressions
         run: node --test tests/gc-task02-accounting.test.js tests/gc-monthly-score-summary.test.js
+      - name: Audit synchronization barrier regressions
+        run: node --test tests/integration/auditBarrier.test.cjs
       - name: All GC HTTP tests on strict disposable schema
         shell: bash
         env:
