@@ -1,0 +1,13 @@
+test_bad_offset (test_delivery_pe.DeliveryPE.test_bad_offset) ... ok
+test_invalid_hash (test_delivery_pe.DeliveryPE.test_invalid_hash) ... ok
+test_missing (test_delivery_pe.DeliveryPE.test_missing) ... ok
+test_traversal (test_delivery_pe.DeliveryPE.test_traversal) ... ok
+test_truncated_header (test_delivery_pe.DeliveryPE.test_truncated_header) ... ok
+test_valid_header (test_delivery_pe.DeliveryPE.test_valid_header) ... ok
+test_wrong_hash (test_delivery_pe.DeliveryPE.test_wrong_hash) ... ok
+test_wrong_machine (test_delivery_pe.DeliveryPE.test_wrong_machine) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.009s
+
+OK
