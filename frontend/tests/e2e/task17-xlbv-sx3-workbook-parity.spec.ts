@@ -1,3 +1,4 @@
+import { roleContext } from './helpers';
 import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -18,7 +19,7 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' L='+c.eligible+' Browser SQL
  test.setTimeout(180000);
  const target=validateTarget(process.env);expect(target.database).toBe('ktc_it_e2e02');
  const db=await mysql.createConnection(target);
- const mobile=await phoneContext(browser),management=await browser.newContext(),adminContext=await browser.newContext();
+ const mobile=await phoneContext(browser),management=await roleContext(browser),adminContext=await roleContext(browser);
  const dir=await mkdtemp(join(tmpdir(),'ktc-shard-d-'));
  try{
   await verifyIdentity(db,target.database);

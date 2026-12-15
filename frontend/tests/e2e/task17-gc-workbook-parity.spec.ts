@@ -1,3 +1,4 @@
+import { roleContext } from './helpers';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { mysql, validateTarget, verifyIdentity, databaseAuditBarrier, ExcelJS, buildProcessWorkbookLocal, json, fields, value, readApprovedGraph } from './task17-parity-harness';
 import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
@@ -35,9 +36,9 @@ for(const scenario of [{name:'shared',machine:'5',count:2,physicalGross:8,physic
   const db=await mysql.createConnection(target);
   test.setTimeout(180000);
   const mobileA=await phoneContext(browser),mobileB=await phoneContext(browser);
-  const management=await browser.newContext({viewport:{width:1440,height:900}});
+  const management=await roleContext(browser);
   // Each authenticated account owns its cookie jar and origin storage.
-  const adminContext=await browser.newContext({viewport:{width:1440,height:900}});
+  const adminContext=await roleContext(browser);
   try{
     await verifyIdentity(db,target.database);
     const barrier=databaseAuditBarrier(db);const audits:any[]=[];

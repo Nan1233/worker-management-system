@@ -53,3 +53,22 @@ export async function currentUiToken(page: Page): Promise<string> {
   if (!token) throw new Error('Missing current UI access token');
   return token;
 }
+
+export const mobileAcceptance = () => process.env.KTC_TASK17_E2E04 === '1';
+export async function roleContext(browser: Browser): Promise<BrowserContext> {
+ return mobileAcceptance() ? phoneContext(browser) : browser.newContext({viewport:{width:1440,height:900}});
+}
+export async function managementMenuAction(page:Page,role:'admin'|'manager'|'lead',label:string){
+ if(!mobileAcceptance()){
+  await page.getByRole('navigation',{name:role==='admin'?'Điều hướng quản trị viên':'Điều hướng quản lý'}).getByRole('button',{name:label,exact:true}).click();return;
+ }
+ if(role==='admin'){
+  await page.getByRole('button',{name:'Mở menu',exact:true}).tap();
+  await page.getByRole('navigation',{name:'Điều hướng quản trị viên'}).getByRole('button',{name:label,exact:true}).tap();return;
+ }
+ const nav=page.locator('.management-mobile-nav');
+ const direct=nav.getByRole('button',{name:label,exact:true});
+ if(await direct.count()){await direct.tap();return;}
+ await nav.getByRole('button',{name:'Thêm',exact:true}).tap();
+ await page.locator('#management-mobile-overflow').getByRole('button',{name:label,exact:true}).tap();
+}

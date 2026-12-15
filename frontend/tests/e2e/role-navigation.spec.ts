@@ -1,3 +1,4 @@
+import { mobileAcceptance, managementMenuAction } from './helpers';
 import { test, expect } from '@playwright/test';
 import { ACCOUNTS, API, apiToken, currentUiToken, hashPath, loginManagement, route } from './helpers';
 
@@ -8,8 +9,9 @@ test.describe('Role navigation (real browser)', () => {
     await loginManagement(page, ACCOUNTS.lead, /^\/lead/);
     const menu = page.getByRole('navigation', { name: 'Điều hướng quản lý' });
     await expect(menu.getByRole('button', { name: 'Lỗi NG' })).toHaveCount(0);
+    if(mobileAcceptance()){await page.locator('.management-mobile-nav').getByRole('button',{name:'Thêm'}).tap();await expect(page.locator('#management-mobile-overflow').getByRole('button',{name:/Lỗi NG/})).toHaveCount(0);await page.locator('.management-mobile-nav').getByRole('button',{name:'Thêm'}).tap();}
 
-    await menu.getByRole('button', { name: 'Máy móc' }).click();
+    await managementMenuAction(page,'lead','Máy móc');
     await expect.poll(() => hashPath(page)).toBe('/lead/master/machines');
     await expect(page.getByRole('tab')).toHaveText(['Máy', 'Sản phẩm & định mức', 'Trừ giờ']);
 
@@ -24,7 +26,7 @@ test.describe('Role navigation (real browser)', () => {
 
   test('lead: Excel page and approved page explain the Desktop requirement', async ({ page }) => {
     await loginManagement(page, ACCOUNTS.lead, /^\/lead/);
-    await page.getByRole('navigation', { name: 'Điều hướng quản lý' }).getByRole('button', { name: 'Xuất báo cáo Excel' }).click();
+    await managementMenuAction(page,'lead','Xuất báo cáo Excel');
     await expect.poll(() => hashPath(page)).toBe('/lead/export');
     await expect(page.getByTestId('desktop-excel-notice')).toBeVisible();
     await page.goto(route('/lead/approved'));
@@ -33,12 +35,12 @@ test.describe('Role navigation (real browser)', () => {
 
   test('manager: master data tabs include defects and stay under /manager', async ({ page }) => {
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
-    await page.getByRole('navigation', { name: 'Điều hướng quản lý' }).getByRole('button', { name: 'Danh mục lỗi NG' }).click();
+    await managementMenuAction(page,'manager','Danh mục lỗi NG');
     await expect.poll(() => hashPath(page)).toBe('/manager/master/defects');
     await expect(page.getByRole('tab')).toHaveText(['Máy', 'Sản phẩm & định mức', 'Lỗi NG', 'Trừ giờ']);
 
     // The "Thống kê" menu item opens the statistics page (it used to bounce back to the dashboard).
-    await page.getByRole('navigation', { name: 'Điều hướng quản lý' }).getByRole('button', { name: 'Thống kê sản xuất' }).click();
+    await managementMenuAction(page,'manager','Thống kê sản xuất');
     await expect.poll(() => hashPath(page)).toBe('/manager/statistics');
     await page.waitForTimeout(500);
     expect(hashPath(page)).toBe('/manager/statistics');
@@ -46,9 +48,8 @@ test.describe('Role navigation (real browser)', () => {
 
   test('admin: reports/statistics/export menus exist; master tabs stay under /admin; process CRUD works', async ({ page }) => {
     await loginManagement(page, ACCOUNTS.admin, /^\/admin/);
-    const menu = page.getByRole('navigation', { name: 'Điều hướng quản trị viên' });
     for (const [label, path] of [['Chờ duyệt', '/admin/reports'], ['Đã duyệt', '/admin/approved'], ['Thống kê', '/admin/statistics'], ['Xuất Excel', '/admin/export']] as const) {
-      await menu.getByRole('button', { name: label }).click();
+      await managementMenuAction(page,'admin',label);
       await expect.poll(() => hashPath(page), label).toBe(path);
     }
 

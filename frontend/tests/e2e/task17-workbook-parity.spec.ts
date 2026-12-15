@@ -1,3 +1,4 @@
+import { roleContext } from './helpers';
 import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { ACCOUNTS, API, currentUiToken, loginManagement, loginWorker, phoneContext, route } from './helpers';
@@ -25,7 +26,7 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
  const target=validateTarget(process.env);
  expect(target.database).toBe('ktc_it_e2e02');
  const db=await mysql.createConnection(target);
- const mobile=await phoneContext(browser), management=await browser.newContext(), adminContext=await browser.newContext();
+ const mobile=await phoneContext(browser), management=await roleContext(browser), adminContext=await roleContext(browser);
  try{
   await verifyIdentity(db,target.database);
   const worker=await mobile.newPage(),manager=await management.newPage(),admin=await adminContext.newPage();

@@ -1,0 +1,100 @@
+name: Task17 E2E-04 mobile browser acceptance
+on:
+  push:
+    branches: [validation/task17-e2e04-mobile]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/validation/task17-e2e04-mobile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: ktc_it_e2e02
+          MYSQL_USER: browser_fixture
+          MYSQL_PASSWORD: disposable-browser-fixture
+          MYSQL_ROOT_PASSWORD: disposable-browser-root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: 3306
+      KTC_IT_DB_NAME: ktc_it_e2e02
+      KTC_IT_DB_USER: browser_fixture
+      KTC_IT_DB_PASSWORD: disposable-browser-fixture
+      KTC_TASK17_E2E04: '1'
+      KTC_PLAYWRIGHT_START_SERVER: '1'
+      KTC_FRONTEND_URL: http://127.0.0.1:5173
+      KTC_E2E_API_URL: http://127.0.0.1:19080
+      KTC_E2E_API_PORT: 19080
+      KTC_CHROMIUM_PATH: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Grant parser regression
+        run: node --test backend/tests/integration/e2e02-grants.test.cjs
+      - name: Disposable database identity and fixture permission preflight
+        run: node backend/tests/integration/e2e02-preflight.cjs
+      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund --prefer-offline
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
+      - working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Typecheck affected frontend
+        run: npm run typecheck --prefix frontend
+      - name: Discover and execute isolated mobile suites
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          run_group() {
+            local name="$1" count="$2"; shift 2
+            local listed
+            listed=$(KTC_PLAYWRIGHT_START_SERVER=0 npx playwright test "$@" --project=chromium-mobile --list)
+            printf '%s\n' "$listed"
+            grep -E "Total: $count tests? in" <<< "$listed" || return 1
+            npx playwright test "$@" --project=chromium-mobile --retries=0 --trace=off --output="test-results-mobile/$name"
+          }
+          failed=0
+          run_group base 38 account.spec.ts critical-flow.spec.ts role-navigation.spec.ts || failed=1
+          KTC_TASK17_E2E01=1 run_group gc-lifecycle 1 task17-gc-shared-event.spec.ts || failed=1
+          run_group mai-do 2 task17-workbook-parity.spec.ts || failed=1
+          KTC_TASK17_E2E01=1 KTC_TASK17_E2E02_GC=1 run_group gc-parity 3 task17-gc-workbook-parity.spec.ts || failed=1
+          KTC_TASK17_E2E02_INSPECTION=1 run_group inspection 3 task17-inspection-workbook-parity.spec.ts || failed=1
+          run_group xlbv-sx3 3 task17-xlbv-sx3-workbook-parity.spec.ts || failed=1
+          run_group can-ep 2 task17-can-ep-workbook-parity.spec.ts || failed=1
+          run_group access 3 task17-ui-access.spec.ts || failed=1
+          run_group touch 1 task17-mobile-interaction.spec.ts || failed=1
+          exit "$failed"
+      - name: Upload synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task17-e2e04-mobile-screenshots
+          path: |
+            frontend/test-results-mobile/**/*.png
+            frontend/test-results-mobile/**/error-context.md
+          if-no-files-found: warn
+          retention-days: 3

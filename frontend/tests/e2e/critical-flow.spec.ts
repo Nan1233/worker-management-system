@@ -1,3 +1,5 @@
+import { mobileAcceptance } from './helpers';
+import { roleContext } from './helpers';
 import { test, expect, type Page } from '@playwright/test';
 import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
 
@@ -112,7 +114,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
   });
 
   test('manager rejects it with a reason', async ({ browser, request }) => {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await roleContext(browser);
     const page = await context.newPage();
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
     await page.goto(route('/manager/report/'+state.reportId+'?source=pending'));
@@ -205,7 +207,7 @@ test.describe.serial('KTC Worker → Manager → Approval → Excel', () => {
   });
 
   test('manager approves the corrected report; Excel page explains the Desktop requirement', async ({ browser, request }) => {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await roleContext(browser);
     const page = await context.newPage();
     await loginManagement(page, ACCOUNTS.manager, /^\/manager/);
     const panel = await openFirstPendingReport(page);
@@ -252,7 +254,7 @@ test.describe('Production process browser lifecycle', () => {
   test(`${code}: submit, pending edit, approve, concurrent approved edit and restore`, async ({browser,request}) => {
    test.setTimeout(120000);
    const mobile=await phoneContext(browser);
-   const desktop=await browser.newContext({viewport:{width:1440,height:900}});
+   const desktop=await roleContext(browser);
    try {
     const worker=await mobile.newPage(), manager=await desktop.newPage();
     const workerCode='E2E-LIFE-'+code, product='E2ELIFE'+code;
@@ -420,7 +422,7 @@ test.describe('Production process browser lifecycle', () => {
     const mh={Authorization:'Bearer '+await currentUiToken(manager)}, url='/api/production/'+approvedId;
     const before=await read(url,mh);expect(before.status).toBe('approved');expect(Number(before.tt_ok)).toBe(editedOk);
     // A different worker must not read or mutate this report, even with process assignment.
-    const outsider=await browser.newContext();
+    const outsider=await roleContext(browser);
     try {
       const outsiderPage=await outsider.newPage();
       await loginWorker(outsiderPage,'E2E-ALL');
@@ -502,7 +504,7 @@ test.describe('Production process browser lifecycle', () => {
 test('MAI: repeated machine/product runs retain child identity through browser lifecycle', async ({ browser, request }) => {
   test.setTimeout(180000);
   const mobile = await phoneContext(browser);
-  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const desktop = await roleContext(browser);
   try {
     const worker = await mobile.newPage();
     const manager = await desktop.newPage();
@@ -702,7 +704,7 @@ test('MAI: repeated machine/product runs retain child identity through browser l
 
 
 test('XLBV dashboard actual API renders unavailable and zero distinctly',async({browser})=>{
- const context=await browser.newContext(),page=await context.newPage();
+ const context=await roleContext(browser),page=await context.newPage();
  try{
   await loginManagement(page,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);
   const token=await currentUiToken(page);
@@ -749,7 +751,7 @@ test('XLBV dashboard worker statistics preserve historical unavailable values',a
  }finally{await context.close();}
 });
 test('Dashboard shared renderer retains CAN EP SX3 saved quantities and plan contract',async({browser})=>{
- const context=await browser.newContext();
+ const context=await roleContext(browser);
  try{
   const page=await context.newPage();await loginManagement(page,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);
   const headers={Authorization:'Bearer '+await currentUiToken(page)};
@@ -788,7 +790,7 @@ test('XLBV historical quantities render distinctly in worker history',async({bro
 });
 
  test('XLBV saved detail parity in worker and manager approved views',async({browser})=>{
- const c=await phoneContext(browser),d=await browser.newContext();try{const w=await c.newPage();await loginWorker(w,'E2E-DASH');await w.goto(route('/worker/history'));const row=w.getByRole('row').filter({hasText:'UI-VALID'});await row.getByRole('button',{name:'Chi tiết'}).click();const card=w.getByTestId('xlbv-saved-kpi');await expect(card).toContainText('93');await expect(card.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');const id=hashPath(w).split('/').pop();expect(Number(id)).toBeGreaterThan(0);const m=await d.newPage();await loginManagement(m,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);await m.goto(route('/manager/report/'+id+'?source=approved'));await expect(m.getByTestId('xlbv-saved-kpi')).toContainText('93');await expect(m.getByTestId('xlbv-saved-kpi').getByText('% năng suất').locator('..').locator('strong')).toHaveText('—');}finally{await c.close();await d.close();}
+ const c=await phoneContext(browser),d=await roleContext(browser);try{const w=await c.newPage();await loginWorker(w,'E2E-DASH');await w.goto(route('/worker/history'));const row=w.getByRole('row').filter({hasText:'UI-VALID'});await row.getByRole('button',{name:'Chi tiết'}).click();const card=w.getByTestId('xlbv-saved-kpi');await expect(card).toContainText('93');await expect(card.getByText('TT định mức').locator('..').locator('strong')).toHaveText('—');const id=hashPath(w).split('/').pop();expect(Number(id)).toBeGreaterThan(0);const m=await d.newPage();await loginManagement(m,{code:'e2e-dash-manager',password:ACCOUNTS.manager.password},/^\/manager/);await m.goto(route('/manager/report/'+id+'?source=approved'));await expect(m.getByTestId('xlbv-saved-kpi')).toContainText('93');await expect(m.getByTestId('xlbv-saved-kpi').getByText('% năng suất').locator('..').locator('strong')).toHaveText('—');}finally{await c.close();await d.close();}
 });
 
 test('Task14 Worker home real browser loading error retry and responsive accessible KPI', async({browser})=>{
@@ -833,7 +835,7 @@ test('Task14 Worker home real browser loading error retry and responsive accessi
   await expect(metrics).toHaveAttribute('aria-busy','false');
   await expect(page.locator('.worker-home-report-list').getByRole('alert')).toHaveCount(0);
   expect(successes).toBe(1);
-  for(const size of [{width:390,height:844},{width:1440,height:900}]){
+  for(const size of (mobileAcceptance()?[{width:390,height:844},{width:375,height:812}]:[{width:390,height:844},{width:1440,height:900}])){
    await page.setViewportSize(size);
    await expect(metrics).toBeVisible();
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();

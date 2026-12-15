@@ -1,3 +1,4 @@
+import { roleContext } from './helpers';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
 
@@ -27,9 +28,9 @@ async function waitMutation(page:Page,path:string,method:string,action:()=>Promi
 test('TASK17-E2E-01 GC two workers share exactly one physical event through browser lifecycle',async({browser,request})=>{
   test.setTimeout(180000);
   const mobileA=await phoneContext(browser),mobileB=await phoneContext(browser);
-  const management=await browser.newContext({viewport:{width:1440,height:900}});
+  const management=await roleContext(browser);
   // Each authenticated account owns its cookie jar and origin storage.
-  const adminContext=await browser.newContext({viewport:{width:1440,height:900}});
+  const adminContext=await roleContext(browser);
   try{
     const pages=[await mobileA.newPage(),await mobileB.newPage()],manager=await management.newPage();
     const ids:number[]=[],wh:Headers[]=[],pending:any[]=[];

@@ -1,3 +1,5 @@
+import { mobileAcceptance } from './helpers';
+import { roleContext } from './helpers';
 import { test, expect, type Page } from '@playwright/test';
 import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
 import { mysql, validateTarget, verifyIdentity } from './task17-parity-harness';
@@ -30,9 +32,9 @@ test('E2E03 protected routes and real API role/process/owner scope',async({brows
  try{
   const [rows]=await db.query("SELECT id,process_id,product_name FROM production_reports WHERE product_name IN ('UI-VALID','UI-EP') ORDER BY id");
   const x=rows.find((r:any)=>r.product_name==='UI-VALID'),ep=rows.find((r:any)=>r.product_name==='UI-EP');expect(x).toBeTruthy();expect(ep).toBeTruthy();
-  const anon=await browser.newContext();try{const p=await anon.newPage();for(const role of actors){await p.goto(route('/'+role.role));await expect.poll(()=>hashPath(p)).toBe('/login');}expect((await request.get(API+'/api/production/'+x.id)).status()).toBe(401);}finally{await anon.close();}
+  const anon=await roleContext(browser);try{const p=await anon.newPage();for(const role of actors){await p.goto(route('/'+role.role));await expect.poll(()=>hashPath(p)).toBe('/login');}expect((await request.get(API+'/api/production/'+x.id)).status()).toBe(401);}finally{await anon.close();}
   for(const actor of actors){
-   const c=actor.role==='worker'?await phoneContext(browser):await browser.newContext({viewport:{width:1440,height:900}});
+   const c=actor.role==='worker'?await phoneContext(browser):await roleContext(browser);
    try{
     const p=await c.newPage(),diag=diagnostics(p);
     if(actor.role==='worker')await loginWorker(p);else await loginManagement(p,actor.account,new RegExp('^/'+actor.role));
@@ -90,7 +92,7 @@ test('E2E03 protected routes and real API role/process/owner scope',async({brows
 });
 
 test('E2E03 manager pending loading error retry and genuine empty state',async({browser})=>{
- const c=await browser.newContext({viewport:{width:1440,height:900}});try{
+ const c=await roleContext(browser);try{
   const p=await c.newPage(),diag=diagnostics(p);await loginManagement(p,ACCOUNTS.manager,/^\/manager/);
   let release!:()=>void,entered!:()=>void;const gate=new Promise<void>(r=>release=r),started=new Promise<void>(r=>entered=r);
   let recover=false;
@@ -135,12 +137,16 @@ test('E2E03 shared draft isolation across real logins and process switches',asyn
   await resume('kiem-1','E2ELIFEK1',31,first);
   await layout(p,'draft-process-resume');console.log('TASK17_E2E03_DRAFT_SPA_K1_K2_PASS');
   // Shared physical browser storage: use real logout and login, not new context.
-  await p.setViewportSize({width:1440,height:900});
+  if (!mobileAcceptance()) await p.setViewportSize({width:1440,height:900});
   // Actual logout retires local identity synchronously; server logout is best
   // effort and may be canceled by the auth epoch fence before HTTP dispatch.
   // Do not wait for a response that the application does not promise.
   const logout=async()=>{
-   await p.getByRole('button',{name:'Đăng xuất',exact:true}).click();
+   if(mobileAcceptance()){
+    await p.getByRole('navigation',{name:'Điều hướng trên điện thoại'}).getByRole('button',{name:'Cá nhân'}).tap();
+    await expect.poll(()=>hashPath(p)).toBe('/worker/profile');
+    await p.getByRole('button',{name:'Đăng xuất tài khoản'}).tap();
+   }else await p.getByRole('button',{name:'Đăng xuất',exact:true}).click();
    await expect.poll(()=>hashPath(p)).toBe('/login');
    await expect.poll(()=>p.evaluate(()=>({token:sessionStorage.getItem('accessToken'),user:sessionStorage.getItem('user'),legacy:localStorage.getItem('accessToken')}))).toEqual({token:null,user:null,legacy:null});
    await expect(p.getByPlaceholder('Nhập mã nhân viên')).toBeVisible();
@@ -150,7 +156,7 @@ test('E2E03 shared draft isolation across real logins and process switches',asyn
   await open('kiem-1');await expect(p.locator('#productName')).toHaveValue('');await expect(p.locator('#ttOk')).toHaveValue('');
   const third=await save('kiem-1','E2ELIFEK1',73);
   await layout(p,'draft-owner-b-k1');console.log('TASK17_E2E03_DRAFT_OWNER_B_PASS');
-  await p.setViewportSize({width:1440,height:900});
+  if (!mobileAcceptance()) await p.setViewportSize({width:1440,height:900});
   await logout();console.log('TASK17_E2E03_DRAFT_LOGOUT_B_PASS');
   await loginWorker(p,'E2E-ALL');await p.setViewportSize({width:390,height:844});
   await resume('kiem-1','E2ELIFEK1',31,first);await resume('kiem-2','E2ELIFEK2',42,second);
