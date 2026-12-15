@@ -147,6 +147,16 @@ exports.getSummary = async (req, res, next) => {
           mp.physical_deduction_hours=sum(machineMonths,'machine_deduction_hours');
           mp.net_machine_hours=sum(machineMonths,'net_machine_hours');
           mp.total_machine_hours=mp.net_machine_hours;
+          // The scoped machineRows UNION already counts each approved physical
+          // event once and each unlinked machine line once. Event-only totals
+          // would omit ordinary/automatic independent machines from GC KPIs.
+          mp.machine_count=new Set(machineRows.map(row=>Number(row.machine_id)).filter(id=>id>0)).size;
+          mp.machine_line_count=machineRows.reduce((n,row)=>n+mapNumber(row.run_count),0);
+          mp.maximum_output=machineRows.reduce((n,row)=>n+mapNumber(row.maximum_output),0);
+          mp.counted_output=machineRows.reduce((n,row)=>n+mapNumber(row.counted_output),0);
+          mp.total_ok=machineRows.reduce((n,row)=>n+mapNumber(row.ok),0);
+          mp.total_ng=machineRows.reduce((n,row)=>n+mapNumber(row.ng),0);
+          mp.efficiency_percent=mp.maximum_output>0?mp.counted_output/mp.maximum_output*100:0;
         }
       }
     }

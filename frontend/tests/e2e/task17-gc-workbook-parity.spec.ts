@@ -123,7 +123,7 @@ for(const scenario of [{name:'shared',machine:'5',count:2,physicalGross:8,physic
     }
     const approvedIds:number[]=[];
     for(const id of ids){
-      await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
+      await manager.goto(route('/manager/reports'));const dateFilter=manager.locator('.pending-date-filter input[type=date]');await expect(dateFilter).toHaveCount(1);await dateFilter.fill(date);await dateFilter.blur();await expect(dateFilter).toHaveValue(date);
       const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});
       await expect(row).toBeVisible({timeout:20000});await row.click();
       const detail=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});
@@ -183,7 +183,8 @@ for(const scenario of [{name:'shared',machine:'5',count:2,physicalGross:8,physic
     }
     const month=monthly.gc_machine_monthly_summary.find((x:any)=>x.year_month===date.slice(0,7));
     expect(fields(month,['machine_hours','machine_deduction_hours','net_machine_hours'])).toEqual([scenario.physicalGross,scenario.physicalCut,scenario.physicalGross-scenario.physicalCut]);
-    expect(fields(dashboard.machine_performance,['gross_machine_hours','counted_output'])).toEqual([scenario.physicalGross,scenario.physicalOk]);
+    expect(fields(dashboard.machine_performance,['gross_machine_hours','counted_output','total_ok','total_ng','machine_count','machine_line_count'])).toEqual([scenario.physicalGross,scenario.physicalOk,scenario.physicalOk,0,1,1]);
+    const machineSummary=dashboard.machine_summary.find((x:any)=>x.machine_code===machine);expect(fields(machineSummary,['run_count','counted_output','ok','ng'])).toEqual([1,scenario.physicalOk,scenario.physicalOk,0]);
     expect(dashboard.machine_performance.physical_deduction_hours===null?null:Number(dashboard.machine_performance.physical_deduction_hours)).toBe(scenario.physicalCut);
     const payload=await read(request,'/api/reports/export-excel/company-data?date='+date+'&process_codes=GC&fresh=1',ah);
     const gc=payload.processes.GC;
