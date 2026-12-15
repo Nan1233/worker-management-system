@@ -30,6 +30,12 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exi
     await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,exclude_kqd_from_tt,status) VALUES (?,?,?,?,0,'active')",[proc.id,code,product,100]);
     await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (?,?,100,0,1,?,NULL,'active')",[proc.id,product,h.vnDate(-30)]);
   }
+  // GC manual lifecycle has its own restricted actor and CUT master standard.
+  await h.createUser(db,{username:'E2E-LIFE-GC',role:'worker',workerCode:'E2E-LIFE-GC',processCodes:['GC'],trainingPercent:50});
+  await h.createUser(db,{username:'e2e-gc-life-manager',role:'manager',processCodes:['GC']});
+  const [[gcLife]]=await db.query("SELECT id FROM processes WHERE process_code='GC'");
+  await db.query("INSERT INTO product_standards (process_id,work_type,product_code,standard_output,exclude_kqd_from_tt,status) VALUES (?,'CUT','E2ELIFEGC',150,0,'active')",[gcLife.id]);
+  await db.query("INSERT INTO product_standard_versions (process_id,product_code,standard_output,exclude_kqd_from_tt,version_no,effective_from,effective_to,status) VALUES (?,'E2ELIFEGC',100,0,1,?,?,'active'),(?,'E2ELIFEGC',150,0,2,?,NULL,'active')",[gcLife.id,h.vnDate(-30),h.vnDate(-1),gcLife.id,h.vnDate(0)]);
   // MAI has one child report per entered run, including repeated machine/product.
   await h.createUser(db, { username: 'E2E-LIFE-MAI', role: 'worker', workerCode: 'E2E-LIFE-MAI', processCodes: ['MAI'], trainingPercent: 50 });
   await h.createUser(db, { username: 'e2e-mai-manager', role: 'manager', processCodes: ['MAI'] });

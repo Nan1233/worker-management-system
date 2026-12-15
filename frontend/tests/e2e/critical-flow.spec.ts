@@ -248,7 +248,7 @@ test.describe('All nine assigned production forms',()=>{
 
 // Parameterized real browser lifecycle. API reads verify persisted state.
 test.describe('Production process browser lifecycle', () => {
- for (const [code,slug] of [['K1','kiem-1'],['K2','kiem-2'],['SX3','sx3'],['CAN','can'],['EP','ep'],['DO','do']] as const) {
+ for (const [code,slug] of [['GC','cat-long'],['K1','kiem-1'],['K2','kiem-2'],['SX3','sx3'],['CAN','can'],['EP','ep'],['DO','do']] as const) {
   test(`${code}: submit, pending edit, approve, concurrent approved edit and restore`, async ({browser,request}) => {
    test.setTimeout(120000);
    const mobile=await phoneContext(browser);
@@ -411,7 +411,8 @@ test.describe('Production process browser lifecycle', () => {
     const quantity=worker.locator(quantitySelector);await expect(quantity).toHaveValue(String(initialOk));await quantity.fill(String(editedOk));await quantity.blur();
     const save=worker.waitForResponse(r=>new URL(r.url()).pathname===temp&&r.request().method()==='PUT');await worker.getByRole('button',{name:'Lưu thay đổi'}).click();
     const saved=await save;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().expected_updated_at).toBeTruthy();expect(Number((await read(temp,wh)).tt_ok)).toBe(editedOk);
-    await loginManagement(manager,{code:'e2e-life-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
+    if(code==='GC'){expect(Number(initial.training_percent_snapshot)).toBe(50);expect(Number(initial.standard_version_id)).toBeGreaterThan(0);expect(initial.machine_lines||[]).toHaveLength(0);expect(Number(initial.actual_time)).toBe(2);}
+    await loginManagement(manager,{code:code==='GC'?'e2e-gc-life-manager':'e2e-life-manager',password:ACCOUNTS.manager.password},new RegExp('^/manager'));
     await manager.goto(route('/manager/reports'));await manager.getByRole('button',{name:'Tháng này'}).click();
     const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+id,exact:true})});await expect(row).toContainText(workerCode);await row.click();
     const panel=manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+id});

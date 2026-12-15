@@ -2,7 +2,7 @@ name: RC Browser E2E (disposable, no deploy)
 on:
   workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09]
+    branches: [fix/release-candidate-2026-12-09, parallel/task17-completion]
     paths:
       - 'scripts/ci/rc-fast-feedback.sh'
       - '.github/workflows/task15-security-http.yml'
@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   legacy-push-scope:
-    if: github.event_name == 'push' && github.ref != 'refs/heads/fix/gc-accounting-completion'
+    if: github.event_name == 'push' && github.ref != 'refs/heads/fix/gc-accounting-completion' && github.ref != 'refs/heads/parallel/task17-completion'
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.scope.outputs.run }}
@@ -34,7 +34,7 @@ jobs:
         run: node scripts/ci/rc-fast-scope.cjs --legacy rc-2026-12-09-browser-e2e.yml
   browser:
     needs: legacy-push-scope
-    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/fix/gc-accounting-completion' || needs.legacy-push-scope.outputs.run == 'true') && (github.ref == 'refs/heads/fix/release-candidate-2026-12-09' || github.ref == 'refs/heads/fix/gc-accounting-completion')
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/fix/gc-accounting-completion' || github.ref == 'refs/heads/parallel/task17-completion') || needs.legacy-push-scope.outputs.run == 'true') && (github.ref == 'refs/heads/fix/release-candidate-2026-12-09' || (github.ref == 'refs/heads/fix/gc-accounting-completion' || github.ref == 'refs/heads/parallel/task17-completion'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
