@@ -34,7 +34,6 @@ jobs:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
         run: |
-          node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs
           node scripts/ci/rc-fast-scope.cjs
           ready=false
           if [[ "${RUNNER_ARCH:-}" == X64 && -n "${RUNNER_TOOL_CACHE:-}" ]]; then
@@ -52,9 +51,21 @@ jobs:
           echo "node_ready=$ready" >> "$GITHUB_OUTPUT"
           if [[ "$ready" == true ]]; then
             export PATH="$bin:$PATH"
-            echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
-            echo "npm=$(npm --version)" >> "$GITHUB_OUTPUT"
-            node -e 'const os=require("node:os");console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}))'
+            # npm's installed CLI resolves to its own package; the manifest is
+            # the version source used by npm --version. Fall back on an unknown layout.
+            node - "$bin/npm" <<'NODE'
+            const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+            const cli=fs.realpathSync(process.argv[2]);
+            const root=path.resolve(path.dirname(cli),'..');
+            let npm;
+            try {
+              const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
+              if(pkg.name==='npm' && path.basename(cli)==='npm-cli.js' && /^\d+\.\d+\.\d+(?:[-+].*)?$/.test(pkg.version)) npm=pkg.version;
+            } catch {}
+            if(!npm) npm=require('node:child_process').execFileSync(process.argv[2],['--version'],{encoding:'utf8'}).trim();
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,'node='+process.version+'\nnpm='+npm+'\n');
+            console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}));
+            NODE
           fi
       - uses: actions/setup-node@v4
         if: steps.scope.outputs.node_ready != 'true' && (steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true')

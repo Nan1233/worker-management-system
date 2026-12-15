@@ -94,3 +94,15 @@ test('single lint worker retains full scope and competing lanes limit background
  const result=measure(run,jobs);assert.equal(result.workflowEndToEndMs,36000);assert.equal(result.includingQueueMs,41000);assert.equal(result.jobSpanMs,32000);
  assert.throws(()=>measure({...run,status:'in_progress'},jobs));assert.throws(()=>measure({...run,updated_at:undefined},jobs));
  });
+
+ test('warm setup keeps exact cache identity and all scope contracts run in joined lanes',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const w=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8');
+ const s=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ assert.ok(w.includes("const cli=fs.realpathSync(process.argv[2])"));
+ assert.ok(w.includes("pkg.name==='npm' && path.basename(cli)==='npm-cli.js'"));
+ assert.ok(w.includes("execFileSync(process.argv[2],['--version']"));
+ assert.ok(w.includes('installed-full-v1-'));
+ assert.ok(!w.includes('node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs'));
+ assert.match(s,/start scope-contracts node --test scripts\/ci\/rc-fast-scope.test.cjs scripts\/ci\/task16d-coordination.test.cjs\njoin_all/);
+ });

@@ -93,5 +93,8 @@ if [[ "$SCOPE_FRONTEND" == true ]]; then start frontend frontend_lane; fi
 if [[ "$SCOPE_BACKEND" == true ]]; then start backend backend_lane; fi
 if [[ "$SCOPE_DESKTOP" == true ]]; then start desktop desktop_lane; fi
 if ((${#pids[@]} == 0)); then echo "No affected module tests executed; this is not a test PASS." >> "$GITHUB_STEP_SUMMARY"; fi
+# These dependency-free contract tests no longer serialize cache restore.
+# They are still run on every invocation and joined even on failure.
+start scope-contracts node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs
 join_all
 echo "FAST development feedback only; FULL acceptance remains mandatory." >> "$GITHUB_STEP_SUMMARY"
