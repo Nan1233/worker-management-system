@@ -1,7 +1,6 @@
 const db = require('../config/db');
 const { loadBulkCompanyReports, PROCESS_CODES } = require('../services/bulkCompanyExcelDataService');
 const { getSettingsMapsForDates } = require('../services/formulaSettingsService');
-const { attachSubmissionTimestamps: enrichCompanySubmissionTimestamps } = require('../services/companySubmissionTimestamps');
 const { assertProcessesScope, getActorProcessScope } = require('../services/processAuthorizationService');
 
 const inFlightByScope = new Map();
@@ -42,16 +41,9 @@ function scopeCacheKey(yearMonth, actor, scope) {
   return `${yearMonth}:LIMITED:${Number(actor?.id) || 'unknown'}:${ids}`;
 }
 
-async function attachSubmissionTimestamps(processData, codes = PROCESS_CODES) {
-  return enrichCompanySubmissionTimestamps(
-    processData, codes, (sql, params) => db.promise().query(sql, params).then(([rows]) => rows)
-  );
-}
-
 async function buildCompanyData(yearMonth, actor, codes = PROCESS_CODES) {
   await assertCompanyDataScope(actor, codes);
   const { processData, processIds, scope } = await loadBulkCompanyReports(yearMonth, actor, codes);
-  await attachSubmissionTimestamps(processData, codes);
 
   const diagnostics = Object.fromEntries(codes.map((code) => {
     const data = processData[code] || {};
@@ -138,7 +130,7 @@ async function getCompanyData(yearMonth, actor, codes = PROCESS_CODES) {
     .then((data) => {
       if (CACHE_TTL_MS > 0) {
         cacheByScope.set(key, { createdAt: Date.now(), data });
-        while (cacheByScope.size > MAX_CACHE_ENTRIES) {
+        while (cacheByScope.size > (isWorker ? 1 : MAX_CACHE_ENTRIES)) {
           const oldestKey = cacheByScope.keys().next().value;
           if (oldestKey === undefined) break;
           cacheByScope.delete(oldestKey);

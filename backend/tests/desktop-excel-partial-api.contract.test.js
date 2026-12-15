@@ -34,3 +34,16 @@ test('Desktop Excel import API enforces optimistic versions and rejects duplicat
   assert.match(controller, /expected_updated_at/);
   assert.match(controller, /payload|results/);
 });
+
+test('monthly export reuses joined timestamps and physical events without changing the Desktop API', () => {
+  const controller = source('controllers/companyExcelDataController.js');
+  const service = source('services/bulkCompanyExcelDataService.js');
+  assert.match(service, /DATE_FORMAT\(temp\.created_at, '%Y-%m-%d %H:%i:%s'\) AS submitted_at/);
+  assert.doesNotMatch(controller, /enrichCompanySubmissionTimestamps|await attachSubmissionTimestamps/);
+  assert.match(service, /physicalMachineEvents\.filter\(event => linkedIds\.has/);
+  assert.match(service, /chunkArray\(missingEventIds,/);
+  assert.match(service, /WHERE status='approved' AND id IN/);
+  assert.match(controller, /isWorker \? 1 : MAX_CACHE_ENTRIES/);
+  assert.match(controller, /processes: processData/);
+  assert.match(controller, /calculationContractVersion: 2/);
+});

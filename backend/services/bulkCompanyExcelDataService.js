@@ -132,7 +132,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     `SELECT
         pr.id, pr.source_temp_id, pr.worker_id, pr.process_id,
         pr.work_date, ${entryDateSelect},
-        temp.created_at AS submitted_at,
+        DATE_FORMAT(temp.created_at, '%Y-%m-%d %H:%i:%s') AS submitted_at,
         pr.shift, pr.operation_type,
         pr.operation_mode, pr.machine_no, pr.product_name,
         pr.total_time, pr.actual_time, pr.deduction_time,
@@ -312,8 +312,15 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     eventByReport.get(reportId).push(eventId);
   }
   const eventIds = [...new Set([...eventByReport.values()].flat())].filter(Boolean);
-  let eventRows = [];
-  for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+  // The monthly physical-event query already has every field used by eventLines.
+  // Reuse those approved events; query only links outside the selected month/scope.
+  const eventFields = ['id','process_id','machine_id','machine_code','product_code','work_date','shift','status','machine_time_hours','maximum_output','standard_output'];
+  const linkedIds = new Set(eventIds);
+  const eventRows = physicalMachineEvents.filter(event => linkedIds.has(Number(event.id)))
+    .map(event => Object.fromEntries(eventFields.map(field => [field, event[field]])));
+  const loadedEventIds = new Set(eventRows.map(event => Number(event.id)));
+  const missingEventIds = eventIds.filter(id => !loadedEventIds.has(id));
+  for (const ids of chunkArray(missingEventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
     const p = ids.map(() => '?').join(',');
     const rows = await query(
       `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,maximum_output,standard_output
