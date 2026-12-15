@@ -78,6 +78,15 @@
       "release_url": null,
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/gui-run-49562857301.txt"
+    },
+    {
+      "run": 49565230738,
+      "job": 152615492404,
+      "source": "d3c5fb1d203fd32463b80924d5f33bd9046f451e",
+      "type": "XLBV fixture regression failure",
+      "scope": "P3 formula value copy returned undefined; actual cache not established in failed run",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49565230738",
+      "evidence": "docs/evidence/task18/xlbv-run-49565230738.txt"
     }
   ]
 }

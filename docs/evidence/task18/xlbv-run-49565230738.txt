@@ -1,0 +1,9 @@
+2026-12-15T14:37:58.9691300Z TASK18_SYNTHETIC_EXPORTS_READY 9
+2026-12-15T14:37:59.0658945Z AssertionError [ERR_ASSERTION]: P3 must be numeric zero
+2026-12-15T14:37:59.0660848Z undefined !== 0
+2026-12-15T14:37:59.0662378Z     at main (/home/runner/work/worker-management-system/worker-management-system/desktop/scripts/task18/test-xlbv-fixture.cjs:16:10) {
+2026-12-15T14:37:59.0664228Z   actual: undefined,
+2026-12-15T14:37:59.0664858Z   expected: 0,
+2026-12-15T14:37:59.0837507Z ##[error]Process completed with exit code 1.
+2026-12-15T14:37:59.0981848Z 0a696b0c4072678054eebb594445d6c19a5120ad6553f241a0d57295c7721e5a  desktop/scripts/task18/generate.cjs
+2026-12-15T14:37:59.0983340Z f4922cd5e61d28af43f12279ce0b1b60fda1e18abb1f313ec4c0bb4efa035e71  desktop/scripts/task18/test-xlbv-fixture.cjs
