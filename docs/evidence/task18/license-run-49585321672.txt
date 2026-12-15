@@ -1,0 +1,21 @@
+Run 49585321672 / Job 152687586503 / completed SUCCESS
+Source c8c6529e6d2bb17e91400205cf8dc4b2f3fd097d
+Ubuntu scoped regression, not native junction or distribution acceptance.
+2026-12-15T16:09:02.5378925Z test_case_collision (test_license_inventory.LicenseInventoryTests.test_case_collision) ... ok
+2026-12-15T16:09:02.5391392Z test_duplicate (test_license_inventory.LicenseInventoryTests.test_duplicate) ... ok
+2026-12-15T16:09:02.5405910Z test_link (test_license_inventory.LicenseInventoryTests.test_link) ... ok
+2026-12-15T16:09:02.5418679Z test_missing_component (test_license_inventory.LicenseInventoryTests.test_missing_component) ... ok
+2026-12-15T16:09:02.5432976Z test_missing_notice (test_license_inventory.LicenseInventoryTests.test_missing_notice) ... ok
+2026-12-15T16:09:02.5448978Z test_missing_source (test_license_inventory.LicenseInventoryTests.test_missing_source) ... ok
+2026-12-15T16:09:02.5477298Z test_positive (test_license_inventory.LicenseInventoryTests.test_positive) ... ok
+2026-12-15T16:09:02.5723428Z test_reparse_attribute (test_license_inventory.LicenseInventoryTests.test_reparse_attribute) ... ok
+2026-12-15T16:09:02.5749240Z test_tampered (test_license_inventory.LicenseInventoryTests.test_tampered) ... ok
+2026-12-15T16:09:02.5779177Z test_unaccounted (test_license_inventory.LicenseInventoryTests.test_unaccounted) ... ok
+2026-12-15T16:09:02.5792152Z test_unknown_version (test_license_inventory.LicenseInventoryTests.test_unknown_version) ... ok
+2026-12-15T16:09:02.5816460Z test_unsafe_path (test_license_inventory.LicenseInventoryTests.test_unsafe_path) ... ok
+2026-12-15T16:09:02.5830266Z test_windows_paths (test_license_inventory.LicenseInventoryTests.test_windows_paths) ... ok
+2026-12-15T16:09:02.5843643Z test_wrong_run (test_license_inventory.LicenseInventoryTests.test_wrong_run) ... ok
+2026-12-15T16:09:02.5845285Z Ran 14 tests in 0.050s
+2026-12-15T16:09:02.5845569Z OK
+2026-12-15T16:09:02.6147252Z 94179bfcb2af38693acd9c941e847cad53a29a9b8d8c2e0ce46c29479bb09d43  desktop/scripts/task18/verify-license-inventory.py
+2026-12-15T16:09:02.6148972Z 554562c981861fb8e8d1f5e593c5410b88dcaf67d3186318ca4ba679b17b614c  desktop/scripts/task18/test_license_inventory.py
