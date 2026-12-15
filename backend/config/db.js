@@ -201,6 +201,17 @@ function createCloudflareConnection() {
   }
   parsedUrl.searchParams.set("sslMode", "verify_identity");
   const conn = tidbConnect({ url: parsedUrl.toString() });
+  let identityCheck;
+  function verifyIdentity() {
+    const environment=firstEnv('KTC_ENVIRONMENT');
+    if(!['test','production'].includes(environment))return Promise.resolve();
+    const expected=environment==='test'?'worker_management_test':'worker_management';
+    if(!identityCheck)identityCheck=Promise.resolve().then(async()=>{
+      const result=await conn.execute('SELECT DATABASE() AS database_name',[],{fullResult:true});
+      if(result?.rows?.[0]?.database_name!==expected)throw Object.assign(new Error('Database deployment identity mismatch'),{code:'KTC_DB_IDENTITY_MISMATCH'});
+    });
+    return identityCheck;
+  }
   let transaction = null;
   let commitOutcomeUnknown = false;
   let closed = false;
@@ -210,6 +221,7 @@ function createCloudflareConnection() {
   async function executeRaw(sql, params = []) {
     if (closed) throw new Error("Database connection đã được đóng");
     try {
+      await verifyIdentity();
       const control = String(sql || "").trim().replace(/;\s*$/, "").toUpperCase();
       if (["START TRANSACTION", "BEGIN", "COMMIT", "ROLLBACK"].includes(control)) {
         return { rowsAffected: 0, lastInsertId: 0 };
@@ -266,7 +278,7 @@ function createCloudflareConnection() {
       const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
       const options = optionsOrCallback && typeof optionsOrCallback === "object" ? optionsOrCallback : null;
       const isolation = options?.isolation === "READ COMMITTED" || options?.isolation === "REPEATABLE READ" ? options.isolation : null;
-      const promise = (async () => { if (closed || closePromise || commitOutcomeUnknown) throw new Error("Database connection không còn an toàn để mở transaction"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
+      const promise = (async () => { if (closed || closePromise || commitOutcomeUnknown) throw new Error("Database connection không còn an toàn để mở transaction"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { await verifyIdentity(); transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
       if (typeof callback === "function") { promise.then(() => callback(null), callback); return undefined; }
       return promise;
     },

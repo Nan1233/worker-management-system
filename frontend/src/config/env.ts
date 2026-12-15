@@ -1,5 +1,6 @@
 const configuredApiUrl = String(import.meta.env.VITE_API_URL || "").trim();
 const developmentApiUrl = "http://127.0.0.1:10000/api";
+const productionApiOrigin = "https://ktc-backend.nan978971.workers.dev";
 const testApiOrigin = "https://ktc-be-test.nan978971.workers.dev";
 const testFrontendHostname = "ktc-fe-test.nan978971.workers.dev";
 const productionFrontendHostname = "ktc-frontend.nan978971.workers.dev";
@@ -23,7 +24,7 @@ function normalizeApiBaseUrl(value: string): string {
   if (isTestBuild && parsed.origin !== testApiOrigin) {
     throw new Error("TEST build must use the KTC TEST API endpoint");
   }
-  if (isProductionBuild && (parsed.protocol !== "https:" || parsed.hostname === "ktc-be-test.nan978971.workers.dev" || parsed.hostname.includes("-test."))) {
+  if (isProductionBuild && parsed.origin !== productionApiOrigin) {
     throw new Error("Production build must use an HTTPS production API endpoint, never a TEST endpoint");
   }
   return normalized;
