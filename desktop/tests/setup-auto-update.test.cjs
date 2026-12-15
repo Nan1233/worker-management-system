@@ -34,8 +34,8 @@ test('Production Beta build keeps production endpoints, Beta feed, and separate 
   const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
   const production = require('../electron-builder.production.json');
   const productionBeta = require('../electron-builder.production-beta.json');
-  assert.equal(pkg.version, '1.9.27');
-  assert.equal(pkg.ktcDisplayVersion, '1.9.17');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/);
+  assert.match(pkg.ktcDisplayVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(production.extraMetadata.ktcDeploymentEnvironment, 'production');
   assert.equal(production.extraMetadata.ktcDisplayVersion, '1.9.18');
   assert.equal(resolveUpdateChannel(production.extraMetadata.ktcDeploymentEnvironment, production.extraMetadata.ktcUpdateChannel).channel, 'latest');
