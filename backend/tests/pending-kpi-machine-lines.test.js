@@ -82,3 +82,18 @@ test('reports without machine lines keep their parent values', async () => {
   assert.equal(list.items[0].standard_output, 100);
   assert.equal(list.items[0].tt_dinh_muc, undefined);
 });
+
+test('MAI and DO pending list/detail never substitute machine downtime for saved worker attendance', async () => {
+  for(const code of ['MAI','DO']) for(const cut of [0,.25,null]){
+    const lines=[{...line(1,2.5,100),deduction_time_hours:.5}];
+    const saved={...parent,process_code:code,process_id:code==='MAI'?2:3,actual_time:2,total_time:2,deduction_time:cut,standard_output:100};
+    const Model=load(lines,saved);
+    const list=await Model.getPending(9,{pagination:{page:1,page_size:20,offset:0}},true);
+    const detail=await Model.getDetail(900001);
+    for(const report of [list.items[0],detail]){
+      assert.deepEqual([report.total_time,report.actual_time,report.deduction_time],[2,2,cut]);
+      assert.equal(report.machine_lines[0].deduction_time_hours,.5);
+      assert.equal(report.tt_dinh_muc,200);
+    }
+  }
+});

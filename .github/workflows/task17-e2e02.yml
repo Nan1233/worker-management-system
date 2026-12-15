@@ -9,6 +9,9 @@ on:
       - 'backend/tests/integration/e2e02-grants*.cjs'
       - 'desktop/electron/monthlyWorkbookLocal.cjs'
       - 'desktop/tests/task17-mai-metadata.test.cjs'
+      - 'desktop/electron/excelDbSync.cjs'
+      - 'backend/models/productionTempReadModel.js'
+      - 'backend/tests/pending-kpi-machine-lines.test.js'
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,6 +61,8 @@ jobs:
         run: node backend/tests/integration/e2e02-preflight.cjs
       - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund --prefer-offline
       - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Pending machine KPI regression
+        run: node --test backend/tests/pending-kpi-machine-lines.test.js
       - name: MAI metadata and affected MAI DO workbook contracts
         run: |
           node --test desktop/tests/task17-mai-metadata.test.cjs

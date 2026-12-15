@@ -284,10 +284,12 @@ function comparable(patch, processCode) {
 }
 
 function fieldValue(key, value, processCode) {
-  // Older CAN exports stored an absent operation type as an empty string.
-  // Normalize both the serialized baseline and the current candidate.
-  if (key === 'operation_type' && ['CAN','EP','XLBV'].includes(asText(processCode).toUpperCase())) return normalizeOperationType(value);
-  if (key === 'machine_no' && asText(processCode).toUpperCase() === 'XLBV') return asText(value) || null;
+  // Compare text fields using their own canonical contract, including legacy
+  // exported_values that stored absent unmapped text as an empty string.
+  if (key === 'operation_type') return normalizeOperationType(value);
+  if (key === 'operation_mode') return normalizeOperationMode(value);
+  if (key === 'machine_no' || key === 'product_name') return asText(value) || null;
+  if (key === 'note' || key === 'shift') return asText(value);
   if (key === 'tt_ok' && asText(processCode).toUpperCase() === 'CAN') return asCanQuantity(value);
   if (key === 'deductions') return normalizeDetailList(value, 'deduction_type_id', 'hours', false);
   if (key === 'defects') return normalizeDetailList(value, 'defect_type_id', 'quantity', quantityReader(processCode));

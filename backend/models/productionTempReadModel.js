@@ -154,9 +154,10 @@ function deriveMachineKpiFields(row, machineLines) {
     const parentTotalTime = Math.max(0, Number(row.total_time) || 0);
     const parentDeductionTime = Math.max(0, Number(row.deduction_time) || 0);
     const parentStandardOutput = Math.max(0, Number(row.standard_output) || 0);
-    const actualTime = parentActualTime > 0 ? parentActualTime : (machineLineActualTime > 0 ? machineLineActualTime : parentActualTime);
-    const totalTime = parentTotalTime > 0 ? parentTotalTime : (machineLineTime > 0 ? machineLineTime : parentTotalTime);
-    const deductionTime = parentDeductionTime > 0 ? parentDeductionTime : machineLineDeductionTime;
+    const independentAttendance = ['MAI','DO'].includes(String(row.process_code || '').toUpperCase()) && lines.length > 0;
+    const actualTime = independentAttendance ? row.actual_time : parentActualTime > 0 ? parentActualTime : (machineLineActualTime > 0 ? machineLineActualTime : parentActualTime);
+    const totalTime = independentAttendance ? row.total_time : parentTotalTime > 0 ? parentTotalTime : (machineLineTime > 0 ? machineLineTime : parentTotalTime);
+    const deductionTime = independentAttendance ? row.deduction_time : parentDeductionTime > 0 ? parentDeductionTime : machineLineDeductionTime;
     const ttDinhMuc = Number(row.tt_dinh_muc) > 0
         ? Number(row.tt_dinh_muc)
         : (machineLineStandardTime > 0 ? machineLineStandardTime : (parentStandardOutput > 0 && actualTime > 0 ? parentStandardOutput * actualTime : 0));

@@ -41,3 +41,18 @@ test('DO does not gain MAI metadata; legacy MAI without lines remains readable',
  const a=await build('MAI',report);assert.equal(a.getWorksheet('_KTC_MAI_MACHINE_LINES').rowCount,1);
  assert.equal(a.getWorksheet('_KTC_SYNC').rowCount,3);
 });
+
+test('sync text normalization is field-specific; numeric missing and zero stay distinct',()=>{
+ const {fieldValue}=require('../electron/excelDbSync.cjs')._private;
+ for(const code of ['MAI','DO','GC','K1','K2','XLBV','CAN','EP','SX3']){
+  for(const field of ['operation_type','operation_mode','machine_no','product_name']){
+   assert.equal(fieldValue(field,'',code),null);assert.equal(fieldValue(field,null,code),null);
+  }
+  assert.equal(fieldValue('operation_type','Cắt',code),'CUT');
+  assert.equal(fieldValue('operation_type','Lồng',code),'NEST');
+  assert.notEqual(fieldValue('operation_type','CUT',code),fieldValue('operation_type','NEST',code));
+  assert.notEqual(fieldValue('machine_no','M1',code),fieldValue('machine_no','M2',code));
+  assert.notEqual(fieldValue('actual_time',null,code),fieldValue('actual_time',0,code));
+  assert.notEqual(fieldValue('training_percent',null,code),fieldValue('training_percent',0,code));
+ }
+});

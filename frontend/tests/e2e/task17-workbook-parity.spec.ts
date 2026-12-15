@@ -71,7 +71,8 @@ for(const c of cases) test('TASK17-E2E-02 '+c.code+' browser-origin approved row
    const [[p]]=await db.query('SELECT * FROM production_reports_temp WHERE id=?',[tempId]);
    const [ls]=await db.query('SELECT * FROM production_temp_machine_lines WHERE temp_report_id=?',[tempId]);
    expect(ls).toHaveLength(1);
-   for(const parent of [p,pending])expect(fields(parent,['total_time','actual_time','deduction_time'])).toEqual([2,2,0]);
+   expect(fields(p,['total_time','actual_time','deduction_time']),'pending DB parent').toEqual([2,2,0]);
+   expect(fields(pending,['total_time','actual_time','deduction_time']),'pending API parent').toEqual([2,2,0]);
    for(const line of [ls[0],pendingLine])expect(fields(line,['machine_time_hours','deduction_time_hours','standard_output'])).toEqual([2.5,.5,100]);
    expect(json(ls[0].deductions_json).map((x:any)=>Number(x.hours))).toEqual([.5]);
   }
