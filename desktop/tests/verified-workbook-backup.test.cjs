@@ -56,3 +56,21 @@ test('access denied during publication retains backup and removes staging file',
  assert.deepEqual(await fs.readFile(b),old);
  assert.deepEqual(await fs.readdir(path.dirname(t)),['backup.xlsx']);
 }));
+
+test('operator cancellation performs no restore or write',()=>fixture(async(b,t)=>{
+ const {runRestore}=require('../scripts/restoreWorkbook.cjs');
+ assert.deepEqual(await runRestore([b,t],{confirm:async()=> 'NO',restore:async()=>{throw Error('must not execute');}}),{status:'CANCELLED'});
+ await assert.rejects(fs.stat(t),{code:'ENOENT'});
+}));
+test('confirmed operator restore uses actual verified XLSX copy',()=>fixture(async(b,t)=>{
+ const {runRestore}=require('../scripts/restoreWorkbook.cjs');
+ assert.equal((await runRestore([b,t],{confirm:async(s,d)=>{assert.equal(s,b);assert.equal(d,t);return 'RESTORE';}})).status,'RESTORED');
+ assert.deepEqual(await fs.readFile(t),await fs.readFile(b));
+}));
+test('unsupported hard link fails closed without fallback or partial destination',()=>fixture(async(b,t)=>{
+ for(const code of ['ENOTSUP','EXDEV','EBUSY']){
+  await assert.rejects(restoreWorkbookCopy(b,t,{...fs,link:async()=>{throw Object.assign(Error(code),{code});}}),{code});
+  await assert.rejects(fs.stat(t),{code:'ENOENT'});
+  assert.deepEqual(await fs.readdir(path.dirname(t)),['backup.xlsx']);
+ }
+}));

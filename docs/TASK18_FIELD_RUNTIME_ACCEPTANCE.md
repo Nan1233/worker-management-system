@@ -16,3 +16,6 @@ Status: OPEN until evidence is recorded. Use only synthetic data, an isolated Wi
 
 ## Evidence
 For every case record PASS/FAIL, timestamps, SHA256, screenshots/logs and expected/actual values. Missing runtime is BLOCK EXTERNAL, not PASS. CI ExcelJS and Windows build evidence do not certify Office 2016 or NAS.
+
+## Operator restore (repository checkout, existing desktop dependencies)
+Run `node scripts/restoreWorkbook.cjs "<backup.xlsx>" "<new-local-copy.xlsx>"` from desktop. Review both absolute paths and type RESTORE to confirm; any other response cancels. Use the authorized Windows account and a new local NTFS destination. The OS enforces file access; no application role or renderer IPC is introduced. Never restore directly over the live export. The verified copy is published by a same-directory hard link; unsupported SMB/filesystems fail closed without a copy/rename fallback. Record the actual Windows/SMB result separately.
