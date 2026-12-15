@@ -1,0 +1,29 @@
+Run 49589382428 Job 152702195796 completed SUCCESS; source 5033fc0f77a01bc8aac7ecf01ddf94e1f80c49eb.
+2026-12-15T16:27:22.5754317Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +5033fc0f77a01bc8aac7ecf01ddf94e1f80c49eb:refs/remotes/origin/validation/task18-windows-office2016
+2026-12-15T16:27:25.2077859Z  * [new ref]         5033fc0f77a01bc8aac7ecf01ddf94e1f80c49eb -> origin/validation/task18-windows-office2016
+2026-12-15T16:27:26.4218432Z 5033fc0f77a01bc8aac7ecf01ddf94e1f80c49eb
+2026-12-15T16:27:31.1471028Z test_binary_checksum (test_pinned_sevenzip.PinTests.test_binary_checksum) ... ok
+2026-12-15T16:27:31.1501045Z test_correct (test_pinned_sevenzip.PinTests.test_correct) ... ok
+2026-12-15T16:27:31.1526817Z test_dll_checksum (test_pinned_sevenzip.PinTests.test_dll_checksum) ... ok
+2026-12-15T16:27:31.1557404Z test_license (test_pinned_sevenzip.PinTests.test_license) ... ok
+2026-12-15T16:27:31.1578372Z test_missing_source (test_pinned_sevenzip.PinTests.test_missing_source) ... ok
+2026-12-15T16:27:31.1603490Z test_packaging_gate (test_pinned_sevenzip.PinTests.test_packaging_gate) ... ok
+2026-12-15T16:27:31.1629523Z test_source_checksum (test_pinned_sevenzip.PinTests.test_source_checksum) ... ok
+2026-12-15T16:27:31.1650668Z test_source_version (test_pinned_sevenzip.PinTests.test_source_version) ... ok
+2026-12-15T16:27:31.1678696Z test_wrong_architecture (test_pinned_sevenzip.PinTests.test_wrong_architecture) ... ok
+2026-12-15T16:27:31.1704685Z test_wrong_version (test_pinned_sevenzip.PinTests.test_wrong_version) ... ok
+2026-12-15T16:27:31.1705825Z Ran 10 tests in 0.045s
+2026-12-15T16:27:31.1706065Z OK
+2026-12-15T16:27:40.7009891Z TASK18_PINNED_7ZIP_PASS
+2026-12-15T16:27:41.5477419Z [32;1mHash      : [0mE0364D39E8208557D939472C9A12D02ED1C12F45CA402E3B408BCAA63B36DD93
+2026-12-15T16:27:41.5478174Z [32;1mPath      : [0mD:\a\_temp\ktc-license-stage\7z2606-src.7z
+2026-12-15T16:27:41.5487615Z [32;1mHash      : [0m519AC0A4BDED9C18EA02E0AFB71F663D8C47373BD9FACD3AC96A79F51D77765D
+2026-12-15T16:27:41.5488555Z [32;1mPath      : [0mD:\a\_temp\ktc-license-stage\binary-License.txt
+2026-12-15T16:27:41.5495517Z [32;1mHash      : [0mABFDCB627917DDBE70F800A93CD836326597565787D57EEAD689C5148239A3ED
+2026-12-15T16:27:41.5496434Z [32;1mPath      : [0mD:\a\_temp\ktc-license-stage\sevenzip-lock.json
+2026-12-15T16:27:41.5502170Z [32;1mHash      : [0m9AC2B4A97AB5D523965534D8B2D5868E511B39096D51FFF458AB72C38B80FCCC
+2026-12-15T16:27:41.5503115Z [32;1mPath      : [0mD:\a\_temp\ktc-license-stage\source-License.txt
+2026-12-15T16:27:41.9376337Z SHA256          9808B2CC07B331B88E4C672ADCAD4371B6A861D6F4739BA2CB7B1F051DAC60D0       D:\a\worker-management-system\w…
+2026-12-15T16:27:41.9380390Z SHA256          ABFDCB627917DDBE70F800A93CD836326597565787D57EEAD689C5148239A3ED       D:\a\worker-management-system\w…
+2026-12-15T16:27:41.9382845Z SHA256          9AC0724471620C365684C361E1D74A06E5461BF1B71E4CDF4B373E7FDBBEC1F2       D:\a\worker-management-system\w…
+Actual original binary/source license texts were printed by verified preparation; source-specific notice identifies source file paths and public-domain files, binary notice describes distributed code. Both original byte sequences staged. Official installer hash distinct from runtime hashes. No reproducible build claim or distribution approval.
