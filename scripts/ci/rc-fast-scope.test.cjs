@@ -33,7 +33,7 @@ test('full dependency archive is exact, scoped, and preserves per-area cold fall
   assert.ok(full.includes("steps.scope.outputs."+area+" == 'true'"));
   for(const name of ['package-lock.json','package.json','.npmrc'])assert.ok(full.includes(area+'/'+name));
   assert.ok(full.includes(area+'/node_modules'));
-  assert.ok(workflow.includes("id: installed-"+area+"\n        if: "+(area==="frontend"?"":"matrix.lane == 'core' && ")+"steps.scope.outputs."+area+" == 'true' && steps.installed-full.outputs.cache-hit != 'true'"));
+  assert.ok(workflow.includes("id: installed-"+area+"\n        if: "+("matrix.lane == 'core' && ")+"steps.scope.outputs."+area+" == 'true' && steps.installed-full.outputs.cache-hit != 'true'"));
   assert.ok(workflow.includes("steps.installed-full.outputs.cache-hit == 'true' || steps.installed-"+area+".outputs.cache-hit == 'true'"));
  }
  assert.ok(full.includes('steps.runtime.outputs.node'));assert.ok(full.includes('steps.runtime.outputs.npm'));assert.ok(full.includes('runner.arch'));assert.ok(full.includes('runner.os'));assert.ok(full.includes("'.npmrc'"));
@@ -190,14 +190,33 @@ test('FAST two sibling lanes require all results, preserve exact V2 cache and ne
  assert.match(w,/strategy:\n      fail-fast: false\n      matrix:\n        lane: \[core, lint\]/);
  assert.ok(!w.includes('continue-on-error'));assert.ok(!w.includes('needs:'));
  assert.ok(w.includes('FAST_LANE: ${{ matrix.lane }}'));
- for(const id of ['installed-full','installed-backend','installed-desktop'])assert.ok(w.includes("id: "+id+"\n        if: matrix.lane == 'core' && "));
- assert.ok(w.includes("id: installed-frontend\n        if: steps.scope.outputs.frontend == 'true'"));
+ for(const id of ['installed-full','installed-backend','installed-desktop','installed-frontend'])assert.ok(w.includes("id: "+id+"\n        if: matrix.lane == 'core' && "));
+ assert.ok(w.includes("id: installed-lint\n        if: matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true'"));
  assert.equal((w.match(/if: success\(\) && matrix\.lane == 'core'/g)||[]).length,4);
  assert.ok(w.includes('installed-full-v2-desktop-prod-'));assert.ok(!w.includes('restore-keys:'));
- assert.match(s,/case "\$\{FAST_LANE:-all\}" in\n  lint\)[\s\S]*?install frontend\n      start frontend-lint frontend_lint\n      join_all[\s\S]*?exit 0\n    ;;\n  core\|all\) ;;/);
+ assert.match(s,/case "\$\{FAST_LANE:-all\}" in\n  lint\)[\s\S]*?fast-lint-dependencies\.cjs check[\s\S]*?start frontend-lint frontend_lint[\s\S]*?join_all[\s\S]*?exit 0\n    ;;\n  core\|all\) ;;/);
  assert.ok(s.includes('if [[ "${FAST_LANE:-all}" == all ]]; then start frontend-lint frontend_lint; fi'));
  assert.ok(s.includes('start frontend-typecheck frontend_typecheck'));assert.ok(s.includes('start frontend-unit frontend_unit'));
  assert.ok(s.includes('start backend backend_lane'));assert.ok(s.includes('start desktop desktop_lane'));
  assert.ok(s.includes('start scope-contracts node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs'));
  console.log('TASK16_FAST_SIBLING_LANES_PASS');
+});
+
+test('lint-only archive preserves lockfile closure, required peers, nested resolution, exact cache separation and cold parity',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{closure,resolve,roots}=require('./fast-lint-dependencies.cjs');
+ const lock=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../frontend/package-lock.json'),'utf8')).packages;
+ const keep=closure(lock);
+ for(const root of roots)assert.ok(keep.has('node_modules/'+root));
+ for(const name of ['vite','playwright','@capacitor/cli','@rolldown/binding-linux-x64-gnu'])assert.ok(!keep.has('node_modules/'+name));
+ const nested={'node_modules/a':{},'node_modules/a/node_modules/b':{},'node_modules/b':{}};
+ assert.equal(resolve(nested,'node_modules/a','b'),'node_modules/a/node_modules/b');
+ assert.equal(resolve(nested,'node_modules/a/node_modules/b','b'),'node_modules/a/node_modules/b');
+ const broken={...lock,'node_modules/eslint':{...lock['node_modules/eslint'],dependencies:{missing:'1'}}};
+ assert.throws(()=>closure(broken),/Unresolved lint dependency/);
+ const w=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8'),s=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ assert.ok(w.includes('installed-lint-v1-'));assert.ok(w.includes('frontend/eslint.config.js'));assert.ok(w.includes('scripts/ci/fast-lint-dependencies.cjs'));
+ assert.ok(s.includes('cmp "$RUNNER_TEMP/fast-lint-full.json" "$RUNNER_TEMP/fast-lint-only.json"'));
+ assert.ok(s.includes('FAST_LINT_FULL_PARITY_PASS'));assert.ok(w.includes('FAST_RUNTIME_SCOPE_MS'));
+ assert.ok(!w.includes('restore-keys:'));
+ console.log('TASK16_FAST_LINT_CLOSURE_CONTRACT_PASS');
 });

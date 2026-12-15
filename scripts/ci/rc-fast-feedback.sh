@@ -94,15 +94,33 @@ frontend_lane() {
   join_all
 }
 [[ "${SCOPE_BACKEND:-}" =~ ^(true|false)$ && "${SCOPE_FRONTEND:-}" =~ ^(true|false)$ && "${SCOPE_DESKTOP:-}" =~ ^(true|false)$ ]] || { echo "Invalid scope"; exit 1; }
-# The dedicated lint sibling uses the same exact frontend archive and full lint command.
+# The dedicated lint sibling uses an isolated exact closure archive and full lint command.
 # Core owns every regression and contract, plus typecheck. GitHub requires both
 # sibling jobs; neither can mask failure or cancel the other.
 case "${FAST_LANE:-all}" in
   lint)
     if [[ "$SCOPE_FRONTEND" == true ]]; then
-      install frontend
-      start frontend-lint frontend_lint
-      join_all
+      if [[ "${CACHE_LINT:-false}" == true ]] && (cd frontend; node ../scripts/ci/fast-lint-dependencies.cjs check); then
+        echo "CI_DEPENDENCIES lint exact-cache-hit"
+        start frontend-lint frontend_lint
+        join_all
+      else
+        echo "CI_DEPENDENCIES lint clean-install"
+        (cd frontend; npm ci --ignore-scripts --no-audit --no-fund --prefer-offline)
+        # Cold migration proves full-tree vs closure parity before the new archive is saved.
+        export FAST_LINT_PARITY_FILE="$RUNNER_TEMP/fast-lint-full.json"
+        frontend_lint
+        tar --zstd -cf "$RUNNER_TEMP/fast-lint-full.tar.zst" -C frontend node_modules
+        (cd frontend; node ../scripts/ci/fast-lint-dependencies.cjs prune)
+        tar --zstd -cf "$RUNNER_TEMP/fast-lint-only.tar.zst" -C frontend node_modules
+        echo "FAST_LINT_ARCHIVE_BYTES full=$(stat -c%s "$RUNNER_TEMP/fast-lint-full.tar.zst") closure=$(stat -c%s "$RUNNER_TEMP/fast-lint-only.tar.zst")"
+        export FAST_LINT_PARITY_FILE="$RUNNER_TEMP/fast-lint-only.json"
+        start frontend-lint frontend_lint
+        join_all
+        cmp "$RUNNER_TEMP/fast-lint-full.json" "$RUNNER_TEMP/fast-lint-only.json"
+        echo "FAST_LINT_FULL_PARITY_PASS $(cat "$RUNNER_TEMP/fast-lint-only.json")"
+        unset FAST_LINT_PARITY_FILE
+      fi
     else
       echo "No affected frontend lint executed; this is not a lint PASS." >> "$GITHUB_STEP_SUMMARY"
     fi
