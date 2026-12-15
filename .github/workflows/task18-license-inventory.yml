@@ -16,3 +16,14 @@ jobs:
       - run: python3 -m unittest discover -s desktop/scripts/task18 -p test_license_inventory.py -v
       - if: always()
         run: sha256sum desktop/scripts/task18/verify-license-inventory.py desktop/scripts/task18/test_license_inventory.py
+  native-junction:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-license-windows]')
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s desktop/scripts/task18 -p test_license_windows_native.py -v
+      - if: always()
+        run: Get-FileHash desktop/scripts/task18/verify-license-inventory.py,desktop/scripts/task18/test_license_windows_native.py -Algorithm SHA256
