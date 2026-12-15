@@ -102,7 +102,7 @@ test('single lint worker retains full scope and competing lanes limit background
  assert.ok(w.includes("const cli=fs.realpathSync(process.argv[2])"));
  assert.ok(w.includes("pkg.name==='npm' && path.basename(cli)==='npm-cli.js'"));
  assert.ok(w.includes("execFileSync(process.argv[2],['--version']"));
- assert.ok(w.includes('installed-full-v1-'));
+ assert.ok(w.includes('installed-full-v2-desktop-prod-'));
  assert.ok(!w.includes('node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs'));
  assert.match(s,/start scope-contracts node --test scripts\/ci\/rc-fast-scope.test.cjs scripts\/ci\/task16d-coordination.test.cjs\njoin_all/);
  });
@@ -136,3 +136,47 @@ test('single lint worker retains full scope and competing lanes limit background
  assert.ok(script.includes('eslint.js . --concurrency off --stats --format ../scripts/ci/fast-eslint-profile.cjs'));
  const source=fs.readFileSync(path.resolve(__dirname,'fast-eslint-profile.cjs'),'utf8');assert.ok(source.includes("loadFormatter('stylish')"));assert.ok(source.includes('stylish.format(results)'));
  });
+
+test('FAST desktop production-only cache is isolated from full installs, with exact fallback and unchanged lanes',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const w=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/rc-fast-ci.yml'),'utf8');
+ const s=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
+ assert.ok(w.includes('installed-full-v2-desktop-prod-'));
+ assert.ok(w.includes('installed-v2-desktop-prod-'));
+ assert.equal((w.match(/key: installed-v1-/g)||[]).length,2);
+ assert.ok(!w.includes('restore-keys:'));
+ assert.ok(s.includes('npm ci --ignore-scripts --no-audit --no-fund --prefer-offline --omit=dev'));
+ assert.equal((s.match(/--omit=dev/g)||[]).length,1);
+ assert.ok(s.includes('[[ "$area" != desktop ]] || node ../scripts/ci/fast-dependency-audit.cjs --check-desktop'));
+ assert.ok(s.includes('node ../scripts/ci/fast-dependency-audit.cjs --check-desktop || exit $?'));
+ const audit=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/task16-dependency-cache-audit.yml'),'utf8');
+ assert.ok(audit.includes('installed-full-v1-'));
+ assert.ok(audit.includes('FAST_DEPENDENCY_ARCHIVE_BYTES'));
+ assert.ok(!audit.includes('actions/cache/save'));
+});
+test('desktop cache guard rejects missing, wrong-version, wrong-integrity or dev-only dependencies and audit avoids nested double-counting',()=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const {checkDesktop,inspectArea}=require('./fast-dependency-audit.cjs');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'fast-cache-')),dir=path.join(root,'desktop');
+ const prod={version:'1.0.0',integrity:'sha512-example',resolved:'https://example.invalid/pkg.tgz'};
+ const dev={version:'2.0.0',dev:true};
+ const lock={'':{dependencies:{a:'1.0.0'}},'node_modules/a':prod,'node_modules/a/node_modules/b':prod,'node_modules/dev':dev};
+ const installed={'node_modules/a':prod,'node_modules/a/node_modules/b':prod};
+ const put=(file,content)=>{const target=path.join(dir,file);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,content);};
+ const meta=value=>put('node_modules/.package-lock.json',JSON.stringify({packages:value}));
+ try{
+  put('package-lock.json',JSON.stringify({packages:lock}));
+  put('node_modules/a/package.json','{}');put('node_modules/a/data','abc');
+  put('node_modules/a/node_modules/b/package.json','{}');put('node_modules/a/node_modules/b/data','1234');
+  meta(installed);assert.doesNotThrow(()=>checkDesktop(dir));
+  const report=inspectArea(root,'desktop');
+  assert.equal(report.packageBytes,11);assert.equal(report.packageCount,2);assert.equal(report.devOnlyBytes,0);
+  meta({'node_modules/a':prod});assert.throws(()=>checkDesktop(dir),/Missing desktop production dependency/);
+  meta({...installed,'node_modules/a':{...prod,version:'9'}});assert.throws(()=>checkDesktop(dir),/Unexpected desktop dependency/);
+  meta({...installed,'node_modules/a':{...prod,integrity:'wrong'}});assert.throws(()=>checkDesktop(dir),/Unexpected desktop dependency/);
+  meta({...installed,'node_modules/dev':dev});assert.throws(()=>checkDesktop(dir),/Unexpected desktop dependency/);
+  meta(installed);put('node_modules/dev/package.json','{}');assert.throws(()=>checkDesktop(dir),/Dev-only package present/);
+  fs.rmSync(path.join(dir,'node_modules/dev'),{recursive:true});fs.unlinkSync(path.join(dir,'node_modules/a/package.json'));assert.throws(()=>checkDesktop(dir),/Missing desktop package/);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+ console.log('TASK16_FAST_DEPENDENCY_POLICY_PASS');
+});

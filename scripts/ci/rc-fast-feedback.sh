@@ -52,11 +52,16 @@ install() {
     cd "$area"
     # Exact-key hit only; no fallback to another lockfile/runtime.
     # Missing installation metadata always falls back to a clean install.
-    if [[ "$hit" == true && -f node_modules/.package-lock.json ]]; then
+    if [[ "$hit" == true && -f node_modules/.package-lock.json ]] && { [[ "$area" != desktop ]] || node ../scripts/ci/fast-dependency-audit.cjs --check-desktop; }; then
       echo "CI_DEPENDENCIES $area exact-cache-hit"
     else
       echo "CI_DEPENDENCIES $area clean-install"
-      npm ci --ignore-scripts --no-audit --no-fund --prefer-offline || exit $?
+      if [[ "$area" == desktop ]]; then
+        npm ci --ignore-scripts --no-audit --no-fund --prefer-offline --omit=dev || exit $?
+        node ../scripts/ci/fast-dependency-audit.cjs --check-desktop || exit $?
+      else
+        npm ci --ignore-scripts --no-audit --no-fund --prefer-offline || exit $?
+      fi
     fi
     rm -rf node_modules/.cache node_modules/.tmp
     echo "CI_INSTALL_END $area duration_s=$((SECONDS-begin))"

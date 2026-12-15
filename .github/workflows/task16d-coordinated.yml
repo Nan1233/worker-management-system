@@ -10,6 +10,8 @@ on:
       - 'scripts/ci/task16d-coordination.test.cjs'
       - 'scripts/ci/fast-run-timing.cjs'
       - 'scripts/ci/fast-eslint-profile.cjs'
+      - 'scripts/ci/fast-dependency-audit.cjs'
+      - '.github/workflows/task16-dependency-cache-audit.yml'
   workflow_dispatch:
 permissions:
   contents: read

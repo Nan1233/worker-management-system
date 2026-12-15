@@ -88,7 +88,7 @@ jobs:
             backend/node_modules
             frontend/node_modules
             desktop/node_modules
-          key: installed-full-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', 'frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', 'desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
+          key: installed-full-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', 'frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', 'desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
       - uses: actions/cache/restore@v4
         id: installed-backend
         if: steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
@@ -106,7 +106,7 @@ jobs:
         if: steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
         with:
           path: desktop/node_modules
-          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-desktop-${{ hashFiles('desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
+          key: installed-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-desktop-${{ hashFiles('desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
       - name: Run all affected regression lanes and aggregate exit codes
         env:
           CACHE_BACKEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-backend.outputs.cache-hit == 'true' }}
