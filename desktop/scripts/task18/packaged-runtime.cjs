@@ -1,10 +1,17 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {DatabaseSync}=require('node:sqlite');
+const {DatabaseSync}=require('node:sqlite'),crypto=require('node:crypto');
+const hash=file=>{const h=crypto.createHash('sha256'),fd=fs.openSync(file,'r'),buf=Buffer.alloc(1024*1024);try{let n;while((n=fs.readSync(fd,buf,0,buf.length,null))>0)h.update(buf.subarray(0,n));return h.digest('hex');}finally{fs.closeSync(fd);}};
 async function run({window,acceptance:a,app,runFresh}){
  const evidence=path.join(a.root,'evidence-'+a.phase);
  try{
-  a.assertPath(evidence);assert.equal(app.isPackaged,true);assert.equal(require('../../package.json').ktcTask18Package,true);
+  a.assertPath(evidence);assert.equal(app.isPackaged,true);assert.equal(app.isReady(),true);
+  const metadata=require('../../package.json');assert.equal(metadata.ktcTask18Package,true);assert.equal(metadata.ktcAcceptanceProfile,true);assert.equal(metadata.ktcDeploymentEnvironment,'acceptance');assert.equal(metadata.ktcTask18Schema,a.schema);
+  assert.equal(await window.webContents.executeJavaScript('window.ktcDesktop.isDesktop'),true);
+  assert.equal(await window.webContents.executeJavaScript('typeof require'),'undefined');
+  const outer=process.env.PORTABLE_EXECUTABLE_FILE||null;assert.equal(Boolean(outer),a.kind==='portable');
+  const proof=path.join(a.root,'runtime-identity-'+a.phase+'.json');a.assertPath(proof);
+  fs.writeFileSync(proof,JSON.stringify({identity:a.identity.id,kind:a.kind,phase:a.phase,schema:a.schema,version:app.getVersion(),electron:process.versions.electron,arch:process.arch,packaged:true,ready:true,pid:process.pid,ppid:process.ppid,exe:process.execPath,exeSha256:hash(process.execPath),portableOuter:outer,portableSha256:outer?hash(outer):null,root:a.root,userData:app.getPath('userData'),database:a.database,exportRoot:a.dirs.exports,api:process.env.KTC_API_URL,profile:metadata.ktcDeploymentEnvironment},null,2),{flag:'wx'});
   if(!a.existing)return await runFresh({window,acceptance:a,app,evidence});
   fs.mkdirSync(evidence);a.assertDatabase();
   const db=new DatabaseSync(a.database,{readOnly:true});
@@ -25,7 +32,9 @@ async function run({window,acceptance:a,app,runFresh}){
     a.selectImport(copy);const preview=await invoke('previewReportImport',token);assert.equal(preview.detected,1);assert.equal(preview.changes[0].id,18001);
     const applied=await invoke('applyReportImport',token,copy);assert.equal(applied.succeeded,1);assert.equal(applied.failed,0);
     const exported=await invoke('syncProcessExcel',token,'2026-12-14',['MAI']);assert.equal(exported.success,true);
-    const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(exported.files[0].filePath);const m=wb.getWorksheet('_KTC_SYNC');assert.equal(JSON.parse(m.getCell('D3').value).tt_ok,193);assert.equal(m.getCell('A3').value,18001);fs.copyFileSync(exported.files[0].filePath,path.join(evidence,'upgrade-MAI.xlsx'));
+    const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(exported.files[0].filePath);const m=wb.getWorksheet('_KTC_SYNC');assert.equal(m.state,'veryHidden');assert.equal(JSON.parse(m.getCell('D3').value).tt_ok,193);assert.equal(m.getCell('A3').value,18001);assert.equal(m.getCell('B3').value,db.prepare('SELECT updated_at FROM synthetic_reports WHERE id=18001').get().updated_at);
+    const config=JSON.parse(m.getCell('A1').value),ws=wb.getWorksheet(config.sheetName),idIndex=config.columns.find(c=>c.key==='id').index,okIndex=config.columns.find(c=>c.key==='ok').index;let ids=0;ws.eachRow(r=>{if(r.getCell(idIndex).value===18001){ids++;assert.equal(r.getCell(okIndex).value,193);}});assert.equal(ids,1);
+    fs.copyFileSync(exported.files[0].filePath,path.join(evidence,'upgrade-MAI.xlsx'));
    }
    const final=db.prepare('SELECT * FROM synthetic_reports WHERE id=18001').get();assert.equal(final.output,a.phase==='upgrade'?193:192);assert.equal(final.revision,a.phase==='upgrade'?3:2);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_mutations').get().n,final.revision);
    db.exec('VACUUM INTO '+"'"+path.join(evidence,'after.sqlite').replace(/'/g,"''")+"'");

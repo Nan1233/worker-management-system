@@ -10,7 +10,9 @@
     "electron/**/*",
     "package.json",
     "scripts/task18/runtime-electron.cjs",
-    "scripts/task18/packaged-runtime.cjs"
+    "scripts/task18/packaged-runtime.cjs",
+    "assets/icon.png",
+    "assets/icon.ico"
   ],
   "win": {
     "target": [
@@ -41,7 +43,9 @@
     "shortcutName": "KTC Task18 Acceptance",
     "deleteAppDataOnUninstall": false,
     "artifactName": "KTC-Task18-Setup.exe",
-    "perMachine": false
+    "perMachine": false,
+    "runAfterFinish": false,
+    "allowElevation": false
   },
   "portable": {
     "artifactName": "KTC-Task18-Portable.exe"

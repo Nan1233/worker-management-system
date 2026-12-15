@@ -1,5 +1,7 @@
 name: Task18.3 packaged acceptance (budget-gated)
 on:
+  push:
+    branches: [validation/task18-windows-office2016]
   workflow_dispatch:
     inputs:
       zero_cost_verified:
@@ -14,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   packaged:
-    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && inputs.zero_cost_verified == true
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && github.event.repository.private == false && ((github.event_name == 'push' && contains(github.event.head_commit.message || '', '[task18.3-runtime]')) || (github.event_name == 'workflow_dispatch' && inputs.zero_cost_verified == true))
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -22,6 +24,7 @@ jobs:
         working-directory: desktop
     env:
       KTC_TASK18_BUDGET_VERIFIED: '1'
+      KTC_TASK18_ARTIFACTS: ${{ github.event_name == 'workflow_dispatch' && inputs.zero_cost_verified == true && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,18 +40,19 @@ jobs:
         shell: pwsh
         run: ./scripts/task18/packaged-acceptance.ps1
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.zero_cost_verified == true
         with:
           name: task18-packaged-evidence
           path: |
             desktop/task18-install.log
             desktop/task18-preflight.log
             desktop/task18-smoke.log
+            desktop/task18-electron-install.log
             desktop/task18-packaged-evidence/
           retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.zero_cost_verified == true
         with:
           name: task18-acceptance-exes
           path: |

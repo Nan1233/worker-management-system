@@ -19,7 +19,7 @@ try{
  // guarantees the JS wrapper, not its downloaded executable.
  const installer=path.resolve(packageRoot,installed.bin['install-electron']);
  assert.equal(path.dirname(installer),packageRoot);assert.ok(fs.statSync(installer).isFile());
- run(process.execPath,[installer],{log:'task18-smoke.log'});
+ run(process.execPath,[installer],{log:'task18-electron-install.log'});
  const executable=require(packageRoot);
  assert.equal(typeof executable,'string');
  const real=fs.realpathSync(executable),expected=fs.realpathSync(path.join(packageRoot,'dist','electron.exe'));

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   windows:
-    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && !contains(github.event.head_commit.message || '', '[task18.1]') && !contains(github.event.head_commit.message || '', '[task18.2]')
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && !contains(github.event.head_commit.message || '', '[task18.1]') && !contains(github.event.head_commit.message || '', '[task18.2]') && !contains(github.event.head_commit.message || '', '[task18.3-runtime]')
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
