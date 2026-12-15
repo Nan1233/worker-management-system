@@ -40,7 +40,9 @@ jobs:
         run: |
           $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
           $out=Join-Path $env:RUNNER_TEMP 'AcceptanceGui-compile-only.exe'
-          & $csc /nologo /target:winexe /codepage:65001 /out:$out /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll desktop/scripts/task18/AcceptanceGui.cs
+          $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
+          $compilerArgs=@('/nologo','/target:winexe','/codepage:65001',('/out:'+$out),'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.IO.Compression.dll','/reference:System.IO.Compression.FileSystem.dll',$source)
+          & $csc @compilerArgs
           if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $out)){throw 'GUI compile failed'}
           Write-Host 'ACCEPTANCE_GUI_COMPILE_PASS (no package)'
           Remove-Item -LiteralPath $out -Force
