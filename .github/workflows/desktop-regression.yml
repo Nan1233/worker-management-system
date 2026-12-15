@@ -1,6 +1,8 @@
 name: Desktop Regression Validation
 
 on:
+  push:
+    branches: [parallel/task18-completion]
   pull_request:
     branches-ignore: [test]
     paths:
@@ -40,6 +42,22 @@ jobs:
         run: npm run test:startup-performance && npm run test:startup-crash
       - name: Build Windows x64 portable EXE (TEST profile)
         run: npm run dist:portable:quick
+      - name: Build Windows x64 Setup (TEST profile, no publish)
+        run: npm run dist:setup:quick
+      - name: Verify Setup EXE exists
+        shell: pwsh
+        run: |
+          $exe = 'release/KTC-Production-Control-Setup.exe'
+          if (-not (Test-Path $exe)) { throw "Setup executable missing" }
+          if ((Get-Item $exe).Length -lt 1000000) { throw "Setup executable unexpectedly small" }
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
+      - name: Upload unsigned TEST Setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: ktc-setup-test-windows-x64
+          path: desktop/release/KTC-Production-Control-Setup.exe
+          if-no-files-found: error
+          retention-days: 3
       - name: Verify portable EXE exists
         shell: pwsh
         run: |

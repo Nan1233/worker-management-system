@@ -1,6 +1,8 @@
 name: Phase 3 Desktop Excel Acceptance
 
 on:
+  push:
+    branches: [parallel/task18-completion]
   workflow_dispatch:
 
 permissions:

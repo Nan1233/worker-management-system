@@ -45,3 +45,31 @@ test("retention keeps the newest date when daily policy is one and other limits 
     assert.deepEqual(await fs.readdir(dir), [newer]);
   });
 });
+
+test("invalid calendar suffix cannot cause deletion of a recoverable workbook", async () => {
+  await withTempDir(async (dir) => {
+    const ExcelJS = require("exceljs");
+    const folder = path.join(dir, "2026", "02");
+    await fs.mkdir(folder, { recursive: true });
+    const names = ["report_2026-02-28.xlsx", "report_2026-02-30.xlsx"];
+    for (const name of names) {
+      const book = new ExcelJS.Workbook();
+      const sheet = book.addWorksheet("Production");
+      sheet.getCell("A1").value = 40;
+      sheet.getCell("B1").value = { formula: "A1*2", result: 80 };
+      sheet.getCell("B1").numFmt = "0.00";
+      await book.xlsx.writeFile(path.join(folder, name));
+    }
+    const before = await Promise.all(names.map(name => fs.readFile(path.join(folder, name))));
+    const retention = createExcelBackupRetention();
+    await retention.compactCompletedBackupMonths(dir, "2026", "03");
+    await retention.pruneExcelBackupRetention(dir, { daily: 1, weekly: 0, monthly: 0 });
+    for (const [i, name] of names.entries()) {
+      assert.deepEqual(await fs.readFile(path.join(folder, name)), before[i]);
+      const restored = new ExcelJS.Workbook();
+      await restored.xlsx.readFile(path.join(folder, name));
+      assert.deepEqual(restored.getWorksheet("Production").getCell("B1").value, { formula: "A1*2", result: 80 });
+      assert.equal(restored.getWorksheet("Production").getCell("B1").numFmt, "0.00");
+    }
+  });
+});

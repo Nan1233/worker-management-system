@@ -23,7 +23,7 @@ function resolveBackupFolderName({ relativePath, filePath }) {
 function backupSeriesKey(fileName) {
   const value = path.basename(String(fileName || ''));
   const match = value.match(/_(\d{4}-\d{2}-\d{2})\.xlsx$/i);
-  return match ? value.slice(0, match.index) : value;
+  return match && backupDateFromName(value) ? value.slice(0, match.index) : value;
 }
 
 async function keepOnlyLastBackupInMonth(monthFolder) {
@@ -93,7 +93,7 @@ function backupDateFromName(fileName) {
   const match = String(fileName || '').match(/_(\d{4})-(\d{2})-(\d{2})\.xlsx$/i);
   if (!match) return null;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return Number.isNaN(date.getTime()) ? null : date;
+  return Number.isNaN(date.getTime()) || date.getFullYear() !== Number(match[1]) || date.getMonth() + 1 !== Number(match[2]) || date.getDate() !== Number(match[3]) ? null : date;
 }
 
 function backupDayKey(date) {
