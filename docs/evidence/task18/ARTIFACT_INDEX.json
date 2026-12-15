@@ -153,6 +153,20 @@
       "scope": "9 PASS, 4 new +5 rechecks; polling not hard quota or sandbox",
       "evidence": "docs/evidence/task18/watchdog-run-49573630093.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49573630093"
+    },
+    {
+      "run": 49576529956,
+      "job": 152656007589,
+      "source": "a25522e8b6f0c075a6746f4693fbd92ce64cadf2",
+      "type": "standalone technical GUI EXE",
+      "scope": "12/12 self-test PASS; 4 new trust checks, 8 affected checks; no Office/native UI or distribution",
+      "filename": "KTC-Task18-Acceptance.exe",
+      "bytes": 59535872,
+      "sha256": "2bc908598c83b8210c4f44e7ab89edd5feb9c15191803633b7238254325d35d5",
+      "storage_status": "LOG_ONLY",
+      "release_url": null,
+      "evidence": "docs/evidence/task18/standalone-gui-run-49576529956.txt",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49576529956"
     }
   ],
   "technical_checkpoint": {
