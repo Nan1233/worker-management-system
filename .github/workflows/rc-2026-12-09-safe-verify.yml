@@ -1,8 +1,9 @@
 name: RC 2026-12-09 Safe Source Verification (no deploy)
 # Acceptance checkpoint: GC focused HTTP 7/7 on 345925ce4be3dd9c69e3773828d03b4527e00d45.
 on:
+  workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09, fix/gc-accounting-completion]
+    branches: [fix/release-candidate-2026-12-09]
     paths:
       - '.github/workflows/rc-2026-12-09-safe-verify.yml'
   pull_request:

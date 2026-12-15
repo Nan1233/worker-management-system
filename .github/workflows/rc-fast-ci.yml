@@ -1,7 +1,8 @@
 name: RC FAST CI (development feedback only)
 on:
+  workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', 'fix/gc-accounting-completion']
+    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
         run: |
-          node --test scripts/ci/rc-fast-scope.test.cjs
+          node --test scripts/ci/rc-fast-scope.test.cjs scripts/ci/task16d-coordination.test.cjs
           node scripts/ci/rc-fast-scope.cjs
           ready=false
           if [[ "${RUNNER_ARCH:-}" == X64 && -n "${RUNNER_TOOL_CACHE:-}" ]]; then

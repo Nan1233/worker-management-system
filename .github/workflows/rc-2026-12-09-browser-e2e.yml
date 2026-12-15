@@ -1,7 +1,8 @@
 name: RC Browser E2E (disposable, no deploy)
 on:
+  workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09, fix/gc-accounting-completion]
+    branches: [fix/release-candidate-2026-12-09]
     paths:
       - 'scripts/ci/rc-fast-feedback.sh'
       - '.github/workflows/task15-security-http.yml'

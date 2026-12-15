@@ -1,8 +1,9 @@
 name: Task15 Security HTTP (disposable, no deploy)
 on:
+  workflow_call:
   workflow_dispatch:
   push:
-    branches: ['fix/security-task15', 'fix/gc-accounting-completion']
+    branches: ['fix/security-task15']
     paths:
       - 'scripts/ci/rc-fast-feedback.sh'
       - 'backend/**'
