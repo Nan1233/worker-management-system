@@ -10,9 +10,9 @@ const {readExcelChanges}=require('../../../desktop/electron/excelDbSync.cjs');
 // Independent literal owner-v1 XLBV direct mapping: eligible hours L, not net K.
 // SX3 operational plan only; score is explicitly unavailable.
 const cases=[
- {code:'XLBV',slug:'bavia',pid:6,worker:'E2E-W1',manager:'e2e-manager',product:'0603',day:1,training:100,net:2,gross:2,cut:0,eligible:1,ok:80,plan:100,percent:80,score:10,sheet:'XLBV',okCol:'K',cells:{H:0,J:1,K:80,M:2,P:100,Q:80,R:.8,U:0}},
- {code:'XLBV',slug:'bavia',pid:6,worker:'E2E-W1',manager:'e2e-manager',product:'0603',day:2,training:100,net:2,gross:2,cut:0,eligible:0,ok:40,plan:0,percent:null,score:null,sheet:'XLBV',okCol:'K',cells:{H:0,J:1,K:40,M:2,P:0,Q:40,U:0}},
- {code:'SX3',slug:'sx3',pid:9,worker:'E2E-LIFE-SX3',manager:'e2e-life-manager',product:'E2ELIFESX3',day:1,training:100,net:2,gross:2,cut:0,eligible:null,ok:40,plan:200,percent:20,score:null,sheet:'SẢN XUẤT 3',okCol:'S',cells:{K:2,L:2,M:0,N:100,P:40,Q:.2,S:40,T:0}}
+ {code:'XLBV',slug:'bavia',pid:6,worker:'E2E-W1',manager:'e2e-manager',product:'0603',day:1,training:100,net:2,gross:2,cut:0,eligible:1,rate:80,ok:80,plan:80,percent:100,score:25,sheet:'XLBV',okCol:'K',cells:{H:0,J:1,K:80,M:2,P:80,Q:80,R:1,U:0}},
+ {code:'XLBV',slug:'bavia',pid:6,worker:'E2E-W1',manager:'e2e-manager',product:'0603',day:2,training:100,net:2,gross:2,cut:0,eligible:0,rate:80,ok:40,plan:0,percent:null,score:null,sheet:'XLBV',okCol:'K',cells:{H:0,J:1,K:40,M:2,P:0,Q:40,U:0}},
+ {code:'SX3',slug:'sx3',pid:9,worker:'E2E-LIFE-SX3',manager:'e2e-life-manager',product:'E2ELIFESX3',day:1,training:100,net:2,gross:2,cut:0,eligible:null,rate:100,ok:40,plan:200,percent:20,score:null,sheet:'SẢN XUẤT 3',okCol:'S',cells:{K:2,L:2,M:0,N:200,P:40,Q:.2,S:40,T:0}}
 ] as const;
 for(const c of cases)test('TASK17-E2E-02 '+c.code+' L='+c.eligible+' Browser SQL XLSX',async({browser,request})=>{
  test.setTimeout(180000);
@@ -65,9 +65,9 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' L='+c.eligible+' Browser SQL
   const posting=worker.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,'')==='/api/production-temp'&&r.request().method()==='POST');
   await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();const created=await posting;expect(created.status(),await created.text()).toBe(201);
   const body=created.request().postDataJSON();
-  expect(fields(body,['total_time','actual_time','deduction_time','standard_output','actual_output','tt_ok','tt_ng'])).toEqual([c.gross,c.net,c.cut,100,c.ok,c.ok,0]);
+  expect(fields(body,['total_time','actual_time','deduction_time','standard_output','actual_output','tt_ok','tt_ng'])).toEqual([c.gross,c.net,c.cut,c.rate,c.ok,c.ok,0]);
   if(c.code==='XLBV')expect(body.extra_data.xlbv_mapping_v1).toMatchObject({version:'xlbv-v1',classification:'DIRECT',eligibleHours:c.eligible});
-  const assertMapping=(p:any)=>{const m=json(p.extra_data)?.xlbv_mapping_v1;if(c.code==='XLBV')expect(m).toMatchObject({version:'xlbv-v1',classification:'DIRECT',eligibleHours:c.eligible,workerHours:2,hourlyRate:100,trainingFactor:1,output:c.ok,ok:c.ok,ng:0});else expect(m).toBeUndefined();};
+  const assertMapping=(p:any)=>{const m=json(p.extra_data)?.xlbv_mapping_v1;if(c.code==='XLBV')expect(m).toMatchObject({version:'xlbv-v1',classification:'DIRECT',eligibleHours:c.eligible,workerHours:2,hourlyRate:c.rate,trainingFactor:1,output:c.ok,ok:c.ok,ng:0});else expect(m).toBeUndefined();};
   const tempId=Number((await created.json()).id);expect(tempId).toBeGreaterThan(0);
   const ca={requestId:created.headers()['x-request-id'],entityType:'temp_report',entityId:null,action:'CREATE',status:201};await barrier.wait(ca);
 
@@ -75,7 +75,7 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' L='+c.eligible+' Browser SQL
   const pending=(await get('/api/production-temp/'+tempId,wh)).data;
   const [[sqlPending]]=await db.query('SELECT * FROM production_reports_temp WHERE id=?',[tempId]);
   const keys=['total_time','actual_time','deduction_time','standard_output','training_percent_snapshot','actual_output','tt_ok','tt_ng'];
-  const expected=[c.gross,c.net,c.cut,100,c.training,c.ok,c.ok,0];
+  const expected=[c.gross,c.net,c.cut,c.rate,c.training,c.ok,c.ok,0];
   for(const p of [pending,sqlPending]){expect(fields(p,keys)).toEqual(expected);expect(p.status).toBe('pending');assertMapping(p);}
 
   expect(String(pending.work_date).slice(0,10)).toBe(date);
@@ -136,7 +136,9 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' L='+c.eligible+' Browser SQL
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
   const sync=wb.getWorksheet('_KTC_SYNC');expect(sync.state).toBe('veryHidden');const meta=json(sync.getCell('A1').value);
   expect(meta.sheetName).toBe(c.sheet);expect(meta.processCode).toBe(c.code);
-  const sheet=wb.getWorksheet(c.sheet),idCol=meta.columns.find((x:any)=>x.key==='id').index;expect(sheet.getColumn(idCol).hidden).toBe(true);
+  const sheet=wb.getWorksheet(c.sheet),idCol=meta.columns.find((x:any)=>x.key==='id').index;expect(sheet.getColumn(idCol).hidden).toBe(c.code!=='SX3');
+  // SX3 uses the generated company layout, whose reconciliation ID is intentionally visible and last.
+  if(c.code==='SX3'){expect(sheet.getCell(5,idCol).value).toBe('ID');expect(idCol).toBe(Math.max(...meta.columns.map((m:any)=>m.index)));}
   const rows:any[]=[];sheet.eachRow((r:any)=>{if(r.getCell(idCol).value===id)rows.push(r);});expect(rows).toHaveLength(1);
   const x=rows[0];expect(x.getCell(c.code==='XLBV'?'C':'B').value).toBe(workerCode);
   for(const [col,n] of Object.entries(c.cells))expect(value(x.getCell(col)),c.code+' '+col).toBeCloseTo(n,8);
