@@ -21,7 +21,7 @@ async function main(){
  for(const [code,pid,sheet,output,ok,ng,plan,ratio,rate,hours,qty,bad,expected,achievement] of cases){
   const id=18000+pid,good=qty-bad;
   const report={id,worker_id:pid,worker_code:'OF'+pid,full_name:'Synthetic OF '+code,process_code:code,process_id:pid,work_date:manifest.date,created_at:manifest.date+'T01:00:00Z',updated_at:manifest.date+'T02:00:00Z',shift:'A',status:'approved',dataSource:'production_reports',isApprovedDatabaseRecord:true,operation_mode:'MANUAL',operation_type:'CUT',machine_no:'OF-M',product_code:'OF-P',product_name:'OF-P',total_time:hours,actual_time:hours,deduction_time:0,standard_output:rate,training_percent_snapshot:100,training_percent:100,actual_output:qty,tt_ok:good,tt_ng:bad,deductions:[],defects:bad?[{defect_type_code:'CAN01',defect_type_name:'CAN01',defect_quantity:bad}]:[],note:'synthetic only'};
-  if(code==='XLBV')report.extra_data={xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',eligibleHours:0,workerHours:2,hourlyRate:80,trainingFactor:1,output:40,ok:40,ng:0}};
+  if(code==='XLBV')report.extra_data={xlbv_mapping_v1:{version:'xlbv-v1',classification:'DIRECT',maxReportHours:12,eligibleHours:0,workerHours:2,hourlyRate:80,trainingFactor:1,output:40,ok:40,ng:0}};
   if(code==='K2')report.extra_data={k2_shortage_hours:0};
   const payload={yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{[code]:{reports:[report]}}};
   const built=await buildProcessWorkbookLocal({date:manifest.date,payload,processCode:code});

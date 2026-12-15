@@ -1,0 +1,24 @@
+name: Task18 XLBV fixture regression
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message || '', '[task18-xlbv-fixture]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - run: node scripts/task18/test-xlbv-fixture.cjs
+        working-directory: desktop
+      - if: always()
+        run: sha256sum desktop/scripts/task18/generate.cjs desktop/scripts/task18/test-xlbv-fixture.cjs
