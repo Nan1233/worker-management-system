@@ -386,7 +386,20 @@ const machineAutocompleteOptions =
 
     // KQD is an ordinary NG defect: actual output is always TT OK + every NG.
     useEffect(() => {
-        if (!isRestoringDraftRef.current) setForm(current => processCode === "K2" ? (current.k2WorkbookMode === "K2" && current.k2ShortageHours !== "" ? current : { ...current, k2WorkbookMode: "K2", k2ShortageHours: "0" }) : (current.k2WorkbookMode ? { ...current, k2WorkbookMode: "", k2ShortageHours: "" } : current));
+        // Draft restore flips a ref asynchronously; that does not schedule this
+        // effect again. Initialize K2 even during restore, then preserve any
+        // explicit restored F (including zero) when the draft arrives.
+        if (processCode === "K2") {
+            setForm(current => {
+                const shortage = String(current.k2ShortageHours ?? "").trim();
+                if (current.k2WorkbookMode === "K2" && shortage !== "") return current;
+                const f = shortage === "" ? "0" : shortage;
+                return { ...current, k2WorkbookMode: "K2", k2ShortageHours: f,
+                    totalTime: String((Number(current.actualTime) || 0) + Number(f)) };
+            });
+        } else if (!isRestoringDraftRef.current) {
+            setForm(current => current.k2WorkbookMode ? { ...current, k2WorkbookMode: "", k2ShortageHours: "" } : current);
+        }
     }, [processCode, form.k2ShortageHours, form.k2WorkbookMode]);
 
     const calculateActualOutput = (values: FormState): number =>

@@ -25,6 +25,8 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' F='+c.shortage+' Browser SQL
   const worker=await mobile.newPage(),manager=await management.newPage(),admin=await adminContext.newPage();
   const workerCode='E2E-LIFE-'+c.code,product='E2ELIFE'+c.code;
   await loginWorker(worker,workerCode);await worker.goto(route('/worker/process/'+c.slug));
+  // Fresh contexts exercise the asynchronous no-draft initialization path.
+  if(c.code==='K2')await expect(worker.locator('#k2-shortage-hours')).toHaveValue('0',{timeout:20000});
   await worker.selectOption('#workerWorkDate',{index:c.day});const date=await worker.locator('#workerWorkDate').inputValue();
   await worker.locator('input[name=shift]').first().check({force:true});
   const input=worker.locator('#productName');await expect(input).toBeEnabled({timeout:20000});await input.fill(product);
