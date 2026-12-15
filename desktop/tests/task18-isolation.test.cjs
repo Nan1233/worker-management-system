@@ -8,7 +8,7 @@ test('ordinary TEST/production remain unchanged; explicit source or acceptance p
   assert.throws(()=>requested({ktcDeploymentEnvironment:profile},{KTC_TASK18_ACCEPTANCE:'1'},true),blocked);
  }
  assert.equal(requested({}, {KTC_TASK18_ACCEPTANCE:'1'},false),true);
- assert.equal(requested({ktcAcceptanceProfile:true},{},true),true);
+ assert.throws(()=>requested({ktcAcceptanceProfile:true},{},true),blocked); // legacy package metadata alone is no longer sufficient
 });
 test('invalid flags, package metadata, and conflicting external configuration fail closed',()=>{
  for(const flag of ['','0','true','production']) assert.throws(()=>requested({}, {KTC_TASK18_ACCEPTANCE:flag},false),blocked);

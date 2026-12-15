@@ -40,7 +40,7 @@ async function runFresh({window,acceptance:a,app,evidence=path.resolve(process.c
   };
   const edit=async(file,value)=>{const v=await read(file);v.sheet.getCell(v.row,v.ok).value=value;await v.book.xlsx.writeFile(file);};
   const copy=(src,name)=>{const f=path.join(a.dirs.imports,name);a.assertPath(f);fs.copyFileSync(src,f);return f;};
-  if(a.persistent){assert.equal(app.isPackaged,true);assert.equal(require('../../package.json').ktcDeploymentEnvironment,'acceptance');assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n,1);db.exec('VACUUM INTO '+"'"+path.join(evidence,'before.sqlite').replace(/'/g,"''")+"'");}
+  if(a.persistent){assert.equal(app.isPackaged,true);assert.equal(require('../../package.json').ktcDeploymentEnvironment,'acceptance');assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n,1);assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');db.exec('VACUUM INTO '+"'"+path.join(evidence,'before.sqlite').replace(/'/g,"''")+"'");}
   const before=expectState(190,0);mark('isolated-profile-and-db',before);
   stage='export';
   const exported=await invoke('syncProcessExcel',token,date,['MAI']);assert.equal(exported.success,true,JSON.stringify(exported));assert.equal(exported.files.length,1);

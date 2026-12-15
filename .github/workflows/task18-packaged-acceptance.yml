@@ -16,7 +16,7 @@ jobs:
   packaged:
     if: github.ref == 'refs/heads/validation/task18-windows-office2016' && inputs.zero_cost_verified == true
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: desktop
@@ -42,6 +42,8 @@ jobs:
           name: task18-packaged-evidence
           path: |
             desktop/task18-install.log
+            desktop/task18-preflight.log
+            desktop/task18-smoke.log
             desktop/task18-packaged-evidence/
           retention-days: 1
           if-no-files-found: error
@@ -50,8 +52,9 @@ jobs:
         with:
           name: task18-acceptance-exes
           path: |
-            desktop/release-task18/KTC-Task18-Setup.exe
-            desktop/release-task18/KTC-Task18-Portable.exe
+            desktop/release-task18/1.9.26/KTC-Task18-Setup.exe
+            desktop/release-task18/1.9.26/KTC-Task18-Portable.exe
+            desktop/release-task18/1.9.27/KTC-Task18-Setup.exe
           retention-days: 1
           compression-level: 0
           if-no-files-found: error

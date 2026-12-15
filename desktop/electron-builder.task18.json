@@ -9,7 +9,6 @@
     "electron/monthlyWorkbookLocal.cjs",
     "electron/**/*",
     "package.json",
-    "frontend/dist/**/*",
     "scripts/task18/runtime-electron.cjs",
     "scripts/task18/packaged-runtime.cjs"
   ],
@@ -47,7 +46,7 @@
   "portable": {
     "artifactName": "KTC-Task18-Portable.exe"
   },
-  "compression": "maximum",
+  "compression": "normal",
   "mac": {
     "target": [
       "dmg",
@@ -95,6 +94,7 @@
   "extraMetadata": {
     "ktcAcceptanceProfile": true,
     "ktcTask18Package": true,
-    "ktcDeploymentEnvironment": "acceptance"
+    "ktcDeploymentEnvironment": "acceptance",
+    "ktcTask18Schema": 1
   }
 }
