@@ -1,0 +1,184 @@
+
+## T18-D6 preflight checkpoint — scoped PASS, actual OPEN
+Source 590df478152922d164d10e541e2b24bab1115957; trust/input binding run 49609032689 job 152772916541 7/7; consolidated run 49609032673 Ubuntu 152772916684 60/60 Windows 152772916067 23/23; 90 executions PASS 0 FAIL 0 SKIP. Dedicated run 49609032601 skipped as intended. Historical distinct 236 (228+4 earlier trust+3 binding+1 unpacked runtime preservation). SAME_RUN_TECHNICAL_ONLY; external authenticity NOT_ASSESSED; distribution approval false. Actual build and verification OPEN; authorization BLOCKED. Official 85% 17/20; preserve scoped A/B/C D1-D5, SX3 NULL CAN/EP OFF. Evidence docs/evidence/task18/d6-preflight-run-49609032689-49609032673.txt.
+Job 152772916541
+2026-12-15T17:58:27.9406747Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:58:28.2749382Z Ran 7 tests in 0.053s
+2026-12-15T17:58:28.2749687Z OK
+2026-12-15T17:58:28.2754505Z D6_TRUST_REGRESSION {"status": "VERIFIED", "scope": "SAME_RUN_TECHNICAL_ONLY", "source": "590df478152922d164d10e541e2b24bab1115957", "run": "49609032689", "files": 3, "components": 2, "inventory_sha256": "b8c01f440aac67c8b0007800427a7c471bb03528e037f5d5f16772d59d8301b4", "sbom_sha256": "b3ce85df2f10857d6df23b56e27111cc37a4a198f2fbf0af14f42f05100cc063", "manifest_sha256": "7448dbb5057b643645a721245b369b098b4ba292ecdbfe74d8e1ee47bf435979", "expected_sha256": "62de8a5cbcb96ae190aa9723fcd22628ccd8e5e83e11fe8adf70ffec47e414bf", "runtime_sha256": "ffbf7ca30c3440aba79cd2ff93468d9ddc61c3edadfb0b326c57e7e5c42959ed", "lock_sha256": "18d62edc4d2ceb282985c678f40387a4ea3e3d04b1be5db5bc489dad587d63f5", "external_authenticity": "NOT_ASSESSED", "distribution_approval": false}
+2026-12-15T17:58:28.3081535Z b9438670ea28140058ba82343714a842465fd7e932583ca211e6168087123c0a  desktop/scripts/task18/d6-same-run-review.py
+2026-12-15T17:58:28.3082662Z 73068a8eb1a576e5a00692e16a8424ecb924ec08f959a292765de4c878a5c2f1  desktop/scripts/task18/test_d6_same_run_review.py
+2026-12-15T17:58:28.3083909Z 0b65ecce9e1f2fd338096a837086b4336112ba1a8caff5119579c1b8a85ed9df  desktop/scripts/task18/d6-collect-inputs.py
+2026-12-15T17:58:28.3084967Z 335961c848058ce7a05108b602a17126688bf609d608519b9a37af364607dab3  desktop/scripts/task18/test_d6_collect_inputs.py
+2026-12-15T17:58:28.3085873Z fd878cb497c1de1d0a8929604a51b03f38c7acf559bd79d14549e7c0475e0880  desktop/scripts/task18/verify-standard-sbom.py
+2026-12-15T17:58:28.3086515Z c69db4d2d3b2dafb7f9313728799c21ed43820e5810fb815d86f430e81201208  desktop/scripts/task18/sbom-components.py
+
+Job 152772916684
+2026-12-15T17:58:28.7946993Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:58:29.1987694Z Ran 17 tests in 0.058s
+2026-12-15T17:58:29.1988511Z OK
+2026-12-15T17:58:29.1998620Z D5_SUITE {"id": "D1-ASAR", "scope": "D1", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 17, "executed": 17, "passed": 17, "failed": 0, "skipped": 0, "tests": ["test_sbom_asar.AsarTests.test_case_collision", "test_sbom_asar.AsarTests.test_count_limit", "test_sbom_asar.AsarTests.test_duplicate_json", "test_sbom_asar.AsarTests.test_extra", "test_sbom_asar.AsarTests.test_invalid_offset", "test_sbom_asar.AsarTests.test_limits", "test_sbom_asar.AsarTests.test_missing", "test_sbom_asar.AsarTests.test_nested_integration", "test_sbom_asar.AsarTests.test_no_integrity_independent_oracle", "test_sbom_asar.AsarTests.test_overlap", "test_sbom_asar.AsarTests.test_packed_tamper", "test_sbom_asar.AsarTests.test_real_oracle", "test_sbom_asar.AsarTests.test_root_integration", "test_sbom_asar.AsarTests.test_symlink", "test_sbom_asar.AsarTests.test_truncated", "test_sbom_asar.AsarTests.test_unpacked_tamper", "test_sbom_asar.AsarTests.test_unsafe"]}
+2026-12-15T17:58:29.2260218Z Ran 16 tests in 0.024s
+2026-12-15T17:58:29.2260725Z OK
+2026-12-15T17:58:29.2270124Z D5_SUITE {"id": "D3-MAP", "scope": "D3", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 16, "executed": 16, "passed": 16, "failed": 0, "skipped": 0, "tests": ["test_sbom_components.MappingTests.test_alias", "test_sbom_components.MappingTests.test_bad_hash", "test_sbom_components.MappingTests.test_dev_shipped", "test_sbom_components.MappingTests.test_duplicate", "test_sbom_components.MappingTests.test_electron", "test_sbom_components.MappingTests.test_generator_and_versions", "test_sbom_components.MappingTests.test_gui_runtime", "test_sbom_components.MappingTests.test_installer", "test_sbom_components.MappingTests.test_lock_mismatch", "test_sbom_components.MappingTests.test_missing_owner", "test_sbom_components.MappingTests.test_no_evidence", "test_sbom_components.MappingTests.test_provenance", "test_sbom_components.MappingTests.test_seven_tamper", "test_sbom_components.MappingTests.test_unknown_layer", "test_sbom_components.MappingTests.test_unknown_native", "test_sbom_components.MappingTests.test_unpacked_owner"]}
+2026-12-15T17:58:30.1475580Z Ran 6 tests in 0.918s
+2026-12-15T17:58:30.1476299Z OK
+2026-12-15T17:58:30.1493707Z D5_SUITE {"id": "D3-COMPLETE", "scope": "D3", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 6, "executed": 6, "passed": 6, "failed": 0, "skipped": 0, "tests": ["test_d3_completion.CompletionTests.test_electron_contract", "test_d3_completion.CompletionTests.test_large_inventory", "test_d3_completion.CompletionTests.test_real_package_native", "test_d3_completion.CompletionTests.test_runtime_actual", "test_d3_completion.CompletionTests.test_seven_all_evidence", "test_d3_completion.CompletionTests.test_unpacked_runtime_evidence_survives_rebind"]}
+2026-12-15T17:58:30.1597535Z Ran 2 tests in 0.010s
+2026-12-15T17:58:30.1597838Z OK
+2026-12-15T17:58:30.1599731Z D5_SUITE {"id": "D3-STRICT", "scope": "D3", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 2, "executed": 2, "passed": 2, "failed": 0, "skipped": 0, "tests": ["test_strict_runtime.StrictTests.test_contract", "test_strict_runtime.StrictTests.test_electron_required"]}
+2026-12-15T17:58:30.3088925Z Ran 10 tests in 0.085s
+2026-12-15T17:58:30.3089424Z OK
+2026-12-15T17:58:30.3105415Z D5_SUITE {"id": "D4-STANDARD", "scope": "D4", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 10, "executed": 10, "passed": 10, "failed": 0, "skipped": 0, "tests": ["test_standard_sbom.Tests.test_bytes", "test_standard_sbom.Tests.test_duplicate", "test_standard_sbom.Tests.test_extra", "test_standard_sbom.Tests.test_fake", "test_standard_sbom.Tests.test_omission", "test_standard_sbom.Tests.test_owner", "test_standard_sbom.Tests.test_provenance", "test_standard_sbom.Tests.test_relationship", "test_standard_sbom.Tests.test_schema", "test_standard_sbom.Tests.test_valid"]}
+2026-12-15T17:58:30.7519346Z Ran 3 tests in 0.439s
+2026-12-15T17:58:30.7519574Z OK
+2026-12-15T17:58:30.7524968Z D5_SUITE {"id": "D4-ARCHIVE-CLI", "scope": "D4", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 3, "executed": 3, "passed": 3, "failed": 0, "skipped": 0, "tests": ["test_d4_final.ArchiveTests.test_real_asar", "test_d4_final.SemanticTests.test_schema_offline", "test_d4_final.SemanticTests.test_semantics_cli_offline"]}
+2026-12-15T17:58:30.9713008Z Ran 5 tests in 0.215s
+2026-12-15T17:58:30.9713300Z OK
+2026-12-15T17:58:30.9719180Z D5_SUITE {"id": "D4-OWNERSHIP", "scope": "D4", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 5, "executed": 5, "passed": 5, "failed": 0, "skipped": 0, "tests": ["test_d4_ownership.OwnershipTests.test_coordinated_runtime_tampering", "test_d4_ownership.OwnershipTests.test_ownership", "test_d4_ownership.OwnershipTests.test_pinned_identity_forgery", "test_d4_ownership.OwnershipTests.test_runtime_tampering", "test_d4_ownership.OwnershipTests.test_wrong_file_owner"]}
+2026-12-15T17:58:31.3069159Z D5_PIPELINE {"components": 14, "distribution_approval": false, "files": 14, "inventory_sha256": "c74ae9ed04a197509abfc76cbaad561db126899a79d6c6fed61716eabd9a3471", "license_compliance": "NOT_ASSESSED", "run": "49609032673", "sbom_sha256": "fb5b5f2f5e7ff7ec02b0d16c1a83e52565bf1bd2b5b0c2ba16816321626d0961", "source": "590df478152922d164d10e541e2b24bab1115957", "status": "VERIFIED", "manifest_sha256": "3881c65b9c0a09ae526a1f4ba368ab18edfd682fed99b4885fd7a1141797634a", "ownership_mismatch": 0, "duplicates": 0, "orphans": 0, "runtime_mismatch": 0, "cli_exit_code": 0}
+2026-12-15T17:58:31.4600552Z D5_OMISSION {"path": "node_modules/@scope/pkg/package.json", "exit_code": 1}
+2026-12-15T17:58:31.4610694Z Ran 1 test in 0.485s
+2026-12-15T17:58:31.4611098Z OK
+2026-12-15T17:58:31.4612321Z D5_SUITE {"id": "D5-ASAR-E2E", "scope": "D1-D4", "runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 1, "executed": 1, "passed": 1, "failed": 0, "skipped": 0, "tests": ["test_d5_integration.AsarPipeline.test_cross_module"]}
+2026-12-15T17:58:31.4613870Z D5_TOTAL {"runner": "ubuntu", "source": "590df478152922d164d10e541e2b24bab1115957", "passed": 60, "failed": 0, "skipped": 0, "expected": 60, "executed": 60}
+2026-12-15T17:58:31.5235625Z 9c14f0d00911f1f4c01475d3e55599555200c2f5796fc754e720ad1d0289b57b  desktop/scripts/task18/archive-acceptance.py
+2026-12-15T17:58:31.5237395Z 9fbd950837c62328f2606fb8519e2a1e9e4f2577228c5754325bccf4d96852c6  desktop/scripts/task18/assemble-delivery.py
+2026-12-15T17:58:31.5239186Z 8071479ba85d777da8e16796c897ecd522c735525a6647413e2657e516c7efe9  desktop/scripts/task18/collect-runtime-evidence.py
+2026-12-15T17:58:31.5241138Z ef3da6f2d62ea1beafd200fed70b805b3e96d986e768d57dd4d6926749389ec0  desktop/scripts/task18/create-asar-fixture.cjs
+2026-12-15T17:58:31.5243237Z 9dff886a258d61d50470bd239e521fbc898bdc5772787e4e8b7451cee9d7c6fe  desktop/scripts/task18/cyclonedx-upstream.json
+2026-12-15T17:58:31.5244999Z 70d887d26c23a39d864a264a0140f54957949e68f8704a84221cb4f793ecbf91  desktop/scripts/task18/d5-regression-matrix.json
+2026-12-15T17:58:31.5246714Z 0b65ecce9e1f2fd338096a837086b4336112ba1a8caff5119579c1b8a85ed9df  desktop/scripts/task18/d6-collect-inputs.py
+2026-12-15T17:58:31.5248298Z b9438670ea28140058ba82343714a842465fd7e932583ca211e6168087123c0a  desktop/scripts/task18/d6-same-run-review.py
+2026-12-15T17:58:31.5249909Z 338c815818585fc01ed8061b77d8041fda10728c21b0b83a2bcaafddec39996e  desktop/scripts/task18/export-cyclonedx.py
+2026-12-15T17:58:31.5251651Z 81e5c1305b1bd2c064a69243d7cc5f6bbe3cc6e679f4538a140729f49ac9d319  desktop/scripts/task18/generate-standard-sbom.py
+2026-12-15T17:58:31.5253301Z 0a696b0c4072678054eebb594445d6c19a5120ad6553f241a0d57295c7721e5a  desktop/scripts/task18/generate.cjs
+2026-12-15T17:58:31.5254920Z 1bbcf350bbff41000742fb8d77ec1beabfc128dbfb563124d03b92873e5c9c50  desktop/scripts/task18/launch-runtime.cjs
+2026-12-15T17:58:31.5256554Z d65efc1d5d31e8cdfd02490bc105300ce53f90b4ab6dfb84fb813954213bd95d  desktop/scripts/task18/package-sbom.py
+2026-12-15T17:58:31.5258255Z 07606cd56b87d0836da445f93b8cc1dc91ee645ed4db968b3135f8cf2dbc3f35  desktop/scripts/task18/packaged-acceptance.ps1
+2026-12-15T17:58:31.5259935Z 1d5920243dc70c3e8c4ab0eeafefed9514b4f786e4046b74bf61287ca8cf95c5  desktop/scripts/task18/packaged-runtime.cjs
+2026-12-15T17:58:31.5261782Z 0a5044e2eeff97faaa6f508476a8aff9cb029c5b7d84245376588052d46d34cb  desktop/scripts/task18/pinned-sevenzip.py
+2026-12-15T17:58:31.5263440Z 6176e8e97c93943213e0a857edbca17a3b10e91d4f0496beb6e127331b77cbf1  desktop/scripts/task18/profile-recovery.cjs
+2026-12-15T17:58:31.5265144Z 60c80ffd6e76b1046f6726a42ad500fb3eaeeb5a7e2ae57cf4f41e521e183d87  desktop/scripts/task18/publish-acceptance.py
+2026-12-15T17:58:31.5267116Z 3a422df8ffa7fadbe2b5e9151921f0d007104bd89ece672bbe942afc8d3f0c01  desktop/scripts/task18/read-gui-resource.ps1
+2026-12-15T17:58:31.5268810Z ba3c78aed087e0af0dd32906e6c94899a4c6cf65b127791a8f81341aade44c59  desktop/scripts/task18/run-d5-consolidated.py
+2026-12-15T17:58:31.5270452Z 8f6a01aef99cc430446892aecf38915cd6f848eb2b5e60cc9a39012d4ad71c9b  desktop/scripts/task18/run-office-local.ps1
+2026-12-15T17:58:31.5272326Z 2b06ff7592a98511f76f461eda13af440da2797551327edc0b9c263bd815be83  desktop/scripts/task18/runtime-electron.cjs
+2026-12-15T17:58:31.5273943Z 6c34cd8ed4dc1e1d3d1bc3e9aebd1ad2611ef8dda7f76ae635d4ce276b78a291  desktop/scripts/task18/runtime-smoke.cjs
+2026-12-15T17:58:31.5275506Z 02a674aacc9b279998a7e3daa61477ed9cd3c1c66a61a5bc584ab5791bcf3c37  desktop/scripts/task18/sbom-asar.py
+2026-12-15T17:58:31.5277052Z c69db4d2d3b2dafb7f9313728799c21ed43820e5810fb815d86f430e81201208  desktop/scripts/task18/sbom-components.py
+2026-12-15T17:58:31.5278588Z 3d0e50b53c905a19bc2689d3a7cfd353310441925d6b83acae38a14896a73a9e  desktop/scripts/task18/sevenzip-lock.json
+2026-12-15T17:58:31.5280244Z ae142621a22182df67f9ebbbf5337f470bf756700d78b4f0f6a4123fd2b1e700  desktop/scripts/task18/test-local-orchestration.ps1
+2026-12-15T17:58:31.5282152Z d9b52e7b2b35b573142729f7ddc46cb8fb76477ac4e3f0eb86826fc2070483a7  desktop/scripts/task18/test-xlbv-fixture.cjs
+2026-12-15T17:58:31.5283871Z e9f4c0a2cdd881f04b8c442ceed6dd525385987c5060dfaa1e1f0297472ff673  desktop/scripts/task18/test_archive_acceptance.py
+2026-12-15T17:58:31.5285175Z f81b57261da4e9d35f21701d2151db8ecf34f329d7eab895587bb713fc7ac7e8  desktop/scripts/task18/test_d3_completion.py
+2026-12-15T17:58:31.5286036Z 74c3048ada904e65df025b9464a0ad7974b1e4f2fc5c869f52b959566c2cb4dc  desktop/scripts/task18/test_d4_final.py
+2026-12-15T17:58:31.5286945Z 99a4748898306d19025df33b33c025aef736125633a64384daeed24080a8557e  desktop/scripts/task18/test_d4_gui.py
+2026-12-15T17:58:31.5287773Z 27acbf87750de9aa7373e0407205c1ee4b63a7625979cc8d06977f94ee3062b9  desktop/scripts/task18/test_d4_ownership.py
+2026-12-15T17:58:31.5289413Z 6d872e0368311117f2fffe48a5ea373e64953f397cf78fd37af0bd222fa15057  desktop/scripts/task18/test_d5_integration.py
+2026-12-15T17:58:31.5290860Z 335961c848058ce7a05108b602a17126688bf609d608519b9a37af364607dab3  desktop/scripts/task18/test_d6_collect_inputs.py
+2026-12-15T17:58:31.5292020Z 73068a8eb1a576e5a00692e16a8424ecb924ec08f959a292765de4c878a5c2f1  desktop/scripts/task18/test_d6_same_run_review.py
+2026-12-15T17:58:31.5292923Z d5588687dde31c87222b632c072600226c6dc6dd4c655e45392339299e156a20  desktop/scripts/task18/test_delivery_manifest.py
+2026-12-15T17:58:31.5293798Z cae8e141d7a5146f4dabba5fea23e73c11713248ef79d3100aed3f5e4f60bd76  desktop/scripts/task18/test_delivery_pe.py
+2026-12-15T17:58:31.5294687Z 38ea22a189e37d7b9d2fd75c2cb2ceb52931e4bea61ba25623cf94c515cee364  desktop/scripts/task18/test_delivery_sqlite.py
+2026-12-15T17:58:31.5295571Z ae74d7ed3e4df1e09a09c19b3d1b84bfe0e2d1b312371b831b108ae8b5cc9ebd  desktop/scripts/task18/test_delivery_xlsx.py
+2026-12-15T17:58:31.5296455Z 5e7faf88ec194a6035e58a54d6a7115dc3e4db41c5a529072ea91d6d1418bb4f  desktop/scripts/task18/test_gui_resource.py
+2026-12-15T17:58:31.5297654Z 554562c981861fb8e8d1f5e593c5410b88dcaf67d3186318ca4ba679b17b614c  desktop/scripts/task18/test_license_inventory.py
+2026-12-15T17:58:31.5298588Z 84fe6216f75f9f1f435f852b6cf427faab40bc1842450068a55c2d4cfc12680c  desktop/scripts/task18/test_license_windows_native.py
+2026-12-15T17:58:31.5299476Z 348585de1f7d6b6208532ed2adf83ccad65c2958f33820625fcdc590df2677c8  desktop/scripts/task18/test_pe_identity.py
+2026-12-15T17:58:31.5300319Z 1888b24d701f5923ce9803fa9d7d95b17d847583c658ff89263fcf87986dc4b3  desktop/scripts/task18/test_pe_inventory.py
+2026-12-15T17:58:31.5301388Z 8edd1784e112f8a68f5500f1cb396b3b67638f28697ccbd18fd956e40ce3bbbc  desktop/scripts/task18/test_pe_layers.py
+2026-12-15T17:58:31.5302272Z 75c8eb5ec73997d104a21cb02c2d89e43c6d832066e133c90f02e11540085fff  desktop/scripts/task18/test_pinned_sevenzip.py
+2026-12-15T17:58:31.5303176Z 8440b2ade4a51994041d90aafcb95aaa6735ae81d2025fe931973c8ffcb2f754  desktop/scripts/task18/test_publish_acceptance.py
+2026-12-15T17:58:31.5304311Z cdf89ed1f3af882198d9b8f036c0e6c9bdc766775896a0229a29bc70a6779a88  desktop/scripts/task18/test_publish_private.py
+2026-12-15T17:58:31.5305200Z ea20a69c29fcd1dc70c3f216aee0902a1ac2cb56fe463b4d79b3c1c39808096f  desktop/scripts/task18/test_sbom_asar.py
+2026-12-15T17:58:31.5306069Z cbab1c891c643f1a11498d39353b1f7a8de8e931d9cb0f1249ab531c12850353  desktop/scripts/task18/test_sbom_components.py
+2026-12-15T17:58:31.5306948Z 22c34e93b31e8a3de2d18bb04b03253b0572be3b8792b65f71ab0b8437646eb1  desktop/scripts/task18/test_standard_sbom.py
+2026-12-15T17:58:31.5307807Z d799778f42e9a64c90f03180fb6ac704e1d302b75508b32845d784b8b48fe0b3  desktop/scripts/task18/test_strict_runtime.py
+2026-12-15T17:58:31.5308674Z 1b9fd0e7f5902bba1e499ca89f3d51e2bfc2d8d77169d8b0d783b6e07f2b5de9  desktop/scripts/task18/validate-cyclonedx.py
+2026-12-15T17:58:31.5309543Z 66adbd144a006553cfcc0d66f0d503efe39e642e43cbe2f07d50b7822ba9f361  desktop/scripts/task18/verify-delivery.py
+2026-12-15T17:58:31.5310416Z 08c8d798200575ce56549a2b00ac9a59a4598d707d858e441737b6ac5d13964d  desktop/scripts/task18/verify-fixtures.cjs
+2026-12-15T17:58:31.5311504Z 94179bfcb2af38693acd9c941e847cad53a29a9b8d8c2e0ce46c29479bb09d43  desktop/scripts/task18/verify-license-inventory.py
+2026-12-15T17:58:31.5312413Z d9bea06b15ffd6f2229e5c5a9c909eb4c3b761e111b4725540d007a17677c430  desktop/scripts/task18/verify-office2016.ps1
+2026-12-15T17:58:31.5313288Z 913f50f3ee0b0bc2f82662bd0b5a6df52e4e1e59b5349aacc5e8ebed5381264a  desktop/scripts/task18/verify-pe-layers.py
+2026-12-15T17:58:31.5314127Z 772016bb8156356b2b7977a75caa79aed4e06e45662469d5324ff9334b2b4877  desktop/scripts/task18/verify-snapshot.cjs
+2026-12-15T17:58:31.5314997Z fd878cb497c1de1d0a8929604a51b03f38c7acf559bd79d14549e7c0475e0880  desktop/scripts/task18/verify-standard-sbom.py
+
+Job 152772916067
+2026-12-15T17:58:41.7008111Z SCHEMA_LOCK {"files": {"bom-1.6.schema.json": {"blob": "d52d4631b42c3c6370bc545e369611327ff6e1c8", "bytes": 252625, "sha256": "3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/bom-1.6.schema.json"}, "jsf-0.82.schema.json": {"blob": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2", "bytes": 8058, "sha256": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/jsf-0.82.schema.json"}, "spdx.schema.json": {"blob": "d081ef979232166476cb25eb4e33edb1f6ba83da", "bytes": 14269, "sha256": "baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema/spdx.schema.json"}}, "notices": {"LICENSE": {"bytes": 11341, "sha256": "6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae", "url": "https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/LICENSE"}}, "revision": "55343ba19dee1785acf1ce9191540d5fd7b590db"}
+2026-12-15T17:58:54.9798531Z Ran 17 tests in 12.728s
+2026-12-15T17:58:54.9798850Z OK
+2026-12-15T17:58:54.9809520Z D5_SUITE {"id": "D2-GUI", "scope": "D2", "runner": "windows", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 17, "executed": 17, "passed": 17, "failed": 0, "skipped": 0, "tests": ["test_gui_resource.ResourceTests.test_actual_gui_source", "test_gui_resource.ResourceTests.test_case_collision", "test_gui_resource.ResourceTests.test_changed_resource", "test_gui_resource.ResourceTests.test_duplicate", "test_gui_resource.ResourceTests.test_extraction_limit", "test_gui_resource.ResourceTests.test_invalid_exe", "test_gui_resource.ResourceTests.test_invalid_zip", "test_gui_resource.ResourceTests.test_missing_resource", "test_gui_resource.ResourceTests.test_nested_integration", "test_gui_resource.ResourceTests.test_original_mismatch", "test_gui_resource.ResourceTests.test_preembed_without_gui", "test_gui_resource.ResourceTests.test_real_fixture_oracle", "test_gui_resource.ResourceTests.test_resource_limit", "test_gui_resource.ResourceTests.test_root_integration", "test_gui_resource.ResourceTests.test_traversal", "test_gui_resource.ResourceTests.test_wrong_exe_hash", "test_gui_resource.ResourceTests.test_wrong_name"]}
+2026-12-15T17:58:55.9323925Z Ran 3 tests in 0.944s
+2026-12-15T17:58:55.9324138Z OK
+2026-12-15T17:58:55.9330813Z D5_SUITE {"id": "D3-NATIVE-STRICT", "scope": "D3", "runner": "windows", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 3, "executed": 3, "passed": 3, "failed": 0, "skipped": 0, "tests": ["test_strict_runtime.NativeTests.test_native_metadata", "test_strict_runtime.StrictTests.test_contract", "test_strict_runtime.StrictTests.test_electron_required"]}
+2026-12-15T17:59:08.8506014Z Ran 2 tests in 12.810s
+2026-12-15T17:59:08.8506228Z OK
+2026-12-15T17:59:08.8517766Z D5_SUITE {"id": "D4-GUI-CLI", "scope": "D4", "runner": "windows", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 2, "executed": 2, "passed": 2, "failed": 0, "skipped": 0, "tests": ["test_d4_gui.GuiIndependentTests.test_actual_gui", "test_d4_gui.GuiIndependentTests.test_windows_cli"]}
+2026-12-15T17:59:11.6859404Z D5_PIPELINE {"components": 7, "distribution_approval": false, "files": 7, "inventory_sha256": "dc36b9116257725589b142ff80db0e00c1e08eef9d12760aa48151dbbd5179cf", "license_compliance": "NOT_ASSESSED", "run": "49609032673", "sbom_sha256": "fc53eb7591c8bd2cda1920899f8ccdf85baf8ba6ff747a11a3117625cf3b9f09", "source": "590df478152922d164d10e541e2b24bab1115957", "status": "VERIFIED", "manifest_sha256": "56f6428598b884dfec19951487de3cc369f3377a6318e8af6031fb97146de65d", "ownership_mismatch": 0, "duplicates": 0, "orphans": 0, "runtime_mismatch": 0, "cli_exit_code": 0}
+2026-12-15T17:59:12.4286656Z D5_OMISSION {"path": "runtime/node.exe", "exit_code": 1}
+2026-12-15T17:59:12.4345498Z Ran 1 test in 3.575s
+2026-12-15T17:59:12.4345883Z OK
+2026-12-15T17:59:12.4347330Z D5_SUITE {"id": "D5-GUI-E2E", "scope": "D2-D4", "runner": "windows", "source": "590df478152922d164d10e541e2b24bab1115957", "expected": 1, "executed": 1, "passed": 1, "failed": 0, "skipped": 0, "tests": ["test_d5_integration.GuiPipeline.test_cross_module"]}
+2026-12-15T17:59:12.4349807Z D5_TOTAL {"runner": "windows", "source": "590df478152922d164d10e541e2b24bab1115957", "passed": 23, "failed": 0, "skipped": 0, "expected": 23, "executed": 23}
+2026-12-15T17:59:12.7039010Z 0cc8c51d314cc953188630939cc71e231706013867dda792ee34ae7eeb540125  desktop\scripts\task18\archive-acceptance.py
+2026-12-15T17:59:12.7040625Z 786ec4f65d32aa2821ffd363cbe7a7d6d398bd072066d89baa9d2194f9fe36e8  desktop\scripts\task18\assemble-delivery.py
+2026-12-15T17:59:12.7042138Z 15ec34795013cc31582923385b14a121c4c025daf7f9eff0665664983ee4226f  desktop\scripts\task18\collect-runtime-evidence.py
+2026-12-15T17:59:12.7043170Z e52b771d749e0d63c5f758521bb68e1fc6f8c00a1c11f89820362cd8ce7ce29d  desktop\scripts\task18\create-asar-fixture.cjs
+2026-12-15T17:59:12.7044174Z 070a83a9c124926fa3df11225e59aa9415b0c56b60f2d9c0b4b489ea3c8ff69a  desktop\scripts\task18\cyclonedx-upstream.json
+2026-12-15T17:59:12.7045284Z e6e77d1e5510627490b6e342e448cddc04a72f9f55096ca669a4140eec39c115  desktop\scripts\task18\d5-regression-matrix.json
+2026-12-15T17:59:12.7046275Z da544df9c331b623918b23f7a2b60e869c42a44fcd46f707050416bc30fcf833  desktop\scripts\task18\d6-collect-inputs.py
+2026-12-15T17:59:12.7047256Z f6ad25ba5ed609414af876aa16daddedbd6acb5a12c8e83c3898dade5e0066f7  desktop\scripts\task18\d6-same-run-review.py
+2026-12-15T17:59:12.7048239Z 72a9778b30059a68cd15bdd5af5b11028171998cd6e6ccb518716d4092d9cd93  desktop\scripts\task18\export-cyclonedx.py
+2026-12-15T17:59:12.7049231Z b76979fd7bc496856a905d87640410ab09e5aa80db92cd054d57ab3df1da740d  desktop\scripts\task18\generate-standard-sbom.py
+2026-12-15T17:59:12.7050200Z 1d710e89e8a1aee6493e0f8bda49c59faeaeb24887288460ffd92231dff11e80  desktop\scripts\task18\generate.cjs
+2026-12-15T17:59:12.7051141Z 809cf6649bac59f66d2e38fd28e960f763335dd638bc58b387f1899e3c206aba  desktop\scripts\task18\launch-runtime.cjs
+2026-12-15T17:59:12.7052069Z 08d42dc728675b20207809ea0f48d067f3e043a90c56738718e5102e85babd1f  desktop\scripts\task18\package-sbom.py
+2026-12-15T17:59:12.7053031Z 60a010bd1aefeafa87cf538c167fdabac4712528a02f241229c3704c28bae589  desktop\scripts\task18\packaged-acceptance.ps1
+2026-12-15T17:59:12.7054019Z ae531329341409c25af822df389c2d25e46d16d7415d58a93ebaec600043fb4f  desktop\scripts\task18\packaged-runtime.cjs
+2026-12-15T17:59:12.7054975Z 9808b2cc07b331b88e4c672adcad4371b6a861d6f4739ba2cb7b1f051dac60d0  desktop\scripts\task18\pinned-sevenzip.py
+2026-12-15T17:59:12.7055951Z 875bfe940bc02abd6c08802ad78b771352ff2a241b472deab4529996a6bd64df  desktop\scripts\task18\profile-recovery.cjs
+2026-12-15T17:59:12.7056740Z 87fcb2d8ed535565643b30a3eb52cd580e6d5adb9f3c561f0249acc15d441a85  desktop\scripts\task18\publish-acceptance.py
+2026-12-15T17:59:12.7057514Z cb49892726e7b3696a7705c8228f2fc52d56459fe8d434d0592855c939dff7d4  desktop\scripts\task18\read-gui-resource.ps1
+2026-12-15T17:59:12.7058303Z a1f7fafb28e4035ab40748944ea2a72f8b9417cd7bf9bc63cc9c39ff38a27ca0  desktop\scripts\task18\run-d5-consolidated.py
+2026-12-15T17:59:12.7061920Z 78e110c2fdbe7a67028cc0781e5257d3c2e69eace0f488a5941b7a597069d17b  desktop\scripts\task18\run-office-local.ps1
+2026-12-15T17:59:12.7062866Z 659818a35e81ead89da0e3dd564f8f0c9fd8331828d09a51db46ede8bb79df91  desktop\scripts\task18\runtime-electron.cjs
+2026-12-15T17:59:12.7063669Z 67cbb8435c8d1e3d83acfee0bd2d94a8be765e5d9a0f61156a24d82c3b354c98  desktop\scripts\task18\runtime-smoke.cjs
+2026-12-15T17:59:12.7064606Z caa1cf3704d35f2f6f5348166120b29f3f40eb17897d19147557106a806f0d68  desktop\scripts\task18\sbom-asar.py
+2026-12-15T17:59:12.7065361Z a24ade595de1a3c65320226ff1abd7ce64c00867f34b2e29676ae8196e8c926c  desktop\scripts\task18\sbom-components.py
+2026-12-15T17:59:12.7066145Z abfdcb627917ddbe70f800a93cd836326597565787d57eead689c5148239a3ed  desktop\scripts\task18\sevenzip-lock.json
+2026-12-15T17:59:12.7066947Z 9b1e4a7a60dcb6047f8108a53b24fc68788b1b0b846c215d9153191cf4a46c03  desktop\scripts\task18\test-local-orchestration.ps1
+2026-12-15T17:59:12.7067766Z 106108eaee6dafba68f63f3d6795e626dc2df8678bc44a078f6893a779773a6e  desktop\scripts\task18\test-xlbv-fixture.cjs
+2026-12-15T17:59:12.7068573Z a1b5340b30c898af034a06db39721b6f56020f6eda90938e489748cef3e1a396  desktop\scripts\task18\test_archive_acceptance.py
+2026-12-15T17:59:12.7069381Z 07ca42bc89f87ea3166f7eb44fec9e04af144e03c2e9111b1720e6f717fc4b3e  desktop\scripts\task18\test_d3_completion.py
+2026-12-15T17:59:12.7070149Z 17beb7651c67e4a26f9bc0a42c5c216d09da406d7ea4e5486739ac8d592bfe9b  desktop\scripts\task18\test_d4_final.py
+2026-12-15T17:59:12.7070887Z a25bdebd7a1ac3283d907fc2680ea3a406911abd0aab255a8322e746479d46b3  desktop\scripts\task18\test_d4_gui.py
+2026-12-15T17:59:12.7071645Z cbdb4b6af71ebbb6ae028c2e8345ffaec8ac51a4e8d7bfe360d6f4be5545faba  desktop\scripts\task18\test_d4_ownership.py
+2026-12-15T17:59:12.7072597Z 188101a8fc229a8ccd8d805874a211e056bfd54b6424f2236393d0422c69ab04  desktop\scripts\task18\test_d5_integration.py
+2026-12-15T17:59:12.7073781Z fdcb387a8eecc32b7bbd8b8602cbc1ac4dcf1b9d001a40125463e64fd6070c95  desktop\scripts\task18\test_d6_collect_inputs.py
+2026-12-15T17:59:12.7074629Z d03544eb0b92d2f8cbd570a6cbc78aac76db19c3c52cdc50c7ebe37e156c014c  desktop\scripts\task18\test_d6_same_run_review.py
+2026-12-15T17:59:12.7075461Z 07c2ebc31b6b311ed63b68e8e4c97fb186af6e3cb177a399ed57ceca4b4ad003  desktop\scripts\task18\test_delivery_manifest.py
+2026-12-15T17:59:12.7076251Z d762efd00b67274f60d9584017a0823214f4345afe6eee8fa1330ee3073a9fc9  desktop\scripts\task18\test_delivery_pe.py
+2026-12-15T17:59:12.7077030Z 409239641fedf8e25e03e3e3d277421ad81c1d705d32e331a866fbbd1e98d742  desktop\scripts\task18\test_delivery_sqlite.py
+2026-12-15T17:59:12.7077817Z ab4418326fefd2fce28d0f06445a6ec6416ede67bdebda6d1ce18d87e0332a63  desktop\scripts\task18\test_delivery_xlsx.py
+2026-12-15T17:59:12.7078655Z d41b2d6b8ffdfc5ae7a6d242893010f4132fbd8cc071fddbee7f5f3bf80554d3  desktop\scripts\task18\test_gui_resource.py
+2026-12-15T17:59:12.7080013Z c7227ac6af5f5b306751636f528f375ceac7c42ba42ba1886b331f13047f7941  desktop\scripts\task18\test_license_inventory.py
+2026-12-15T17:59:12.7080863Z 59cc8b2c6b16a01c2d5e58602c6162202a7b78b932926e4e5cc5b8ec177e9a88  desktop\scripts\task18\test_license_windows_native.py
+2026-12-15T17:59:12.7081674Z e93136d4612aa7accf8a8481cb6eb86837f6e5704f897c2328ccbb48b7170c9f  desktop\scripts\task18\test_pe_identity.py
+2026-12-15T17:59:12.7082779Z fa6cd48565ea59e98ec23ed92effd635aa8ad68858288ca14d7686ac7bc4eb71  desktop\scripts\task18\test_pe_inventory.py
+2026-12-15T17:59:12.7083551Z 0f0cac58158f075288c50d5f38319748275e55b9bd248c9e4beb42728c6829c1  desktop\scripts\task18\test_pe_layers.py
+2026-12-15T17:59:12.7084306Z 9ac0724471620c365684c361e1d74a06e5461bf1b71e4cdf4b373e7fdbbec1f2  desktop\scripts\task18\test_pinned_sevenzip.py
+2026-12-15T17:59:12.7085105Z 9f87bad9b29f2d474a2ebc7d683b22044d45a20109f4348a8c92cac52c259ad9  desktop\scripts\task18\test_publish_acceptance.py
+2026-12-15T17:59:12.7085910Z 0ea52a5e55a7e23c71b32bad9497ebf735cf1791545ad9dd803909decbb20fae  desktop\scripts\task18\test_publish_private.py
+2026-12-15T17:59:12.7087322Z 613756a01aec45906a72f31aa5fc88819c442dc7d223af29ed649ad37529d555  desktop\scripts\task18\test_sbom_asar.py
+2026-12-15T17:59:12.7088122Z 85a0cced638f6f709795917ea9b944367d1c45360f20168230e9f11f37eb8f49  desktop\scripts\task18\test_sbom_components.py
+2026-12-15T17:59:12.7088907Z 86579ca6be840a990ab0272dc4dab094c1e5de8cea4f57b34ddb097940a1f61b  desktop\scripts\task18\test_standard_sbom.py
+2026-12-15T17:59:12.7090160Z 98770842918208ba156a549d2c7e5b7aac3de87cf443b98bd1673b138b9cfbfc  desktop\scripts\task18\test_strict_runtime.py
+2026-12-15T17:59:12.7090946Z 9cd7286df0e3b76ba75eb06a53b7baed30bc488d66014c0efe12e30f9a3e93bf  desktop\scripts\task18\validate-cyclonedx.py
+2026-12-15T17:59:12.7091720Z 3695378c5e0013bb803d07bf01dcbe827bed67211e519bf81f5ac7240d68c06f  desktop\scripts\task18\verify-delivery.py
+2026-12-15T17:59:12.7092490Z 3e57fbc707cd1150dfb94b7f399ca55b5d9317d98d87153363d0f9dec87a6263  desktop\scripts\task18\verify-fixtures.cjs
+2026-12-15T17:59:12.7093295Z bb5ad168c0e9dc297b3e37f252527a3853a1c6fdd56a7bbebca1103ec3fbef69  desktop\scripts\task18\verify-license-inventory.py
+2026-12-15T17:59:12.7094103Z 970774c32b2afa14cecb4b52d090d800f0371d4fce1647f23384f7e27642e45f  desktop\scripts\task18\verify-office2016.ps1
+2026-12-15T17:59:12.7094867Z 97e213b19346408831fdd7c4d7dc3613877d0d3d69596696abd3fbf4875b0314  desktop\scripts\task18\verify-pe-layers.py
+2026-12-15T17:59:12.7095631Z a3147aedd5bec6c6924926a91563a90c835c84e5c4e6282fc79c78ef5423f056  desktop\scripts\task18\verify-snapshot.cjs
+2026-12-15T17:59:12.7096397Z 35b44f87469e9200ea8b708042a0275a1e9a41d7c9813d2c06dd5ee582dcceb2  desktop\scripts\task18\verify-standard-sbom.py
