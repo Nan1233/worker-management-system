@@ -1,0 +1,11 @@
+2026-12-15T14:05:18.8605514Z test_blocked (test_publish_acceptance.PublisherTests.test_blocked) ... ok
+2026-12-15T14:05:18.8630934Z test_conflicting_asset (test_publish_acceptance.PublisherTests.test_conflicting_asset) ... ok
+2026-12-15T14:05:18.8641801Z test_corrupt_download (test_publish_acceptance.PublisherTests.test_corrupt_download) ... ok
+2026-12-15T14:05:18.8650405Z test_existing (test_publish_acceptance.PublisherTests.test_existing) ... ok
+2026-12-15T14:05:18.8656823Z test_inventory (test_publish_acceptance.PublisherTests.test_inventory) ... ok
+2026-12-15T14:05:18.8660352Z test_legacy (test_publish_acceptance.PublisherTests.test_legacy) ... ok
+2026-12-15T14:05:18.8669443Z test_success (test_publish_acceptance.PublisherTests.test_success) ... ok
+2026-12-15T14:05:18.8671987Z Ran 7 tests in 0.007s
+2026-12-15T14:05:18.8672685Z OK
+2026-12-15T14:05:18.8919432Z eaa5390dc61619c0efe4f9b232f941c1ecfdfa6dc0b39c0c238275dd07fb9e37  desktop/scripts/task18/publish-acceptance.py
+2026-12-15T14:05:18.8921556Z 8440b2ade4a51994041d90aafcb95aaa6735ae81d2025fe931973c8ffcb2f754  desktop/scripts/task18/test_publish_acceptance.py

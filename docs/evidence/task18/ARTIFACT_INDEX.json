@@ -46,6 +46,15 @@
       "scope": "7/7 SCOPED PASS LOCK",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49550590605",
       "evidence": "docs/evidence/task18/archive-run-49550590605.txt"
+    },
+    {
+      "run": 49558433513,
+      "job": 152591205278,
+      "source": "be994fca4b58c72b2663129e111c513ea96ebfc3",
+      "type": "publisher simulated transport regression",
+      "scope": "7/7 SCOPED PASS LOCK; no live upload",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49558433513",
+      "evidence": "docs/evidence/task18/publisher-run-49558433513.txt"
     }
   ]
 }

@@ -76,3 +76,7 @@ Run49550590605 Job152563474130 SUCCESS, 7/7 PASS, 0 FAIL in 0.004s. Actual log a
 
 ## Dedicated release publisher implementation
 Added publish-acceptance.py, seven new publisher tests with fake transport and real ZIP/hash checks, and dedicated read-only marker regression / explicit manual write-permission workflow. Only reviewed dedicated synthetic archives allowed; legacy production-profile entry explicitly rejected. Draft prerelease creation, exact source and inventory, duplicate checks, independent asset redownload before publishing, non-latest release and index update implemented. No real upload requested; no approved entry exists. Regression triggered, not yet verified. Live GitHub transport and post-publication idempotence remain untested; do not claim release acceptance. Next verify new run and implement dedicated GUI. Official17/20 (85%), no live changes or repeated locked tests.
+
+
+## Publisher SCOPED PASS LOCK
+Run49558433513 Job152591205278 SUCCESS; 7 PASS/0 FAIL in 0.007s, real ZIP checks with simulated transport. Publish job152591207974 SKIPPED. Runner SHA256 and log persisted in docs/evidence/task18/publisher-run-49558433513.txt and index updated. No live publication acceptance; no approved dedicated asset exists. Stop expanding storage tooling; next dedicated Vietnamese GUI and actual Windows build. Official17/20 (85%), Task18 OPEN, no real DB changes.
