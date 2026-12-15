@@ -103,7 +103,7 @@ jobs:
             exit $?
           fi
           # This evidence-only repair reruns just the affected existing Admin scenario.
-          if [[ "$GITHUB_EVENT_NAME" == push ]] && [[ "$(git log -1 --format=%s)" == 'test(task17): await rendered admin mobile screenshots' ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && [[ "$(git log -1 --format=%s)" == 'test(task17): verify responsive admin report content' ]]; then
             run_group admin-visual 1 role-navigation.spec.ts --grep 'admin: reports/statistics/export menus exist'
             exit $?
           fi

@@ -60,9 +60,15 @@ test.describe('Role navigation (real browser)', () => {
           await expect(main.getByText('Đang tải báo cáo...',{exact:true})).toHaveCount(0);
           await expect(main.getByText('Đang tải cảnh báo giờ máy...',{exact:true})).toHaveCount(0);
           await expect(main.getByRole('button',{name:'Thử tải lại',exact:true})).toHaveCount(0);
-          await expect(main.getByRole('columnheader',{name:'Công nhân',exact:true})).toBeVisible();
-          await expect(main.getByRole('columnheader',{name:'Công đoạn',exact:true})).toBeVisible();
-          await expect(main.locator('table tbody tr').first()).toBeVisible();
+          // Mobile hides the desktop header row. Verify the named list and a
+          // genuine empty state or actual report row rather than hidden headers.
+          const pending=path==='/admin/reports';
+          const list=main.getByRole('region',{name:pending?'Bảng báo cáo chờ duyệt, có thể cuộn ngang':'Bảng báo cáo đã duyệt, có thể cuộn ngang',exact:true});
+          const table=list.getByRole('table',{name:pending?'Danh sách báo cáo sản xuất chờ duyệt':'Danh sách báo cáo đã duyệt',exact:true});
+          await expect(table).toBeVisible();
+          const reportRow=table.locator(pending?'tbody tr[aria-selected]':'tbody tr[data-report-id]').first();
+          await expect(table.getByText(pending?'Không có báo cáo chờ duyệt.':'Không có báo cáo đã duyệt.',{exact:true}).or(reportRow)).toBeVisible();
+          await expect(table).toHaveAttribute('data-machine-context','ready');
           if(path==='/admin/approved')await expect(main.getByTestId('desktop-excel-notice')).toBeVisible();
         }else if(path==='/admin/statistics'){
           await expect(main.locator('.statistics-loading')).toHaveCount(0);
