@@ -35,7 +35,7 @@ async function smoke(exe,label,root) {
   const size=p=>fs.existsSync(p)?fs.statSync(p).size:0;
   const offsets=[size(logPath),size(launcherPath)];
   const read=(p,i)=>fs.existsSync(p)?fs.readFileSync(p).subarray(offsets[i]).toString('utf8'):'';
-  // The workflow already enforces OS-wide outbound blocking. Do not introduce a proxy into the packaged HTTPS protocol path.
+  // The workflow enforces executable-scoped outbound blocking. Do not introduce a proxy into the packaged HTTPS protocol path.
   const state=launch(exe,[]);
   try {
     const deadline=Date.now()+120000;
@@ -43,6 +43,7 @@ async function smoke(exe,label,root) {
       if(state.error) throw state.error;
       const log=read(logPath,0)+'\n'+read(launcherPath,1);
       if(verdict(log,state.exited,Date.now()>=deadline)) {
+        if(label==='Portable' && !fs.existsSync(path.join(process.env.KTC_SMOKE_PORTABLE_TARGET,'KTC Production Control.exe'))) throw Error('Portable executable outside expected firewall target');
         await sleep(3000);
         verdict(read(logPath,0)+'\n'+read(launcherPath,1),state.exited,true);
         console.log('TASK18_RUNTIME_PASS '+label);
@@ -66,7 +67,9 @@ async function main() {
   for(const p of [setup,portable]) if(!fs.existsSync(p)) throw Error('Missing artifact: '+p);
   const root=path.join(getDesktopDataRoot(),'UserData');
   if(fs.existsSync(root)) throw Error('Expected clean disposable user profile');
-  const target=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-setup-'));
+  const target=process.env.KTC_SMOKE_SETUP_TARGET;
+  const portableTarget=process.env.KTC_SMOKE_PORTABLE_TARGET;
+  if(!target||!portableTarget||fs.existsSync(target)||fs.existsSync(portableTarget))throw Error('Fresh firewall-scoped targets required');
   try {
     await install(setup,target);
     const installed=path.join(target,'KTC Production Control.exe');
