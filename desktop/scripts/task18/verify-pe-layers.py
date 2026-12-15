@@ -38,6 +38,7 @@ def extract(archive,dest,tool):
     require(listing.returncode==0,'payload listing failed')
     names=set()
     total=0
+    limit=2*1024**3
     for block in re.split(r'\r?\n\r?\n',listing.stdout):
         fields=dict(line.split(' = ',1) for line in block.splitlines() if ' = ' in line)
         if 'Path' not in fields: continue
@@ -47,15 +48,23 @@ def extract(archive,dest,tool):
         require(name.casefold() not in names,'duplicate payload entry')
         names.add(name.casefold())
         require(not fields.get('Symbolic Link') and not fields.get('Hard Link'),'payload link prohibited')
-        total+=int(fields.get('Size','0'))
-        require(total<=2*1024**3,'payload exceeds limit')
+        size=fields.get('Size','').strip()
+        # NSIS listing can omit uncompressed size. Unknown is not zero;
+        # enforce actual extracted size below, and cap trusted-input disk use.
+        require(not size or re.fullmatch(r'[0-9]+',size),'invalid listed size')
+        if size:total+=int(size)
+        require(total<=limit,'payload exceeds limit')
     require(bool(names),'empty payload inventory')
     dest.mkdir()
     result=subprocess.run([tool,'x','-y','-o'+str(dest),str(archive)],capture_output=True,timeout=180)
     require(result.returncode==0,'payload extraction failed')
+    actual=0
     for p in dest.rglob('*'):
         require(not p.is_symlink() and p.resolve().is_relative_to(dest.resolve()),'unsafe extracted path')
-        if p.is_file():require(p.stat().st_nlink==1,'extracted hardlink prohibited')
+        if p.is_file():
+            require(p.stat().st_nlink==1,'extracted hardlink prohibited')
+            actual+=p.stat().st_size
+            require(actual<=limit,'actual payload exceeds limit')
 
 def read_asar(archive, names):
     # Electron ASAR pickle header; read only requested packed regular files.

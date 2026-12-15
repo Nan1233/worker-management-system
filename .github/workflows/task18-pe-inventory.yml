@@ -1,0 +1,18 @@
+name: Task18 NSIS inventory parser regression
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message || '', '[task18-pe-inventory]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s desktop/scripts/task18 -p test_pe_inventory.py -v
+      - if: always()
+        run: sha256sum desktop/scripts/task18/verify-pe-layers.py desktop/scripts/task18/test_pe_inventory.py

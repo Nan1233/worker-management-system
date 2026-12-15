@@ -125,6 +125,16 @@
       "zero_cost_verified": false,
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49569692855",
       "release_url": null
+    },
+    {
+      "run": 49569692855,
+      "job": 152631544554,
+      "source": "1044862713bca70d2179629fb4ce0830e874e823",
+      "type": "dedicated actual runtime build failure",
+      "scope": "packaged runtime and assembly succeeded; NSIS inventory failed; GUI skipped",
+      "storage_status": "LOG_ONLY",
+      "release_url": null,
+      "evidence": "docs/evidence/task18/delivery-run-49569692855-failure.txt"
     }
   ]
 }
