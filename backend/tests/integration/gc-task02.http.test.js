@@ -456,6 +456,7 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  for(const [token,hours,key] of [[state.workerToken,3,'a'],[state.secondWorkerToken,4,'b']]){
   const body=reportBody('task17-shared-'+key,['SYNTH-X']);
   body.work_date=date;body.total_time=hours;body.actual_time=hours;body.machine_lines[0].machine_time_hours=hours;
+  body.worker_total_hours=hours;body.worker_deduction_hours=key==='a'?0.5:1;
   const submitted=await h.submitReport(token,body);assert.equal(submitted.status,201,JSON.stringify(submitted.body));ids.push(submitted.body.id);
  }
  const [lines]=await state.db.query('SELECT id,product_code FROM production_temp_machine_lines WHERE temp_report_id IN (?,?) ORDER BY id',ids);
@@ -469,6 +470,8 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  const approvedIds=approved.body.data.approved_ids;assert.equal(approvedIds.length,2);
  const url='/api/production/'+approvedIds[0];
  const read=async()=>{const r=await h.request('GET',url,{token:state['gc-manager']});assert.equal(r.status,200);return r.body.data;};
+ const groups=async()=>{const [rows]=await state.db.query('SELECT worker_total_hours,worker_deduction_hours FROM gc_worker_report_groups WHERE worker_id IN (?,?) AND work_date=? ORDER BY worker_total_hours',[state.worker.workerId,state.historicalWorker.workerId,date]);return rows.map(r=>[Number(r.worker_total_hours),r.worker_deduction_hours===null?null:Number(r.worker_deduction_hours)]);};
+ assert.deepEqual(await groups(),[[3,0.5],[4,1]]);
  const before=await read();
  const [physicalBefore]=await state.db.query('SELECT * FROM machine_production_events WHERE id=?',[eventId]);
  const edit=await h.request('PUT',url,{token:state['gc-manager'],body:{note:'Task17 shared edit',reason:'Synthetic shared edit',expected_updated_at:before.updated_at}});
@@ -478,6 +481,7 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  assert.ok(versions.length);
  const restored=await h.request('POST',url+'/versions/'+versions[0].version_no+'/restore',{token:state['gc-manager'],body:{expected_updated_at:after.updated_at,reason:'Synthetic shared restore'}});
  assert.equal(restored.status,200,JSON.stringify(restored.body));
+ assert.deepEqual(await groups(),[[3,0.5],[4,1]]);
  const [physicalAfter]=await state.db.query('SELECT * FROM machine_production_events WHERE id=?',[eventId]);assert.deepEqual(physicalAfter,physicalBefore);
  const [persisted]=await state.db.query('SELECT l.machine_event_id,l.machine_time_hours,r.training_percent_snapshot,r.standard_output FROM production_report_machine_lines l JOIN production_reports r ON r.id=l.report_id WHERE l.report_id IN (?,?) ORDER BY l.machine_time_hours',approvedIds);
  assert.deepEqual(persisted.map(l=>[Number(l.machine_event_id),Number(l.machine_time_hours),Number(l.training_percent_snapshot),Number(l.standard_output)]),[[eventId,3,100,100],[eventId,4,50,100]]);
@@ -488,11 +492,19 @@ test('Task17 shared GC two authenticated workers preserve one event through appr
  const events=gc.physicalMachineEvents.filter(e=>Number(e.id)===eventId);assert.equal(events.length,1);
  assert.equal(Number(events[0].physical_deduction_hours),0);assert.notEqual(events[0].physical_deduction_hours,null);
  const {buildProcessWorkbookLocal}=require('../../../desktop/electron/monthlyWorkbookLocal.cjs');
- const ExcelJS=require('exceljs');
+ const ExcelJS=require(require.resolve('exceljs',{paths:[require('node:path').resolve(__dirname,'../../../desktop')]}));
  const built=await buildProcessWorkbookLocal({date,payload,processCode:'GC'});
  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(built.buffer);
  const sheet=workbook.getWorksheet('_KTC_MACHINE_EVENTS');
  const rows=[];for(let i=2;i<=sheet.rowCount;i++)if(Number(sheet.getCell(i,1).value)===eventId)rows.push(i);
  assert.equal(rows.length,1);assert.equal(sheet.getCell(rows[0],11).value,8);assert.equal(sheet.getCell(rows[0],15).value,0);
+ const snapshot=workbook.getWorksheet('_KTC_SYNC');
+ assert.ok(snapshot);
+ const mapping=new Map(JSON.parse(String(snapshot.getCell('A1').value)).columns.map(c=>[c.key,c.index]));
+ const visible=workbook.getWorksheet('Gia công');
+ const workerRows=[];
+ for(let i=5;i<=visible.rowCount;i++){const id=Number(visible.getCell(i,mapping.get('id')).value);if(approvedIds.map(Number).includes(id))workerRows.push(i);}
+ assert.equal(workerRows.length,2);
+ assert.deepEqual(workerRows.map(i=>Number(visible.getCell(i,mapping.get('deductionTime')).value)).sort((a,b)=>a-b),[0.5,1]);
  console.log('TASK17_SHARED_GC_HTTP_DB_XLSX_PASS');
 });
