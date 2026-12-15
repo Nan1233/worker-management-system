@@ -1,0 +1,54 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const ts=require('typescript');
+const source=fs.readFileSync(path.join(__dirname,'../src/pages/admin/MasterData.tsx'),'utf8');
+// Evaluate the actual module-scope functions without mounting or mocking React.
+const ast=ts.createSourceFile('MasterData.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const names=new Set(['codes','normalizedCode','validateMasterForm','persistMasterForm']);
+const declarations=ast.statements.filter(n=>(ts.isFunctionDeclaration(n)&&names.has(n.name?.text))||(ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>names.has(d.name.getText(ast)))));
+assert.equal(declarations.length,4);
+const compiled=ts.transpileModule(declarations.map(n=>n.getText(ast)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+const calls=[];
+const api={put:async(...args)=>calls.push(['put',...args]),post:async(...args)=>calls.push(['post',...args])};
+const {validateMasterForm:validate,persistMasterForm:persist}=new Function('api',compiled+'\nreturn {validateMasterForm,persistMasterForm};')(api);
+const processes=[{id:1,process_code:'GC'},{id:2,process_code:'MAI'}];
+const base={resource:'standards',form:{process_id:'1',product_code:' A ',standard_output:' 2.123456 '},editing:{},processes,rows:[],fields:[],selectedRole:'',selectedProcessIds:[],isAdmin:true};
+test('MasterData validation preserves normalization, exact error precedence and duplicate scope',()=>{
+ const result=validate(base);assert.deepEqual(result,{ok:true,normalizedForm:{process_id:'1',product_code:'A',standard_output:'2.123456'}});
+ assert.equal(validate({...base,form:{...base.form,process_id:'999'}}).message,'Vui lòng chọn công đoạn hợp lệ.');
+ assert.equal(validate({...base,rows:[{id:7,process_id:1,product_code:'a'}]}).message,'Mã này đã tồn tại trong cùng công đoạn. Vui lòng chọn mã khác.');
+ assert.equal(validate({...base,editing:{id:7},rows:[{id:7,process_id:1,product_code:'a'}]}).ok,true);
+ assert.equal(validate({...base,rows:[{id:7,process_id:2,product_code:'a'}]}).ok,true);
+ assert.equal(validate({...base,form:{...base.form,standard_output:'0.1234567'}}).ok,false);
+ assert.equal(validate({...base,resource:'defects',form:{process_id:'1',defect_code:'X',sort_order:'-1'}}).message,'Thứ tự phải là số nguyên không âm.');
+ assert.equal(validate({...base,resource:'users',selectedRole:'worker',form:{training_percent:'101'}}).message,'Vui lòng chọn ít nhất một công đoạn');
+ assert.equal(validate({...base,resource:'users',selectedRole:'worker',selectedProcessIds:['1'],form:{training_percent:'101'}}).message,'% học việc phải từ 0 đến 100');
+});
+test('MasterData persists identical create/edit payloads, GC controls and user role boundaries',async()=>{
+ calls.length=0;
+ await persist({...base,normalizedForm:{process_id:'1',product_code:'A',standard_output:'2',gc_kqd_first_enabled:'1'}});
+ assert.deepEqual(calls.pop(),['post','/admin/master/standards',{process_id:'1',product_code:'A',standard_output:'2',gc_kqd_first_enabled:'1',work_type:'standard'}]);
+ await persist({...base,isAdmin:false,editing:{id:9},normalizedForm:{process_id:'1',gc_kqd_first_enabled:'1'}});
+ assert.deepEqual(calls.pop(),['put','/admin/master/standards/9',{process_id:'1',work_type:'standard'}]);
+ await persist({...base,resource:'machines',normalizedForm:{process_id:'2',max_workers_per_machine:'2'}});
+ assert.deepEqual(calls.pop(),['post','/admin/master/machines',{process_id:'2'}]);
+ await assert.rejects(persist({...base,resource:'machines',normalizedForm:{process_id:'1',max_workers_per_machine:'3'}}),/Số công nhân tối đa/);
+ assert.equal(calls.length,0);
+ await persist({...base,resource:'users',editing:{id:4},selectedRole:'lead',selectedProcessIds:['1','2'],normalizedForm:{role:'lead',password:'',worker_code:'W',training_percent:'80'}});
+ assert.deepEqual(calls.pop(),['put','/users/4',{process_ids:[1,2]}]);
+});
+test('MasterData keeps permissions, busy guard, error handling and invalidation in component',()=>{
+ assert.ok(source.includes("resource==='users'?can('USER_CREATE')"));
+ assert.ok(source.includes("resource==='users'?can('USER_EDIT')"));
+ assert.ok(source.includes("resource==='processes'?(isAdmin&&can('MASTER_EDIT'))"));
+ assert.ok(source.includes('if(saving||operationBusy||loading||!editing)return'));
+ assert.ok(source.includes('if(!validation.ok){setFormError(validation.message);return}'));
+ assert.match(source,/await persistMasterForm\([^\n]+\);\s*invalidateChangedResource\(\)/);
+ assert.ok(source.includes("finally{setSaving(false)}"));
+ assert.ok(source.includes('editing&&canModify&&'));
+ assert.ok(source.includes('canCreate&&'));
+ console.log('TASK16_MASTER_DATA_SAVE_PARITY_PASS');
+});
