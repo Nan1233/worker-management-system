@@ -17,6 +17,17 @@ function monthRange(yearMonth) {
   return { start, next };
 }
 
+// Full-month exports already pass the monthly volume guard. Keep SQL parameters
+// bound, but avoid the generic 500-ID cap multiplying seven detail queries.
+// Page readers retain the original chunking and snapshot query contract.
+function companyDetailChunks(values, page) {
+  if (page) return chunkArray(values, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000));
+  const chunks = [];
+  const size = 5000;
+  for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
+  return chunks;
+}
+
 function mapDetails(rows, reportIds, mapper) {
   const result = new Map(reportIds.map((id) => [Number(id), []]));
   for (const row of rows) {
@@ -201,7 +212,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   let machineLineRows = [];
   let machineDefectRows = [];
   let eventDefectRows = [];
-  for (const ids of chunkArray(reportIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+  for (const ids of companyDetailChunks(reportIds, page)) {
     const p = ids.map(() => '?').join(',');
     const [d, f, m, md, ed] = await Promise.all([
       query(`SELECT prd.report_id, prd.deduction_type_id, dt.deduction_code, dt.deduction_name, prd.hours FROM production_report_deductions prd LEFT JOIN deduction_types dt ON dt.id=prd.deduction_type_id WHERE prd.report_id IN (${p}) ORDER BY prd.report_id,COALESCE(dt.sort_order,999999),prd.deduction_type_id`, ids),
@@ -226,7 +237,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   const sourceTempIds = [...new Set(
     reports.map((report) => Number(report.source_temp_id)).filter((id) => Number.isInteger(id) && id > 0)
   )];
-  for (const ids of chunkArray(sourceTempIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+  for (const ids of companyDetailChunks(sourceTempIds, page)) {
     const p = ids.map(() => '?').join(',');
     const [deductions, defects] = await Promise.all([
       query(
@@ -320,7 +331,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     .map(event => Object.fromEntries(eventFields.map(field => [field, event[field]])));
   const loadedEventIds = new Set(eventRows.map(event => Number(event.id)));
   const missingEventIds = eventIds.filter(id => !loadedEventIds.has(id));
-  for (const ids of chunkArray(missingEventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+  for (const ids of companyDetailChunks(missingEventIds, page)) {
     const p = ids.map(() => '?').join(',');
     const rows = await query(
       `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,maximum_output,standard_output
@@ -459,4 +470,4 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   return { processData, processIds, scope };
 }
 
-module.exports = { loadBulkCompanyReports, PROCESS_CODES, resolveReportDefects, _test: { groupMachineDefects, hydrateMachineLineDefects } };
+module.exports = { loadBulkCompanyReports, PROCESS_CODES, resolveReportDefects, _test: { groupMachineDefects, hydrateMachineLineDefects, companyDetailChunks } };
