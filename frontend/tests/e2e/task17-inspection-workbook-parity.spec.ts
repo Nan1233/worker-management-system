@@ -35,6 +35,18 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' F='+c.shortage+' Browser SQL
   if(c.code==='K2'){const f=worker.locator('#k2-shortage-hours');await expect(f).toHaveValue('0');await f.fill(String(c.shortage));await expect(f).toHaveValue(String(c.shortage));}
   else await expect(worker.locator('#k2-shortage-hours')).toHaveCount(0);
   await worker.locator('#ttOk').fill(String(c.ok));await worker.locator('#ttOk').blur();
+  if(c.code==='K2'){
+    // Real autosave, then reload with resume confirmation; never inject draft.
+    await expect.poll(()=>worker.evaluate(({f,ok,date})=>Object.keys(localStorage).some(k=>{try{const d=JSON.parse(localStorage.getItem(k)||'null');return d?.process==='kiem-2'&&String(d.form?.k2ShortageHours)===String(f)&&Number(d.form?.ttOk)===ok&&d.form?.workDate===date&&Number(d.form?.actualTime)===2;}catch{return false;}}),{f:c.shortage,ok:c.ok,date}),{timeout:20000}).toBe(true);
+    worker.once('dialog',dialog=>dialog.accept());
+    await worker.reload();
+    await expect(worker.locator('#k2-shortage-hours')).toHaveValue(String(c.shortage));
+    await expect(worker.locator('#workerWorkDate')).toHaveValue(date);
+    await expect(worker.locator('#productName')).toHaveValue(product);
+    await expect(worker.locator('[data-worker-time-part="actual-hours"]')).toHaveValue('2');
+    await expect(worker.locator('#ttOk')).toHaveValue(String(c.ok));
+    console.log('TASK17_K2_DRAFT_RESTORE_PASS '+String(c.shortage));
+  }
   const posting=worker.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,'')==='/api/production-temp'&&r.request().method()==='POST');
   await worker.getByRole('button',{name:'Nộp dữ liệu'}).click();const created=await posting;expect(created.status(),await created.text()).toBe(201);
   const body=created.request().postDataJSON();
@@ -51,7 +63,27 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' F='+c.shortage+' Browser SQL
   for(const p of [pending,sqlPending]){expect(fields(p,keys)).toEqual(expected);expect(p.status).toBe('pending');expect(json(p.extra_data).k2_shortage_hours??null).toBe(c.shortage);}
   await loginManagement(manager,{code:'e2e-life-manager',password:ACCOUNTS.manager.password},/^\/manager/);
   const mh={Authorization:'Bearer '+await currentUiToken(manager)};
-  await manager.goto(route('/manager/reports'));const filter=manager.locator('.pending-date-filter input[type=date]');await expect(filter).toHaveCount(1);await filter.fill(date);await filter.blur();
+  expect(String(pending.work_date).slice(0,10)).toBe(date);
+  expect(String(body.work_date)).toBe(date);
+  const listPath='/api/production-temp/pending';
+  const listQuery='?date_from='+date+'&date_to='+date+'&page=1&page_size=8&include_meta=1';
+  const listed=await get(listPath+listQuery,mh);
+  expect(listed.data.map((r:any)=>Number(r.id))).toContain(tempId);
+  const matchList=(r:any)=>{const u=new URL(r.url());return u.pathname===listPath&&r.request().method()==='GET'&&u.searchParams.get('date_from')===date&&u.searchParams.get('date_to')===date;};
+  // Register before navigation, including the case where the default date
+  // already equals the desired date and fill does not dispatch a change.
+  const observed:any[]=[];manager.on('response',r=>{if(matchList(r))observed.push(r);});
+  await manager.goto(route('/manager/reports'));
+  const filter=manager.locator('.pending-date-filter input[type=date]');await expect(filter).toHaveCount(1);
+  await expect(manager.getByRole('button',{name:'Làm mới danh sách',exact:true})).toBeEnabled({timeout:20000});
+  await filter.fill(date);await filter.blur();await expect(filter).toHaveValue(date);
+  await expect(manager.getByRole('button',{name:'Làm mới danh sách',exact:true})).toBeEnabled({timeout:20000});
+  // Explicit refresh after committed filter, not a fixed delay or fallback ID.
+  const loaded=manager.waitForResponse(matchList);
+  await manager.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
+  const response=await loaded;expect(response.status(),await response.text()).toBe(200);
+  const pageData=await response.json();expect(pageData.data.map((r:any)=>Number(r.id))).toContain(tempId);
+  console.log('TASK17_INSPECTION_PENDING_LIST_PASS '+JSON.stringify({date,tempId,pid:pending.process_id,ids:pageData.data.map((r:any)=>r.id)}));
   const row=manager.getByRole('row').filter({has:manager.getByRole('checkbox',{name:'Chọn báo cáo '+tempId,exact:true})});await expect(row).toContainText(workerCode);await row.click();
   const approving=manager.waitForResponse(r=>r.url().endsWith('/api/production-temp/approve-selected'));
   await manager.getByRole('complementary',{name:'Chi tiết báo cáo #'+tempId}).getByRole('button',{name:'Duyệt báo cáo',exact:true}).click();
