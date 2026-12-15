@@ -1,0 +1,19 @@
+Actual downloaded ZIP independent audit, 2026-12-15
+Artifact 16881823751, run 49546156936, source fcb9fd3c63d3c8f5d2cb2085cd5da7a428aeb117
+Bytes 261828407
+SHA256 6be90338756a023f1d6967ca1184f095ee22a10d7df1da8f94bdde2f0eb44421 (matches GitHub)
+ZIP testzip None; 14 entries; SQLite count 0.
+EXE release/KTC-Production-Control-Setup.exe 138307419 b1320db2b59c1a98f867cf74ced42cecf6ecb605ca8ec49f5cb3091d37fce57b hash match True DOS MZ PE signature valid machine 0x14c magic 0x10b
+EXE release/KTC-Production-Control.exe 123484347 49896557c586b1ecfcc2606d739e202142da52828ddd8b81237e962e8d39dfe6 hash match True DOS MZ PE signature valid machine 0x14c magic 0x10b
+All nine XLSX SHA256, inner ZIP CRC, veryHidden metadata A1 and report ID match manifest.
+GC 219797 66854b488c525350f463723f673b627d5971051c9f8f31ce7ab88617c4a27cf4 checks5 mismatch AB5 formula present despite false flag
+MAI 11662 2f37aa74341300173e1dad21d62ed6495917974fd29f057c1b2f88589b467384 checks5 mismatch AH3 formula present
+DO 10988 2f4d95fd71d5d5b5de974500a1a136e99f766691e2f5a9805f91a2b6fe4b7db6 checks5 mismatch AD3 formula present
+K1 24003 89c3284242ac19295b3efca6e5085af73976be0455eaf6bae2a94ae803d818ff checks5 mismatch O6 formula present
+K2 25430 eea3208f96db699b2de37528dac708f28e5ddbad39c4bb1f237ff67335e0906a checks5 mismatch AE6,Y6,AD6 formulas present
+CAN 10443 ca8181b58f42ea8eeb4a1304a6aa7d7f35e90220fe5828959cc8f3afc06f29f0 checks4 mismatch J3 formula present
+EP 10572 c0e0e971e0b69a85d0531a99957cd63139828c1f84a60b879e6e7d1ccde4e5ee checks4 mismatch K3 formula present
+XLBV 10615 9e16a2bedf831580145e241d861bc9e954a4c857743d92acfc1affb27efd31ca checks5 mismatch P3 actual None expected 0; R3 actual no formula expected formula (both cached blank)
+SX3 14572 345911a1fbf49efd3d6a66831a967e482ef286870aca61ce9f189e398f5e7550 checks5 mismatch N7 formula present
+Other entries: task18-fixtures/manifest.json 38149; task18-build-hashes.json 489; scripts/task18/verify-office2016.ps1 8400.
+Strict x64 outer PE check failed for these two binaries. Do not relax acceptance blindly: verify inner architecture and actual dedicated acceptance artifacts. False formula flag in current COM harness means not required, not forbidden. XLBV two mismatches remain actual static discrepancies, native Office not run. No executable launched. Not the dedicated packaged runtime run49537429300; no cross-run acceptance substitution. No raw binaries added to Git.

@@ -1,0 +1,13 @@
+2026-12-15T13:15:14.2673649Z Python 3.12.10
+2026-12-15T13:15:15.1361020Z PASS parser run-office-local.ps1
+2026-12-15T13:15:15.1394802Z PASS parser verify-office2016.ps1
+2026-12-15T13:15:15.6124943Z PASS missing artifact root
+2026-12-15T13:15:17.4004883Z PASS missing files fail closed
+2026-12-15T13:15:17.4025318Z PASS failure evidence
+2026-12-15T13:15:17.4040565Z TASK18_ORCHESTRATION_PASS=5
+2026-12-15T13:15:17.7035193Z Hash      : 78E110C2FDBE7A67028CC0781E5257D3C2E69EACE0F488A5941B7A597069D17B
+2026-12-15T13:15:17.7037042Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\run-office-local.ps1
+2026-12-15T13:15:17.7080921Z Hash      : 970774C32B2AFA14CECB4B52D090D800F0371D4FCE1647F23384F7E27642E45F
+2026-12-15T13:15:17.7083040Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\verify-office2016.ps1
+2026-12-15T13:15:17.7096273Z Hash      : 9B1E4A7A60DCB6047F8108A53B24FC68788B1B0B846C215D9153191CF4A46C03
+2026-12-15T13:15:17.7098045Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\test-local-orchestration.ps1
