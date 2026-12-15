@@ -198,3 +198,11 @@ test('dashboard GC path uses shared snapshot projection, loader and both monthly
  assert.match(gc,/buildGcMonthlyScoreSummaries\(rows\)/);
  assert.match(gc,/buildGcMachineMonthlySummaries\(gcMachineReports,machineEventsById\)/);
 });
+
+require('node:test')('explicit GC group net hours and training are independent of physical hours',()=>{
+ const assert=require('node:assert/strict');const {buildGcMonthlyScoreSummaries}=require('../services/gcMonthlyScoreSummary');
+ const rows=[{id:901,worker_id:901,process_code:'GC',status:'approved',work_date:'2026-12-01',actual_time:3,standard_output:100,training_percent_snapshot:100,actual_output:100,extra_data:{gc_group_machine_count:1},gcWorkerGroup:{key:'a',gross:3,deduction:0.5}},{id:902,worker_id:902,process_code:'GC',status:'approved',work_date:'2026-12-01',actual_time:4,standard_output:100,training_percent_snapshot:50,actual_output:100,extra_data:{gc_group_machine_count:1},gcWorkerGroup:{key:'b',gross:4,deduction:1}}];
+ assert.deepEqual(buildGcMonthlyScoreSummaries(rows).map(r=>[r.worker_hours,r.worker_deduction_hours,r.planned_output]),[[2.5,0.5,250],[3,1,150]]);
+ rows[0].gcWorkerGroup.deduction=null;assert.equal(buildGcMonthlyScoreSummaries(rows)[0].worker_hours,null);
+ rows[0].gcWorkerGroup.deduction=0;assert.equal(buildGcMonthlyScoreSummaries(rows)[0].worker_hours,3);
+});

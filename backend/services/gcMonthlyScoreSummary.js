@@ -19,6 +19,7 @@ function sumNullable(values) {
 function buildGcMonthlyScoreSummaries(rows) {
   const groups = new Map();
   const seenReportIds = new Set();
+  const seenWorkerGroups = new Set();
   for (const row of rows || []) {
     if (String(row.process_code || '').trim().toUpperCase() !== 'GC'
       || String(row.status || '').trim().toLowerCase() !== 'approved') continue;
@@ -48,13 +49,26 @@ function buildGcMonthlyScoreSummaries(rows) {
         ? (asNumber(row.tt_ok) ?? 0) + (asNumber(row.tt_ng) ?? 0)
         : asNumber(row.tt));
     const standard = asNumber(row.standard_output);
-    const hours = asNumber(row.actual_time ?? row.actual_hours);
-    const workerHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_participation_hours')
+    let hours = asNumber(row.actual_time ?? row.actual_hours);
+    let workerHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_participation_hours')
       ? row.worker_participation_hours
       : row.actual_time ?? row.actual_hours);
-    const workerDeductionHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_deduction_snapshot')
+    let workerDeductionHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_deduction_snapshot')
       ? row.worker_deduction_snapshot
       : row.deduction_time);
+    if(row.gcWorkerGroup){
+      const g=row.gcWorkerGroup;
+      const gross=asNumber(g.gross),deduction=asNumber(g.deduction);
+      const net=gross===null||deduction===null?null:Math.max(0,gross-deduction);
+      const first=!seenWorkerGroups.has(g.key);
+      seenWorkerGroups.add(g.key);
+      workerHours=first?net:0;
+      workerDeductionHours=first?deduction:0;
+      // A single-machine group has an unambiguous worker net-time plan.
+      // Multi-machine plans retain their per-line historical capacity.
+      const extra=typeof row.extra_data==='string'?JSON.parse(row.extra_data):row.extra_data;
+      if(Number(extra?.gc_group_machine_count)===1)hours=net;
+    }
     const untrainedPlan = standard !== null && hours !== null && standard >= 0 && hours >= 0
       ? standard * hours
       : null;

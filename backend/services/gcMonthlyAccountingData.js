@@ -89,6 +89,20 @@ async function loadGcMonthlyMachineAccounting(db, rows) {
       for (const report of gcMachineReports) report.machineLines = linesByReport.get(Number(report.id)) || [];
     }
   }
+  const ids=gcMachineReports.map(r=>Number(r.id)).filter(id=>Number.isSafeInteger(id)&&id>0);
+  if(ids.length){
+    const [groups]=await db.promise().query(
+      `SELECT pr.id,g.worker_id,g.gc_group_request_id,g.worker_total_hours,g.worker_deduction_hours
+       FROM production_reports pr JOIN gc_worker_report_groups g
+       ON g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date
+       AND BINARY g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
+       WHERE pr.id IN (${ids.map(()=>'?').join(',')})`,ids);
+    const byId=new Map(groups.map(g=>[Number(g.id),g]));
+    for(const report of gcMachineReports){
+      const g=byId.get(Number(report.id));
+      if(g)report.gcWorkerGroup={key:JSON.stringify([Number(g.worker_id),Buffer.isBuffer(g.gc_group_request_id)?g.gc_group_request_id.toString('hex'):String(g.gc_group_request_id)]),gross:g.worker_total_hours,deduction:g.worker_deduction_hours};
+    }
+  }
   return {gcMachineReports, machineEventsById};
 }
 
