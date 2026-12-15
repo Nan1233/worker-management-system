@@ -4,6 +4,9 @@ on:
     branches: [validation/task17-e2e01]
     paths:
       - 'backend/tests/integration/e2e-server.js'
+      - 'backend/services/machineProductionEventService.js'
+      - 'backend/tests/gc-task02-accounting.test.js'
+      - 'backend/tests/integration/gc-task02.http.test.js'
       - 'frontend/tests/e2e/task17-gc-shared-event.spec.ts'
       - '.github/workflows/task17-e2e01.yml'
   workflow_dispatch:
@@ -56,6 +59,8 @@ jobs:
           key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
       - working-directory: frontend
         run: npx playwright install --with-deps chromium
+      - name: E2E-01 prerequisite snapshot regression only
+        run: node --test --test-name-pattern='physical event new snapshot includes KQD' backend/tests/gc-task02-accounting.test.js
       - name: TASK17-E2E-01 only (existing 38 tests inherited)
         working-directory: frontend
         shell: bash

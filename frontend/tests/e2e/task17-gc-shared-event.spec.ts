@@ -105,7 +105,11 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
     await panel.getByLabel('Khấu trừ vật lý (giờ)',{exact:true}).fill(String(physical.deduction));
     const eventCreated=await waitMutation(manager,events,'POST',()=>panel.getByRole('button',{name:'Tạo event từ dòng này'}).click());
     expect(eventCreated.status(),await eventCreated.text()).toBe(201);
-    const eventId=Number((await eventCreated.json()).data.id);expect(eventId).toBeGreaterThan(0);
+    const createdEvent=(await eventCreated.json()).data;
+    expect(createdEvent.exclude_kqd_from_tt_snapshot).toBe(0);
+    expect(createdEvent.physical_deduction_hours).not.toBeNull();
+    expect(Number(createdEvent.physical_deduction_hours)).toBe(physical.deduction);
+    const eventId=Number(createdEvent.id);expect(eventId).toBeGreaterThan(0);
     panel=await openPending(ids[1]);
     await panel.getByLabel('Existing event ID').fill(String(eventId));
     const linked=await waitMutation(manager,events+'/'+eventId+'/link-participants','POST',()=>panel.getByRole('button',{name:'Liên kết event có sẵn'}).click());
@@ -139,6 +143,7 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
       }
       const event=await read(request,events+'/'+eventId,mh);
       expect(event.status).toBe('approved');
+      expect(event.exclude_kqd_from_tt_snapshot).toBe(0);
       expect(numbers(event,['id','machine_time_hours','physical_deduction_hours','physical_counted_output','standard_output'])).toEqual([eventId,8,0.5,145,100]);
       const participants=event.participants.filter((p:any)=>p.source==='approved');
       expect(participants).toHaveLength(2);

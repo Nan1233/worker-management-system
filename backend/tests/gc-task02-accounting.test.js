@@ -110,3 +110,29 @@ test('GC MACHINE: distinct products on one machine retain both physical duration
   assert.equal(buildGiaCongMachineAccounting(report, events).grossHours, 8);
   assert.deepEqual(report.machineLines.map((line) => line.machine_time_hours), [4, 3]);
 });
+
+// Compatibility contract: the old mandatory column is explicit on create,
+ // not a schema default or a resurrected KQD exclusion rule.
+test('physical event new snapshot includes KQD and is explicitly bound; edits retain historical flags', () => {
+  const fs=require('node:fs'),path=require('node:path');
+  for(const legacyFlag of [null,0,1]){
+    const physical=calculateEventPhysical({physicalOkQuantity:90,defects:[{defect_code:'KQD',quantity:7},{defect_code:'BAVIA',quantity:3}],machineTimeHours:8,standardOutput:100,excludeKqdFromTt:legacyFlag});
+    assert.deepEqual([physical.physicalNgQuantity,physical.physicalCountedOutput,physical.physicalTotalOutput,physical.excludeKqdFromTtSnapshot,physical.maximumOutput],[10,100,100,0,800]);
+  }
+  const source=fs.readFileSync(path.join(__dirname,'../services/machineProductionEventService.js'),'utf8');
+  const insert=source.slice(source.indexOf('INSERT INTO machine_production_events'),source.indexOf('if(Number(ctx.process.id)===1 && explicitPhysicalDeduction(data))'));
+  assert.match(insert,/standard_source,exclude_kqd_from_tt_snapshot,status/);
+  assert.match(insert,/calc\.excludeKqdFromTtSnapshot,Number\(actor\.id\),Number\(actor\.id\)/);
+  const columns=insert.match(/\((process_id,[\s\S]*?)\)\s*VALUES/)[1].split(',');
+  const values=insert.match(/VALUES\(([^)]*)\)/)[1].split(',');
+  assert.equal(columns.length,values.length);
+  assert.equal(values.filter(v=>v.trim()==='?').length,19);
+  const edit=source.slice(source.indexOf('async function updateEvent('),source.indexOf('async function linkParticipants('));
+  assert.doesNotMatch(edit,/exclude_kqd_from_tt_snapshot\s*=/);
+  const ddl=fs.readFileSync(path.join(__dirname,'../database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'),'utf8');
+  const table=ddl.slice(ddl.indexOf('CREATE TABLE IF NOT EXISTS machine_production_events ('),ddl.indexOf('CREATE TABLE IF NOT EXISTS machine_production_event_defects ('));
+  assert.match(table,/exclude_kqd_from_tt_snapshot TINYINT\(1\) NOT NULL,/);
+  const integration=fs.readFileSync(path.join(__dirname,'integration/gc-task02.http.test.js'),'utf8');
+  assert.doesNotMatch(integration,/ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT/i);
+  console.log('TASK17_E2E01_PHYSICAL_SNAPSHOT_CONTRACT_PASS');
+});

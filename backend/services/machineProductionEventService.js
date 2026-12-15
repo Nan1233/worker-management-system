@@ -229,6 +229,10 @@ function calculateEventPhysical({ physicalOkQuantity, defects, machineTimeHours,
     physicalNgQuantity: output.totalNg,
     physicalCountedOutput: output.actualOutput,
     physicalTotalOutput: ok + output.totalNg,
+    // Legacy required schema field records the policy actually used for NEW
+    // physical truth. KQD is included by calculateProductionOutput; this is
+    // not a master-data flag or a fallback for an unknown historical value.
+    excludeKqdFromTtSnapshot: 0,
     machineTimeHours: positiveHours(machineTimeHours),
     maximumOutput: Number(standardOutput) * positiveHours(machineTimeHours)
   };
@@ -307,12 +311,12 @@ async function createEvent({ actor, data, req = null }) {
     const [insert] = await connection.query(`INSERT INTO machine_production_events
       (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,physical_ng_quantity,
        physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,standard_version_id,
-       machine_standard_id,standard_source,status,created_by,updated_by)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`, [
+       machine_standard_id,standard_source,exclude_kqd_from_tt_snapshot,status,created_by,updated_by)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`, [
       ctx.process.id,ctx.machine.id,ctx.machine.machine_code,ctx.resolved.productCode,workDate,shift,
       calc.physicalOkQuantity,calc.physicalNgQuantity,calc.physicalCountedOutput,calc.physicalTotalOutput,calc.machineTimeHours,calc.maximumOutput,
       ctx.resolved.standardOutput,ctx.resolved.standardVersionId,ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),
-      Number(actor.id),Number(actor.id)
+      calc.excludeKqdFromTtSnapshot,Number(actor.id),Number(actor.id)
     ]);
     if(Number(ctx.process.id)===1 && explicitPhysicalDeduction(data))
       await updatePhysicalDeduction(connection,Number(insert.insertId),physicalDeduction);

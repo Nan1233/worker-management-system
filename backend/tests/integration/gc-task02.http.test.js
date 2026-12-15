@@ -35,8 +35,7 @@ async function initializeSyntheticDatabase(connection) {
     await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
     await connection.query("ALTER TABLE production_temp_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
     await connection.query("ALTER TABLE production_report_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
-    // Legacy ignored flag has no default in the snapshot DDL.
-    await connection.query("ALTER TABLE machine_production_events ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT 0");
+    // Keep canonical NOT NULL / no-default snapshot contract. Real writes must bind the field.
     await connection.query("INSERT INTO processes (id,process_code,process_name) VALUES (1,'GC','Synthetic GC'),(2,'MAI','Synthetic MAI')");
     await connection.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (5,1,'5','Synthetic 5','LONG',1,4,'MACHINE'),(6,1,'ML6','Synthetic normal ML6','LONG',0,1,'PRODUCT')");
     await connection.query(fs.readFileSync(path.resolve(__dirname, '../../migrations/061_gc_product_calculation_policy.sql'), 'utf8'));
@@ -163,6 +162,8 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
     const sameRun = await Promise.all([postEvent(eventBody(line)), postEvent(eventBody(line))]);
     assert.ok(sameRun.every(result => result.status === 201), JSON.stringify(sameRun));
     const [first, again] = sameRun.map(result => result.body.data);
+    assert.equal(first.exclude_kqd_from_tt_snapshot, 0);
+    assert.equal(again.exclude_kqd_from_tt_snapshot, 0);
     assert.equal(first.id, again.id);
     created.push(first);
     const approvals = await Promise.all([0, 1].map(() =>
@@ -205,6 +206,7 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
   assert.equal(Number(reportEditsAudited.count), 1);
 
   const event = await h.request('GET', `${eventsUrl}/${created[0].id}`, { token: state['gc-manager'] });
+  assert.equal(event.body.data.exclude_kqd_from_tt_snapshot,0);
   const eventEdits = await Promise.all([0, 1].map(() =>
     h.request('PUT', `${eventsUrl}/${created[0].id}`, {
       token: state['gc-manager'], body: { physical_ok_quantity: 175, machine_time_hours: 2.5, expected_updated_at: event.body.data.updated_at }
@@ -213,6 +215,7 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
   const changed = eventEdits.find(result => result.status === 200);
   assert.equal(Number(changed.body.data.maximum_output), 250);
   assert.equal(Number(changed.body.data.physical_counted_output), 175);
+  assert.equal(changed.body.data.exclude_kqd_from_tt_snapshot,0);
   assert.equal(eventEdits.find(result => result.status === 409).body.code, 'MACHINE_EVENT_VERSION_CONFLICT');
 
   const payload = await excel(workDate);
@@ -231,8 +234,8 @@ test('GC HTTP submit, retry, physical run creation, approval, editing and Excel 
 test('historical GC snapshots preserve both worker credits and one physical total in API and Excel data', opts, async () => {
   const [event] = await state.db.query(`INSERT INTO machine_production_events
     (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,
-    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,status,created_by)
-    VALUES (1,5,'5','SYNTH-X',?,'A',600,600,600,8,800,100,'approved',?)`,
+    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,exclude_kqd_from_tt_snapshot,status,created_by)
+    VALUES (1,5,'5','SYNTH-X',?,'A',600,600,600,8,800,100,1,'approved',?)`,
   [historicalDate, state.worker.userId]);
   for (const [worker, hours] of [[state.worker, 5], [state.historicalWorker, 4]]) {
     const [report] = await state.db.query(`INSERT INTO production_reports
@@ -263,6 +266,10 @@ test('historical GC snapshots preserve both worker credits and one physical tota
   assert.deepEqual(reports.map(row => [row.machineAccounting.grossHours,
     Number(row.machineLines[0].machine_time_hours), Number(row.machineLines[0].counted_output)]).sort(),
   [[0, 4, 600], [8, 5, 600]]);
+  const legacy = await h.request('GET', `${eventsUrl}/${event.insertId}`, { token: state['gc-manager'] });
+  assert.equal(legacy.status,200,JSON.stringify(legacy.body));
+  assert.equal(legacy.body.data.exclude_kqd_from_tt_snapshot,1);
+  assert.equal(legacy.body.data.physical_deduction_hours,null);
   // The export allocates a shared event once across worker rows, while retaining both worker credits.
   assert.equal(reports.reduce((sum,row)=>sum+row.machineAccounting.grossHours,0),8);
   assert.equal(reports.find(row=>row.machineAccounting.grossHours===8).machineAccounting.netHours,null);
@@ -303,8 +310,8 @@ test('a unique unclaimed legacy event can still be linked during GC approval', o
   assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
   const [event] = await state.db.query(`INSERT INTO machine_production_events
     (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,
-    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,status,created_by)
-    VALUES (1,5,'5','SYNTH-X',?,'A',150,150,150,2,200,100,'approved',?)`, [date, state.worker.userId]);
+    physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,exclude_kqd_from_tt_snapshot,status,created_by)
+    VALUES (1,5,'5','SYNTH-X',?,'A',150,150,150,2,200,100,0,'approved',?)`, [date, state.worker.userId]);
   const approved = await approveReports([submitted.body.id]);
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   const [[line]] = await state.db.query('SELECT machine_event_id FROM production_report_machine_lines WHERE report_id=?',
