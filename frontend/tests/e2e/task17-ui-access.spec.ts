@@ -20,6 +20,7 @@ async function layout(page:Page,name:string){
  const box=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,height:innerHeight}));
  expect(box.scroll,name+' document overflow').toBeLessThanOrEqual(box.width+1);
  await page.screenshot({path:test.info().outputPath(name+'.png'),fullPage:true,animations:'disabled'});
+ if(box.width<=500)await page.screenshot({path:test.info().outputPath(name+'-viewport.png'),animations:'disabled'});
 }
 test('E2E03 protected routes and real API role/process/owner scope',async({browser,request})=>{
  test.setTimeout(120000);
@@ -49,8 +50,16 @@ test('E2E03 protected routes and real API role/process/owner scope',async({brows
      await p.goto(route('/worker/process/ep'));await expect.poll(()=>hashPath(p)).not.toBe('/worker/process/ep');
      expect((await get('/api/production-temp/pending')).status()).toBe(403);
      for(const report of [x,ep])expect((await get('/api/production/'+report.id)).status()).toBe(403);
-     const denied=await request.post(API+'/api/production-temp',{headers,data:{process_id:7,work_date:new Date(Date.now()+7*3600000).toISOString().slice(0,10),shift:'A',operation_mode:'MACHINE',product_name:'E2ELIFEEP',total_time:2,actual_time:2,standard_output:100,actual_output:1,tt_ok:1,tt_ng:0}});
-     expect(denied.status(),await denied.text()).toBe(403);
+     // Real master endpoints use 403. Submission uses the existing business
+     // validation contract (422 + exact assignment error), not a generic 403.
+     expect((await get('/api/machines?process_id=7')).status()).toBe(403);
+     expect((await get('/api/product-standards?process_id=7')).status()).toBe(403);
+     const clientId='e2e03-forbidden-ep';
+     const [before]=await db.query('SELECT id FROM production_reports_temp WHERE client_request_id=?',[clientId]);expect(before).toHaveLength(0);
+     const denied=await request.post(API+'/api/production-temp',{headers,data:{client_request_id:clientId,process_id:7,work_date:new Date(Date.now()+7*3600000).toISOString().slice(0,10),shift:'A',operation_mode:'MACHINE',machine_no:'E2ELIFEMEP',product_name:'E2ELIFEEP',total_time:2,actual_time:2,deduction_time:0,standard_output:100,actual_output:1,tt_ok:1,tt_ng:0,defects:[],deductions:[],machine_lines:[{machine_code:'E2ELIFEMEP',product_code:'E2ELIFEEP',machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:1,ng_quantity:0,actual_quantity:1,defects:[],deductions:[]}]}});
+     expect(denied.status(),await denied.text()).toBe(422);
+     expect((await denied.json()).errors.process_id).toBe('Công nhân chưa được phân công công đoạn này');
+     const [after]=await db.query('SELECT id FROM production_reports_temp WHERE client_request_id=?',[clientId]);expect(after).toEqual(before);
     }else{
      expect((await get('/api/production/'+x.id)).status()).toBe(200);
      expect((await get('/api/production/'+ep.id)).status()).toBe(actor.role==='admin'?200:403);
@@ -124,17 +133,25 @@ test('E2E03 shared draft isolation across real logins and process switches',asyn
   expect(await p.evaluate(()=>Object.keys(localStorage).some(k=>{try{const d=JSON.parse(localStorage.getItem(k)||'null');return d?.process==='kiem-2'&&d.ownerWorkerCode==='E2E-ALL'&&d.form?.productName==='E2ELIFEK1';}catch{return false;}}))).toBe(false);
   const second=await save('kiem-2','E2ELIFEK2',42);
   await resume('kiem-1','E2ELIFEK1',31,first);
-  await layout(p,'draft-process-resume');
+  await layout(p,'draft-process-resume');console.log('TASK17_E2E03_DRAFT_SPA_K1_K2_PASS');
   // Shared physical browser storage: use real logout and login, not new context.
   await p.setViewportSize({width:1440,height:900});
-  const logout=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/logout');
-  await p.getByRole('button',{name:'Đăng xuất',exact:true}).click();await logout;await expect.poll(()=>hashPath(p)).toBe('/login');
+  // Actual logout retires local identity synchronously; server logout is best
+  // effort and may be canceled by the auth epoch fence before HTTP dispatch.
+  // Do not wait for a response that the application does not promise.
+  const logout=async()=>{
+   await p.getByRole('button',{name:'Đăng xuất',exact:true}).click();
+   await expect.poll(()=>hashPath(p)).toBe('/login');
+   await expect.poll(()=>p.evaluate(()=>({token:sessionStorage.getItem('accessToken'),user:sessionStorage.getItem('user'),legacy:localStorage.getItem('accessToken')}))).toEqual({token:null,user:null,legacy:null});
+   await expect(p.getByPlaceholder('Nhập mã nhân viên')).toBeVisible();
+  };
+  await logout();console.log('TASK17_E2E03_DRAFT_LOGOUT_A_PASS');
   await loginWorker(p,'E2E-LIFE-K1');await p.setViewportSize({width:390,height:844});
   await open('kiem-1');await expect(p.locator('#productName')).toHaveValue('');await expect(p.locator('#ttOk')).toHaveValue('');
   const third=await save('kiem-1','E2ELIFEK1',73);
-  await layout(p,'draft-owner-b-k1');
+  await layout(p,'draft-owner-b-k1');console.log('TASK17_E2E03_DRAFT_OWNER_B_PASS');
   await p.setViewportSize({width:1440,height:900});
-  const logout2=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/logout');await p.getByRole('button',{name:'Đăng xuất',exact:true}).click();await logout2;
+  await logout();console.log('TASK17_E2E03_DRAFT_LOGOUT_B_PASS');
   await loginWorker(p,'E2E-ALL');await p.setViewportSize({width:390,height:844});
   await resume('kiem-1','E2ELIFEK1',31,first);await resume('kiem-2','E2ELIFEK2',42,second);
   // Ensure the peer draft remains independently stored; never overwrite on switch.

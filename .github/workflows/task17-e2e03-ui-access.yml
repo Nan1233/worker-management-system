@@ -80,7 +80,7 @@ jobs:
           export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
-          npx playwright test critical-flow.spec.ts role-navigation.spec.ts --project=chromium-desktop --retries=0 --trace=off --output=test-results-affected
+          npx playwright test critical-flow.spec.ts role-navigation.spec.ts account.spec.ts --project=chromium-desktop --retries=0 --trace=off --output=test-results-affected
       - name: Upload synthetic screenshots only
         if: always()
         uses: actions/upload-artifact@v4
