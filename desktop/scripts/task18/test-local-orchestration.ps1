@@ -23,5 +23,9 @@ try{
  Write-Host 'PASS missing files fail closed';$pass++
  if(!(Test-Path (Join-Path $root 'output/checksums.sha256'))){throw 'Missing partial checksum evidence'}
  Write-Host 'PASS failure evidence';$pass++
+ if($pass -ne 5){throw "Incomplete regression: $pass/5"}
  Write-Host "TASK18_ORCHESTRATION_PASS=$pass"
 }finally{Remove-Item -LiteralPath $root -Recurse -Force}
+
+# Only reached after all assertions and cleanup succeed.
+exit 0

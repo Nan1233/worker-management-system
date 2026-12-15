@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   windows:
-    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && !contains(github.event.head_commit.message || '', '[task18.1]') && !contains(github.event.head_commit.message || '', '[task18.2]') && !contains(github.event.head_commit.message || '', '[task18.3-runtime]')
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && github.event.repository.private == false && github.event_name == 'push' && contains(github.event.head_commit.message || '', '[task18-scoped-explicit]')
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -45,7 +45,7 @@ jobs:
           Get-FileHash -LiteralPath $files -Algorithm SHA256 | ConvertTo-Json | Set-Content task18-build-hashes.json
           Write-Host 'Office2016 BLOCK_ENV; no actual installed/portable app launch or upgrade acceptance'
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: false # No artifact storage without a separate verified budget
         with:
           name: task18-synthetic-windows-evidence
           path: |

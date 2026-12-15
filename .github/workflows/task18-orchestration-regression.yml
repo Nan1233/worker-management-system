@@ -15,6 +15,6 @@ jobs:
         shell: powershell
         run: |
           python --version
-          & desktop/scripts/task18/test-local-orchestration.ps1
-          if ($LASTEXITCODE -and $LASTEXITCODE -ne 1) { throw "Unexpected exit" }
+          & powershell.exe -NoProfile -File desktop/scripts/task18/test-local-orchestration.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Regression failed: $LASTEXITCODE" }
           Get-FileHash desktop/scripts/task18/run-office-local.ps1,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/test-local-orchestration.ps1 -Algorithm SHA256 | Format-List
