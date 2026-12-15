@@ -63,3 +63,22 @@ jobs:
       - shell: pwsh
         run: |
           python -c "import hashlib,pathlib; p=pathlib.Path('desktop/scripts/task18/verify-license-inventory.py'); b=p.read_bytes().replace(b'\r\n',b'\n'); print('LF',hashlib.sha256(b).hexdigest()); print('CRLF',hashlib.sha256(b.replace(b'\n',b'\r\n')).hexdigest())"
+  pinned-sevenzip:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-sevenzip-pin]')
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s desktop/scripts/task18 -p test_pinned_sevenzip.py -v
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          python desktop/scripts/task18/pinned-sevenzip.py prepare "$env:RUNNER_TEMP/ktc-sevenzip" "$env:ProgramFiles/7-Zip"
+          if($LASTEXITCODE){throw 'Pinned preparation failed'}
+          python desktop/scripts/task18/pinned-sevenzip.py stage "$env:RUNNER_TEMP/ktc-sevenzip" "$env:RUNNER_TEMP/ktc-license-stage"
+          if($LASTEXITCODE){throw 'Pinned staging failed'}
+          Get-ChildItem "$env:RUNNER_TEMP/ktc-license-stage" -File | Get-FileHash -Algorithm SHA256 | Format-List
+      - if: always()
+        run: Get-FileHash desktop/scripts/task18/pinned-sevenzip.py,desktop/scripts/task18/sevenzip-lock.json,desktop/scripts/task18/test_pinned_sevenzip.py -Algorithm SHA256
