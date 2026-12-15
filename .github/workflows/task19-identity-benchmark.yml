@@ -1,0 +1,35 @@
+name: Task19 disposable identity benchmark
+on:
+  push:
+    branches: [parallel/task19-completion]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: ktc_it_identity19
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=1s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: backend
+      - run: node scripts/benchmarkTask19Identity.cjs | tee task19-identity-ab.log
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: task19-identity-ab
+          path: backend/task19-identity-ab.log
