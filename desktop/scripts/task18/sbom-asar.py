@@ -1,5 +1,5 @@
 """Inspect ASAR pickle and packed bytes without running application code."""
-import hashlib,json,pathlib,struct,shutil,stat
+import hashlib,json,pathlib,struct,shutil,stat,re
 
 def require(ok,msg):
     if not ok:raise ValueError(msg)
@@ -11,7 +11,30 @@ def unique(pairs):
         out[k]=v
     return out
 
+def integrity(path,entry):
+    info=entry.get("integrity")
+    if info is None:
+        return
+    require(isinstance(info,dict) and info.get("algorithm")=="SHA256","unsupported integrity metadata")
+    block=info.get("blockSize")
+    require(type(block)==int and 0<block<=16*1024**2,"invalid integrity block size")
+    expected=info.get("blocks")
+    require(isinstance(expected,list) and all(isinstance(h,str) and re.fullmatch("[a-f0-9]{64}",h) for h in expected),"invalid block hashes")
+    whole=hashlib.sha256();actual=[]
+    with path.open("rb") as stream:
+        while True:
+            data=stream.read(block)
+            if not data:break
+            whole.update(data);actual.append(hashlib.sha256(data).hexdigest())
+    # Electron ASAR may record one empty block for an empty member.
+    if not actual and len(expected)==1:actual=[hashlib.sha256(b"").hexdigest()]
+    require(whole.hexdigest()==info.get("hash") and actual==expected,"ASAR integrity mismatch")
+
 def inspect(archive,dest,safe,max_files,max_bytes):
+    archive=archive.absolute()
+    require(archive.is_file() and not any(safe.linked(p) for p in (archive,*archive.parents)),"linked archive")
+    dest=dest.absolute()
+    require(not any(safe.linked(p) for p in dest.parents if p.exists()),"linked extraction parent")
     dest.mkdir()
     seen=set();ranges=[];count=0;total=0;unpacked=set()
     with archive.open("rb") as f:
@@ -44,6 +67,7 @@ def inspect(archive,dest,safe,max_files,max_bytes):
                     src=side/rel
                     require(src.is_file() and not any(safe.linked(p) for p in [src,*src.parents] if p==side or side in p.parents),"missing or linked unpacked member")
                     require(src.stat().st_size==length,"unpacked size mismatch")
+                    integrity(src,entry)
                     unpacked.add(rel)
                     continue
                 offset=entry.get("offset")
@@ -59,11 +83,16 @@ def inspect(archive,dest,safe,max_files,max_bytes):
                         data=f.read(min(remaining,1024**2))
                         require(bool(data),"truncated ASAR member")
                         out.write(data);remaining-=len(data)
+                integrity(path,entry)
         walk(tree)
         ranges.sort()
         require(all(a[1]<=b[0] for a,b in zip(ranges,ranges[1:])),"overlapping ASAR entries")
     side=archive.with_name(archive.name+".unpacked")
     if side.exists():
-        actual={p.relative_to(side).as_posix() for p in side.rglob("*") if p.is_file()}
+        require(side.is_dir() and not safe.linked(side),"linked unpacked root")
+        actual=set()
+        for p in side.rglob("*"):
+            require(not safe.linked(p),"linked unpacked entry")
+            if p.is_file():actual.add(p.relative_to(side).as_posix())
         require(actual==unpacked,"unpacked inventory mismatch")
     return sorted(unpacked)
