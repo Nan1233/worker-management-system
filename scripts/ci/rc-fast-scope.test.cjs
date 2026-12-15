@@ -51,8 +51,8 @@ test('FAST preserves equal lane scheduling, test scope and all acceptance trigge
  assert.match(script,/frontend_unit\(\) \{ \(cd frontend; node --test --test-concurrency=1 /);
  assert.match(script,/frontend_typecheck\(\) \{ \(cd frontend; node node_modules\/typescript\/bin\/tsc -b --pretty false/);
  assert.match(script,/desktop\(\) \{ \(cd desktop; node --test --test-concurrency=1 /);
- assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 node node_modules\/eslint\/bin\/eslint.js \. --concurrency off/);
- assert.ok(script.includes('start frontend-unit frontend_unit_after_backend'));
+ assert.match(script,/frontend_lint\(\) \{ \(cd frontend; TIMING=1 \/usr\/bin\/time .* node --max-semi-space-size=64 --max-old-space-size=4096 node_modules\/eslint\/bin\/eslint.js \. --concurrency off/);
+ assert.ok(script.includes('start frontend-unit frontend_unit'));
  assert.ok(script.includes('start frontend-typecheck frontend_typecheck'));
  assert.ok(script.includes('start frontend-lint frontend_lint'));
  assert.ok(script.includes('wait "${pids[i]}" || rc=$?'));
@@ -75,15 +75,16 @@ test('warm runner uses verified tool-cache runtime identity without a separate r
 });
 
 
-test('full FAST scope bounds initial runnable lanes without skipping unit tests on backend failure',()=>{
+test('single lint worker retains full scope with bounded heap and reports resource usage',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const script=fs.readFileSync(path.resolve(__dirname,'rc-fast-feedback.sh'),'utf8');
- assert.ok(script.includes('install backend && backend || rc=$?'));
- assert.ok(script.includes(': > "$FAST_BACKEND_DONE_FILE"'));
- assert.ok(script.includes('local deadline=$((SECONDS+15))'));
- assert.ok(script.includes('while [[ ! -f "$FAST_BACKEND_DONE_FILE" && $SECONDS -lt $deadline ]]'));
- assert.ok(script.includes('frontend_unit\n}'));
- assert.ok(script.includes('rm -f "$FAST_BACKEND_DONE_FILE"'));
+ const lint=script.split('\n').find(l=>l.startsWith('frontend_lint()'));
+ assert.ok(lint.includes('--max-semi-space-size=64 --max-old-space-size=4096'));
+ assert.ok(lint.includes('FAST_LINT_RESOURCE wall=%e user=%U sys=%S max_rss_kib=%M'));
+ assert.ok(lint.includes('eslint.js . --concurrency off'));
+ assert.ok(!lint.includes('--cache'));
+ assert.ok(!script.includes('FAST_BACKEND_DONE_FILE'));
+ assert.ok(script.includes('start frontend-unit frontend_unit'));
 });
 
  test('official timing uses completed workflow API timestamps, not log or script duration',()=>{
