@@ -401,3 +401,7 @@ Added publish-acceptance.py, seven new publisher tests with fake transport and r
 
 ## Publisher SCOPED PASS LOCK
 Run49558433513 Job152591205278 SUCCESS; 7 PASS/0 FAIL in 0.007s, real ZIP checks with simulated transport. Publish job152591207974 SKIPPED. Runner SHA256 and log persisted in docs/evidence/task18/publisher-run-49558433513.txt and index updated. No live publication acceptance; no approved dedicated asset exists. Stop expanding storage tooling; next dedicated Vietnamese GUI and actual Windows build. Official17/20 (85%), Task18 OPEN, no real DB changes.
+
+
+## Dedicated Vietnamese GUI build checkpoint
+Added AcceptanceGui.cs WinForms dedicated launcher with artifact folder picker, licensed Office2016 attestation, one-button separate delivery and COM checks, Vietnamese report and ZIP export. Embeds existing verifier scripts, pinned delivery manifest, synthetic fixtures and bundled Python/Node via dedicated Windows build; user needs no programming tools. New standard public Windows marker workflow compiles and actually launches EXE self-test (payload, Python, Node, manifest, COM presence); no upload/cache, no locked regression invocation. Build not yet verified. GUI still depends on Windows .NET Framework and built-in PowerShell internally; Office/native UI not accepted; full payload runtime dependency and security review needed before distribution. No PE/XLBV changes. Official17/20 (85%), Task18 OPEN, no live changes. Next fetch build log, fix actual failure, then validate full verifier integration and safe dedicated distribution.
