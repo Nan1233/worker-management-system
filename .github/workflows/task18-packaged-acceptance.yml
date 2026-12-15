@@ -1,0 +1,57 @@
+name: Task18.3 packaged acceptance (budget-gated)
+on:
+  workflow_dispatch:
+    inputs:
+      zero_cost_verified:
+        description: Owner verified no incremental runner or artifact charges
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: task18-packaged-acceptance
+  cancel-in-progress: false
+jobs:
+  packaged:
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && inputs.zero_cost_verified == true
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      KTC_TASK18_BUDGET_VERIFIED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Initialize diagnostics
+        shell: pwsh
+        run: Set-Content task18-install.log "SHA=$env:GITHUB_SHA Run=$env:GITHUB_RUN_ID"
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Dedicated package build and runtime
+        shell: pwsh
+        run: ./scripts/task18/packaged-acceptance.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task18-packaged-evidence
+          path: |
+            desktop/task18-install.log
+            desktop/task18-packaged-evidence/
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: task18-acceptance-exes
+          path: |
+            desktop/release-task18/KTC-Task18-Setup.exe
+            desktop/release-task18/KTC-Task18-Portable.exe
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error

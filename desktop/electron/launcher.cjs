@@ -2,7 +2,7 @@ const { app, ipcMain, dialog, session, net } = require('electron');
 async function boot() {
 const acceptanceModule = require('./task18Acceptance.cjs');
 const packageMetadata = require('../package.json');
-const acceptance = acceptanceModule.requested(packageMetadata, process.env, app.isPackaged) ? acceptanceModule.activate() : null;
+const acceptance = acceptanceModule.requested(packageMetadata, process.env, app.isPackaged) ? acceptanceModule.activate(packageMetadata.ktcTask18Package === true ? {persistent:true,kind:process.env.PORTABLE_EXECUTABLE_FILE?'portable':'setup',session:process.env.KTC_TASK18_SESSION} : undefined) : null;
 let acceptanceDeployment;
 if (acceptance) {
   for (const [name, dir] of Object.entries({userData:acceptance.dirs.UserData,sessionData:acceptance.dirs.UserData,cache:acceptance.dirs.Cache,logs:acceptance.dirs.logs,crashDumps:acceptance.dirs.crashDumps,temp:acceptance.dirs.temp})) app.setPath(name,dir);

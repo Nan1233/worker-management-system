@@ -6,7 +6,11 @@ const ExcelJS=require('exceljs');
 const {DatabaseSync}=require('node:sqlite');
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 async function run({window,acceptance:a,app}){
- const evidence=path.resolve(process.cwd(),'task18-runtime-evidence');const checks=[];
+ if(a.persistent)return require('./packaged-runtime.cjs').run({window,acceptance:a,app,runFresh:runFresh});
+ return runFresh({window,acceptance:a,app});
+}
+async function runFresh({window,acceptance:a,app,evidence=path.resolve(process.cwd(),'task18-runtime-evidence')}){
+ const checks=[];
  let db;let stage='bootstrap';
  const mark=(name,detail)=>{checks.push({name,status:'PASS',detail});console.log('TASK18_RUNTIME_PASS '+name);};
  try{
@@ -36,6 +40,7 @@ async function run({window,acceptance:a,app}){
   };
   const edit=async(file,value)=>{const v=await read(file);v.sheet.getCell(v.row,v.ok).value=value;await v.book.xlsx.writeFile(file);};
   const copy=(src,name)=>{const f=path.join(a.dirs.imports,name);a.assertPath(f);fs.copyFileSync(src,f);return f;};
+  if(a.persistent){assert.equal(app.isPackaged,true);assert.equal(require('../../package.json').ktcDeploymentEnvironment,'acceptance');assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n,1);db.exec('VACUUM INTO '+"'"+path.join(evidence,'before.sqlite').replace(/'/g,"''")+"'");}
   const before=expectState(190,0);mark('isolated-profile-and-db',before);
   stage='export';
   const exported=await invoke('syncProcessExcel',token,date,['MAI']);assert.equal(exported.success,true,JSON.stringify(exported));assert.equal(exported.files.length,1);
@@ -75,8 +80,9 @@ async function run({window,acceptance:a,app}){
   stage='expired-api-session';
   a.expireToken();const denied=await invoke('syncProcessExcel',token,date,['MAI']);assert.equal(denied.success,false,JSON.stringify(denied));mark('expired-api-session-blocked',expectState(192,2));
   stage='evidence';
+  if(a.persistent){assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n,1);assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');assert.equal(db.prepare('SELECT COUNT(*)-COUNT(DISTINCT id) AS n FROM synthetic_reports').get().n,0);db.exec('VACUUM INTO '+"'"+path.join(evidence,'after.sqlite').replace(/'/g,"''")+"'");}
   fs.writeFileSync(path.join(evidence,'database-audit.json'),JSON.stringify({before,after:state(),mutations:db.prepare('SELECT * FROM synthetic_mutations ORDER BY seq').all()},null,2));
-  fs.writeFileSync(path.join(evidence,'results.json'),JSON.stringify({status:'PASS',scope:'Electron source runtime, synthetic API/SQLite; no Office claim',checks},null,2));
+  fs.writeFileSync(path.join(evidence,'results.json'),JSON.stringify({status:'PASS',scope:a.persistent?'Packaged Electron runtime, synthetic API/SQLite; no Office claim':'Electron source runtime, synthetic API/SQLite; no Office claim',checks},null,2));
   db.close();db=null;await a.close();app.exit(0);
  }catch(error){
   console.error('TASK18_RUNTIME_FAIL '+stage,error);

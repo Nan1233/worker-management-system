@@ -2,10 +2,10 @@
 // Narrow synthetic API contract for Task18.2. Never imports a production DB driver.
 const CODES=['GC','MAI','DO','K1','K2','CAN','EP','XLBV','SX3','CVK'];
 const DATE='2026-12-14', INITIAL='2026-12-14T02:00:00.000Z';
-function createBusiness(db,nonce){
+function createBusiness(db,nonce,{existing=false}={}){
  const token='task18-'+nonce;let expired=false;
- db.exec("ALTER TABLE synthetic_reports ADD COLUMN updated_at TEXT; ALTER TABLE synthetic_reports ADD COLUMN note TEXT; ALTER TABLE synthetic_reports ADD COLUMN revision INTEGER NOT NULL DEFAULT 0; CREATE TABLE synthetic_mutations (seq INTEGER PRIMARY KEY, report_id INTEGER NOT NULL, old_output REAL, new_output REAL, old_version TEXT, new_version TEXT);");
- db.prepare('UPDATE synthetic_reports SET updated_at=?,note=? WHERE id=18001').run(INITIAL,'synthetic only');
+ if(!existing){db.exec("ALTER TABLE synthetic_reports ADD COLUMN updated_at TEXT; ALTER TABLE synthetic_reports ADD COLUMN note TEXT; ALTER TABLE synthetic_reports ADD COLUMN revision INTEGER NOT NULL DEFAULT 0; CREATE TABLE synthetic_mutations (seq INTEGER PRIMARY KEY, report_id INTEGER NOT NULL, old_output REAL, new_output REAL, old_version TEXT, new_version TEXT);");
+ db.prepare('UPDATE synthetic_reports SET updated_at=?,note=? WHERE id=18001').run(INITIAL,'synthetic only');db.exec('PRAGMA user_version=1');}
  const current=()=>db.prepare('SELECT * FROM synthetic_reports WHERE id=18001').get();
  const json=(res,status,data)=>res.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(data));
  function report(){

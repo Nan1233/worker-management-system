@@ -14,7 +14,10 @@ function requested(pkg, env, packaged) {
   if (flag !== undefined && flag !== '1') fail('invalid acceptance flag');
   if (flag && packaged && pkg.ktcAcceptanceProfile !== true) fail('ordinary packaged profile cannot opt in');
   const enabled = pkg.ktcAcceptanceProfile === true || flag === '1';
-  if (env.KTC_TASK18_RUNTIME_TEST !== undefined && (!enabled || packaged || env.KTC_TASK18_RUNTIME_TEST !== '1')) fail('runtime test requires explicit source acceptance');
+  if (env.KTC_TASK18_RUNTIME_TEST !== undefined && (!enabled || (packaged && pkg.ktcTask18Package !== true) || env.KTC_TASK18_RUNTIME_TEST !== '1')) fail('runtime test requires explicit source acceptance');
+  if (pkg.ktcTask18Package !== undefined && (pkg.ktcTask18Package !== true || !packaged || pkg.ktcAcceptanceProfile !== true || pkg.ktcDeploymentEnvironment !== 'acceptance')) fail('invalid dedicated package');
+  if (env.KTC_TASK18_SESSION !== undefined && (!packaged || pkg.ktcTask18Package !== true || !/^[a-f0-9]{32}$/.test(env.KTC_TASK18_SESSION))) fail('invalid persistent session');
+  if (packaged && enabled && (pkg.ktcTask18Package !== true || !env.KTC_TASK18_SESSION || env.KTC_TASK18_RUNTIME_TEST !== '1')) fail('dedicated package requires explicit isolated runtime session');
   if (enabled) {
     if (pkg.ktcStoreDistribution === true || pkg.ktcBundledFrontend === true) fail('incompatible package');
     for (const key of ['KTC_DESKTOP_ENV','KTC_API_URL','KTC_WEB_ORIGIN','KTC_EXPORT_ROOT','KTC_GIA_CONG_SAMPLE_ROOT','KTC_GIA_CONG_SAMPLE_MIRROR','KTC_AUTO_EXCEL_SYNC','KTC_TASK18_ROOT','KTC_TASK18_DATABASE','KTC_TASK18_API','DATABASE_URL','TIDB_DATABASE_URL','MYSQL_URL','DB_HOST','DB_NAME','DB_DATABASE']) {
@@ -35,21 +38,34 @@ function inspect(p, directory) {
   if (s.isSymbolicLink() || (directory ? !s.isDirectory() : !s.isFile()) || (!directory && s.nlink !== 1)) fail('link or unexpected file type');
   if (!equal(canonical(p),path.resolve(p))) fail('non-canonical path');
 }
-function createAcceptance() {
+function createAcceptance({persistent=false, kind, session}={}) {
   const temp=canonical(os.tmpdir());
-  const root=fs.mkdtempSync(path.join(temp,'ktc-task18-'));
+  if(persistent && (!['setup','portable'].includes(kind)||!/^[a-f0-9]{32}$/.test(session||''))) fail('invalid persistent identity');
+  const root=persistent?path.join(temp,'ktc-task18-package-'+kind+'-'+session):fs.mkdtempSync(path.join(temp,'ktc-task18-'));
+  const existing=persistent && fs.existsSync(root);
+  if(persistent && !existing)fs.mkdirSync(root);
+  inspect(root,true);
+  const marker=path.join(root,'acceptance-owner.json');
+  let identity;
+  if(existing){inspect(marker,false);identity=JSON.parse(fs.readFileSync(marker,'utf8'));if(identity.kind!==kind||identity.session!==session||identity.schema!==1||!/^[a-f0-9-]{36}$/.test(identity.id))fail('persistent owner mismatch');}
+  else{identity={kind:persistent?kind:'source',session:persistent?session:null,schema:1,id:randomUUID()};fs.writeFileSync(marker,JSON.stringify(identity),{flag:'wx'});}
   const nonce=randomUUID();
+  const lock=path.join(root,'acceptance-running.lock');
+  fs.closeSync(fs.openSync(lock,'wx'));
   const dirs=Object.fromEntries(['UserData','Cache','GPUCache','Documents','exports','logs','crashDumps','temp','imports'].map(n=>[n,path.join(root,n)]));
-  for(const dir of Object.values(dirs)) fs.mkdirSync(dir);
+  for(const dir of Object.values(dirs)){if(!existing)fs.mkdirSync(dir);inspect(dir,true);}
   const database=path.join(root,'disposable.sqlite');
   // Exclusive creation prevents reuse of any pre-existing database.
-  fs.closeSync(fs.openSync(database,'wx',0o600));
+  if(!existing)fs.closeSync(fs.openSync(database,'wx',0o600));
+  inspect(database,false);
   const {DatabaseSync}=require('node:sqlite');
   const db=new DatabaseSync(database);
-  db.exec('CREATE TABLE acceptance_identity (id TEXT PRIMARY KEY); CREATE TABLE synthetic_reports (id INTEGER PRIMARY KEY, output REAL NOT NULL);');
-  db.prepare('INSERT INTO acceptance_identity VALUES (?)').run(nonce);
-  db.prepare('INSERT INTO synthetic_reports VALUES (?,?)').run(18001,190);
-  const business = require('./task18SyntheticBusiness.cjs').createBusiness(db,nonce);
+  if(!existing){
+    db.exec('CREATE TABLE acceptance_identity (id TEXT PRIMARY KEY); CREATE TABLE synthetic_reports (id INTEGER PRIMARY KEY, output REAL NOT NULL);');
+    db.prepare('INSERT INTO acceptance_identity VALUES (?)').run(identity.id);
+    db.prepare('INSERT INTO synthetic_reports VALUES (?,?)').run(18001,190);
+  }else if(db.prepare('SELECT id FROM acceptance_identity').get()?.id!==identity.id||db.prepare('PRAGMA user_version').get().user_version!==1)fail('persistent database identity/schema mismatch');
+  const business = require('./task18SyntheticBusiness.cjs').createBusiness(db,nonce,{existing});
   let origin=null, closed=false;
   let importSelection=null, previewOffset=0;
   const runtimeTest = process.env.KTC_TASK18_RUNTIME_TEST === '1';
@@ -89,7 +105,7 @@ function createAcceptance() {
     if(!fs.existsSync(database))fail('database missing');
     const rows=db.prepare('PRAGMA database_list').all();
     if(rows.length!==1 || rows[0].name!=='main' || !equal(canonical(rows[0].file),database) ||
-       db.prepare('SELECT id FROM acceptance_identity').get()?.id!==nonce) fail('database identity mismatch');
+       db.prepare('SELECT id FROM acceptance_identity').get()?.id!==identity.id) fail('database identity mismatch');
     return true;
   }
   function assertUrl(raw, apiOnly=true) {
@@ -142,9 +158,9 @@ function createAcceptance() {
       req.on('error',reject);req.setTimeout(10000,()=>req.destroy(new Error('TASK18 API timeout')));req.end(options.body);
     });
   }
-  async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));db.close();}
-  return Object.freeze({root,dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close,runtimeTest,selectImport,takeImport,advancePreviewClock,previewNow,testToken:()=>{if(!runtimeTest)fail('runtime test control disabled');return business.token;},expireToken:()=>{if(!runtimeTest)fail('runtime test control disabled');business.expire();}});
+  async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));db.close();fs.unlinkSync(lock);}
+  return Object.freeze({root,persistent,kind,existing,identity:Object.freeze(identity),dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close,runtimeTest,selectImport,takeImport,advancePreviewClock,previewNow,testToken:()=>{if(!runtimeTest)fail('runtime test control disabled');return business.token;},expireToken:()=>{if(!runtimeTest)fail('runtime test control disabled');business.expire();}});
 }
-function activate(){if(active)fail('duplicate activation');active=createAcceptance();return active;}
+function activate(options){if(active)fail('duplicate activation');active=createAcceptance(options);return active;}
 function getAcceptance(){return active;}
 module.exports={requested,createAcceptance,activate,getAcceptance};
