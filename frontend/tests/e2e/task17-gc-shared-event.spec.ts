@@ -148,7 +148,14 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
       for(const [i,r] of rows.entries()){
         expect(r.status).toBe('approved');expect(Number(r.source_temp_id)).toBe(ids[i]);expect(r.machine_lines).toHaveLength(1);
         expect(numbers(r,['training_percent_snapshot','tt_ok'])).toEqual([workers[i].training,workers[i].finalOk]);
-        expect(numbers(r.machine_lines[0],['id','machine_event_id','machine_time_hours','deduction_time_hours','standard_output','ok_quantity'])).toEqual([lineIds[i],eventId,i===0?firstHours:4,workers[i].deduction,100,workers[i].finalOk]);
+        const line=r.machine_lines[0];
+        const restoredChild=phase==='restored'&&i===0;
+        if(restoredChild){
+          expect(Number(line.id)).toBeGreaterThan(0);
+          expect(Number(line.id)).not.toBe(lineIds[0]);
+          expect(Number(line.id)).not.toBe(lineIds[1]);
+        }else expect(Number(line.id)).toBe(lineIds[i]);
+        expect(numbers(line,['machine_event_id','machine_time_hours','deduction_time_hours','standard_output','ok_quantity'])).toEqual([eventId,i===0?firstHours:4,workers[i].deduction,100,workers[i].finalOk]);
         await group(i,'approved');
       }
       const event=await read(request,events+'/'+eventId,mh);
@@ -158,6 +165,8 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
       const participants=event.participants.filter((p:any)=>p.source==='approved');
       expect(participants).toHaveLength(2);
       expect(participants.map((p:any)=>Number(p.report_id)).sort((a:number,b:number)=>a-b)).toEqual([...approvedIds].sort((a,b)=>a-b));
+      expect(participants.map((p:any)=>Number(p.machine_line_id)).sort((a:number,b:number)=>a-b)).toEqual(rows.map(r=>Number(r.machine_lines[0].id)).sort((a,b)=>a-b));
+      if(phase==='restored')expect(participants.some((p:any)=>Number(p.machine_line_id)===lineIds[0])).toBe(false);
       const list=await read(request,events+'?from='+date+'&to='+date+'&process_id=1&machine_id='+event.machine_id,mh);
       expect(list.map((e:any)=>Number(e.id))).toEqual([eventId]);
       const monthly=await get(request,'/api/production?date_from='+date+'&date_to='+date+'&process_id=1&monthly_worker_summary=1',mh);
@@ -171,6 +180,12 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
       }
       const dash=await read(request,'/api/dashboard/summary?from='+date+'&to='+date+'&process_id=1',ah);
       expect(numbers(dash.machine_performance,['gross_machine_hours','physical_deduction_hours','net_machine_hours','counted_output'])).toEqual([8,0.5,7.5,145]);
+      for(const [i,w] of workers.entries()){
+        const r=dash.gc_monthly_summary.find((x:any)=>Number(x.worker_id)===Number(rows[i].worker_id));
+        expect(r).toBeTruthy();
+        const hours=i===0?firstHours:4;
+        expect(numbers(r,['worker_hours','worker_deduction_hours','planned_output','actual_output'])).toEqual([hours,w.deduction,(hours-w.deduction)*100*w.training/100,w.finalOk]);
+      }
       const exported=await read(request,'/api/reports/export-excel/company-data?date='+date+'&process_codes=GC&fresh=1',ah);
       const gc=exported.processes.GC;
       expect(gc.physicalMachineEvents.map((e:any)=>Number(e.id))).toEqual([eventId]);
@@ -194,11 +209,13 @@ test('TASK17-E2E-01 GC two workers share exactly one physical event through brow
     expect(after.event.updated_at).toBe(original.event.updated_at);
     const race=await Promise.all([2,4].map(hours=>request.put(API+url,{headers:mh,data:{reason:'Synthetic GC version race',expected_updated_at:after.rows[0].updated_at,machine_lines:[{id:lineIds[0],machine_time_hours:hours}]}})));
     expect(race.map(r=>r.status()).sort()).toEqual([200,409]);
+    console.log('TASK17_E2E01_VERSION_CONFLICT_PASS');
     const winner=await verify('version-race',race[0].status()===200?2:4);
     const restore=await request.post(API+url+'/versions/'+version+'/restore',{headers:mh,data:{expected_updated_at:winner.rows[0].updated_at,reason:'Synthetic GC restore'}});
     expect(restore.status(),await restore.text()).toBe(200);
     const restored=await verify('restored',3);expect(restored.event.updated_at).toBe(original.event.updated_at);
     expect(restored.rows[1].updated_at).toBe(original.rows[1].updated_at);
+    console.log('TASK17_E2E01_RESTORE_PASS');
     console.log('TASK17_E2E01_GC_SHARED_EVENT_BROWSER_PASS');
   }finally{await mobileA.close();await mobileB.close();await management.close();await adminContext.close();}
 });

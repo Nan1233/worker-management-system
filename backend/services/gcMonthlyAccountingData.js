@@ -1,7 +1,20 @@
 'use strict';
 
 // One historical snapshot projection for Manager and Dashboard.
+// Group-era GC MACHINE parents deliberately store zero time fields; do not
+// use those placeholders as attendance or participation snapshots. Each child
+// represents one worker-machine participation. Attendance is separately owned
+// by gc_worker_report_groups; never distribute group deductions over children.
+const groupEraMachine = `UPPER(COALESCE(p.process_code,''))='GC'
+                 AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND JSON_TYPE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))='STRING'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)`;
+const participationSum = (field) => `(SELECT CASE WHEN COUNT(*)<>COUNT(ml.${field}) THEN NULL
+                 ELSE SUM(ml.${field}) END FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)`;
+const participationGross=participationSum('machine_time_hours');
+const participationDeduction=participationSum('deduction_time_hours');
 const monthlyAccountingProjection = `CASE
+                WHEN ${groupEraMachine} THEN GREATEST(0,${participationGross}-${participationDeduction})
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                 THEN CASE WHEN UPPER(COALESCE(p.process_code,''))='GC'
@@ -15,7 +28,7 @@ const monthlyAccountingProjection = `CASE
                   ),0) END
                 ELSE pr.actual_time
               END AS actual_time,
-              CASE
+              CASE WHEN ${groupEraMachine} THEN ${participationGross}
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND UPPER(COALESCE(p.process_code,''))='GC'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
@@ -23,7 +36,8 @@ const monthlyAccountingProjection = `CASE
                         FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                 ELSE pr.actual_time
               END AS worker_participation_hours,
-              pr.deduction_time AS worker_deduction_snapshot,
+              CASE WHEN ${groupEraMachine} THEN ${participationDeduction}
+                ELSE pr.deduction_time END AS worker_deduction_snapshot,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)

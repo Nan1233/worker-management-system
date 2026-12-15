@@ -198,3 +198,20 @@ test('dashboard GC path uses shared snapshot projection, loader and both monthly
  assert.match(gc,/buildGcMonthlyScoreSummaries\(rows\)/);
  assert.match(gc,/buildGcMachineMonthlySummaries\(gcMachineReports,machineEventsById\)/);
 });
+
+// Test the actual shared projection contract, not merely a precomputed row.
+test('group-era GC monthly projection reads independent saved participation deductions instead of zero parent placeholders',()=>{
+ const {monthlyAccountingProjection}=require('../services/gcMonthlyAccountingData');
+ assert.match(monthlyAccountingProjection,/JSON_TYPE\(JSON_EXTRACT\(pr\.extra_data,'\$\.gc_group_request_id'\)\)='STRING'/);
+ assert.match(monthlyAccountingProjection,/GREATEST\(0,\(SELECT CASE WHEN COUNT\(\*\)<>COUNT\(ml\.machine_time_hours\) THEN NULL[\s\S]*?SUM\(ml\.machine_time_hours\)[\s\S]*?-\(SELECT CASE WHEN COUNT\(\*\)<>COUNT\(ml\.deduction_time_hours\) THEN NULL[\s\S]*?SUM\(ml\.deduction_time_hours\)/);
+ assert.match(monthlyAccountingProjection,/SUM\(ml\.deduction_time_hours\)[\s\S]*?ELSE pr\.deduction_time END AS worker_deduction_snapshot/);
+ assert.match(monthlyAccountingProjection,/COALESCE\(NULLIF\(pr\.actual_time,0\),GREATEST\(0/);
+ const rows=[{...base,id:801,worker_id:9001,operation_mode:'MACHINE',actual_time:3,worker_participation_hours:4,worker_deduction_snapshot:1,training_percent_snapshot:100,actual_output:65},
+ {...base,id:802,worker_id:9002,operation_mode:'MACHINE',actual_time:2,worker_participation_hours:4,worker_deduction_snapshot:2,training_percent_snapshot:50,actual_output:80}];
+ const summarize=rs=>buildGcMonthlyScoreSummaries(rs).map(r=>[r.worker_hours,r.worker_deduction_hours,r.planned_output,r.actual_output]);
+ assert.deepEqual(summarize(rows),[[4,1,300,65],[4,2,100,80]]);
+ assert.deepEqual(summarize([{...rows[0],actual_time:2,worker_participation_hours:3},rows[1]]),[[3,1,200,65],[4,2,100,80]]);
+ assert.deepEqual(summarize([{...rows[0],actual_time:null,worker_deduction_snapshot:null}]),[[4,null,null,65]]);
+ assert.deepEqual(summarize([{...rows[0],actual_time:0,worker_participation_hours:0,worker_deduction_snapshot:0}]),[[0,0,0,65]]);
+ console.log('TASK17_E2E01_MONTHLY_PROJECTION_CONTRACT_PASS');
+});
