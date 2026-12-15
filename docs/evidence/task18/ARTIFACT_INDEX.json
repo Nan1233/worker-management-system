@@ -178,6 +178,16 @@
       "release_url": null,
       "evidence": "docs/evidence/task18/delivery-run-49576530138-failure.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49576530138"
+    },
+    {
+      "run": 49578628379,
+      "job": 152663543775,
+      "source": "017aeeaf2e0c5b11539e9c7e0ee28d418e3afd43",
+      "type": "dedicated technical retry checkpoint",
+      "scope": "affected manifest regression step SUCCESS; actual delivery pending",
+      "storage_status": "PENDING_LOG_ONLY",
+      "release_url": null,
+      "evidence": "docs/evidence/task18/delivery-six-phase-mapping-audit.md"
     }
   ],
   "technical_checkpoint": {
