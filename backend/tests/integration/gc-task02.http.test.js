@@ -574,11 +574,13 @@ test('Task17 historical snapshot survives current standard change through link a
 });
 test('Task17 distinct machine lines supply their own exclusion snapshots to physical events',opts,async()=>{
  const date=h.vnDate(-12);
+ // A second explicitly configured shared machine; do not alter the normal ML6 fixture.
+ await state.db.query("INSERT INTO machines (id,process_id,machine_code,machine_name,gc_work_type,is_automatic,max_workers_per_machine,output_basis) VALUES (11,1,'11','Synthetic shared 11','LONG',1,2,'MACHINE')");
  const body={...reportBody('task17-distinct-machine-snapshots',['SYNTH-X','SYNTH-Y']),work_date:date};
- Object.assign(body.machine_lines[1],{machine_id:6,machine_code:'ML6'});
+ Object.assign(body.machine_lines[1],{machine_id:11,machine_code:'11'});
  const submitted=await h.submitReport(state.workerToken,body);assert.equal(submitted.status,201,JSON.stringify(submitted.body));
  const [lines]=await state.db.query('SELECT ml.* FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id WHERE r.worker_id=? AND r.work_date=? ORDER BY ml.machine_id',[state.worker.workerId,date]);
- assert.equal(lines.length,2);assert.deepEqual(lines.map(l=>Number(l.machine_id)),[5,6]);
+ assert.equal(lines.length,2);assert.deepEqual(lines.map(l=>Number(l.machine_id)),[5,11]);
  await state.db.query('UPDATE production_temp_machine_lines SET exclude_kqd_from_tt=0 WHERE id=?',[lines[0].id]);
  await state.db.query('UPDATE production_temp_machine_lines SET exclude_kqd_from_tt=1 WHERE id=?',[lines[1].id]);
  const eventIds=[];
@@ -592,5 +594,5 @@ test('Task17 distinct machine lines supply their own exclusion snapshots to phys
  }
  assert.notEqual(eventIds[0],eventIds[1]);
  const [events]=await state.db.query('SELECT machine_id,exclude_kqd_from_tt_snapshot FROM machine_production_events WHERE id IN (?,?) ORDER BY machine_id',eventIds);
- assert.deepEqual(events.map(e=>[Number(e.machine_id),Number(e.exclude_kqd_from_tt_snapshot)]),[[5,0],[6,1]]);
+ assert.deepEqual(events.map(e=>[Number(e.machine_id),Number(e.exclude_kqd_from_tt_snapshot)]),[[5,0],[11,1]]);
 });
