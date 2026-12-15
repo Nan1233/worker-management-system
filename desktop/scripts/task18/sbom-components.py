@@ -173,10 +173,13 @@ def bind_unpacked(physical,packed,archive_path,refs):
         c=owners[parent]
         if f["component"]==c["id"]:continue
         old=comps[f["component"]]
+        old_evidence=next(e for e in old["file_evidence"] if e["path"]==f["path"])
         old["file_evidence"]=[e for e in old.get("file_evidence",[]) if e["path"]!=f["path"]]
         f["component"]=c["id"]
         if c["id"] not in comps:comps[c["id"]]=dict(c,file_evidence=[])
-        comps[c["id"]]["file_evidence"].append({"path":f["path"],"sha256":f["sha256"],"detail":c["evidence"]})
+        new_evidence={"path":f["path"],"sha256":f["sha256"],"detail":c["evidence"]}
+        if "runtime_claim" in old_evidence:new_evidence["runtime_claim"]=old_evidence["runtime_claim"]
+        comps[c["id"]]["file_evidence"].append(new_evidence)
     used={f["component"] for f in physical["files"]}
     physical["components"]=sorted((c for c in comps.values() if c["id"] in used or c["kind"]=="embedded-runtime"),key=lambda c:c["id"])
     validate(physical)

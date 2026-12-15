@@ -23,17 +23,29 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && (contains(github.event.head_commit.message, '[task18-technical-ci]') || contains(github.event.head_commit.message, '[task18-delivery-retry]'))) || (github.event_name == 'workflow_dispatch' && (inputs.public_distribution_approved || inputs.private_release) && inputs.zero_cost_verified))
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && ((github.event_name == 'push' && (contains(github.event.head_commit.message, '[task18-technical-ci]') || contains(github.event.head_commit.message, '[task18-delivery-retry]') || contains(github.event.head_commit.message, '[task18-d6-actual-package]'))) || (github.event_name == 'workflow_dispatch' && (inputs.public_distribution_approved || inputs.private_release) && inputs.zero_cost_verified))
     runs-on: windows-latest
     timeout-minutes: 45
     env:
       KTC_TASK18_BUDGET_VERIFIED: '1'
       KTC_TASK18_ARTIFACTS: '0'
       KTC_TASK18_DELIVERY_BUILD: '1'
+      KTC_TASK18_D6_TECHNICAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[task18-d6-actual-package]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Require scoped D6 processing and zero-cost authorization
+        if: env.KTC_TASK18_D6_TECHNICAL == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $review=Get-Content docs/evidence/task18/d6-technical-review.json -Raw | ConvertFrom-Json
+          if($review.status -ne 'APPROVED' -or !$review.public_runner_processing_authorized -or !$review.zero_cost_verified -or !$review.sensitive_log_review -or !$review.review_evidence){throw 'BLOCK_D6_TECHNICAL_AUTHORIZATION'}
+          if($review.reviewed_desktop_tree -ne (git rev-parse HEAD:desktop) -or $review.reviewed_workflow_blob -ne (git rev-parse HEAD:.github/workflows/task18-dedicated-delivery.yml)){throw 'BLOCK_D6_REVIEWED_INPUT_CHANGED'}
+          $rc=(git ls-remote origin refs/heads/fix/release-candidate-2026-12-09).Split()[0]
+          if($LASTEXITCODE -or $rc -ne $review.reviewed_rc_sha){throw 'BLOCK_D6_RC_CHANGED'}
+          if(git status --porcelain){throw 'BLOCK_D6_DIRTY_CHECKOUT'}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -56,6 +68,18 @@ jobs:
           if($review.status -ne 'APPROVED' -or !$review.public_distribution_approved -or !$review.zero_cost_verified -or !$review.dependency_license_review -or !$review.approved_tree -or !$review.review_evidence){throw 'BLOCK_DISTRIBUTION: recorded rights, dependency compliance and zero cost required'}
           $tree=git rev-parse HEAD:desktop
           if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'BLOCK_DISTRIBUTION: reviewed desktop tree changed'}
+      - name: D6 trust and input binding preflight before build
+        if: env.KTC_TASK18_D6_TECHNICAL == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
+          if($LASTEXITCODE){throw 'D6 validator install failed'}
+          python desktop/scripts/task18/validate-cyclonedx.py "$env:RUNNER_TEMP/d6-cdx"
+          if($LASTEXITCODE){throw 'D6 schema pin failed'}
+          $env:TASK18_SCHEMA_DIR="$env:RUNNER_TEMP/d6-cdx"
+          python -m unittest discover -s desktop/scripts/task18 -p "test_d6_*.py" -v
+          if($LASTEXITCODE){throw 'D6 preflight regression failed'}
       - name: Require pinned 7-Zip and corresponding source
         shell: pwsh
         run: |
@@ -84,7 +108,12 @@ jobs:
       - name: Build fresh dedicated packages and required same-binary runtime evidence
         shell: pwsh
         working-directory: desktop
-        run: ./scripts/task18/packaged-acceptance.ps1
+        run: |
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
+            try { ./scripts/task18/packaged-acceptance.ps1 *> "$env:RUNNER_TEMP/d6-packaged-private.log" }
+            catch { throw 'D6 packaged acceptance failed; detailed diagnostics not exposed in public logs' }
+            if($LASTEXITCODE){throw 'D6 packaged acceptance failed'}
+          }else{ ./scripts/task18/packaged-acceptance.ps1 }
       - name: Assemble and verify real delivery
         shell: pwsh
         run: |
@@ -93,9 +122,9 @@ jobs:
           & (Join-Path $env:RUNNER_TEMP 'ktc-sevenzip/official/7z.exe') i
           if($LASTEXITCODE){throw '7-Zip version probe failed'}
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
-          python desktop/scripts/task18/assemble-delivery.py desktop $bundle
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/assemble-delivery.py desktop $bundle *> "$env:RUNNER_TEMP/d6-assembly-private.log"}else{python desktop/scripts/task18/assemble-delivery.py desktop $bundle}
           if($LASTEXITCODE){throw 'Assembly failed'}
-          python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" | Tee-Object "$bundle/delivery-audit.json"
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" > "$bundle/delivery-audit.json" 2> "$env:RUNNER_TEMP/d6-delivery-private.log"}else{python desktop/scripts/task18/verify-delivery.py $bundle "$bundle/delivery-manifest.json" | Tee-Object "$bundle/delivery-audit.json"}
           if($LASTEXITCODE){throw 'Actual delivery verifier failed'}
       - name: Build Vietnamese GUI with same-run manifest
         shell: pwsh
@@ -126,14 +155,14 @@ jobs:
           Remove-Item "$payload/fixtures" -Recurse -Force
           # Recheck exact copied fixture bytes and independent contract before pinning.
           Push-Location desktop
-          node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"
+          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" > "$bundle/fixture-contract-audit.txt" 2> "$env:RUNNER_TEMP/d6-fixtures-private.log"}else{node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"}
           if($LASTEXITCODE){throw 'Copied fixture contract failed'}
           Pop-Location
           # Bind both exact same-run manifests independently of the delivered folder.
           $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
           $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
           @("# source=$env:GITHUB_SHA run=$env:GITHUB_RUN_ID","$deliveryHash $fixtureHash") | Set-Content "$payload/trusted-manifests.sha256" -Encoding ascii
-          Get-Content "$payload/trusted-manifests.sha256"
+          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$payload/trusted-manifests.sha256"}
           Compress-Archive -Path "$payload/*" -DestinationPath "$root/payload.zip"
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $source=(Resolve-Path -LiteralPath 'desktop/scripts/task18/AcceptanceGui.cs').Path
@@ -141,10 +170,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'compile failed' }
           $proc=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--self-test `"$root/self-test.txt`"" -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "EXE self-test failed: $($proc.ExitCode)" }
-          Get-Content "$root/self-test.txt"
+          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/self-test.txt"}
           $probe=Start-Process "$root/KTC-Task18-Acceptance.exe" -ArgumentList "--verify-provenance `"$bundle`" `"$root/provenance.txt`"" -Wait -PassThru
           if($probe.ExitCode -ne 0){throw 'Same-run manifest provenance probe failed'}
-          Get-Content "$root/provenance.txt"
+          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$root/provenance.txt"}
           Get-FileHash "$root/KTC-Task18-Acceptance.exe",desktop/scripts/task18/AcceptanceGui.cs -Algorithm SHA256 | Format-List
           Get-Item "$root/KTC-Task18-Acceptance.exe" | Select-Object Length
           $bundle=Join-Path $env:RUNNER_TEMP 'ktc-dedicated'
@@ -154,8 +183,26 @@ jobs:
           python desktop/scripts/task18/pinned-sevenzip.py stage "$env:RUNNER_TEMP/ktc-sevenzip" "$bundle/licenses/7-Zip"
           if($LASTEXITCODE){throw 'Pinned source and license staging failed'}
           Get-ChildItem $bundle -Recurse -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Substring($bundle.Length+1).Replace('\','/'))" } | Set-Content "$bundle/checksums.sha256"
-          Get-Content "$bundle/checksums.sha256"
+          if($env:KTC_TASK18_D6_TECHNICAL -ne 'true'){Get-Content "$bundle/checksums.sha256"}
           Write-Host 'Dedicated build completed; technical push is logs-only, distribution requires recorded approval and exact-byte review'
+      - name: D6 actual same-run package input capture and independent verification
+        if: env.KTC_TASK18_D6_TECHNICAL == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $bundle="$env:RUNNER_TEMP/ktc-dedicated"
+          $inputs="$env:RUNNER_TEMP/d6-inputs"
+          $stage="$env:RUNNER_TEMP/d6-stage"
+          $tool="$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe"
+          $node=(Get-Command node.exe).Source
+          $python=(Get-Command python.exe).Source
+          python desktop/scripts/task18/d6-collect-inputs.py $bundle desktop "$env:RUNNER_TEMP/ktc-gui" $tool $inputs $env:GITHUB_SHA $env:GITHUB_RUN_ID $node $python 2> "$env:RUNNER_TEMP/d6-capture-private.log"
+          if($LASTEXITCODE){throw 'D6 actual capture failed'}
+          python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
+          if($LASTEXITCODE){throw 'D6 actual prepare failed'}
+          python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
+          if($LASTEXITCODE){throw 'D6 actual review failed'}
+          Write-Host 'D6 same-run technical review only; no retention or distribution approval'
       - name: Retain dedicated bundle before runner exits
         if: github.event_name == 'workflow_dispatch' && !inputs.private_release && inputs.public_distribution_approved && inputs.zero_cost_verified
         id: retain

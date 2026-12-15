@@ -27,7 +27,7 @@
       "runner": "ubuntu",
       "module": "test_d3_completion",
       "group": null,
-      "expected": 5,
+      "expected": 6,
       "fixture": "package-native ASAR, actual Node/Python runner probes",
       "evidence": "D5_SUITE log; source SHA and actual counts recorded at run time"
     },

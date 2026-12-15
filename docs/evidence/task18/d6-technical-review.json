@@ -1,0 +1,11 @@
+{
+  "status": "BLOCKED",
+  "public_runner_processing_authorized": false,
+  "zero_cost_verified": false,
+  "sensitive_log_review": false,
+  "reviewed_desktop_tree": null,
+  "reviewed_workflow_blob": null,
+  "reviewed_rc_sha": null,
+  "review_evidence": null,
+  "scope": "ephemeral technical verification only; no upload or distribution"
+}

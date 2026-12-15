@@ -60,4 +60,18 @@ class CompletionTests(unittest.TestCase):
             c=s.components.consolidate([layer])
             self.assertEqual({e["path"]:e["sha256"] for x in c for e in x["file_evidence"]},{f["path"]:f["sha256"] for f in rows})
             self.assertEqual(len(c),2)
+
+    def test_unpacked_runtime_evidence_survives_rebind(self):
+        import shutil,json,os
+        fixture=pathlib.Path(os.environ["TASK18_PACKAGE_NATIVE"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp).resolve()
+            shutil.copyfile(fixture/"app.asar",root/"app.asar")
+            shutil.copytree(fixture/"app.asar.unpacked",root/"app.asar.unpacked")
+            p="app.asar.unpacked/node_modules/@scope/pkg/native.node"
+            claim=dict(source="a"*40,run="1",layer="bundle",path=p,sha256=s.pe.sha(root/p),versions={},method="windows-pe-file-version",status="unresolved",reason="synthetic non-PE fixture",upstream_verified=False)
+            inv=s.build(root,"a"*40,1,None,runtime_evidence=dict(source="a"*40,run="1",layers={"bundle":{p:claim}}))
+            matches=[x for c in inv["components"] for x in c["file_evidence"] if x["path"]==p]
+            self.assertEqual(len(matches),1);self.assertEqual(matches[0]["runtime_claim"],claim)
+
 if __name__=="__main__":unittest.main()

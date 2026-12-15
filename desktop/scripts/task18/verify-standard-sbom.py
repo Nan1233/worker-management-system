@@ -30,7 +30,7 @@ def enumerate_tree(root):
         require(len(rows)<100000 and total<=8*1024**3,"inventory limit")
         rows[name]=(st.st_size,primitive.pe.sha(p))
     return rows
-def discover(root,tool,work):
+def discover(root,tool,work,on_layer=None):
     actual={};refs={};resources={};metadata={};counter=0
     def folder():
         nonlocal counter
@@ -39,6 +39,7 @@ def discover(root,tool,work):
         rows=enumerate_tree(base)
         require(layer not in actual,"duplicate archive layer")
         actual[layer]=rows
+        if on_layer is not None:on_layer(base,layer,rows,kind)
         metadata[layer]={}
         for name,(size,digest) in rows.items():
             if pathlib.PurePosixPath(name).name=='package.json':
