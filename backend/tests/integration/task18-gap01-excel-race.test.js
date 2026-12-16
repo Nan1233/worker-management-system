@@ -144,7 +144,7 @@ test('GAP01 competing distinct Excel edits',opts,async()=>{
  const read=async()=>{
   const [[report]]=await state.db.query('SELECT * FROM production_reports WHERE id=?',[id]);
   const [snapshots]=await state.db.query('SELECT * FROM production_report_snapshots WHERE report_id=? ORDER BY id',[id]);
-  const [versions]=await state.db.query('SELECT * FROM production_report_versions WHERE report_id=? ORDER BY version_no',[id]);
+  const [versions]=await state.db.query("SELECT * FROM report_versions WHERE report_type='approved' AND report_id=? ORDER BY version_no",[id]);
   const [audit]=await state.db.query("SELECT * FROM activity_logs WHERE action='REPORT_UPDATED_FROM_EXCEL' AND entity_id=? ORDER BY id",[String(id)]);
   return {report,snapshots,versions,audit};
  };
