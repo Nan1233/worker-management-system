@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   exact-candidate:
-    if: github.event_name == 'push' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, '[task18-ephemeral-lifecycle]')
+    if: github.event_name == 'push' && github.event.repository.private == false && github.run_attempt == 1 && (contains(github.event.head_commit.message, '[task18-ephemeral-lifecycle]') || contains(github.event.head_commit.message, '[task18-of10-isolation-probe]'))
     runs-on: windows-latest
     timeout-minutes: 35
     permissions:
@@ -16,22 +16,39 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: 'false'
     steps:
+      - name: OF10 isolation capability probe (no application execution)
+        if: contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $sandbox=Get-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -ErrorAction SilentlyContinue
+          $hyperv=Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -ErrorAction SilentlyContinue
+          $os=Get-CimInstance Win32_OperatingSystem
+          $computer=Get-CimInstance Win32_ComputerSystem
+          $probe=@{os=$os.Caption;sandbox_state=[string]$sandbox.State;hyperv_state=[string]$hyperv.State;hypervisor_present=$computer.HypervisorPresent;sandbox_exe=(Test-Path "$env:windir\System32\WindowsSandbox.exe");network_isolation_verified=$false;application_started=$false}
+          Write-Host ('OF10_ISOLATION_CAPABILITY '+($probe|ConvertTo-Json -Compress))
+          Write-Host 'OF10_BLOCK_ISOLATION_NOT_PROVEN'
       - uses: actions/checkout@v4
+        if: "!contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')"
         with:
           persist-credentials: false
           path: validation
       - uses: actions/checkout@v4
+        if: "!contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')"
         with:
           persist-credentials: false
           ref: '1256c7bf0abe7de9d8a5080e7034a37521d55f26'
           path: candidate
       - uses: actions/setup-node@v4
+        if: "!contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')"
         with:
           node-version: '22'
       - uses: actions/setup-python@v5
+        if: "!contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')"
         with:
           python-version: '3.12'
       - name: Exact candidate admission
+        if: "!contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -49,6 +66,7 @@ jobs:
           }
           Write-Host 'EXACT_CANDIDATE_ADMISSION_PASS 1256c7bf0abe7de9d8a5080e7034a37521d55f26'
       - name: Build once and verify exact package
+        if: "!contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -94,6 +112,7 @@ jobs:
           }
           Write-Host ('EXACT_PACKAGE_EVIDENCE '+(Get-Content -LiteralPath $summary -Raw))
       - name: Silent installer lifecycle without remote application startup
+        if: "!contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -118,7 +137,7 @@ jobs:
           Write-Host 'EXACT_SETUP_INSTALL_HASH_AND_UNINSTALL_PASS'
           Write-Host 'STARTUP_IPC_IMPORT_EXPORT_NOT_RUN_REMOTE_PROFILE; BASELINE_NOT_AVAILABLE'
       - name: Remove ephemeral candidate and private logs
-        if: always()
+        if: always() && !contains(github.event.head_commit.message, '[task18-of10-isolation-probe]')
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
