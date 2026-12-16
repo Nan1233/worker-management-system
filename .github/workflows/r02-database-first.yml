@@ -46,6 +46,8 @@ jobs:
         run: node --test tests/t05-access-session-contract.test.js
       - name: T05 approved report edit queue regression
         run: node --test tests/t05-approved-edit-lock.test.js
+      - name: T05 production report authorization audit regression
+        run: node --test tests/full-authorization-audit.test.cjs
       - name: T09 database-free recovery regression
         run: node --test tests/database-free-recovery.test.js
       - name: Backend startup runtime regression (isolated, no database)
