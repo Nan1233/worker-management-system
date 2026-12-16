@@ -33,7 +33,7 @@ Current updater checks after 8 seconds and every six hours, only packaged non-po
 | T03 updater | 85bdfb355e3d2ccf5cea241dc49b671c03248919 | 49816033152 / 153485454749 | 19/19 pass, 0 fail/skip | SOURCE_VERIFIED | Installed update NOT_EXECUTED |
 | R02 backend regression | 976e184cfe099eb066fe82c8e3c287e41328f314 | 49810747428 / 153466829447 | 132/132 pass | SOURCE_VERIFIED for tested scope | Live DB and recovery NOT_EXECUTED |
 
-CAN/EP: activation default OFF; backend test-only opt-in. Frontend payload intentionally omits clock fields on create/edit. Do not restore unconditional timestamp submission. Enabled-context writer and historical preservation verification remain open. No gate promotion. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04/T05 TODO; T06 IN_PROGRESS; T07–T10 TODO. Source completion and executable verification denominators NOT_ESTABLISHED. Release readiness 0/10; DO_NOT_RELEASE.
+CAN/EP: activation default OFF; backend test-only opt-in. Frontend payload intentionally omits clock fields on create/edit. Do not restore unconditional timestamp submission. Enabled-context writer and historical preservation verification remain open. No gate promotion. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04 SOURCE_VERIFIED; T05 TODO; T06 IN_PROGRESS; T07–T10 TODO. Source completion and executable verification denominators NOT_ESTABLISHED. Release readiness 0/10; DO_NOT_RELEASE.
 
 ## T04 static safety evidence
 
