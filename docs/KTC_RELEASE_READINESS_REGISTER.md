@@ -34,3 +34,7 @@ Current updater checks after 8 seconds and every six hours, only packaged non-po
 | R02 backend regression | 976e184cfe099eb066fe82c8e3c287e41328f314 | 49810747428 / 153466829447 | 132/132 pass | SOURCE_VERIFIED for tested scope | Live DB and recovery NOT_EXECUTED |
 
 CAN/EP: activation default OFF; backend test-only opt-in. Frontend payload intentionally omits clock fields on create/edit. Do not restore unconditional timestamp submission. Enabled-context writer and historical preservation verification remain open. No gate promotion. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04/T05 TODO; T06 IN_PROGRESS; T07–T10 TODO. Source completion and executable verification denominators NOT_ESTABLISHED. Release readiness 0/10; DO_NOT_RELEASE.
+
+## T04 static safety evidence
+
+T04 SOURCE_VERIFIED at tested SHA `8a8697b33afe4589a5e0d0248205a191d3e88c54`, run 49828662704/job 153530414670, step 7: 10 tests, 10 PASS, 0 FAIL, 0 SKIPPED. Static inventory only: 44 historical entries, 7 listed SQL, 2 unlisted operator SQL, 37 absent historical entries. No SQL executed. Fingerprints supplement limited lexical classification; no live replay or release gate promotion. T09 implementation and fixture CI added at 9adb301391099da6ce68cea3a2045263d444098b; verification pending. R02/R09 remain IN_PROGRESS; release readiness 0/10.
