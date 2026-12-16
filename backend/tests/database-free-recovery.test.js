@@ -7,7 +7,7 @@ const crypto=require('node:crypto');
 const zlib=require('node:zlib');
 const {verifyBackupArtifact,SUPPORTED_FORMAT}=require('../services/disasterBackupArtifactService');
 const secret='synthetic-fixture-only';
-async function fixture(t,{encrypted=true,incomplete=false}={}){
+async function fixture(t,{encrypted=true,incomplete=false,mutate=()=>{}}={}){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-recovery-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const file=path.join(dir,'fixture.jsonl.gz'+(encrypted?'.enc':''));
@@ -15,6 +15,7 @@ async function fixture(t,{encrypted=true,incomplete=false}={}){
  const snapshot={id:1,sx3_score:null,hours:0,approved_snapshot:{plan:100}};
  const records=[{type:'meta',...manifest,table_count:1},{type:'schema',table:'reports',create_sql:'fixture schema text'},{type:'row',table:'reports',data:snapshot},{type:'table_end',table:'reports',rows:1}];
  if(!incomplete)records.push({type:'end',tables:manifest.tables});
+ mutate(records);
  let bytes=zlib.gzipSync(records.map(x=>JSON.stringify(x)).join('\n')+'\n');
  if(encrypted){
   const salt=crypto.randomBytes(16),iv=crypto.randomBytes(12);
@@ -58,4 +59,51 @@ test('authenticated but incomplete backup rejects before fixture mutation',async
  const target=structuredClone(f.snapshot);
  await assert.rejects(async()=>{await verifyBackupArtifact(f.file,{encryptionSecret:secret});target.hours=99;},{code:'BACKUP_END_MARKER_INVALID'});
  assert.deepEqual(target,f.snapshot);
+});
+
+async function rehash(file){
+ const sha256=crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+ await fs.writeFile(file+'.sha256',sha256+'\n');
+ const p=file+'.manifest.json',m=JSON.parse(await fs.readFile(p,'utf8'));
+ await fs.writeFile(p,JSON.stringify({...m,sha256}));
+}
+test('truncated ciphertext fails even with recomputed checksums',async t=>{
+ const f=await fixture(t);
+ const b=await fs.readFile(f.file);
+ await fs.writeFile(f.file,b.subarray(0,b.length-8));
+ await rehash(f.file);
+ await assert.rejects(verifyBackupArtifact(f.file,{encryptionSecret:secret}));
+});
+test('invalid gzip propagates stream failure',async t=>{
+ const f=await fixture(t,{encrypted:false});
+ await fs.writeFile(f.file,'not gzip');
+ await rehash(f.file);
+ await assert.rejects(verifyBackupArtifact(f.file));
+});
+test('duplicate, missing and out-of-order records fail closed',async t=>{
+ for(const [mutate,code] of [
+  [r=>r.splice(1,0,r[0]),'BACKUP_DUPLICATE_SECTION'],
+  [r=>r.splice(3,1),'BACKUP_TABLE_END_MISSING'],
+  [r=>r.push(r[2]),'BACKUP_RECORD_ORDER_INVALID'],
+  [r=>r.splice(4,0,r[2]),'BACKUP_RECORD_ORDER_INVALID']
+ ]){
+  const f=await fixture(t,{mutate});
+  await assert.rejects(verifyBackupArtifact(f.file,{encryptionSecret:secret}),{code});
+ }
+});
+test('manifest must include matching checksum and valid counts',async t=>{
+ const f=await fixture(t),p=f.file+'.manifest.json';
+ const m=JSON.parse(await fs.readFile(p,'utf8'));
+ delete m.sha256;await fs.writeFile(p,JSON.stringify(m));
+ await assert.rejects(verifyBackupArtifact(f.file,{encryptionSecret:secret}),{code:'BACKUP_MANIFEST_CHECKSUM_MISMATCH'});
+});
+const {transition,assertCutoverEligibility,cleanupPolicy}=require('../services/disasterRestoreLifecycleService');
+test('interrupted restore is not eligible for cutover or automatic deletion',()=>{
+ let state={finalState:'PLANNED',restoreId:'fixture'};
+ state=transition(state,'VERIFYING_BACKUP');
+ state=transition(state,'RESTORING');
+ assert.throws(()=>assertCutoverEligibility(state),{code:'CUTOVER_BLOCKED'});
+ state=transition(state,'FAILED');
+ assert.throws(()=>transition(state,'VERIFIED_NOT_ACTIVATED'),{code:'RESTORE_STATE_TRANSITION_INVALID'});
+ assert.equal(cleanupPolicy(state).neverAutoDrop,true);
 });
