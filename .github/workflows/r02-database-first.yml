@@ -7,6 +7,15 @@ on:
     paths:
       - 'backend/tests/database-first-no-migrations.test.js'
       - 'backend/tests/canonical-schema-contract.test.js'
+      - 'backend/tests/runtime-initialization-gate.test.js'
+      - 'backend/tests/runtime-startup-isolated.test.js'
+      - 'backend/tests/gc-monthly-score-summary.test.js'
+      - 'backend/tests/gc-event-concurrency.test.js'
+      - 'backend/tests/can-ep-machine-policy.test.js'
+      - 'backend/tests/deep-review-excel-roundtrip.test.js'
+      - 'backend/tests/permission-matrix.test.cjs'
+      - 'backend/tests/report-data-roundtrip-contract.test.js'
+      - 'backend/server.js'
       - 'backend/services/canonicalSchemaContractService.js'
       - 'backend/services/databaseSchemaService.js'
       - 'backend/services/schemaCompatibilityService.js'
@@ -45,6 +54,10 @@ jobs:
         run: npm run check
       - name: Database-first runtime guard regression
         run: node --test tests/database-first-no-migrations.test.js
+      - name: Backend startup runtime regression (isolated, no database)
+        run: node --test tests/runtime-initialization-gate.test.js tests/runtime-startup-isolated.test.js
+      - name: GC, CAN/EP, Excel and authorization business regression
+        run: node --test tests/gc-monthly-score-summary.test.js tests/gc-event-concurrency.test.js tests/can-ep-machine-policy.test.js tests/deep-review-excel-roundtrip.test.js tests/permission-matrix.test.cjs tests/report-data-roundtrip-contract.test.js
       - name: Full canonical schema contract regression
         run: node --test tests/canonical-schema-contract.test.js
       - name: Confirm no database configuration is present
