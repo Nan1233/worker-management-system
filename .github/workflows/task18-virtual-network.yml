@@ -404,6 +404,7 @@ jobs:
           Remove-Item -LiteralPath $s -Recurse -Force
           Write-Host 'OF08_CLEANUP_PASS'
 
+  # Candidate-pinned Windows source regressions plus an OS-native Electron dialog capability probe; no installer build.
   candidate-windows-native-probe:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-candidate-native-probe]')
     runs-on: windows-latest
