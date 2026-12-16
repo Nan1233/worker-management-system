@@ -55,7 +55,7 @@ async function verifyBackupArtifact(filePath, { encryptionSecret = process.env.K
   if (expected.toLowerCase() !== actual.toLowerCase()) throw artifactError('BACKUP_CHECKSUM_MISMATCH', 'Checksum backup không khớp');
 
   const manifest = await readJson(`${file}.manifest.json`, 'BACKUP_MANIFEST_INVALID');
-  if (manifest.sha256 && String(manifest.sha256).toLowerCase() !== actual.toLowerCase()) {
+  if (String(manifest.sha256 || '').toLowerCase() !== actual.toLowerCase()) {
     throw artifactError('BACKUP_MANIFEST_CHECKSUM_MISMATCH', 'Manifest checksum không khớp backup');
   }
   if (manifest.format !== SUPPORTED_FORMAT) {
@@ -126,10 +126,12 @@ async function verifyBackupArtifact(filePath, { encryptionSecret = process.env.K
   if (endCount !== 1 || !end) throw artifactError('BACKUP_END_MARKER_INVALID', 'Backup thiếu hoặc có nhiều end marker');
   const manifestTables = Object.keys(manifest.tables).sort();
   const schemaTables = [...schemas].sort();
+  if (meta.table_count !== manifestTables.length || Object.keys(end.tables || {}).sort().join('\0') !== manifestTables.join('\0')) throw artifactError('BACKUP_SCHEMA_MISMATCH', 'Backup table inventory mismatch');
   if (manifestTables.join('\0') !== schemaTables.join('\0')) throw artifactError('BACKUP_SCHEMA_MISMATCH', 'Manifest tables không khớp schema sections');
   for (const table of manifestTables) {
     if (!endedTables.has(table)) throw artifactError('BACKUP_TABLE_END_MISSING', `Thiếu table_end: ${table}`);
-    const expectedRows = Number(manifest.tables[table]?.rows || 0);
+    const expectedRows = manifest.tables[table]?.rows;
+    if (!Number.isSafeInteger(expectedRows) || expectedRows < 0) throw artifactError('BACKUP_MANIFEST_INVALID', 'Invalid manifest row count');
     const actualRows = Number(rowCounts.get(table) || 0);
     if (expectedRows !== actualRows) throw artifactError('BACKUP_ROW_COUNT_MISMATCH', `${table}: ${actualRows} != ${expectedRows}`);
     if (Number(end.tables?.[table]?.rows ?? -1) !== expectedRows) throw artifactError('BACKUP_END_MANIFEST_MISMATCH', `end marker mismatch: ${table}`);
