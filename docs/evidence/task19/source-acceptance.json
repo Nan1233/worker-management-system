@@ -1,0 +1,31 @@
+{
+  "status": "SOURCE_ACCEPTED_WITH_LIVE_VERIFICATION_PENDING",
+  "source_head": "92abe8e2d459bd56d0243c9f5a2222104dc257f1",
+  "implementation_progress": "19/20 (95%)",
+  "full_release_acceptance": "17/20 (85%)",
+  "source_pass": {
+    "database_identity": {
+      "run": 49774524313,
+      "tests": "12/12"
+    },
+    "disposable_grants": {
+      "run": 49774524313,
+      "test_to_main": "DENIED",
+      "main_to_test": "DENIED"
+    },
+    "jwt_session": {
+      "run": 49776702904,
+      "tests": "16/16"
+    },
+    "final_source": {
+      "run": 49776959453,
+      "tests": "8/8"
+    }
+  },
+  "live_verified": {
+    "tidb_database_identity": "PENDING",
+    "tidb_grants": "PENDING",
+    "cross_database_denial": "PENDING"
+  },
+  "release_gate": "BLOCKED_UNTIL_LIVE_VERIFIED_AND_OTHER_RELEASE_GATES"
+}
