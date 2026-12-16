@@ -235,34 +235,117 @@ jobs:
             if(!$ips.Count -or @($ips | Where-Object {![Net.IPAddress]::IsLoopback($_)}).Count){throw 'DNS_NOT_LOOPBACK'}
           }
           Write-Host 'OF08_DNS_PASS'
-      - name: IPv4 synthetic firewall canary
-        timeout-minutes: 1
+      - name: Firewall positive and negative controls with WFP evidence
+        timeout-minutes: 2
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $ip=Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.AddressState -eq 'Preferred' -and ![Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($_.IPAddress)) -and $_.IPAddress -notlike '169.254.*'} | Select-Object -First 1
-          if(!$ip){throw 'CANARY_ADDRESS_MISSING_IPV4'}
-          $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($ip.IPAddress),0)
-          $listener.Start()
+          $s=$env:OF08_SCRATCH
+          $probe=Join-Path $s 'of08-probe.exe'
+          $auditBackup=Join-Path $s 'audit-before.csv'
+          $guid='{0CCE9226-69AE-11D9-BED3-505054503030}'
+          & auditpol.exe /backup "/file:$auditBackup" | Out-Null
+          if($LASTEXITCODE -ne 0){throw 'AUDIT_BACKUP_FAILED'}
+          @'
+          const net=require('node:net');
+          const host=process.argv[2],port=Number(process.argv[3]);
+          let done=false;
+          function finish(status,code=''){if(done)return;done=true;console.log(JSON.stringify({pid:process.pid,status,code}));socket.destroy();}
+          const socket=net.connect({host,port});
+          const timer=setTimeout(()=>finish('TIMEOUT'),1200);
+          socket.once('connect',()=>{clearTimeout(timer);finish('CONNECTED')});
+          socket.once('error',e=>{clearTimeout(timer);finish('ERROR',e.code||'UNKNOWN')});
+          '@ | Set-Content "$s/canary.cjs"
+          function Set-ProbeRule([bool]$enabled){
+            $rule=@(Get-NetFirewallRule -Group $env:OF08_GROUP)
+            if($rule.Count -ne 1){throw 'PROBE_RULE_MISSING'}
+            if($enabled){$rule|Enable-NetFirewallRule}else{$rule|Disable-NetFirewallRule}
+            $active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Group $env:OF08_GROUP)
+            if($active.Count -ne 1 -or ($active | Get-NetFirewallApplicationFilter).Program -ne $probe -or $active[0].Action -ne 'Block' -or $active[0].Direction -ne 'Outbound' -or ($active[0].Enabled -eq 'True') -ne $enabled){throw 'PROBE_RULE_STATE'}
+          }
+          function Invoke-Canary([string]$address,[int]$port,[string]$label){
+            $result=& $probe "$s/canary.cjs" $address $port
+            $code=$LASTEXITCODE
+            if($code -ne 0){throw "PROBE_PROCESS_EXIT_$code"}
+            $o=$result|ConvertFrom-Json
+            Write-Host "OF08_CANARY $label PID=$($o.pid) socket=$($o.status) error=$($o.code)"
+            return $o
+          }
+          function Find-WfpEvent([int]$eventId,[int]$probePid,[string]$address,[int]$port,[datetime]$since){
+            for($attempt=0;$attempt -lt 8;$attempt++){
+              $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=$eventId;StartTime=$since} -MaxEvents 500 -ErrorAction SilentlyContinue
+              foreach($event in $events){
+                $d=@{}
+                foreach($item in ([xml]$event.ToXml()).Event.EventData.Data){$d[[string]$item.Name]=[string]$item.'#text'}
+                if($d.Application -notlike '*\of08-probe.exe' -or $d.DestPort -ne [string]$port -or $d.Protocol -ne '6' -or $d.Direction -ne '%%14593'){continue}
+                try{$eventPid=if($d.ProcessID -like '0x*'){[Convert]::ToInt64($d.ProcessID.Substring(2),16)}else{[long]$d.ProcessID};$sameAddress=[Net.IPAddress]::Parse($d.DestAddress).Equals([Net.IPAddress]::Parse($address))}catch{continue}
+                if($eventPid -eq $probePid -and $sameAddress){
+                  Write-Host "OF08_WFP_EVENT id=$eventId pid=$probePid destination=$address port=$port filter=$($d.FilterRTID) record=$($event.RecordId)"
+                  return $true
+                }
+              }
+              Start-Sleep -Milliseconds 250
+            }
+            return $false
+          }
+          $failures=[Collections.Generic.List[string]]::new()
           try {
-            & "$env:OF08_SCRATCH/of08-probe.exe" -e "const s=require('node:net').connect({host:process.argv[1],port:Number(process.argv[2])});s.on('connect',()=>{s.destroy();process.exit(9)});s.on('error',e=>process.exit(['EACCES','EPERM'].includes(e.code)?0:8));setTimeout(()=>{s.destroy();process.exit(8)},1500)" $ip.IPAddress $listener.LocalEndpoint.Port
-            if($LASTEXITCODE -ne 0){throw "CANARY_DENIAL_NOT_PROVEN_IPV4_$LASTEXITCODE"}
-          } finally {$listener.Stop()}
-          Write-Host 'OF08_PROBE_IPV4_PASS'
-      - name: IPv6 synthetic firewall canary
-        timeout-minutes: 1
-        shell: pwsh
-        run: |
-          $ErrorActionPreference='Stop'
-          $ip=Get-NetIPAddress -AddressFamily IPv6 | Where-Object {$_.AddressState -eq 'Preferred' -and ![Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($_.IPAddress))} | Select-Object -First 1
-          if(!$ip){throw 'CANARY_ADDRESS_MISSING_IPV6'}
-          $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($ip.IPAddress),0)
-          $listener.Start()
-          try {
-            & "$env:OF08_SCRATCH/of08-probe.exe" -e "const s=require('node:net').connect({host:process.argv[1],port:Number(process.argv[2])});s.on('connect',()=>{s.destroy();process.exit(9)});s.on('error',e=>process.exit(['EACCES','EPERM'].includes(e.code)?0:8));setTimeout(()=>{s.destroy();process.exit(8)},1500)" $ip.IPAddress $listener.LocalEndpoint.Port
-            if($LASTEXITCODE -ne 0){throw "CANARY_DENIAL_NOT_PROVEN_IPV6_$LASTEXITCODE"}
-          } finally {$listener.Stop()}
-          Write-Host 'OF08_PROBE_IPV6_PASS'
+            & auditpol.exe /set "/subcategory:$guid" /success:enable /failure:enable | Out-Null
+            if($LASTEXITCODE -ne 0){throw 'AUDIT_ENABLE_FAILED'}
+            foreach($family in @('IPv4','IPv6')){
+              $listener=$null
+              try {
+                # Same-host non-loopback IP is a local control, not an external boundary.
+                $ip=Get-NetIPAddress -AddressFamily $family | Where-Object {$_.AddressState -eq 'Preferred' -and ![Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($_.IPAddress)) -and $_.IPAddress -notlike '169.254.*'} | Select-Object -First 1
+                if(!$ip){throw "LOCAL_CANARY_ADDRESS_MISSING_$family"}
+                $localAddress=$ip.IPAddress
+                if($family -eq 'IPv6' -and ([Net.IPAddress]::Parse($localAddress)).IsIPv6LinkLocal){$localAddress+="%$($ip.InterfaceIndex)"}
+                $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($localAddress),0)
+                $listener.Start()
+                $localPort=$listener.LocalEndpoint.Port
+                Set-ProbeRule $false
+                $localPositive=Invoke-Canary $localAddress $localPort "$family LOCAL_BEFORE"
+                if($localPositive.status -ne 'CONNECTED'){throw 'LOCAL_POSITIVE_CONTROL_FAILED'}
+                if(!$listener.Pending()){throw 'LOCAL_LISTENER_NO_ACCEPT'}
+                $listener.AcceptTcpClient().Dispose()
+                Set-ProbeRule $true
+                $localNegative=Invoke-Canary $localAddress $localPort "$family LOCAL_AFTER"
+                if($localNegative.status -eq 'CONNECTED'){
+                  Write-Host "OF08_LOCAL_BOUNDARY_UNSUITABLE_$family"
+                  if($listener.Pending()){$listener.AcceptTcpClient().Dispose()}
+                }else{Write-Host "OF08_LOCAL_NEGATIVE_RESULT_$family $($localNegative.status) $($localNegative.code)"}
+                $listener.Stop();$listener=$null
+                # Documentation-only addresses, not a real service or a KTC endpoint.
+                # No payload is sent. A positive WFP decision is NOT a successful TCP connection.
+                $destination=if($family -eq 'IPv4'){'192.0.2.17'}else{'2001:db8::17'}
+                $port=49179
+                Set-ProbeRule $false
+                $since=(Get-Date).AddSeconds(-1)
+                $before=Invoke-Canary $destination $port "$family WFP_BEFORE"
+                if($before.status -eq 'CONNECTED'){throw 'UNEXPECTED_DOCUMENTATION_ENDPOINT_CONNECTION'}
+                if(!(Find-WfpEvent 5156 $before.pid $destination $port $since)){throw "WFP_POSITIVE_NOT_PROVEN_$family"}
+                Set-ProbeRule $true
+                $since=(Get-Date).AddSeconds(-1)
+                $after=Invoke-Canary $destination $port "$family WFP_AFTER"
+                if($after.status -eq 'CONNECTED'){throw 'WFP_NEGATIVE_CONNECTED'}
+                if(!(Find-WfpEvent 5157 $after.pid $destination $port $since)){throw "WFP_NEGATIVE_NOT_PROVEN_$family"}
+                # Timeout/refusal alone never passes: the matched kernel denial is mandatory.
+                Write-Host "OF08_PROBE_WFP_PASS_$family"
+              } catch {
+                Write-Host "OF08_CANARY_FAIL $family $($_.Exception.Message)"
+                $failures.Add($family)
+              } finally {
+                if($listener){$listener.Stop()}
+                Set-ProbeRule $true
+              }
+            }
+          } finally {
+            & auditpol.exe /restore "/file:$auditBackup" | Out-Null
+            if($LASTEXITCODE -ne 0){throw 'AUDIT_RESTORE_FAILED'}
+            Remove-Item -LiteralPath $auditBackup -Force
+            Write-Host 'OF08_AUDIT_RESTORED'
+          }
+          if($failures.Count){throw "FIREWALL_CANARY_NOT_PROVEN $($failures -join ',')"}
       - name: Full isolation gate
         timeout-minutes: 1
         shell: pwsh
@@ -278,6 +361,10 @@ jobs:
           if(!$env:OF08_SCRATCH -or !(Test-Path $env:OF08_SCRATCH)){return}
           Write-Host 'OF08_CLEANUP_BEGIN'
           $s=$env:OF08_SCRATCH
+          if(Test-Path "$s/audit-before.csv"){
+            & auditpol.exe /restore "/file:$s/audit-before.csv" | Out-Null
+            if($LASTEXITCODE -ne 0){throw 'AUDIT_RESTORE_FAILED'}
+          }
           if(Test-Path "$s/server.pid"){Stop-Process -Id ([int](Get-Content "$s/server.pid")) -Force -ErrorAction SilentlyContinue}
           if(Test-Path "$s/hosts.bak"){
             [IO.File]::WriteAllBytes((Join-Path $env:SystemRoot 'System32/drivers/etc/hosts'),[IO.File]::ReadAllBytes("$s/hosts.bak"))
