@@ -1967,6 +1967,20 @@
       "OF-08": "PARTIAL",
       "OF-09": "PARTIAL",
       "OF-10": "PARTIAL"
+    },
+    "office_compatibility_disposition": {
+      "run": 49715287196,
+      "job": 153145417536,
+      "pass": 192,
+      "fail": 9,
+      "strict": "FAIL",
+      "export_visibility": "VERY_HIDDEN_SOURCE_VERIFIED",
+      "import_visibility_guard": "NOT_REQUIRED_BY_PARSER",
+      "metadata_content": "ACTUAL_PASS",
+      "post_roundtrip_import": "NOT_ESTABLISHED",
+      "native": "NOT_RUN",
+      "alternative": "PROPOSED_NOT_APPROVED",
+      "new_tests": 0
     }
   }
 }
