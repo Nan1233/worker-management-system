@@ -27,7 +27,17 @@ function isTrustedRendererNavigation(targetUrl, trustedFiles = []) {
   try {
     const parsed = new URL(String(targetUrl || ''));
     const acceptance = require('./task18Acceptance.cjs').getAcceptance();
-    if (acceptance) { acceptance.assertUrl(String(targetUrl),false); return true; }
+    if (acceptance) {
+      // HashRouter fragments identify client-side routes, not HTTP destinations.
+      // Only the explicit source real-UI acceptance root may carry a fragment.
+      // Keep assertUrl strict for all actual requests and other profiles.
+      if (process.env.KTC_TASK18_REAL_UI === '1' && acceptance.runtimeTest &&
+          parsed.pathname === '/' && !parsed.search && parsed.hash.startsWith('#/')) {
+        parsed.hash = '';
+        acceptance.assertUrl(parsed.href, false);
+      } else acceptance.assertUrl(String(targetUrl),false);
+      return true;
+    }
     if (parsed.protocol === 'https:' && parsed.origin === getTrustedWebOrigin()) return true;
   } catch {
     // Continue with the packaged file check below.

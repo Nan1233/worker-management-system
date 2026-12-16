@@ -382,3 +382,7 @@ Run 49713638056 job 153139963251 SUCCESS. PIDs 3764/2696, same identity, revisio
 
 ## Cross-engine scoped evidence freeze; UI selector retry
 Run 49715287196 job 153145417536: nine workbooks, formula/data/metadata content/identity/merges/selected formatting and formula error scan PASS, metadata visibility FAIL (eight hidden, XLBV visible), strict roundtrip FAIL. docs/evidence/task18/cross-engine-run-49715287196.txt. No Native or scoring equivalence. No LibreOffice rerun. UI job 153145417043 failed Runtime.evaluate syntax at selector line 17; JSON-encode selector and pre-parse expressions. UI-only retry. Task18 1/3, 85%.
+
+
+## UI scoped retry: HashRouter IPC identity
+Run 49715556315 job 153146290908 FAILED at export with KTC_IPC_FORBIDDEN after actual login/navigation/report row. Acceptance URL guard rejected the client-side fragment. Preserve strict API URL validation, allow fragment normalization only for explicit source real-UI runtime root through the existing trusted main-frame policy. No Native acceptance; cross-engine frozen. Task18 1/3, 85%.
