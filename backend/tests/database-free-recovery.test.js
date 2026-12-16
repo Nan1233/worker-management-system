@@ -107,3 +107,35 @@ test('interrupted restore is not eligible for cutover or automatic deletion',()=
  assert.throws(()=>transition(state,'VERIFIED_NOT_ACTIVATED'),{code:'RESTORE_STATE_TRANSITION_INVALID'});
  assert.equal(cleanupPolicy(state).neverAutoDrop,true);
 });
+
+const {execFile}=require('node:child_process');
+const {promisify}=require('node:util');
+const exec=promisify(execFile);
+function dryRun(f,id){
+ const dir=path.dirname(f.file);
+ return exec(process.execPath,[path.resolve(__dirname,'../scripts/disasterRestoreDatabase.js'),'--dry-run','--file',f.file,'--restore-id',id,'--target-db','synthetic_restore'],{cwd:dir,env:{PATH:process.env.PATH,KTC_RESTORE_STATE_DIR:dir,KTC_BACKUP_ENCRYPTION_KEY:secret},timeout:15000});
+}
+test('real dry-run CLI persists verification evidence and refuses existing state',async t=>{
+ const f=await fixture(t);
+ await dryRun(f,'roundtrip');
+ const p=path.join(path.dirname(f.file),'roundtrip.json'),before=await fs.readFile(p,'utf8'),state=JSON.parse(before);
+ assert.equal(state.finalState,'DRY_RUN_VERIFIED');
+ assert.equal(state.backupSha256,f.sha256);
+ assert.equal(state.backupFormat,SUPPORTED_FORMAT);
+ assert.equal(state.cutoverPerformed,false);
+ assert.equal(state.schemaReady,false);
+ await assert.rejects(dryRun(f,'roundtrip'));
+ assert.equal(await fs.readFile(p,'utf8'),before);
+ assert.equal((await fs.readdir(path.dirname(p))).some(x=>x.endsWith('.tmp')),false);
+});
+test('real dry-run CLI failure retains failed evidence without success or temp files',async t=>{
+ const f=await fixture(t,{incomplete:true});
+ await assert.rejects(dryRun(f,'failed'));
+ const dir=path.dirname(f.file),state=JSON.parse(await fs.readFile(path.join(dir,'failed.json'),'utf8'));
+ assert.equal(state.finalState,'FAILED');
+ assert.equal(state.failureCode,'BACKUP_END_MARKER_INVALID');
+ assert.equal(state.cutoverPerformed,false);
+ assert.equal(state.completedAt,undefined);
+ assert.equal((await fs.readdir(dir)).some(x=>x.endsWith('.tmp')),false);
+ await assert.rejects(dryRun(f,'../escape'));
+});
