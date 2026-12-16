@@ -67,7 +67,7 @@ async function checkCanCapacity({query,machineLines,workerId,workDate,shift,tota
  )
  AND (r.worker_id=? OR (l.machine_id=? AND ?>0) OR UPPER(TRIM(COALESCE(l.machine_code,r.machine_no)))=?)
  ${exclude!=null?'AND r.id<>?':''} FOR UPDATE`,
- [day,shiftKey,incoming.participation_end_at,incoming.participation_start_at,Number(workerId),machineId,machineId,machine,...(exclude!=null?[Number(exclude)]:[])]);
+ [day,shiftKey,incoming.participation_end_at ?? null,incoming.participation_start_at ?? null,Number(workerId),machineId,machineId,machine,...(exclude!=null?[Number(exclude)]:[])]);
  };
  rows.push(...await read(true),...await read(false));
  const result=checkCanDuration({incoming,workerId,rows,workDate:day,shift:shiftKey,excludeTempReportId,excludeApprovedReportId});

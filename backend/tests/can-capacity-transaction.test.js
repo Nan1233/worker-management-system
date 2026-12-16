@@ -18,7 +18,8 @@ test('duration capacity reads both namespaces with scoped locking SQL and indepe
  const result=await checkCanCapacity({...scope,query,excludeTempReportId:3,processId:7});
  assert.equal(result.valid,true);assert.equal(result.machineHours,12);assert.equal(result.workerHours,5);
  assert.equal(queries.length,2);assert.ok(queries.every(x=>x.sql.includes('FOR UPDATE')&&x.sql.includes('7,60003')&&x.sql.includes('r.total_time')));
- assert.deepEqual(queries[0].params,['2026-12-13','A',1,10,10,'C10',3]);
+ assert.deepEqual(queries[0].params,['2026-12-13','A',null,null,1,10,10,'C10',3]);
+ assert.ok(queries.every(({params})=>!params.some(value=>value===undefined)),'optional interval bounds must be bound as SQL NULL, never undefined');
 });
 test('machine and worker limits reject separately; historical clocks are irrelevant',async()=>{
  for(const occupied of [row({machine_time_hours:7,actual_time_hours:6}),row({worker_id:1,machine_id:11,machine_code:'C11',total_time:8,actual_time:7})]){
