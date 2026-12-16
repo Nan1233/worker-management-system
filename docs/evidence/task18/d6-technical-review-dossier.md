@@ -1,9 +1,9 @@
 # D6 proposed technical review dossier — NOT APPROVED
 
 Repository: Nan1233/worker-management-system (public, verified at prior preflight); validation branch validation/task18-windows-office2016.
-Source HEAD under technical review: f89b26052c4d05e6d95e8f98f9d381e0a7c648cd.
-Proposed desktop tree: 65c49e7e36f7490fbea253cbc2f8dccff2a3542f.
-Proposed dedicated workflow blob: a9e7936c4fe576b5b3f0b4038069508af4bc9cf4.
+Source HEAD under technical review: 73fa96148d580cf5e5e1190fd8b6fd77f537d6b5.
+Proposed desktop tree: d77b713ec000af0ae7a5bc1d4350ae2280d06560.
+Proposed dedicated workflow blob: 68b5a27d815378afcdd3c8e33eacc2c5d2659e16.
 RC SHA: 38c53c74451d25563077dd68bb559cf7e68667de.
 Documentation-only evidence commit will follow this source; its identity is obtained from git after commit, not self-referenced here.
 Runner: GitHub-hosted standard windows-latest; public standard runner compute is free under GitHub public policy: https://docs.github.com/en/actions/concepts/billing-and-usage (policy checked in prior preflight). Account-specific billing confirmation: NOT VERIFIED.
@@ -15,3 +15,7 @@ Required authority confirmations: (1) authorize KTC source/templates on public G
 Evidence: docs/evidence/task18/d6-final-readiness-run-49615473694.txt.
 
 Updated proposed identity only after final source readiness run 49628917987. Historical log-protection tests were not rerun on this source; review exact changed workflow and source before granting authority. No approval inferred. docs/evidence/task18/final-source-run-49628917987.txt.
+
+## Actual attempt and corrected preflight — 2026-12-16 ICT
+
+Run 49689002386 job 153057582737: STEP_1 PASS, STEP_2 FAIL; actual build skipped, no package built or uploaded. Original public diagnostic intentionally generic. Confirmed missing TASK18_ASAR_FIXTURE preparation in workflow; commit 73fa96148d580cf5e5e1190fd8b6fd77f537d6b5 synchronizes Windows preflight and dedicated STEP_2, adds safe per-operation codes without changing private log guard. Run 49689420181 Windows job 153059003150 SUCCESS: STEP_2_PYTHON, STEP_2_SCHEMA, STEP_2_ASAR_DEPS, STEP_2_ASAR_FIXTURE, STEP_2_TESTS all PASS. Ubuntu job 153059003760 SUCCESS. No claim of actual package verification or new distinct regression count. Previous one-build user attestation was bound to old workflow blob; corrected workflow requires renewed exact-identity approval. Current authorization remains BLOCKED. Proposed identity above is not approval. No upload, publication, or retention. Evidence: d6-step2-run-49689420181.txt.

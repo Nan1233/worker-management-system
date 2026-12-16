@@ -1,0 +1,11 @@
+Task18 STEP_2 corrected preflight — scoped evidence only
+Source 73fa96148d580cf5e5e1190fd8b6fd77f537d6b5
+Run 49689420181
+Windows job 153059003150 SUCCESS
+2026-12-16T01:05:16.6325260Z D6_STEP STEP_2_PYTHON PASS
+2026-12-16T01:05:17.4276620Z D6_STEP STEP_2_SCHEMA PASS
+2026-12-16T01:05:21.7068531Z D6_STEP STEP_2_ASAR_DEPS PASS
+2026-12-16T01:05:21.8247581Z D6_STEP STEP_2_ASAR_FIXTURE PASS
+2026-12-16T01:05:26.8911406Z D6_STEP STEP_2_TESTS PASS
+Ubuntu job 153059003760 SUCCESS
+Prior actual run 49689002386 failed before packaging; actual build count remains zero for this authorization attempt. Scoped PASS does not imply actual SBOM/notices or mandatory negative verification PASS. Authorization BLOCKED pending corrected identity approval. No raw technical logs retained.
