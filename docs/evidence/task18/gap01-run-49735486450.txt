@@ -1,0 +1,9 @@
+Run 49735486450 job 153211428707 SUCCESS
+Frozen 9c8cfbda1cb98b3a1e3846cdb82d6822e8552411
+Harness f862d942c7c200e237e90c13e31803a4cb1c9127
+2026-12-16T06:31:31.7302994Z # GAP01_FIXTURE_DETAILS_VALID NG=15 deduction=1
+2026-12-16T06:31:31.7949105Z # GAP01_DISTINCT_EXCEL_RACE_PASS winner=0 HTTP=200/207 item=409 audit_delta=1 snapshot=preserved NG=15 deduction=1 details=preserved replay=unchanged
+2026-12-16T06:31:31.7967689Z ok 1 - GAP01 competing distinct Excel edits
+# tests 1
+# pass 1
+# fail 0
