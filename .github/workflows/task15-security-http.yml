@@ -76,7 +76,7 @@ jobs:
           echo "::add-mask::$JWT_REFRESH_SECRET"
           mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
           mysql -h 127.0.0.1 -u root -e "CREATE USER 'security_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_security15.* TO 'security_fixture'@'%';"
-          node --test tests/integration/task15-security.http.test.js
+          node --test --test-concurrency=1 tests/integration/task15-security.http.test.js tests/integration/approval-flow.http.test.js
 
   task19-session-isolation:
     if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task19-session]')
