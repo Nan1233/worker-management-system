@@ -22,3 +22,26 @@ jobs:
         working-directory: desktop
       - if: always()
         run: sha256sum desktop/scripts/task18/generate.cjs desktop/scripts/task18/test-xlbv-fixture.cjs
+
+  packaged-resource-gap:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message || '', '[gap03-resource-layout]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: validation
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: '9c8cfbda1cb98b3a1e3846cdb82d6822e8552411'
+          path: target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: target/desktop
+      - run: node validation/desktop/scripts/task18/test-xlbv-packaged-resources.cjs target
+      - if: always()
+        run: sha256sum validation/desktop/scripts/task18/test-xlbv-packaged-resources.cjs target/desktop/package.json
