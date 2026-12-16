@@ -2337,5 +2337,27 @@
     "search_exhaustive": false,
     "policy_changed": false,
     "approval": false
+  },
+  "round_2_source_restart": {
+    "status": "RUN_REQUESTED",
+    "validation_head_before_run": "e04286917ee8bad822d99276d1960f07d463039f",
+    "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "workflow": ".github/workflows/task18-source-restart.yml",
+    "scope": "Current validation branch Electron source restart; synthetic local profile/SQLite/workbook only; no package build, native dialog, installed package, MAIN or TEST.",
+    "reason": "main.cjs, launcher.cjs, platformPaths.cjs, securityPolicy.cjs, desktopHttpTransport.cjs and excelExportRoot.cjs differ from candidate/history source bindings; existing workflow exercises two-process runtime on the current branch. Reuse prior candidate-identical export/import/persistence module evidence; no full regression.",
+    "candidate_relative_source_components_identical": [
+      "desktop/electron/authToken.cjs",
+      "desktop/electron/preload.cjs",
+      "desktop/electron/excelDbSync.cjs",
+      "desktop/electron/monthlyWorkbookLocal.cjs",
+      "desktop/electron/monthlyWorkbookPhysicalEvents.cjs",
+      "desktop/electron/originalProcessExcelTemplate.cjs",
+      "desktop/electron/excelSnapshotCache.cjs",
+      "desktop/electron/excelImportReceiptStore.cjs",
+      "desktop/electron/excelRetryJournal.cjs",
+      "desktop/electron/autoUpdate.cjs",
+      "desktop/electron/updateChannel.cjs"
+    ],
+    "no_production_source_changes": true
   }
 }
