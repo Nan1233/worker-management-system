@@ -1,11 +1,11 @@
 {
-  "status": "APPROVED",
-  "public_runner_processing_authorized": true,
-  "zero_cost_verified": true,
-  "sensitive_log_review": true,
-  "reviewed_desktop_tree": "08f73e2e6c574d27ebd2b7eecdff6d6b0f97c1a6",
-  "reviewed_workflow_blob": "3b47b29c447a111fba05b8e599d7a3991008c5ec",
-  "reviewed_rc_sha": "38c53c74451d25563077dd68bb559cf7e68667de",
-  "review_evidence": "2026-12-16: explicit user authorization for one controlled ephemeral actual build at HEAD f7baa5e2393ff1b90e4c3973f4904029ad6bd6a3; user attests authority to process KTC source/templates on standard Windows runner, zero incremental cost and acceptance of current technical log protection. D6 scoped preflight run 49694184110 PASS. No upload, retention, publication or distribution; account billing and legal authority not independently verified.",
+  "status": "BLOCKED",
+  "public_runner_processing_authorized": false,
+  "zero_cost_verified": false,
+  "sensitive_log_review": false,
+  "reviewed_desktop_tree": null,
+  "reviewed_workflow_blob": null,
+  "reviewed_rc_sha": null,
+  "review_evidence": "One-build authorization consumed by run 49694592925; STEP_9_PREPARE failed. New fixture investigation only; no actual rebuild authorized.",
   "scope": "ephemeral technical verification only; one controlled build; no upload, retention, publication or distribution"
 }

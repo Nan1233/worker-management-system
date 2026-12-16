@@ -66,8 +66,12 @@ jobs:
             node desktop/scripts/task18/create-asar-fixture.cjs $env:TASK18_ASAR_FIXTURE
           }
           Invoke-D6Private -Code STEP_9_FIXTURE -Action {
-            python -m unittest discover -s desktop/scripts/task18 -p "test_d6_final_readiness.py" -v
+            python -m unittest discover -s desktop/scripts/task18 -p "test_d6_final_readiness.py" -k "test_real_archive_negative" -v
           }
+          # Synthetic fixture only: show assertion failures, never actual package logs.
+          $env:PYTHONPATH=(Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18')
+          python -m unittest test_d6_final_readiness.FinalTests.test_prepare_cli_package_native -v
+          if($LASTEXITCODE){throw 'D6_PACKAGE_NATIVE_FIXTURE_FAIL'}
           Invoke-D6Private -Code STEP_9_CAPTURE_FIXTURE -Action {
             python -m unittest discover -s desktop/scripts/task18 -p "test_d6_collect_inputs.py" -v
           }
