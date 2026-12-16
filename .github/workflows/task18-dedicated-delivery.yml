@@ -419,3 +419,103 @@ jobs:
           if(!$env:GH_TOKEN){throw 'Missing approved destination-scoped credential'}
           python desktop/scripts/task18/publish-acceptance.py --private-bundle "$env:RUNNER_TEMP/ktc-dedicated"
           if($LASTEXITCODE){throw 'Private release verification failed'}
+
+
+  exact-candidate:
+    if: github.event_name == 'push' && github.event.repository.private == false && github.run_attempt == 1 && github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task18-exact-package-once]')
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      KTC_TASK18_ARTIFACTS: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: validation
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: '1256c7bf0abe7de9d8a5080e7034a37521d55f26'
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exact candidate admission
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          . ./validation/desktop/scripts/task18/d6-private-log.ps1
+          Invoke-D6Private -Code EXACT_ADMISSION -Action {
+            $source=git -C candidate rev-parse HEAD
+            $tree=git -C candidate rev-parse HEAD:desktop
+            $blob=git -C validation rev-parse HEAD:.github/workflows/task18-dedicated-delivery.yml
+            if($source -cne '1256c7bf0abe7de9d8a5080e7034a37521d55f26' -or $tree -cne 'cb5026b31341c2d7647d4006681c926148eb4196'){throw 'Candidate mismatch'}
+            if(git -C candidate status --porcelain){throw 'Dirty candidate'}
+            python validation/desktop/scripts/task18/d6-technical-gate.py validation/docs/evidence/task18/d6-technical-review.json $tree $blob $source $env:GITHUB_EVENT_NAME
+            if($LASTEXITCODE){throw 'Authorization gate failed'}
+            $lock=Get-Content candidate/desktop/package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+            foreach($entry in $lock.packages.Values){if($entry.resolved -and $entry.resolved -notmatch '^https://registry\.npmjs\.org/'){throw 'Unreviewed dependency origin'}}
+            if(!(Test-Path 'C:\Program Files\7-Zip\7z.exe')){throw 'Standard image 7-Zip unavailable'}
+          }
+          Write-Host 'EXACT_CANDIDATE_ADMISSION_PASS 1256c7bf0abe7de9d8a5080e7034a37521d55f26'
+      - name: Build once and verify exact package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          . ./validation/desktop/scripts/task18/d6-private-log.ps1
+          $root=(Resolve-Path candidate).Path
+          $summary=Join-Path $env:RUNNER_TEMP 'exact-candidate-summary.json'
+          Invoke-D6Private -Code EXACT_BUILD_AND_VERIFY -Action {
+            Push-Location "$root/desktop"
+            try {
+              npm ci --ignore-scripts --no-audit --no-fund
+              if($LASTEXITCODE){throw 'Dependency installation failed'}
+              if(git status --porcelain --untracked-files=no){throw 'Tracked source changed'}
+              Remove-Item Env:GH_TOKEN,Env:GITHUB_TOKEN,Env:CSC_LINK,Env:WIN_CSC_LINK,Env:CSC_KEY_PASSWORD,Env:WIN_CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
+              & ./node_modules/.bin/electron-builder.cmd --win nsis portable --x64 --publish never
+              if($LASTEXITCODE){throw 'Build failed'}
+              $pkg=Get-Content package.json -Raw|ConvertFrom-Json
+              $res=(Resolve-Path release/win-unpacked/resources).Path
+              $names=@('xlbvSavedSummary.cjs','xlbvMappingCandidate.cjs','xlbvWorkbookSheets.cjs','xlbvWorkbookArithmetic.cjs')
+              foreach($entry in $pkg.build.extraResources){
+                foreach($file in $entry.filter){
+                  $src=Join-Path $entry.from $file
+                  $dst=Join-Path (Join-Path $res $entry.to) $file
+                  if(!(Test-Path -LiteralPath $dst -PathType Leaf) -or (Get-FileHash -LiteralPath $src).Hash -cne (Get-FileHash -LiteralPath $dst).Hash){throw 'Resource inventory mismatch'}
+                }
+              }
+              node -e "const p=require('path'),a=require('assert/strict');process.resourcesPath=process.argv[1];require(p.join(process.resourcesPath,'app','electron','originalProcessExcelTemplate.cjs'));for(const n of ['xlbvSavedSummary.cjs','xlbvMappingCandidate.cjs','xlbvWorkbookSheets.cjs','xlbvWorkbookArithmetic.cjs'])a.ok(require.cache[require.resolve(p.join(process.resourcesPath,'shared',n))]);" $res
+              if($LASTEXITCODE){throw 'Packaged module resolution failed'}
+              $files=@()
+              foreach($name in @('KTC-Production-Control-Setup.exe','KTC-Production-Control.exe')){
+                $file=(Resolve-Path (Join-Path release $name)).Path
+                $item=Get-Item -LiteralPath $file
+                $stream=[IO.File]::OpenRead($file)
+                try {if($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90){throw 'Invalid PE magic'}; $stream.Position=60; $reader=[IO.BinaryReader]::new($stream); $offset=$reader.ReadUInt32();$stream.Position=$offset;if($reader.ReadUInt32() -ne 17744){throw 'Invalid PE header'}}finally{$stream.Dispose()}
+                if($item.Length -lt 1000000){throw 'Invalid executable size'}
+                & 'C:\Program Files\7-Zip\7z.exe' t $file
+                if($LASTEXITCODE){throw 'Installer archive integrity failed'}
+                $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+                $files+=@{name=$name;bytes=$item.Length;sha256=$hash;signature=(Get-AuthenticodeSignature -LiteralPath $file).Status.ToString();archive_integrity='PASS'}
+              }
+              if(git status --porcelain --untracked-files=no){throw 'Tracked source changed'}
+              @{candidate='1256c7bf0abe7de9d8a5080e7034a37521d55f26';status='PASS';resource_inventory='PASS';xlbv_modules=4;module_resolution='PASS_NODE_FROM_ACTUAL_PACKAGED_RESOURCES';files=$files;app_startup='NOT_RUN_REMOTE_PROFILE';upgrade_rollback='NOT_RUN_NO_BASELINE';retention='NONE'}|ConvertTo-Json -Depth 6 -Compress|Set-Content -LiteralPath $summary
+            } finally {Pop-Location}
+          }
+          Write-Host ('EXACT_PACKAGE_EVIDENCE '+(Get-Content -LiteralPath $summary -Raw))
+      - name: Remove ephemeral candidate and private logs
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Test-Path candidate){Remove-Item candidate -Recurse -Force}
+          Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Filter 'd6-EXACT_*.log' -File | Remove-Item -Force
+          if(Test-Path "$env:RUNNER_TEMP/exact-candidate-summary.json"){Remove-Item "$env:RUNNER_TEMP/exact-candidate-summary.json" -Force}
+          Write-Host 'EXACT_EPHEMERAL_CLEANUP_PASS'
