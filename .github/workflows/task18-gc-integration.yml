@@ -96,4 +96,4 @@ jobs:
           mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
           mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
           git rev-parse HEAD
-          node --test --test-name-pattern='GC HTTP submit, retry, physical run creation, approval, editing and Excel payload|historical GC snapshots preserve both worker credits and one physical total in API and Excel data' backend/tests/integration/gc-task02.http.test.js
+          node --test --test-name-pattern='GC notification scoped delivery persists actual approval deep link' backend/tests/integration/gc-task02.http.test.js

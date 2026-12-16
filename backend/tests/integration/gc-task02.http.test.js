@@ -29,6 +29,10 @@ async function initializeSyntheticDatabase(connection) {
     const tables = await verifyIdentity(connection, env.KTC_IT_DB_NAME);
     assert.equal(tables.length, 0);
     await connection.query(fs.readFileSync(path.join(__dirname,'task18-rc-schema.sql'),'utf8'));
+    // Restore archived migration 027 runtime columns omitted by the RC canonical DDL.
+    const archive=fs.readFileSync(path.join(__dirname,'browser-schema-archive.sql'),'utf8');
+    await connection.query(archive.slice(0,archive.indexOf('-- Report edit proposals:')));
+
     // Historical witnesses exist BEFORE 065/066; use distinct IDs/date from lifecycle fixtures.
     const day='2020-01-02';
     await connection.query("INSERT INTO users(id,username,password,full_name) VALUES(90001,'historical-rc-a','disabled','Synthetic historical A'),(90002,'historical-rc-b','disabled','Synthetic historical B')");
@@ -612,4 +616,24 @@ test('strict schema GC group-era monthly independent deductions, shared physical
  const [eventRows]=await state.db.query('SELECT physical_deduction_hours,exclude_kqd_from_tt_snapshot FROM machine_production_events WHERE id=?',[event.insertId]);
  assert.deepEqual(eventRows.map(e=>[n(e.physical_deduction_hours),n(e.exclude_kqd_from_tt_snapshot)]),[[.5,0]]);
  console.log('TASK16_GC_STRICT_MONTHLY_PARITY_PASS');
+});
+
+test('GC notification scoped delivery persists actual approval deep link',opts,async()=>{
+  const date=h.vnDate(-3);
+  const submitted=await h.submitReport(state.workerToken,{...reportBody('gc02-notification-only',['SYNTH-X']),work_date:date,machine_no:'ML6',machine_lines:[{machine_id:6,machine_code:'ML6',product_code:'SYNTH-X',machine_time_hours:2,standard_output:100,ok_quantity:150,ng_quantity:0,defects:[],deductions:[]}]});
+  assert.equal(submitted.status,201,JSON.stringify(submitted.body));
+  const approved=await approveReports([submitted.body.id]);
+  assert.equal(approved.status,200,JSON.stringify(approved.body));
+  const id=approved.body.data.approved_ids[0];assert.ok(id);
+  const deadline=Date.now()+5000;
+  let rows=[];
+  do {
+    [rows]=await state.db.query("SELECT user_id,link_url,entity_type,entity_id FROM notifications WHERE user_id=? AND entity_type='approved_report' AND entity_id=?",[state.worker.userId,id]);
+    if(rows.length)break;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }while(Date.now()<deadline);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].link_url,'/worker/history/'+id+'?source=approved');
+  assert.equal(Number(rows[0].entity_id),Number(id));
+  console.log('TASK18_NOTIFICATION_ACTUAL_DELIVERY_PASS');
 });
