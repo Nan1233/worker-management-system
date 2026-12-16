@@ -66,6 +66,10 @@ static class AcceptanceGui {
         File.WriteAllText(log,output.Result+"\r\n"+error.Result,new UTF8Encoding(false));
         return p.ExitCode;
     }
+    static void CopyLocked(FileStream source,string destination) {
+        source.Position=0;
+        using(var target=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None))source.CopyTo(target);
+    }
     static void RejectReparse(string path) {
         string p=Path.GetFullPath(path);
         while(!String.IsNullOrEmpty(p)) {
@@ -116,6 +120,10 @@ static class AcceptanceGui {
                 int custodyNegative=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(unicode)+" "+Quote(manifest),root,Path.Combine(root,"custody-negative.log"));
                 if(custodyNegative==0)return 1;
                 if(SeparateRoots(root,unicode)||!SeparateRoots(Path.Combine(root,"delivery"),Path.Combine(root,"candidate")))return 1;
+                string copySource=Path.Combine(root,"copy-source.txt"),copyTarget=Path.Combine(root,"copy-target.txt");
+                File.WriteAllText(copySource,"locked bytes");
+                using(var locked=new FileStream(copySource,FileMode.Open,FileAccess.Read,FileShare.Read))CopyLocked(locked,copyTarget);
+                if(Hash(copySource)!=Hash(copyTarget))return 1;
                 string fixtureProbe=Path.Combine(root,"fixture-probe.json");
                 string catalogProbe=Path.Combine(root,"catalog-probe.txt");
                 File.WriteAllText(fixtureProbe,"fixture A");
@@ -146,7 +154,7 @@ static class AcceptanceGui {
                     if(entry==null)return 1;
                     using(var reader=new StreamReader(entry.Open()))if(reader.ReadToEnd()!="Kiểm tra tiếng Việt")return 1;
                 }
-                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\nPASS trusted manifest pair\nPASS modified fixture manifest rejected\nPASS modified delivery manifest rejected\nPASS empty trust catalog rejected\nPASS candidate custody rejects invalid manifest\nPASS separate candidate and delivery roots\nPASS unreviewed evidence and checksum refresh\n");
+                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\nPASS trusted manifest pair\nPASS modified fixture manifest rejected\nPASS modified delivery manifest rejected\nPASS empty trust catalog rejected\nPASS candidate custody rejects invalid manifest\nPASS separate candidate and delivery roots\nPASS locked custody copy\nPASS unreviewed evidence and checksum refresh\n");
                 return 0;
             } finally {Directory.Delete(root,true);}
         }
@@ -220,7 +228,13 @@ static class AcceptanceGui {
                                         using(var custodyLock=new FileStream(custodyManifest,FileMode.Open,FileAccess.Read,FileShare.Read))
                                         using(var setupLock=new FileStream(Path.Combine(candidateSelected,"KTC-Production-Control-Setup.exe"),FileMode.Open,FileAccess.Read,FileShare.Read))
                                         using(var portableLock=new FileStream(Path.Combine(candidateSelected,"KTC-Production-Control.exe"),FileMode.Open,FileAccess.Read,FileShare.Read)) {
-                                        int custodyCode=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(candidateSelected)+" "+Quote(custodyManifest),root,Path.Combine(report,"custody.log"));
+                                        string staged=Path.Combine(root,"candidate-custody");
+                                        Directory.CreateDirectory(staged);
+                                        string stagedManifest=Path.Combine(root,"candidate-custody.json");
+                                        CopyLocked(custodyLock,stagedManifest);
+                                        CopyLocked(setupLock,Path.Combine(staged,"KTC-Production-Control-Setup.exe"));
+                                        CopyLocked(portableLock,Path.Combine(staged,"KTC-Production-Control.exe"));
+                                        int custodyCode=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(staged)+" "+Quote(stagedManifest),root,Path.Combine(report,"custody.log"));
                                         if(custodyCode!=0) throw new InvalidDataException("FAIL - candidate hoặc package không khớp custody manifest.");
                                         summary+="Candidate Custody: PASS - chỉ kiểm tra định danh và checksum.\r\n";
                                         int code=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(selected)+" "+Quote(delivery),root,Path.Combine(report,"delivery.log"));

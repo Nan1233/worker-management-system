@@ -40,6 +40,23 @@ class CustodyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'hardlink'):
                 c.verify_packages(real, dict(candidate=c.CANDIDATE, tree=c.TREE, files=entries))
 
+    def test_mutation_during_hash(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            entries = []
+            for name in c.NAMES:
+                (root / name).write_bytes(b'original')
+                entries.append(dict(name=name, bytes=8, sha256=hashlib.sha256(b'original').hexdigest()))
+            digest = hashlib.file_digest
+            def mutate(f, algorithm):
+                result = digest(f, algorithm)
+                (root / c.NAMES[0]).write_bytes(b'changed-length')
+                return result
+            with patch.object(c.hashlib, 'file_digest', side_effect=mutate):
+                with self.assertRaisesRegex(ValueError, 'changed during'):
+                    c.verify_packages(root, dict(candidate=c.CANDIDATE, tree=c.TREE, files=entries))
+
     def test_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

@@ -4,6 +4,7 @@ import pathlib
 import re
 import subprocess
 import stat
+import os
 
 CANDIDATE = '1256c7bf0abe7de9d8a5080e7034a37521d55f26'
 TREE = 'cb5026b31341c2d7647d4006681c926148eb4196'
@@ -41,8 +42,15 @@ def verify_packages(root, manifest):
         if not re.fullmatch(r'[a-f0-9]{64}', e.get('sha256', '')) or type(e.get('bytes')) is not int or e['bytes'] <= 0:
             raise ValueError('invalid package metadata')
         with p.open('rb') as f:
+            before = os.fstat(f.fileno())
+            if before.st_nlink != 1 or not stat.S_ISREG(before.st_mode):
+                raise ValueError('unsafe open package')
             actual = hashlib.file_digest(f, 'sha256').hexdigest()
-        if actual != e['sha256'] or p.stat().st_size != e['bytes']:
+            after = os.fstat(f.fileno())
+            current = reject_reparse(p).stat()
+            if not os.path.samestat(before, current) or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                raise ValueError('package changed during verification')
+        if actual != e['sha256'] or after.st_size != e['bytes']:
             raise ValueError('package checksum mismatch')
     return {'status': 'CUSTODY_CHECK_ONLY', 'official_acceptance': False, 'distribution_approval': False}
 
