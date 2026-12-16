@@ -428,6 +428,16 @@
       "scope": "1/1 PASS actual isolated MySQL HTTP endpoint; not Native or independent approval",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/gap01-run-49735486450.txt"
+    },
+    {
+      "run": 49738246996,
+      "job": 153220459243,
+      "source": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+      "tool_source": "3296416d8321f6a18ee81437534e723571f58ff5",
+      "type": "exact candidate package scoped verification",
+      "scope": "actual configured resources and Node module resolution, PE and outer archive tests, runner-attested binary hashes; no native or signing approval",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/exact-candidate-run-49738246996.txt"
     }
   ],
   "technical_checkpoint": {
@@ -748,8 +758,8 @@
         "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
       }
     ],
-    "actual_binary": "NOT_RUN",
-    "status": "SOURCE_INTEGRATED",
+    "actual_binary": "SCOPED_ACTUAL_PACKAGE_PASS_LOCK",
+    "status": "SOURCE_AND_ACTUAL_CONFIGURED_RESOURCE_RESOLUTION_VERIFIED",
     "run": 49733321860,
     "job": 153204353483,
     "independent_approval": false,
@@ -764,6 +774,45 @@
       "actual packaged resource resolution",
       "packaged runtime",
       "OF-10 native installer"
+    ],
+    "actual_run": 49738246996,
+    "actual_job": 153220459243,
+    "execution_commit": "3296416d8321f6a18ee81437534e723571f58ff5",
+    "actual_evidence": {
+      "files": [
+        {
+          "bytes": 138301084,
+          "name": "KTC-Production-Control-Setup.exe",
+          "archive_integrity": "PASS",
+          "sha256": "6c5a1776f0a8b28c5e784be4355b34d432f23ea85a0138c13f91c2bb01729674",
+          "signature": "NotSigned"
+        },
+        {
+          "bytes": 123477675,
+          "name": "KTC-Production-Control.exe",
+          "archive_integrity": "PASS",
+          "sha256": "89175c212a8deff4382129b75ffaf0fa02e0bc1f7e0fd31b130c7000cbb1121e",
+          "signature": "NotSigned"
+        }
+      ],
+      "app_startup": "NOT_RUN_REMOTE_PROFILE",
+      "upgrade_rollback": "NOT_RUN_NO_BASELINE",
+      "status": "PASS",
+      "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+      "resource_inventory": "PASS",
+      "module_resolution": "PASS_NODE_FROM_ACTUAL_PACKAGED_RESOURCES",
+      "retention": "NONE",
+      "xlbv_modules": 4
+    },
+    "evidence_path": "docs/evidence/task18/exact-candidate-run-49738246996.txt",
+    "artifacts_count": 0,
+    "cleanup": "PASS",
+    "impacted_gates_remaining": [
+      "full Electron startup",
+      "native installer",
+      "upgrade/rollback",
+      "signing review",
+      "independent approval"
     ]
   }
 }
