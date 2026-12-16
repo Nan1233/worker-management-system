@@ -49,7 +49,7 @@ jobs:
       - name: T05 production report authorization audit regression
         run: node --test tests/full-authorization-audit.test.cjs
       - name: T09 database-free recovery regression
-        run: node --test tests/database-free-recovery.test.js
+        run: node --test tests/database-free-recovery.test.js tests/f16-disaster-restore-cutover.test.js
       - name: Backend startup runtime regression (isolated, no database)
         run: node --test tests/runtime-initialization-gate.test.js tests/runtime-startup-isolated.test.js
       - name: GC monthly and shared-event accounting regression
