@@ -17,3 +17,6 @@ test('GC snapshot reads shared event once and preserves unknown deduction',async
  assert.equal(calls.length,1);assert.match(calls[0].sql,/FOR UPDATE$/);
  assert.equal(result.events[0].state.physical_deduction_hours,null);assert.equal(result.worker_group,null);
 });
+
+// Release the pool initialized by transitively loaded services in this test process.
+test.after(async () => { await require('../config/db').closePool(); });

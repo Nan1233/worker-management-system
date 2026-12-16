@@ -136,3 +136,6 @@ test('physical event new snapshot includes KQD and is explicitly bound; edits re
   assert.doesNotMatch(integration,/ALTER COLUMN exclude_kqd_from_tt_snapshot SET DEFAULT/i);
   console.log('TASK17_E2E01_PHYSICAL_SNAPSHOT_CONTRACT_PASS');
 });
+
+// Release the pool initialized by transitively loaded services in this test process.
+test.after(async () => { await require('../config/db').closePool(); });

@@ -17,9 +17,35 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
-      - run: node --test backend/tests/gc-accounting-lifecycle.test.js backend/tests/gc-accounting-persistence.test.js backend/tests/gc-machine-time-accounting.test.js backend/tests/gc-paged-physical-accounting.test.js backend/tests/gc-submission-accounting.test.js backend/tests/gc-task02-accounting.test.js backend/tests/shared-machine-accounting-flow.test.js backend/tests/rc-production-accounting-contract.test.js backend/tests/canonical-schema-contract.test.js
+      - name: Bounded accounting tests with per-file exit verification
+        timeout-minutes: 4
+        shell: bash
+        env:
+          NODE_ENV: test
+          DB_HOST: 127.0.0.1
+          DB_PORT: '1'
+          DB_NAME: ktc_it_accounting_no_database
+          DB_USER: synthetic
+          DB_PASSWORD: synthetic
+          DB_SSL: 'false'
+          DATABASE_URL: ''
+          TIDB_DATABASE_URL: ''
+          TIDB_URL: ''
+          DB_URL: ''
+          KTC_CLOUDFLARE_WORKER: 'false'
+        run: |
+          set -uo pipefail
+          failed=0
+          for file in backend/tests/gc-accounting-lifecycle.test.js backend/tests/gc-accounting-persistence.test.js backend/tests/gc-machine-time-accounting.test.js backend/tests/gc-paged-physical-accounting.test.js backend/tests/gc-submission-accounting.test.js backend/tests/gc-task02-accounting.test.js backend/tests/shared-machine-accounting-flow.test.js backend/tests/rc-production-accounting-contract.test.js backend/tests/canonical-schema-contract.test.js; do
+            echo "ACCOUNTING_START $file"
+            timeout --kill-after=5s 20s node --test --test-timeout=10000 "$file"
+            rc=$?
+            echo "ACCOUNTING_EXIT $file $rc"
+            if [ "$rc" -ne 0 ]; then failed=1; fi
+          done
+          exit "$failed"
   database-workbook:
-    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-gc-integration]')
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-gc-integration]') && !contains(github.event.head_commit.message, '[accounting-only]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
