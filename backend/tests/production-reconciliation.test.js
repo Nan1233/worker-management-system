@@ -30,7 +30,7 @@ test('reconciliation detects missing and duplicate approved reports',()=>{
  const f=fixture();f.approvedReports=[];f.reports.push({...f.reports[0]});
  const result=reconcileProductionSnapshot(f);
  assert.ok(result.findings.some(x=>x.type==='MISSING'&&x.dataset==='reports'));
- assert.ok(result.findings.some(x=>x.type==='DUPLICATE'&&x.dataset==='reports_EXPECTED'));
+ assert.ok(result.findings.some(x=>x.type==='DUPLICATE'&&x.dataset==='reports'));
 });
 test('reconciliation detects machine-event omission and incorrect physical time',()=>{
  const f=fixture();f.linkedMachineEvents=[];f.machineEvents[0].machine_time_hours=5;
