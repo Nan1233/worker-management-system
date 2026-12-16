@@ -281,6 +281,15 @@
       "scope": "SIMULATED_SERVICE_PASS; actual HTTP and digest, no installer",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/virtual-transport-run-49711723283.txt"
+    },
+    {
+      "run": 49711973272,
+      "job": 153134447955,
+      "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+      "type": "Virtual sync source component",
+      "scope": "1/1 PASS; API note-only, workbook zero, stale and SQLite; no IPC",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-sync-run-49711973272.txt"
     }
   ],
   "technical_checkpoint": {

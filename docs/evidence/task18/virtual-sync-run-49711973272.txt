@@ -1,0 +1,15 @@
+Source 52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c; run 49711973272 job 153134447955 SUCCESS; source component only.
+2026-12-16T03:41:02.3081167Z Hash      : 2E212438D554A4FE2816D0C68742ADE33FDBFD4DE6663579132EFC889344FCD0
+2026-12-16T03:41:02.3083246Z Path      : D:\a\worker-management-system\worker-management-system\desktop\tests\task18-virtual-sync.test.cjs
+2026-12-16T03:41:02.3090356Z Hash      : 7D0E5AFE3D70567AB0C36D1FD40222DFFB98BA3CBEB5B6A740FC8E23B3986EC3
+2026-12-16T03:41:02.3092256Z Path      : D:\a\worker-management-system\worker-management-system\desktop\electron\task18SyntheticBusiness.cjs
+2026-12-16T03:41:02.3096499Z Hash      : FDCA6107C807B837F326DF844D2B604A313DEBFBEE4AE5B66F1632C2A588DF2E
+2026-12-16T03:41:02.3097559Z Path      : D:\a\worker-management-system\worker-management-system\desktop\electron\excelDbSync.cjs
+2026-12-16T03:41:02.3103473Z Hash      : C4288D6F6949B7EC374BAE343F0350387766DEF04397CD3092FEADD08E84467F
+2026-12-16T03:41:02.3105164Z Path      : D:\a\worker-management-system\worker-management-system\desktop\electron\monthlyWorkbookLocal.cjs
+2026-12-16T03:41:04.8686115Z # TASK18_SOURCE_COMPONENT_PASS real renderer/parser + synthetic API + SQLite; not Electron IPC
+2026-12-16T03:41:04.8768399Z ok 1 - real MAI workbook export/parser, API note-only mutation, stale replay, zero output and SQLite preservation
+2026-12-16T03:41:04.8770940Z   duration_ms: 1606.2577
+2026-12-16T03:41:04.9119825Z # pass 1
+2026-12-16T03:41:04.9122269Z # fail 0
+2026-12-16T03:41:04.9126539Z # duration_ms 2508.0604

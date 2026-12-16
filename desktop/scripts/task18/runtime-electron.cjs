@@ -6,6 +6,10 @@ const ExcelJS=require('exceljs');
 const {DatabaseSync}=require('node:sqlite');
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 async function run({window,acceptance:a,app}){
+ if(process.env.KTC_TASK18_VIRTUAL_APPLICATION==='1'){
+  assert.equal(app.isPackaged,false);assert.equal(a.persistent,false);assert.equal(a.runtimeTest,true);
+  return require('./virtual-application.cjs').run({window,acceptance:a,app});
+ }
  if(a.persistent)return require('./packaged-runtime.cjs').run({window,acceptance:a,app,runFresh:runFresh});
  return runFresh({window,acceptance:a,app});
 }

@@ -35,6 +35,10 @@ try{
  if(result.stdout)console.log(result.stdout);if(result.stderr)console.error(result.stderr);
  if(result.error||result.status!==0)throw Error('Electron runtime failed status='+result.status+' '+(result.error?.message||''));
  const evidence=path.join(root,'task18-runtime-evidence'),report=JSON.parse(fs.readFileSync(path.join(evidence,'results.json'),'utf8'));
+ if(process.env.KTC_TASK18_VIRTUAL_APPLICATION==='1'){
+  assert.equal(report.status,'PASS');assert.equal(report.scope,'ACTUAL_APPLICATION_RUNTIME');assert.equal(report.checks.length,1);assert.equal(report.checks[0].status,'PASS');
+  append(JSON.stringify(report));append('TASK18_VIRTUAL_APPLICATION_VERIFIED');return;
+ }
  assert.equal(report.status,'PASS');assert.equal(report.checks.length,12);assert.equal(new Set(report.checks.map(x=>x.name)).size,12);assert.ok(report.checks.every(x=>x.status==='PASS'));
  const audit=JSON.parse(fs.readFileSync(path.join(evidence,'database-audit.json'),'utf8'));assert.equal(audit.before.output,190);assert.equal(audit.after.output,192);assert.equal(audit.after.revision,2);assert.equal(audit.mutations.length,2);
  for(const name of ['initial-MAI.xlsx','final-MAI.xlsx'])assert.ok(fs.statSync(path.join(evidence,name)).size>1000);

@@ -362,3 +362,7 @@ docs/evidence/task18/technical-acceptance-matrix.json and docs/evidence/task18/t
 
 ## Virtual transport lock and sync retry
 Run 49711723283 job 153133624509 SUCCESS 1/1 PASS, 199.3769ms; see docs/evidence/task18/virtual-transport-run-49711723283.txt. Sync job 153133624963 FAIL: empty changes array replay returns 400; replay original noteOnly instead, separately assert 400, version chain and exact zero patch. Test-only correction; sync retry only; no new native acceptance. Task18 1/3, 85%.
+
+
+## Virtual sync PASS LOCK and application batch
+Run 49711973272 job 153134447955 SUCCESS 1/1, suite 2508.0604ms. Evidence docs/evidence/task18/virtual-sync-run-49711973272.txt. Five virtual component/service suites now pass at original scopes. New source Electron acceptance variant, actual generic provider HTTP probe and existing loopback SMB scratch probe only; no installer build, upload, native Office or independent approval. Task18 1/3, 85%.
