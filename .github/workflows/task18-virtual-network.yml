@@ -140,43 +140,72 @@ jobs:
             if (!($store.Certificates | Where-Object Thumbprint -eq $thumb)) {throw 'TRUST_NOT_PRESENT'}
           } finally {$store.Close()}
           Write-Host 'OF08_TRUST_IMPORT_DONE'
-      - name: Synthetic HTTPS startup
+      - name: Synthetic HTTPS startup and IPv4 TLS verification
         timeout-minutes: 1
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          Write-Host 'OF08_SERVER_BEGIN'
+          $s=$env:OF08_SCRATCH
           @'
           const https=require('node:https'),fs=require('node:fs'),path=require('node:path');
           const s=process.env.OF08_SCRATCH;
           const tls={pfx:fs.readFileSync(path.join(s,'local.pfx')),passphrase:fs.readFileSync(path.join(s,'password'),'utf8').trim()};
-          Promise.all(['127.0.0.1','::1'].map(host=>new Promise((ok,bad)=>{const server=https.createServer(tls,(req,res)=>res.end('OF08_SYNTHETIC'));server.once('error',bad);server.listen({host,port:443,ipv6Only:host==='::1'},ok);}))).then(()=>fs.writeFileSync(path.join(s,'ready'),'ready')).catch(e=>{console.error(e.code);process.exit(1)});
-          '@ | Set-Content "$env:OF08_SCRATCH/server.cjs"
-          $p=Start-Process node.exe -ArgumentList ('"'+$env:OF08_SCRATCH+'/server.cjs"') -RedirectStandardError "$env:OF08_SCRATCH/server.err" -PassThru -WindowStyle Hidden
-          $p.Id | Set-Content "$env:OF08_SCRATCH/server.pid"
-          for($i=0;$i -lt 50 -and !(Test-Path "$env:OF08_SCRATCH/ready");$i++){if($p.HasExited){Get-Content "$env:OF08_SCRATCH/server.err";throw 'SERVER_EXIT'};Start-Sleep -Milliseconds 200}
-          if (!(Test-Path "$env:OF08_SCRATCH/ready")){throw 'SYNTHETIC_BIND'}
-          Write-Host 'OF08_SERVER_READY'
-      - name: IPv4 TLS verification
-        timeout-minutes: 1
-        shell: pwsh
-        run: |
+          const host=process.argv[2];
+          const server=https.createServer(tls,(req,res)=>{res.writeHead(200,{'Content-Type':'text/plain'});res.end('OF08_SYNTHETIC')});
+          server.once('error',e=>{console.error(e.code);process.exit(1)});
+          server.listen({host,port:443,ipv6Only:host==='::1'},()=>fs.writeFileSync(path.join(s,'ready'),JSON.stringify(server.address())));
+          '@ | Set-Content "$s/server.cjs"
+          @'
+          param([string]$Family)
           $ErrorActionPreference='Stop'
-          foreach($name in @($env:OF08_FE,$env:OF08_BE)){
-            $result=& curl.exe --noproxy '*' --silent --show-error --fail --max-time 3 --resolve "$($name):443:127.0.0.1" "https://$name/__of08"
-            if($LASTEXITCODE -ne 0 -or $result -ne 'OF08_SYNTHETIC'){throw 'TLS_IPV4'}
+          $s=$env:OF08_SCRATCH
+          $address=if($Family -eq 'IPv4'){'127.0.0.1'}else{'::1'}
+          $resolveAddress=if($Family -eq 'IPv4'){$address}else{'[::1]'}
+          Remove-Item "$s/ready" -ErrorAction SilentlyContinue
+          $p=$null
+          try {
+            Write-Host "OF08_SERVER_BEGIN_$Family"
+            $p=Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList @(('"'+"$s/server.cjs"+'"'),$address) -RedirectStandardOutput "$s/server.out" -RedirectStandardError "$s/server.err" -PassThru -WindowStyle Hidden
+            $p.Id | Set-Content "$s/server.pid"
+            for($i=0;$i -lt 50 -and !(Test-Path "$s/ready");$i++){if($p.HasExited){Get-Content "$s/server.err";throw 'SERVER_EXIT'};Start-Sleep -Milliseconds 200}
+            if (!(Test-Path "$s/ready") -or $p.HasExited){throw 'SYNTHETIC_BIND_OR_EXIT'}
+            Write-Host "OF08_SERVER_READY_$Family PID=$($p.Id) BIND=$(Get-Content "$s/ready")"
+            $socket=@(Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue | Where-Object {$_.OwningProcess -eq $p.Id -and $_.LocalAddress -eq $address})
+            if($socket.Count -ne 1){throw "LISTENER_NOT_OWNED_$Family"}
+            Write-Host "OF08_LISTENER_PASS_$Family $address port=443"
+            $cert=[Security.Cryptography.X509Certificates.X509Certificate2]::new("$s/local.cer")
+            $san=@($cert.Extensions | Where-Object {$_.Oid.Value -eq '2.5.29.17'} | ForEach-Object {$_.Format($false)})
+            Write-Host "OF08_CERT_SUBJECT $($cert.Subject) SAN=$san"
+            $chain=[Security.Cryptography.X509Certificates.X509Chain]::new()
+            try {
+              $chain.ChainPolicy.UrlRetrievalTimeout=[TimeSpan]::FromSeconds(2)
+              $valid=$chain.Build($cert)
+              Write-Host "OF08_CHAIN_VALID=$valid STATUS=$($chain.ChainStatus.Status -join ',')"
+              if(!$valid){throw 'CERT_CHAIN_INVALID'}
+            } finally {$chain.Dispose()}
+            foreach($name in @($env:OF08_FE,$env:OF08_BE)){
+              if($p.HasExited){throw 'SERVER_EXIT_BEFORE_CURL'}
+              Remove-Item "$s/body" -ErrorAction SilentlyContinue
+              $meta=& curl.exe --noproxy '*' --silent --show-error --verbose --max-time 4 --resolve "$($name):443:$resolveAddress" --output "$s/body" --write-out 'http=%{http_code} tls_verify=%{ssl_verify_result} remote=%{remote_ip}' "https://$name/__of08"
+              $exit=$LASTEXITCODE
+              $body=if(Test-Path "$s/body"){[IO.File]::ReadAllText("$s/body")}else{''}
+              Write-Host "OF08_CURL $Family host=$name exit=$exit $meta body=$body"
+              if($exit -ne 0){throw "CURL_$($Family)_EXIT_$exit"}
+              if($meta -notmatch 'http=200 tls_verify=0 remote=' -or $body -cne 'OF08_SYNTHETIC'){throw "HTTP_OR_BODY_ASSERTION_$Family"}
+            }
+            Write-Host "OF08_TLS_$($Family)_PASS"
+          } finally {
+            if($p -and !$p.HasExited){Stop-Process -Id $p.Id -Force; $p.WaitForExit(3000)|Out-Null}
+            Remove-Item "$s/server.pid" -ErrorAction SilentlyContinue
           }
-          Write-Host 'OF08_TLS_IPV4_PASS'
+          '@ | Set-Content "$s/verify-tls.ps1"
+          & "$s/verify-tls.ps1" -Family IPv4
       - name: IPv6 TLS verification
         timeout-minutes: 1
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          foreach($name in @($env:OF08_FE,$env:OF08_BE)){
-            $result=& curl.exe --noproxy '*' --silent --show-error --fail --max-time 3 --resolve "$($name):443:[::1]" "https://$name/__of08"
-            if($LASTEXITCODE -ne 0 -or $result -ne 'OF08_SYNTHETIC'){throw 'TLS_IPV6'}
-          }
-          Write-Host 'OF08_TLS_IPV6_PASS'
+          & "$env:OF08_SCRATCH/verify-tls.ps1" -Family IPv6
       - name: Firewall diagnostic configuration
         timeout-minutes: 1
         shell: pwsh
