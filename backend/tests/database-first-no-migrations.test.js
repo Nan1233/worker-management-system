@@ -47,3 +47,27 @@ test('Worker config has no migration-specific runtime variables', () => {
   assert.doesNotMatch(config, /KTC_MIGRATION_/);
   if (config.includes('KTC_RUN_BUILD_DB_MIGRATIONS')) assert.match(config, /"KTC_RUN_BUILD_DB_MIGRATIONS"\s*:\s*"false"/);
 });
+
+test('historical manifest is distinct from operator-only maintenance SQL', () => {
+  const manifest = JSON.parse(read('migrations/manifest.json'));
+  assert.ok(Array.isArray(manifest.migrations));
+  const manual = ['060_remove_product_aliases.sql', '067_manual_idempotency_lookup_indexes.sql'];
+  for (const name of manual) {
+    assert.ok(!manifest.migrations.includes(name), name + ' is not historical inventory');
+    assert.ok(read('migrations/' + name).trim().length > 0);
+  }
+  assert.match(read('migrations/' + manual[0]), /back up the database/i);
+  assert.match(read('migrations/' + manual[1]), /MANUAL ONLY/);
+  assert.match(read('services/canonicalSchemaContractService.js'), /KTC_FULL_DATABASE_CANONICAL_20260817\.sql/);
+});
+
+test('runtime and build entry points do not reference archived or manual SQL', () => {
+  const forbidden = /(?:migrations[\\/]|060_remove_product_aliases|067_manual_idempotency_lookup_indexes|runPendingMigrations|runBuildMigrations)/i;
+  for (const file of ['server.js', 'worker.js', 'cloudflare-worker.js', 'package.json', 'wrangler.jsonc']) {
+    assert.doesNotMatch(read(file), forbidden, file);
+  }
+  const pkg = JSON.parse(read('package.json'));
+  for (const [name, command] of Object.entries(pkg.scripts || {})) {
+    assert.doesNotMatch(command, forbidden, name);
+  }
+});
