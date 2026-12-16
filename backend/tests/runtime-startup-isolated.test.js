@@ -20,7 +20,7 @@ function isolatedEnvironment(overrides = {}) {
   return { ...env, ...overrides };
 }
 
-function collectProcess(env, timeoutMs = 12000) {
+function collectProcess(env, timeoutMs = 12000, stopOnMarker = null) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['server.js'], {
       cwd: backendDir,
@@ -29,7 +29,7 @@ function collectProcess(env, timeoutMs = 12000) {
     });
     let output = '';
     let settled = false;
-    const append = (chunk) => { output += chunk.toString(); };
+    const append = (chunk) => { output += chunk.toString(); if (stopOnMarker && output.includes(stopOnMarker)) child.kill('SIGKILL'); };
     child.stdout.on('data', append);
     child.stderr.on('data', append);
     const timeout = setTimeout(() => {
@@ -54,7 +54,7 @@ function collectProcess(env, timeoutMs = 12000) {
 }
 
 test('production startup rejects missing required configuration before opening an HTTP listener', async () => {
-  const result = await collectProcess({ NODE_ENV: 'production', PORT: '0' });
+  const result = await collectProcess({ NODE_ENV: 'production', PORT: '0' }, 12000, 'startup_environment_invalid');
   assert.equal(result.code, 1);
   assert.match(result.output, /startup_environment_invalid/);
   assert.match(result.output, /ENVIRONMENT_VALIDATION_FAILED/);
