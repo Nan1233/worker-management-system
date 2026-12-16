@@ -73,7 +73,7 @@ jobs:
   of08-isolated-startup:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[of08-isolated-startup]')
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,13 +100,20 @@ jobs:
           $cert=$null; $server=$null; $electron=$null
           $homeBefore=$env:USERPROFILE; $caBefore=$env:NODE_EXTRA_CA_CERTS
           $stage='TLS_SETUP'
+          Write-Host 'OF08_PREFLIGHT_ONLY_RETRY'
           try {
             $fe='ktc-fe-test.nan978971.workers.dev'; $be='ktc-be-test.nan978971.workers.dev'
+            Write-Host 'OF08_TLS_CERT_BEGIN'
             $cert=New-SelfSignedCertificate -DnsName $fe,$be -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable -NotAfter (Get-Date).AddHours(2)
+            Write-Host 'OF08_TLS_CERT_CREATED'
             $password=[guid]::NewGuid().ToString()
+            Write-Host 'OF08_PFX_EXPORT_BEGIN'
             Export-PfxCertificate -Cert $cert -FilePath "$scratch/local.pfx" -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+            Write-Host 'OF08_PFX_EXPORT_DONE'
             Export-Certificate -Cert $cert -FilePath "$scratch/local.cer" | Out-Null
+            Write-Host 'OF08_TRUST_IMPORT_BEGIN'
             Import-Certificate -FilePath "$scratch/local.cer" -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+            Write-Host 'OF08_TRUST_IMPORT_DONE'
             [IO.File]::WriteAllLines("$scratch/local.pem",@('-----BEGIN CERTIFICATE-----',[Convert]::ToBase64String($cert.RawData,[Base64FormattingOptions]::InsertLineBreaks),'-----END CERTIFICATE-----'))
             $env:NODE_EXTRA_CA_CERTS="$scratch/local.pem"
             $env:OF08_PASSWORD=$password
@@ -127,27 +134,26 @@ jobs:
           };
           Promise.all(['127.0.0.1','::1'].map(host=>new Promise((ok,bad)=>{const s=https.createServer(tls,handler);s.once('error',bad);s.listen({host,port:443,ipv6Only:host==='::1'},ok);}))).then(()=>fs.writeFileSync(path.join(scratch,'ready'),'ready')).catch(()=>process.exit(1));
           '@ | Set-Content "$scratch/server.cjs"
+            Write-Host 'OF08_SERVER_BEGIN'
             $server=Start-Process node.exe -ArgumentList ('"'+$scratch+'/server.cjs"') -PassThru -WindowStyle Hidden
             for($i=0;$i -lt 50 -and !(Test-Path "$scratch/ready");$i++){Start-Sleep -Milliseconds 200}
             if (!(Test-Path "$scratch/ready")) {throw 'SYNTHETIC_BIND'}
-            $stage='DEPENDENCIES'
-            npm ci --prefix "$target/desktop" --no-audit --no-fund
-            if($LASTEXITCODE){throw 'DESKTOP_DEPENDENCIES'}
-            npm ci --prefix "$target/frontend" --no-audit --no-fund
-            if($LASTEXITCODE){throw 'FRONTEND_DEPENDENCIES'}
-            $env:VITE_API_URL="https://$be/api"
-            npm run --prefix "$target/frontend" build:cloudflare:test
-            if($LASTEXITCODE){throw 'FRONTEND_BUILD'}
+            Write-Host 'OF08_SERVER_READY'
             $stage='NETWORK_BOUNDARY'
-            # VM-wide rule covers every executable and child process. No live endpoint probes.
+            # Diagnostic only: do not disconnect the hosted runner control plane. No live endpoint probes.
             $ranges=@('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')
             if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object {$_.Enabled -ne 'True'}).Count) {throw 'FIREWALL_PROFILE_DISABLED'}
-            New-NetFirewallRule -DisplayName $group -Group $group -Direction Outbound -Action Block -Enabled True -Profile Any -Protocol Any -RemoteAddress $ranges | Out-Null
+            Write-Host 'OF08_FIREWALL_BEGIN'
+            # Restrict this diagnostic rule to a disposable copy of node, not the hosted runner agent.
+            $probe=Join-Path $scratch 'of08-probe.exe'
+            Copy-Item (Get-Command node.exe).Source $probe
+            New-NetFirewallRule -DisplayName $group -Group $group -Direction Outbound -Action Block -Enabled True -Profile Any -Protocol Any -RemoteAddress $ranges -Program $probe | Out-Null
             $active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Group $group)
             if($active.Count -ne 1 -or $active[0].Enabled -ne 'True' -or $active[0].Action -ne 'Block' -or $active[0].Direction -ne 'Outbound'){throw 'FIREWALL_NOT_ACTIVE'}
-            if(($active | Get-NetFirewallApplicationFilter).Program -ne 'Any'){throw 'CHILD_COVERAGE'}
+            if(($active | Get-NetFirewallApplicationFilter).Program -ne $probe){throw 'CHILD_COVERAGE'}
             $actual=@(($active | Get-NetFirewallAddressFilter).RemoteAddress)
             if($actual.Count -ne 3){throw 'ADDRESS_COVERAGE'}
+            Write-Host 'OF08_FIREWALL_ACTIVE'
             Add-Content -LiteralPath $hosts -Value @('',"127.0.0.1 $fe $be","::1 $fe $be")
             Clear-DnsClientCache
             foreach($name in @($fe,$be)){
@@ -167,7 +173,7 @@ jobs:
               $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($ip.IPAddress),0)
               $listener.Start()
               try {
-                & node.exe -e "const s=require('node:net').connect({host:process.argv[1],port:Number(process.argv[2])});s.on('connect',()=>{s.destroy();process.exit(9)});s.on('error',e=>process.exit(['EACCES','EPERM'].includes(e.code)?0:8));setTimeout(()=>{s.destroy();process.exit(8)},1500)" $ip.IPAddress $listener.LocalEndpoint.Port
+                & $probe -e "const s=require('node:net').connect({host:process.argv[1],port:Number(process.argv[2])});s.on('connect',()=>{s.destroy();process.exit(9)});s.on('error',e=>process.exit(['EACCES','EPERM'].includes(e.code)?0:8));setTimeout(()=>{s.destroy();process.exit(8)},1500)" $ip.IPAddress $listener.LocalEndpoint.Port
                 if($LASTEXITCODE -ne 0){throw "CANARY_DENIAL_NOT_PROVEN_$family"}
               } finally {$listener.Stop()}
             }
