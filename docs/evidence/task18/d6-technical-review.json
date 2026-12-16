@@ -1,11 +1,11 @@
 {
-  "status": "APPROVED",
-  "public_runner_processing_authorized": true,
-  "zero_cost_verified": true,
-  "sensitive_log_review": true,
-  "reviewed_desktop_tree": "d77b713ec000af0ae7a5bc1d4350ae2280d06560",
-  "reviewed_workflow_blob": "a9e7936c4fe576b5b3f0b4038069508af4bc9cf4",
-  "reviewed_rc_sha": "38c53c74451d25563077dd68bb559cf7e68667de",
-  "review_evidence": "2026-12-16 ICT — user explicitly attested KTC authority for one controlled actual build on GitHub-hosted standard Windows runner, zero incremental cost, acceptance of technical log protection, no upload or publication. User attestation, not independent billing or legal verification. Bound to current exact desktop tree, workflow blob and RC SHA. No distribution authorization.",
+  "status": "BLOCKED",
+  "public_runner_processing_authorized": false,
+  "zero_cost_verified": false,
+  "sensitive_log_review": false,
+  "reviewed_desktop_tree": null,
+  "reviewed_workflow_blob": null,
+  "reviewed_rc_sha": null,
+  "review_evidence": "Prior user-authorized run 49689002386 passed authorization but stopped before build at STEP_2. Workflow identity changed to prepare missing ASAR fixture and split safe diagnostics; prior approval must not be reused for changed identity.",
   "scope": "ephemeral technical verification only; one controlled build; no upload, retention or distribution"
 }

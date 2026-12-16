@@ -33,7 +33,7 @@ jobs:
   windows-log:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-d6-preflight]')
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,4 +41,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m unittest discover -s desktop/scripts/task18 -p test_d6_log_contract.py -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: D6 trust and input binding preflight (same Windows commands)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+          Invoke-D6Private -Code STEP_2_PYTHON -Action {
+            python -m pip install jsonschema==4.23.0 attrs==24.2.0 referencing==0.35.1 rpds-py==0.20.1 jsonschema-specifications==2024.10.1
+          }
+          Invoke-D6Private -Code STEP_2_SCHEMA -Action {
+            python desktop/scripts/task18/validate-cyclonedx.py "$env:RUNNER_TEMP/d6-cdx"
+          }
+          $env:TASK18_SCHEMA_DIR="$env:RUNNER_TEMP/d6-cdx"
+          Invoke-D6Private -Code STEP_2_ASAR_DEPS -Action {
+            Push-Location desktop/scripts/task18/asar-fixture-tool
+            try { npm ci --ignore-scripts --no-audit --no-fund } finally { Pop-Location }
+          }
+          $env:TASK18_ASAR_FIXTURE="$env:RUNNER_TEMP/asar-fixture"
+          Invoke-D6Private -Code STEP_2_ASAR_FIXTURE -Action {
+            New-Item -ItemType Directory -Path $env:TASK18_ASAR_FIXTURE | Out-Null
+            node desktop/scripts/task18/create-asar-fixture.cjs $env:TASK18_ASAR_FIXTURE
+          }
+          Invoke-D6Private -Code STEP_2_TESTS -Action {
+            python -m unittest discover -s desktop/scripts/task18 -p "test_d6_*.py" -v
+          }
