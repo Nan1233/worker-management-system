@@ -3,7 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: ['fix/security-task15', 'validation/task18-windows-office2016']
+    branches: ['fix/security-task15', 'validation/task18-windows-office2016', 'release/integration-2026-12-16']
     paths:
       - 'scripts/ci/rc-fast-feedback.sh'
       - 'backend/**'
@@ -31,7 +31,7 @@ jobs:
         run: node scripts/ci/rc-fast-scope.cjs --legacy task15-security-http.yml
   security-http:
     needs: legacy-push-scope
-    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/fix/gc-accounting-completion' || needs.legacy-push-scope.outputs.run == 'true') && (github.ref == 'refs/heads/fix/security-task15' || github.ref == 'refs/heads/fix/gc-accounting-completion')
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/release/integration-2026-12-16' || github.ref == 'refs/heads/fix/gc-accounting-completion' || needs.legacy-push-scope.outputs.run == 'true') && (github.ref == 'refs/heads/fix/security-task15' || github.ref == 'refs/heads/fix/gc-accounting-completion' || github.ref == 'refs/heads/release/integration-2026-12-16')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
