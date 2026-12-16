@@ -1,0 +1,24 @@
+name: Task18 targeted IPC security
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  trust:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-ipc-security]')
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: pwsh
+        run: |
+          git rev-parse HEAD
+          Get-FileHash desktop/tests/deep-security-boundary.test.cjs,desktop/electron/securityPolicy.cjs,desktop/electron/task18Acceptance.cjs -Algorithm SHA256 | Format-List
+          node --test --test-name-pattern="Task18 HashRouter trust boundary only" desktop/tests/deep-security-boundary.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

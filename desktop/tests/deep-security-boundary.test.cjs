@@ -53,3 +53,42 @@ test('oversized Excel import is rejected before parsing', () => {
   assert.equal(assertImportFileSize(1024, 2048), 1024);
   assert.throws(() => assertImportFileSize(4096, 2048), { code: 'KTC_IMPORT_FILE_TOO_LARGE' });
 });
+
+test('Task18 HashRouter trust boundary only', async () => {
+  const fs=require('node:fs');
+  const acceptance=require('../electron/task18Acceptance.cjs');
+  const {isTrustedIpcSender}=require('../electron/securityPolicy.cjs');
+  const keys=['KTC_TASK18_ACCEPTANCE','KTC_TASK18_RUNTIME_TEST','KTC_TASK18_REAL_UI'];
+  const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+  let a;
+  try {
+    process.env.KTC_TASK18_ACCEPTANCE='1';
+    process.env.KTC_TASK18_RUNTIME_TEST='1';
+    delete process.env.KTC_TASK18_REAL_UI;
+    assert.equal(acceptance.requested({},process.env,false),true);
+    a=acceptance.activate();
+    const {frontendUrl,apiUrl}=await a.listen();
+    process.env.KTC_TASK18_REAL_UI='1';
+    assert.equal(acceptance.requested({},process.env,false),true);
+    const url=frontendUrl+'/#/admin/approved';
+    assert.equal(isTrustedRendererNavigation(url),true);
+    assert.equal(isTrustedRendererNavigation('https://example.invalid/#/admin/approved'),false);
+    const other=new URL(frontendUrl);other.port=String(Number(other.port)===65535?65534:Number(other.port)+1);
+    assert.equal(isTrustedRendererNavigation(other.origin+'/#/admin/approved'),false);
+    const frame={url},sender={isDestroyed:()=>false,mainFrame:frame};
+    assert.equal(isTrustedIpcSender({sender,senderFrame:frame}),true);
+    assert.equal(isTrustedIpcSender({sender,senderFrame:{url}}),false);
+    assert.throws(()=>acceptance.requested({},process.env,true),{code:'TASK18_ISOLATION_BLOCKED'});
+    assert.equal(a.assertUrl(apiUrl+'/health').href,apiUrl+'/health');
+    assert.throws(()=>a.assertUrl(apiUrl+'/health#/admin'),{code:'TASK18_ISOLATION_BLOCKED'});
+    assert.throws(()=>a.assertUrl(frontendUrl+'/#/admin'),{code:'TASK18_ISOLATION_BLOCKED'});
+    assert.throws(()=>a.assertUrl(other.origin+'/api/health'),{code:'TASK18_ISOLATION_BLOCKED'});
+    assert.throws(()=>a.assertUrl('https://example.invalid/api/health'),{code:'TASK18_ISOLATION_BLOCKED'});
+    delete process.env.KTC_TASK18_REAL_UI;
+    assert.equal(isTrustedRendererNavigation(url),false);
+  } finally {
+    if(a){await a.close();await fs.promises.rm(a.root,{recursive:true,force:true,maxRetries:8,retryDelay:150});assert.equal(fs.existsSync(a.root),false);}
+    for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}
+  }
+  console.log('TASK18_HASHROUTER_SECURITY_PASS');
+});
