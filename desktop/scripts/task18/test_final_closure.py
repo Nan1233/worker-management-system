@@ -41,7 +41,7 @@ class ClosureTests(unittest.TestCase):
         row.update(status='PASS', source=self.source, package_sha256=self.package)
         e = dict(component=component, binding=c.POLICY[rid][component], path=self.p.name,
                  sha256=c.digest(self.p), source=source or self.source,
-                 package_sha256=binary or self.package, run_id=run, job_id=run+100, kind=kind)
+                 package_sha256=binary or self.package, run_id=run, job_id=run+100, kind=kind, timestamp='2026-12-16T00:00:00Z')
         row.setdefault('evidence', []).append(e)
         self.catalog['entries'].append(dict(e, requirement=rid, target_source=self.source,
                                             target_package_sha256=self.package))
@@ -184,7 +184,8 @@ class ClosureTests(unittest.TestCase):
         e.update(binary_name='Setup.exe', binary_version='1.9.26', environment='Windows fixture')
         self.catalog['entries'][0].update(e)
         self.partial_row('OF-08')
-        self.assertEqual(self.check()['partial'], ['OF-08'])
+        with self.assertRaisesRegex(ValueError, 'target runtime package'):
+            self.check()
         e['binary_name'] = 'Portable.exe'
         with self.assertRaisesRegex(ValueError, 'wrong binary or environment'):
             self.check()
@@ -221,7 +222,33 @@ class ClosureTests(unittest.TestCase):
         e.update(binary_name='Setup.exe', binary_version='1', environment='Windows fixture')
         self.catalog['entries'][0].update(e)
         self.partial_row('OF-01')
-        with self.assertRaisesRegex(ValueError, 'Native evidence'):
+        with self.assertRaisesRegex(ValueError, 'target runtime package'):
+            self.check()
+
+    def test_v3_target_guards(self):
+        self.record['version'] = 3
+        e = self.add('OF-01', 'native-excel', kind='native')
+        e.update(binary_name='Setup.exe', binary_version='1', environment='Windows fixture')
+        self.catalog['entries'][0].update(e)
+        self.assertNotIn('OF-01', self.check()['pending'])
+        e['timestamp'] = 'invalid'
+        with self.assertRaisesRegex(ValueError, 'timestamp'):
+            self.check()
+        e['timestamp'] = '2026-12-16T00:00:01Z'
+        with self.assertRaisesRegex(ValueError, 'timestamp'):
+            self.check()
+        e['timestamp'] = self.catalog['entries'][0]['timestamp']
+        e['status'] = 'FAIL'
+        with self.assertRaisesRegex(ValueError, 'evidence status'):
+            self.check()
+        del e['status']
+        shared = self.add('OF-02', 'native-excel', kind='native')
+        shared.update(e)
+        self.catalog['entries'][-1].update(shared)
+        self.assertNotIn('OF-02', self.check()['pending'])
+        shared['environment'] = 'different'
+        self.catalog['entries'][-1].update(shared)
+        with self.assertRaisesRegex(ValueError, 'conflicting shared'):
             self.check()
 
 

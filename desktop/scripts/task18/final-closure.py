@@ -5,6 +5,7 @@ The catalog is a trust input, not an assertion supplied by the closure record.
 Legacy records retain their strict identity and evidence-index semantics.
 """
 import argparse
+import datetime
 import hashlib
 import json
 import pathlib
@@ -91,6 +92,15 @@ def load_catalog(path, expected_digest):
     return catalog
 
 
+def validate_timestamp(value):
+    if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})', value):
+        raise ValueError('invalid evidence timestamp')
+    try:
+        datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError as exc:
+        raise ValueError('invalid evidence timestamp') from exc
+
+
 def check(root, record, source, package, *, catalog=None, repo=None):
     root = pathlib.Path(root).resolve()
     mode = record.get('version', 1)
@@ -113,8 +123,14 @@ def check(root, record, source, package, *, catalog=None, repo=None):
     historical = []
     missing = {}
     partial = []
+    provenance = {}
     for row in rows:
         rid = row['id']
+        allowed = {'PASS', 'OPEN', 'BLOCKED', 'FAIL', 'PENDING', 'NOT_RUN'}
+        if mode == 3:
+            allowed.add('PARTIAL')
+        if row.get('status') not in allowed:
+            raise ValueError('invalid requirement status')
         if row.get('status') != 'PASS' and not (mode == 3 and row.get('status') == 'PARTIAL'):
             pending.append(rid)
             continue
@@ -151,6 +167,22 @@ def check(root, record, source, package, *, catalog=None, repo=None):
             if len(matches) != 1:
                 raise ValueError('missing or ambiguous independently reviewed evidence')
             if mode == 3:
+                # Historical records without timestamps retain their legacy scope.
+                scope = e.get('scope', 'target')
+                stamp = e.get('timestamp')
+                if scope == 'target' or stamp is not None or matches[0].get('timestamp') is not None:
+                    validate_timestamp(stamp)
+                    if stamp != matches[0].get('timestamp'):
+                        raise ValueError('wrong evidence timestamp')
+                if e.get('status', 'PASS') != 'PASS' or matches[0].get('status', 'PASS') != 'PASS':
+                    raise ValueError('invalid evidence status')
+                # Shared artifacts require independent review for each requirement.
+                # Their physical provenance must remain consistent across claims.
+                key = (e['sha256'], old, e['run_id'], e['job_id'])
+                origin = (binary, stamp, e.get('binary_name'), e.get('binary_version'), e.get('environment'))
+                if key in provenance and provenance[key] != origin:
+                    raise ValueError('conflicting shared evidence provenance')
+                provenance[key] = origin
                 # Historical claims are separately reviewed and never count
                 # toward target component coverage. A historical D6 log may
                 # lack retained binary identity, but cannot assert target PASS.
@@ -170,6 +202,8 @@ def check(root, record, source, package, *, catalog=None, repo=None):
                     else:
                         raise ValueError('invalid historical evidence scope')
                     continue
+                if binding == 'runtime' and (package is None or binary != package):
+                    raise ValueError('wrong target runtime package')
                 if binding in ('strict', 'exact-binary') and package is None:
                     raise ValueError('target binary identity required; retain OPEN')
             if component in NATIVE and e.get('kind') != 'native':
