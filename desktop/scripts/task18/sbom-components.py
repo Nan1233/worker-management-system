@@ -122,7 +122,7 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
             if expected:
                 require(f["sha256"]==expected,"7-Zip digest mismatch: "+path)
                 kind="runtime" if base in ("7z.exe","7z.dll") else "distribution-material"
-                c=simple("7-Zip",kind,seven["version"],layer+"!/"+kind,{"pin_sha256":expected,"source":seven["upstream"]+seven["source"]["name"]},"NOASSERTION",seven["upstream"])
+                c=simple("7-Zip",kind,seven["version"],layer+"!/"+kind,{"pins":{**seven["files"],seven["source"]["name"]:seven["source"]["sha256"],"source-License.txt":seven["source_license_sha256"]},"source":seven["upstream"]+seven["source"]["name"]},"NOASSERTION",seven["upstream"])
             else:c=simple("7-Zip distribution metadata","distribution-material",location=layer+"!/"+path,ev={"file":path,"sha256":f["sha256"]})
         elif gui and low=="runtime/node.exe":
             c=simple("Node.js","runtime",claims.get(path,{}).get("versions",{}).get("node"),ev=claims.get(path,{"file":path,"sha256":f["sha256"]}),upstream="https://nodejs.org/")

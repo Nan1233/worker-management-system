@@ -65,6 +65,12 @@ jobs:
             New-Item -ItemType Directory -Path $env:TASK18_ASAR_FIXTURE | Out-Null
             node desktop/scripts/task18/create-asar-fixture.cjs $env:TASK18_ASAR_FIXTURE
           }
-          Invoke-D6Private -Code STEP_2_TESTS -Action {
-            python -m unittest discover -s desktop/scripts/task18 -p "test_d6_*.py" -v
+          Invoke-D6Private -Code STEP_9_FIXTURE -Action {
+            python -m unittest discover -s desktop/scripts/task18 -p "test_d6_final_readiness.py" -v
+          }
+          Invoke-D6Private -Code STEP_9_CAPTURE_FIXTURE -Action {
+            python -m unittest discover -s desktop/scripts/task18 -p "test_d6_collect_inputs.py" -v
+          }
+          Invoke-D6Private -Code FINAL_NOTICE_FIXTURE -Action {
+            python -m unittest discover -s desktop/scripts/task18 -p "test_third_party_notices.py" -v
           }

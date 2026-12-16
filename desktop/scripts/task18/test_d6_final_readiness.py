@@ -16,6 +16,14 @@ class FinalTests(unittest.TestCase):
             self.assertEqual(result["cases"]["missing_archive_layer"],"REJECTED")
             self.assertEqual(len(result["cases"]),8)
             self.assertEqual(d.v.enumerate_tree(t.root),before)
+            inputs=t.base/"inputs";inputs.mkdir()
+            d.write(inputs/"runtime.json",t.runtime);d.write(inputs/"npm-lock.json",t.lock)
+            out=t.base/"final-evidence"
+            record=d.load("final-delivery-evidence").assemble(t.root,t.stage,inputs,t.schemas,None,out)
+            self.assertEqual(record["payload"],before)
+            self.assertFalse(record["distribution_approval"])
+            self.assertTrue((out/"notices/THIRD_PARTY_NOTICES.txt").is_file())
+
             print("D6_ARCHIVE_NEGATIVE REJECTED original_unchanged=true")
         finally:t.doCleanups()
     def test_pinned_oracle(self):

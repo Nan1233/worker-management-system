@@ -37,8 +37,8 @@ def collect(root,inventory_bytes,bom_bytes,trust,schemas,tool=None,runtime=None,
         # Explicit runtime layout associations, not inferred legal sufficiency.
         for key in texts:
             layer,p=key;leaf=pathlib.PurePosixPath(p).name.lower()
-            if c["name"]=="Node.js" and c["location"].startswith(layer+"!/") and p.lower()=="runtime/node-license.txt":candidates.add(key)
-            if c["name"]=="Python" and c["location"].startswith(layer+"!/") and p.lower()=="runtime/python-license.txt":candidates.add(key)
+            if c["name"]=="Node.js" and (c["location"]==layer or c["location"].startswith(layer+"!/")) and p.lower()=="runtime/node-license.txt":candidates.add(key)
+            if c["name"]=="Python" and (c["location"]==layer or c["location"].startswith(layer+"!/")) and p.lower()=="runtime/python-license.txt":candidates.add(key)
             if c["name"]=="7-Zip" and (p.lower() in ("licenses/7-zip/binary-license.txt","licenses/7-zip/source-license.txt","runtime/license.txt")):candidates.add(key)
         declared=c.get("license_declared","NOASSERTION")
         source=[]

@@ -17,6 +17,25 @@ class NoticesTests(unittest.TestCase):
             p.write_bytes(b"tampered")
             with self.assertRaisesRegex(ValueError,"trusted expected inventory mismatch"):n.collect(t.root,ib,bb,trust,t.schemas,runtime=t.runtime,lock=t.lock)
         finally:t.doCleanups()
+    def test_runtime_notice_layer_location(self):
+        from unittest.mock import patch
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);layer="gui!/payload.zip"
+            rows={};components=[]
+            for name,leaf in (("Node.js","Node-LICENSE.txt"),("Python","Python-LICENSE.txt")):
+                p=root/"runtime"/leaf;p.parent.mkdir(exist_ok=True);p.write_bytes(name.encode())
+                rel="runtime/"+leaf;rows[rel]=(p.stat().st_size,d.v.sha(p.read_bytes()))
+                components.append(dict(id=name,name=name,kind="runtime",version="1.2.3",location=layer,file_evidence=[],license_declared="NOASSERTION"))
+            def discover(root_arg,tool,work,on_layer):
+                on_layer(root,layer,rows,"gui")
+            verified=dict(source="a"*40,run="1",inventory_sha256="b"*64,sbom_sha256="c"*64)
+            with patch.object(n.v,"verify",return_value=verified),patch.object(n.v,"discover",side_effect=discover):
+                report,texts=n.collect(root,json.dumps(dict(components=components,layers=[])).encode(),b"",{},None)
+            for row in report["components"]:
+                self.assertEqual(len(row["notice_candidates"]),1)
+                self.assertEqual(row["status"],"REVIEW_REQUIRED")
+                self.assertEqual(row["license_concluded"],"NOASSERTION")
     def test_unknown_license_is_not_inferred(self):
         self.assertEqual(n.normalize("Apache 2.0"),"Apache-2.0")
         for x in ("NOASSERTION","MIT OR ISC","SEE LICENSE IN LICENSE","custom"):self.assertEqual(n.normalize(x),"NOASSERTION")

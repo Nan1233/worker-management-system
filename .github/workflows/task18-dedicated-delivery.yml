@@ -353,43 +353,24 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
-            . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
-            Invoke-D6Private -Code 'STEP_9' -Action {
-              $ErrorActionPreference='Stop'
-              $bundle="$env:RUNNER_TEMP/ktc-dedicated"
-              $inputs="$env:RUNNER_TEMP/d6-inputs"
-              $stage="$env:RUNNER_TEMP/d6-stage"
-              $tool="$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe"
-              $node=(Get-Command node.exe).Source
-              $python=(Get-Command python.exe).Source
-              python desktop/scripts/task18/d6-collect-inputs.py $bundle desktop "$env:RUNNER_TEMP/ktc-gui" $tool $inputs $env:GITHUB_SHA $env:GITHUB_RUN_ID $node $python 2> "$env:RUNNER_TEMP/d6-capture-private.log"
-              if($LASTEXITCODE){throw 'D6 actual capture failed'}
-              python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
-              if($LASTEXITCODE){throw 'D6 actual prepare failed'}
-              python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
-              if($LASTEXITCODE){throw 'D6 actual review failed'}
-              python desktop/scripts/task18/d6-negative-verification.py $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-negative-private.log"
-              if($LASTEXITCODE){throw 'D6 actual negative verification failed'}
-              Write-Host 'D6 same-run technical review only; no retention or distribution approval'
-            }
-          }else{
-            $ErrorActionPreference='Stop'
-            $bundle="$env:RUNNER_TEMP/ktc-dedicated"
-            $inputs="$env:RUNNER_TEMP/d6-inputs"
-            $stage="$env:RUNNER_TEMP/d6-stage"
-            $tool="$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe"
-            $node=(Get-Command node.exe).Source
-            $python=(Get-Command python.exe).Source
+          . (Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18/d6-private-log.ps1')
+          $bundle="$env:RUNNER_TEMP/ktc-dedicated"
+          $inputs="$env:RUNNER_TEMP/d6-inputs"
+          $stage="$env:RUNNER_TEMP/d6-stage"
+          $tool="$env:RUNNER_TEMP/ktc-sevenzip/official/7z.exe"
+          $node=(Get-Command node.exe).Source
+          $python=(Get-Command python.exe).Source
+          Invoke-D6Private -Code STEP_9_CAPTURE -Action {
             python desktop/scripts/task18/d6-collect-inputs.py $bundle desktop "$env:RUNNER_TEMP/ktc-gui" $tool $inputs $env:GITHUB_SHA $env:GITHUB_RUN_ID $node $python 2> "$env:RUNNER_TEMP/d6-capture-private.log"
-            if($LASTEXITCODE){throw 'D6 actual capture failed'}
+          }
+          Invoke-D6Private -Code STEP_9_PREPARE -Action {
             python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
-            if($LASTEXITCODE){throw 'D6 actual prepare failed'}
+          }
+          Invoke-D6Private -Code STEP_9_REVIEW -Action {
             python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
-            if($LASTEXITCODE){throw 'D6 actual review failed'}
+          }
+          Invoke-D6Private -Code STEP_9_NEGATIVE -Action {
             python desktop/scripts/task18/d6-negative-verification.py $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-negative-private.log"
-            if($LASTEXITCODE){throw 'D6 actual negative verification failed'}
-            Write-Host 'D6 same-run technical review only; no retention or distribution approval'
           }
       - name: Assemble detached final technical evidence
         if: env.KTC_TASK18_D6_TECHNICAL == 'true'
