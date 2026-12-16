@@ -45,3 +45,50 @@ jobs:
       - run: node validation/desktop/scripts/task18/test-xlbv-packaged-resources.cjs target
       - if: always()
         run: sha256sum validation/desktop/scripts/task18/test-xlbv-packaged-resources.cjs target/desktop/package.json
+
+  excel-race:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[gap01-excel-race]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: ktc_it_gc02
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: validation
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: '9c8cfbda1cb98b3a1e3846cdb82d6822e8552411'
+          path: target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix target/backend --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix target/desktop --ignore-scripts --no-audit --no-fund
+      - shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_IT_DB_HOST=127.0.0.1 KTC_IT_DB_PORT=3306 KTC_IT_DB_NAME=ktc_it_gc02 KTC_IT_DB_USER=gc_fixture
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 48)" JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
+          mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
+          cd target
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = 9c8cfbda1cb98b3a1e3846cdb82d6822e8552411
+          cp ../validation/backend/tests/integration/task18-gap01-excel-race.test.js backend/tests/integration/
+          node --test backend/tests/integration/task18-gap01-excel-race.test.js | tee /tmp/gap01.log
+          grep -q 'GAP01_DISTINCT_EXCEL_RACE_PASS' /tmp/gap01.log
