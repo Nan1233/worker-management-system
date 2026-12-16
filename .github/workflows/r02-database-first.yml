@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: r02-database-first-${{ github.ref }}
+  group: r02-database-first-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
