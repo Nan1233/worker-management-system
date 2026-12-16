@@ -71,3 +71,18 @@ Integration branch HEAD verified at `f24e94955882934cba0eff29e0031b0d38e8991e`. 
 - T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04 SOURCE_VERIFIED; T05 IN_PROGRESS; T06 IN_PROGRESS; T07 IN_PROGRESS; T08 IN_PROGRESS; T09 IN_PROGRESS; T10 TODO.
 - Source Readiness remains 2/10 (no task newly meets full closure criteria); Release Readiness remains 0/10; DO_NOT_RELEASE.
 - Remaining T08: add safe canonical snapshot adapter and actual workbook fixture read-back integration. Remaining T05: behavior-level route/controller/service tests for all named sensitive actions. T06: API-to-summary-to-Excel shared-event end-to-end proof and capacity/time-boundary cases. T07: native Excel/atomic overwrite/partial failure operational tests. T09: injected process interruption and actual disposable restore proof.
+
+
+### T05 endpoint coverage matrix — source-traced, behavior evidence outstanding
+
+| Endpoint family | Methods / action | Role boundary | Ownership / process scope | Status / concurrency boundary | Evidence gap |
+|---|---|---|---|---|---|
+| Pending report detail | GET `/api/production-temp/:id` | admin/admin_ops/manager/lead/worker | Worker ownership; manager/lead `canManageReport` | Pending or approved detail lookup | HTTP IDOR matrix not run in isolated CI |
+| Pending report mutation | PUT/DELETE `/api/production-temp/:id` | Worker/manager/lead; admin_ops pending edit denied | Worker entry permission + lead pending scope; delete permission | Pending edit path; notification middleware | Cross-worker, cross-process, and race behavior require disposable HTTP DB |
+| Pending review | POST approve / approve-selected / reject-selected | admin/admin_ops/manager/lead + REPORT_APPROVE | `assertReviewProcessesScope` resolves process from persisted report IDs | Batch service transaction, stale selection/version checks | HTTP mixed-scope batch and concurrent reject/edit/delete not executed |
+| Approved report detail | GET `/api/production/:id` | Worker or management roles with corresponding permission | Worker ownership; manager/lead/admin_ops process scope | Read approved report and audit view | HTTP IDOR and forged worker_id tests not run for approved detail |
+| Approved report mutation | PUT/DELETE `/api/production/:id`; restore version | Management roles + edit/delete permissions | Update service and delete transaction assert process scope from locked row | Required reason, expected_updated_at, edit lock; delete row lock and transaction | Failure injection for rollback and simultaneous edit/delete/restore remains |
+| Edit proposals | GET/POST/PUT/DELETE `/api/production-temp/edit-proposals`; POST review | admin/manager/lead + REPORT_APPROVE | `canManageReport` checks report process; review locks proposal row | Only pending proposal may update/delete/review; review uses transaction and SELECT FOR UPDATE | Cross-user proposal ownership policy and replay/race HTTP tests outstanding |
+| Excel jobs | POST/GET `/api/reports/export-excel/jobs`; GET status/download | admin/admin_ops/manager/lead + REPORT_EXPORT | Creation checks requested process(s); read requires requester identity (or admin) and rechecks current process scope | Download only completed job; file path/type/size checked | Cross-user job IDOR and scope revocation tests outstanding |
+
+The current `full-authorization-audit.test.cjs` is a source-contract suite (15/15 PASS), not proof of all runtime behaviors above. The real HTTP integration harness requires a disposable `ktc_it_*` database and was not enabled in the isolated CI workflow because no database configuration was present. Do not promote T05 to SOURCE_VERIFIED until the behavior-level cases and rollback/race checks are executed in an authorized disposable environment.
