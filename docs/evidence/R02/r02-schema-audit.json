@@ -3,11 +3,11 @@
   "generated_at": "2026-12-16",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
-  "workflow_run_id": 49810281958,
-  "job_id": 153465202448,
-  "commit_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
-  "workflow_url": "https://github.com/Nan1233/worker-management-system/actions/runs/49810281958",
+  "head_sha": "976e184cfe099eb066fe82c8e3c287e41328f314",
+  "workflow_run_id": 49810747428,
+  "job_id": 153466829447,
+  "commit_sha": "976e184cfe099eb066fe82c8e3c287e41328f314",
+  "workflow_url": "https://github.com/Nan1233/worker-management-system/actions/runs/49810747428",
   "limitations": [
     "No MAIN or TEST database connection or SQL execution.",
     "All DB-shaped adapters and fixtures are isolated test fixtures; not live database integration evidence.",
@@ -32,8 +32,8 @@
     "status": "PASS",
     "passed": 7,
     "failed": 0,
-    "workflow_run_id": 49810281958,
-    "job_id": 153465202448
+    "workflow_run_id": 49810747428,
+    "job_id": 153466829447
   },
   "migration_audit_file": "docs/evidence/R02/r02-migration-audit.json",
   "findings": [
