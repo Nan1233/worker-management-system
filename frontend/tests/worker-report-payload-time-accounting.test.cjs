@@ -20,11 +20,11 @@ function loadSubmissionModule() {
   compiledModule.paths = Module._nodeModulePaths(path.dirname(submissionPath));
   const originalLoad = Module._load;
   Module._load = function (request, parent, isMain) {
-    if (parent?.filename === submissionPath && request === './xlbvFormContract') {
-      // Exercise the real XLBV contract, not a stub. The test loader transpiles
+    if (parent?.filename === submissionPath && ['./xlbvFormContract', './gcWorkerHours'].includes(request)) {
+      // Exercise the real XLBV and GC hours contracts, not stubs. The test loader transpiles
       // TypeScript explicitly because Node's CommonJS resolver cannot find .ts
       // dependencies through an extensionless require.
-      const contractPath = path.join(path.dirname(submissionPath), 'xlbvFormContract.ts');
+      const contractPath = path.join(path.dirname(submissionPath), request + '.ts');
       const contract = new Module(contractPath, compiledModule);
       contract.filename = contractPath;
       contract.paths = Module._nodeModulePaths(path.dirname(contractPath));
