@@ -5,6 +5,12 @@ import unittest
 import candidate_custody as c
 
 class CustodyTests(unittest.TestCase):
+    def test_checkout_desktop_tree(self):
+        from unittest.mock import patch
+        with patch.object(c.subprocess, 'check_output', side_effect=[c.CANDIDATE.encode(), c.TREE.encode(), b'']) as git:
+            c.verify_checkout('.')
+            self.assertEqual(git.call_args_list[1].args[0][-1], 'HEAD:desktop')
+
     def test_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

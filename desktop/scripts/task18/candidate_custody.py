@@ -11,7 +11,7 @@ NAMES = ('KTC-Production-Control-Setup.exe', 'KTC-Production-Control.exe')
 def verify_checkout(repo):
     def git(*args):
         return subprocess.check_output(['git', '-C', str(repo), *args]).decode().strip()
-    if git('rev-parse', 'HEAD') != CANDIDATE or git('rev-parse', 'HEAD^{tree}') != TREE or git('status', '--porcelain', '--untracked-files=all'):
+    if git('rev-parse', 'HEAD') != CANDIDATE or git('rev-parse', 'HEAD:desktop') != TREE or git('status', '--porcelain', '--untracked-files=all'):
         raise ValueError('candidate checkout mismatch')
 
 def verify_packages(root, manifest):

@@ -66,6 +66,11 @@ static class AcceptanceGui {
         File.WriteAllText(log,output.Result+"\r\n"+error.Result,new UTF8Encoding(false));
         return p.ExitCode;
     }
+    static bool SeparateRoots(string a,string b) {
+        a=Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        b=Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        return !a.StartsWith(b,StringComparison.OrdinalIgnoreCase)&&!b.StartsWith(a,StringComparison.OrdinalIgnoreCase);
+    }
     static string Scratch() {
         string p=Path.Combine(Path.GetTempPath(),"KTC-Acceptance-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(p); return p;
@@ -103,6 +108,7 @@ static class AcceptanceGui {
                 if(!File.Exists(Path.Combine(root,"trusted-manifests.sha256"))||!File.Exists(Path.Combine(root,"candidate_custody.py")))return 1;
                 int custodyNegative=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(unicode)+" "+Quote(manifest),root,Path.Combine(root,"custody-negative.log"));
                 if(custodyNegative==0)return 1;
+                if(SeparateRoots(root,unicode)||!SeparateRoots(Path.Combine(root,"delivery"),Path.Combine(root,"candidate")))return 1;
                 string fixtureProbe=Path.Combine(root,"fixture-probe.json");
                 string catalogProbe=Path.Combine(root,"catalog-probe.txt");
                 File.WriteAllText(fixtureProbe,"fixture A");
@@ -133,7 +139,7 @@ static class AcceptanceGui {
                     if(entry==null)return 1;
                     using(var reader=new StreamReader(entry.Open()))if(reader.ReadToEnd()!="Kiểm tra tiếng Việt")return 1;
                 }
-                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\nPASS trusted manifest pair\nPASS modified fixture manifest rejected\nPASS modified delivery manifest rejected\nPASS empty trust catalog rejected\nPASS candidate custody rejects invalid manifest\nPASS unreviewed evidence and checksum refresh\n");
+                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\nPASS trusted manifest pair\nPASS modified fixture manifest rejected\nPASS modified delivery manifest rejected\nPASS empty trust catalog rejected\nPASS candidate custody rejects invalid manifest\nPASS separate candidate and delivery roots\nPASS unreviewed evidence and checksum refresh\n");
                 return 0;
             } finally {Directory.Delete(root,true);}
         }
@@ -150,7 +156,9 @@ static class AcceptanceGui {
         var nasLabel=new Label(){Text="Thư mục NAS thử nghiệm được cấp quyền (UNC, bỏ trống nếu chưa có)",AutoSize=true};
         var nasApproved=new CheckBox(){Text="Tôi được phép tạo thư mục thử nghiệm riêng trên NAS này",AutoSize=true};
         var custody=new Button(){Text="Chọn manifest custody từ người quản lý được ủy quyền",Width=600,Height=38};
-        string custodyPath=null;
+        string custodyPath=null, candidateRoot=null;
+        var candidateChoose=new Button(){Text="Chọn thư mục Setup/Portable exact candidate riêng",Width=600,Height=38};
+        candidateChoose.Click+=(sender,ev)=>{using(var d=new FolderBrowserDialog()){if(d.ShowDialog()==DialogResult.OK)candidateRoot=d.SelectedPath;}};
         custody.Click+=(sender,ev)=>{using(var d=new OpenFileDialog(){Filter="JSON (*.json)|*.json"}){if(d.ShowDialog()==DialogResult.OK)custodyPath=d.FileName;}};
         var start=new Button(){Text="Bắt đầu kiểm tra",Width=340,Height=42};
         var export=new Button(){Text="Xuất báo cáo nghiệm thu (ZIP)",Width=340,Height=38,Enabled=false};
@@ -163,8 +171,8 @@ static class AcceptanceGui {
         choose.Click+=(s,e)=>{using(var d=new FolderBrowserDialog()){if(d.ShowDialog()==DialogResult.OK){artifact=d.SelectedPath;status.Text="Đã chọn thư mục artifact.";}}};
         start.Click+=async(s,e)=>{
             start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=export.Enabled=collect.Enabled=false;
-            custody.Enabled=false;
-            string custodyManifest=custodyPath;
+            custody.Enabled=candidateChoose.Enabled=false;
+            string custodyManifest=custodyPath, candidateSelected=candidateRoot;
             bool confirmed=attestation.Checked; bool authorized=approved.Checked; string selected=artifact;
             string nasPath=nas.Text.Trim(); bool nasAuthorized=nasApproved.Checked;
             nas.Enabled=nasApproved.Enabled=false;
@@ -177,7 +185,7 @@ static class AcceptanceGui {
                     try {
                         Extract(root);
                         string summary="KTC TASK18 - PHẠM VI KIỂM TRA ĐỘC LẬP\r\n";
-                        if(selected==null||!authorized||custodyManifest==null) {
+                        if(selected==null||!authorized||custodyManifest==null||candidateSelected==null) {
                             summary+="Artifact và Office2016: BLOCK_ENV - chưa có bộ file được phép sử dụng.\r\n";
                         } else {
                             string delivery=Path.Combine(selected,"delivery-manifest.json");
@@ -195,10 +203,12 @@ static class AcceptanceGui {
                                         summary+="Provenance: PASS cặp manifest đã ghim SHA256.\r\n";
                                         if(Path.GetFullPath(custodyManifest).StartsWith(Path.GetFullPath(selected).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
                                             throw new InvalidDataException("FAIL - manifest custody phải được cung cấp độc lập.");
+                                        if(!SeparateRoots(selected,candidateSelected) || !SeparateRoots(candidateSelected,custodyManifest))
+                                            throw new InvalidDataException("FAIL - candidate và manifest phải nằm ngoài delivery và độc lập.");
                                         using(var custodyLock=new FileStream(custodyManifest,FileMode.Open,FileAccess.Read,FileShare.Read))
-                                        using(var setupLock=new FileStream(Path.Combine(selected,"KTC-Production-Control-Setup.exe"),FileMode.Open,FileAccess.Read,FileShare.Read))
-                                        using(var portableLock=new FileStream(Path.Combine(selected,"KTC-Production-Control.exe"),FileMode.Open,FileAccess.Read,FileShare.Read)) {
-                                        int custodyCode=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(selected)+" "+Quote(custodyManifest),root,Path.Combine(report,"custody.log"));
+                                        using(var setupLock=new FileStream(Path.Combine(candidateSelected,"KTC-Production-Control-Setup.exe"),FileMode.Open,FileAccess.Read,FileShare.Read))
+                                        using(var portableLock=new FileStream(Path.Combine(candidateSelected,"KTC-Production-Control.exe"),FileMode.Open,FileAccess.Read,FileShare.Read)) {
+                                        int custodyCode=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(candidateSelected)+" "+Quote(custodyManifest),root,Path.Combine(report,"custody.log"));
                                         if(custodyCode!=0) throw new InvalidDataException("FAIL - candidate hoặc package không khớp custody manifest.");
                                         summary+="Candidate Custody: PASS - chỉ kiểm tra định danh và checksum.\r\n";
                                         int code=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(selected)+" "+Quote(delivery),root,Path.Combine(report,"delivery.log"));
@@ -215,7 +225,7 @@ static class AcceptanceGui {
                                 }
                             }
                         }
-                        if(!summary.Contains("Preflight:")) summary+="Preflight: "+(selected==null||!authorized||custodyManifest==null?"BLOCK_ENV - thiếu điều kiện môi trường":"FAIL - manifest không tin cậy")+"\r\n";
+                        if(!summary.Contains("Preflight:")) summary+="Preflight: "+(selected==null||!authorized||custodyManifest==null||candidateSelected==null?"BLOCK_ENV - thiếu điều kiện môi trường":"FAIL - manifest không tin cậy")+"\r\n";
                         summary+="Native UI, bằng chứng phiên bản và nghiệm thu tổng thể: CHƯA ĐẠT.\r\n";
                         File.WriteAllText(Path.Combine(report,"bao-cao.txt"),summary,Encoding.UTF8);
                         WriteChecksums(report);
@@ -224,13 +234,13 @@ static class AcceptanceGui {
                 });
                 status.Text=File.ReadAllText(Path.Combine(evidence,"bao-cao.txt"));export.Enabled=collect.Enabled=true;
             } catch(Exception ex){status.Text="Lỗi kiểm tra: "+ex.Message;}
-            finally{custody.Enabled=true;start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=nas.Enabled=nasApproved.Enabled=true;}
+            finally{custody.Enabled=candidateChoose.Enabled=true;start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=nas.Enabled=nasApproved.Enabled=true;}
         };
         export.Click+=(s,e)=>{using(var d=new SaveFileDialog(){Filter="ZIP (*.zip)|*.zip",FileName="KTC-Task18-evidence.zip"}){if(d.ShowDialog()==DialogResult.OK){try{ZipFile.CreateFromDirectory(evidence,d.FileName);MessageBox.Show("Đã xuất báo cáo.");}catch(Exception ex){MessageBox.Show(ex.Message);}}}};
         form.FormClosing+=(s,e)=>{
             if(!start.Enabled){e.Cancel=true;return;}
             try{DeleteEvidence(evidence);}catch(Exception ex){e.Cancel=true;MessageBox.Show(ex.Message);}
         };
-        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,custody,nasLabel,nas,nasApproved,start,requirement,collect,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
+        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,candidateChoose,custody,nasLabel,nas,nasApproved,start,requirement,collect,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
     }
 }
