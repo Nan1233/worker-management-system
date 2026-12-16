@@ -42,6 +42,28 @@ const quantityReader = processCode => {
   const code = asText(processCode).toUpperCase();
   return code === 'CAN' ? asCanQuantity : value => asManualIntegerQuantity(value, code || 'Excel');
 };
+// Historical scalar snapshots may be unknown. Detail cells retain their
+// existing blank-as-zero deletion semantics via the original readers.
+function nullableNumber(value, reader=asNumber) {
+  if (value && typeof value==='object' && ('formula' in value || 'sharedFormula' in value)) {
+    if (!Object.prototype.hasOwnProperty.call(value,'result')) throw new Error('Ô công thức Excel thiếu kết quả.');
+    return nullableNumber(value.result,reader);
+  }
+  if(value===null||value===undefined||value==='')return null;
+  return reader(value);
+}
+function requiredNumber(value, reader, field) {
+  const n=nullableNumber(value,reader);
+  if(n===null)throw new Error('Thiếu giá trị số bắt buộc: '+field);
+  return n;
+}
+function trainingValue(value){
+  const n=nullableNumber(value);
+  if(n===null)return null;
+  const percent=n<=1?n*100:n;
+  if(percent>100)throw new Error('Hệ số học việc phải từ 0 đến 100%.');
+  return percent;
+}
 const readDetailNumber = (value, integer) => typeof integer === 'function' ? integer(value) : integer ? asInteger(value) : asNumber(value);
 
 // Only an actually empty cell is a new-row marker. Never coerce booleans,
@@ -250,7 +272,6 @@ function mergeEditableDetails(current, columns, prefix, originalItems, idField, 
 
 function normalizeEditable(current, columns, operationMode, original = {}, processCode) {
   const readQuantity = quantityReader(processCode);
-  const trainingRaw = asNumber(current.training);
   const has = key => Object.prototype.hasOwnProperty.call(current, key);
   const preserve = (key, value, fallback) => has(key) ? value : fallback;
   // Excel Import/Sync phải so sánh cùng một contract field cho cả TAY và MÁY.
@@ -263,9 +284,9 @@ function normalizeEditable(current, columns, operationMode, original = {}, proce
     operation_mode: preserve('operationMode', normalizeOperationMode(current.operationMode) || operationMode || null, original.operation_mode),
     machine_no: preserve('machine', asText(current.machine) || null, original.machine_no),
     product_name: preserve('product', asText(current.product) || null, original.product_name),
-    training_percent: preserve('training', trainingRaw >= 0 && trainingRaw <= 1 ? trainingRaw * 100 : trainingRaw, original.training_percent),
-    actual_time: preserve('actualTime', asNumber(current.actualTime), original.actual_time),
-    tt_ok: preserve('ok', readQuantity(current.ok), original.tt_ok),
+    training_percent: preserve('training', trainingValue(current.training), original.training_percent),
+    actual_time: preserve('actualTime', nullableNumber(current.actualTime), original.actual_time),
+    tt_ok: preserve('ok', nullableNumber(current.ok,readQuantity), original.tt_ok),
     note: preserve('note', asText(current.note), original.note),
     deductions: mergeEditableDetails(current, columns, 'deduction:', original.deductions, 'deduction_type_id', 'hours', false),
     defects: mergeEditableDetails(current, columns, 'defect:', original.defects, 'defect_type_id', 'quantity', readQuantity)
@@ -284,11 +305,14 @@ function comparable(patch, processCode) {
 }
 
 function fieldValue(key, value, processCode) {
-  // Older CAN exports stored an absent operation type as an empty string.
-  // Normalize both the serialized baseline and the current candidate.
-  if (key === 'operation_type' && ['CAN','EP','XLBV'].includes(asText(processCode).toUpperCase())) return normalizeOperationType(value);
-  if (key === 'machine_no' && asText(processCode).toUpperCase() === 'XLBV') return asText(value) || null;
-  if (key === 'tt_ok' && asText(processCode).toUpperCase() === 'CAN') return asCanQuantity(value);
+  // Compare text fields using their own canonical contract, including legacy
+  // exported_values that stored absent unmapped text as an empty string.
+  if (key === 'operation_type') return normalizeOperationType(value);
+  if (key === 'operation_mode') return normalizeOperationMode(value);
+  if (key === 'machine_no' || key === 'product_name') return asText(value) || null;
+  if (key === 'note' || key === 'shift') return asText(value);
+  if (key === 'tt_ok') return nullableNumber(value,quantityReader(processCode));
+  if (key === 'actual_time' || key === 'training_percent') return nullableNumber(value);
   if (key === 'deductions') return normalizeDetailList(value, 'deduction_type_id', 'hours', false);
   if (key === 'defects') return normalizeDetailList(value, 'defect_type_id', 'quantity', quantityReader(processCode));
   return value;
@@ -377,9 +401,9 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       operation_mode: normalizeOperationMode(reportMeta.original.operation_mode),
       machine_no: asText(reportMeta.original.machine_no) || null,
       product_name: asText(reportMeta.original.product_name) || null,
-      training_percent: Number(reportMeta.original.training_percent ?? 100),
-      actual_time: asNumber(reportMeta.original.actual_time),
-      tt_ok: readQuantity(reportMeta.original.tt_ok),
+      training_percent: nullableNumber(reportMeta.original.training_percent),
+      actual_time: nullableNumber(reportMeta.original.actual_time),
+      tt_ok: nullableNumber(reportMeta.original.tt_ok,readQuantity),
       note: asText(reportMeta.original.note),
       deductions: normalizeDetailList(reportMeta.original.deductions, 'deduction_type_id', 'hours', false),
       defects: normalizeDetailList(reportMeta.original.defects, 'defect_type_id', 'quantity', readQuantity)
@@ -403,6 +427,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       const before = fieldValue(key, beforeRaw, meta.config.processCode);
       const after = fieldValue(key, afterRaw, meta.config.processCode);
       if (!same(before, after)) {
+        if (['actual_time','tt_ok','training_percent'].includes(key) && after===null) throw new Error('Thiếu giá trị số bắt buộc: '+key);
         changedPatch[key] = afterRaw;
         preview.push({ field: key, label: labels[key] || key, before, after });
       }
@@ -472,7 +497,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     }
     const deductions = mergeEditableDetails(current, meta.config.columns, 'deduction:', [], 'deduction_type_id', 'hours', false);
     const defects = mergeEditableDetails(current, meta.config.columns, 'defect:', [], 'defect_type_id', 'quantity', readQuantity);
-    const trainingRaw = asNumber(current.training);
+    const trainingRaw = trainingValue(current.training);
     const extraData = {};
     for (const col of extraColumns) {
       const key = col.key.slice('extra:'.length);
@@ -488,9 +513,9 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       operation_mode: operationMode,
       machine_no: selectedMachine,
       product_name: productName,
-      training_percent: trainingRaw >= 0 && trainingRaw <= 1 ? trainingRaw * 100 : trainingRaw,
-      actual_time: asNumber(current.actualTime),
-      tt_ok: readQuantity(current.ok),
+      training_percent: trainingRaw === null ? 100 : trainingRaw,
+      actual_time: requiredNumber(current.actualTime,asNumber,'actual_time'),
+      tt_ok: requiredNumber(current.ok,readQuantity,'tt_ok'),
       note: asText(current.note),
       deductions,
       defects,

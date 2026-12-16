@@ -9,6 +9,53 @@ const { WORKBOOK1_FORMS } = require('../electron/originalProcessExcelTemplate.cj
 
 const source = path.resolve(__dirname,'../../backend/templates/Workbook1.xlsx');
 const cases = Object.entries(WORKBOOK1_FORMS);
+// This is a test oracle, not a generated export. Keep the parsed source private;
+// consumers get detached values rather than shared mutable ExcelJS objects.
+// All buildProcessWorkbookLocal calls and exported XLSX reloads stay independent.
+function createReferenceReader(filename, read = async file => {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(file);
+  return workbook;
+}) {
+  let reference;
+  return async () => {
+    reference ??= Promise.resolve().then(() => read(filename));
+    const book = await reference;
+    const cell = value => ({ value: structuredClone(value.value), fill: structuredClone(value.fill) });
+    return {
+      getWorksheet(name) {
+        const sheet = book.getWorksheet(name);
+        if (!sheet) return undefined;
+        return {
+          getCell: (...args) => cell(sheet.getCell(...args)),
+          getRow: row => ({ getCell: col => cell(sheet.getRow(row).getCell(col)) }),
+          getColumn: col => ({ width: sheet.getColumn(col).width }),
+        };
+      },
+    };
+  };
+}
+const readOriginal = createReferenceReader(source);
+test('reference workbook reader parses once and isolates values between assertions', async () => {
+  let parses = 0;
+  const fixture = new ExcelJS.Workbook();
+  const sheet = fixture.addWorksheet('test');
+  sheet.getCell('A1').value = { formula: '1+1', result: 2 };
+  sheet.getCell('A1').fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFF0000'} };
+  sheet.getColumn(1).width = 19;
+  const read = createReferenceReader('fixture', async () => { parses++; return fixture; });
+  const [a,b] = await Promise.all([read(),read()]);
+  const first = a.getWorksheet('test').getCell('A1');
+  first.fill.fgColor.argb = 'FF000000';
+  first.value.result = 99;
+  const second = b.getWorksheet('test').getRow(1).getCell(1);
+  assert.equal(second.fill.fgColor.argb,'FFFF0000');
+  assert.equal(second.value.result,2);
+  assert.equal(b.getWorksheet('test').getColumn('A').width,19);
+  assert.equal(b.getWorksheet('missing'),undefined);
+  assert.equal(parses,1);
+});
+
 // ExcelJS serializes an explicitly empty fill as no fill. Both render
 // identically in Excel/WPS; keep strict comparisons for actual solid colors.
 const visibleFill = (fill) => !fill || fill.pattern === 'none'
@@ -20,8 +67,7 @@ const cellText = (cell) => {
 };
 test('Workbook1.xlsx is the one approved source for all six process sheets', async () => {
   assert.ok(fs.existsSync(source),'The six-sheet workbook must be checked into backend/templates');
-  const original = new ExcelJS.Workbook();
-  await original.xlsx.readFile(source);
+  const original = await readOriginal();
   for (const [code,form] of cases) {
     assert.equal(form.file,'Workbook1.xlsx',code);
     const sheet = original.getWorksheet(form.sheet);
@@ -58,6 +104,9 @@ for (const [code,form] of cases) {
 const defectCodes = { GC:'CAT01', MAI:'MAI_NG_01', DO:'DO_NG_01', XLBV:'XLBV01', EP:'EP01', CAN:'CAN01' };
 const firstNgColumns = { GC:'AI', MAI:'AP', DO:'AL', XLBV:'W', EP:'Q', CAN:'Q' };
 test('Workbook1 maps approved report rows and each process-specific coded NG column', async () => {
+  // Reuse the private immutable reference reader. Each process still
+  // exports and reloads its own XLSX, and all per-sheet assertions run unchanged.
+  const original = await readOriginal();
   for (const [code,form] of cases) {
     const defectCode = defectCodes[code];
     const report = {
@@ -94,8 +143,6 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       assert.equal(sheet.getCell('K'+dataRow).value, 12, 'Mài K must equal J, not approved actualTime');
       assert.equal(sheet.getCell('L'+dataRow).value, 2, 'Mài deduction hours remain separate');
     }
-    const original = new ExcelJS.Workbook();
-    await original.xlsx.readFile(source);
     const originalSheet = original.getWorksheet(form.sheet);
     const originalPink = originalSheet.getCell('B'+(form.first-1)).fill;
     // H onward should not widen merely due to long headers/sample formatting.
@@ -260,8 +307,7 @@ test('MÀI: repeated days share the same pink separator and table ends after dat
       outputPerHour:1.25,achievement:0.1,ngRate:0
     },defects:[],deductions:[]
   });
-  const original = new ExcelJS.Workbook();
-  await original.xlsx.readFile(source);
+  const original = await readOriginal();
   const sourcePink = original.getWorksheet('Mài').getCell('A2').fill;
   const sourceDataSheet = original.getWorksheet('Mài');
   const built = await buildProcessWorkbookLocal({
@@ -319,8 +365,7 @@ test('ĐO: only day separators are pink, all report rows use original per-column
       adjustedOutput:100,outputPerHour:16.67,achievement:1,ngRate:0},
     defects:[],deductions:[]
   });
-  const original=new ExcelJS.Workbook();
-  await original.xlsx.readFile(source);
+  const original = await readOriginal();
   const sample=original.getWorksheet('Đo');
   const built=await buildProcessWorkbookLocal({
     date:'2026-11-01',processCode:'DO',
@@ -800,4 +845,22 @@ test('XLBV v1 workbook preserves native target and achievement formulas independ
  assert.equal(row.getCell('J').value,.5);assert.equal(row.getCell('M').value,5);assert.match(row.getCell('P').formula,/_KTC_XLBV_INPUTS/);assert.equal(book.getWorksheet('_KTC_XLBV_INPUTS').getCell('B'+row.number).value,4);assert.equal(book.getWorksheet('_KTC_XLBV_INPUTS').getCell('C'+row.number).value,100);assert.equal(row.getCell('P').result,200);assert.match(row.getCell('R').formula,/Q\d+\/P\d+/);assert.equal(row.getCell('R').result,.95);
  assert.deepEqual(book.worksheets.filter(s=>!s.name.startsWith('_KTC_')).map(s=>s.name),['XLBV','TỔNG ĐIỂM']);
  assert.equal(book.getWorksheet('TỔNG ĐIỂM').state,'visible');
+});
+
+test('Task13 actual XLSX physical event metadata preserves authoritative deduction and NULL/0', async()=>{
+ const event={id:13001,process_id:1,machine_id:5,machine_code:'5',product_code:'SYNTH-GC',work_date:'2026-12-01',shift:'A',status:'approved',machine_time_hours:8,physical_deduction_hours:'0.5000',physical_ok_quantity:90,physical_ng_quantity:10,physical_counted_output:100,physical_total_output:100,maximum_output:800,standard_output:100};
+ const reports=[1,2].map((cut,i)=>({id:13100+i,process_code:'GC',operation_mode:'MACHINE',status:'approved',dataSource:'production_reports',isApprovedDatabaseRecord:true,work_date:event.work_date,worker_code:'SYNTH-'+i,full_name:'Synthetic worker',shift:'A',machine_no:'5',product_name:event.product_code,total_time:4,actual_time:4-cut,deduction_time:cut,standard_output:100,training_percent_snapshot:100,actual_output:100,tt_ok:90,tt_ng:10,deductions:[{hours:cut}],defects:[],machineLines:[{id:13200+i,machine_event_id:event.id,machine_id:5,machine_code:'5',product_code:event.product_code,machine_time_hours:4,deduction_time_hours:cut,deductions_json:JSON.stringify([{deduction_code:'WORKER',hours:cut}]),standard_output:100,maximum_output:400,counted_output:100,ok_quantity:90,ng_quantity:10}]}));
+ const build=async events=>{
+   const built=await buildProcessWorkbookLocal({date:'2026-12-01',processCode:'GC',payload:{yearMonth:'2026-12',dataSource:'tidb.production_reports.approved',processes:{GC:{reports,physicalMachineEvents:events}}}});
+   const wb=new ExcelJS.Workbook();await wb.xlsx.load(built.buffer);
+   const meta=wb.getWorksheet('_KTC_MACHINE_EVENTS');assert.ok(meta);assert.equal(meta.state,'veryHidden');
+   return meta;
+ };
+ const meta=await build([event,{...event}]);
+ assert.equal(meta.rowCount,2,'one physical event despite duplicate payload and two worker credits');
+ assert.deepEqual([meta.getCell('A2').value,meta.getCell('K2').value,meta.getCell('O2').value,meta.getCell('P2').value,meta.getCell('Q2').value],[13001,8,.5,null,'TOTAL_ONLY_NO_BREAKDOWN']);
+ const other=await build([{...event,physical_deduction_hours:null},{...event,id:13002,physical_deduction_hours:0},{...event,id:13003,physical_deduction_hours:undefined}]);
+ assert.equal(other.rowCount,4);
+ assert.deepEqual([2,3,4].map(row=>[other.getCell('O'+row).value,other.getCell('Q'+row).value]),[[null,'PHYSICAL_DEDUCTION_UNKNOWN'],[0,'NO_DEDUCTION_RECORDED'],[null,'PHYSICAL_DEDUCTION_UNKNOWN']]);
+ console.log('TASK13_PHYSICAL_EVENT_XLSX_ROUNDTRIP_PASS');
 });

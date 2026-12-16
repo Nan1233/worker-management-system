@@ -1,0 +1,26 @@
+name: Task18 RC workbook integration candidate
+on:
+  push:
+    branches: [integration/task18-rc-workbook-candidate]
+permissions:
+  contents: read
+jobs:
+  workbook:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-rc-candidate]')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: desktop
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - working-directory: desktop
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          node --test tests/monthly-workbook-physical-events.test.cjs tests/monthly-workbook-physical-event-metadata.test.cjs tests/workbook1-process-export.test.cjs tests/excelReportIdValidation.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

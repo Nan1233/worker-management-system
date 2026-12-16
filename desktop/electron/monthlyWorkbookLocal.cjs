@@ -1358,7 +1358,7 @@ function syncOriginalPatch(report) {
     operation_mode: asText(report.operation_mode),
     machine_no: asText(report.machine_no),
     product_name: asText(report.product_name),
-    training_percent: Number.isFinite(Number(report.training_percent_snapshot ?? report.training_percent ?? 100)) ? Number(report.training_percent_snapshot ?? report.training_percent ?? 100) : 100,
+    training_percent: Object.prototype.hasOwnProperty.call(report,'training_percent_snapshot') ? asNumber(report.training_percent_snapshot) : asNumber(report.training_percent ?? 100),
     actual_time: asNumber(report.actual_time),
     tt_ok: processCode === 'CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
     note: asText(report.note),
@@ -1481,6 +1481,19 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     }
     addExcelDbSyncMetadata(original.workbook, code, { ...config, sheet: original.sheet.name }, processData, yearMonth, original.mapping);
     addPhysicalMachineEventsMetadata(original.workbook, processData);
+    // MAI parent attendance and machine downtime are independent. Preserve
+    // approved line facts in a read-only audit sheet, not editable sync inputs.
+    if (code === 'MAI') {
+      const existing = original.workbook.getWorksheet('_KTC_MAI_MACHINE_LINES');
+      if (existing) original.workbook.removeWorksheet(existing.id);
+      const sheet = original.workbook.addWorksheet('_KTC_MAI_MACHINE_LINES');
+      sheet.state = 'veryHidden';
+      sheet.addRow(['report_id','line_id','machine_code','product_code','gross_hours','machine_deduction_hours','net_hours','hourly_standard']);
+      for (const report of processData.reports || []) for (const line of report.machineLines || []) {
+        const gross = asNumber(line.machine_time_hours), deduction = asNumber(line.deduction_time_hours);
+        sheet.addRow([asNumber(report.id),asNumber(line.id),asText(line.machine_code),asText(line.product_code),gross,deduction,gross === null || deduction === null ? null : Math.max(0,gross-deduction),asNumber(line.standard_output)]);
+      }
+    }
     const originalCols = {};
     for (const field of original.mapping || []) {
       if (typeof field.key === 'string' && !field.key.startsWith('defect:') && !field.key.startsWith('deduction:') && originalCols[field.key] == null) {

@@ -1,6 +1,6 @@
-const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
-const {project}=require('../../shared/xlbvMappingCandidate.cjs');
-const {addXlbvSnapshotSheets}=require('../../shared/xlbvWorkbookSheets.cjs');
+const {savedMapping}=require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'xlbvSavedSummary.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'xlbvSavedSummary.cjs') : '../../shared/xlbvSavedSummary.cjs');
+const {project}=require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'xlbvMappingCandidate.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'xlbvMappingCandidate.cjs') : '../../shared/xlbvMappingCandidate.cjs');
+const {addXlbvSnapshotSheets}=require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'xlbvWorkbookSheets.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'xlbvWorkbookSheets.cjs') : '../../shared/xlbvWorkbookSheets.cjs');
 "use strict";
 // KTC process-specific original workbook adapter. Never substitute a GC layout for another process.
 const fs = require("fs");
@@ -187,10 +187,16 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     for (const other of [...workbook.worksheets]) {
       if (other.id !== sheet.id) workbook.removeWorksheet(other.id);
     }
+    // Workbook1 DO Z1 is a deduction heading, not a calculation.
+    // The original December DO header contract identifies it as kiểm kho.
+    // Restore the label before detail mapping; never replace data-row formulas.
+    if (code === "DO" && /#REF!|#NAME\?/i.test(String(sheet.getCell("Z1").formula || ""))) {
+      sheet.getCell("Z1").value = "kiểm kho";
+    }
     // Some supplied header labels are circular/linked formulas with a cached
     // string. Fix the heading as text so Excel recalculation cannot erase it.
     sheet.getRow(config.header).eachCell({ includeEmpty: false }, cell => {
-      if (cell.value && typeof cell.value === "object" && typeof cell.value.result === "string") {
+      if (cell.value && typeof cell.value === "object" && typeof cell.value.result === "string" && !/^#(?:REF!|NAME\?)/i.test(cell.value.result)) {
         cell.value = cell.value.result;
       }
     });
