@@ -139,3 +139,34 @@ test('approved report edits require an explicit audit reason at the API boundary
   assert.match(routes, /permission\("REPORT_APPROVED_EDIT"\),ensureApprovedEditReason,approvedReportEditLock/);
   assert.doesNotMatch(routes, /req\.body\.reason=String\(req\.body\.reason\|\|req\.body\.change_reason\|\|"Cập nhật báo cáo đã duyệt"\)/);
 });
+
+test('production report detail controllers enforce worker ownership and manager process scope', () => {
+  const approved = read('controllers/productionController.js');
+  const detail = read('controllers/productionTempManagementController.js');
+  const tempModel = read('models/productionTempReadModel.js');
+  assert.match(approved, /if\(role==='worker'\)\s*\{\s*try\s*\{\s*assertWorkerOwnership\(req\.user,minimal\.worker_id\)/);
+  assert.match(approved, /assertProcessScope\(req\.user,minimal\.process_id/);
+  assert.match(detail, /req\.user\?\.role === "worker" && Number\(data\.worker_id\) !== Number\(req\.user\?\.worker_id\)/);
+  assert.match(detail, /ProductionTemp\.canManageReport\(reportId, req\.user\.id/);
+  assert.match(tempModel, /EXISTS \(SELECT 1 FROM manager_processes mp WHERE mp\.process_id=pr\.process_id AND mp\.manager_id=\?\)/);
+  assert.match(tempModel, /pr\.status='approved'/);
+});
+
+test('production report bulk approval resolves authorization from persisted report IDs, not client process claims', () => {
+  const controller = read('controllers/productionTempManagementController.js');
+  assert.match(controller, /await assertReviewProcessesScope\(req\.user, ids, "REPORT_APPROVE"\)/);
+  assert.match(controller, /ReviewService\.approveSelected\(targets, reviewerId/);
+  assert.doesNotMatch(controller, /req\.body\.process_ids/);
+});
+
+test('production report routes apply authentication, role, functional permission and edit serialization', () => {
+  const approved = read('routes/productionRoutes.js');
+  const pending = read('routes/productionTempRoutes.js');
+  assert.match(approved, /router\.get\("\/:id",verifyToken,checkRole\([^;]+getReportDetail\)/);
+  assert.match(approved, /permission\("REPORT_APPROVED_EDIT"\),ensureApprovedEditReason,approvedReportEditLock/);
+  assert.match(approved, /permission\("REPORT_DELETE"\),deleteReport/);
+  assert.match(pending, /router\.put\("\/:id",authMiddleware,checkRole\([^;]+leadPendingReportEditScope,notifyWorkerOnTempEdit,controller\.updateTempReport/);
+  assert.match(pending, /denyAdminOpsPendingEdit/);
+  assert.match(pending, /router\.post\("\/approve-selected".*permission\("REPORT_APPROVE"\)/);
+  assert.match(pending, /router\.post\("\/reject-selected".*permission\("REPORT_APPROVE"\)/);
+});
