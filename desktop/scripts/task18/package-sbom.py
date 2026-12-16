@@ -34,7 +34,9 @@ def scan(root):
     root=pathlib.Path(root).absolute()
     require(root.is_dir() and not any(safe.linked(p) for p in (root,*root.parents)),"unsafe root")
     files=[];seen=set();total=0
-    for p in sorted(root.rglob("*")):
+    # Canonical inventory order is case-sensitive POSIX relative path order,
+    # independent of host pathlib ordering (WindowsPath compares case-folded).
+    for p in sorted(root.rglob("*"),key=lambda p:p.relative_to(root).as_posix()):
         name=p.relative_to(root).as_posix()
         require(safe.safe_name(name) and name.casefold() not in seen,"unsafe or duplicate path")
         seen.add(name.casefold())

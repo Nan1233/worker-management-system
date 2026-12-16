@@ -7,6 +7,11 @@ class NoticesTests(unittest.TestCase):
         try:
             p=t.root/"node_modules/a/LICENSE";raw=b"Copyright synthetic owner\r\nMIT fixture text\r\n";p.write_bytes(raw)
             t.custody["expected_root"]=d.v.enumerate_tree(t.root)
+            # LICENSE sorts before index.js in canonical string order, even on Windows.
+            self.assertEqual(p.read_bytes(),raw)
+            scan=d.s.scan(t.root)
+            self.assertEqual([x["path"] for x in scan],sorted(t.custody["expected_root"]))
+            self.assertEqual(next(x["sha256"] for x in scan if x["path"]=="node_modules/a/LICENSE"),d.v.sha(raw))
             t.prepare();t.review()
             ib=(t.stage/"exact-inventory.json").read_bytes();bb=(t.stage/"sbom.cdx.json").read_bytes()
             trust=dict(source=t.source,run=t.run,inventory_sha256=d.v.sha(ib),sbom_sha256=d.v.sha(bb),expected_files=d.read(t.stage/"independent-expected.json"))
