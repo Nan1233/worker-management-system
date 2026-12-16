@@ -23,3 +23,49 @@ jobs:
           node --test desktop/tests/task18-virtual-network.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash desktop/electron/desktopHttpTransport.cjs,desktop/tests/task18-virtual-network.test.cjs -Algorithm SHA256 | Format-List
+
+  exact-target-components:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-exact-target-components]')
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: tools
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: '9c8cfbda1cb98b3a1e3846cdb82d6822e8552411'
+          path: target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify frozen target components without app startup or packaging
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=(Resolve-Path target).Path
+          $tools=(Resolve-Path tools).Path
+          $sha=git -C $target rev-parse HEAD
+          if ($sha -ne '9c8cfbda1cb98b3a1e3846cdb82d6822e8552411') { throw 'Target identity mismatch' }
+          git -C $tools rev-parse HEAD
+          Write-Host "TARGET_SOURCE $sha"
+          $env:KTC_EXACT_TARGET=$target
+          $env:USERPROFILE=Join-Path $env:RUNNER_TEMP ('ktc-target-'+[guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Path $env:USERPROFILE | Out-Null
+          try {
+            node --test "$tools/desktop/tests/task18-exact-target-components.test.cjs"
+            if ($LASTEXITCODE -ne 0) { throw 'Target component verification failed' }
+            Push-Location $target
+            try {
+              node --test desktop/tests/startup-crash-diagnostics.test.cjs desktop/tests/startup-performance.test.cjs desktop/tests/deployment-profile.test.cjs desktop/tests/desktop-http-transport-regression.test.cjs
+              if ($LASTEXITCODE -ne 0) { throw 'Target source contracts failed' }
+              node desktop/scripts/checkPlatformPaths.cjs
+              if ($LASTEXITCODE -ne 0) { throw 'Target path contract failed' }
+            } finally { Pop-Location }
+            if (git -C $target status --porcelain) { throw 'Target checkout mutated' }
+            Write-Host 'TASK18_EXACT_TARGET_COMPONENTS_PASS'
+          } finally {
+            Remove-Item -LiteralPath $env:USERPROFILE -Recurse -Force
+          }
