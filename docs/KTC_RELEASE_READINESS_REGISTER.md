@@ -33,7 +33,7 @@ Current updater checks after 8 seconds and every six hours, only packaged non-po
 | T03 updater | 85bdfb355e3d2ccf5cea241dc49b671c03248919 | 49816033152 / 153485454749 | 19/19 pass, 0 fail/skip | SOURCE_VERIFIED | Installed update NOT_EXECUTED |
 | R02 backend regression | 976e184cfe099eb066fe82c8e3c287e41328f314 | 49810747428 / 153466829447 | 132/132 pass | SOURCE_VERIFIED for tested scope | Live DB and recovery NOT_EXECUTED |
 
-CAN/EP: activation default OFF; backend test-only opt-in. Frontend payload intentionally omits clock fields on create/edit. Do not restore unconditional timestamp submission. Enabled-context writer and historical preservation verification remain open. No gate promotion. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04 SOURCE_VERIFIED; T05 IN_PROGRESS; T06 IN_PROGRESS; T07–T08 TODO; T09 IN_PROGRESS; T10 TODO. Source completion and executable verification denominators NOT_ESTABLISHED. Release readiness 0/10; DO_NOT_RELEASE.
+CAN/EP: activation default OFF; backend test-only opt-in. Frontend payload intentionally omits clock fields on create/edit. Do not restore unconditional timestamp submission. Enabled-context writer and historical preservation verification remain open. No gate promotion. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04 SOURCE_VERIFIED; T05 IN_PROGRESS; T06 IN_PROGRESS; T07 IN_PROGRESS; T08 IN_PROGRESS; T09 IN_PROGRESS; T10 TODO. Source completion and executable verification denominators NOT_ESTABLISHED. Release readiness 0/10; DO_NOT_RELEASE.
 
 ## T04 static safety evidence
 
@@ -44,3 +44,30 @@ T04 SOURCE_VERIFIED at tested SHA `8a8697b33afe4589a5e0d0248205a191d3e88c54`, ru
 Technical Lead verified T05 at SHA `e2b73151336f39b44ace6c7a08da4cf9278936c9`, run 49841284112/job 153575304774: 158/158 PASS, 0 FAIL, 0 SKIPPED, including five new T05 regressions. At SHA `93ec1654c3d52c538b5cf418e12dcd67cd38497e`, run 49843348265/job 153582588580: 160/160 PASS, 0 FAIL, 0 SKIPPED, including two additional edit-lock regressions. Counts are cumulative, not additive. T05 IN_PROGRESS: endpoint-level authorization, ownership, escalation and remaining security audit open.
 
 Technical Lead verified T09 at SHA `c47db424c54899472983305b2845ba752302199a`, run 49830191888/job 153535787872: 153/153 PASS including 11 T09 tests and 10 T04 tests. T09 IN_PROGRESS: synthetic recovery evidence only; actual restore, operational recovery and remaining fixture coverage not established. T04 remains SOURCE_VERIFIED for static scope only. No release gate promotion.
+
+
+## Autonomous continuation checkpoint — 2026-12-16 16:30 UTC+7
+
+Integration branch HEAD verified at `f24e94955882934cba0eff29e0031b0d38e8991e`. No database credentials were present in the isolated CI job; no MAIN/TEST DB, deployment, publication, installer or activation action was performed.
+
+### T05 authorization evidence
+- Prior CI run `49845180225`, job `153589104946`, exact tested commit `304b7e34911640c411339e9d8926a67e8d5fc487`: SUCCESS.
+- `backend/tests/full-authorization-audit.test.cjs`: 15/15 PASS, 0 FAIL, 0 SKIPPED. The three newly added tests passed: production detail ownership/process scope; persisted-ID bulk approval scope; production report route authentication/role/permission/edit-lock contracts.
+- This suite contains static source contract assertions, not route-level adversarial execution. T05 remains IN_PROGRESS. Missing evidence includes full behavior tests for reject/delete, proposal replay and ownership, export job cross-user access, lock expiry/ownership, and approve/reject/edit/delete race + rollback side-effect assertions.
+
+### T08 implementation checkpoint
+- `backend/services/productionReconciliationService.js` — pure, read-only comparison contract for report rows, machine lines, defects, deductions, physical events, accounting snapshots, monthly summaries and Excel rows. Emits keyed MISSING, UNEXPECTED, DUPLICATE, VALUE_MISMATCH and NULL_MISMATCH findings; rejects non-numeric values instead of coercing.
+- `backend/tests/production-reconciliation.test.js` — six synthetic fixture regressions, including clean fixture, missing/duplicate report, missing machine event, NULL-vs-zero, defect/deduction/accounting/Excel drift, and invalid numeric input.
+- CI step added to `.github/workflows/r02-database-first.yml`.
+- Commit sequence: `fa46e74177bce75e0fe83660b673629155d4a884`; `ab3dab8dc0732cce6a751912e73985f200ce1773`; `f24e94955882934cba0eff29e0031b0d38e8991e`.
+- CI run `49846647866`, job `153594382648`, exact SHA `f24e94955882934cba0eff29e0031b0d38e8991e`: SUCCESS. T08 fixture test 6/6 PASS, 0 FAIL, 0 SKIPPED. The other 20 workflow steps also completed successfully.
+- T08 remains IN_PROGRESS: the new service is a fixture-driven pure contract, not yet wired to authoritative database snapshot readers or the actual Excel workbook extraction/read-back path. No production reconciliation was run and no source data was modified.
+
+### T09 carried evidence
+- Run `49846647866` includes `database-free-recovery.test.js`: 11/11 PASS, 0 FAIL, 0 SKIPPED.
+- This remains synthetic verification. Actual disposable database restore and operational recovery are NOT_EXECUTED.
+
+### Readiness and blockers
+- T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04 SOURCE_VERIFIED; T05 IN_PROGRESS; T06 IN_PROGRESS; T07 IN_PROGRESS; T08 IN_PROGRESS; T09 IN_PROGRESS; T10 TODO.
+- Source Readiness remains 2/10 (no task newly meets full closure criteria); Release Readiness remains 0/10; DO_NOT_RELEASE.
+- Remaining T08: add safe canonical snapshot adapter and actual workbook fixture read-back integration. Remaining T05: behavior-level route/controller/service tests for all named sensitive actions. T06: API-to-summary-to-Excel shared-event end-to-end proof and capacity/time-boundary cases. T07: native Excel/atomic overwrite/partial failure operational tests. T09: injected process interruption and actual disposable restore proof.
