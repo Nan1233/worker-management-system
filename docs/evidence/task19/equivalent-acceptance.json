@@ -1,0 +1,255 @@
+{
+  "status": "CLOSED",
+  "acceptance": "ACCEPTED_EQUIVALENT",
+  "source_acceptance": "PASS",
+  "equivalent_acceptance": "PASS",
+  "source_head": "e58684105115324956ec695309c4fa76da21c611",
+  "accepted_security_source": "92abe8e2d459bd56d0243c9f5a2222104dc257f1",
+  "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+  "owner_decision": "Owner explicitly authorizes equivalent Task19 closure on ten passing contracts; no live waiver for production release.",
+  "criteria": [
+    {
+      "id": "EQ19-01",
+      "name": "TEST identity binding",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/config/cloudflareDeploymentProfile.cjs",
+        "backend/wrangler.jsonc",
+        "backend/tests/cloudflare-deployment-profile.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774524313,
+          "job": 153341515065
+        }
+      ],
+      "scope": "Previously accepted source/synthetic regression only"
+    },
+    {
+      "id": "EQ19-02",
+      "name": "MAIN identity binding",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/config/cloudflareDeploymentProfile.cjs",
+        "backend/wrangler.production.jsonc",
+        "backend/tests/cloudflare-deployment-profile.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774524313,
+          "job": 153341515065
+        }
+      ],
+      "scope": "Previously accepted source/synthetic regression only"
+    },
+    {
+      "id": "EQ19-03",
+      "name": "JWT audience",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/tests/task19-jwt-audience.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49776702904,
+          "job": 153349071468
+        },
+        {
+          "run": 49776959453,
+          "job": 153349962118
+        },
+        {
+          "run": 49784577137,
+          "job": 153376364043
+        }
+      ],
+      "scope": "Previously accepted source/synthetic regression only"
+    },
+    {
+      "id": "EQ19-04",
+      "name": "Refresh/session isolation",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/tests/refresh-environment-isolation.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774197606,
+          "job": 153340380332
+        },
+        {
+          "run": 49776702904,
+          "job": 153349071468
+        },
+        {
+          "run": 49776959453,
+          "job": 153349962118
+        },
+        {
+          "run": 49784577137,
+          "job": 153376364043
+        }
+      ],
+      "scope": "Previously accepted source/synthetic regression only"
+    },
+    {
+      "id": "EQ19-05",
+      "name": "QR/mobile isolation",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/tests/task19-mobile-credential-isolation.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49776959453,
+          "job": 153349962118
+        },
+        {
+          "run": 49784577137,
+          "job": 153376364043
+        }
+      ],
+      "scope": "Previously accepted source/synthetic regression only"
+    },
+    {
+      "id": "EQ19-06",
+      "name": "TEST to MAIN denial",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/tests/cloudflare-deployment-profile.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774524313,
+          "job": 153341515065
+        }
+      ],
+      "scope": "Disposable MySQL authorization only; not actual TiDB"
+    },
+    {
+      "id": "EQ19-07",
+      "name": "MAIN to TEST denial",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/tests/cloudflare-deployment-profile.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774524313,
+          "job": 153341515065
+        }
+      ],
+      "scope": "Disposable MySQL authorization only; not actual TiDB"
+    },
+    {
+      "id": "EQ19-08",
+      "name": "Grant isolation",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/tests/cloudflare-deployment-profile.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774524313,
+          "job": 153341515065
+        }
+      ],
+      "scope": "Disposable MySQL authorization only; not actual TiDB"
+    },
+    {
+      "id": "EQ19-09",
+      "name": "Fail-closed environment",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/cloudflare-entrypoint.js",
+        "backend/cloudflare-worker.js",
+        "backend/config/cloudflareDeploymentProfile.cjs",
+        "backend/tests/cloudflare-deployment-profile.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774524313,
+          "job": 153341515065
+        },
+        {
+          "run": 49776702904,
+          "job": 153349071468
+        }
+      ],
+      "scope": "Previously accepted source/synthetic regression only"
+    },
+    {
+      "id": "EQ19-10",
+      "name": "Integrated preservation",
+      "status": "PASS_EQUIVALENT",
+      "source_references": [
+        "backend/cloudflare-entrypoint.js",
+        "backend/cloudflare-worker.js",
+        "backend/config/db.js",
+        "backend/config/cloudflareDeploymentProfile.cjs",
+        "backend/wrangler.jsonc",
+        "backend/wrangler.production.jsonc",
+        "backend/tests/cloudflare-deployment-profile.test.js",
+        "backend/tests/task19-jwt-audience.test.js",
+        "backend/tests/refresh-environment-isolation.test.js",
+        "backend/tests/task19-mobile-credential-isolation.test.js"
+      ],
+      "ci": [
+        {
+          "run": 49774524313,
+          "job": 153341515065
+        },
+        {
+          "run": 49776702904,
+          "job": 153349071468
+        },
+        {
+          "run": 49776959453,
+          "job": 153349962118
+        },
+        {
+          "run": 49784577137,
+          "job": 153376364043
+        }
+      ],
+      "scope": "Both Wrangler profiles share entrypoint; guard invoked before server/db require; ten listed files identical to accepted source; integrated RC security regression PASS."
+    }
+  ],
+  "preservation": {
+    "compared_files": [
+      "backend/cloudflare-entrypoint.js",
+      "backend/cloudflare-worker.js",
+      "backend/config/db.js",
+      "backend/config/cloudflareDeploymentProfile.cjs",
+      "backend/wrangler.jsonc",
+      "backend/wrangler.production.jsonc",
+      "backend/tests/cloudflare-deployment-profile.test.js",
+      "backend/tests/task19-jwt-audience.test.js",
+      "backend/tests/refresh-environment-isolation.test.js",
+      "backend/tests/task19-mobile-credential-isolation.test.js"
+    ],
+    "identical": 10,
+    "caller": "Both Wrangler profiles -> cloudflare-entrypoint.js -> cloudflare-worker.js lines 28-29 -> server/db lines 35-36",
+    "new_ci_run": false
+  },
+  "live_verified": "NOT_EXECUTED_BLOCKED_BY_EXECUTION_ENVIRONMENT",
+  "live_checks": {
+    "test_database_identity": "NOT_EXECUTED",
+    "main_database_identity": "NOT_EXECUTED",
+    "test_grants": "NOT_EXECUTED",
+    "main_grants": "NOT_EXECUTED",
+    "test_to_main_denial": "NOT_EXECUTED",
+    "main_to_test_denial": "NOT_EXECUTED"
+  },
+  "residual_live_tidb_verification": "PENDING",
+  "historical_evidence": "docs/evidence/task19/live-verification-blocked.json",
+  "implementation_tasks": "20/20",
+  "accepted_tasks": "20/20",
+  "production_release_readiness": "BLOCKED",
+  "limitations": [
+    "No actual TiDB identity, grants or denial verification",
+    "Source preservation does not establish deployed bindings or account-side configuration",
+    "No new CI run; inherited scoped evidence and exact file comparison",
+    "Signing/distribution/deployment/operational and other retained release gates remain separate"
+  ]
+}
