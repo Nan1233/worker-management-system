@@ -1191,6 +1191,15 @@
         "mutations": 1,
         "sqlite_integrity": "ok"
       }
+    },
+    {
+      "run": 49716736984,
+      "job": 153150180449,
+      "source": "b9184bdc63089b10250f7f78c3796ae1ceda3faf",
+      "type": "Targeted HashRouter IPC trust",
+      "scope": "1/1 PASS; real loopback API with synthetic frame objects; not installed binary",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/hashrouter-security-run-49716736984.txt"
     }
   ],
   "virtual_execution": {
@@ -1202,7 +1211,7 @@
       "pass": 192,
       "fail": 9
     },
-    "security_impact": "source real UI hash normalization only; exact loopback origin and main frame remain mandatory; packaged activation rejected by requested(); negative boundary regression not yet executed",
+    "security_impact": "Targeted boundary PASS at original source; exact origin/port/main frame, ordinary packaged mode and strict API rejection verified.",
     "native_acceptance": false,
     "independent_admission": false
   }

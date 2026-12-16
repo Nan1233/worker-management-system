@@ -390,3 +390,7 @@ Run 49715556315 job 153146290908 FAILED at export with KTC_IPC_FORBIDDEN after a
 
 ## Final virtual execution freeze (scoped)
 Actual KTC UI run 49715939701 job 153147556980 SUCCESS at e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe. Login, navigation, report 18001, UI export/import, stale notification, re-export and SQLite assertions completed; Electron exit 0. docs/evidence/task18/virtual-real-ui-run-49715939701.txt. Synthetic admin/API and file selection; no native chooser or target package, scratch deletion not asserted. 10/11 virtual suites PASS; LibreOffice strict roundtrip FAIL (192/201 assertions PASS, 9 visibility FAIL). Virtual execution COMPLETE_WITH_KNOWN_ENGINE_LIMITATION at original source scopes, not official acceptance. HashRouter policy normalization gated by explicit source UI runtime, exact loopback root and main-frame checks; ordinary packaged activation rejected. Negative security boundary regression not yet executed. OF-08 equivalence proposed, not approved; OF-09 loopback not KTC NAS; OF-01–07 Native and OF-10 target binary/signing remain OPEN. D7/F/G/H mapping unresolved; no independent binding. Task18 1/3, 85%.
+
+
+## Final targeted security lock
+Run 49716736984 job 153150180449 SUCCESS 1/1, source b9184bdc63089b10250f7f78c3796ae1ceda3faf. docs/evidence/task18/hashrouter-security-run-49716736984.txt. No native or independent admission. Task18 1/3, 85%.

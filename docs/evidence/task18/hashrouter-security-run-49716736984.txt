@@ -1,0 +1,13 @@
+Source b9184bdc63089b10250f7f78c3796ae1ceda3faf
+2026-12-16T04:15:39.6536833Z Hash      : 1038F79115CA22F04DF2B8955702FBADE6DFE3EB3032DA5573177535A7E506EB
+2026-12-16T04:15:39.6537632Z Path      : D:\a\worker-management-system\worker-management-system\desktop\tests\deep-security-boundary.test.cjs
+2026-12-16T04:15:39.6542949Z Hash      : 14566E1F15DADA505789DF8B5ADD81293B36A7CB3A284F35EE37C94E4F01A6FA
+2026-12-16T04:15:39.6543798Z Path      : D:\a\worker-management-system\worker-management-system\desktop\electron\securityPolicy.cjs
+2026-12-16T04:15:39.6547615Z Hash      : EF7028291B2E30683A1A4A099132CC6CAB42230EA8500B5BC8D5C36B3E9D7D2E
+2026-12-16T04:15:39.6548344Z Path      : D:\a\worker-management-system\worker-management-system\desktop\electron\task18Acceptance.cjs
+2026-12-16T04:15:40.7382549Z # TASK18_HASHROUTER_SECURITY_PASS
+2026-12-16T04:15:40.7400752Z ok 1 - Task18 HashRouter trust boundary only
+2026-12-16T04:15:40.7401403Z   duration_ms: 892.4635
+2026-12-16T04:15:40.7507548Z # pass 1
+2026-12-16T04:15:40.7509498Z # fail 0
+2026-12-16T04:15:40.7511271Z # duration_ms 996.6433

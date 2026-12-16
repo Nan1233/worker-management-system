@@ -353,6 +353,15 @@
       "scope": "ACTUAL_APPLICATION_RUNTIME PASS; synthetic admin/auth/API, actual UI and IPC, simulated file selection, no native dialog or installed target package; exit 0 verified; scratch deletion not asserted",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/virtual-real-ui-run-49715939701.txt"
+    },
+    {
+      "run": 49716736984,
+      "job": 153150180449,
+      "source": "b9184bdc63089b10250f7f78c3796ae1ceda3faf",
+      "type": "Targeted HashRouter IPC trust",
+      "scope": "1/1 PASS; real loopback API with synthetic frame objects; not installed binary",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/hashrouter-security-run-49716736984.txt"
     }
   ],
   "technical_checkpoint": {
