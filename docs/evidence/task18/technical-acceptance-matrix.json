@@ -2392,7 +2392,7 @@
     "OF08": {
       "status": "PARTIAL",
       "source": "Candidate-relative export/import, workbook-builder, metadata, auth, preload and persistence helpers verified identical to prior evidence bindings; main/launcher/platform/security/transport/export-root require current runtime revalidation.",
-      "regression": "15/15 exact-target component/source contracts PASS in run 49722211981 (3 actual module tests + 12 startup/deployment/path contracts).",
+      "regression": "15/15 exact-target component/source contracts PASS in run 49722211981 (3 actual module tests + 12 startup/deployment/path contracts).; current validation source IPC trust 1/1 PASS run 49748017153; current source HTTP loopback 1/1 PASS run 49748017313",
       "runtime": "Current validation branch Electron source restart run 49747407883 SUCCESS; actual React/Electron UI and simulated file selection existing run 49715939701; stale/zero/import flows previously exercised under synthetic runtime.",
       "native": "NOT_RUN: native file chooser and installed exact candidate package interaction absent."
     },
@@ -2417,22 +2417,40 @@
     "project_progress_unchanged": "85%"
   },
   "fast_mode_targeted_revalidation": {
-    "status": "RUN_REQUESTED",
+    "status": "SUCCESS",
     "based_on_head": "b172cccac51abd42bc754cffa692a0cc29cca45c",
-    "tests": [
-      {
-        "workflow": ".github/workflows/task18-ipc-security.yml",
-        "job": "trust",
-        "scope": "Current validation branch Task18 HashRouter IPC trust boundary; one focused Node test."
-      },
-      {
-        "workflow": ".github/workflows/task18-virtual-network.yml",
-        "job": "loopback",
-        "scope": "Current validation branch actual HTTP loopback transport: 503 semantics, body deadline, connection reset, explicit retry."
+    "execution_commit": "1dc224ec62fce0d39072289f1e801e5a68576f1f",
+    "ipc": {
+      "run_id": 49748017153,
+      "job_id": 153252265161,
+      "result": "SUCCESS",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "scope": "Task18 HashRouter trust boundary only",
+      "sha256": {
+        "test": "1038f79115ca22f04df2b8955702fbade6dfe3eb3032da5573177535a7e506eb",
+        "securityPolicy": "14566e1f15dada505789df8b5add81293b36a7cb3a284f35ee37c94e4f01a6fa",
+        "task18Acceptance": "ef7028291b2e30683a1a4a099132cc6cab42230ea8500b5bc8d5c36b3e9d7d2e"
       }
-    ],
-    "reason": "Two runtime modules changed relative to the candidate and exact historical evidence; existing targeted workflows cover them without full regression or new workflow/test files.",
+    },
+    "http": {
+      "run_id": 49748017313,
+      "job_id": 153252265981,
+      "result": "SUCCESS",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "scope": "Actual loopback service; 503/body deadline/socket reset/explicit retry",
+      "sha256": {
+        "transport": "79df3a131227d4d8b3ab00454e20f42f315f84a06b786a41503e5c393ec8b3d6",
+        "test": "2d366dad719c56aff2b7c1a489ec4099ea105d39dc7826ac7fbc591b61d4eea3"
+      }
+    },
+    "no_new_workflow": true,
+    "no_new_test_file": true,
     "no_package_build": true,
-    "no_source_mutation": true
+    "no_source_mutation": true,
+    "storage_status": "LOG_ONLY"
   }
 }

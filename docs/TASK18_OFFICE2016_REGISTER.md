@@ -483,3 +483,17 @@ Local filesystem evidence is explicitly not NAS acceptance. No authorized KTC sc
 No rebuild was run because package/runtime candidate identity did not change. Exact-candidate run 49738246996 produced unsigned Setup and Portable; runner-attested SHA256 values are retained in this register, binary bytes/artifacts are not retained. NotSigned is not signing approval.
 
 No source repair was needed; no new test/workflow file was created. Current run 49747407883 evidence is LOG_ONLY. Candidate-specific exact package run remains separately bound. OF-08/09/10 are not closed and no acceptance criterion has been weakened.
+
+
+## Fast Mode targeted source checks — 2026-12-16
+
+Validation branch commit: 1dc224ec62fce0d39072289f1e801e5a68576f1f. Reused existing workflows only; no new workflow/test/source mutation/package build.
+
+- IPC security: run 49748017153 / job 153252265161 SUCCESS; focused Task18 HashRouter trust-boundary test 1/1 PASS, 0 fail.
+- HTTP transport: run 49748017313 / job 153252265981 SUCCESS; real loopback service test 1/1 PASS, 0 fail; 503 semantics, deadline through response body, connection reset and explicit retry.
+- Other push-triggered workflows were guarded and SKIPPED; no installer or publisher job ran.
+
+OF-08 remains PARTIAL: source IPC and HTTP transport are now tested on current validation source, but native file chooser and installed exact-candidate package have not been exercised.
+OF-09 remains PARTIAL: no authorized NAS/SMB scratch share. Do not substitute local filesystem tests for NAS.
+OF-10 remains PARTIAL: package inputs are unchanged and exact-candidate inventory evidence is retained; installed startup, upgrade/rollback baseline and signing approval are absent.
+No further GitHub/source/test action can honestly close these remaining gates without external native resources/authorization. Task18 remains 1/3; project remains 85%; PR396 Draft; no Task19 transition.

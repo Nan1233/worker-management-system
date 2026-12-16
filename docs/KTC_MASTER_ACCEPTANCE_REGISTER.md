@@ -556,3 +556,17 @@ OF-09 source impact: main.cjs functions backupExistingExcel, backupIncompatibleE
 OF-10 exact candidate package: reused run 49738246996/job153220459243 SUCCESS, candidate 1256c7bf0abe7de9d8a5080e7034a37521d55f26, desktop tree cb5026b31341c2d7647d4006681c926148eb4196. One actual NSIS Setup and Portable build; 23 configured extraResources source-to-unpacked SHA equality; all four XLBV modules resolved from actual unpacked resources; PE/archive integrity PASS. Setup 138301084 bytes SHA256 6c5a1776f0a8b28c5e784be4355b34d432f23ea85a0138c13f91c2bb01729674 (NotSigned); Portable 123477675 bytes SHA256 89175c212a8deff4382129b75ffaf0fa02e0bc1f7e0fd31b130c7000cbb1121e (NotSigned). Binary bytes not retained, Actions artifacts total_count=0; hashes are runner-attested, not recomputed from retained bytes. No package rebuild because package/runtime candidate identity was unchanged. Status remains PARTIAL: installed application startup, upgrade/rollback with a baseline, signing approval and independent review NOT_RUN.
 
 No production source changed in this round. No package build, publish, signing, MAIN/TEST changes, approval, candidate change or PR396 change. OF-08/09/10 remain PARTIAL; independent review and final closure not eligible. Task18 remains 1/3; project 85%; PR396 Draft; SX3 NULL; CAN/EP OFF; D7/F/G/H UNKNOWN_MAPPING; Task19 remains closed.
+
+
+## Fast Mode targeted source checks — 2026-12-16
+
+Validation branch commit: 1dc224ec62fce0d39072289f1e801e5a68576f1f. Reused existing workflows only; no new workflow/test/source mutation/package build.
+
+- IPC security: run 49748017153 / job 153252265161 SUCCESS; focused Task18 HashRouter trust-boundary test 1/1 PASS, 0 fail.
+- HTTP transport: run 49748017313 / job 153252265981 SUCCESS; real loopback service test 1/1 PASS, 0 fail; 503 semantics, deadline through response body, connection reset and explicit retry.
+- Other push-triggered workflows were guarded and SKIPPED; no installer or publisher job ran.
+
+OF-08 remains PARTIAL: source IPC and HTTP transport are now tested on current validation source, but native file chooser and installed exact-candidate package have not been exercised.
+OF-09 remains PARTIAL: no authorized NAS/SMB scratch share. Do not substitute local filesystem tests for NAS.
+OF-10 remains PARTIAL: package inputs are unchanged and exact-candidate inventory evidence is retained; installed startup, upgrade/rollback baseline and signing approval are absent.
+No further GitHub/source/test action can honestly close these remaining gates without external native resources/authorization. Task18 remains 1/3; project remains 85%; PR396 Draft; no Task19 transition.
