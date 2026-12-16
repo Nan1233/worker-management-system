@@ -1,5 +1,6 @@
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const { createDesktopLogger } = require('./desktopLog.cjs');
 const { resolveUpdateChannel } = require('./updateChannel.cjs');
 const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
 // Update notifications identify the incoming release, not the installed build's display label.
@@ -19,9 +20,10 @@ let installDialogOpen = false;
 let shuttingDown = false;
 app.once('before-quit', () => { shuttingDown = true; });
 
+const writeUpdateLog = createDesktopLogger(() => app.getPath('userData'));
 function logUpdate(event, payload = {}) {
   try {
-    console.info(`[KTC-AUTO-UPDATE] ${event}`, payload);
+    void writeUpdateLog(event.includes('FAILED') || event === 'ERROR' ? 'WARN' : 'INFO', `KTC_AUTO_UPDATE_${event}`, payload);
   } catch {
     // Never let update diagnostics affect the production app.
   }
@@ -31,7 +33,7 @@ async function checkForUpdates() {
   if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
   checking = true;
   try {
-    logUpdate('CHECK', { currentVersion: app.getVersion() });
+    logUpdate('CHECK', { currentVersion: app.getVersion(), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
     await autoUpdater.checkForUpdates();
   } catch (error) {
     logUpdate('CHECK_FAILED', { message: error?.message || String(error) });

@@ -1,0 +1,23 @@
+name: Integration desktop verification (no publish)
+on:
+  push:
+    branches: [release/integration-2026-12-16]
+    paths: ['desktop/**', '.github/workflows/integration-desktop-verify.yml']
+permissions:
+  contents: read
+jobs:
+  updater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check electron/autoUpdate.cjs
+      - run: node --test tests/setup-auto-update.test.cjs tests/test-beta-version-resolution.test.cjs tests/test-beta-update-manifest.test.cjs tests/bundled-frontend.test.cjs

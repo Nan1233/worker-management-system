@@ -52,3 +52,15 @@ test('update dialogs identify the incoming release rather than the installed dis
   assert.match(source, /update-downloaded[\s\S]*?message: `[^`]*\$\{info\.version\}/);
   assert.doesNotMatch(source, /ktcDisplayVersion|visibleVersion/);
 });
+
+test('updater diagnostics persist through the redacting desktop logger', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
+  assert.match(source, /createDesktopLogger\(\(\) => app.getPath\('userData'\)\)/);
+  assert.match(source, /writeUpdateLog\(/);
+  assert.match(source, /currentVersion: app.getVersion\(\), channel: updateSettings.channel/);
+});
+test('explicit channel overrides retain existing distribution policy', () => {
+  assert.throws(() => resolveUpdateChannel('test', 'latest'));
+  assert.throws(() => resolveUpdateChannel('production', 'unknown'));
+  assert.deepEqual(resolveUpdateChannel('production', 'beta'), {channel:'beta', allowPrerelease:true});
+});
