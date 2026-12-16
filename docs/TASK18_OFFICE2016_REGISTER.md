@@ -394,3 +394,7 @@ Actual KTC UI run 49715939701 job 153147556980 SUCCESS at e9dd9fe0f12a913dd05ab4
 
 ## Final targeted security lock
 Run 49716736984 job 153150180449 SUCCESS 1/1, source b9184bdc63089b10250f7f78c3796ae1ceda3faf. docs/evidence/task18/hashrouter-security-run-49716736984.txt. No native or independent admission. Task18 1/3, 85%.
+
+
+## GC integration lifecycle evidence lock
+Run 49718610336 job 153156429444 SUCCESS at f6e4e3600af4228287dca6de97d217ed461dcae6: 1/1 PASS, 25 successful mutations, 9 expected rejections. docs/evidence/task18/gc-lifecycle-run-49718610336.txt. Candidate binding only; no official admission. Product/Native acceptance remains OPEN; Task18 1/3, 85%.

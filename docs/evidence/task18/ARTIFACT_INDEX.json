@@ -362,6 +362,15 @@
       "scope": "1/1 PASS; real loopback API with synthetic frame objects; not installed binary",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/hashrouter-security-run-49716736984.txt"
+    },
+    {
+      "source": "f6e4e3600af4228287dca6de97d217ed461dcae6",
+      "run": 49718610336,
+      "job": 153156429444,
+      "type": "GC integration lifecycle",
+      "scope": "Actual disposable MySQL HTTP lifecycle; 1/1 PASS, 25 successful mutations, 9 expected rejections; no Native acceptance",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/gc-lifecycle-run-49718610336.txt"
     }
   ],
   "technical_checkpoint": {
