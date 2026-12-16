@@ -1,0 +1,88 @@
+{
+  "status": "PROPOSED_EQUIVALENT_SCOPE_NOT_OWNER_APPROVED",
+  "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+  "official_acceptance": false,
+  "criteria": [
+    {
+      "id": "OF01",
+      "status": "PARTIAL",
+      "scope": "OOXML compatibility target; no licensed Excel identity",
+      "evidence": "49768524424",
+      "risk": "Excel version-specific behavior not established",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF02",
+      "status": "PARTIAL",
+      "scope": "Cross-engine open/save/reopen",
+      "evidence": "49715287196",
+      "risk": "Strict roundtrip failed metadata visibility",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF03",
+      "status": "PARTIAL",
+      "scope": "Cross-engine recalculation plus independent arithmetic oracle pending",
+      "evidence": "49715287196",
+      "risk": "No complete formula execution coverage",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF04",
+      "status": "PARTIAL",
+      "scope": "Stored blank/zero and fractional fixture contract",
+      "evidence": "49768524424",
+      "risk": "Roundtrip semantic coverage incomplete",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF05",
+      "status": "PARTIAL",
+      "scope": "Cross-engine error scan and stored error scan",
+      "evidence": "49715287196",
+      "risk": "Not exhaustive formula error behavior",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF06",
+      "status": "PARTIAL",
+      "scope": "ZIP/OOXML structural oracle pending",
+      "evidence": "",
+      "risk": "No repair prompt witness or complete schema validation",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF07",
+      "status": "FAIL",
+      "scope": "LibreOffice strict metadata preservation",
+      "evidence": "49715287196",
+      "risk": "veryHidden not preserved; original workbook integrity separate",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF08",
+      "status": "PARTIAL",
+      "scope": "Electron synthetic E2E and two-process restart; candidate security regression",
+      "evidence": "49747407883,49752799362",
+      "risk": "Installed exact candidate and real chooser not exercised",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF09",
+      "status": "PASS_EQUIVALENT",
+      "scope": "Synthetic SMB 3.1.1 interrupted writer, retry, restore; prior lock test",
+      "evidence": "49770959823,49712324266",
+      "risk": "NAS-specific ACL, disconnect and app integration not covered; scoped filesystem equivalent only",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF10",
+      "status": "PARTIAL",
+      "scope": "Exact NSIS install/hash/uninstall and synthetic lifecycle",
+      "evidence": "49755556471",
+      "risk": "Exact installed startup, historical upgrade/rollback, signing disposition and isolation unresolved",
+      "native": "NOT_RUN"
+    }
+  ],
+  "closure": "NOT_ELIGIBLE"
+}

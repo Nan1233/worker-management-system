@@ -654,3 +654,7 @@ Run 49768976910 / job 153322568028 SUCCESS means capability probe completed only
 
 ### Checklist 03 technical integration freeze — 2026-12-16
 Source 8be4d241fcbba7291ba332a2036ddbd1c93176a5; run 49770298296 / job 153327051535 SUCCESS, custody 4/4 and GUI self-test 16/16 PASS, upload skipped, no retained artifact. Evidence: docs/evidence/task18/custody-gui-run-49770298296.txt. Freeze technical integration within tested preflight scope: separate synthetic delivery and exact candidate roots, desktop tree identity, reparse/hardlink rejection, locked handle snapshot and mutation detection. Not a guarantee of later installer execution or hostile concurrent directory manipulation; no runtime authorization. Checklist 03 remains OPEN pending owner-authorized internal build/retention and actual verified kit. OF10 BLOCKED_ISOLATION; Task18 OPEN; 2/10 sequential, 17/20 official. Stop further GUI development and unrelated CI.
+
+
+### Equivalent automated acceptance proposal — 2026-12-16
+Owner approval pending; native criteria unchanged. See docs/evidence/task18/equivalent-acceptance.json. OF09 scoped filesystem equivalent: run 49770959823 job 153329305861 SUCCESS, SMB 3.1.1, partial_bytes=65536, original SHA256 9F64A747E1B97F131FABB6B447296C9B6F0201E79FB3C5356E6C77E89B6A806A, replacement AF5F6F5C5967C377E49193ECA1EE0B98300A171CD3165C9A2410E8FB7C028674. Not native NAS or app-level acceptance. Independent OOXML oracle source d67b04e534739e281551a6bb4ee168884011340b CI pending; no PASS inferred. OF07 cross-engine FAIL retained. Task18 OPEN; 17/20; no Task19.
