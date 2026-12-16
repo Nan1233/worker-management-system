@@ -1,0 +1,31 @@
+Target 9c8cfbda1cb98b3a1e3846cdb82d6822e8552411
+Tool 0fd1cb6f3a19cb93ad33c51260e9621f13b3ca78
+Run 49722211981 job 153168226283 SUCCESS
+2026-12-16T04:56:38.7858928Z TARGET_SOURCE 9c8cfbda1cb98b3a1e3846cdb82d6822e8552411
+2026-12-16T04:56:40.3009324Z ok 1 - exact target HTTP transport uses actual isolated loopback
+2026-12-16T04:56:40.3022345Z ok 2 - exact target IPC policy rejects foreign and child frames; accepts trusted main frame
+2026-12-16T04:56:40.3030965Z ok 3 - exact target paths and export root use isolated actual filesystem only
+2026-12-16T04:56:40.3747868Z # tests 3
+2026-12-16T04:56:40.3749465Z # pass 3
+2026-12-16T04:56:40.3749829Z # fail 0
+2026-12-16T04:56:40.3754876Z # cancelled 0
+2026-12-16T04:56:40.3755322Z # skipped 0
+2026-12-16T04:56:40.5517451Z ok 1 - Desktop defaults to TEST and has an explicit production packaging profile
+2026-12-16T04:56:40.5770275Z ok 2 - Desktop TEST and production profiles map only to their matching Cloudflare endpoints
+2026-12-16T04:56:40.5823632Z ok 3 - Desktop deployment profile fails closed for unknown values
+2026-12-16T04:56:40.5889620Z ok 4 - bodyless HTTP responses remain valid after transport reconstruction
+2026-12-16T04:56:40.6086329Z ok 5 - startup failures are logged without overriding uncaught exception handling
+2026-12-16T04:56:40.6090664Z ok 6 - startup crash log does not serialize entire error or environment
+2026-12-16T04:56:40.6441413Z ok 7 - startup does not clear Chromium cache or service-worker storage
+2026-12-16T04:56:40.6449971Z ok 8 - startup logs window ready-to-show latency
+2026-12-16T04:56:40.6459454Z ok 9 - remote frontend navigation permits HTTP cache reuse and records latency
+2026-12-16T04:56:40.6466162Z ok 10 - Electron ready callback does not synchronously probe company NAS
+2026-12-16T04:56:40.6477846Z ok 11 - startup diagnostics identify each Electron launch and preserve auth timing
+2026-12-16T04:56:40.6481307Z ok 12 - auto-updater never blocks the portable first window
+2026-12-16T04:56:40.6609849Z # tests 12
+2026-12-16T04:56:40.6610786Z # pass 12
+2026-12-16T04:56:40.6611238Z # fail 0
+2026-12-16T04:56:40.6612991Z # cancelled 0
+2026-12-16T04:56:40.6615133Z # skipped 0
+2026-12-16T04:56:40.7241264Z Desktop platform paths OK
+2026-12-16T04:56:40.9885781Z TASK18_EXACT_TARGET_COMPONENTS_PASS

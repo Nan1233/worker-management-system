@@ -1921,6 +1921,22 @@
         "remaining": "Exact target binary, authorized build/retention/signing and installed runtime"
       }
     ],
-    "official_acceptance": false
+    "official_acceptance": false,
+    "exact_target_execution": {
+      "source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+      "tool_source": "0fd1cb6f3a19cb93ad33c51260e9621f13b3ca78",
+      "run": 49722211981,
+      "job": 153168226283,
+      "type": "Exact target component verification",
+      "scope": "3 actual module tests plus 12 source contracts PASS; real HTTP loopback and local filesystem, synthetic IPC frame objects; no actual Electron startup/UI/installed runtime or Native admission",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/exact-target-components-run-49722211981.txt",
+      "result": "SUCCESS",
+      "pass": 15,
+      "fail": 0,
+      "skip": 0,
+      "full_runtime": "NOT_RUN",
+      "target_mutation": false
+    }
   }
 }
