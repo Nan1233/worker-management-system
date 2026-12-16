@@ -134,6 +134,96 @@ class ClosureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'mandatory evidence'):
             self.check()
 
+    def partial_mode(self):
+        self.record['version'] = 3
+        self.package = None
+        self.record['package_sha256'] = None
+
+    def partial_row(self, rid):
+        next(r for r in self.record['requirements'] if r['id'] == rid)['status'] = 'PARTIAL'
+
+    def test_partial_no_package(self):
+        self.partial_mode()
+        result = self.check()
+        self.assertEqual(len(result['pending']), 16)
+        self.assertEqual(result['status'], 'OPEN')
+
+    def test_source_component_no_binary(self):
+        self.partial_mode()
+        self.add('OF-09', 'local-recovery')
+        self.partial_row('OF-09')
+        result = self.check()
+        self.assertEqual(result['partial'], ['OF-09'])
+        self.assertEqual(result['missing_components']['OF-09'], ['nas-smb'])
+        self.assertEqual(len(result['accepted_components']), 1)
+        self.assertIsNone(result['accepted_components'][0]['package_sha256'])
+
+    def test_exact_binary_missing(self):
+        self.partial_mode()
+        self.add('D6', 'complete')
+        with self.assertRaisesRegex(ValueError, 'target binary identity'):
+            self.check()
+
+    def test_historical_d6_separate(self):
+        self.partial_mode()
+        e = self.add('D6', 'complete', source=self.old)
+        e['scope'] = 'historical'
+        self.catalog['entries'][0].update(scope='historical', historical_status='HISTORICAL_PASS_LOCK')
+        self.partial_row('D6')
+        result = self.check()
+        self.assertEqual(result['historical'][0]['status'], 'HISTORICAL_PASS_LOCK')
+        self.assertIn('D6', result['pending'])
+        self.assertEqual(result['accepted_components'], [])
+        e['scope'] = 'target'
+        with self.assertRaisesRegex(ValueError, 'review scope'):
+            self.check()
+
+    def test_runtime_binary_binding(self):
+        self.partial_mode()
+        e = self.add('OF-08', 'ipc', binary='c'*64)
+        e.update(binary_name='Setup.exe', binary_version='1.9.26', environment='Windows fixture')
+        self.catalog['entries'][0].update(e)
+        self.partial_row('OF-08')
+        self.assertEqual(self.check()['partial'], ['OF-08'])
+        e['binary_name'] = 'Portable.exe'
+        with self.assertRaisesRegex(ValueError, 'wrong binary or environment'):
+            self.check()
+
+    def test_reviewed_documentation_diff(self):
+        import hashlib
+        self.partial_mode()
+        d = self.repo / 'docs'
+        d.mkdir()
+        (d / 'TASK18_OFFICE2016_REGISTER.md').write_text('review notes')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'docs')
+        self.source = self.git('rev-parse', 'HEAD')
+        self.record['source'] = self.source
+        self.add('OF-09', 'local-recovery', source=self.old)
+        self.partial_row('OF-09')
+        with self.assertRaisesRegex(ValueError, 'affected evidence'):
+            self.check()
+        diff = c.git(self.repo, 'diff', '--binary', '--no-ext-diff', '--no-renames', self.old, self.source, '--')
+        self.catalog['entries'][0]['impact_assessment'] = dict(diff_sha256=hashlib.sha256(diff).hexdigest(), changed_paths=['docs/TASK18_OFFICE2016_REGISTER.md'], rationale='Fixture repository has no build inputs from docs.', review_scope='build-and-requirement')
+        self.assertEqual(self.check()['partial'], ['OF-09'])
+
+    def test_partial_unreviewed(self):
+        self.partial_mode()
+        self.add('OF-09', 'local-recovery')
+        self.partial_row('OF-09')
+        self.catalog['entries'].clear()
+        with self.assertRaisesRegex(ValueError, 'independently reviewed'):
+            self.check()
+
+    def test_partial_synthetic_native(self):
+        self.partial_mode()
+        e = self.add('OF-01', 'native-excel', binary='c'*64)
+        e.update(binary_name='Setup.exe', binary_version='1', environment='Windows fixture')
+        self.catalog['entries'][0].update(e)
+        self.partial_row('OF-01')
+        with self.assertRaisesRegex(ValueError, 'Native evidence'):
+            self.check()
+
 
 if __name__ == '__main__':
     unittest.main()

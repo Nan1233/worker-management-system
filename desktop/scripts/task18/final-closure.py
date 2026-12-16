@@ -52,12 +52,10 @@ def git(repo, *args):
         raise ValueError('impact Git verification failed') from exc
 
 
-def unchanged(repo, original, target):
-    # Conservative default: only documentation outside the implementation may
-    # differ. No caller-controlled path exclusions or claimed dependency lists.
-    # Even docs can be build inputs, so only the two acceptance registers and
-    # evidence directory are NOT exempted: require the entire tree unchanged.
-    # This intentionally rejects other changes until independently reviewed.
+def unchanged(repo, original, target, review=None):
+    # Only explicitly reviewed documentation changes may be excluded. The
+    # independently pinned catalog must bind the exact Git diff and review.
+    # No general docs-directory exemption or record-controlled exclusions.
     if repo is None:
         raise ValueError('trusted Git repository required for inheritance')
     for sha in (original, target):
@@ -66,7 +64,19 @@ def unchanged(repo, original, target):
     git(repo, 'merge-base', '--is-ancestor', original, target)
     changes = git(repo, 'diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', original, target, '--')
     if changes:
-        raise ValueError('affected evidence requires revalidation')
+        paths = changes.decode('utf-8').rstrip('\0').split('\0')
+        allowed = {'docs/TASK18_OFFICE2016_REGISTER.md'}
+        # A narrow candidate allowlist is not proof of non-impact. A trusted
+        # reviewer must additionally bind the actual diff and give a rationale.
+        diff = git(repo, 'diff', '--binary', '--no-ext-diff', '--no-renames', original, target, '--')
+        assessment = (review or {}).get('impact_assessment', {})
+        if not (set(paths) <= allowed
+                and assessment.get('diff_sha256') == hashlib.sha256(diff).hexdigest()
+                and assessment.get('changed_paths') == sorted(paths)
+                and isinstance(assessment.get('rationale'), str)
+                and assessment['rationale'].strip()
+                and assessment.get('review_scope') == 'build-and-requirement'):
+            raise ValueError('affected evidence requires revalidation')
 
 
 def load_catalog(path, expected_digest):
@@ -83,7 +93,8 @@ def load_catalog(path, expected_digest):
 
 def check(root, record, source, package, *, catalog=None, repo=None):
     root = pathlib.Path(root).resolve()
-    if not hex_id(source, 40) or not hex_id(package, 64):
+    mode = record.get('version', 1)
+    if not hex_id(source, 40) or not (hex_id(package, 64) or (mode == 3 and package is None)):
         raise ValueError('invalid expected identity')
     if record.get('source') != source or record.get('package_sha256') != package:
         raise ValueError('stale source or wrong package')
@@ -92,15 +103,19 @@ def check(root, record, source, package, *, catalog=None, repo=None):
     if len(ids) != len(set(ids)) or set(ids) != set(REQUIRED):
         raise ValueError('missing or duplicate requirements')
     mode = record.get('version', 1)
-    if mode not in (1, 2):
+    if mode not in (1, 2, 3):
         raise ValueError('unknown closure contract')
-    if mode == 2 and catalog is None:
+    if mode in (2, 3) and catalog is None:
         raise ValueError('independent trusted catalog required')
     pending = []
     inherited = []
+    accepted = []
+    historical = []
+    missing = {}
+    partial = []
     for row in rows:
         rid = row['id']
-        if row.get('status') != 'PASS':
+        if row.get('status') != 'PASS' and not (mode == 3 and row.get('status') == 'PARTIAL'):
             pending.append(rid)
             continue
         if row.get('source') != source or row.get('package_sha256') != package:
@@ -135,6 +150,28 @@ def check(root, record, source, package, *, catalog=None, repo=None):
                        and a.get('target_source') == source and a.get('target_package_sha256') == package]
             if len(matches) != 1:
                 raise ValueError('missing or ambiguous independently reviewed evidence')
+            if mode == 3:
+                # Historical claims are separately reviewed and never count
+                # toward target component coverage. A historical D6 log may
+                # lack retained binary identity, but cannot assert target PASS.
+                scope = e.get('scope', 'target')
+                if scope not in ('target', 'historical') or matches[0].get('scope', 'target') != scope:
+                    raise ValueError('wrong review scope')
+                for field in ('binary_name', 'binary_version', 'environment'):
+                    if e.get(field) != matches[0].get(field):
+                        raise ValueError('wrong binary or environment identity')
+                if binding == 'runtime' and (not hex_id(binary, 64) or not all(isinstance(e.get(k), str) and e[k].strip() for k in ('binary_name', 'binary_version', 'environment'))):
+                    raise ValueError('runtime binary identity required')
+                if scope == 'historical':
+                    if rid == 'D6' and matches[0].get('historical_status') == 'HISTORICAL_PASS_LOCK' and old != source:
+                        historical.append(dict(requirement=rid, component=component, source=old, run_id=e['run_id'], job_id=e['job_id'], package_sha256=binary, status='HISTORICAL_PASS_LOCK'))
+                    elif binding in ('runtime', 'exact-binary') and hex_id(binary, 64):
+                        historical.append(dict(requirement=rid, component=component, source=old, run_id=e['run_id'], job_id=e['job_id'], package_sha256=binary, binary_name=e.get('binary_name'), binary_version=e.get('binary_version'), environment=e.get('environment'), status='HISTORICAL_EVIDENCE'))
+                    else:
+                        raise ValueError('invalid historical evidence scope')
+                    continue
+                if binding in ('strict', 'exact-binary') and package is None:
+                    raise ValueError('target binary identity required; retain OPEN')
             if component in NATIVE and e.get('kind') != 'native':
                 raise ValueError('Native evidence required')
             if binding in ('strict', 'exact-binary'):
@@ -144,21 +181,34 @@ def check(root, record, source, package, *, catalog=None, repo=None):
                 if binding == 'runtime' and not hex_id(binary, 64):
                     raise ValueError('runtime binary identity required')
                 if old != source:
-                    unchanged(repo, old, source)
+                    unchanged(repo, old, source, matches[0] if mode == 3 else None)
                     inherited.append({'requirement': rid, 'component': component, 'source': old, 'run_id': e['run_id']})
             components.add(component)
+            if mode == 3:
+                accepted.append(dict(requirement=rid, component=component, source=old, run_id=e['run_id'], job_id=e['job_id'], package_sha256=binary))
         if mode == 2 and components != set(POLICY[rid]):
             raise ValueError('missing mandatory component evidence')
+        if mode == 3:
+            absent = sorted(set(POLICY[rid]) - components)
+            if absent:
+                missing[rid] = absent
+            if absent or package is None or row.get('status') != 'PASS':
+                pending.append(rid)
+                if components:
+                    partial.append(rid)
     return dict(status='OPEN' if pending else 'EVIDENCE_INDEX_COMPLETE_REVIEW_REQUIRED',
                 pending=pending, source=source, package_sha256=package,
                 official_acceptance=False, inherited=inherited,
-                native_acceptance=False, distribution_approval=False)
+                native_acceptance=False, distribution_approval=False,
+                accepted_components=accepted, historical=historical, partial=partial,
+                missing_components=missing)
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    for k in ('root', 'record', 'source', 'package'):
+    for k in ('root', 'record', 'source'):
         p.add_argument(k)
+    p.add_argument('package', nargs='?', default=None)
     p.add_argument('--trusted-catalog')
     p.add_argument('--trusted-catalog-sha256')
     p.add_argument('--repo')
