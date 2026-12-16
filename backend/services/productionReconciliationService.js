@@ -1,0 +1,97 @@
+'use strict';
+
+// Pure, read-only reconciliation contract. Callers supply canonical snapshots;
+// this module never connects to a database or mutates source records.
+const DIMENSIONS = Object.freeze(['work_date','shift','process_id','worker_id','machine_code','product_code']);
+
+function scalar(value) {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.toISOString().slice(0,10);
+  return String(value).trim();
+}
+function keyOf(row, fields) {
+  return fields.map((field) => {
+    const value = scalar(row?.[field]);
+    return value === null ? '∅' : value.replaceAll('|','||');
+  }).join('|');
+}
+function numberOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw Object.assign(new Error('RECONCILIATION_NUMBER_INVALID'), {code:'RECONCILIATION_NUMBER_INVALID'});
+  return n;
+}
+function index(rows, fields, label, findings) {
+  const map = new Map();
+  for (const row of rows || []) {
+    const key = keyOf(row, fields);
+    const group = map.get(key) || [];
+    group.push(row);
+    map.set(key, group);
+  }
+  for (const [key, group] of map) {
+    if (group.length > 1) findings.push({type:'DUPLICATE',dataset:label,key,expected:1,actual:group.length});
+  }
+  return map;
+}
+function compareMetric(findings, dataset, key, field, expectedValue, actualValue) {
+  const expected = numberOrNull(expectedValue), actual = numberOrNull(actualValue);
+  if (expected === null || actual === null) {
+    if (expected !== actual) findings.push({type:'NULL_MISMATCH',dataset,key,field,expected,actual});
+    return;
+  }
+  if (Math.abs(expected-actual)>1e-9) findings.push({type:'VALUE_MISMATCH',dataset,key,field,expected,actual});
+}
+function compareRows(findings, dataset, expectedRows, actualRows, fields, metrics=[]) {
+  const expected=index(expectedRows,fields,dataset+'_EXPECTED',findings);
+  const actual=index(actualRows,fields,dataset+'_ACTUAL',findings);
+  for(const [key,rows] of expected) if(!actual.has(key)) findings.push({type:'MISSING',dataset,key,expected:rows.length,actual:0});
+  for(const [key,rows] of actual) if(!expected.has(key)) findings.push({type:'UNEXPECTED',dataset,key,expected:0,actual:rows.length});
+  for(const [key,left] of expected){
+    const right=actual.get(key);
+    if(!right||left.length!==1||right.length!==1) continue;
+    for(const field of metrics) compareMetric(findings,dataset,key,field,left[0][field],right[0][field]);
+  }
+}
+function aggregate(rows, fields, metric) {
+  const result=new Map();
+  for(const row of rows||[]){
+    const key=keyOf(row,fields), value=numberOrNull(row?.[metric]);
+    const prior=result.get(key);
+    if(!prior) result.set(key,{value, count:1});
+    else {
+      prior.count++;
+      if(prior.value===null||value===null) prior.value=null;
+      else prior.value+=value;
+    }
+  }
+  return result;
+}
+function compareAggregate(findings,dataset,expectedRows,actualRows,fields,metric){
+  const left=aggregate(expectedRows,fields,metric),right=aggregate(actualRows,fields,metric);
+  for(const [key,v] of left) compareMetric(findings,dataset,key,metric,v.value,right.get(key)?.value??null);
+  for(const [key,v] of right) if(!left.has(key)) findings.push({type:'UNEXPECTED',dataset,key,expected:null,actual:v.value});
+}
+
+function reconcileProductionSnapshot(snapshot={}) {
+  const findings=[];
+  compareRows(findings,'reports',snapshot.reports||[],snapshot.approvedReports||[],['report_id'],[
+    'actual_output','tt_ok','tt_ng','worker_hours','worker_deduction_hours'
+  ]);
+  compareRows(findings,'machine_lines',snapshot.machineLines||[],snapshot.approvedMachineLines||[],['report_id','machine_code','product_code'],[
+    'machine_time_hours','counted_output','maximum_output'
+  ]);
+  compareRows(findings,'defects',snapshot.defects||[],snapshot.persistedDefects||[],['report_id','defect_type_id'],['quantity']);
+  compareRows(findings,'deductions',snapshot.deductions||[],snapshot.persistedDeductions||[],['report_id','deduction_type_id'],['hours']);
+  compareRows(findings,'machine_events',snapshot.machineEvents||[],snapshot.linkedMachineEvents||[],['event_id'],[
+    'machine_time_hours','physical_deduction_hours','physical_ok_quantity','physical_ng_quantity','physical_total_output'
+  ]);
+  compareRows(findings,'accounting_snapshots',snapshot.accountingSnapshots||[],snapshot.monthlyAccountingSnapshots||[],['snapshot_id'],[
+    'machine_hours','worker_hours','machine_deduction_hours','worker_deduction_hours','actual_output','planned_output','score'
+  ]);
+  compareAggregate(findings,'monthly_summary',snapshot.accountingSnapshots||[],snapshot.monthlySummary||[],DIMENSIONS,'actual_output');
+  compareAggregate(findings,'excel_output',snapshot.monthlySummary||[],snapshot.excelRows||[],DIMENSIONS,'actual_output');
+  return {success:findings.length===0,read_only:true,finding_count:findings.length,findings};
+}
+
+module.exports={DIMENSIONS,reconcileProductionSnapshot};
