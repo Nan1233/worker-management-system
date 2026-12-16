@@ -1,0 +1,17 @@
+Source e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe; run 49715939701 job 153147556980 SUCCESS
+2026-12-16T04:10:21.8726460Z Get-FileHash scripts/task18/virtual-real-ui.cjs,electron/task18RealUi.cjs,electron/task18Acceptance.cjs,electron/main.cjs,../frontend/src/config/env.ts -Algorithm SHA256
+2026-12-16T04:10:22.1493534Z Electron npm package 45.6.0; lifecycle postinstall=false; package=D:\a\worker-management-system\worker-management-system\desktop\node_modules\electron
+2026-12-16T04:10:26.5353517Z {"ready":true,"electron":"45.6.0","node":"24.23.0","sqlite":1}
+2026-12-16T04:10:34.0492203Z TASK18_UI_LOGIN_PASS
+2026-12-16T04:10:34.0538153Z [2026-12-16T04:10:32.458Z] [WARN] EXCEL_IMPORT_RECONCILIATION_REQUIRED {"keys":["49c750ac6fc0c05354aa9c7d5a2270a70173c572020a80970d0661c8748959b2"],"succeeded":0,"failed":1,"results":[{"id":18001,"success":false,"code":"STALE_VERSION","updated_at":"2026-12-14T02:00:01.000Z"}]}
+2026-12-16T04:10:34.0602183Z TASK18_UI_EXPORT_PASS
+2026-12-16T04:10:34.0673705Z TASK18_UI_IMPORT_PASS
+2026-12-16T04:10:34.0674362Z TASK18_UI_STALE_PASS
+2026-12-16T04:10:34.0742917Z TASK18_REAL_UI_CHILD_PASS
+2026-12-16T04:10:34.0743079Z TASK18_REAL_UI_EXIT_VERIFIED
+2026-12-16T04:10:34.1332029Z SHA256          DD2702767942C8E20394E6AF2683CBA039FF7BEFB26D8AB3BA28D133A5BACC6C       D:\a\worker-management-system\w…
+2026-12-16T04:10:34.1336165Z SHA256          59DD9C0741CFFFC64EF33AB9144E01F053E73DE827C690F3BA77D384AB106FA7       D:\a\worker-management-system\w…
+2026-12-16T04:10:34.1338159Z SHA256          EF7028291B2E30683A1A4A099132CC6CAB42230EA8500B5BC8D5C36B3E9D7D2E       D:\a\worker-management-system\w…
+2026-12-16T04:10:34.1341570Z SHA256          14DD4CC37A32855A43E181869C84DCC3932B333399EF32E1AFB0224114722F68       D:\a\worker-management-system\w…
+2026-12-16T04:10:34.1344000Z SHA256          5920101C4B3C8F86CB37D79D5F9007EF427C1B8E63D8C06916AF153A62650506       D:\a\worker-management-system\w…
+Source assertions: report 18001, output 191, revision 1, one mutation, SQLite integrity ok; final workbook metadata tt_ok 191. No literal workbook digest logged. Security policy file hash not printed by this job. No scratch deletion assertion.

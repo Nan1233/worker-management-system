@@ -1172,6 +1172,38 @@
       ],
       "official_acceptance": false,
       "independent_review": "NOT_BOUND"
+    },
+    {
+      "run": 49715939701,
+      "job": 153147556980,
+      "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+      "type": "Actual KTC frontend user journey",
+      "scope": "ACTUAL_APPLICATION_RUNTIME PASS; synthetic admin/auth/API, actual UI and IPC, simulated file selection, no native dialog or installed target package; exit 0 verified; scratch deletion not asserted",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-real-ui-run-49715939701.txt",
+      "requirement": "OF-08",
+      "official_acceptance": false,
+      "independent_review": "NOT_BOUND",
+      "asserted": {
+        "report_id": 18001,
+        "output": 191,
+        "revision": 1,
+        "mutations": 1,
+        "sqlite_integrity": "ok"
+      }
     }
-  ]
+  ],
+  "virtual_execution": {
+    "status": "COMPLETE_WITH_KNOWN_ENGINE_LIMITATION",
+    "scope": "executed virtual suites at original source bindings; not official closure",
+    "passed_suites": 10,
+    "strict_failed_suites": 1,
+    "cross_engine_assertions": {
+      "pass": 192,
+      "fail": 9
+    },
+    "security_impact": "source real UI hash normalization only; exact loopback origin and main frame remain mandatory; packaged activation rejected by requested(); negative boundary regression not yet executed",
+    "native_acceptance": false,
+    "independent_admission": false
+  }
 }
