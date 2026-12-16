@@ -66,6 +66,8 @@ jobs:
         run: node --test tests/can-ep-machine-policy.test.js tests/can-capacity-transaction.test.js tests/can-ep-new-submission-duration.test.js tests/ep-report-write-validation.test.js tests/authorization-process-scope.test.js tests/permission-matrix.test.cjs
       - name: Excel export and round-trip regression
         run: node --test tests/deep-review-excel-roundtrip.test.js tests/report-data-roundtrip-contract.test.js tests/excel-template-contract.test.js tests/excel-process-template-schema.test.js tests/excel-column-mapping.test.js tests/excel-monthly-business-rules.test.js tests/excel-number-format.test.js tests/excel-template-layout.test.js tests/excel-create-from-approved-workbook.test.js tests/six-process-workbook-formula-sanitizer.test.js
+      - name: T08 production-to-Excel reconciliation fixture regression
+        run: node --test tests/production-reconciliation.test.js
       - name: Full canonical schema contract regression
         run: node --test tests/canonical-schema-contract.test.js
       - name: Confirm no database configuration is present
