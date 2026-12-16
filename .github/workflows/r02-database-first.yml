@@ -42,6 +42,8 @@ jobs:
         run: node --test tests/database-first-no-migrations.test.js
       - name: T04 static migration safety regression
         run: node --test tests/static-migration-safety.test.js
+      - name: T09 database-free recovery regression
+        run: node --test tests/database-free-recovery.test.js
       - name: Backend startup runtime regression (isolated, no database)
         run: node --test tests/runtime-initialization-gate.test.js tests/runtime-startup-isolated.test.js
       - name: GC monthly and shared-event accounting regression
