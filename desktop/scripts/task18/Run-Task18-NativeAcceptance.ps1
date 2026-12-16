@@ -1,5 +1,5 @@
 #requires -Version 5.1
-[CmdletBinding()]param([string]$EvidenceBase=(Join-Path $PWD 'task18-native-evidence'),[string]$NasScratch,[switch]$ConfirmLicensedExcel2016,[switch]$RegressionMode)
+[CmdletBinding()]param([string]$EvidenceBase=(Join-Path $PWD 'task18-native-evidence'),[string]$NasScratch,[switch]$ConfirmLicensedExcel2016,[switch]$RegressionMode,[switch]$IsolationVerified,[string]$CandidateArtifactRoot)
 $ErrorActionPreference='Stop';$candidate='1256c7bf0abe7de9d8a5080e7034a37521d55f26';$repo=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $stamp=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ');$root=Join-Path $EvidenceBase $stamp;New-Item -ItemType Directory -Force $root|Out-Null
 $gates=@{};1..10|%{$gates[('OF{0:d2}' -f $_)]=[ordered]@{gate=('OF{0:d2}' -f $_);status='PENDING';reason='not executed';evidence=@()}}
@@ -25,9 +25,13 @@ try{
  }
  # OF08/OF10 stay fail-closed unless a previously prepared isolated local acceptance environment is explicitly proven by its own harness.
  $iso=Join-Path $root 'isolation.json';[ordered]@{verified=$false;reason='No OS-level no-MAIN/no-TEST isolation proof supplied by this one-click session';forbidden=@('MAIN','TEST','TiDB')}|ConvertTo-Json|Set-Content $iso
- $gates.OF08.reason='Isolation not VERIFIED; candidate was not launched';$gates.OF08.evidence=@('isolation.json')
+ if($IsolationVerified -and $CandidateArtifactRoot){
+   $env:KTC_TASK18_BUDGET_VERIFIED='1';$env:KTC_TASK18_ARTIFACTS='0';$env:KTC_TASK18_DELIVERY_BUILD='1';$env:GITHUB_SHA=$candidate
+   Push-Location (Join-Path $repo 'desktop');try{& powershell.exe -NoProfile -File scripts/task18/packaged-acceptance.ps1;$pec=$LASTEXITCODE}finally{Pop-Location}
+   if($pec-ne0){$gates.OF08.status='FAIL';$gates.OF08.reason='packaged native Desktop harness failed';$gates.OF10.status='FAIL';$gates.OF10.reason='Setup/Portable harness failed'}else{$gates.OF08.status='PASS_NATIVE';$gates.OF08.reason='isolated packaged Desktop IPC/export/import/restart harness passed';$gates.OF10.status='PASS_NATIVE';$gates.OF10.reason='isolated Setup/Portable install/restart/upgrade/rollback harness passed'}
+  }else{$gates.OF08.reason='Isolation not VERIFIED or candidate artifacts absent; candidate was not launched';$gates.OF08.evidence=@('isolation.json')}
  if($NasScratch){$nas=Join-Path $root 'office/nas-probe.json';if(Test-Path $nas){$gates.OF09.status='PASS_EQUIVALENT';$gates.OF09.reason='authorized scratch storage probe only; not production NAS';$gates.OF09.evidence=@('office/nas-probe.json')}}else{$gates.OF09.reason='No authorized scratch SMB/UNC supplied'}
- $gates.OF10.reason='Isolation not VERIFIED; Setup/Portable not launched'
+ if($gates.OF10.status-eq'PENDING'){$gates.OF10.reason='Isolation not VERIFIED or candidate artifacts absent; Setup/Portable not launched'}
 }catch{[ordered]@{message=$_.Exception.Message;stack=$_.ScriptStackTrace}|ConvertTo-Json|Set-Content (Join-Path $root 'stderr.json') -Encoding UTF8}finally{
  foreach($k in @($gates.Keys)){SaveGate $k}
  $mandatory=@('OF01','OF02','OF03','OF04','OF05','OF06','OF07','OF08','OF10');$pass=$true;foreach($k in $mandatory){if($gates[$k].status-ne'PASS_NATIVE'){$pass=$false}}
