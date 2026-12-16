@@ -454,6 +454,22 @@
       "production_integration": "PENDING",
       "actual_binary": "NOT_RUN",
       "run": 49733321860
+    },
+    "gap02": {
+      "status": "VERIFIED_SCOPED_IMPACT_CANDIDATE",
+      "source": "be1aa70742dbe67cce3b68d41589d1a69023cb8c",
+      "run": 49581472913,
+      "job": 152673767952,
+      "comparison": "Technical Lead supplied 79/85 identical, six outer runtime differences",
+      "native": false,
+      "libreoffice_metadata_visibility": "OPEN"
+    },
+    "gap01": {
+      "status": "RETRY_PENDING",
+      "failed_run": 49734659797,
+      "job": 153208731022,
+      "root_cause": "regression queried nonexistent production_report_versions",
+      "retry_commit": "c18a6b482bea4d02e627b9c9a7a6e056ade4b1fb"
     }
   }
 }
