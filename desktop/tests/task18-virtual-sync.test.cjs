@@ -6,7 +6,7 @@ const {buildProcessWorkbookLocal}=require('../electron/monthlyWorkbookLocal.cjs'
 const {readExcelChanges}=require('../electron/excelDbSync.cjs');
 const ExcelJS=require('exceljs');
 process.env.KTC_TASK18_RUNTIME_TEST='1';
-test('real workbook export and parser, note-only edit, stale replay, zero output and SQLite preservation',async()=>{
+test('real MAI workbook export/parser, API note-only mutation, stale replay, zero output and SQLite preservation',async()=>{
  const a=createAcceptance();
  try{
   const {apiUrl}=await a.listen(),headers={authorization:'Bearer '+a.testToken(),'content-type':'application/json'};
@@ -23,12 +23,16 @@ test('real workbook export and parser, note-only edit, stale replay, zero output
   const meta=book.getWorksheet('_KTC_SYNC'),cfg=JSON.parse(meta.getCell('A1').value);
   const sheet=book.getWorksheet(cfg.sheetName),col=k=>cfg.columns.find(c=>c.key===k).index;
   const rows=[];sheet.eachRow(row=>{if(row.getCell(col('id')).value===18001)rows.push(row.number);});assert.equal(rows.length,1);
-  sheet.getCell(rows[0],col('note')).value='virtual note only';
+  // MAI has no editable note column in the approved template. Exercise note-only at the synthetic API boundary, not a fabricated workbook column.
+  assert.equal(cfg.columns.some(c=>c.key==='note'),false);
+  const original=JSON.parse(meta.getCell('D3').value);
+  assert.equal(original.note,'synthetic only');
   await book.xlsx.writeFile(initial);
   const changes=(await readExcelChanges(initial,{readOnly:true})).changes;
-  assert.equal(changes.length,1);assert.deepEqual(changes[0].patch,{note:'virtual note only'});
+  assert.deepEqual(changes,[]);
+  const noteOnly=[{id:18001,expected_updated_at:meta.getCell('B3').value,patch:{note:'virtual note only'}}];
   const apply=changes=>a.request(apiUrl+'/production/excel-sync',{method:'POST',headers,body:JSON.stringify({changes})});
-  assert.equal((await apply(changes)).status,200);
+  assert.equal((await apply(noteOnly)).status,200);
   const stale=await apply(changes);assert.equal(stale.status,207);assert.equal((await stale.json()).results[0].code,'STALE_VERSION');
   const next=await exportFile('next.xlsx');assert.deepEqual((await readExcelChanges(next,{readOnly:true})).changes,[]);
   const b2=new ExcelJS.Workbook();await b2.xlsx.readFile(next);
