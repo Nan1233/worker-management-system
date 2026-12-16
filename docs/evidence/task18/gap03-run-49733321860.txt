@@ -1,0 +1,14 @@
+Run 49733321860 job 153204353483 SUCCESS
+Workflow source bd826294d936f0ed1d654d0627c74068bfb90ba6
+Frozen target 9c8cfbda1cb98b3a1e3846cdb82d6822e8552411
+2026-12-16T06:16:08.1866019Z HEAD is now at 9c8cfbd test(task18): restore archived notification fixture columns and verify real delivery [task18-gc-integration] [db-only]
+2026-12-16T06:16:16.1391500Z GAP03_BEFORE_EXPECTED_MODULE_NOT_FOUND Cannot find module '../../shared/xlbvSavedSummary.cjs'
+2026-12-16T06:16:16.6239509Z GAP03_RESOURCE_LOADED xlbvSavedSummary.cjs
+2026-12-16T06:16:16.6239968Z GAP03_RESOURCE_LOADED xlbvMappingCandidate.cjs
+2026-12-16T06:16:16.6240439Z GAP03_RESOURCE_LOADED xlbvWorkbookSheets.cjs
+2026-12-16T06:16:16.6240770Z GAP03_RESOURCE_LOADED xlbvWorkbookArithmetic.cjs
+2026-12-16T06:16:16.9688477Z GAP03_XLBV_RENDER_PASS plan=0 ratio=NULL score=NULL historical_mapping=UNAVAILABLE
+2026-12-16T06:16:16.9868603Z GAP03_SIMULATED_LAYOUT_PASS 9c8cfbda1cb98b3a1e3846cdb82d6822e8552411
+2026-12-16T06:16:17.0050305Z 25839e2b23bcb3e9ea3a315dff368d5f2df4e330c8e5649ff3bab3a21c1ce60b  validation/desktop/scripts/task18/test-xlbv-packaged-resources.cjs
+2026-12-16T06:16:17.0051119Z 6c3087d76ad567fc61b3c99e3312fec7742a8acccd688803ba4c26c7992f604f  target/desktop/package.json
+Scope: actual Node module loading and synthetic workbook render in simulated packaged layout only. No actual binary. Proposed fix verified; production integration pending authorization.
