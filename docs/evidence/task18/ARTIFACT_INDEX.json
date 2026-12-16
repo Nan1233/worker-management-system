@@ -326,6 +326,15 @@
       "scope": "SIMULATED_SERVICE_PASS, exit regression 1/1 and cleanup verified; no installer",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/virtual-updater-run-49713364570.txt"
+    },
+    {
+      "run": 49713638056,
+      "job": 153139963251,
+      "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+      "type": "Actual two-process Electron source restart",
+      "scope": "ACTUAL_SOURCE_RESTART PASS; synthetic profile, no installed package; workbook checksum equality asserted but digest not printed",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-restart-run-49713638056.txt"
     }
   ],
   "technical_checkpoint": {

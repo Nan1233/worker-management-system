@@ -1,0 +1,14 @@
+Source 8d58d367451e0343fe5ca7527352c81e1269b760; run 49713638056 job 153139963251 SUCCESS
+2026-12-16T03:53:30.4979304Z {"status":"PASS","scope":"ACTUAL_SOURCE_RESTART","phase":"initial","pid":3764,"identity":"b1b77e6b-e250-44c7-97eb-1de6490ddc13","revision":1,"reportCount":1,"mutations":1}
+2026-12-16T03:53:30.5015037Z {"status":"PASS","scope":"ACTUAL_SOURCE_RESTART","phase":"restart","pid":2696,"identity":"b1b77e6b-e250-44c7-97eb-1de6490ddc13","revision":1,"reportCount":1,"mutations":1}
+2026-12-16T03:53:30.5017283Z TASK18_TWO_PROCESS_RESTART_PASS [{"status":"PASS","scope":"ACTUAL_SOURCE_RESTART","phase":"initial","pid":3764,"identity":"b1b77e6b-e250-44c7-97eb-1de6490ddc13","revision":1,"reportCount":1,"mutations":1},{"status":"PASS","scope":"ACTUAL_SOURCE_RESTART","phase":"restart","pid":2696,"identity":"b1b77e6b-e250-44c7-97eb-1de6490ddc13","revision":1,"reportCount":1,"mutations":1}]
+2026-12-16T03:53:30.5018665Z TASK18_SOURCE_RESTART_VERIFIED
+2026-12-16T03:53:30.5983122Z Hash      : 7DF7A476C54361C3E35AE90167C874BBA276898C254B149DE1F7A6F0C4B8EF0F
+2026-12-16T03:53:30.5984404Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\virtual-restart.cjs
+2026-12-16T03:53:30.5992028Z Hash      : 591F5D9CB238A71BB92B637FCA1EA83144853B899A78BD8BF4AC9309886347E7
+2026-12-16T03:53:30.5993307Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\run-virtual-restart.cjs
+2026-12-16T03:53:30.5997831Z Hash      : 4B3DB79AF3B8C02B75223D82CF0F3AC6A0D0A59AEA9A526D6CF0E37E18DB8245
+2026-12-16T03:53:30.5999357Z Path      : D:\a\worker-management-system\worker-management-system\desktop\electron\task18Acceptance.cjs
+2026-12-16T03:53:30.6006260Z Hash      : E1701D38D5C5168CB1FA5B70AAB49AA5EB8E22981B3CB45366EDF27B6575691E
+2026-12-16T03:53:30.6007352Z Path      : D:\a\worker-management-system\worker-management-system\desktop\electron\launcher.cjs
+Workbook checksum equality asserted; literal digest not printed.

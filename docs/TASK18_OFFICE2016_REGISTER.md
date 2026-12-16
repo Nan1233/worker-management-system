@@ -374,3 +374,7 @@ Run 49712324266 application job 153135602065 actual Electron 45.6.0 PASS, revisi
 
 ## Virtual updater final PASS and source restart
 Run 49713364570 job 153139042336 SUCCESS, exit regression 1/1 and actual provider cleanup PASS. Evidence docs/evidence/task18/virtual-updater-run-49713364570.txt. Source-only two-process restart variant uses dedicated synthetic profile, no package. Actual KTC frontend remains separate; synthetic page/token injection not real login. No Native or independent admission. Task18 1/3, 85%.
+
+
+## Restart scoped PASS lock and final virtual batch
+Run 49713638056 job 153139963251 SUCCESS. PIDs 3764/2696, same identity, revision 1, one report and mutation, workbook checksum equality asserted. docs/evidence/task18/virtual-restart-run-49713638056.txt. Actual frontend build and alternative engine batch pending CI; no native equivalence or independent approval. Task18 1/3, 85%.

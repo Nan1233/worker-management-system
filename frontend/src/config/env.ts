@@ -4,7 +4,8 @@ const testApiOrigin = "https://ktc-be-test.nan978971.workers.dev";
 const testFrontendHostname = "ktc-fe-test.nan978971.workers.dev";
 const productionFrontendHostname = "ktc-frontend.nan978971.workers.dev";
 const isTestBuild = import.meta.env.MODE === "test";
-const isProductionBuild = import.meta.env.PROD && !isTestBuild;
+const isAcceptanceBuild = import.meta.env.MODE === "task18-acceptance";
+const isProductionBuild = import.meta.env.PROD && !isTestBuild && !isAcceptanceBuild;
 
 function normalizeApiBaseUrl(value: string): string {
   const normalized = value.replace(/\/+$/, "");
@@ -34,6 +35,7 @@ function normalizeApiBaseUrl(value: string): string {
  * TEST bundles cannot point at production; production bundles cannot point at TEST.
  */
 function resolveApiUrl(): string {
+  if(isAcceptanceBuild){if(typeof window==='undefined'||window.location.protocol!=='http:'||window.location.hostname!=='127.0.0.1'||configuredApiUrl)throw new Error('Task18 requires numeric loopback origin and no configured API');return window.location.origin+'/api';}
   if (typeof window !== "undefined") {
     const hostname = window.location.hostname.toLowerCase();
     if (isProductionBuild && hostname === testFrontendHostname) {

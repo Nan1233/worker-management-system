@@ -20,6 +20,7 @@ function requested(pkg, env, packaged) {
   if (env.KTC_TASK18_SESSION !== undefined && (!packaged || pkg.ktcTask18Package !== true || !/^[a-f0-9]{32}$/.test(env.KTC_TASK18_SESSION))) fail('invalid persistent session');
   if (packaged && enabled && (pkg.ktcTask18Package !== true || !env.KTC_TASK18_SESSION || env.KTC_TASK18_RUNTIME_TEST !== '1' || !env.KTC_TASK18_PHASE || ![1,2].includes(pkg.ktcTask18Schema))) fail('dedicated package requires explicit isolated runtime session');
   if (env.KTC_TASK18_SOURCE_RESTART !== undefined && (!enabled || packaged || env.KTC_TASK18_RUNTIME_TEST !== '1' || !/^[a-f0-9]{32}:(initial|restart)$/.test(env.KTC_TASK18_SOURCE_RESTART))) fail('invalid source restart session');
+  if(env.KTC_TASK18_REAL_UI !== undefined && (env.KTC_TASK18_REAL_UI!=='1'||!enabled||packaged||env.KTC_TASK18_RUNTIME_TEST!=='1'||env.KTC_TASK18_SOURCE_RESTART))fail('invalid real UI mode');
   if (enabled) {
     if (pkg.ktcStoreDistribution === true || pkg.ktcBundledFrontend === true) fail('incompatible package');
     for (const key of ['KTC_DESKTOP_ENV','KTC_API_URL','KTC_WEB_ORIGIN','KTC_EXPORT_ROOT','KTC_GIA_CONG_SAMPLE_ROOT','KTC_GIA_CONG_SAMPLE_MIRROR','KTC_AUTO_EXCEL_SYNC','KTC_TASK18_ROOT','KTC_TASK18_DATABASE','KTC_TASK18_API','DATABASE_URL','TIDB_DATABASE_URL','MYSQL_URL','DB_HOST','DB_NAME','DB_DATABASE']) {
@@ -128,12 +129,15 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
        (apiOnly && !u.pathname.startsWith('/api/'))) fail('URL outside loopback API');
     return u;
   }
+  const realUI=process.env.KTC_TASK18_REAL_UI==='1';
+  const ui=realUI?require('./task18RealUi.cjs').create({db,token:business.token,nonce}):null;
   const server=http.createServer(async (req,res)=>{
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     if(req.socket.remoteAddress!=='127.0.0.1' || req.headers.host!==new URL(origin).host){res.writeHead(403).end();return;}
     try{
       assertDatabase();
+      if(ui && !req.url.startsWith('/api/')){return ui.staticFile(req,res);}
       if(req.method==='GET' && req.url==='/'){
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end('<!doctype html><title>KTC Task18 isolated</title><h1>Task18 isolated validation</h1>');return;
       }
@@ -141,6 +145,7 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
       if(req.method==='GET' && req.url==='/api/health'){
         res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({isolated:true,database:'disposable.sqlite',session:nonce,reportCount:db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n}));return;
       }
+      if(ui && await ui.handle(req,res))return;
       await business.handle(req,res);
     }catch{res.writeHead(503).end();}
   });
@@ -172,7 +177,7 @@ function createAcceptance({persistent=false, kind, session, schema=1, phase='ini
     });
   }
   async function close(){if(closed)return;closed=true;await new Promise(resolve=>server.close(()=>resolve()));try{db.close();}finally{release();}}
-  return Object.freeze({root,persistent,kind,existing,schema,phase,identity:Object.freeze(identity),dirs:Object.freeze(dirs),database,assertPath,assertTree,assertDatabase,assertUrl,listen,request,close,runtimeTest,selectImport,takeImport,advancePreviewClock,previewNow,testToken:()=>{if(!runtimeTest)fail('runtime test control disabled');return business.token;},expireToken:()=>{if(!runtimeTest)fail('runtime test control disabled');business.expire();}});
+  return Object.freeze({root,persistent,kind,existing,schema,phase,identity:Object.freeze(identity),dirs:Object.freeze(dirs),database,rendererHeaders:raw=>{assertUrl(raw);return {'x-ktc-task18-session':nonce};},assertPath,assertTree,assertDatabase,assertUrl,listen,request,close,runtimeTest,selectImport,takeImport,advancePreviewClock,previewNow,testToken:()=>{if(!runtimeTest)fail('runtime test control disabled');return business.token;},expireToken:()=>{if(!runtimeTest)fail('runtime test control disabled');business.expire();}});
   } catch(error) {try{db?.close();}finally{release();}throw error;}
 }
 function activate(options){if(active)fail('duplicate activation');active=createAcceptance(options);return active;}

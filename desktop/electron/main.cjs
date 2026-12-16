@@ -1852,7 +1852,7 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedNavigation(url)) {
       void mainWindow.loadURL(url);
-    } else if (isSafeExternalUrl(url)) {
+    } else if (!acceptance && isSafeExternalUrl(url)) {
       void shell.openExternal(url);
     }
     return { action: 'deny' };
@@ -1861,7 +1861,7 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!isAllowedNavigation(url)) {
       event.preventDefault();
-      if (isSafeExternalUrl(url)) void shell.openExternal(url);
+      if (!acceptance && isSafeExternalUrl(url)) void shell.openExternal(url);
     }
   });
 
@@ -2205,6 +2205,9 @@ app.whenReady().then(async () => {
   if (!hasSingleInstanceLock || quitting) return;
   if (acceptance) {
     await session.defaultSession.setProxy({mode:'direct'});
+    if(process.env.KTC_TASK18_REAL_UI==='1') session.defaultSession.webRequest.onBeforeSendHeaders({urls:['<all_urls>']},(details,callback)=>{
+      try{const u=acceptance.assertUrl(details.url,false);callback({requestHeaders:u.pathname.startsWith('/api/')?{...details.requestHeaders,...acceptance.rendererHeaders(details.url)}:details.requestHeaders});}catch{callback({cancel:true});}
+    });
     session.defaultSession.webRequest.onBeforeRequest({urls:['<all_urls>']},(details,callback)=>{
       try { acceptance.assertUrl(details.url,false); callback({cancel:false}); } catch { callback({cancel:true}); }
     });
