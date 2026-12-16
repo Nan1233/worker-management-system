@@ -1307,6 +1307,18 @@
         "job": 153139963251,
         "result": "SUCCESS: actual two-process Electron source restart, synthetic profile",
         "path": "docs/evidence/task18/virtual-restart-run-49713638056.txt"
+      },
+      {
+        "source": "3072d93cadd18f58b0f824191d43d3e3967d7aac",
+        "run": 49747407883,
+        "job": 153250270813,
+        "type": "Actual two-process Electron source restart on current validation branch",
+        "result": "SUCCESS: two distinct PIDs, shared synthetic identity, local export twice, restart backup created, one SQLite report/one mutation/revision 1",
+        "path": "GitHub Actions job log only",
+        "storage_status": "LOG_ONLY",
+        "official_acceptance": false,
+        "independent_review": "NOT_BOUND",
+        "limitations": "No installed package, native dialog, authorized NAS, MAIN/TEST or distribution"
       }
     ],
     "of08": [
@@ -2339,25 +2351,69 @@
     "approval": false
   },
   "round_2_source_restart": {
-    "status": "RUN_REQUESTED",
+    "status": "SUCCESS",
     "validation_head_before_run": "e04286917ee8bad822d99276d1960f07d463039f",
+    "execution_commit": "3072d93cadd18f58b0f824191d43d3e3967d7aac",
     "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "run_id": 49747407883,
+    "job_id": 153250270813,
     "workflow": ".github/workflows/task18-source-restart.yml",
-    "scope": "Current validation branch Electron source restart; synthetic local profile/SQLite/workbook only; no package build, native dialog, installed package, MAIN or TEST.",
-    "reason": "main.cjs, launcher.cjs, platformPaths.cjs, securityPolicy.cjs, desktopHttpTransport.cjs and excelExportRoot.cjs differ from candidate/history source bindings; existing workflow exercises two-process runtime on the current branch. Reuse prior candidate-identical export/import/persistence module evidence; no full regression.",
-    "candidate_relative_source_components_identical": [
-      "desktop/electron/authToken.cjs",
-      "desktop/electron/preload.cjs",
-      "desktop/electron/excelDbSync.cjs",
-      "desktop/electron/monthlyWorkbookLocal.cjs",
-      "desktop/electron/monthlyWorkbookPhysicalEvents.cjs",
-      "desktop/electron/originalProcessExcelTemplate.cjs",
-      "desktop/electron/excelSnapshotCache.cjs",
-      "desktop/electron/excelImportReceiptStore.cjs",
-      "desktop/electron/excelRetryJournal.cjs",
-      "desktop/electron/autoUpdate.cjs",
-      "desktop/electron/updateChannel.cjs"
-    ],
-    "no_production_source_changes": true
+    "result": "SUCCESS",
+    "source_runtime": {
+      "electron": "45.6.0",
+      "node": "24.23.0",
+      "ready": true,
+      "processes": 2,
+      "distinct_pids": true,
+      "shared_synthetic_identity": "e715873f-a13a-4df3-a82e-98542662efc6",
+      "report_count": 1,
+      "mutation_count": 1,
+      "revision": 1,
+      "sqlite_integrity": "ok"
+    },
+    "observed": {
+      "initial_export": "SYNC_FINISH success=true; saved=true",
+      "restart_export": "SYNC_FINISH success=true; saved=true",
+      "restart_backup": "EXCEL_DAILY_BACKUP_CREATED",
+      "cleanup": "workflow SUCCESS"
+    },
+    "sha256": {
+      "desktop/scripts/task18/virtual-restart.cjs": "7df7a476c54361c3e35ae90167c874bba276898c254b149de1f7a6f0c4b8ef0f",
+      "desktop/scripts/task18/run-virtual-restart.cjs": "591f5d9cb238a71bb92b637fca1ea83144853b899a78bd8bf4ac9309886347e7",
+      "desktop/electron/task18Acceptance.cjs": "ef7028291b2e30683a1a4a099132cc6cab42230ea8500b5bc8d5c36b3e9d7d2e",
+      "desktop/electron/launcher.cjs": "e1701d38d5c5168cb1fa5b70aab49aa5eb8e22981b3cb45366edf27b6575691e"
+    },
+    "scope": "ACTUAL_SOURCE_RESTART; synthetic local profile, loopback API, SQLite and local workbook only; source Electron not installed Setup/Portable; no native file chooser; no native NAS/SMB; no MAIN/TEST; no installer build or publish.",
+    "storage_status": "LOG_ONLY",
+    "official_acceptance": false,
+    "independent_review": "NOT_BOUND"
+  },
+  "round_2_acceptance": {
+    "OF08": {
+      "status": "PARTIAL",
+      "source": "Candidate-relative export/import, workbook-builder, metadata, auth, preload and persistence helpers verified identical to prior evidence bindings; main/launcher/platform/security/transport/export-root require current runtime revalidation.",
+      "regression": "15/15 exact-target component/source contracts PASS in run 49722211981 (3 actual module tests + 12 startup/deployment/path contracts).",
+      "runtime": "Current validation branch Electron source restart run 49747407883 SUCCESS; actual React/Electron UI and simulated file selection existing run 49715939701; stale/zero/import flows previously exercised under synthetic runtime.",
+      "native": "NOT_RUN: native file chooser and installed exact candidate package interaction absent."
+    },
+    "OF09": {
+      "status": "PARTIAL",
+      "source": "backupExistingExcel, backupIncompatibleExcel, atomicOverwrite, assertNasWriteAllowed and saveMonthlyCopy code blocks byte-identical between candidate/current/prior restart source.",
+      "regression": "Local scratch fault-injection run 49745860107 verifies backup, exclusive lock rejection, partial staging preservation, retry, restore and source preservation. This is helper/local filesystem evidence, not actual NAS.",
+      "runtime": "Run 49747407883 source Electron local export across two processes; second process emitted EXCEL_DAILY_BACKUP_CREATED and completed saved=true.",
+      "native": "NOT_RUN: no authorized KTC SMB/NAS scratch share, network outage, remote lock-owner contention or SMB restore witness."
+    },
+    "OF10": {
+      "status": "PARTIAL",
+      "source": "Exact candidate and desktop/package.json identity retained; no package/runtime source change requiring rebuild.",
+      "regression": "Exact-candidate package run 49738246996 SUCCESS: 23 configured extraResources, four XLBV modules resolved from actual win-unpacked package resources, Setup/Portable archive/PE integrity PASS.",
+      "runtime": "Installed application startup NOT_RUN; this round's source Electron process is not installed Setup/Portable.",
+      "native": "NOT_RUN: upgrade/rollback with baseline, signing approval and independent review outstanding."
+    },
+    "no_product_source_changes": true,
+    "no_rebuild": true,
+    "no_publish": true,
+    "task18_progress_unchanged": "1/3",
+    "project_progress_unchanged": "85%"
   }
 }
