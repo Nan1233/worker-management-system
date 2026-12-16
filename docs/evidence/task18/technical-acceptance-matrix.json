@@ -2415,5 +2415,24 @@
     "no_publish": true,
     "task18_progress_unchanged": "1/3",
     "project_progress_unchanged": "85%"
+  },
+  "fast_mode_targeted_revalidation": {
+    "status": "RUN_REQUESTED",
+    "based_on_head": "b172cccac51abd42bc754cffa692a0cc29cca45c",
+    "tests": [
+      {
+        "workflow": ".github/workflows/task18-ipc-security.yml",
+        "job": "trust",
+        "scope": "Current validation branch Task18 HashRouter IPC trust boundary; one focused Node test."
+      },
+      {
+        "workflow": ".github/workflows/task18-virtual-network.yml",
+        "job": "loopback",
+        "scope": "Current validation branch actual HTTP loopback transport: 503 semantics, body deadline, connection reset, explicit retry."
+      }
+    ],
+    "reason": "Two runtime modules changed relative to the candidate and exact historical evidence; existing targeted workflows cover them without full regression or new workflow/test files.",
+    "no_package_build": true,
+    "no_source_mutation": true
   }
 }
