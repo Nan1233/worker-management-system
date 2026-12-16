@@ -8,11 +8,11 @@ const { spawn } = require('node:child_process');
 const { verifyBackupArtifact } = require('../services/disasterBackupArtifactService');
 const { defaultTargetDatabase, restoreId, assertSafeRestorePlan } = require('../services/disasterRestorePolicyService');
 const { transition, safeFingerprint } = require('../services/disasterRestoreLifecycleService');
+const { createStateExclusive, writeStateAtomic } = require('../services/disasterRestoreStateStore');
 
 function arg(name){ const i=process.argv.indexOf(name); return i>=0 ? process.argv[i+1] : null; }
 const has=(name)=>process.argv.includes(name);
 function runNode(script,args,env){ return new Promise((resolve,reject)=>{ const child=spawn(process.execPath,[script,...args],{cwd:path.resolve(__dirname,'..'),env,stdio:'inherit'}); child.on('error',reject); child.on('exit',(code)=>code===0?resolve():reject(Object.assign(new Error(`${path.basename(script)} exit ${code}`),{code:'RESTORE_PHASE_FAILED',exitCode:code}))); }); }
-async function writeState(file,state){ await fs.mkdir(path.dirname(file),{recursive:true}); const temp=file+'.'+crypto.randomUUID()+'.tmp'; try { await fs.writeFile(temp,JSON.stringify(state,null,2),{encoding:'utf8',flag:'wx',mode:0o600}); await fs.rename(temp,file); } finally { await fs.rm(temp,{force:true}); } }
 function targetConfig(){
   const host=String(process.env.KTC_RESTORE_DB_HOST||'').trim(); const user=String(process.env.KTC_RESTORE_DB_USER||'').trim(); const password=String(process.env.KTC_RESTORE_DB_PASSWORD||'');
   if(!host||!user||!password) throw Object.assign(new Error('Thiếu KTC_RESTORE_DB_HOST/USER/PASSWORD'),{code:'RESTORE_TARGET_CREDENTIALS_REQUIRED'});
@@ -65,17 +65,16 @@ async function main(){
     preCutoverActiveFingerprint:activeFingerprintFromEnv(),
     auditTrail:[],
   };
-  await fs.mkdir(path.dirname(stateFile),{recursive:true});
-  await fs.writeFile(stateFile,JSON.stringify(state,null,2),{encoding:'utf8',flag:'wx',mode:0o600});
+  await createStateExclusive(stateFile,state);
   try{
-    Object.assign(state,transition(state,'VERIFYING_BACKUP',{operatorAction:'RESTORE_VERIFY_BACKUP_START'})); await writeState(stateFile,state);
+    Object.assign(state,transition(state,'VERIFYING_BACKUP',{operatorAction:'RESTORE_VERIFY_BACKUP_START'})); await writeStateAtomic(stateFile,state);
     const artifact=await verifyBackupArtifact(file);
     state.backupSha256=artifact.sha256; state.backupFingerprint=artifact.sha256; state.backupCreatedAt=artifact.createdAt; state.backupFormat=artifact.format;
     state.schemaContractVersion=26;
     console.log(JSON.stringify({restore_id:id,dry_run:dryRun,backup_sha256:artifact.sha256,target:{host:targetHost||null,port:targetPort,database:target},active:{host:process.env.DB_HOST||null,port:process.env.DB_PORT||'4000',database:process.env.DB_NAME||null},action:dryRun?'VERIFY_AND_PLAN_ONLY':'STAGED_RESTORE_NO_CUTOVER'},null,2));
-    if(dryRun){ state.finalState='DRY_RUN_VERIFIED'; state.phase='DONE'; state.completedAt=new Date().toISOString(); await writeState(stateFile,state); return; }
+    if(dryRun){ state.finalState='DRY_RUN_VERIFIED'; state.phase='DONE'; state.completedAt=new Date().toISOString(); await writeStateAtomic(stateFile,state); return; }
 
-    Object.assign(state,transition(state,'RESTORING',{operatorAction:'RESTORE_TARGET_CREATE_AND_LOAD'})); await writeState(stateFile,state);
+    Object.assign(state,transition(state,'RESTORING',{operatorAction:'RESTORE_TARGET_CREATE_AND_LOAD'})); await writeStateAtomic(stateFile,state);
     const cfg=targetConfig(); const mysql=require('mysql2/promise'); const admin=await mysql.createConnection(cfg);
     try{
       const [exists]=await admin.query('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?',[target]);
@@ -85,21 +84,21 @@ async function main(){
 
     const env={...process.env,DB_HOST:cfg.host,DB_PORT:String(cfg.port),DB_USER:cfg.user,DB_PASSWORD:cfg.password,DB_NAME:target,DB_SSL:process.env.KTC_RESTORE_DB_SSL||'true',KTC_RESTORE_LOW_LEVEL:'YES',KTC_RUNTIME_ENV_CLASS:'DISPOSABLE'};
     await runNode(path.join(__dirname,'restoreDatabaseBackupIntoTarget.js'),['--file',file],env);
-    Object.assign(state,transition(state,'MIGRATING',{operatorAction:'RESTORE_VERIFY_DATABASE_CONTRACT'})); await writeState(stateFile,state);
+    Object.assign(state,transition(state,'MIGRATING',{operatorAction:'RESTORE_VERIFY_DATABASE_CONTRACT'})); await writeStateAtomic(stateFile,state);
     await runNode(path.join(__dirname,'verifyDatabaseSchema.js'),[],env);
-    Object.assign(state,transition(state,'VERIFYING',{operatorAction:'RESTORE_VERIFY_SCHEMA_AND_DATA'})); await writeState(stateFile,state);
+    Object.assign(state,transition(state,'VERIFYING',{operatorAction:'RESTORE_VERIFY_SCHEMA_AND_DATA'})); await writeStateAtomic(stateFile,state);
     await runNode(path.join(__dirname,'verifyDatabaseSchema.js'),[],env); state.schemaReady=true; state.schemaStatus='READY';
     await runNode(path.join(__dirname,'checkDatabaseIntegrity.js'),[],env);
     await runNode(path.join(__dirname,'verifyDisasterRestoreData.js'),[],env); state.integrityReady=true;
-    Object.assign(state,transition(state,'INVALIDATING_SESSIONS',{operatorAction:'RESTORE_INVALIDATE_SESSIONS'})); await writeState(stateFile,state);
+    Object.assign(state,transition(state,'INVALIDATING_SESSIONS',{operatorAction:'RESTORE_INVALIDATE_SESSIONS'})); await writeStateAtomic(stateFile,state);
     await runNode(path.join(__dirname,'invalidateRestoredSessions.js'),[],env); state.sessionsInvalidated=true;
     await runNode(path.join(__dirname,'verifyDatabaseSchema.js'),[],env);
     const observed=await collectVerifiedTargetState(cfg,target); Object.assign(state,observed);
     if(state.schemaStatus !== 'READY') throw Object.assign(new Error('Final restored database contract is not READY'),{code:'RESTORE_DATABASE_CONTRACT_INVALID'});
     if(state.activeSessionsRemaining !== 0) throw Object.assign(new Error('Restored active sessions remain after invalidation'),{code:'RESTORE_ACTIVE_SESSIONS_REMAIN'});
     state.restoreVerifiedAt=new Date().toISOString();
-    Object.assign(state,transition(state,'VERIFIED_NOT_ACTIVATED',{operatorAction:'RESTORE_VERIFIED_NOT_ACTIVATED'})); state.phase='DONE'; state.completedAt=state.restoreVerifiedAt; await writeState(stateFile,state);
+    Object.assign(state,transition(state,'VERIFIED_NOT_ACTIVATED',{operatorAction:'RESTORE_VERIFIED_NOT_ACTIVATED'})); state.phase='DONE'; state.completedAt=state.restoreVerifiedAt; await writeStateAtomic(stateFile,state);
     console.log(`[KTC][F16] STAGED RESTORE VERIFIED restore_id=${id} target=${target} CUTOVER=NOT_PERFORMED`);
-  }catch(error){ state.finalState='FAILED'; state.phase='FAILED'; state.failureCode=error.code||'RESTORE_FAILED'; state.failedAt=new Date().toISOString(); state.auditTrail=[...(state.auditTrail||[]),{at:state.failedAt,action:'RESTORE_FAILED',code:state.failureCode}]; await writeState(stateFile,state).catch(()=>{}); throw error; }
+  }catch(error){ state.finalState='FAILED'; state.phase='FAILED'; state.failureCode=error.code||'RESTORE_FAILED'; state.failedAt=new Date().toISOString(); state.auditTrail=[...(state.auditTrail||[]),{at:state.failedAt,action:'RESTORE_FAILED',code:state.failureCode}]; await writeStateAtomic(stateFile,state).catch(()=>{}); throw error; }
 }
 main().catch((e)=>{ console.error(`[KTC][F16] Restore failed: ${e.code||'RESTORE_FAILED'}`); process.exitCode=1; });
