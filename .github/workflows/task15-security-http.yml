@@ -148,3 +148,21 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test tests/task19-jwt-audience.test.js tests/refresh-environment-isolation.test.js tests/cloudflare-deployment-profile.test.js
+
+  task19-final-source-isolation:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task19-final]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check controllers/mobileProfileController.js
+      - run: node --test tests/task19-mobile-credential-isolation.test.js tests/task19-jwt-audience.test.js tests/refresh-environment-isolation.test.js tests/auth-token-identity-binding.test.cjs

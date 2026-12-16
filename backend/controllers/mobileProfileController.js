@@ -1,9 +1,26 @@
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const isCloudflareWorker =
   process.env.KTC_CLOUDFLARE_WORKER === "true" ||
   Boolean(globalThis.__KTC_CLOUDFLARE_WORKER);
+
+function deploymentEnvironment(){
+ const value=String(process.env.KTC_ENVIRONMENT||'').trim().toLowerCase();
+ if(['test','main','production'].includes(value)) return value;
+ const error=new Error('Mobile credential environment is required');error.status=503;error.code='MOBILE_CREDENTIAL_ENVIRONMENT_INVALID';error.isPublic=true;throw error;
+}
+function expectedMobileCredential(req){
+ const environment=deploymentEnvironment();
+ const supplied=String(req?.query?.credential||'').trim();
+ const secret=String(process.env.KTC_MOBILE_QR_SECRET||'').trim();
+ if(secret.length<32){const error=new Error('Mobile QR credential is unavailable');error.status=503;error.code='MOBILE_CREDENTIAL_UNAVAILABLE';error.isPublic=true;throw error;}
+ const expected=environment+'.'+crypto.createHmac('sha256',secret).update('ios-profile:'+environment).digest('hex');
+ const valid=supplied.length===expected.length && crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
+ if(!valid){const error=new Error('Mobile QR credential is invalid for this environment');error.status=401;error.code='MOBILE_CREDENTIAL_ENVIRONMENT_MISMATCH';error.isPublic=true;throw error;}
+ return environment;
+}
 
 function getIosProfilePath() {
   return path.resolve(
@@ -26,7 +43,8 @@ function getIosProfilePath() {
  * response MIME type is application/x-apple-aspen-config.  Do not return a
  * SPA page, JSON wrapper, redirect or Content-Disposition attachment here.
  */
-exports.deliverIosProfile = (_req, res, next) => {
+exports.deliverIosProfile = (req, res, next) => {
+  try { expectedMobileCredential(req); } catch (error) { return next(error); }
   if (isCloudflareWorker) {
     const error = new Error("Hồ sơ cài đặt iPhone chưa được hỗ trợ trực tiếp trên Cloudflare Worker");
     error.status = 501;
@@ -60,8 +78,9 @@ exports.deliverIosProfile = (_req, res, next) => {
  * to /api/mobile/ios-profile; this page is useful when the link is shared in
  * chat and the user wants an explicit install button.
  */
-exports.getIosInstallPage = (req, res) => {
-  const profileUrl = "/api/mobile/ios-profile";
+exports.getIosInstallPage = (req, res, next) => {
+  let credential; try { expectedMobileCredential(req); credential=encodeURIComponent(String(req.query.credential)); } catch(error) { return next(error); }
+  const profileUrl = "/api/mobile/ios-profile?credential="+credential;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   return res.send(`<!doctype html>
@@ -91,3 +110,5 @@ exports.getIosInstallPage = (req, res) => {
 </body>
 </html>`);
 };
+
+exports._test={deploymentEnvironment,expectedMobileCredential};
