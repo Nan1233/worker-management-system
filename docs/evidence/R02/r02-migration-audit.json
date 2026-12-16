@@ -1,0 +1,83 @@
+{
+  "release_id": "R02-Database-first",
+  "generated_at": "2026-12-16",
+  "repository": "Nan1233/worker-management-system",
+  "branch": "release/integration-2026-12-16",
+  "source_commit_sha": "033e606f2be6ada35cc68c6c954e98374f822a3d",
+  "category": "migration-source-audit",
+  "status": "PASS",
+  "audit_scope": "Static inspection of migration manifest and all SQL files currently present in backend/migrations; no SQL executed.",
+  "manifest": {
+    "path": "backend/migrations/manifest.json",
+    "latestVersion": 44,
+    "latestMigration": "066_gc_worker_group_version.sql",
+    "entry_count": 44
+  },
+  "directory": {
+    "path": "backend/migrations",
+    "present_sql_files": 9,
+    "files": [
+      "028_report_edit_proposals.sql",
+      "060_remove_product_aliases.sql",
+      "061_gc_product_calculation_policy.sql",
+      "062_gc_machine_participation_intervals.sql",
+      "063_can_kg_quantity_precision.sql",
+      "064_gc_kqd_first_enabled.sql",
+      "065_gc_independent_accounting.sql",
+      "066_gc_worker_group_version.sql",
+      "067_manual_idempotency_lookup_indexes.sql"
+    ]
+  },
+  "findings": [
+    {
+      "test_id": "R02-MIG-001",
+      "status": "PASS",
+      "expected": "Manifest treated as historical metadata, not executable runner input",
+      "actual": "Database-first source guard tests passed; package/runtime entrypoints do not invoke migration manifest",
+      "evidence_source": "backend/tests/database-first-no-migrations.test.js; job 153463537927"
+    },
+    {
+      "test_id": "R02-MIG-002",
+      "status": "PASS",
+      "expected": "Identify destructive/unlisted operator SQL",
+      "actual": "060_remove_product_aliases.sql is unlisted and contains DROP TABLE IF EXISTS; 067_manual_idempotency_lookup_indexes.sql is unlisted and marked MANUAL ONLY",
+      "evidence_source": "Static source read of both SQL files"
+    },
+    {
+      "test_id": "R02-MIG-003",
+      "status": "PASS",
+      "expected": "Identify manifest references absent from current SQL directory",
+      "actual": "Manifest references 060_schema_gaps_encoding_updated_by_standard_source_20261022.sql, not present in current migrations directory; historical manifest has 44 entries while 9 SQL files are currently present",
+      "evidence_source": "GitHub directory listing and manifest.json"
+    },
+    {
+      "test_id": "R02-MIG-004",
+      "status": "PASS",
+      "expected": "Classify repeatability and recovery characteristics from SQL text",
+      "actual": "028 uses CREATE TABLE IF NOT EXISTS; 061 uses ON DUPLICATE KEY UPDATE; 064 uses ADD COLUMN IF NOT EXISTS; 062/065/066 include unguarded ADD COLUMN; 063 includes unguarded MODIFY COLUMN; 060 is destructive; 067 uses information_schema guards and dynamic DDL",
+      "evidence_source": "Static inspection of nine migration SQL files"
+    }
+  ],
+  "migration_classification": {
+    "028_report_edit_proposals.sql": "CREATE TABLE IF NOT EXISTS; no transaction/rollback block",
+    "060_remove_product_aliases.sql": "Destructive DROP TABLE IF EXISTS; manual/operator-only; backup and deployed-code prerequisites in comments",
+    "061_gc_product_calculation_policy.sql": "Repeatable upsert via ON DUPLICATE KEY UPDATE",
+    "062_gc_machine_participation_intervals.sql": "Two unguarded ALTER TABLE ADD COLUMN statements plus machine capacity UPDATE; repeat application not guarded",
+    "063_can_kg_quantity_precision.sql": "Eight ALTER TABLE MODIFY COLUMN operations; no explicit precondition guard or rollback block",
+    "064_gc_kqd_first_enabled.sql": "ADD COLUMN IF NOT EXISTS plus deterministic UPDATE",
+    "065_gc_independent_accounting.sql": "CREATE TABLE IF NOT EXISTS followed by unguarded ALTER TABLE ADD COLUMN",
+    "066_gc_worker_group_version.sql": "Unguarded ALTER TABLE ADD COLUMN",
+    "067_manual_idempotency_lookup_indexes.sql": "MANUAL ONLY; validates generated-column/index definitions through information_schema and conditionally applies DDL; absent from manifest"
+  },
+  "live_migration_execution": "NOT_EXECUTED",
+  "disposable_ddl_replay": "NOT_EXECUTED",
+  "dependency_graph_complete": false,
+  "rollback_strategy": "NOT_ESTABLISHED",
+  "backup_restore": "NOT_EXECUTED",
+  "limitations": [
+    "This is static source inspection only.",
+    "No SQL was executed, no database was connected, and no disposable database was provisioned.",
+    "Actual prerequisites, TiDB DDL compatibility, idempotency under live metadata, data preservation, partial-failure recovery, and rollback remain unverified.",
+    "The historical manifest does not establish a safe execution order or prove that missing historical files are required for the current baseline."
+  ]
+}
