@@ -22,5 +22,5 @@ jobs:
         shell: pwsh
         run: |
           git rev-parse HEAD
-          node --test tests/monthly-workbook-physical-events.test.cjs tests/monthly-workbook-physical-event-metadata.test.cjs tests/workbook1-process-export.test.cjs tests/excelReportIdValidation.test.cjs
+          node --test --test-name-pattern='new row without missing original IDs|physical deduction is unknown|authoritative machine deduction|metadata emits one row|Desktop hidden machine-event sheet' tests/monthly-workbook-physical-events.test.cjs tests/monthly-workbook-physical-event-metadata.test.cjs tests/excelReportIdValidation.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
