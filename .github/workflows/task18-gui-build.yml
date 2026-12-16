@@ -29,6 +29,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Targeted custody regression
+        shell: pwsh
+        run: |
+          python desktop/scripts/task18/test_candidate_custody.py -v
+          if($LASTEXITCODE){throw 'Custody regression failed'}
       - name: Build independent acceptance package
         shell: pwsh
         run: |

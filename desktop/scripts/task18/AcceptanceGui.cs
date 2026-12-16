@@ -66,6 +66,13 @@ static class AcceptanceGui {
         File.WriteAllText(log,output.Result+"\r\n"+error.Result,new UTF8Encoding(false));
         return p.ExitCode;
     }
+    static void RejectReparse(string path) {
+        string p=Path.GetFullPath(path);
+        while(!String.IsNullOrEmpty(p)) {
+            if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Reparse point not allowed: "+p);
+            p=Path.GetDirectoryName(p);
+        }
+    }
     static bool SeparateRoots(string a,string b) {
         a=Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
         b=Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
@@ -188,6 +195,7 @@ static class AcceptanceGui {
                         if(selected==null||!authorized||custodyManifest==null||candidateSelected==null) {
                             summary+="Artifact và Office2016: BLOCK_ENV - chưa có bộ file được phép sử dụng.\r\n";
                         } else {
+                            RejectReparse(selected);RejectReparse(candidateSelected);RejectReparse(custodyManifest);
                             string delivery=Path.Combine(selected,"delivery-manifest.json");
                             string fixtures=Path.Combine(selected,"fixtures","manifest.json");
                             string catalog=Path.Combine(root,"trusted-manifests.sha256");
@@ -195,6 +203,8 @@ static class AcceptanceGui {
                                 summary+="Artifact và Office2016: BLOCK_TRUST - thiếu manifest.\r\n";
                             } else {
                                 // Hold both manifest files read-only through verification/COM.
+                                RejectReparse(delivery);RejectReparse(fixtures);
+                                foreach(string entry in Directory.GetFiles(Path.Combine(selected,"fixtures"),"*.xlsx"))RejectReparse(entry);
                                 using(var deliveryLock=new FileStream(delivery,FileMode.Open,FileAccess.Read,FileShare.Read))
                                 using(var fixtureLock=new FileStream(fixtures,FileMode.Open,FileAccess.Read,FileShare.Read)) {
                                     if(!TrustedPair(catalog,delivery,fixtures)) {
@@ -205,6 +215,8 @@ static class AcceptanceGui {
                                             throw new InvalidDataException("FAIL - manifest custody phải được cung cấp độc lập.");
                                         if(!SeparateRoots(selected,candidateSelected) || !SeparateRoots(candidateSelected,custodyManifest))
                                             throw new InvalidDataException("FAIL - candidate và manifest phải nằm ngoài delivery và độc lập.");
+                                        RejectReparse(Path.Combine(candidateSelected,"KTC-Production-Control-Setup.exe"));
+                                        RejectReparse(Path.Combine(candidateSelected,"KTC-Production-Control.exe"));
                                         using(var custodyLock=new FileStream(custodyManifest,FileMode.Open,FileAccess.Read,FileShare.Read))
                                         using(var setupLock=new FileStream(Path.Combine(candidateSelected,"KTC-Production-Control-Setup.exe"),FileMode.Open,FileAccess.Read,FileShare.Read))
                                         using(var portableLock=new FileStream(Path.Combine(candidateSelected,"KTC-Production-Control.exe"),FileMode.Open,FileAccess.Read,FileShare.Read)) {

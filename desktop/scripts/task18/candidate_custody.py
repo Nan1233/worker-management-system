@@ -3,6 +3,7 @@ import hashlib
 import pathlib
 import re
 import subprocess
+import stat
 
 CANDIDATE = '1256c7bf0abe7de9d8a5080e7034a37521d55f26'
 TREE = 'cb5026b31341c2d7647d4006681c926148eb4196'
@@ -14,6 +15,14 @@ def verify_checkout(repo):
     if git('rev-parse', 'HEAD') != CANDIDATE or git('rev-parse', 'HEAD:desktop') != TREE or git('status', '--porcelain', '--untracked-files=all'):
         raise ValueError('candidate checkout mismatch')
 
+def reject_reparse(path):
+    p = pathlib.Path(path).absolute()
+    for part in (p, *p.parents):
+        info = part.lstat()
+        if part.is_symlink() or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError('reparse point not allowed')
+    return p
+
 def verify_packages(root, manifest):
     # Caller must obtain the manifest independently from an authorized custodian.
     if manifest.get('candidate') != CANDIDATE or manifest.get('tree') != TREE:
@@ -21,11 +30,14 @@ def verify_packages(root, manifest):
     entries = manifest.get('files', [])
     if len(entries) != 2 or {e.get('name') for e in entries} != set(NAMES):
         raise ValueError('package inventory mismatch')
-    root = pathlib.Path(root).resolve()
+    root = reject_reparse(root).resolve()
     for e in entries:
         p = root / e['name']
         if p.is_symlink() or not p.is_file() or p.resolve().parent != root:
             raise ValueError('package missing or unsafe')
+        reject_reparse(p)
+        if p.stat().st_nlink != 1:
+            raise ValueError('hardlink not allowed')
         if not re.fullmatch(r'[a-f0-9]{64}', e.get('sha256', '')) or type(e.get('bytes')) is not int or e['bytes'] <= 0:
             raise ValueError('invalid package metadata')
         with p.open('rb') as f:

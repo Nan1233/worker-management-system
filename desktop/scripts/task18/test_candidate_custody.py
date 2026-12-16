@@ -11,6 +11,35 @@ class CustodyTests(unittest.TestCase):
             c.verify_checkout('.')
             self.assertEqual(git.call_args_list[1].args[0][-1], 'HEAD:desktop')
 
+    def test_junction_and_hardlink(self):
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            real = root / 'real'
+            real.mkdir()
+            alias = root / 'alias'
+            if os.name == 'nt':
+                subprocess.run(['cmd', '/c', 'mklink', '/J', str(alias), str(real)], check=True, capture_output=True)
+            else:
+                alias.symlink_to(real, target_is_directory=True)
+            try:
+                with self.assertRaisesRegex(ValueError, 'reparse'):
+                    c.reject_reparse(alias)
+            finally:
+                if os.name == 'nt':
+                    alias.rmdir()
+                else:
+                    alias.unlink()
+            entries = []
+            for name in c.NAMES:
+                p = real / name
+                p.write_bytes(b'synthetic')
+                entries.append(dict(name=name, bytes=9, sha256=hashlib.sha256(b'synthetic').hexdigest()))
+            os.link(real / c.NAMES[0], root / 'hardlink')
+            with self.assertRaisesRegex(ValueError, 'hardlink'):
+                c.verify_packages(real, dict(candidate=c.CANDIDATE, tree=c.TREE, files=entries))
+
     def test_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
