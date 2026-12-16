@@ -519,3 +519,28 @@ No new source/test/build was justified after the last validated HEAD. Exact-curr
 Important distinctions: packaged-runtime and virtual-real-ui use injected file selection (acceptance.selectImport/takeImport) rather than Native dialog.showOpenDialog; virtual-smb.ps1 targets a local loopback administrative share, not company NAS; packaged-acceptance checks out the triggering validation ref and is budget-gated, while the retained exact-candidate package run has zero retained artifacts. These paths cannot honestly be promoted to native PASS.
 
 No further GitHub-only action can close the remaining native gates without the external resources listed above. Independent review and final closure remain ineligible. Do not change criteria, run a replacement engine, publish, sign or transition Task19.
+
+
+## External Native Acceptance readiness — single operator session — 2026-12-16
+
+| Area | Prepared from existing source/evidence | Native work still required |
+|---|---|---|
+| Office OF-01–07 | AcceptanceGui.cs + verify-office2016.ps1 already provide trusted bundle gate, Excel COM identity, native open/recalc/save/reopen, blank/NULL/zero/formula checks, metadata snapshot, formula error scan and evidence ZIP; OF-06 is explicitly MANUAL_REQUIRED. | Licensed interactive Excel 2016, About screenshot, trusted same-run delivery+9-fixture bundle, repair prompt witness. |
+| Desktop OF-08 | Candidate and validation main.cjs both contain native dialog.showOpenDialog for XLSX import behind trusted IPC; existing export/import/restart/stale/duplicate synthetic runtime evidence retained. | Installed exact-candidate Setup/Portable; actual user-visible Open dialog; actual import/export and restart evidence. Prior harness's takeImport path is not a chooser witness. |
+| NAS OF-09 | Existing UNC probe checks backup, exclusive lock rejection, partial preservation, retry, restore, source hash; AcceptanceGui can invoke it on a supplied authorized UNC. | Authorized KTC UNC and separate actual application export path check; controlled network interruption, remote contention and restoration witness. Local drive$ is not NAS. |
+| Installer OF-10 | Exact candidate package evidence run 49738246996 gives Setup/Portable SHA256, PE/archive/resource checks. | Actual binary bytes (not retained), isolated install host, valid baseline and upgrade/rollback, data preservation; signing identity approval. |
+| Independent review | Evidence ZIP/checksum design already exists. | Named eligible reviewer must independently reconcile source, package SHA, fixture pair, runtime/NAS/Office evidence and sign disposition. |
+| Final closure | Master/Office/matrix schemas already exist. | Only after every criterion evidence is complete and independent review is approved. |
+
+### Single-pass sequence
+1. Custody/preflight: secure exact candidate installers and matching hashes, valid baseline, same-run trusted AcceptanceGui bundle with all nine fixtures, licensed Excel host, isolated profile, and authorized NAS scratch UNC.
+2. Record host/Excel edition/build/architecture and verify all input SHA256 before opening files.
+3. Install/run exact-candidate Setup and Portable in separate isolated profiles. Export one synthetic report, use the application's actual Import action and observe Windows Open dialog, preview/apply the workbook, verify report ID/version/revision, replay and stale rejection, restart and re-export.
+4. Select the authorized UNC export root in the actual app; run synthetic export/backup. Under NAS owner's controlled window, perform interruption/recovery, lock, partial-write, retry, restore and source-preservation checks.
+5. Launch AcceptanceGui once, choose the trusted delivery bundle, attest Excel license and permissions, provide the same UNC scratch, run OF-01–07 plus its filesystem primitive probe, then export the evidence ZIP. Observe repair prompts manually.
+6. Test upgrade from the identified baseline and rollback to baseline; compare data identity, reports, revisions, installer hashes and Authenticode status.
+7. Reconcile evidence SHA256 and submit the ZIP, app logs and installer provenance to an independent reviewer. Do not treat tool-generated summary as independent approval.
+
+The single AcceptanceGui does not replace the KTC Desktop app test; it does not drive the app's native chooser or verify installed exact-candidate startup. No current one-command workflow combines these two runtimes without changing the existing acceptance design.
+
+**Input blockers:** (a) retained exact-candidate Setup/Portable bytes; Actions run 49738246996 has zero artifacts, (b) valid prior installer baseline, (c) licensed interactive Excel 2016 host, (d) same-run trusted GUI/delivery/fixture bundle — checked-in trust catalog is empty and older run-49537429300 manifest is for source d8747a..., not candidate, (e) authorized KTC SMB/UNC scratch and interruption window, (f) signing approval if requested, (g) independent reviewer. No build, upload, publication or approval made in this preparation pass.

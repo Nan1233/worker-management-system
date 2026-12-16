@@ -2525,5 +2525,97 @@
       "D7_F_G_H": "UNKNOWN_MAPPING",
       "TASK19": "NOT_STARTED"
     }
+  },
+  "external_acceptance_readiness": {
+    "assessed_head": "a725f6661e5257f12302512a1f37e5b0af38ddae",
+    "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "assessed_at": "2026-12-16",
+    "status": "PREPARED_EXTERNAL_ONE_PASS_NOT_RUN",
+    "source_findings": {
+      "native_file_chooser": {
+        "status": "SOURCE_VERIFIED_RUNTIME_NOT_RUN",
+        "candidate_main_blob": "784effdf28267ecc6151164f361f9649ef959058",
+        "validation_main_blob": "7105ce8f1bedbec17228ede1edc8078d7eeaa0d3",
+        "behavior": "handlePreviewReportImport calls Electron dialog.showOpenDialog(mainWindow, openFile, xlsx filter); cancellation is handled; selected path is resolved, size-checked, SHA checked before/after read.",
+        "ipc": "ktc-preview-report-import is registered through handleTrustedIpc; sender trust and mainWindow.webContents ownership are checked.",
+        "acceptance_override": "validation branch's acceptance.runtimeTest path uses takeImport() instead of dialog; that test path is not native chooser evidence.",
+        "evidence_scope": "Source only; actual installed exact-candidate dialog not observed."
+      },
+      "office_bundle": {
+        "gui_source": "desktop/scripts/task18/AcceptanceGui.cs",
+        "gui_blob": "c62ec7d356c8a269b822f370c44fea2f70a2f65a",
+        "office_harness": "desktop/scripts/task18/verify-office2016.ps1",
+        "office_blob": "09b753a513009a4734e84a33d7927263f73437d5",
+        "trusted_catalog_blob": "d294115b4ee55131ceff194e8b4183ae59297ba7",
+        "trusted_catalog": "EMPTY_BY_DESIGN",
+        "tool_scope": "Existing GUI combines delivery/fixture provenance verification, licensed Excel 2016 witness, Office COM checks and optional UNC scratch probe into one run and one ZIP. It does not perform KTC app native file chooser or installed Setup/Portable acceptance.",
+        "trust_requirement": "GUI embeds a same-run delivery-manifest SHA256 + fixtures/manifest SHA256 pair. The checked-in catalog is intentionally empty; standalone compile cannot approve arbitrary bundles.",
+        "current_same_run_pipeline": "task18-dedicated-delivery.yml builds a GUI with a same-run trusted pair, but that normal D6 path packages the triggering validation source; it is not an exact-candidate Setup/Portable bundle. Technical push is logs-only; retained bundle requires explicit dispatch approval."
+      },
+      "nas": {
+        "helper": "verify-office2016.ps1 Invoke-KtcNasProbe",
+        "scope": "Writes a synthetic scratch subtree under an authorized UNC and checks backup, exclusive lock rejection, partial staging preservation, retry, restore and source preservation.",
+        "disposition": "This is actual UNC filesystem I/O when given an authorized SMB path, but it is still a synthetic file primitive probe, not full KTC application NAS workflow and not network interruption evidence.",
+        "virtual_smb": "virtual-smb.ps1 uses a local administrative loopback share; do not use it as KTC NAS proof."
+      },
+      "installer": {
+        "exact_candidate_run": 49738246996,
+        "setup_sha256": "6c5a1776f0a8b28c5e784be4355b34d432f23ea85a0138c13f91c2bb01729674",
+        "portable_sha256": "89175c212a8deff4382129b75ffaf0fa02e0bc1f7e0fd31b130c7000cbb1121e",
+        "retention": "NONE; Actions artifact list empty",
+        "startup": "NOT_RUN",
+        "upgrade_rollback": "NOT_RUN",
+        "signing": "NotSigned; no approval",
+        "disposition": "Do not substitute another version or rebuild validation HEAD as candidate."
+      },
+      "rejected_stale_bundle": {
+        "manifest_path": "docs/evidence/task18/delivery-run-49537429300-manifest.json",
+        "manifest_blob": "d824ad80052e655ff9d20f495f3253733234111b",
+        "source": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
+        "run": 49537429300,
+        "reason": "Manifest source differs from locked candidate; do not reuse as exact-candidate acceptance input."
+      },
+      "fixture_retention": {
+        "fixture_contract_run": 49745860155,
+        "package_run": 49738246996,
+        "artifacts_retained": false,
+        "reason": "Both GitHub Actions artifact lists are empty; fixture-contract PASS does not retain nine XLSX fixture bytes."
+      }
+    },
+    "required_inputs": [
+      "Interactive Windows machine with licensed Microsoft Excel 2016, working Excel COM, owner File > Account > About Excel edition/build screenshot, and captured architecture.",
+      "A trusted same-run acceptance bundle: KTC-Task18-Acceptance.exe, delivery-manifest.json, fixtures/manifest.json and all nine XLSX fixtures, with the delivery+fixture SHA pair embedded in the GUI. Must be produced/retained under authorized D6 artifact procedure; checked-in trust catalog is empty.",
+      "Exact candidate Setup and Portable binary bytes matching the two SHA256 values from run 49738246996; binaries are not retained by GitHub Actions. Also an authorized, identified baseline installer/version and its SHA256 for upgrade/rollback comparison.",
+      "Dedicated KTC NAS/SMB scratch UNC with explicit create/write/rename/delete/restore rights and an owner to coordinate a safe network-interruption window. Do not use drive$ loopback.",
+      "Isolated Windows user profile and scratch export/import directories; no MAIN/TEST endpoint or production records.",
+      "Signing identity/approval if signing is within closure scope; named independent reviewer for final acceptance."
+    ],
+    "one_pass_sequence": [
+      "Preflight and custody: verify all exact SHA256 values, candidate identity and baseline identity; record host OS/architecture and Excel About evidence; confirm Excel COM; confirm authorized SMB scratch UNC and isolated profile.",
+      "Install and launch the exact-candidate Setup and Portable in isolated profiles; record Authenticode status and executable hashes; confirm APP_READY and packaged/profile isolation.",
+      "In the actual KTC application UI, export one synthetic approved report, invoke the real Import action and observe the native Windows Open dialog (not acceptance.takeImport); select the prepared KTC XLSX; preview/apply; verify report ID, updated_at/revision, stale rejection, duplicate replay rejection and re-export.",
+      "Exercise actual application export to the authorized UNC scratch path; record backup and source hashes; with NAS owner coordinating, perform the approved network interruption/recovery and verify lock, partial write, retry, restore and original-file preservation.",
+      "Run KTC-Task18-Acceptance.exe once: select the trusted same-run bundle, attest licensed Excel 2016 and bundle authorization, optionally provide the same authorized UNC scratch, execute OF-01–07 and the UNC scratch primitive probe, then export the evidence ZIP.",
+      "Perform Setup upgrade and rollback against the identified baseline in the isolated profile; verify data identity, report/revision preservation, before/after hashes and signing status.",
+      "Run checksum reconciliation and hand the complete ZIP, runtime logs and installer hashes to an independent reviewer; reviewer records disposition separately."
+    ],
+    "known_limits": [
+      "AcceptanceGui plus verify-office2016 can cover Office COM and a synthetic UNC primitive probe in one operator run, but OF-06 repair observation still requires a human witness; the COM harness cannot infer that no repair prompt appeared.",
+      "There is no existing one-command runner that combines installed exact-candidate KTC UI, actual native file chooser, full app NAS workflow/network interruption, and Office GUI. Do not claim these are automated by the existing separate harnesses.",
+      "The D6 same-run GUI output is not currently a retained exact-candidate native packet. No artifact exists for the exact candidate package or fixture run."
+    ],
+    "no_source_change": true,
+    "no_workflow_run": true,
+    "no_new_test": true,
+    "no_package_build": true,
+    "official_acceptance": false,
+    "OF01_07": "BLOCKED_PARTIAL",
+    "OF08": "PARTIAL",
+    "OF09": "PARTIAL",
+    "OF10": "PARTIAL",
+    "independent_review": "NOT_APPROVED",
+    "final_closure": "NOT_ELIGIBLE",
+    "task18_progress": "1/3",
+    "project_progress": "85%"
   }
 }
