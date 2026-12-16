@@ -429,7 +429,22 @@ jobs:
           node --test "$candidate/desktop/tests/deep-security-boundary.test.cjs" "$candidate/desktop/tests/deployment-profile.test.cjs" "$candidate/desktop/tests/portable-upgrade-safety.test.cjs" "$candidate/desktop/tests/excel-backup-retention.test.cjs"
           if($LASTEXITCODE -ne 0){throw 'CANDIDATE_WINDOWS_REGRESSION_FAILED'}
           $env:KTC_CANDIDATE_DESKTOP="$candidate/desktop"
-          node -e "const fs=require('node:fs'),assert=require('node:assert/strict'),p=process.env.KTC_CANDIDATE_DESKTOP+'/electron/main.cjs',s=fs.readFileSync(p,'utf8'); const a=s.indexOf('async function handlePreviewReportImport'),b=s.indexOf('async function handleApplyReportImport',a),h=s.slice(a,b),t=s.slice(s.indexOf('function handleTrustedIpc')); assert(a>=0&&b>a,'native import handler missing'); assert(h.includes('dialog.showOpenDialog(mainWindow'),'native Open dialog not wired'); assert(h.includes("extensions: ['xlsx']"),'XLSX filter missing'); assert(!h.includes('takeImport')&&!h.includes('acceptance.runtimeTest'),'native handler unexpectedly uses injection'); assert(s.includes("handleTrustedIpc('ktc-preview-report-import'"),'native import channel not registered'); assert(t.includes('assertTrustedIpcSender(event, TRUSTED_RENDERER_FILES)'),'trusted sender check missing'); assert(t.includes('event.sender !== mainWindow.webContents'),'main window ownership check missing'); console.log('CANDIDATE_NATIVE_CHOOSER_SOURCE_CONTRACT_PASS '+require('node:crypto').createHash('sha256').update(s).digest('hex'));"
+          $contract=Join-Path $env:RUNNER_TEMP 'candidate-native-contract.cjs'
+          @'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+          const p=process.env.KTC_CANDIDATE_DESKTOP+'/electron/main.cjs',s=fs.readFileSync(p,'utf8');
+          const a=s.indexOf('async function handlePreviewReportImport'),b=s.indexOf('async function handleApplyReportImport',a),h=s.slice(a,b),t=s.slice(s.indexOf('function handleTrustedIpc'));
+          assert(a>=0&&b>a,'native import handler missing');
+          assert(h.includes('dialog.showOpenDialog(mainWindow'),'native Open dialog not wired');
+          assert(h.includes("extensions: ['xlsx']"),'XLSX filter missing');
+          assert(!h.includes('takeImport')&&!h.includes('acceptance.runtimeTest'),'native handler unexpectedly uses injection');
+          assert(s.includes("handleTrustedIpc('ktc-preview-report-import'"),'native import channel not registered');
+          assert(t.includes('assertTrustedIpcSender(event, TRUSTED_RENDERER_FILES)'),'trusted sender check missing');
+          assert(t.includes('event.sender !== mainWindow.webContents'),'main window ownership check missing');
+          console.log('CANDIDATE_NATIVE_CHOOSER_SOURCE_CONTRACT_PASS '+crypto.createHash('sha256').update(s).digest('hex'));
+          '@ | Set-Content -LiteralPath $contract -Encoding utf8
+          node $contract
+          if($LASTEXITCODE -ne 0){throw 'CANDIDATE_NATIVE_CHOOSER_SOURCE_CONTRACT_FAILED'}
           if($LASTEXITCODE -ne 0){throw 'CANDIDATE_NATIVE_CHOOSER_SOURCE_CONTRACT_FAILED'}
           Get-FileHash "$candidate/desktop/electron/main.cjs","$candidate/desktop/electron/securityPolicy.cjs","$candidate/desktop/tests/deep-security-boundary.test.cjs","$candidate/desktop/tests/deployment-profile.test.cjs","$candidate/desktop/tests/portable-upgrade-safety.test.cjs","$candidate/desktop/tests/excel-backup-retention.test.cjs" -Algorithm SHA256 | Format-List
 
