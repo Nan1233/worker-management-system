@@ -24,3 +24,13 @@ The canonical schema and its compatibility contract define the baseline. The his
 
 ## Update investigation
 Current updater checks after 8 seconds and every six hours, only packaged non-portable/non-store apps. Download and installation require confirmation; closing the app does not install. TEST beta feed and higher semver required. These are source observations, not a diagnosis of the user's installed binary. Next inspect release metadata and exact installed identity, then isolated package lifecycle.
+
+## R02.8 execution checkpoint
+
+| Requirement | Tested SHA | CI run / job | Actual | Source status | Runtime / operational limits |
+|---|---|---|---|---|---|
+| T06 GC attendance fixture | ce19098127cab92c8a71cbceda2f059e642266a6 | 49822027550 / 153506724293 | Technical Lead supplied: 495/507 pass, 12 fail, 0 skipped; GC regression pass | IMPLEMENTED; candidate frontend FAIL | Theme/build and operational E2E not established |
+| T03 updater | 85bdfb355e3d2ccf5cea241dc49b671c03248919 | 49816033152 / 153485454749 | 19/19 pass, 0 fail/skip | SOURCE_VERIFIED | Installed update NOT_EXECUTED |
+| R02 backend regression | 976e184cfe099eb066fe82c8e3c287e41328f314 | 49810747428 / 153466829447 | 132/132 pass | SOURCE_VERIFIED for tested scope | Live DB and recovery NOT_EXECUTED |
+
+CAN/EP: activation default OFF; backend test-only opt-in. Frontend payload intentionally omits clock fields on create/edit. Do not restore unconditional timestamp submission. Enabled-context writer and historical preservation verification remain open. No gate promotion. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04/T05 TODO; T06 IN_PROGRESS; T07–T10 TODO. Source completion and executable verification denominators NOT_ESTABLISHED. Release readiness 0/10; DO_NOT_RELEASE.
