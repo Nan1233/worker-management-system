@@ -1,0 +1,41 @@
+{
+  "status": "CLOSED",
+  "task20_integrated_source_acceptance": "PASS",
+  "source_head": "8aa572d8024cdf124ed04111dc7a89df3925056f",
+  "final_rc": {
+    "run_id": 49784577137,
+    "task20_job_id": 153376364043,
+    "aggregate_job_id": 153377259923,
+    "desktop_job_id": 153376363761
+  },
+  "mandatory_jobs": {
+    "synthetic_load": "PASS",
+    "backend_unit_auth": "PASS",
+    "frontend_build": "PASS",
+    "GC": "PASS",
+    "MAI-DO": "PASS",
+    "K1-K2": "PASS",
+    "CAN": "PASS",
+    "CAN-policy": "PASS",
+    "EP": "PASS",
+    "EP-policy": "PASS",
+    "XLBV": "PASS",
+    "SX3": "PASS",
+    "desktop_electron": "PASS",
+    "excel_inventory": "PASS",
+    "aggregate_lifecycle": "PASS",
+    "integrated_source_gate": "PASS"
+  },
+  "security": {
+    "task19_fail_closed_preserved": true,
+    "jwt_audience": "PASS",
+    "refresh_session_isolation": "PASS",
+    "qr_environment_binding": "PASS",
+    "live_tidb_verification": "PENDING"
+  },
+  "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+  "task18": "CLOSED_ACCEPTED_EQUIVALENT",
+  "implementation_tasks": "20/20",
+  "implementation_progress": "100%",
+  "production_release_readiness": "BLOCKED_LIVE_GATES_PENDING"
+}
