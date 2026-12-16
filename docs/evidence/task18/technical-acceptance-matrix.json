@@ -1982,5 +1982,289 @@
       "alternative": "PROPOSED_NOT_APPROVED",
       "new_tests": 0
     }
+  },
+  "gap03_candidate_integration": {
+    "source": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "parent": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+    "workflow_admission": "52/52_REPOSITORY_SCOPE",
+    "workflow_inventory": [
+      {
+        "path": ".github/workflows/admin-ops-rbac.yml",
+        "blob": "8b160a3810a1b336a6c851fc986e7fc5a9485792",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/backend-rbac-process-scope.yml",
+        "blob": "11aebe772e476924ea478a99d4091f4edbadbcd4",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/backend-report-refactor.yml",
+        "blob": "bacf6943fbb5a5443b84963289ee30d2bdefd3ec",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/backend-verify.yml",
+        "blob": "5ac05a85211d35cd76ba4f170e6f5ad83d742efe",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/build-desktop-exe.yml",
+        "blob": "44c5e392e9068e06d2212debfe402b5e4585c584",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/build-desktop-store-test.yml",
+        "blob": "f9c22b26cd6d67c4ffbeb86dab100944b6092e5c",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/concurrent-excel-scale.yml",
+        "blob": "c10ef619fa8fb0db7761eb0f5215a6a2ecd903f0",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/dependency-high-audit.yml",
+        "blob": "d207fb52209a502727d6146b96c41c16e802452f",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/deploy-ktc-test-backend.yml",
+        "blob": "68f08d4daa0fac5f6a708b3a8e89a93b204f211f",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/desktop-cvk-excel-regression.yml",
+        "blob": "6152bd101c9a4bf0c95409d96dd45a4a564064bf",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/desktop-regression.yml",
+        "blob": "70fa10a52dcfedd2170429859e1bdd3563050f58",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/excel-engine-benchmark.yml",
+        "blob": "6e652e84e5dd34b97a5f7b3136dd469241e55fef",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/f01-electron-auth-checks.yml",
+        "blob": "0aa28a55506164fc7cd41ec3a5aa9a10e522cfd1",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/f02-worker-home-checks.yml",
+        "blob": "8fa2c29df538521e2b87ae94ed943095c555d205",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/f03-worker-report-submission-checks.yml",
+        "blob": "0d157437212082c3b2e1d6fb776c81cd182d7c88",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/f04-worker-history-checks.yml",
+        "blob": "bae8725242dc57ce015d223a2068a0644d836cec",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/frontend-report-performance.yml",
+        "blob": "558d68c5a32586441c4c57658fd6d9a1be6e3dbd",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/frontend-test-verify.yml",
+        "blob": "271fb1b22036480585858c6b863b0f6f8a37e242",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/gc-machine-accounting-regression.yml",
+        "blob": "2fe5335d5b27203d6242b08526b3ce54df80b76c",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/gc-machine-hours-test-audit.yml",
+        "blob": "0db0d6913b4ab3bc3e4a7a8627d8f81f98dc7fe0",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/gc-monthly-excel-regression.yml",
+        "blob": "4a8bd3522d5fdd493808b05011170c8cf569e7ba",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/gc-standard-resolution-main.yml",
+        "blob": "63fbe799dd1c52fe0334195bd45dba59c2e5d704",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/ht09-excel-benchmark.yml",
+        "blob": "75ebc67b7d8a46e661239f3e2edf557a71034dd1",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/integration-validation.yml",
+        "blob": "b74682bdbc92b4219c41cae55b1db1a72f90ed63",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/isolated-load-test.yml",
+        "blob": "dd7ea41f3237aee80f0f0156436655df24c1598d",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/ktc-auto-audit.yml",
+        "blob": "71f937a6b450539094627131e1ac558ee796ccbb",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/ktc-integration-verification.yml",
+        "blob": "24df2185af7ad2fa335ba07cf527e045193913e2",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/mobile-build-script-contract.yml",
+        "blob": "9b0e9f5d64278f643336e08e2b6edd8ae0645162",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/p0-regression-gate.yml",
+        "blob": "1d72031db200e20d6b8b908287e1ab3933a058c2",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/phase1-clean-code.yml",
+        "blob": "4063259d6bdff85aa15f0f93c053d2c41f866cdf",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/phase2-staging-readonly.yml",
+        "blob": "6731e043c127c7ef6b19e0b6e24112338ce6fa9d",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/phase3-desktop-excel-acceptance.yml",
+        "blob": "ad18129a82a89d3012e73b6d180431d615ebf92c",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/phase3-source-acceptance.yml",
+        "blob": "be554bba1c7dc0f3bdf7e727d9d855ac169653a4",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/phase5-public-health-smoke.yml",
+        "blob": "d0775c15ec5cac45ed27b404ed774d6aeb0e0c9e",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/phase5-release-readiness.yml",
+        "blob": "e46c2a6e4e342cceb0387a335ae105a4bd66fd40",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/publish-desktop-test-beta.yml",
+        "blob": "4c6b50b618cd33698ca66bed8ae6becbda1a9b95",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/rc-2026-12-09-browser-e2e.yml",
+        "blob": "d1a32f03c97354e42e16585d79a903d2d7faf764",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/rc-2026-12-09-disposable-write-burst.yml",
+        "blob": "55761eec0fd6983f66205f169da7e57365e9fb3c",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/rc-2026-12-09-safe-verify.yml",
+        "blob": "49b0a2a0ab71cdf97fb94f93d5ab2eb50d02becf",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/rc-2026-12-09-windows-verify.yml",
+        "blob": "a1c445541dc4ca69b69e8b54f0ac232c1a452d67",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/rc-fast-ci.yml",
+        "blob": "71265ce66e65a1762354b1ec4646587be97ed101",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/refresh-backend-security-lockfile.yml",
+        "blob": "1c2dbe51e607fc654892aa38ff4dda07816946be",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/refresh-desktop-security-lockfile.yml",
+        "blob": "5bb4f8a02c6d90862d4641808b7fbc2dddc5bed9",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/refresh-frontend-security-lockfile.yml",
+        "blob": "b659580b241fad8ca9ac06aff1b832db6d443dd0",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/repair-mai-pending-20261115.yml",
+        "blob": "f0cbae23e0b877afd6a0a49f34c31e78b5e89301",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/simulated-electron-excel.yml",
+        "blob": "e996e647f2816b0a58d314e83b8dd9afd0f5bd89",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/staging-release-gate-safety.yml",
+        "blob": "31e705d715c3d14e44b58f0bd5e9a96b019cd052",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/task09-disposable-http.yml",
+        "blob": "6b9e245c30cfa54b4d8b05724fd49087c21e0085",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/task18-gc-integration.yml",
+        "blob": "24ce3906ec5f4247558fc572a03bcad91c418e6f",
+        "disposition": "MATCH_PUSH_JOBS_MARKER_ABSENT"
+      },
+      {
+        "path": ".github/workflows/task18-rc-workbook-candidate.yml",
+        "blob": "bba736a595a34320ca982d840794d7827ba3a691",
+        "disposition": "MATCH_PUSH_JOB_MARKER_ABSENT"
+      },
+      {
+        "path": ".github/workflows/test-deploy-smoke.yml",
+        "blob": "596eddf30ccec33a42f31da96d65186aa7683891",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      },
+      {
+        "path": ".github/workflows/test-overload-regression.yml",
+        "blob": "10e9820b22202bfe0759c8e72959cd9a82db0427",
+        "disposition": "NO_MATCHING_EVENT_BRANCH_PATH"
+      }
+    ],
+    "actual_binary": "NOT_RUN",
+    "status": "SOURCE_INTEGRATED",
+    "run": 49733321860,
+    "job": 153204353483,
+    "independent_approval": false,
+    "changed_paths": [
+      "desktop",
+      "desktop/package.json"
+    ],
+    "desktop_tree": "cb5026b31341c2d7647d4006681c926148eb4196",
+    "external_automation": "NOT_INDEPENDENTLY_ASSESSED",
+    "impacted_gates": [
+      "package inventory",
+      "actual packaged resource resolution",
+      "packaged runtime",
+      "OF-10 native installer"
+    ]
   }
 }
