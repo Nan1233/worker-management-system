@@ -20,7 +20,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Evidence regression failed' }
       - name: Internal environment isolation
         if: always()
-        shell: powershell
+        shell: pwsh
         run: |
-          & powershell.exe -NoProfile -File desktop/scripts/task18/test-internal-environment.ps1
+          & pwsh -NoProfile -File desktop/scripts/task18/test-internal-environment.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Environment regression failed' }
