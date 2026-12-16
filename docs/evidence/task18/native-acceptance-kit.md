@@ -12,3 +12,6 @@ Do not combine hashes across builds. Runs 49738246996 and 49755556471 are distin
 | OF10 | Retained same-build Setup/Portable, baseline identity, installed startup, upgrade/rollback, data preservation and independent signing disposition. |
 
 For each observation record requirement/component, candidate, package SHA256, UTC timestamp, environment, operator, actual result, evidence path and SHA256. CI run/job IDs only when actual CI evidence exists; do not invent IDs for manual evidence. Submit separately to independent reviewer; no automatic admission to trusted catalog. Missing inputs remain OPEN. No signing, publishing or deployment.
+
+## Regression checkpoint
+CI 49765505467 / job 153310788083: all three regression suites PASS (operator-reported checkpoint). Native acceptance remains OPEN. GUI attachments OF08–OF10 are unreviewed observations, not trusted catalog entries.

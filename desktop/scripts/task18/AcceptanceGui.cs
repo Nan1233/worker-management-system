@@ -24,6 +24,20 @@ static class AcceptanceGui {
                 && String.Equals(parts[1],f,StringComparison.OrdinalIgnoreCase);
         });
     }
+    // Manual observations are quarantined for independent review, never PASS claims.
+    static void CollectObservation(string report,string requirement,string file) {
+        if(!new[]{"OF-08","OF-09","OF-10"}.Contains(requirement)) throw new ArgumentException("Invalid requirement");
+        if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0) throw new IOException("Unsafe evidence");
+        string dir=Path.Combine(report,requirement);
+        Directory.CreateDirectory(dir);
+        string dest=Path.Combine(dir,Guid.NewGuid().ToString("N")+".evidence");
+        File.Copy(file,dest,false);
+        File.WriteAllText(dest+".manifest.txt","requirement="+requirement+"\nstatus=UNREVIEWED\ntimestamp="+DateTime.UtcNow.ToString("o")+"\nsha256="+Hash(dest)+"\n",Encoding.UTF8);
+    }
+    static void WriteChecksums(string report) {
+        string target=Path.Combine(report,"checksums.sha256");
+        File.WriteAllLines(target,Directory.GetFiles(report,"*",SearchOption.AllDirectories).Where(p=>p!=target).OrderBy(p=>p,StringComparer.Ordinal).Select(p=>Hash(p)+"  "+p.Substring(report.Length+1)),Encoding.UTF8);
+    }
     static void Extract(string root) {
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
         using(var z=new ZipArchive(s,ZipArchiveMode.Read)) {
@@ -101,6 +115,9 @@ static class AcceptanceGui {
                 if(TrustedPair(catalogProbe,manifest,fixtureProbe))return 1;
                 string disposable=Scratch();
                 File.WriteAllText(Path.Combine(disposable,"partial.log"),"synthetic");
+                CollectObservation(disposable,"OF-08",Path.Combine(disposable,"partial.log"));
+                WriteChecksums(disposable);WriteChecksums(disposable);
+                if(File.ReadAllText(Path.Combine(disposable,"checksums.sha256")).Contains("  checksums.sha256"))return 1;
                 DeleteEvidence(disposable);
                 if(Directory.Exists(disposable))return 1;
                 DeleteEvidence(disposable);
@@ -132,11 +149,15 @@ static class AcceptanceGui {
         var nasApproved=new CheckBox(){Text="Tôi được phép tạo thư mục thử nghiệm riêng trên NAS này",AutoSize=true};
         var start=new Button(){Text="Bắt đầu kiểm tra",Width=340,Height=42};
         var export=new Button(){Text="Xuất báo cáo nghiệm thu (ZIP)",Width=340,Height=38,Enabled=false};
+        var collect=new Button(){Text="Đính kèm bằng chứng OF08–OF10 (chờ duyệt)",Width=460,Height=38,Enabled=false};
+        var requirement=new ComboBox(){DropDownStyle=ComboBoxStyle.DropDownList,Width=200};
+        requirement.Items.AddRange(new object[]{"OF-08","OF-09","OF-10"});requirement.SelectedIndex=0;
         var status=new TextBox(){Multiline=true,ReadOnly=true,Width=650,Height=150,ScrollBars=ScrollBars.Vertical};
         string artifact=null,evidence=null;
+        collect.Click+=(s,e)=>{using(var d=new OpenFileDialog()){if(d.ShowDialog()==DialogResult.OK){try{CollectObservation(evidence,(string)requirement.SelectedItem,d.FileName);WriteChecksums(evidence);status.AppendText("\r\nĐã lưu bằng chứng CHƯA DUYỆT.");}catch(Exception ex){MessageBox.Show(ex.Message);}}}};
         choose.Click+=(s,e)=>{using(var d=new FolderBrowserDialog()){if(d.ShowDialog()==DialogResult.OK){artifact=d.SelectedPath;status.Text="Đã chọn thư mục artifact.";}}};
         start.Click+=async(s,e)=>{
-            start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=export.Enabled=false;
+            start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=export.Enabled=collect.Enabled=false;
             bool confirmed=attestation.Checked; bool authorized=approved.Checked; string selected=artifact;
             string nasPath=nas.Text.Trim(); bool nasAuthorized=nasApproved.Checked;
             nas.Enabled=nasApproved.Enabled=false;
@@ -177,13 +198,14 @@ static class AcceptanceGui {
                                 }
                             }
                         }
+                        summary+="Preflight: "+(selected==null||!authorized||!confirmed?"BLOCK_ENV - thiếu điều kiện môi trường":"CHỜ ĐỐI CHIẾU - xem kết quả verifier")+"\r\n";
                         summary+="Native UI, bằng chứng phiên bản và nghiệm thu tổng thể: CHƯA ĐẠT.\r\n";
                         File.WriteAllText(Path.Combine(report,"bao-cao.txt"),summary,Encoding.UTF8);
-                        File.WriteAllLines(Path.Combine(report,"checksums.sha256"),Directory.GetFiles(report,"*",SearchOption.AllDirectories).Select(p=>Hash(p)+"  "+p.Substring(report.Length+1)),Encoding.UTF8);
+                        WriteChecksums(report);
                         return report;
                     } catch {DeleteEvidence(report);throw;} finally {Directory.Delete(root,true);}
                 });
-                status.Text=File.ReadAllText(Path.Combine(evidence,"bao-cao.txt"));export.Enabled=true;
+                status.Text=File.ReadAllText(Path.Combine(evidence,"bao-cao.txt"));export.Enabled=collect.Enabled=true;
             } catch(Exception ex){status.Text="Lỗi kiểm tra: "+ex.Message;}
             finally{start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=nas.Enabled=nasApproved.Enabled=true;}
         };
@@ -192,6 +214,6 @@ static class AcceptanceGui {
             if(!start.Enabled){e.Cancel=true;return;}
             try{DeleteEvidence(evidence);}catch(Exception ex){e.Cancel=true;MessageBox.Show(ex.Message);}
         };
-        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,nasLabel,nas,nasApproved,start,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
+        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,nasLabel,nas,nasApproved,start,requirement,collect,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
     }
 }
