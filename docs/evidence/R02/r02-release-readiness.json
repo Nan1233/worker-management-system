@@ -1,52 +1,72 @@
 {
   "release_id": "R02-Database-first",
-  "generated_at": null,
+  "generated_at": "2026-12-16T20:22:40+07:00",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "05bfba1c3e649be0dfbef81167dd84f94e899603",
-  "category": "release-readiness",
-  "results": [
-    {
-      "test_id": "R02-RR-001",
-      "status": "NOT_EXECUTED",
-      "expected": "Evidence from CI/runtime execution",
-      "actual": null,
-      "evidence_source": null,
-      "workflow_run_id": null,
-      "job_id": null,
-      "commit_sha": null,
-      "limitations": [
-        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
-      ]
-    },
-    {
-      "test_id": "R02-RR-002",
-      "status": "NOT_EXECUTED",
-      "expected": "Evidence from CI/runtime execution",
-      "actual": null,
-      "evidence_source": null,
-      "workflow_run_id": null,
-      "job_id": null,
-      "commit_sha": null,
-      "limitations": [
-        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
-      ]
-    },
-    {
-      "test_id": "R02-RR-003",
-      "status": "NOT_EXECUTED",
-      "expected": "Evidence from CI/runtime execution",
-      "actual": null,
-      "evidence_source": null,
-      "workflow_run_id": null,
-      "job_id": null,
-      "commit_sha": null,
-      "limitations": [
-        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
-      ]
-    }
-  ],
+  "head_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "workflow_run_id": 49806680807,
+  "job_id": 153452526637,
+  "commit_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
   "limitations": [
-    "No SQL executed; no live MAIN/TEST database access; backup/restore not exercised."
+    "Database-free GitHub-hosted runner only.",
+    "No SQL executed; no live MAIN/TEST connection; no disposable database DDL replay.",
+    "No backup or restore operation performed.",
+    "Source-level and runtime-with-isolated-executor tests are not live database integration evidence."
+  ],
+  "category": "release-readiness",
+  "overall_status": "IN_PROGRESS",
+  "readiness_score": "0/10",
+  "r02_status": "IN_PROGRESS",
+  "gates": [
+    {
+      "gate": "R01",
+      "status": "IN_PROGRESS",
+      "evidence": "No new evidence in this execution"
+    },
+    {
+      "gate": "R02",
+      "status": "IN_PROGRESS",
+      "evidence": "Database-free CI run 49806680807 PASS; live schema, DDL and restore not executed"
+    },
+    {
+      "gate": "R03",
+      "status": "BLOCKED",
+      "evidence": "Prior register: authorized runtime identity/grant checks unavailable"
+    },
+    {
+      "gate": "R04",
+      "status": "IN_PROGRESS",
+      "evidence": "No aligned full candidate verification in this execution"
+    },
+    {
+      "gate": "R05",
+      "status": "IN_PROGRESS",
+      "evidence": "No candidate frontend runtime verification in this execution"
+    },
+    {
+      "gate": "R06",
+      "status": "IN_PROGRESS",
+      "evidence": "No installed package update lifecycle evidence in this execution"
+    },
+    {
+      "gate": "R07",
+      "status": "BLOCKED",
+      "evidence": "Native Office/NAS operational evidence outstanding"
+    },
+    {
+      "gate": "R08",
+      "status": "BLOCKED",
+      "evidence": "TEST deployment and isolated E2E not authorized/executed"
+    },
+    {
+      "gate": "R09",
+      "status": "IN_PROGRESS",
+      "evidence": "Backup plan source exists; actual backup/restore drill NOT_EXECUTED"
+    },
+    {
+      "gate": "R10",
+      "status": "BLOCKED",
+      "evidence": "Mandatory release gates remain open"
+    }
   ]
-}\n
+}

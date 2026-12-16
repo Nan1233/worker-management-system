@@ -1,39 +1,48 @@
 {
   "release_id": "R02-Database-first",
-  "generated_at": null,
+  "generated_at": "2026-12-16T20:22:40+07:00",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "05bfba1c3e649be0dfbef81167dd84f94e899603",
+  "head_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "workflow_run_id": 49806680807,
+  "job_id": 153452526637,
+  "commit_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "limitations": [
+    "Database-free GitHub-hosted runner only.",
+    "No SQL executed; no live MAIN/TEST connection; no disposable database DDL replay.",
+    "No backup or restore operation performed.",
+    "Source-level and runtime-with-isolated-executor tests are not live database integration evidence."
+  ],
   "category": "ci",
+  "status": "PASS",
   "results": [
     {
-      "test_id": "R02-CI-001",
-      "status": "NOT_EXECUTED",
-      "expected": "Evidence from CI/runtime execution",
-      "actual": null,
-      "evidence_source": null,
-      "workflow_run_id": null,
-      "job_id": null,
-      "commit_sha": null,
-      "limitations": [
-        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
-      ]
+      "test_id": "R02-CI-STATIC-SOURCE",
+      "status": "PASS",
+      "expected": "npm run check succeeds",
+      "actual": "Syntax OK: 290 JavaScript files",
+      "evidence_source": "GitHub Actions job 153452526637 logs"
     },
     {
-      "test_id": "R02-CI-002",
-      "status": "NOT_EXECUTED",
-      "expected": "Evidence from CI/runtime execution",
-      "actual": null,
-      "evidence_source": null,
-      "workflow_run_id": null,
-      "job_id": null,
-      "commit_sha": null,
-      "limitations": [
-        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
-      ]
+      "test_id": "R02-CI-DB-FIRST",
+      "status": "PASS",
+      "expected": "8 database-first tests pass",
+      "actual": "8 passed, 0 failed",
+      "evidence_source": "node --test tests/database-first-no-migrations.test.js"
+    },
+    {
+      "test_id": "R02-CI-CANONICAL",
+      "status": "PASS",
+      "expected": "7 canonical schema tests pass",
+      "actual": "7 passed, 0 failed",
+      "evidence_source": "node --test tests/canonical-schema-contract.test.js"
+    },
+    {
+      "test_id": "R02-CI-NO-DB-SECRETS",
+      "status": "PASS",
+      "expected": "No DB connection variables supplied",
+      "actual": "DATABASE_CONNECTION_SECRETS_ABSENT",
+      "evidence_source": "GitHub Actions job 153452526637 logs"
     }
-  ],
-  "limitations": [
-    "No SQL executed; no live MAIN/TEST database access; backup/restore not exercised."
   ]
-}\n
+}

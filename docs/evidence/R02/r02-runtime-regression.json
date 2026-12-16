@@ -1,39 +1,80 @@
 {
   "release_id": "R02-Database-first",
-  "generated_at": null,
+  "generated_at": "2026-12-16T20:22:40+07:00",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "05bfba1c3e649be0dfbef81167dd84f94e899603",
+  "head_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "workflow_run_id": 49806680807,
+  "job_id": 153452526637,
+  "commit_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "limitations": [
+    "Database-free GitHub-hosted runner only.",
+    "No SQL executed; no live MAIN/TEST connection; no disposable database DDL replay.",
+    "No backup or restore operation performed.",
+    "Source-level and runtime-with-isolated-executor tests are not live database integration evidence."
+  ],
   "category": "runtime-regression",
+  "status": "PASS",
+  "test_count": 8,
+  "passed": 8,
+  "failed": 0,
   "results": [
     {
-      "test_id": "R02-RT-001",
-      "status": "NOT_EXECUTED",
-      "expected": "Evidence from CI/runtime execution",
-      "actual": null,
-      "evidence_source": null,
-      "workflow_run_id": null,
-      "job_id": null,
-      "commit_sha": null,
-      "limitations": [
-        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
-      ]
+      "test_id": "DBF-001 historical SQL and manifest retained as archives",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
     },
     {
-      "test_id": "R02-RT-002",
-      "status": "NOT_EXECUTED",
-      "expected": "Evidence from CI/runtime execution",
-      "actual": null,
-      "evidence_source": null,
-      "workflow_run_id": null,
-      "job_id": null,
-      "commit_sha": null,
-      "limitations": [
-        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
-      ]
+      "test_id": "DBF-002 package scripts do not expose migration runner",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
+    },
+    {
+      "test_id": "DBF-003 Cloudflare Worker has no migration status or manifest lookup",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
+    },
+    {
+      "test_id": "DBF-004 no migration runtime variables",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
+    },
+    {
+      "test_id": "DBF-005 manual SQL distinct from historical manifest",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
+    },
+    {
+      "test_id": "DBF-006 runtime/build entrypoints contain no migration invocation",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
+    },
+    {
+      "test_id": "DBF-007 schema mismatch fails closed; executor issued SELECT-only metadata queries",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
+    },
+    {
+      "test_id": "DBF-008 canonical schema parser returns internally consistent tables/indexes",
+      "status": "PASS",
+      "expected": "Assertion succeeds",
+      "actual": "Assertion passed in GitHub Actions",
+      "evidence_source": "job 153452526637"
     }
   ],
-  "limitations": [
-    "No SQL executed; no live MAIN/TEST database access; backup/restore not exercised."
-  ]
-}\n
+  "database_integration_status": "NOT_EXECUTED"
+}
