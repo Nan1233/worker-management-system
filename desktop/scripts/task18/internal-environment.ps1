@@ -9,7 +9,7 @@ function Invoke-Task18IsolatedEnvironment([scriptblock]$Action) {
         try {
             foreach ($key in [Environment]::GetEnvironmentVariables('Process').Keys) {
                 if (!$before.ContainsKey($key)) {
-                    [Environment]::SetEnvironmentVariable($key, $null, 'Process')
+                    Remove-Item -LiteralPath ('Env:' + $key) -ErrorAction Stop
                 }
             }
             foreach ($key in $before.Keys) {

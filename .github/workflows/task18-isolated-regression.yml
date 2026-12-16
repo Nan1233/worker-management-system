@@ -18,6 +18,12 @@ jobs:
         run: |
           python desktop/scripts/task18/test_final_closure.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Evidence regression failed' }
+      - name: Candidate custody regression
+        if: always()
+        shell: pwsh
+        run: |
+          python desktop/scripts/task18/test_candidate_custody.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate custody regression failed' }
       - name: Internal environment isolation
         if: always()
         shell: pwsh
