@@ -1250,6 +1250,30 @@
       "RC fixture notification link_url absent; notification background errors not covered by assertions",
       "Native/exact binary/independent admission not established"
     ],
-    "target_package": null
+    "target_package": null,
+    "notification": {
+      "source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+      "run": 49720990660,
+      "job": 153164240932,
+      "type": "Notification actual delivery",
+      "scope": "Disposable actual HTTP approval and persisted deep link; 1/1 PASS; test fixture and workflow only changes from frozen GC source; no native admission",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/notification-run-49720990660.txt",
+      "trees": {
+        "backend": "4866680897f380f206a43359640d2d50036fd6c0",
+        "desktop": "764fabab6d3ab6e67493b8a7f08533d0e231bba2",
+        "frontend": "4272f22ee1aaa6aa9b7b8ae359d985ad9377dc23"
+      }
+    },
+    "latest_technical_candidate": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+    "latest_technical_trees": {
+      "backend": "4866680897f380f206a43359640d2d50036fd6c0",
+      "desktop": "764fabab6d3ab6e67493b8a7f08533d0e231bba2",
+      "frontend": "4272f22ee1aaa6aa9b7b8ae359d985ad9377dc23"
+    },
+    "rc_promotion": {
+      "status": "BLOCKED_EXTERNAL_AUTHORIZATION",
+      "reason": "RC push matches rc-2026-12-09-windows-verify.yml desktop/** path and triggers electron-builder NSIS rebuild; no authorized rebuild. Keep PR Draft unchanged."
+    }
   }
 }
