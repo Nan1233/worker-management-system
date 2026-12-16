@@ -335,6 +335,15 @@
       "scope": "ACTUAL_SOURCE_RESTART PASS; synthetic profile, no installed package; workbook checksum equality asserted but digest not printed",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/virtual-restart-run-49713638056.txt"
+    },
+    {
+      "run": 49715287196,
+      "job": 153145417536,
+      "source": "eb5c676fb8808ec1d737c6c5d37654ee382d602e",
+      "type": "Cross-engine LibreOffice roundtrip",
+      "scope": "CROSS_ENGINE_FORMULA_PASS; CROSS_ENGINE_DATA_PASS; CROSS_ENGINE_METADATA_CONTENT_PASS; METADATA_VISIBILITY_FAIL; STRICT_ROUNDTRIP_FAIL; selected formatting/identity/merges/error scan only; no Native or business scoring acceptance",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/cross-engine-run-49715287196.txt"
     }
   ],
   "technical_checkpoint": {

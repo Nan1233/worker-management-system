@@ -283,6 +283,895 @@
       "mutation_count": 1,
       "official_acceptance": false,
       "independent_review": "NOT_BOUND"
+    },
+    {
+      "run": 49715287196,
+      "job": 153145417536,
+      "source": "eb5c676fb8808ec1d737c6c5d37654ee382d602e",
+      "type": "Cross-engine LibreOffice roundtrip",
+      "scope": "CROSS_ENGINE_FORMULA_PASS; CROSS_ENGINE_DATA_PASS; CROSS_ENGINE_METADATA_CONTENT_PASS; METADATA_VISIBILITY_FAIL; STRICT_ROUNDTRIP_FAIL; selected formatting/identity/merges/error scan only; no Native or business scoring acceptance",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/cross-engine-run-49715287196.txt",
+      "cases": [
+        {
+          "code": "GC",
+          "input_sha256": "30553f4d75e35d14a259c1c86c24bb196bd32faf070016a1f578d8b8455abbdc",
+          "output_sha256": "609d634820125c3684194c7550c7fa303cac9296b042e63d4fa8460506c38db3",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AC5",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AC5",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AC5",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AG5",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AG5",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AG5",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AB5",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AB5",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AB5",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:AD5",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:AD5",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AD5",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AD5",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AF5",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AF5",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AF5",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "MAI",
+          "input_sha256": "ea2ec4e1ba26a2f2c44d527eb1bf1b50cf3ed31d56fc4fbce0da5a7bd6dce1d5",
+          "output_sha256": "d98885aebaeab0e0e786cb43b1e65c856f275a001204066c7947e1c1e5f660bb",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AI3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AI3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AI3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AN3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AN3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AN3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AH3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AH3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AH3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:AJ3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:AJ3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AJ3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AJ3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AM3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AM3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AM3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "DO",
+          "input_sha256": "ec9d134d8df0bc967340eee99f42825ac46932e8a5293e304308f442c9022127",
+          "output_sha256": "7ef0ec493939fbab6203ed3681578382e56470ee205a307d00870e6cc280c1aa",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AE3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AE3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AE3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AJ3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AJ3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AJ3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AD3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AD3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AD3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:AF3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:AF3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AF3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AF3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AI3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AI3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AI3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "K1",
+          "input_sha256": "1c75d646e1534f8e6155ad5ab33fdfb41e83e04f52a8870661fe8214c43ecff4",
+          "output_sha256": "54f2ec785c7413aec3c9b23d8aa4e61858ca7bf6b1ac4a6346890ec7d636963a",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:P6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:P6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:P6",
+              "status": "PASS"
+            },
+            {
+              "name": "data:U6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:U6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:U6",
+              "status": "PASS"
+            },
+            {
+              "name": "data:O6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:O6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:O6",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:Q6",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:Q6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:Q6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:Q6",
+              "status": "PASS"
+            },
+            {
+              "name": "data:T6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:T6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:T6",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "K2",
+          "input_sha256": "b9b9e6903541d3c6ab0c8ddff0321f30eb6e154e9e1e7f663636a7c6fa6c5b23",
+          "output_sha256": "2f70a7aaf80c609b21bd0c62ac4dea644f5123020b54fd55b2741e93d8fed876",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:Z6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:Z6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:Z6",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AE6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AE6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AE6",
+              "status": "PASS"
+            },
+            {
+              "name": "data:Y6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:Y6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:Y6",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:AA6",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:AA6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AA6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AA6",
+              "status": "PASS"
+            },
+            {
+              "name": "data:AD6",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:AD6",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:AD6",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "CAN",
+          "input_sha256": "21014e34fef01f76134665dfae6a71d5f368c50ee405ecfbed14352b8f61eb62",
+          "output_sha256": "2cbf2c88c12806f8565ed2a0d1761a2a1a7bcc405ca2657c15b66a6447aa3e9b",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:O3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:O3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:O3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:J3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:J3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:J3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:L3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:L3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:L3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:L3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "EP",
+          "input_sha256": "958f4d9331eb503fe716759272bb389e6984edce41502f8cccbd097d742b23c5",
+          "output_sha256": "7ce750dcf368b5bb2ae7951506c0adbb8c66dd86963a03a328879d15c03851ce",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:L3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:L3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:L3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:P3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:P3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:P3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:M3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:M3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:M3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:M3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "XLBV",
+          "input_sha256": "29798917408900698caf10ab6d5e992b0c5cf56b848ee98cadc0e10d83b4be3d",
+          "output_sha256": "fa23ac31ffedbe6d6539546a7aae808313453fe7678eb8e9ca757e5a8f694e38",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'visible'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:Q3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:Q3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:Q3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:U3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:U3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:U3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:P3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:P3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:P3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:R3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:R3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:R3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:R3",
+              "status": "PASS"
+            },
+            {
+              "name": "data:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:K3",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        },
+        {
+          "code": "SX3",
+          "input_sha256": "b8060fb2a50861bca38bb3decba305b0611ce78a3f2b5c730722c64fbd1b3bd5",
+          "output_sha256": "4053de2ef6cb8bf92caa0cd3cb5bed4b0ddbed97d16f2758c74f1950380a98b1",
+          "checks": [
+            {
+              "name": "input_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "sheet_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "metadata_visibility",
+              "status": "FAIL",
+              "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'hidden'\n- 'veryHidden'\n"
+            },
+            {
+              "name": "metadata_content",
+              "status": "PASS"
+            },
+            {
+              "name": "report_identity",
+              "status": "PASS"
+            },
+            {
+              "name": "merged_ranges",
+              "status": "PASS"
+            },
+            {
+              "name": "data:P7",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:P7",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:P7",
+              "status": "PASS"
+            },
+            {
+              "name": "data:T7",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:T7",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:T7",
+              "status": "PASS"
+            },
+            {
+              "name": "data:N7",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:N7",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:N7",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_presence:Q7",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_oracle:Q7",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:Q7",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:Q7",
+              "status": "PASS"
+            },
+            {
+              "name": "data:S7",
+              "status": "PASS"
+            },
+            {
+              "name": "number_format:S7",
+              "status": "PASS"
+            },
+            {
+              "name": "font_bold:S7",
+              "status": "PASS"
+            },
+            {
+              "name": "formula_errors",
+              "status": "PASS"
+            }
+          ]
+        }
+      ],
+      "official_acceptance": false,
+      "independent_review": "NOT_BOUND"
     }
   ]
 }

@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 async function run({window,acceptance:a,app}){
  let db;
  const debuggerApi=window.webContents.debugger;
- const js=async expression=>{const r=await debuggerApi.sendCommand('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+ const js=async expression=>{new (require('node:vm').Script)(expression);const r=await debuggerApi.sendCommand('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
  const wait=async(code)=>{for(let i=0;i<200;i++){if(await js(code))return;await new Promise(r=>setTimeout(r,150));}throw Error('UI timeout: '+code);};
  const click=async(selector)=>{await wait('!!document.querySelector('+JSON.stringify(selector)+')');await js('document.querySelector('+JSON.stringify(selector)+').click()');};
  const button=async(text)=>{const expr='[...document.querySelectorAll("button")].find(b=>b.textContent.includes('+JSON.stringify(text)+')&&!b.disabled)';await wait('!!('+expr+')');await js('('+expr+').click()');};
@@ -14,7 +14,7 @@ async function run({window,acceptance:a,app}){
   assert.equal(app.isPackaged,false);a.assertDatabase();assert.equal(await js('window.ktcDesktop.isDesktop'),true);
   await fill('[data-testid="login-username"]','18001');await button('Tiếp tục');await click('[data-testid="login-role-management"]');await fill('[data-testid="login-password"]','task18-synthetic-only');await click('[data-testid="login-submit"]');
   await wait('location.hash.startsWith("#/admin")');await button('Đã duyệt');await wait('location.hash.includes("/admin/approved")');
-  await fill('.pending-date-filter input','2026-12-14');await wait('!!document.querySelector("[data-report-id=\"18001\"]")');
+  await fill('.pending-date-filter input','2026-12-14');await wait('!!document.querySelector('+JSON.stringify('[data-report-id="18001"]')+')');
   await button('Xuất Excel theo công đoạn');await wait('document.querySelector(".ktc-desktop-excel-actions [role=status]")?.textContent.includes("Đã")');
   const locate=async()=>{for(const f of files(a.dirs.exports).filter(f=>f.endsWith('.xlsx'))){const w=new ExcelJS.Workbook();await w.xlsx.readFile(f);const m=w.getWorksheet('_KTC_SYNC');if(m&&JSON.parse(m.getCell('A1').value).processCode==='MAI')return {f,w,m};}throw Error('MAI export missing');};
   const initial=await locate();assert.equal(initial.m.getCell('A3').value,18001);

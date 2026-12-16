@@ -378,3 +378,7 @@ Run 49713364570 job 153139042336 SUCCESS, exit regression 1/1 and actual provide
 
 ## Restart scoped PASS lock and final virtual batch
 Run 49713638056 job 153139963251 SUCCESS. PIDs 3764/2696, same identity, revision 1, one report and mutation, workbook checksum equality asserted. docs/evidence/task18/virtual-restart-run-49713638056.txt. Actual frontend build and alternative engine batch pending CI; no native equivalence or independent approval. Task18 1/3, 85%.
+
+
+## Cross-engine scoped evidence freeze; UI selector retry
+Run 49715287196 job 153145417536: nine workbooks, formula/data/metadata content/identity/merges/selected formatting and formula error scan PASS, metadata visibility FAIL (eight hidden, XLBV visible), strict roundtrip FAIL. docs/evidence/task18/cross-engine-run-49715287196.txt. No Native or scoring equivalence. No LibreOffice rerun. UI job 153145417043 failed Runtime.evaluate syntax at selector line 17; JSON-encode selector and pre-parse expressions. UI-only retry. Task18 1/3, 85%.
