@@ -1,11 +1,11 @@
 {
-  "status": "APPROVED",
-  "public_runner_processing_authorized": true,
-  "zero_cost_verified": true,
-  "sensitive_log_review": true,
-  "reviewed_desktop_tree": "05f7405d91be8b8c82c7e6de12b141069928e093",
-  "reviewed_workflow_blob": "80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5",
-  "reviewed_rc_sha": "38c53c74451d25563077dd68bb559cf7e68667de",
-  "review_evidence": "2026-12-16: explicit user authorization for one controlled ephemeral actual build at HEAD 18ae36c1dd0207b0c323d3cbc0ca2a1694cbbdda; user confirms KTC processing authority, standard Windows runner, zero-cost and current technical log protection. Scoped PREPARE and diagnostic run 49697418102 SUCCESS. No upload, retention, publication or distribution. Account billing and legal authority not independently verified.",
+  "status": "BLOCKED",
+  "public_runner_processing_authorized": false,
+  "zero_cost_verified": false,
+  "sensitive_log_review": false,
+  "reviewed_desktop_tree": null,
+  "reviewed_workflow_blob": null,
+  "reviewed_rc_sha": null,
+  "review_evidence": "One-build authorization consumed by run 49697838483; D6_PREPARE_GENERATOR_NPM_LOCK. Scoped dependency collector reproduction only; no actual rebuild authorized.",
   "scope": "ephemeral technical verification only; one controlled build; no upload, retention, publication or distribution"
 }

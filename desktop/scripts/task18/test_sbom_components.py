@@ -1,4 +1,4 @@
-import importlib.util,json,pathlib,tempfile,unittest
+import importlib.util,json,pathlib,tempfile,unittest,subprocess,os
 spec=importlib.util.spec_from_file_location("sbom",pathlib.Path(__file__).with_name("package-sbom.py"))
 s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 class MappingTests(unittest.TestCase):
@@ -19,6 +19,52 @@ class MappingTests(unittest.TestCase):
         m=s.build(self.root,"a"*40,1,None)
         self.assertEqual({(c["name"],c["version"]) for c in m["layers"][0]["components"]},{("a","1.0.0"),("a","2.0.0"),("@scope/b","3.0.0")})
         self.assertTrue(all(c["version_status"]=="metadata-only" for c in m["layers"][0]["components"]))
+    @unittest.skipUnless(os.environ.get("TASK18_NPM_COLLECTOR_PROBE")=="1","explicit production collector probe")
+    def test_real_production_collector_layout(self):
+        # Public dependency manifests only; no application build, no binaries executed.
+        desktop=pathlib.Path(__file__).resolve().parents[2]
+        script=r"""
+const fs=require('fs'),path=require('path');
+const root=process.cwd(),lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+const builder=JSON.parse(fs.readFileSync('node_modules/app-builder-lib/package.json','utf8'));
+if(builder.version!==lock.packages['node_modules/app-builder-lib'].version)throw Error('collector pin mismatch');
+const {NpmNodeModulesCollector}=require('./node_modules/app-builder-lib/out/node-module-collector/npmNodeModulesCollector');
+const {TmpDir}=require('temp-file');
+(async()=>{const temp=new TmpDir();try{
+ const collector=new NpmNodeModulesCollector(root,temp);
+ const result=await collector.getNodeModules({packageName:lock.packages[''].name,archFilter:{cpu:'x64',os:process.platform==='win32'?'win32':'linux'}});
+ const modules=Array.isArray(result)?result:result.nodeModules;
+ if(!Array.isArray(modules)||!modules.length)throw Error('collector returned no modules');
+ const rows=[];
+ function visit(items,parent){for(const m of items){if(m.excluded)continue;const dest=parent+'node_modules/'+m.name;
+ const origin=path.relative(root,m.dir).split(path.sep).join('/');
+ const doc=JSON.parse(fs.readFileSync(path.join(m.dir,'package.json'),'utf8'));
+ if(!lock.packages[origin])throw Error('collector origin not in lock');
+ rows.push({dest,origin,name:doc.name,version:doc.version});
+ visit(m.dependencies||[],dest+'/');}}
+ visit(modules,'');fs.writeFileSync(process.argv[1],JSON.stringify(rows));
+ }finally{await temp.cleanup()}})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        output=self.root/"collector.json"
+        result=subprocess.run(["node","-e",script,str(output)],cwd=desktop,capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,"pinned collector execution failed")
+        rows=json.loads(output.read_text());output.unlink()
+        lock=json.loads((desktop/"package-lock.json").read_text())
+        mismatches=[]
+        for row in rows:
+            origin=lock["packages"][row["origin"]]
+            self.assertEqual(row["version"],origin["version"])
+            self.assertEqual(row["name"],origin.get("name",row["origin"].rsplit("node_modules/",1)[1]))
+            dest=lock["packages"].get(row["dest"])
+            if dest is not None and (row["version"]!=dest.get("version") or row["name"]!=dest.get("name",row["dest"].rsplit("node_modules/",1)[1])):
+                mismatches.append(row)
+            self.pkg("resources/app/"+row["dest"],row["name"],row["version"])
+        self.assertTrue(mismatches,"expected to reproduce actual lock-layout mismatch")
+        for row in mismatches:
+            print("D6_NPM_RELOCATION "+json.dumps(row,sort_keys=True))
+        with self.assertRaisesRegex(ValueError,"npm lock version/name mismatch"):
+            self.classify(lock=lock)
+        print("D6_NPM_COLLECTOR_REPRODUCED count="+str(len(mismatches)))
     def test_lock_mismatch(self):
         self.pkg("node_modules/a","a","1")
         with self.assertRaisesRegex(ValueError,"lock version"):self.classify(lock={"packages":{"node_modules/a":{"version":"2"}}})
