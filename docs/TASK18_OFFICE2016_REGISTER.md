@@ -306,3 +306,31 @@ Verified source 7e60f07d0725be087b00c08e676a4187fbadb389; run 49697418102 SUCCES
 
 ## D6 NPM hoisting defect — SCOPED PASS LOCK (2026-12-16 ICT)
 Source f60440c584ec8aa7d7214d000f4823188f7a1dce; actual run 49697838483 CAPTURE PASS, PREPARE NPM_LOCK FAIL. Reproduction 49699968200 verified four production collector relocations on both OS. Fix binds trusted lock origin to captured destination and metadata digest, independently verifies identity and coverage against trusted mapping. Scoped run 49700497645 SUCCESS Windows 153096365396 and Ubuntu 153096364888; 4/4 relocation, 4/4 tamper rejection, PREPARE/REVIEW/NEGATIVE_7/FINAL_EVIDENCE PASS; Windows native ASAR NEGATIVE_8 and notices/checksum PASS. Evidence docs/evidence/task18/d6-npm-hoisting-run-49700497645.txt. Actual package verification OPEN, actual 9/9 and summary pending. Proposed desktop tree e1fbb5ca35bc87fd7d749633acb99d25bb3ee412; workflow blob 80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5; RC 38c53c74451d25563077dd68bb559cf7e68667de. Authorization BLOCKED pending renewed exact-identity approval. No upload/publish/retention, no MAIN/TEST changes, historical 252 unchanged, official 85%.
+
+## Item 1 — Actual build/package verification PASS LOCK (2026-12-16 ICT)
+Actual build/package verification — PASS LOCK (technical scope only).
+Source 4e071b57f8e49dfc95618f87b9df15cedae91469; run 49701192424 job 153098686922 SUCCESS.
+Run started 2026-12-16T02:24:11Z; completed run updated 02:42:15Z; elapsed 18m04s (run timestamps).
+Actual mandatory negative gate requires exactly nine results in non-fixture mode: missing_file, extra_file, same_size_tamper, wrong_document_checksum, missing_trusted_input, wrong_runtime, missing_archive_layer, coordinated_omission, wrong_pinned_identity. STEP_9_NEGATIVE PASS attests all nine; original unchanged enforced. Individual private output not retained.
+Same-run capture, npm origin binding, independent review, inventory/SBOM, notices and detached final evidence passed. Raw package/evidence not retained, no independent post-run byte reinspection; hashes are runner-attested. License compliance/external authenticity NOT_ASSESSED, distribution approval false.
+Retention, publisher admission and publish steps SKIPPED. Artifacts response: {"artifacts":[]}
+2026-12-16T02:24:30.3538734Z D6_STEP STEP_1 PASS
+2026-12-16T02:24:36.4747802Z D6_STEP STEP_2_PYTHON PASS
+2026-12-16T02:24:37.1590290Z D6_STEP STEP_2_SCHEMA PASS
+2026-12-16T02:24:40.6339033Z D6_STEP STEP_2_ASAR_DEPS PASS
+2026-12-16T02:24:40.7430330Z D6_STEP STEP_2_ASAR_FIXTURE PASS
+2026-12-16T02:24:46.6694638Z D6_STEP STEP_2_TESTS PASS
+2026-12-16T02:24:48.1514733Z D6_STEP STEP_3 PASS
+2026-12-16T02:25:04.1100733Z D6_STEP STEP_4 PASS
+2026-12-16T02:25:07.4990508Z D6_STEP STEP_5 PASS
+2026-12-16T02:31:29.1040178Z D6_STEP STEP_6 PASS
+2026-12-16T02:31:49.3849585Z D6_STEP STEP_7 PASS
+2026-12-16T02:32:16.1261496Z D6_STEP STEP_8 PASS
+2026-12-16T02:33:27.7621219Z D6_STEP STEP_9_CAPTURE PASS
+2026-12-16T02:34:33.3281766Z D6_STEP STEP_9_PREPARE PASS
+2026-12-16T02:35:39.7632681Z D6_STEP STEP_9_REVIEW PASS
+2026-12-16T02:39:48.0357560Z D6_STEP STEP_9_NEGATIVE PASS
+2026-12-16T02:42:10.3278236Z D6_STEP FINAL_EVIDENCE PASS
+2026-12-16T02:42:10.6926195Z D6_PUBLIC_SUMMARY {"components": 1641, "distribution_approval": false, "files": 10268, "inventory_sha256": "5b89bca08a77ee7ecaac46679c4ff910ea053ca28bb92356d0cc1deae7cd1b4e", "layers": 9, "manifest_sha256": "632b8c6dcfbc4df3b57b62f880fca6186722d89024fc92888aa3b683dcaa92e9", "physical_bytes": 2304231029, "physical_entries": 10268, "run": "49701192424", "runtime_claims": 81, "sbom_sha256": "df3efa9a4be279deb629828c1ac559640c2e5f7dcbdc1fe0e0e2a6f6e190dad5", "scope": "SAME_RUN_TECHNICAL_ONLY", "source": "4e071b57f8e49dfc95618f87b9df15cedae91469", "status": "VERIFIED"}
+Item 2 Native Office/Desktop/NAS OPEN; OF-01..10 not accepted on licensed interactive Windows. Existing internal entrypoint requires separately approved isolated Windows identity and local retention. New local package must use its own exact hashes and provenance, no reuse of old binary hashes. Item 3 final closure OPEN; D6/D7/E/F/G/H and OF-01..10 must be reconciled under final-closure.py, owner review required. No new build authorized. Historical 252 unchanged. Task18 1/3; project 17/20 (85%). MAIN/TEST unchanged, PR396 Draft, SX3 NULL, CAN/EP OFF.
+Evidence: docs/evidence/task18/d6-actual-run-49701192424.txt. Authorization consumed; internal Windows acceptance not authorized by this grant.

@@ -1,11 +1,11 @@
 {
-  "status": "APPROVED",
-  "public_runner_processing_authorized": true,
-  "zero_cost_verified": true,
-  "sensitive_log_review": true,
-  "reviewed_desktop_tree": "e1fbb5ca35bc87fd7d749633acb99d25bb3ee412",
-  "reviewed_workflow_blob": "80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5",
-  "reviewed_rc_sha": "38c53c74451d25563077dd68bb559cf7e68667de",
-  "review_evidence": "2026-12-16: explicit user authorization for one controlled ephemeral actual build at HEAD f39b583e27a67d77d6687a56204c6d4fc2f01933; user confirms KTC source/templates processing authority, standard Windows runner, zero-cost and current technical log protection. NPM hoisting scoped run 49700497645 SUCCESS on Windows and Ubuntu. No upload, retention, publication or distribution. Account billing and legal authority not independently verified.",
+  "status": "BLOCKED",
+  "public_runner_processing_authorized": false,
+  "zero_cost_verified": false,
+  "sensitive_log_review": false,
+  "reviewed_desktop_tree": null,
+  "reviewed_workflow_blob": null,
+  "reviewed_rc_sha": null,
+  "review_evidence": "One controlled actual authorization consumed by successful run 49701192424, job 153098686922, source 4e071b57f8e49dfc95618f87b9df15cedae91469. Item 1 technical PASS LOCK; no further public-runner build authorized. Separate internal Windows approval required.",
   "scope": "ephemeral technical verification only; one controlled build; no upload, retention, publication or distribution"
 }
