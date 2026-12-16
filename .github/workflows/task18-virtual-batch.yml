@@ -1,0 +1,42 @@
+name: Task18 consolidated virtual acceptance
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  virtual:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-virtual-batch]')
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [sync, update, storage]
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked source dependencies only (no Electron binary)
+        if: matrix.group == 'sync'
+        working-directory: desktop
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Execute affected virtual acceptance only
+        shell: pwsh
+        run: |
+          node --version
+          git rev-parse HEAD
+          $group = '${{ matrix.group }}'
+          $test = "desktop/tests/task18-virtual-$group.test.cjs"
+          node --test $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash $test -Algorithm SHA256 | Format-List
+          $source = switch ($group) {
+            sync { @('monthlyWorkbookLocal.cjs','excelDbSync.cjs','task18Acceptance.cjs','task18SyntheticBusiness.cjs') }
+            update { @('autoUpdate.cjs','updateChannel.cjs') }
+            storage { @('recovery-journal.cjs') }
+          }
+          $source | ForEach-Object { Get-FileHash "desktop/electron/$_" -Algorithm SHA256 | Format-List }
