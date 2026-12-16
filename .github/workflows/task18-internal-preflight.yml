@@ -1,0 +1,25 @@
+name: Task18 internal entrypoint scoped check
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-internal-preflight]')
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $p=(Resolve-Path desktop/scripts/task18/internal-acceptance.ps1).Path
+          $tokens=$null;$errors=$null
+          $ast=[System.Management.Automation.Language.Parser]::ParseFile($p,[ref]$tokens,[ref]$errors)
+          if($errors.Count){$errors|Format-List;throw 'Parse error'}
+          $approval=Join-Path $env:RUNNER_TEMP 'blocked-internal.json'
+          '{"status":"BLOCKED"}'|Set-Content $approval
+          try { & $p -Authorization $approval;throw 'Unexpected pass' } catch { if($_.Exception.Message -ne 'BLOCK_INTERNAL_AUTHORIZATION'){throw} }
+          Write-Host 'INTERNAL_AUTHORIZATION_FAIL_CLOSED_PASS'
