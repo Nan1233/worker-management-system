@@ -64,6 +64,8 @@ jobs:
 
   backend-regression:
     name: Backend unit and authorization regression (no DB writes)
+    env:
+      KTC_ENVIRONMENT: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -176,6 +178,7 @@ jobs:
           libreoffice --version
       - name: Run selected integration against the local service only
         env:
+          KTC_ENVIRONMENT: test
           SUITE_FILE: ${{ matrix.suite.file }}
           SUITE_PATTERN: ${{ matrix.suite.pattern }}
           NODE_ENV: test
@@ -242,6 +245,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install backend regression dependencies only
+        working-directory: backend
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Locked release/source contracts without deploy
         run: |
           set -euo pipefail
