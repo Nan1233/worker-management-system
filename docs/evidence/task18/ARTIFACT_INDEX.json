@@ -242,16 +242,23 @@
       "type": "pinned 7-Zip official installer and source staging",
       "scope": "10/10 scoped regressions PASS; real Windows preparation and staging SUCCESS; official binary/DLL hashes match prior dedicated run; no full dedicated rebuild, no upload, no reproducible build or distribution approval",
       "evidence": "docs/evidence/task18/pinned-sevenzip-run-49589382428.txt"
+    },
+    {
+      "run": 49701192424,
+      "job": 153098686922,
+      "source": "4e071b57f8e49dfc95618f87b9df15cedae91469",
+      "type": "actual same-run technical package verification",
+      "scope": "Item 1 PASS LOCK; mandatory actual negative 9/9, final technical evidence and summary VERIFIED; not native Office/NAS, release or legal approval",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/d6-actual-run-49701192424.txt",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49701192424"
     }
   ],
   "technical_checkpoint": {
-    "status": "PENDING_CI",
-    "base_source": "08547f0692f50855b9f547af7b05e1012e258344",
-    "scope": "logs-only technical CI and embedded manifest pair trust; no upload, no distribution approval, no Office/native acceptance",
-    "workflows": [
-      ".github/workflows/task18-gui-build.yml",
-      ".github/workflows/task18-dedicated-delivery.yml"
-    ],
-    "trust_catalog": "desktop/scripts/task18/trusted-manifests.sha256"
+    "status": "PASS_LOCK",
+    "source": "4e071b57f8e49dfc95618f87b9df15cedae91469",
+    "run": 49701192424,
+    "scope": "Actual technical item 1 only; official Task18 OPEN; authorization consumed",
+    "evidence": "docs/evidence/task18/d6-actual-run-49701192424.txt"
   }
 }
