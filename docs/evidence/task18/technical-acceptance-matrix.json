@@ -2779,5 +2779,104 @@
     "no_candidate_or_production_source_change": true,
     "official_acceptance": false,
     "overall_acceptance_status_unchanged": true
+  },
+  "round_3_detailed_subgate_status": {
+    "assessed_head": "632636124f7305797f5001d76703c149c4097906",
+    "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "evidence_commit": "e399485c1f8d0e43bd6f1574c1f8a32679b69a08",
+    "assessment_only": true,
+    "no_new_tests": true,
+    "no_new_workflow": true,
+    "no_source_changes": true,
+    "OF08": {
+      "overall": "PARTIAL",
+      "source_verified": {
+        "status": "PASS",
+        "evidence": "Candidate main.cjs blob 784effdf28267ecc6151164f361f9649ef959058: dialog.showOpenDialog(mainWindow), XLSX filter, cancellation path and trusted IPC."
+      },
+      "security_verified": {
+        "status": "PASS",
+        "evidence": "Candidate Windows run 49752799362; trusted renderer and mainWindow checks."
+      },
+      "regression_verified": {
+        "status": "PASS",
+        "evidence": "Run 49752799362; 14/14 across deep-security-boundary, deployment-profile, portable-upgrade-safety and excel-backup-retention."
+      },
+      "runtime_verified": {
+        "status": "PARTIAL_VALIDATION_SOURCE_ONLY",
+        "evidence": "Run 49747407883 source restart/export/backup with synthetic local profile; not installed exact candidate."
+      },
+      "native_verified": {
+        "status": "NOT_RUN",
+        "missing": "Installed exact-candidate application and actual Windows Open dialog interaction."
+      },
+      "independent_reviewed": {
+        "status": "NOT_REVIEWED"
+      }
+    },
+    "OF09": {
+      "overall": "PARTIAL",
+      "source_verified": {
+        "status": "PASS",
+        "evidence": "main.cjs 784effdf28267ecc6151164f361f9649ef959058; excelExportRoot.cjs 10bc30f3eb291c434a0c996c1a1d4eed756f3abe; excelBackupRetention.cjs ffa4a2b22c749a40ed1f75bc1e7aaf6bf80c33f7. Fixed KTCNAS root, lock-owner validation, alternate UNC rejected with NAS_LOCK_UNAVAILABLE, final SHA verified."
+      },
+      "regression_verified": {
+        "status": "PASS_LOCAL_ONLY",
+        "evidence": "Candidate Windows run 49752799362: backup retention 2/2; run 49745860107 local filesystem fault injection."
+      },
+      "runtime_verified": {
+        "status": "NOT_VERIFIED_SMB",
+        "evidence": "Run 49747407883 is local source export/restart only."
+      },
+      "native_verified": {
+        "status": "NOT_RUN",
+        "missing": "Authorized non-production Windows SMB share; remote lock contention, interruption/reconnect, partial write/retry and restore on share."
+      },
+      "constraint": "App root is fixed to KTCNAS and rejects alternate UNC; do not bypass guard or use production NAS. Owner-approved test root/alias needed."
+    },
+    "OF10": {
+      "overall": "PARTIAL",
+      "source_verified": {
+        "status": "PASS",
+        "evidence": "package.json blob 851924851f23d91b65460dc865b8c98cf8910181, version 1.9.26; NSIS per-user, choose install dir, shortcuts, deleteAppDataOnUninstall=false; Portable artifact declared; production builder blob 377453e385f984cca57fa87ff4b7750ae841e6af."
+      },
+      "regression_verified": {
+        "status": "PASS_PARTIAL",
+        "evidence": "portable-upgrade-safety.test.cjs blob 222929522fe3aeff2666ce88d1865e657b0cb44b; candidate Windows run 49752799362, 4/4."
+      },
+      "runtime_verified": {
+        "status": "PACKAGE_INVENTORY_ONLY",
+        "evidence": "Exact-candidate run 49738246996: Setup/Portable archive, 23 resources, four XLBV modules. No artifacts retained."
+      },
+      "native_verified": {
+        "status": "NOT_RUN",
+        "missing": "Installed Setup/Portable, uninstall, valid baseline upgrade/rollback and data identity preservation."
+      },
+      "signing": {
+        "status": "NOT_SIGNED_NOT_APPROVED"
+      },
+      "constraint": "deleteAppDataOnUninstall=false is configuration, not observed uninstall; no custom NSIS install/uninstall/rollback hooks exist; test suite does not execute installer lifecycle."
+    },
+    "OF01_07": {
+      "source_regression": "OOXML structure, metadata assertions, formula oracle, stored values and blank/NULL/zero fixtures support source/regression sub-gates.",
+      "native_only": "Excel 2016 identity, native open/save/reopen, full recalculation, repair prompt observation and metadata visibility/preservation.",
+      "status_unchanged": true
+    },
+    "official_acceptance": false,
+    "independent_review": "NOT_APPROVED",
+    "final_closure": "NOT_ELIGIBLE",
+    "progress": {
+      "task18": "1/3",
+      "project": "17/20 (85%)"
+    },
+    "protected_state": {
+      "candidate": "UNCHANGED",
+      "PR396": "DRAFT",
+      "MAIN_TEST": "UNCHANGED",
+      "SX3": "NULL",
+      "CAN_EP": "OFF",
+      "D7_F_G_H": "UNKNOWN_MAPPING",
+      "TASK19": "NOT_STARTED"
+    }
   }
 }

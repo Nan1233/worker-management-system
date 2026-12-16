@@ -562,3 +562,20 @@ An Electron 45.6.0 standalone native file-dialog capability probe was blocked be
 | OF-10 | Exact-candidate package/resource/hash inventory 49738246996; NSIS source options; portable update/data-isolation tests 4/4 | Retained exact-candidate binary, installed Setup/uninstall, valid baseline, installed upgrade/rollback, signing disposition. | PARTIAL |
 
 No retest performed: run 49752799362 already proves four candidate test files 14/14 on Windows; prior helper evidence was reused only in its local scope. No source or acceptance criteria changed.
+
+
+## Final targeted acceptance — source/regression/runtime/native classification — 2026-12-16
+
+| Criterion | Source verified | Regression verified | Runtime verified | Native verified | Independent reviewed | Overall |
+|---|---|---|---|---|---|---|
+| OF-08 | Candidate native chooser and trusted IPC source | Candidate Windows 14/14 | Validation-source restart only | Installed candidate/native chooser NOT RUN | No | PARTIAL |
+| OF-09 | Fixed KTCNAS root, lock and final SHA guard | Backup retention 2/2; local fault injection | Local filesystem only; no SMB | KTC NAS NOT RUN | No | PARTIAL |
+| OF-10 | NSIS/Portable configuration | Portable data/update safety 4/4 | Exact-candidate package inventory only; no installed launch | Setup/Portable lifecycle NOT RUN | No | PARTIAL |
+
+OF-10: `deleteAppDataOnUninstall=false` is configuration evidence, not proof from an observed uninstall. No custom NSIS install/uninstall/rollback hooks exist in candidate tree; the existing portable-upgrade-safety tests do not execute installer lifecycle.
+
+OF-09: application source fixes NAS root to KTCNAS and rejects alternate UNC paths; local tests do not prove SMB semantics.
+
+OF-08: source chooser and trusted IPC are verified; candidate Native UI was blocked on the hosted runner and actual installed candidate chooser remains unobserved.
+
+Office OF-01–07: OOXML/source/formula-oracle assertions support source/regression sub-gates only. Excel 2016 identity, native open/save/reopen, full recalculation, repair observation and metadata visibility/preservation still require Native Excel 2016.

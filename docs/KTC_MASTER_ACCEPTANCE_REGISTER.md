@@ -618,3 +618,14 @@ Candidate Windows run 49752799362 (job 153268077259) remains the source-bound re
 - OF-10 sub-gates locked: exact-candidate package/resource integrity run 49738246996 PASS; NSIS configuration source verified (per-user, interactive directory option, shortcuts, deleteAppDataOnUninstall=false); portable update/data isolation 4/4 PASS. No installed Setup, uninstall, version-baseline upgrade/rollback or signing approval. Binary bytes not retained. Overall OF-10 remains PARTIAL.
 
 No new test, workflow, candidate build or product source change. No acceptance criteria waived. PR396 remains Draft; MAIN/TEST untouched; SX3 NULL; CAN/EP OFF; D7/F/G/H UNKNOWN_MAPPING; Task18 1/3; Project 85%; Task19 not started.
+
+
+## Final targeted acceptance — OF-08/09/10 sub-gate scope — 2026-12-16
+
+No new CI or regression was needed. Exact candidate Windows run 49752799362 remains the candidate-bound 14/14 result. OF-08: native chooser source wiring and trusted IPC/security plus 14/14 regression are PASS; source restart run 49747407883 is validation-source/local only; installed-candidate runtime and actual Native chooser remain NOT RUN. Overall PARTIAL.
+
+OF-09: candidate source confirms fixed KTCNAS root, lock-owner validation and final file SHA verification; alternate UNC roots fail closed with NAS_LOCK_UNAVAILABLE. Candidate backup-retention regression 2/2 and prior local filesystem fault injection are local evidence only. No Windows SMB/remote lock/interruption/restore on an authorized non-production NAS. Overall PARTIAL.
+
+OF-10: candidate package.json (blob 851924851f23d91b65460dc865b8c98cf8910181) confirms NSIS per-user configuration, install-directory selection, shortcuts and deleteAppDataOnUninstall=false; Portable data/update isolation and cleanup contracts are 4/4 in candidate Windows regression. These are source/regression sub-gates, not observed installer uninstall/upgrade/rollback. Exact-candidate package inventory remains run 49738246996, but binary artifacts were not retained. Overall PARTIAL.
+
+No source defect identified; no source/test/workflow/build. Native and independent reviewer gates remain unchanged. Task18 1/3; project 17/20 (85%).
