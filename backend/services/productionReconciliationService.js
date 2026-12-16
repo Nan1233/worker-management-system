@@ -59,7 +59,7 @@ function aggregate(rows, fields, metric) {
   for(const row of rows||[]){
     const key=keyOf(row,fields), value=numberOrNull(row?.[metric]);
     const prior=result.get(key);
-    if(!prior) result.set(key,{value, count:1});
+    if(!prior) result.set(key,{value, count:1, identity:identityOf(row,fields)});
     else {
       prior.count++;
       if(prior.value===null||value===null) prior.value=null;
@@ -70,8 +70,16 @@ function aggregate(rows, fields, metric) {
 }
 function compareAggregate(findings,dataset,expectedRows,actualRows,fields,metric){
   const left=aggregate(expectedRows,fields,metric),right=aggregate(actualRows,fields,metric);
-  for(const [key,v] of left) compareMetric(findings,dataset,key,metric,v.value,right.get(key)?.value??null,Object.fromEntries(fields.map((field,i)=>[field,key.split('|')[i]==='∅'?null:key.split('|')[i].replaceAll('||','|')])));
-  for(const [key,v] of right) if(!left.has(key)) findings.push({type:'UNEXPECTED',dataset,key,expected:null,actual:v.value});
+  for(const [key,v] of left) {
+    if(v.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_EXPECTED',key,identity:v.identity,expected:1,actual:v.count});
+    const observed=right.get(key);
+    if(observed?.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_ACTUAL',key,identity:observed.identity,expected:1,actual:observed.count});
+    compareMetric(findings,dataset,key,metric,v.value,observed?.value??null,v.identity);
+  }
+  for(const [key,v] of right) if(!left.has(key)) {
+    if(v.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_ACTUAL',key,identity:v.identity,expected:1,actual:v.count});
+    findings.push({type:'UNEXPECTED',dataset,key,identity:v.identity,expected:null,actual:v.value});
+  }
 }
 
 function reconcileProductionSnapshot(snapshot={}) {
