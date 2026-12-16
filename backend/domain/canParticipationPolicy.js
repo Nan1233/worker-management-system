@@ -63,9 +63,13 @@ function checkCanDuration({incoming,workerId,rows=[],workDate=incoming?.work_dat
        (source==='approved'&&excludeApprovedReportId!=null&&reportId===Number(excludeApprovedReportId)))continue;
     const rowDay=dateKey(row.work_date),rowShift=code(row.shift);
     if(!rowDay||!['A','B','C','D'].includes(rowShift))return invalid('DURATION_SCOPE_UNKNOWN');
-    if(rowDay!==day||rowShift!==shiftCode)continue;
+    // Physical participation overlap is independent of report attribution.
+    // A report anchored to one production date/shift may legitimately cross
+    // midnight, so compare known intervals before filtering the duration budget
+    // to the selected production date/shift.
     const previous=canProductionInterval(row,rowDay,rowShift);
     if(incomingInterval&&previous&&previous.start<incomingInterval.end&&incomingInterval.start<previous.end)return invalid('PARTICIPATION_OVERLAP');
+    if(rowDay!==day||rowShift!==shiftCode)continue;
     const m=machineMatches?durationBudget(row,'machine'):0;
     const w=sameWorker?durationBudget(row,'worker'):0;
     if(m===null||w===null)return invalid('DURATION_DATA_REQUIRED');
