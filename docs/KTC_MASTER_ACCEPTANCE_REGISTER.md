@@ -658,3 +658,5 @@ Source 8be4d241fcbba7291ba332a2036ddbd1c93176a5; run 49770298296 / job 153327051
 
 ### Equivalent automated acceptance proposal — 2026-12-16
 Owner approval pending; native criteria unchanged. See docs/evidence/task18/equivalent-acceptance.json. OF09 scoped filesystem equivalent: run 49770959823 job 153329305861 SUCCESS, SMB 3.1.1, partial_bytes=65536, original SHA256 9F64A747E1B97F131FABB6B447296C9B6F0201E79FB3C5356E6C77E89B6A806A, replacement AF5F6F5C5967C377E49193ECA1EE0B98300A171CD3165C9A2410E8FB7C028674. Not native NAS or app-level acceptance. Independent OOXML oracle source d67b04e534739e281551a6bb4ee168884011340b CI pending; no PASS inferred. OF07 cross-engine FAIL retained. Task18 OPEN; 17/20; no Task19.
+
+Owner/user accepts equivalent methodology conditionally on sufficient evidence; no final closure approval inferred. OOXML oracle run 49771574666 job 153331409979 SUCCESS 9/9; evidence docs/evidence/task18/ooxml-oracle-run-49771574666.txt. OF07 LibreOffice failure retained; independent editable OOXML roundtrip added, pending. No native claim or candidate change.
