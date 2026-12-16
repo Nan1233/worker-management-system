@@ -2669,5 +2669,115 @@
     "scope": "Candidate source and local synthetic regression only; no package build, no application launch against MAIN/TEST, no installer, no NAS, no Office.",
     "acceptance_effect": "Adds candidate-bound source/regression evidence for OF-08/OF-09/OF-10; does not change Native acceptance status.",
     "workflow_conclusion": "SUCCESS"
+  },
+  "round_3_subgates": {
+    "assessed_head": "e399485c1f8d0e43bd6f1574c1f8a32679b69a08",
+    "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "candidate_windows_run": 49752799362,
+    "candidate_windows_job": 153268077259,
+    "commit_evidence": "e399485c1f8d0e43bd6f1574c1f8a32679b69a08",
+    "OF08": {
+      "overall": "PARTIAL",
+      "locked": {
+        "source_native_chooser": "PASS_SOURCE",
+        "security_trusted_ipc": "PASS_REGRESSION",
+        "focused_candidate_regression": "PASS_14_OF_14",
+        "source_restart": "PASS_VALIDATION_SOURCE_ONLY",
+        "candidate_installed_runtime": "NOT_RUN",
+        "actual_native_file_chooser": "BLOCKED_HOSTED_RUNNER_NO_INTERACTIVE_DESKTOP",
+        "import_export_identity_concurrency": "PASS_SYNTHETIC_REGRESSION_ONLY"
+      },
+      "evidence": {
+        "windows_run": 49752799362,
+        "tests": [
+          "deep-security-boundary.test.cjs",
+          "deployment-profile.test.cjs",
+          "portable-upgrade-safety.test.cjs",
+          "excel-backup-retention.test.cjs"
+        ],
+        "result": "14/14 PASS",
+        "source_sha256_main": "328a5cd3b50bf5ecf5ca197d4cc2fc08d2a532a2484e4f018e04e76588ef7f35",
+        "source_contract": "dialog.showOpenDialog(mainWindow), XLSX filter, trusted IPC handler, trusted renderer and mainWindow checks; handler has no takeImport/runtimeTest injection.",
+        "native_probe": "Electron 45.6.0 on windows-latest was unable to surface a top-level native Open dialog to UI Automation; SESSIONNAME empty, Explorer Session 2. This is runner capability evidence, not KTC application Native PASS."
+      },
+      "still_missing": [
+        "Installed exact-candidate Setup/Portable runtime",
+        "Actual KTC UI native chooser interaction",
+        "Installed import/export/restart on isolated synthetic profile"
+      ]
+    },
+    "OF09": {
+      "overall": "PARTIAL",
+      "locked": {
+        "candidate_backup_retention": "PASS_REGRESSION_2_OF_2",
+        "local_filesystem_fault_injection": "PASS_PRIOR_RUN_49745860107",
+        "local_two_process_export_backup": "PASS_VALIDATION_SOURCE_RUN_49747407883",
+        "NAS_path_and_lock_source": "SOURCE_VERIFIED",
+        "windows_smb_client": "NOT_VERIFIED",
+        "KTC_NAS_interrupt_and_restore": "NOT_RUN"
+      },
+      "source_constraints": {
+        "root": "NAS_EXPORT_ROOT fixed to \\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh",
+        "behavior": "assertNasWriteAllowed rejects any other UNC with NAS_LOCK_UNAVAILABLE; Store TEST rejects NAS. saveMonthlyCopy validates NAS lock ownership and verifies saved workbook SHA256.",
+        "implication": "A separate authorized scratch UNC cannot be used by the actual application export path without an explicitly supported owner-approved test root/alias. Do not bypass this guard or test against the production NAS path.",
+        "source_file": "desktop/electron/main.cjs",
+        "source_sha256": "784effdf28267ecc6151164f361f9649ef959058",
+        "export_root_file": "desktop/electron/excelExportRoot.cjs",
+        "export_root_sha256": "10bc30f3eb291c434a0c996c1a1d4eed756f3abe"
+      },
+      "still_missing": [
+        "Real Windows SMB client semantics against an authorized non-production share",
+        "Controlled network interruption and reconnect",
+        "Remote lock contention on that share",
+        "Application-level backup/partial/retry/restore/source preservation on the approved scratch target"
+      ]
+    },
+    "OF10": {
+      "overall": "PARTIAL",
+      "locked": {
+        "exact_candidate_package_inventory": "PASS_RUN_49738246996",
+        "package_resources_integrity": "PASS_23_RESOURCES_4_XLBV_MODULES",
+        "nsis_configuration": "PASS_SOURCE",
+        "portable_update_and_data_isolation": "PASS_REGRESSION_4_OF_4",
+        "installed_setup_startup": "NOT_RUN",
+        "install_uninstall_data_preservation": "NOT_RUN",
+        "baseline_upgrade_rollback": "NOT_RUN",
+        "signing": "NOT_SIGNED_NOT_APPROVED"
+      },
+      "source": {
+        "package_json_blob": "851924851f23d91b65460dc865b8c98cf8910181",
+        "version": "1.9.26",
+        "nsis": {
+          "oneClick": false,
+          "allowToChangeInstallationDirectory": true,
+          "createDesktopShortcut": true,
+          "createStartMenuShortcut": true,
+          "deleteAppDataOnUninstall": false,
+          "perMachine": false
+        },
+        "portable": {
+          "artifactName": "KTC-Production-Control.exe"
+        },
+        "test_file": "desktop/tests/portable-upgrade-safety.test.cjs",
+        "test_blob": "222929522fe3aeff2666ce88d1865e657b0cb44b",
+        "binary": {
+          "setup_sha256": "6c5a1776f0a8b28c5e784be4355b34d432f23ea85a0138c13f91c2bb01729674",
+          "portable_sha256": "89175c212a8deff4382129b75ffaf0fa02e0bc1f7e0fd31b130c7000cbb1121e",
+          "retained": false
+        }
+      },
+      "still_missing": [
+        "Retained exact-candidate Setup and Portable bytes",
+        "Installed startup and uninstall verification",
+        "Valid prior-version baseline with hash",
+        "Upgrade and rollback on isolated profile with data identity checks",
+        "Independent signing disposition if signing is required"
+      ]
+    },
+    "no_new_tests": true,
+    "no_new_workflows": true,
+    "no_candidate_or_production_source_change": true,
+    "official_acceptance": false,
+    "overall_acceptance_status_unchanged": true
   }
 }

@@ -551,3 +551,14 @@ The single AcceptanceGui does not replace the KTC Desktop app test; it does not 
 Run 49752799362 / job 153268077259 checked out exact candidate 1256c7bf0abe7de9d8a5080e7034a37521d55f26 on windows-latest. Existing tests: 14/14 PASS across deep-security-boundary (5), deployment-profile (3), portable-upgrade-safety (4) and excel-backup-retention (2). Source contract PASS: candidate main.cjs uses dialog.showOpenDialog(mainWindow), XLSX filter, trusted IPC sender and mainWindow binding; it does not use acceptance file injection. This provides candidate-specific source/regression evidence only.
 
 An Electron 45.6.0 standalone native file-dialog capability probe was blocked because the hosted Actions session did not expose a top-level native dialog to UI Automation (BLOCKED_NO_INTERACTIVE_DESKTOP_WINDOW, SESSIONNAME empty, Explorer Session 2). The standalone probe is not the KTC app; KTC native chooser was not exercised. OF-08 remains PARTIAL. Candidate portable-upgrade/backup-retention tests add regression evidence to OF-10/OF-09 respectively, not installed installer or real NAS acceptance. No acceptance status was promoted.
+
+
+## Round 3 — OF-08/09/10 independently locked sub-gates — 2026-12-16
+
+| Criterion | Sub-gates verified | Remaining | Overall |
+|---|---|---|---|
+| OF-08 | Candidate native chooser source contract; trusted IPC/security; Windows candidate regression 14/14; synthetic identity/concurrency regression | Installed exact candidate, actual KTC native chooser, installed import/export/restart. Hosted runner dialog probe blocked by absent interactive desktop window. | PARTIAL |
+| OF-09 | Candidate backup-retention tests 2/2; existing local fault-injection 49745860107; source lock/backup/hash verification | Windows SMB client, authorized non-production share, remote locks, interruption/reconnect and app-level restore. Source hardcodes NAS_EXPORT_ROOT to KTCNAS and rejects other UNC roots, so separate scratch UNC is not accepted by app without supported owner-approved configuration. | PARTIAL |
+| OF-10 | Exact-candidate package/resource/hash inventory 49738246996; NSIS source options; portable update/data-isolation tests 4/4 | Retained exact-candidate binary, installed Setup/uninstall, valid baseline, installed upgrade/rollback, signing disposition. | PARTIAL |
+
+No retest performed: run 49752799362 already proves four candidate test files 14/14 on Windows; prior helper evidence was reused only in its local scope. No source or acceptance criteria changed.
