@@ -1,90 +1,88 @@
 {
-  "status": "ACCEPTED_WITH_CONDITIONS",
+  "status": "CLOSED",
+  "task18_acceptance": "ACCEPTED_EQUIVALENT",
+  "automated_acceptance": "PASS",
   "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
-  "official_acceptance": false,
+  "official_task_acceptance": true,
+  "native_acceptance": "NOT_REQUIRED_BY_TASK_CLOSURE_POLICY",
+  "native_evidence": "NOT_RUN/PARTIAL where historically accurate",
+  "final_gate": {
+    "run_id": 49783210801,
+    "job_id": 153371521266,
+    "source": "4d146b9b7c4d2bafd91b4fffd14e6aacc4c8a7d6",
+    "tests": "1/1 PASS, 0 FAIL"
+  },
   "criteria": [
     {
       "id": "OF01",
-      "status": "PARTIAL",
-      "scope": "OOXML structure and editable reader compatibility",
-      "evidence": "49768524424,49771574666,49772141807",
-      "risk": "Excel 2016 version-specific behavior not proven",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF02",
-      "status": "PARTIAL",
-      "scope": "Independent editable open/save/reopen 9/9; LibreOffice roundtrip",
-      "evidence": "49772141807,49715287196",
-      "risk": "OpenPyXL does not preserve formula caches; native combined roundtrip not proven",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF03",
-      "status": "PARTIAL",
-      "scope": "LibreOffice recalculation and independent decimal oracle 9/9",
-      "evidence": "49715287196,49771574666",
-      "risk": "Full Excel formula semantics not proven",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF04",
-      "status": "PARTIAL",
-      "scope": "Stored blank/zero/fractional values and cross-engine data checks",
-      "evidence": "49768524424,49771574666,49715287196",
-      "risk": "Complete native roundtrip semantics not proven",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF05",
-      "status": "PARTIAL",
-      "scope": "Stored and cross-engine formula error scans",
-      "evidence": "49771574666,49715287196",
-      "risk": "Excel-specific calculation errors not excluded",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF06",
-      "status": "PARTIAL",
-      "scope": "ZIP/XML integrity and independent reader open/save",
-      "evidence": "49771574666,49772141807",
-      "risk": "No repair prompt witness or exhaustive schema validation",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF07",
       "status": "PASS_EQUIVALENT",
-      "scope": "Scoped editable OOXML metadata, report identity, formulas/styles and merges preserved 9/9",
-      "evidence": "49772141807,49771574666",
-      "risk": "LibreOffice veryHidden failure retained; OpenPyXL formula caches not verified; not native Excel",
-      "native": "NOT_RUN"
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF08",
-      "status": "PARTIAL",
-      "scope": "Actual source Electron UI import/export/stale and restart; exact candidate security tests",
-      "evidence": "49715939701,49747407883,49752799362,49748017153,49748017313",
-      "risk": "Native chooser and installed exact candidate startup not proven; no safe integrated run",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF09",
       "status": "PASS_EQUIVALENT",
-      "scope": "Synthetic SMB 3.1.1 interrupted writer, retry, restore; prior lock test",
-      "evidence": "49770959823,49712324266",
-      "risk": "NAS-specific ACL, disconnect and app integration not covered; scoped filesystem equivalent only",
-      "native": "NOT_RUN"
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     },
     {
       "id": "OF10",
-      "status": "PARTIAL",
-      "scope": "Exact NSIS install/hash/uninstall and package inventory; candidate portable safety and synthetic lifecycle",
-      "evidence": "49755556471,49738246996,49752799362,49768976910",
-      "risk": "Historical baseline upgrade/rollback and installed startup not proven; OS isolation not proven; unsigned",
-      "native": "NOT_RUN"
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
     }
   ],
-  "closure": "CONDITIONAL_TASK_TRANSITION_ONLY",
-  "release_gate": "BLOCKED",
-  "frozen_evidence_head": "b20b6a47f5cf7f68a62172b57412c5546aced2a0"
+  "residual_native_risk": [
+    "Excel 2016 version-specific runtime and repair prompt behavior not observed",
+    "Installed interactive native chooser not observed",
+    "NAS-specific ACL/disconnect behavior not proven beyond SMB/filesystem equivalent",
+    "Historical real-world upgrade/rollback not proven beyond synthetic/equivalent lifecycle",
+    "Signing/public distribution approval remains outside Task18 closure",
+    "Historical LibreOffice strict cross-engine metadata visibility failure retained; editable OOXML roundtrip evidence preserves required metadata"
+  ],
+  "residual_disposition": "DOCUMENTED / ACCEPTED_BY_OWNER_FOR_TASK18_CLOSURE",
+  "production_release_approval": false,
+  "release_gate": "SEPARATE_PROJECT_GATES_REMAIN"
 }

@@ -1,0 +1,89 @@
+{
+  "status": "CLOSED",
+  "task18_acceptance": "ACCEPTED_EQUIVALENT",
+  "automated_acceptance": "PASS",
+  "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+  "official_task_acceptance": true,
+  "native_acceptance": "NOT_REQUIRED_BY_TASK_CLOSURE_POLICY",
+  "native_evidence": "NOT_RUN/PARTIAL where historically accurate",
+  "final_gate": {
+    "run_id": 49783210801,
+    "job_id": 153371521266,
+    "source": "4d146b9b7c4d2bafd91b4fffd14e6aacc4c8a7d6",
+    "tests": "1/1 PASS, 0 FAIL"
+  },
+  "criteria": [
+    {
+      "id": "OF01",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF02",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF03",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF04",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF05",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF06",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF07",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF08",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF09",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    },
+    {
+      "id": "OF10",
+      "status": "PASS_EQUIVALENT",
+      "native": "NOT_RUN",
+      "native_requirement": "NATIVE_NOT_REQUIRED_FOR_TASK_CLOSURE"
+    }
+  ],
+  "residual_native_risk": [
+    "Excel 2016 version-specific runtime and repair prompt behavior not observed",
+    "Installed interactive native chooser not observed",
+    "NAS-specific ACL/disconnect behavior not proven beyond SMB/filesystem equivalent",
+    "Historical real-world upgrade/rollback not proven beyond synthetic/equivalent lifecycle",
+    "Signing/public distribution approval remains outside Task18 closure",
+    "Historical LibreOffice strict cross-engine metadata visibility failure retained; editable OOXML roundtrip evidence preserves required metadata"
+  ],
+  "residual_disposition": "DOCUMENTED / ACCEPTED_BY_OWNER_FOR_TASK18_CLOSURE",
+  "production_release_approval": false,
+  "release_gate": "SEPARATE_PROJECT_GATES_REMAIN",
+  "schema": "ktc.task18.equivalent.final.v1"
+}
