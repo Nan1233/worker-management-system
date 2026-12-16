@@ -18,7 +18,7 @@ function load(name,state){
   m._compile(require('node:fs').readFileSync(file,'utf8'),file);
   return m.exports;
 }
-const sign=(options={},key=secret)=>jwt.sign({id:1,sid,role:'admin'},key,{expiresIn:60,...options});
+const sign=(options={},key=secret)=>jwt.sign({id:1,sid,role:'admin'},key,{expiresIn:60,audience:'ktc-wms:test',...options});
 async function invoke(m,token){
   const req={headers:token===undefined?{}:{authorization:'Bearer '+token}};
   let status,body,next=0;
@@ -65,7 +65,7 @@ test('legacy auth lookup never aliases worker IDs or usernames into canonical us
  const previous=process.env.JWT_SECRET;process.env.JWT_SECRET=secret;
  try{const state={sessionCalls:0};const middleware=load('authMiddleware',state);
  for(const claims of [{worker_id:1},{username:'fixture'}]){
-  const result=await invoke(middleware,jwt.sign({...claims,sid},secret,{expiresIn:60}));
+  const result=await invoke(middleware,jwt.sign({...claims,sid},secret,{expiresIn:60,audience:'ktc-wms:test'}));
   assert.equal(result.next,1);assert.equal(result.user.id,1);
  }
  assert.deepEqual(state.cacheKeys||[],[]);
