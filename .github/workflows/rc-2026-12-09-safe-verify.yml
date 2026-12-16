@@ -6,6 +6,11 @@ on:
     branches: [fix/release-candidate-2026-12-09, validation/task18-windows-office2016]
     paths:
       - '.github/workflows/rc-2026-12-09-safe-verify.yml'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'desktop/**'
+      - 'scripts/**'
+      - 'tests/**'
   pull_request:
     branches: [test]
     paths:
