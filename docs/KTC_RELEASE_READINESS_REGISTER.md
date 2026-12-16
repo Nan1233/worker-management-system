@@ -94,8 +94,8 @@ The current `full-authorization-audit.test.cjs` is a source-contract suite (15/1
 - `49845180225` / job `153589104946` / SHA `304b7e34911640c411339e9d8926a67e8d5fc487`: SUCCESS. T05 source-contract suite 15/15 PASS, 0 FAIL, 0 SKIPPED.
 - `49847133775` / job `153596079565` / SHA `09013ef84b43b0626f705d7e715356b80a3c5fe5`: SUCCESS. T09 combined recovery suites 33/33 PASS, 0 FAIL, 0 SKIPPED. T05 source-contract suite 15/15 PASS, 0 FAIL, 0 SKIPPED.
 - `49847484310` / job `153597325170` / SHA `0d49e6f7bbd3c5da3becf29251077303aa6c0ff9`: SUCCESS. T09 33/33 PASS; T08 reconciliation fixture 6/6 PASS.
-- `49847644645` / job `153597?` / SHA `9b4961e1d3496ee03ba260d40718ea2504170232`: SUCCESS. T09 33/33 PASS; T08 6/6 PASS. (Run/job IDs are not used as a substitute for the latest exact-SHA run below.)
-- `49847661560` / job `153598?` / SHA `d3f9a57e49586d9cb80fb6e0ea9b262eb0527452`: SUCCESS. T05 15/15 PASS; T09 33/33 PASS; T08 7/7 PASS; 0 failures and 0 skipped in each suite. All workflow steps completed successfully.
+- `49847644645` / job `153597902465` / SHA `9b4961e1d3496ee03ba260d40718ea2504170232`: SUCCESS. T09 33/33 PASS; T08 6/6 PASS. (Run/job IDs are not used as a substitute for the latest exact-SHA run below.)
+- `49847661560` / job `153597962872` / SHA `d3f9a57e49586d9cb80fb6e0ea9b262eb0527452`: SUCCESS. T05 15/15 PASS; T09 33/33 PASS; T08 7/7 PASS; 0 failures and 0 skipped in each suite. All workflow steps completed successfully.
 
 The two earlier T08 runs `49847265148` and `49847286979` failed only in the duplicate-finding test assertion, which still expected the pre-normalized dataset label. The test expectation was corrected; exact-SHA run `49847661560` proves the corrected 7-test suite passes. Do not count the failed runs as successful evidence.
 
