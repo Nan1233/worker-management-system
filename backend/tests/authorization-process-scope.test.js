@@ -147,3 +147,27 @@ test('worker ownership is enforced centrally', () => {
   );
   assert.equal(assertWorkerOwnership({ role: 'manager', worker_id: 10 }, 11), true);
 });
+
+test('worker ownership denies missing and malformed resource identities', () => {
+  const { assertWorkerOwnership } = require('../services/processAuthorizationService');
+  for (const id of [null, undefined, '', 0, -1, 1.5, true, 'other']) {
+    assert.throws(() => assertWorkerOwnership({ role: 'worker', worker_id: 10 }, id),
+      error => error.status === 403 && error.code === 'WORKER_OWNERSHIP_FORBIDDEN');
+  }
+  assert.throws(() => assertWorkerOwnership({ role: 'worker', id: 10 }, 10),
+    error => error.status === 403 && error.code === 'WORKER_OWNERSHIP_FORBIDDEN');
+});
+
+test('resource process access binds authenticated identity to database assignment', async () => {
+  const { assertActorProcessAccess } = require('../services/processAuthorizationService');
+  for (const role of ['worker', 'manager', 'lead', 'admin_ops']) {
+    const actor = { role, id: 42, worker_id: 17, process_ids: [999] };
+    const executor = { async query(sql, params) {
+      assert.match(sql, role === 'worker' ? /FROM worker_processes WHERE worker_id=\?/ : /FROM manager_processes WHERE manager_id=\?/);
+      assert.equal(params[0], role === 'worker' ? 17 : 42);
+      return [params[1] === 2 ? [{ allowed: 1 }] : [], []];
+    }};
+    assert.equal(await assertActorProcessAccess(actor, 2, { executor }), true);
+    await expectForbidden(assertActorProcessAccess(actor, 999, { executor }));
+  }
+});
