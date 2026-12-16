@@ -1,9 +1,25 @@
 const { query, getConnection, beginTransaction, commit } = require("../models/productionTempModelShared");
 
+// Only explicit SQL EXISTS zero values prove that a detail read is unnecessary.
+const isExplicitZero = value => value === 0 || value === '0';
+
+// Prepare only request-derived fields, never database snapshot fields or IDs.
+function prepareSubmissionAudit({audit, data, requestIds, logicalDuplicateKey}) {
+    const actorId = Number(audit?.userId || 0) || null;
+    return {
+        actorId, note: audit?.note || "Công nhân tạo báo cáo",
+        ipAddress: audit?.ipAddress || null, userAgent: audit?.userAgent || null,
+        metadata: requestIds.map(clientRequestId => JSON.stringify({
+            processId: data.process_id, workDate: data.work_date, shift: data.shift,
+            clientRequestId: clientRequestId || null, logicalDuplicateKey
+        }))
+    };
+}
 function createSubmissionAuditWriter(rollbackOrThrow) {
-const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey, connection: callerConnection }) => {
+const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey, connection: callerConnection, preparedAudit }) => {
     const ids = [...new Set((tempIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
     if (!ids.length) return;
+    const prepared = preparedAudit || prepareSubmissionAudit({audit, data, requestIds: ids.map((_,i)=>requestIds?.[i]), logicalDuplicateKey});
     const ownsConnection = !callerConnection;
     const connection = callerConnection || await getConnection();
     try {
@@ -15,18 +31,23 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         if (callerConnection && (reports.length !== ids.length || ids.some(id => !reports.some(row => Number(row.id) === id)) || reports.some(row => Number(row._ktc_audit_max_version) !== 0))) {
             throw new Error('CREATE audit requires every new report and no prior version');
         }
-        const defects = callerConnection && reports.every(row => Number(row._ktc_has_defects) === 0) ? [] : await query(connection,
+        const defects = callerConnection && reports.every(row => isExplicitZero(row._ktc_has_defects)) ? [] : await query(connection,
             `SELECT d.temp_report_id,d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity
                FROM production_temp_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id
               WHERE d.temp_report_id IN (${marks}) ORDER BY d.temp_report_id,d.id`, ids);
-        const deductions = callerConnection && reports.every(row => Number(row._ktc_has_deductions) === 0) ? [] : await query(connection,
+        const deductions = callerConnection && reports.every(row => isExplicitZero(row._ktc_has_deductions)) ? [] : await query(connection,
             `SELECT d.temp_report_id,d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours
                FROM production_temp_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id
               WHERE d.temp_report_id IN (${marks}) ORDER BY d.temp_report_id,d.id`, ids);
-        const machineLines = callerConnection && reports.every(row => Number(row._ktc_has_machine_lines) === 0) ? [] : await query(connection,
-            `SELECT * FROM production_temp_machine_lines WHERE temp_report_id IN (${marks}) ORDER BY temp_report_id,sort_order,id`, ids);
+        const machineLines = callerConnection && reports.every(row => isExplicitZero(row._ktc_has_machine_lines)) ? [] : await query(connection,
+            `SELECT l.*, EXISTS (SELECT 1 FROM production_temp_machine_defects md WHERE md.machine_line_id=l.id) AS _ktc_has_machine_defects FROM production_temp_machine_lines l WHERE l.temp_report_id IN (${marks}) ORDER BY l.temp_report_id,l.sort_order,l.id`, ids);
         const machineIds = machineLines.map((line) => Number(line.id)).filter(Boolean);
-        const machineDefects = machineIds.length
+        // A new report's persisted machine rows are authoritative. Skip only
+        // when every row explicitly proves that no detail exists; missing or
+        // unexpected flags use the original read. Standalone callers retain it.
+        const noMachineDefects = callerConnection && machineLines.every(line =>
+            isExplicitZero(line._ktc_has_machine_defects));
+        const machineDefects = machineIds.length && !noMachineDefects
             ? await query(connection, `SELECT * FROM production_temp_machine_defects WHERE machine_line_id IN (${machineIds.map(() => "?").join(",")}) ORDER BY machine_line_id,id`, machineIds)
             : [];
         // The version high-water mark is read in the same transaction snapshot
@@ -44,7 +65,7 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
             if (!lineDefects.has(key)) lineDefects.set(key, []);
             lineDefects.get(key).push(item);
         }
-        for (const line of machineLines) {
+        for (const { _ktc_has_machine_defects, ...line } of machineLines) {
             const report = byReport.get(Number(line.temp_report_id));
             if (report) report.machine_lines.push({ ...line, defects: lineDefects.get(Number(line.id)) || [] });
         }
@@ -52,16 +73,14 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         const versionValues = [];
         const actionValues = [];
         const activityValues = [];
-        const actorId = Number(audit?.userId || 0) || null;
+        const {actorId, note, ipAddress, userAgent, metadata} = prepared;
         for (let index = 0; index < ids.length; index += 1) {
             const id = ids[index];
             const snapshot = byReport.get(id);
             if (snapshot) versionValues.push(["temp", id, (maxById.get(id) || 0) + 1, JSON.stringify(snapshot), "Tạo báo cáo chờ duyệt", actorId]);
-            actionValues.push(["temp", id, actorId, "CREATE", audit?.note || "Công nhân tạo báo cáo", audit?.ipAddress || null, audit?.userAgent || null]);
+            actionValues.push(["temp", id, actorId, "CREATE", note, ipAddress, userAgent]);
             activityValues.push([actorId, "CREATE_REPORT", "temp_report", String(id), "Công nhân tạo báo cáo chờ duyệt",
-                JSON.stringify({ processId: data.process_id, workDate: data.work_date, shift: data.shift,
-                    clientRequestId: requestIds?.[index] || null, logicalDuplicateKey }),
-                audit?.ipAddress || null, audit?.userAgent || null]);
+                metadata[index], ipAddress, userAgent]);
         }
         if (versionValues.length) {
             await query(connection,
@@ -90,4 +109,4 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
     return createAuditAfterChildrenBatch;
 }
 
-module.exports = { createSubmissionAuditWriter };
+module.exports = { createSubmissionAuditWriter, prepareSubmissionAudit };

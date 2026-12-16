@@ -2,6 +2,7 @@
 
 const { buildLogicalDuplicateKey } = require("./logicalDuplicateReportService");
 const { observationsForLines } = require("../domain/gcKqdObservations");
+const {gcGroupMetadata}=require('./gcSubmissionAccounting');
 
 // Pure helpers for grouping machine/product lines into child production reports.
 // Keep these rules independent of transactions and DB access.
@@ -83,11 +84,14 @@ const splitMachineLinePayload = (data, lineOrLines, requestId, index, totalCount
     const deductions = lines.flatMap((item) => Array.isArray(item?.deductions) ? item.deductions : []);
     const extra = typeof data.extra_data === "string" ? (() => { try { return JSON.parse(data.extra_data); } catch { return {}; } })() : (data.extra_data || {});
     const groupMetadata = isGiaCongProcess(data)
-        ? { gc_group_request_id: requestId, gc_group_machine_count: totalCount, gc_group_machine_index: index, gc_split_report: true }
+        ? gcGroupMetadata(requestId,totalCount,index)
         : { machine_group_request_id: requestId, machine_group_machine_count: totalCount, machine_group_machine_index: index, machine_split_report: true };
     const productCodes = [...new Set(lines.map((item) => String(item?.product_code || "").trim()).filter(Boolean))];
+    // Independent worker totals live only in the group record. Retain legacy
+    // machine-derived fields until their existing consumers are migrated.
+    const {worker_total_hours,worker_deduction_hours,...legacyData}=data;
     return {
-        ...data,
+        ...(isGiaCongProcess(data)?legacyData:data),
         machine_no: line.machine_code || data.machine_no || null,
         product_name: productCodes.join(", ") || data.product_name || null,
         total_time: sumLineNumber(lines, "machine_time_hours"),

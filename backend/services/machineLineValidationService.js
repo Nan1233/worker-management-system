@@ -380,7 +380,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
             let participationStartAt = null;
             let participationEndAt = null;
-            if (String(machine.process_code || '').trim().toUpperCase() === 'GC') {
+            if (String(machine.process_code || '').trim().toUpperCase() === 'GC' && [line.participation_start_at,line.participation_end_at].some(value=>value!=null)) {
                 const start = String(line.participation_start_at || '').trim().replace('T', ' ').replace(/Z$/, '');
                 const end = String(line.participation_end_at || '').trim().replace('T', ' ').replace(/Z$/, '');
                 const startMs = Date.parse(`${start}Z`);
@@ -388,7 +388,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(start)
                     || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(end)
                     || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs || endMs - startMs > 24 * 60 * 60 * 1000) {
-                    errors[`machine_lines.${index}.participation_interval`] = 'Gia công cần giờ bắt đầu và kết thúc hợp lệ (tối đa 24 giờ) để kiểm tra bàn giao/chồng lấn';
+                    errors[`machine_lines.${index}.participation_interval`] = 'Gia công: nếu cung cấp thời điểm lịch sử, cần đủ hai mốc hợp lệ (tối đa 24 giờ)';
                     continue;
                 }
                 participationStartAt = start;
@@ -499,7 +499,21 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
 
             if (!firstMachine) firstMachine = { machine_code: machine.machine_code, gc_work_type: machine.gc_work_type ?? null, process_code: machine.process_code ?? null };
+            let validatedEventId=null;
+            if(quantityProcess==='GC' && line.machine_event_id!=null){
+                try {
+                    validatedEventId=await require('./machineProductionEventService').validateGcSubmissionEvent({
+                        query,processId,workDate:workDate??report?.work_date,shift:report?.shift,
+                        line:{machine_event_id:line.machine_event_id,machine_id:machine.id,machine_code:machine.machine_code,product_code:resolvedStandard.productCode}
+                    });
+                } catch(error) {
+                    if(!error.isPublic)throw error;
+                    errors[`machine_lines.${index}.machine_event_id`]=error.message;
+                    continue;
+                }
+            }
             normalized.push({
+                ...(validatedEventId!==null?{machine_event_id:validatedEventId}:{}),
                 machine_id: machine.id,
                 machine_code: machine.machine_code,
                 participation_start_at: participationStartAt,

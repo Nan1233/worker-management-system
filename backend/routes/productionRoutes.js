@@ -17,6 +17,9 @@ router.get("/",verifyToken,checkRole("admin","admin_ops","manager","lead"),permi
 
 router.post("/excel-sync",verifyToken,checkRole("admin","manager"),permission("EXCEL_DB_SYNC"),expensiveUserLimiter,dispatchExcelSync);
 
+const gcGroupController=require('../controllers/gcGroupAccountingController');
+router.get("/gc-groups/:workerId",verifyToken,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_APPROVED_VIEW"),gcGroupController.get);
+router.put("/gc-groups/:workerId",verifyToken,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_APPROVED_EDIT"),gcGroupController.update);
 router.get("/:id",verifyToken,checkRole("admin","admin_ops","manager","lead","worker"),(req,res,next)=>permission(req.user.role==="worker"?"WORKER_HISTORY":"REPORT_APPROVED_VIEW")(req,res,next),getReportDetail);
 
 router.post("/:id/versions/:versionNo/restore",verifyToken,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_APPROVED_EDIT"),approvedReportEditLock,restoreVersion);

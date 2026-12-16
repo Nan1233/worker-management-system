@@ -33,8 +33,79 @@ function machineIntervalTimestamp(value) {
 
 // CAN-02 stays disabled until the six writers share one activation gate.
 const { CAN_PARTICIPATION_WRITERS_READY, EP_PARTICIPATION_WRITERS_READY, participationReady } = require('../domain/canParticipationActivation');
-const {canIdentityKeys}=require('../domain/canCapacityTransaction');
-const {canInterval}=require('../domain/canParticipationPolicy');
+const {canCapacityScopes}=require('../domain/canCapacityTransaction');
+const pendingDay=value=>value instanceof Date?value.toISOString().slice(0,10):String(value??'').slice(0,10);
+const pendingCode=value=>String(value??'').trim().toUpperCase();
+const pendingValue=(data,current,key)=>Object.prototype.hasOwnProperty.call(data,key)?data[key]:current[key];
+function pendingDurationScope(current,data,machineLines,id) {
+    return {processId:current.process_id,workerId:Number(pendingValue(data,current,'worker_id')),machineLines,
+        workDate:pendingDay(pendingValue(data,current,'work_date')),shift:pendingValue(data,current,'shift'),
+        totalTime:pendingValue(data,current,'total_time'),actualTime:pendingValue(data,current,'actual_time'),
+        deductionTime:pendingValue(data,current,'deduction_time'),excludeTempReportId:id};
+}
+// Explicit validated clocks are evidence, not inferred from an old assignment.
+// Restore omitted clocks only for the same persisted run.
+function preservePendingCanClocks(current,data,stored,normalized) {
+    if(stored.length!==1||normalized.length!==1)return normalized;
+    const old=stored[0],line=normalized[0];
+    if(line.participation_start_at!=null&&line.participation_end_at!=null)return normalized;
+    const same=Number(current.worker_id)===Number(pendingValue(data,current,'worker_id')) &&
+        pendingDay(current.work_date)===pendingDay(pendingValue(data,current,'work_date')) &&
+        pendingCode(current.shift)===pendingCode(pendingValue(data,current,'shift')) &&
+        Number(old.machine_id)>0&&Number(old.machine_id)===Number(line.machine_id) &&
+        pendingCode(old.machine_code)===pendingCode(line.machine_code) &&
+        String(old.product_code??'').trim()===String(line.product_code??'').trim();
+    return [{...line,participation_start_at:same?old.participation_start_at??null:null,
+        participation_end_at:same?old.participation_end_at??null:null}];
+}
+// Match only a unique line of this very report, never a different report or
+// an event inferred from matching quantities or hours.
+function preservePendingGcIdentity(current,data,stored,normalized) {
+    const sameScope=Number(current.worker_id)===Number(pendingValue(data,current,'worker_id')) &&
+        pendingDay(current.work_date)===pendingDay(pendingValue(data,current,'work_date')) &&
+        pendingCode(current.shift)===pendingCode(pendingValue(data,current,'shift'));
+    const used=new Set();
+    return normalized.map(line=>{
+        const matches=sameScope?stored.filter(old=>Number(old.machine_id)>0&&Number(old.machine_id)===Number(line.machine_id)&&
+            pendingCode(old.machine_code)===pendingCode(line.machine_code)&&pendingCode(old.product_code)===pendingCode(line.product_code)):[];
+        const requested=line.machine_event_id;
+        const candidates=requested!=null?matches.filter(old=>Number(old.machine_event_id)===Number(requested)):matches;
+        if(candidates.length>1)throw Object.assign(new Error('GC: không xác định duy nhất lượt máy lịch sử'),{status:422,code:'MACHINE_EVENT_AMBIGUOUS',isPublic:true});
+        const old=candidates[0];
+        if(old&&used.has(old))throw Object.assign(new Error('GC: dòng máy lịch sử bị lặp'),{status:422,code:'MACHINE_EVENT_DUPLICATE',isPublic:true});
+        if(old)used.add(old);
+        return {...line,machine_event_id:requested??old?.machine_event_id??null,
+            participation_start_at:old?.participation_start_at??null,participation_end_at:old?.participation_end_at??null};
+    });
+}
+async function lockAndCheckGcPendingScope(connection,current,data,stored,lines,id) {
+    const next=pendingDurationScope(current,data,lines,id);
+    if(next.workerId!==Number(current.worker_id))throw Object.assign(new Error('GC: không đổi công nhân qua chỉnh sửa báo cáo'),{status:422,code:'GC_SCOPE_INVALID',isPublic:true});
+    const previous=pendingDurationScope(current,{},stored,id);
+    // The worker lock is already held. Lock the union of machine masters
+    // before any date/shift keys, matching the new submission lock order.
+    const codes=[...new Set([...stored,...lines].map(l=>pendingCode(l.machine_code)).filter(Boolean))].sort();
+    if(codes.length)await query(connection,`SELECT id FROM machines WHERE process_id=? AND UPPER(TRIM(machine_code)) IN (${codes.map(()=>'?').join(',')}) ORDER BY id FOR UPDATE`,[current.process_id,...codes]);
+    const scopes=[previous,next].sort((a,b)=>(a.workDate+':'+pendingCode(a.shift)).localeCompare(b.workDate+':'+pendingCode(b.shift)));
+    for(const scope of scopes)if(scope.machineLines.length)await createModel.lockMachineCapacityKeys(current.process_id,scope.workDate,scope.shift,scope.machineLines,connection);
+    const oldEventIds=[...new Set(stored.map(l=>Number(l.machine_event_id)).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>a-b);
+    if(oldEventIds.length)await query(connection,`SELECT id FROM machine_production_events WHERE id IN (${oldEventIds.map(()=>'?').join(',')}) ORDER BY id FOR UPDATE`,oldEventIds);
+    const seen=new Set();
+    for(const line of lines.filter(l=>l.machine_event_id!=null).sort((a,b)=>Number(a.machine_event_id)-Number(b.machine_event_id))){
+        const eventId=Number(line.machine_event_id);
+        if(seen.has(eventId))throw Object.assign(new Error('GC: sự kiện máy bị lặp'),{status:422,code:'MACHINE_EVENT_DUPLICATE',isPublic:true});
+        seen.add(eventId);
+        const retained=stored.some(old=>Number(old.machine_event_id)===eventId&&Number(old.machine_id)===Number(line.machine_id)&&
+            pendingCode(old.product_code)===pendingCode(line.product_code)&&previous.workDate===next.workDate&&pendingCode(previous.shift)===pendingCode(next.shift));
+        await require('../services/machineProductionEventService').validateGcSubmissionEvent({
+            query:(sql,params)=>query(connection,sql,params),processId:current.process_id,workDate:next.workDate,shift:next.shift,
+            line,workerId:next.workerId,lock:true,excludeTempReportId:id,retainedExistingEvent:retained
+        });
+    }
+    const result=await validateMachineWorkerCapacityLocked({executor:connection,processCode:'GC',...next});
+    if(!result.valid)throw Object.assign(new Error('Gia công: vượt giới hạn máy hoặc tổng thời lượng tham gia trong ngày/ca.'),{
+        status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:result.errors});
+}
 async function lockAndCheckCanPendingScope(connection, scope) {
     return require('../domain/canCapacityTransaction').checkCanCapacity({...scope,query:(sql,params)=>query(connection,sql,params)});
 }
@@ -60,6 +131,9 @@ const updateModel = {
             const isWorkerEdit = Number(workerId) > 0;
             const scopeJoin = isAdmin || isWorkerEdit ? "" : "JOIN manager_processes mp ON mp.process_id = pr.process_id";
             const scopeWhere = isAdmin ? "" : isWorkerEdit ? "AND pr.worker_id = ?" : "AND mp.manager_id = ?";
+            const gcObservedRows=await query(connection,`SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id=? ${scopeWhere} AND pr.process_id=1`,isAdmin?[id]:isWorkerEdit?[id,workerId]:[id,changedBy]);
+            const gcObserved=gcObservedRows[0];
+            if(gcObserved)await query(connection,'SELECT id FROM workers WHERE id=? FOR UPDATE',[Number(gcObserved.worker_id)]);
             let canPendingAdmission = null;
             if (CAN_PARTICIPATION_WRITERS_READY || EP_PARTICIPATION_WRITERS_READY) {
                 // Discover under the same authorization predicate, before locking
@@ -70,8 +144,11 @@ const updateModel = {
                     const stored = await query(connection, 'SELECT * FROM production_temp_machine_lines WHERE temp_report_id=? ORDER BY sort_order,id', [id]);
                     const previousLines = stored.length ? stored : String(observed.machine_no || '').split(',').map(machine_code => ({machine_code:machine_code.trim()})).filter(line => line.machine_code);
                     const requestedLines = Object.prototype.hasOwnProperty.call(data,'machine_lines') ? data.machine_lines : previousLines;
-                    const oldScope = {workerId:observed.worker_id,machineLines:previousLines,identityOnly:true};
-                    const nextScope = {workerId:observed.worker_id,machineLines:requestedLines,identityOnly:true};
+                    // Worker reassignment remains prohibited by the existing pending-edit contract.
+                    if(Number(pendingValue(data,observed,'worker_id'))!==Number(observed.worker_id))
+                        throw Object.assign(new Error('CAN/EP: không đổi công nhân qua chỉnh sửa báo cáo'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    const oldScope = pendingDurationScope(observed,{},previousLines,id);
+                    const nextScope = pendingDurationScope(observed,data,requestedLines,id);
                     // Resolve the incoming machine ID from the authoritative master
                     // before locking; do not rely on a client-supplied numeric ID.
                     const resolvedLines = [];
@@ -85,7 +162,7 @@ const updateModel = {
                         resolvedLines.push({...line,machine_id:matches[0].id,machine_code:matches[0].machine_code});
                     }
                     nextScope.machineLines = resolvedLines;
-                    const keys = new Set([...canIdentityKeys(oldScope),...canIdentityKeys(nextScope)]);
+                    const keys = new Set([...canCapacityScopes(oldScope),...canCapacityScopes(nextScope)]);
                     await createModel.lockCanParticipationKeys([oldScope,nextScope],connection);
                     canPendingAdmission = {observed,previousLines,keys};
                 }
@@ -93,6 +170,8 @@ const updateModel = {
             const rows = await query(connection, `SELECT pr.* FROM production_reports_temp pr ${scopeJoin} WHERE pr.id = ? ${scopeWhere} FOR UPDATE`, isAdmin ? [id] : isWorkerEdit ? [id, workerId] : [id, changedBy]);
             const current = rows[0];
             if (!current) throw new Error("Không tìm thấy báo cáo hoặc ngoài phạm vi phụ trách");
+            if(Number(current.process_id)===1&&(!gcObserved||Number(gcObserved.worker_id)!==Number(current.worker_id)||String(gcObserved.updated_at)!==String(current.updated_at)))
+                throw Object.assign(new Error('GC: báo cáo thay đổi trong khi lấy khóa'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
             if (participationReady(current.process_id) && (current.status === 'pending' || (!isWorkerEdit && current.status === 'need_fix') || current.status === 'rejected')) {
                 const observed = canPendingAdmission?.observed;
                 if (!observed || Number(observed.worker_id)!==Number(current.worker_id) ||
@@ -152,6 +231,15 @@ const updateModel = {
             if (options.expectedUpdatedAt && new Date(options.expectedUpdatedAt).getTime() !== new Date(current.updated_at).getTime()) {
                 const error = new Error("Báo cáo đã thay đổi sau khi bạn mở. Hãy tải lại dữ liệu trước khi sửa hoặc gửi lại.");
                 error.status = 409; error.code = "TEMP_REPORT_VERSION_CONFLICT"; throw error;
+            }
+            if(Number(current.process_id)===1 && String(current.operation_mode).toUpperCase()==='MACHINE'){
+                const gc=require('../services/gcAccountingSnapshotService');
+                const group=gc.groupId(current);
+                if(['worker_total_hours','worker_deduction_hours','physical_deduction_hours'].some(key=>Object.prototype.hasOwnProperty.call(data,key)))
+                    throw Object.assign(new Error('GC: cần chỉnh sửa giờ công qua phiên bản nhóm và khấu trừ máy qua phiên bản event'),{status:409,code:'GC_SHARED_ACCOUNTING_EDIT_REQUIRED',isPublic:true});
+                if(group && ['worker_id','process_id','work_date','shift','operation_mode'].some(key=>Object.prototype.hasOwnProperty.call(data,key)&&
+                    (key==='work_date'?pendingDay(data[key])!==pendingDay(current[key]):pendingCode(data[key])!==pendingCode(current[key]))))
+                    throw Object.assign(new Error('GC: không đổi phạm vi nhóm qua báo cáo riêng'),{status:422,code:'GC_GROUP_SCOPE_INVALID',isPublic:true});
             }
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
@@ -274,7 +362,8 @@ const updateModel = {
                 if(!validateK2Hours({...current,...data}).valid)throw Object.assign(new Error('Kiểm 2: V-F không khớp W'),{status:422,code:'INVALID_K2_HOURS',isPublic:true});
                 if(!machineLinesOwnNg&&!hasDefects&&Object.prototype.hasOwnProperty.call(data,'tt_ok'))data.actual_output=Number(data.tt_ok)+Number(current.tt_ng);
             }
-            const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
+            const gcPendingEdit = getProcessMachinePolicy(current.process_id).code==='GC' && current.status==='pending';
+            const nextWorkDate = (canPendingAdmission || gcPendingEdit) ? pendingDay(pendingValue(data,current,'work_date')) : Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
             let normalizedMachineLines = null;
             // The controller already resolved the process code from the same report row; only query when a
@@ -292,6 +381,13 @@ const updateModel = {
                     : await createMachineLineValidator({ query: (sql, params) => query(connection, sql, params) })({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: {...current,...data}, storedCanReport: Number(current.process_id) === 8 ? {...current,machine_lines:oldSnapshot?.machine_lines} : null });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                if(gcPendingEdit) {
+                    normalizedMachineLines=preservePendingGcIdentity(current,data,oldSnapshot?.machine_lines||[],normalizedMachineLines);
+                    await lockAndCheckGcPendingScope(connection,current,data,oldSnapshot?.machine_lines||[],normalizedMachineLines,id);
+                }
+                if (['CAN','EP'].includes(getProcessMachinePolicy(current.process_id).code)) {
+                    normalizedMachineLines = preservePendingCanClocks(current,data,oldSnapshot?.machine_lines || [],normalizedMachineLines);
+                }
                 if(ep){
                     const line=normalizedMachineLines[0];
                     if(normalizedMachineLines.length!==1||!line||!validProcessQuantity(line.ok_quantity,'EP')||!validProcessQuantity(line.ng_quantity,'EP')||!validProcessQuantity(line.counted_output,'EP')||Number(line.counted_output)!==Number(line.ok_quantity)+Number(line.ng_quantity)||!Array.isArray(line.defects)||line.defects.some(item=>!validProcessQuantity(item?.quantity,'EP'))||line.defects.reduce((sum,item)=>sum+Number(item.quantity),0)!==Number(line.ng_quantity)) throw epQuantityError();
@@ -333,19 +429,17 @@ const updateModel = {
                     if (Object.prototype.hasOwnProperty.call(data,'machine_no') && String(data.machine_no??'').trim().toUpperCase()!==String(normalizedMachineLines[0]?.machine_code??'').trim().toUpperCase()) {
                         throw Object.assign(new Error('Cán: máy trên báo cáo không khớp dòng máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
                     }
-                    const scope = {processId:current.process_id,workerId:current.worker_id,machineLines:normalizedMachineLines,workDate:nextWorkDate,shift:nextShift,excludeTempReportId:id};
+                    const scope = pendingDurationScope(current,data,normalizedMachineLines,id);
                     if (normalizedMachineLines.length !== 1 || nextWorkerId !== Number(current.worker_id) ||
-                        canIdentityKeys(scope).some(key => !canPendingAdmission.keys.has(key))) {
+                        canCapacityScopes(scope).some(key => !canPendingAdmission.keys.has(key))) {
                         throw Object.assign(new Error('Cán: phạm vi khóa đã thay đổi'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
                     }
-                    // Preserve unknown historical intervals for unchanged assignments;
-                    // never allow an assignment change to invent an interval.
-                    if ((current.status !== 'rejected' || resubmittingRejected) && (resubmittingRejected || assignmentChanged || intervalChanged || canInterval(normalizedMachineLines[0]))) {
-                        if (!canInterval(normalizedMachineLines[0])) throw Object.assign(new Error('Cán: thiếu khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+                    // Every occupying edit rechecks duration, including duration-only edits.
+                    if (current.status !== 'rejected' || resubmittingRejected) {
                         const lockedCapacity = await lockAndCheckCanPendingScope(connection,scope);
-                        if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
+                        if (!lockedCapacity.valid) throw Object.assign(new Error('CAN/EP: tổng thời lượng không hợp lệ'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
                     }
-                } else if (assignmentChanged || intervalChanged || resubmittingRejected) {
+                } else if (!gcPendingEdit && (assignmentChanged || intervalChanged || resubmittingRejected)) {
                     await createModel.lockMachineCapacityKeys(current.process_id, nextWorkDate, nextShift, normalizedMachineLines, connection);
                     const lockedCapacity = await validateMachineWorkerCapacityLocked({
                         executor: connection, processCode: processRows[0]?.process_code,
@@ -376,6 +470,19 @@ const updateModel = {
                     if (!lockedCapacity.valid) throw Object.assign(new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca."), { status:422, code:"MACHINE_WORKER_LIMIT_EXCEEDED", isPublic:true, details:lockedCapacity.errors });
                 }
             }
+            if(gcPendingEdit && !hasMachineLines){
+                const stored=oldSnapshot?.machine_lines||[];
+                if(stored.length){
+                    for(const field of ['work_date','shift','machine_no','product_name','operation_mode','worker_id']){
+                        if(Object.prototype.hasOwnProperty.call(data,field)&&
+                           (field==='work_date'?pendingDay(data[field])!==pendingDay(current[field]):pendingCode(data[field])!==pendingCode(current[field])))
+                            throw Object.assign(new Error('GC: đổi phạm vi cần dòng máy hợp lệ'),{status:422,code:'GC_SCOPE_INVALID',isPublic:true});
+                    }
+                    // Parent-only notes do not rewrite or reassign machine lines.
+                    if(['actual_time','total_time','deduction_time'].some(key=>Object.prototype.hasOwnProperty.call(data,key)&&Number(data[key])!==Number(current[key])))
+                        await lockAndCheckGcPendingScope(connection,current,data,stored,stored,id);
+                }
+            }
             // A parent-only change cannot silently move a CAN assignment.
             if (canPendingAdmission && !hasMachineLines) {
                 for (const field of ['work_date','shift','machine_no','operation_mode','worker_id']) {
@@ -384,12 +491,12 @@ const updateModel = {
                     }
                 }
                 const machineLines = canPendingAdmission.previousLines;
-                if (resubmittingRejected && (machineLines.length !== 1 || !canInterval(machineLines[0]))) {
-                    throw Object.assign(new Error('Cán: gửi lại cần khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
-                }
-                if ((current.status !== 'rejected' || resubmittingRejected) && machineLines.length === 1 && canInterval(machineLines[0])) {
-                    const lockedCapacity = await lockAndCheckCanPendingScope(connection,{processId:current.process_id,workerId:current.worker_id,machineLines,workDate:nextWorkDate,shift:current.shift,excludeTempReportId:id});
-                    if (!lockedCapacity.valid) throw Object.assign(new Error('Cán: khoảng tham gia bị chồng lấn'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
+                if (current.status !== 'rejected' || resubmittingRejected) {
+                    const scope=pendingDurationScope(current,data,machineLines,id);
+                    if(canCapacityScopes(scope).some(key=>!canPendingAdmission.keys.has(key)))
+                        throw Object.assign(new Error('CAN/EP: phạm vi khóa đã thay đổi'),{status:409,code:'TEMP_REPORT_VERSION_CONFLICT',isPublic:true});
+                    const lockedCapacity = await lockAndCheckCanPendingScope(connection,scope);
+                    if (!lockedCapacity.valid) throw Object.assign(new Error('CAN/EP: tổng thời lượng không hợp lệ'),{status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:lockedCapacity.errors});
                 }
             }
             let dailyHoursMachineLines = normalizedMachineLines;
@@ -414,6 +521,8 @@ const updateModel = {
             if(xlbvExtra)data.extra_data=xlbvExtra;
             if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
                 data.extra_data = preserveFingerprint(current.extra_data,data.extra_data);
+                if(Number(current.process_id)===1)
+                    data.extra_data=require('../services/gcAccountingSnapshotService').preserveGroupIdentity(parseExtraData(current.extra_data,true),parseExtraData(data.extra_data,true));
             }
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => pendingEditableValueChanged(field, current[field], data[field]));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
@@ -450,7 +559,7 @@ const updateModel = {
             }
             if (hasMachineLines) {
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
-                const preserveEventLinks = String(nextWorkDate).slice(0,10) === String(current.work_date).slice(0,10) && String(nextShift || "").trim() === String(current.shift || "").trim();
+                const preserveEventLinks = !gcPendingEdit && String(nextWorkDate).slice(0,10) === String(current.work_date).slice(0,10) && String(nextShift || "").trim() === String(current.shift || "").trim();
                 await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { processId: current.process_id, preserveEventLinks, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
             }
             // Rows this edit did not touch (or touched from empty to empty) are identical to the "before" snapshot read in

@@ -140,12 +140,12 @@ function clearPermissionCache(userId) {
   if (userId) cache.delete(Number(userId));
   else cache.clear();
 }
-async function getEffectivePermissions(user, { query = null } = {}) {
+async function getEffectivePermissions(user, { query = null, fresh = false } = {}) {
   const role = normalizeRole(user?.role);
   if (role === 'admin') return new Set(ALL_CODES);
   const userId = Number(user?.id || 0);
   const cached = cache.get(userId);
-  if (!query && userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
+  if (!fresh && !query && userId && cached && cached.expiresAt > Date.now() && cached.role === role) return new Set(cached.permissions);
   const generation = cacheGeneration;
   const result = defaultSet(role);
   // Transaction-bound reads bypass shared cache and schema promises. Never
@@ -155,13 +155,13 @@ async function getEffectivePermissions(user, { query = null } = {}) {
     : await ensureSchemaAvailable();
   if (schemaReady) {
     const readRows = query || (async (sql, params) => (await getDb().promise().query(sql, params))[0]);
-    const overrideRows = await readRows(`
+    const overrideRows = await require('../utils/submitProfiler').measure('authorization_query', () => readRows(`
       SELECT permission_code,allowed,'role' AS override_scope
         FROM role_permission_overrides WHERE role=?
       UNION ALL
       SELECT permission_code,allowed,'user' AS override_scope
         FROM user_permission_overrides WHERE user_id=?
-    `, [role, userId]);
+    `, [role, userId]));
     // Precedence: Default Role → Role Override → User Override → Mandatory.
     for (const row of overrideRows || []) {
       if (row.override_scope !== 'role') continue;
@@ -194,7 +194,7 @@ async function hasPermission(user, code, options = {}) {
   const normalized = normalizeCode(code);
   if (role === 'admin') return true;
   if (role === 'admin_ops' && normalized === 'PERMISSION_MANAGE') return false;
-  const set = await getEffectivePermissions(user, options);
+  const set = await getEffectivePermissions(user, { ...options, fresh: true });
   return set.has(normalized);
 }
 async function getAdminMatrix() {

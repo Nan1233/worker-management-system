@@ -61,6 +61,34 @@ async function applyMigration(connection, file, sql) {
     );
     sql = sql.replace(statement, columns.length ? '' : statement.replace(' IF NOT EXISTS', ''));
   }
+  if (file === '065_gc_independent_accounting.sql') {
+    const statement = 'ALTER TABLE machine_production_events\n  ADD COLUMN physical_deduction_hours DECIMAL(12,4) NULL;';
+    if (!sql.includes(statement)) throw new Error('Migration 065 compatibility statement changed');
+    const [columns] = await connection.query(
+      "SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='machine_production_events' AND COLUMN_NAME='physical_deduction_hours'"
+    );
+    if (columns.length) {
+      const column=columns[0];
+      if (column.COLUMN_TYPE !== 'decimal(12,4)' || column.IS_NULLABLE !== 'YES' || column.COLUMN_DEFAULT !== null)
+        throw new Error('Migration 065 existing physical deduction column has incompatible definition');
+      sql=sql.replace(statement,'');
+    }
+  }
+  if (file === '066_gc_worker_group_version.sql') {
+    const statement = 'ALTER TABLE gc_worker_report_groups ADD COLUMN group_version BIGINT NOT NULL DEFAULT 1;';
+    if (!sql.includes(statement)) throw new Error('Migration 066 compatibility statement changed');
+    const [columns] = await connection.query(
+      "SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='gc_worker_report_groups' AND COLUMN_NAME='group_version'"
+    );
+    if (columns.length) {
+      const column = columns[0];
+      if (columns.length !== 1 || column.COLUMN_TYPE !== 'bigint' || column.IS_NULLABLE !== 'NO' ||
+          String(column.COLUMN_DEFAULT) !== '1' || column.EXTRA !== '')
+        throw new Error('Migration 066 existing group_version column has incompatible definition');
+      sql = sql.replace(statement, '');
+      if (!sql.split('\n').some(line => line.trim() && !line.trim().startsWith('--'))) return;
+    }
+  }
   return connection.query(sql);
 }
 
@@ -105,7 +133,36 @@ async function buildDatabase(connection) {
           }
         }
       }
+      if (file === '067_manual_idempotency_lookup_indexes.sql') {
+        const [metadata] = await connection.query("SELECT COLUMN_NAME,COLUMN_TYPE,COLLATION_NAME,IS_NULLABLE,EXTRA,GENERATION_EXPRESSION,HEX(GENERATION_EXPRESSION) AS expression_hex FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='production_reports_temp' AND COLUMN_NAME IN ('ktc_gc_group_prefix','ktc_mai_group_prefix')");
+        console.log('TASK16B_MIGRATION_METADATA', JSON.stringify(metadata));
+      }
       await applyMigration(connection, file, fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'));
+      if (file === '067_manual_idempotency_lookup_indexes.sql') {
+        // Fresh canonical, old schema upgrade, rerun, and drift rejection.
+        // Only the guarded disposable initializer can execute this DDL.
+        const migration = fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8');
+        const readShape = async () => {
+          const [columns] = await connection.query("SELECT COLUMN_NAME,COLUMN_TYPE,COLLATION_NAME,IS_NULLABLE,EXTRA,GENERATION_EXPRESSION FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='production_reports_temp' AND COLUMN_NAME IN ('ktc_gc_group_prefix','ktc_mai_group_prefix') ORDER BY COLUMN_NAME");
+          const [indexes] = await connection.query("SELECT INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='production_reports_temp' AND INDEX_NAME IN ('idx_ktc_worker_request','idx_ktc_gc_group','idx_ktc_mai_group') ORDER BY INDEX_NAME,SEQ_IN_INDEX");
+          return {columns,indexes};
+        };
+        const assert = require('node:assert/strict');
+        const fresh = await readShape();
+        assert.equal(fresh.columns.length,2);
+        assert.equal(fresh.indexes.length,6);
+        await connection.query('ALTER TABLE production_reports_temp DROP INDEX idx_ktc_worker_request, DROP INDEX idx_ktc_gc_group, DROP INDEX idx_ktc_mai_group, DROP COLUMN ktc_gc_group_prefix, DROP COLUMN ktc_mai_group_prefix');
+        await applyMigration(connection,file,migration);
+        assert.deepEqual(await readShape(),fresh);
+        await applyMigration(connection,file,migration);
+        assert.deepEqual(await readShape(),fresh);
+        await connection.query('ALTER TABLE production_reports_temp DROP INDEX idx_ktc_gc_group, ADD INDEX idx_ktc_gc_group (ktc_gc_group_prefix,worker_id)');
+        await assert.rejects(applyMigration(connection,file,migration),/KTC067_INCOMPATIBLE_idx_ktc_gc_group/i);
+        await connection.query('ALTER TABLE production_reports_temp DROP INDEX idx_ktc_gc_group');
+        await applyMigration(connection,file,migration);
+        assert.deepEqual(await readShape(),fresh);
+        console.log('TASK16B_MIGRATION_FRESH_UPGRADE_REPLAY_DRIFT_PASS');
+      }
     }
 
     // Schema gaps that used to be patched here (product_standards.encoding_code, production_reports.updated_by,

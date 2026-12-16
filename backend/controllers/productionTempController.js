@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require('../services/dashboardSummaryCache');
 const profile = require('../utils/submitProfiler');
 const { findExistingCvkReport } = require("../models/productionCvkLookupModel");
 const workerController = require("./productionTempWorkerController");
@@ -144,6 +145,7 @@ const rejectSelectedReports = async (req, res) => {
         if (!Number.isInteger(reviewerId) || reviewerId <= 0) return res.status(401).json({ success: false, code: "INVALID_REVIEWER", message: "Thông tin người xử lý không hợp lệ" });
         if (!reason) return res.status(400).json({ success: false, code: "REJECT_REASON_REQUIRED", message: "Vui lòng nhập lý do từ chối" });
         const result = await rejectSelectedTempReports(targets, reviewerId, reason, isAdmin);
+        if (result.count > 0) invalidateDashboardCache();
         invalidateManagerReportLists();
         return res.status(200).json({ success: true, message: result.count > 0 ? "Đã từ chối báo cáo" : "Không có báo cáo nào còn đủ điều kiện để từ chối", data: result });
     } catch (error) {

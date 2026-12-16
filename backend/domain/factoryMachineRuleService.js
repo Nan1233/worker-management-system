@@ -123,16 +123,57 @@ const queryRows = async (executor, sql, params = []) => {
 const normalizeMachineCode = (value) => String(value || "").trim().toUpperCase();
 // Staged CAN policy: do not call from live write paths until all callers
 // acquire the same capacity locks and preserve intervals.
-const {canInterval,canConflicts}=require('./canParticipationPolicy');
+const {checkCanDuration}=require('./canParticipationPolicy');
 
-// SQL DATETIME is a wall-clock interval. Snapshot JSON can serialize the
-// same value as ISO with a trailing Z; never append a second timezone suffix.
-const parseParticipationTime = value => {
-  if (value instanceof Date) return value.getTime();
-  const raw = String(value ?? '').trim().replace(' ', 'T');
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z?$/.test(raw)) return NaN;
-  return Date.parse(raw.endsWith('Z') ? raw : raw + 'Z');
+// GC admission uses gross participation durations per worker/machine/shift.
+ // It cannot establish actual overlap. Physical shared-machine hours remain
+ // event-owned; this policy never sums participant hours as physical hours.
+const gcDuration = value => {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value.trim()))) return null;
+  const n=Number(value);
+  return Number.isFinite(n)&&n>=0&&n<=12?n:null;
 };
+const gcMachineIdentity = line => Number(line.machine_id)>0 ? 'id:'+Number(line.machine_id) : 'code:'+normalizeMachineCode(line.machine_code);
+function validateGcDurationCapacity({lines,rows,workerId,configByCode,maxMachines}) {
+  const fail=message=>({valid:false,errors:{machine_lines:message}});
+  const ownMachines=new Set();
+  const seen=new Set();
+  const all=[];
+  for(const row of rows){
+    const key=row.source&&row.line_id!=null?row.source+':'+row.line_id:null;
+    if(key&&seen.has(key))continue;
+    if(key)seen.add(key);
+    all.push(row);
+  }
+  all.push(...lines.map(line=>({...line,worker_id:workerId})));
+  // Resolve historical code-only identities to the current physical ID where known.
+  const idsByCode=new Map();
+  for(const row of all)if(Number(row.machine_id)>0)idsByCode.set(normalizeMachineCode(row.machine_code),Number(row.machine_id));
+  const identity=row=>gcMachineIdentity({...row,machine_id:Number(row.machine_id)||idsByCode.get(normalizeMachineCode(row.machine_code))});
+  const incomingMachines=new Set(lines.map(identity));
+  const buckets=new Map();
+  for(const row of all){
+    const key=identity(row),worker=Number(row.worker_id);
+    if(worker===Number(workerId))ownMachines.add(key);
+    if(!incomingMachines.has(key))continue;
+    const gross=gcDuration(row.machine_time_hours);
+    const deduction=row.deduction_time_hours==null?null:gcDuration(row.deduction_time_hours);
+    if(!Number.isSafeInteger(worker)||worker<=0||gross===null||(row.deduction_time_hours!=null&&(deduction===null||deduction>gross+1e-9)))return fail('GC: thiếu hoặc sai dữ liệu thời lượng máy.');
+    if(!buckets.has(key))buckets.set(key,new Map());
+    const workers=buckets.get(key);
+    workers.set(worker,(workers.get(worker)||0)+gross);
+  }
+  if(ownMachines.size>maxMachines)return fail('Một công nhân chỉ được chạy tối đa '+maxMachines+' máy GC trong ngày/ca.');
+  for(const line of lines){
+    const workers=buckets.get(identity(line));
+    const configured=configByCode.get(normalizeMachineCode(line.machine_code));
+    if(![1,2].includes(configured))return fail('GC: cấu hình số công nhân trên máy không hợp lệ.');
+    const totals=[...workers.values()];
+    if(totals.some(n=>n>12+1e-9)||totals.reduce((a,b)=>a+b,0)>configured*12+1e-9)
+      return fail('GC: vượt tổng thời lượng tham gia cho phép trên máy '+normalizeMachineCode(line.machine_code)+'.');
+  }
+  return {valid:true,errors:{}};
+}
 
 const validateMachineWorkerCapacityLocked = async ({
   executor, processCode, processId, machineLines, workerId, workDate, shift,
@@ -142,6 +183,7 @@ const validateMachineWorkerCapacityLocked = async ({
   const lines = Array.isArray(machineLines)
     ? machineLines.filter((line) => String(line?.machine_code || "").trim())
     : [];
+  if (code === 'GC' && lines.length && (!executor || !workerId || !workDate || !shift)) return {valid:false,errors:{machine_lines:'GC: thiếu phạm vi kiểm tra thời lượng.'}};
   if (!executor || !lines.length || !workerId || !workDate || !shift) {
     return { valid: true, errors: {} };
   }
@@ -170,18 +212,6 @@ const validateMachineWorkerCapacityLocked = async ({
       FROM machines WHERE process_id=? AND status='active' AND ${machineConfigIdentity} ORDER BY id FOR UPDATE`,
       [Number(processId), ...machineIds, ...uniqueCodes]);
     const configByCode = new Map(machineConfigRows.map(row => [normalizeMachineCode(row.machine_code), Number(row.max_workers_per_machine)]));
-    for (const machineCode of uniqueCodes) {
-      const configured = configByCode.get(machineCode) ?? 1;
-      if (![1, 2].includes(configured)) return { valid:false, errors:{ machine_lines:`Máy ${machineCode} có cấu hình số người không hợp lệ; GC chỉ nhận 1 hoặc 2.` } };
-      const incoming = lines.filter(line => normalizeMachineCode(line.machine_code) === machineCode);
-      for (const line of incoming) {
-        const start = parseParticipationTime(line.participation_start_at || '');
-        const end = parseParticipationTime(line.participation_end_at || '');
-        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
-          return { valid:false, errors:{ machine_lines:`Máy ${machineCode} cần khoảng thời gian tham gia hợp lệ để kiểm tra chồng lấn.` } };
-        }
-      }
-    }
     // Use current reads of occupancy after acquiring machine master and
     // shift locks. A transaction may already have established a snapshot
     // while loading the report being edited or restored.
@@ -190,62 +220,35 @@ const validateMachineWorkerCapacityLocked = async ({
       const lineTable = temp ? 'production_temp_machine_lines' : 'production_report_machine_lines';
       const foreignKey = temp ? 'temp_report_id' : 'report_id';
       const excluded = temp ? excludeId : excludeApprovedId;
-      const status = temp ? "r.status NOT IN ('deleted','rejected')" : "r.status<>'deleted'";
-      return queryRows(executor, `SELECT r.worker_id, occupied.machine_id, occupied.machine_code,
-        CAST(occupied.participation_start_at AS CHAR) participation_start_at,
-        CAST(occupied.participation_end_at AS CHAR) participation_end_at
+      const status = temp ? "r.status NOT IN ('deleted','rejected','approved')" : "r.status='approved'";
+      return queryRows(executor, `SELECT '${temp?'temp':'approved'}' source, occupied.id line_id, r.worker_id, occupied.machine_id, occupied.machine_code,
+        occupied.machine_time_hours, occupied.deduction_time_hours
         FROM ${lineTable} occupied JOIN ${reportTable} r ON r.id=occupied.${foreignKey}
         WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
-          AND ${status} ${excluded ? 'AND r.id<>?' : ''} AND ${identityClause}
+          AND ${status} ${excluded ? 'AND r.id<>?' : ''} AND (r.worker_id=? OR ${identityClause})
         FOR UPDATE`,
         [Number(processId), String(workDate).slice(0,10), String(shift).trim().toUpperCase(),
-          ...(excluded ? [excluded] : []), ...machineIds, ...uniqueCodes]);
+          ...(excluded ? [excluded] : []), Number(workerId), ...machineIds, ...uniqueCodes]);
     };
     const rows = [...await readOccupancy(true), ...await readOccupancy(false)];
-    for (const line of lines) {
-      const machineCode = normalizeMachineCode(line.machine_code);
-      const machineId = Number(line.machine_id) || 0;
-      const start = parseParticipationTime(line.participation_start_at);
-      const end = parseParticipationTime(line.participation_end_at);
-      const configured = configByCode.get(machineCode) ?? 1;
-      const overlapping = rows.filter(row => {
-        const sameMachine = (machineId && Number(row.machine_id) === machineId)
-          || normalizeMachineCode(row.machine_code) === machineCode;
-        if (!sameMachine) return false;
-        if (!row.participation_start_at || !row.participation_end_at) return true;
-        const oldStart = parseParticipationTime(row.participation_start_at);
-        const oldEnd = parseParticipationTime(row.participation_end_at);
-        if (!Number.isFinite(oldStart) || !Number.isFinite(oldEnd) || oldEnd <= oldStart) return true;
-        return oldStart < end && start < oldEnd;
-      });
-      if (overlapping.some(row => Number(row.worker_id) === Number(workerId))) {
-        return { valid:false, errors:{ machine_lines:`Công nhân đã có khoảng tham gia chồng lấn trên máy ${machineCode}.` } };
-      }
-      // Count simultaneous participation, not the union of everyone who
-      // intersects the incoming interval. A worker may hand the other slot
-      // over to another worker during this interval on a two-person machine.
-      // Missing or invalid legacy intervals conservatively occupy the whole
-      // incoming interval; duplicate temp/approved rows count by worker ID.
-      const intervals = overlapping.map(row => {
-        const from = parseParticipationTime(row.participation_start_at || '');
-        const to = parseParticipationTime(row.participation_end_at || '');
-        const known = Number.isFinite(from) && Number.isFinite(to) && to > from;
-        return { worker: Number(row.worker_id), start: known ? Math.max(start, from) : start, end: known ? Math.min(end, to) : end };
-      }).filter(item => item.worker > 0 && item.start < item.end);
-      const boundaries = [...new Set([start, ...intervals.map(item => item.start)])];
-      const exceedsCapacity = boundaries.some(at => new Set(intervals.filter(item => item.start <= at && at < item.end).map(item => item.worker)).size + 1 > configured);
-      if (exceedsCapacity) {
-        return { valid:false, errors:{ machine_lines:`Máy ${machineCode} đã đủ ${configured} công nhân trong khoảng thời gian này.` } };
-      }
-    }
+    return validateGcDurationCapacity({lines,rows,workerId,configByCode,maxMachines});
   }
   return { valid: true, errors: {} };
 };
 
 // Export a pure occupancy decision for the subsequent transactional integration.
-const validateCanParticipation = ({machineLines,workerId,occupied=[]}) => {
-  if (!Array.isArray(machineLines)||machineLines.length!==1||!canInterval(machineLines[0])||!(Number(workerId)>0)||!String(machineLines[0]?.machine_code??'').trim()) return {valid:false,errors:{machine_lines:'Cán yêu cầu một máy và khoảng tham gia hợp lệ.'}};
-  return canConflicts(machineLines[0],workerId,occupied) ? {valid:false,errors:{machine_lines:'Cán: công nhân hoặc máy có khoảng tham gia chồng lấn.'}} : {valid:true,errors:{}};
+const validateCanParticipation = ({machineLines,workerId,occupied=[],workDate,shift,totalTime,actualTime,deductionTime,excludeTempReportId=null,excludeApprovedReportId=null}) => {
+  if (!Array.isArray(machineLines)||machineLines.length!==1) return {valid:false,reason:'DURATION_SCOPE_INVALID',errors:{machine_lines:'CAN/EP yêu cầu đúng một máy mỗi lượt báo cáo.'}};
+  const line=machineLines[0];
+  if (!line) return {valid:false,reason:'DURATION_SCOPE_INVALID',errors:{machine_lines:'CAN/EP: thiếu dòng máy.'}};
+  // Parent worker duration is independent of physical machine duration.
+  // Explicit null remains invalid; omitted values may come from a saved row.
+  const incoming={...line,
+    total_time:totalTime===undefined?line.total_time:totalTime,
+    actual_time:actualTime===undefined?line.actual_time:actualTime,
+    deduction_time:deductionTime===undefined?line.deduction_time:deductionTime};
+  const result=checkCanDuration({incoming,workerId,rows:occupied,workDate,shift,excludeTempReportId,excludeApprovedReportId});
+  return {...result,errors:result.valid?{}:{machine_lines:result.reason==='DURATION_LIMIT_EXCEEDED'?'CAN/EP: tổng giờ máy hoặc công nhân vượt 12 giờ trong ngày/ca.':'CAN/EP: thiếu hoặc không nhất quán dữ liệu thời lượng ('+result.reason+').'}};
 };
 module.exports = {
   validateCanParticipation,

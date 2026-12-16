@@ -16,7 +16,7 @@ const { handleDeleteTempReport } = require("../controllers/productionTempDeleteC
 const { invalidateManagerReportLists } = require("../services/managerReportListCache");
 const proposalController = require("../controllers/reportEditProposalController");
 
-const productionTempValidation = validate({ process_id:{required:true,type:"positiveInt"}, work_date:{required:true}, shift:{required:true,maxLength:20}, machine_no:{required:false,maxLength:100}, product_name:{required:false,maxLength:150} });
+const productionTempValidation = validate({ process_id:{required:true,type:"positiveInt"}, work_date:{required:true,type:"date"}, shift:{required:true,type:"string",maxLength:20}, machine_no:{required:false,type:"string",nullable:true,maxLength:100}, product_name:{required:false,type:"string",nullable:true,maxLength:150} });
 
 router.post("/", authMiddleware, workerReportLimiter, profile.wrap("role", checkRole("worker")), profile.wrap("permission", permission("WORKER_ENTRY")), profile.wrap("request_validation", productionTempValidation), controller.createTempReport);
 router.post("/check-similar", authMiddleware, checkRole("worker"), permission("WORKER_ENTRY"), productionTempValidation, controller.checkSimilarReport);
@@ -40,16 +40,19 @@ router.delete("/edit-proposals/:id", authMiddleware, checkRole("admin", "manager
 const reviewIdsRules={required:true,type:"array",itemType:"positiveInt",minItems:1,maxItems:100,unique:true};
 router.post("/approve-selected",authMiddleware,checkRole("admin","admin_ops","manager","lead"),validate({ids:reviewIdsRules}),permission("REPORT_APPROVE"),controller.approveSelectedReports);
 router.post("/reject-selected",authMiddleware,checkRole("admin","admin_ops","manager","lead"),validate({ids:reviewIdsRules,reason:{required:true,type:"string",minLength:2,maxLength:500}}),permission("REPORT_APPROVE"),controller.rejectSelectedReports);
-router.post("/approve",authMiddleware,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_APPROVE"),controller.approveSelectedReports);
+router.post("/approve",authMiddleware,checkRole("admin","admin_ops","manager","lead"),validate({ids:reviewIdsRules}),permission("REPORT_APPROVE"),controller.approveSelectedReports);
 router.post("/:id/request-edit",authMiddleware,checkRole("admin","manager","lead"),permission("REPORT_APPROVE"),proposalController.requestEdit);
-router.get("/:id", authMiddleware, checkRole("admin", "admin_ops", "manager", "lead", "worker"), permission("WORKER_HISTORY", "REPORT_PENDING_VIEW"), controller.getTempReportDetail);
+const gcGroupController=require('../controllers/gcGroupAccountingController');
+router.get("/gc-groups/:workerId",authMiddleware,checkRole("admin","manager","lead"),permission("REPORT_PENDING_VIEW"),gcGroupController.get);
+router.put("/gc-groups/:workerId",authMiddleware,checkRole("admin","manager","lead"),permission("REPORT_PENDING_EDIT"),gcGroupController.update);
+router.get("/:id", authMiddleware, checkRole("admin", "admin_ops", "manager", "lead", "worker"), (req,res,next)=>permission(req.user.role==="worker"?"WORKER_HISTORY":"REPORT_PENDING_VIEW")(req,res,next), controller.getTempReportDetail);
 router.get("/:id/logs",authMiddleware,checkRole("admin","admin_ops","manager","lead"),permission("AUDIT_VIEW"),controller.getReportActionLogs);
 
 const denyAdminOpsPendingEdit = (req,res,next) => String(req.user?.role||"").toLowerCase() === "admin_ops"
   ? res.status(403).json({success:false,code:"ROLE_SCOPE_FORBIDDEN",message:"Admin vận hành không được sửa báo cáo đang chờ duyệt"})
   : next();
 
-router.put("/:id",authMiddleware,checkRole("admin","admin_ops","manager","lead","worker"),denyAdminOpsPendingEdit,validate({id:{in:"params",required:true,type:"positiveInt"}}),permission("REPORT_PENDING_EDIT","REPORT_APPROVE","WORKER_ENTRY"),leadPendingReportEditScope,notifyWorkerOnTempEdit,controller.updateTempReport);
+router.put("/:id",authMiddleware,checkRole("admin","admin_ops","manager","lead","worker"),denyAdminOpsPendingEdit,validate({id:{in:"params",required:true,type:"positiveInt"}}),(req,res,next)=>permission(req.user.role==="worker"?"WORKER_ENTRY":"REPORT_PENDING_EDIT")(req,res,next),leadPendingReportEditScope,notifyWorkerOnTempEdit,controller.updateTempReport);
 
 router.delete("/:id",authMiddleware,checkRole("admin","manager","lead"),permission("REPORT_DELETE"),handleDeleteTempReport);
 

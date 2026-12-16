@@ -10,7 +10,7 @@ const { businessError, normalizeWorkDate, positiveDecimal, sameDecimal, assertEf
 
 const { storedWorkTypeSql, createProductStandardLookup } = require('../models/productStandardLookupModel');
 
-function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
+function createStandardResolver({query=defaultQuery,cacheResults=true,batchExactHistory=false}={}) {
   const productCache=new Map(), standardCache=new Map();
   // Per-request lookup caches filled only by warmUp(). The shared runtime resolver never calls warmUp,
   // so long-lived isolates cannot serve stale machine/alias/standard rows from them.
@@ -48,6 +48,29 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
     // new lookups without a saved version still require an active product.
     let selectedProduct=null;
     let fallbackToProcessProduct=false;
+    let batchedHistory=null;
+    if(batchExactHistory && [2,3].includes(pid) && !requestedVersionId && !allowAutoAlias && !normalizedWorkType){
+      const rows=await query(`SELECT p.*, v.id AS history_id, v.process_id AS history_process_id,
+        v.product_code AS history_product_code,v.standard_output AS history_standard_output,
+        v.version_no AS history_version_no,v.effective_from AS history_effective_from,
+        v.effective_to AS history_effective_to,v.status AS history_status,
+        EXISTS(SELECT 1 FROM product_standard_versions hv WHERE hv.process_id=? AND hv.product_code=?) AS history_exists
+        FROM (SELECT id AS product_standard_id,product_code,encoding_code,work_type,standard_output
+              FROM product_standards ps WHERE process_id=? AND ps.status='active'
+              AND BINARY TRIM(product_code)=BINARY TRIM(?) ORDER BY id LIMIT 2) p
+        LEFT JOIN product_standard_versions v ON v.process_id=? AND v.product_code=?
+          AND v.effective_from<=? AND (v.effective_to IS NULL OR v.effective_to>=?)
+        ORDER BY p.product_standard_id,v.effective_from,v.version_no,v.id`,[pid,product,pid,product,pid,product,date,date]);
+      const first=rows[0];
+      if(first && String(first.product_code)===product && Number(first.product_standard_id)>0
+        && rows.every(row=>String(row.product_standard_id)===String(first.product_standard_id)
+          && String(row.product_code)===product && [0,1,'0','1'].includes(row.history_exists))){
+        const {product_standard_id,product_code,encoding_code,work_type,standard_output}=first;
+        selectedProduct={product_standard_id,product_code,encoding_code,work_type,standard_output};
+        batchedHistory=rows.filter(row=>row.history_id!=null).map(row=>({id:row.history_id,process_id:row.history_process_id,product_code:row.history_product_code,standard_output:row.history_standard_output,version_no:row.history_version_no,effective_from:row.history_effective_from,effective_to:row.history_effective_to,status:row.history_status,history_witness:0}));
+        if(!batchedHistory.length && rows.some(row=>Number(row.history_exists)===1))batchedHistory.push({history_witness:1});
+      }
+    }
 
     // For new AUTO reports, resolve the explicit "-AUTO" master row first.
     // Looking up the base code first can incorrectly select a different standard
@@ -88,9 +111,14 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
     const effectiveWorkType=normalizeWorkType(selectedProduct.work_type)||normalizedWorkType||null;
     if(requestedVersionId){const versionRows=await query(`SELECT id,process_id,product_code,standard_output,version_no,effective_from,effective_to,status FROM product_standard_versions WHERE id=? AND process_id=? AND product_code=? LIMIT 1`,[requestedVersionId,pid,canonicalProduct]);if(versionRows.length!==1)throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không tìm thấy định mức lịch sử #${requestedVersionId} cho ${canonicalProduct}`);const version=versionRows[0];assertEffectiveOnDate(version,date,`Định mức lịch sử #${requestedVersionId}`);const r={processId:pid,productCode:canonicalProduct,productStandardId:Number(selectedProduct.product_standard_id),standardVersionId:Number(version.id),machineStandardId:null,standardOutput:positiveDecimal(version.standard_output),standardTimeSeconds:null,effectiveFrom:version.effective_from?String(version.effective_from).slice(0,10):null,effectiveTo:version.effective_to?String(version.effective_to).slice(0,10):null,source:fallbackToProcessProduct?'PRODUCT_VERSION_PROCESS_FALLBACK':'PRODUCT_VERSION_SNAPSHOT',workDate:date,historicalVersionAvailable:true,workType:effectiveWorkType};if(cacheResults)productCache.set(cacheKey,r);return r;}
     const warmVersionKey=`${pid}|${canonicalProduct}|${date}`;
-    const versions=warmVersions.has(warmVersionKey)?warmVersions.get(warmVersionKey):await query(`SELECT id,process_id,product_code,standard_output,version_no,effective_from,effective_to,status FROM product_standard_versions WHERE process_id=? AND product_code=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,version_no,id`,[pid,canonicalProduct,date,date]);
+    // Read applicable rows and an out-of-range existence witness in one statement.
+// The witness is excluded from chooseHistoricalVersion, but distinguishes a
+// genuinely legacy product from a gap in its historical effective range.
+const warmed=warmVersions.has(warmVersionKey);
+const historyRows=batchedHistory!==null?batchedHistory:warmed?warmVersions.get(warmVersionKey):await query(`SELECT id,process_id,product_code,standard_output,version_no,effective_from,effective_to,status, 0 AS history_witness FROM product_standard_versions WHERE process_id=? AND product_code=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) UNION ALL SELECT id,process_id,product_code,standard_output,version_no,effective_from,effective_to,status, 1 AS history_witness FROM (SELECT id,process_id,product_code,standard_output,version_no,effective_from,effective_to,status FROM product_standard_versions WHERE process_id=? AND product_code=? LIMIT 1) AS witness ORDER BY effective_from,version_no,id`,[pid,canonicalProduct,date,date,pid,canonicalProduct]);
+const versions=historyRows.filter(row=>Number(row.history_witness||0)===0);
     const version=chooseHistoricalVersion(versions,date,canonicalProduct);
-    if(!version){const anyHistoricalVersions=await query(`SELECT id FROM product_standard_versions WHERE process_id=? AND product_code=? LIMIT 1`,[pid,canonicalProduct]);if(anyHistoricalVersions.length)throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không có phiên bản định mức hiệu lực cho ${canonicalProduct} tại ngày ${date}; không được lấy định mức hiện tại thay cho lịch sử`,{process_id:pid,product_code:canonicalProduct,work_date:date});const out=Number(selectedProduct.standard_output);if(!Number.isFinite(out)||out<=0)throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không có định mức lịch sử cho ${canonicalProduct} tại ngày ${date}`,{process_id:pid,product_code:canonicalProduct,work_type:effectiveWorkType,work_date:date});const r={processId:pid,productCode:canonicalProduct,productStandardId:Number(selectedProduct.product_standard_id),standardVersionId:null,machineStandardId:null,standardOutput:out,standardTimeSeconds:null,effectiveFrom:null,effectiveTo:null,source:fallbackToProcessProduct?'LEGACY_PRODUCT_STANDARD_PROCESS_FALLBACK':'LEGACY_PRODUCT_STANDARD',workDate:date,historicalVersionAvailable:false,workType:effectiveWorkType};if(cacheResults)productCache.set(cacheKey,r);return r;}
+    if(!version){const anyHistoricalVersions=historyRows.length?historyRows:(warmed?await query(`SELECT id FROM product_standard_versions WHERE process_id=? AND product_code=? LIMIT 1`,[pid,canonicalProduct]):[]);if(anyHistoricalVersions.length)throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không có phiên bản định mức hiệu lực cho ${canonicalProduct} tại ngày ${date}; không được lấy định mức hiện tại thay cho lịch sử`,{process_id:pid,product_code:canonicalProduct,work_date:date});const out=Number(selectedProduct.standard_output);if(!Number.isFinite(out)||out<=0)throw businessError('HISTORICAL_STANDARD_NOT_FOUND',`Không có định mức lịch sử cho ${canonicalProduct} tại ngày ${date}`,{process_id:pid,product_code:canonicalProduct,work_type:effectiveWorkType,work_date:date});const r={processId:pid,productCode:canonicalProduct,productStandardId:Number(selectedProduct.product_standard_id),standardVersionId:null,machineStandardId:null,standardOutput:out,standardTimeSeconds:null,effectiveFrom:null,effectiveTo:null,source:fallbackToProcessProduct?'LEGACY_PRODUCT_STANDARD_PROCESS_FALLBACK':'LEGACY_PRODUCT_STANDARD',workDate:date,historicalVersionAvailable:false,workType:effectiveWorkType};if(cacheResults)productCache.set(cacheKey,r);return r;}
     const r={processId:pid,productCode:canonicalProduct,productStandardId:Number(selectedProduct.product_standard_id),standardVersionId:Number(version.id),machineStandardId:null,standardOutput:positiveDecimal(version.standard_output),standardTimeSeconds:null,effectiveFrom:String(version.effective_from).slice(0,10),effectiveTo:version.effective_to?String(version.effective_to).slice(0,10):null,source:fallbackToProcessProduct?'PRODUCT_VERSION_PROCESS_FALLBACK':(String(version.status||'').toLowerCase()==='active'?'PRODUCT_VERSION':'PRODUCT_VERSION_HISTORICAL'),workDate:date,historicalVersionAvailable:true,workType:effectiveWorkType};if(cacheResults)productCache.set(cacheKey,r);return r;
   }
   async function resolveStandard({processId,productCode,machineId=null,machineCode=null,workDate,standardVersionId=null,machineStandardId=null,operationMode=null,executionMethod=null,workType=null}) {
@@ -214,4 +242,26 @@ function createStandardResolver({query=defaultQuery,cacheResults=true}={}) {
 // Shared runtime calls must not retain resolved standards across requests.
 // Explicit request-scoped resolvers keep their existing memoization.
 const runtimeResolver=createStandardResolver({cacheResults:false});
-module.exports={...runtimeResolver,resolveStandard:(...args)=>require('../utils/submitProfiler').measure('standard_resolution',()=>runtimeResolver.resolveStandard(...args)),createStandardResolver,assertStandardSnapshotConsistency,normalizeWorkDate,businessError};
+// A manual product lookup performs consecutive non-locking reads. Reuse a
+// single lease only for that lookup, without BEGIN, session changes, or a
+// cross-request cache. Cloudflare HTTP retains its existing query lifecycle.
+async function resolveManualStandardWithLease(input, pool, {batchExactHistory=false}={}) {
+  const connection=await pool.getConnection();
+  try {
+    const resolver=createStandardResolver({cacheResults:false,batchExactHistory,query:async(sql,params)=>{
+      const [rows]=await connection.query(sql,params);
+      return rows;
+    }});
+    return await resolver.resolveStandard(input);
+  } finally {
+    await connection.release();
+  }
+}
+function resolveRuntimeStandard(input) {
+  const manual=String(input?.operationMode||input?.executionMethod||'').trim().toUpperCase()==='MANUAL';
+  const productOnly=manual&&Number(input?.processId)>0&&!input?.machineId&&!String(input?.machineCode||'').trim()&&!input?.machineStandardId;
+  if(!productOnly||process.env.KTC_CLOUDFLARE_WORKER==='true'||globalThis.__KTC_CLOUDFLARE_WORKER)return runtimeResolver.resolveStandard(input);
+  const pool=require('../config/db').promise();
+  return resolveManualStandardWithLease(input,pool,{batchExactHistory:true});
+}
+module.exports={...runtimeResolver,resolveStandard:(input)=>require('../utils/submitProfiler').measure('standard_resolution',()=>resolveRuntimeStandard(input)),resolveManualStandardWithLease,createStandardResolver,assertStandardSnapshotConsistency,normalizeWorkDate,businessError};

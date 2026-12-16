@@ -97,6 +97,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
   const reports = await query(
     `SELECT
         pr.id, pr.source_temp_id, pr.worker_id, pr.process_id,
+        wg.worker_total_hours AS worker_group_total_hours, wg.worker_deduction_hours AS worker_group_deduction_hours,
         pr.work_date, ${entryDateSelect}, pr.shift, pr.operation_type,
         pr.operation_mode, pr.machine_no, pr.product_name,
         pr.total_time, pr.actual_time, pr.deduction_time,
@@ -112,6 +113,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
        INNER JOIN workers AS w ON w.id = pr.worker_id
        INNER JOIN users AS u ON u.id = w.user_id
        INNER JOIN processes AS p ON p.id = pr.process_id
+       LEFT JOIN gc_worker_report_groups wg ON wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND BINARY wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))
       WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
         AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
         AND pr.work_date >= ?
@@ -124,7 +126,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
   reports.physicalMachineEvents = await query(
     `SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,e.work_date,e.shift,
             e.physical_ok_quantity,e.physical_ng_quantity,e.physical_counted_output,e.physical_total_output,
-            e.machine_time_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id,
+            e.machine_time_hours,e.physical_deduction_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id,
             e.status
        FROM machine_production_events e
       WHERE e.status='approved' AND e.process_id=? AND e.work_date>=? AND e.work_date<?
@@ -193,6 +195,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
     appendDetails(machineLines, machineBatch, (row) => row);
   }
   const physicalEventsById = new Map((reports.physicalMachineEvents || []).map((event) => [Number(event.id), event]));
+  const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
   reports.forEach((report) => {
     const id = Number(report.id);
     report.deductions = deductions.get(id) || [];
@@ -204,19 +207,18 @@ async function loadProcessMonthReports(value, processId, options = {}) {
         // Export uses physical machine time when a machine event exists.
         // Keep machine_time_hours intact because it remains worker participation time.
         excel_machine_time_hours: Number(line.machine_event_id)
-          ? (event ? Math.max(0, Number(event.machine_time_hours) || 0) : 0)
+          ? (event?.machine_time_hours == null ? null : Math.max(0, Number(event.machine_time_hours)))
           : Math.max(0, Number(line.machine_time_hours) || 0)
       };
     });
     Object.assign(report, calculateReportPerformance({
       report,
-      machineLines: report.machineLines
+      machineLines: report.machineLines, physicalEvents: physicalEventsById
     }));
     if (String(report.process_code || '').trim().toUpperCase() === 'GC' && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
-      report.machineAccounting = buildGiaCongMachineAccounting(report, physicalEventsById);
+      report.machineAccounting = buildGiaCongMachineAccounting(report, physicalEventsById, machineAccountingContext);
       report.machinePerformance = report.machinePerformance || null;
-      if (report.machinePerformance) report.machinePerformance.total_machine_hours = report.machineAccounting.grossHours;
-      report.deductions = report.machineAccounting.deductions;
+      report.machineDeductions = report.machineAccounting.deductions;
     }
     report.dataSource = 'production_reports';
     report.isApprovedDatabaseRecord = true;

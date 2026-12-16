@@ -71,32 +71,32 @@ test('approval hard-block accepts only matching approved event', async () => {
   }), (error) => error.code === 'MACHINE_EVENT_REQUIRED');
 });
 
-test('GC transactional capacity rejects a second worker on the same machine/date/shift', async () => {
+test('GC transactional capacity rejects excess combined duration on a single-capacity machine', async () => {
   const executor = callbackExecutor(sql => {
     if (/FROM machines WHERE/.test(sql)) return [{ machine_code: '5', max_workers_per_machine: 1 }];
-    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }];
+    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5', machine_time_hours:11, deduction_time_hours:0 }];
     return [];
   });
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:2, deduction_time_hours:0 }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,false);
-  assert.match(result.errors.machine_lines,/Máy 5 đã đủ 1 công nhân/);
+  assert.match(result.errors.machine_lines,/vượt tổng thời lượng tham gia cho phép trên máy 5/);
 });
 
 test('GC transactional capacity allows same worker and scopes conflicts to date/shift', async () => {
   const calls = [];
-  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return /FROM machines WHERE/.test(sql) ? [{machine_code:'5',max_workers_per_machine:2}] : []; });
+  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return /FROM machines WHERE/.test(sql) ? [{machine_code:'5',max_workers_per_machine:2}] : /FROM production_temp_machine_lines/.test(sql) && params[2]==='A' ? [{worker_id:7,machine_id:5,machine_code:'5',machine_time_hours:2,deduction_time_hours:0}] : []; });
   const sameWorker = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:2, deduction_time_hours:0 }],
     workerId:7, workDate:'2026-08-12', shift:'A'
   });
   const nextShift = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:2, deduction_time_hours:0 }],
     workerId:42, workDate:'2026-08-12', shift:'B'
   });
   assert.equal(sameWorker.valid,true);
@@ -107,11 +107,11 @@ test('GC transactional capacity allows same worker and scopes conflicts to date/
     assert.match(config.sql,/FROM machines WHERE[\s\S]*ORDER BY id FOR UPDATE/);
     assert.match(pending.sql,/FROM production_temp_machine_lines[\s\S]*JOIN production_reports_temp[\s\S]*FOR UPDATE/);
     assert.match(approved.sql,/FROM production_report_machine_lines[\s\S]*JOIN production_reports r[\s\S]*FOR UPDATE/);
-    assert.deepEqual(pending.params,[1,'2026-08-12',shift,5,'5']);
+    assert.deepEqual(pending.params,[1,'2026-08-12',shift,shift==='A'?7:42,5,'5']);
     assert.deepEqual(approved.params,pending.params);
   }
   assert.match(calls[1].sql,/production_reports_temp/);
-  assert.match(calls[1].sql,/production_reports/);
+  assert.match(calls[1].sql,/r\.worker_id=\?/);
   const occupiedCalls = calls.filter(call => /production_reports_temp/.test(call.sql));
   assert.deepEqual(occupiedCalls[0].params.slice(0,3),[1,'2026-08-12','A']);
   assert.deepEqual(occupiedCalls[1].params.slice(0,3),[1,'2026-08-12','B']);
@@ -121,26 +121,27 @@ test('GC capacity is not applied to other processes', async () => {
   const executor = callbackExecutor(() => [{ worker_id: 7, machine_code: '5' }]);
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'MAI', processId:2,
-    machineLines:[{ machine_id:5, machine_code:'5', participation_start_at:'2026-08-12 08:00:00', participation_end_at:'2026-08-12 10:00:00' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:2, deduction_time_hours:0 }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,true);
 });
 
 test('GC still allows one worker to operate up to four distinct machines', async () => {
-  const executor = callbackExecutor(() => []);
+  const executor = callbackExecutor(sql => /FROM machines WHERE/.test(sql) ? ['5','6','7','11'].map(machine_code=>({machine_code,max_workers_per_machine:1})) : []);
   const four = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code,participation_start_at:'2026-08-12 08:00:00',participation_end_at:'2026-08-12 10:00:00'})),
+    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2,deduction_time_hours:0})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   const five = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code,participation_start_at:'2026-08-12 08:00:00',participation_end_at:'2026-08-12 10:00:00'})),
+    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2,deduction_time_hours:0})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
-  assert.equal(four.valid,true);
+  assert.equal(four.valid,true,JSON.stringify(four.errors));
   assert.equal(five.valid,false);
+  assert.match(five.errors.machine_lines,/tối đa 4 máy/);
 });
 
 test('worker report approval copies machine_event_id and cannot fabricate physical event', () => {
@@ -256,7 +257,7 @@ test('bulk company Excel preserves worker deductions separately from physical ma
   assert.doesNotMatch(loader, /deductions = machineDeductions/);
   assert.doesNotMatch(loader, /machineLines,\s*deductions,\s*total_time/);
   const workerDeductions = [{hours:0.25}];
-  const physical = buildGiaCongMachineAccounting({operation_mode:'MACHINE',machineLines:[{id:1,machine_event_id:501,machine_time_hours:2,deductions_json:JSON.stringify([{deduction_type_id:7,deduction_code:'STOP',hours:0.5}])}]},new Map([[501,{id:501,machine_time_hours:6}]]));
+  const physical = buildGiaCongMachineAccounting({operation_mode:'MACHINE',machineLines:[{id:1,machine_event_id:501,machine_time_hours:2,deductions_json:JSON.stringify([{deduction_type_id:7,deduction_code:'STOP',hours:0.5}])}]},new Map([[501,{id:501,machine_time_hours:6,physical_deduction_hours:0.5}]]));
   assert.equal(physical.deductionHours,0.5);
   assert.deepEqual(workerDeductions,[{hours:0.25}]);
 });
@@ -269,13 +270,12 @@ test('shared physical event is counted once when several Worker lines reference 
       { id: 2, machine_event_id: 501, machine_time_hours: 3, deductions_json: JSON.stringify([{ deduction_type_id: 7, deduction_code: 'STOP', hours: 0.5 }]) }
     ]
   };
-  const result = buildGiaCongMachineAccounting(report, new Map([[501, { id: 501, machine_time_hours: 6 }]]));
+  const result = buildGiaCongMachineAccounting(report, new Map([[501, { id: 501, machine_time_hours: 6, physical_deduction_hours: 0.5 }]]));
   assert.equal(result.source, 'MACHINE_EVENT');
   assert.equal(result.grossHours, 6, 'physical hours are counted once per event');
   assert.equal(result.deductionHours, 0.5, 'physical downtime is counted once per event');
   assert.equal(result.netHours, 5.5);
-  assert.equal(result.deductions.length, 1);
-  assert.equal(result.deductions[0].hours, 0.5);
+  assert.deepEqual(result.deductions, [], 'worker line details are not physical event details');
 });
 
 test('different physical events are summed independently without merging Worker participation', () => {
@@ -287,14 +287,14 @@ test('different physical events are summed independently without merging Worker 
     ]
   };
   const result = buildGiaCongMachineAccounting(report, new Map([
-    [601, { id: 601, machine_time_hours: 4 }],
-    [602, { id: 602, machine_time_hours: 5 }]
+    [601, { id: 601, machine_time_hours: 4, physical_deduction_hours: 0.25 }],
+    [602, { id: 602, machine_time_hours: 5, physical_deduction_hours: 0.75 }]
   ]));
   assert.equal(result.source, 'MACHINE_EVENT');
   assert.equal(result.grossHours, 9);
   assert.equal(result.deductionHours, 1);
   assert.equal(result.netHours, 8);
-  assert.deepEqual(result.deductions.map((item) => item.hours), [0.25, 0.75]);
+  assert.deepEqual(result.deductions, [], 'linked worker details cannot populate physical deductions');
 });
 
 test('missing one linked physical event reports partial source and never invents its hours', () => {
@@ -306,12 +306,12 @@ test('missing one linked physical event reports partial source and never invents
     ]
   };
   const result = buildGiaCongMachineAccounting(report, new Map([
-    [701, { id: 701, machine_time_hours: 4 }]
+    [701, { id: 701, machine_time_hours: 4, physical_deduction_hours: 0 }]
   ]));
   assert.equal(result.source, 'MACHINE_EVENT_PARTIAL');
-  assert.equal(result.grossHours, 4, 'missing linked event is not replaced by Worker or Excel line hours');
-  assert.equal(result.deductionHours, 0);
-  assert.equal(result.netHours, 4);
+  assert.equal(result.grossHours, null, 'incomplete physical total is unknown, not partial labor hours');
+  assert.equal(result.deductionHours, null);
+  assert.equal(result.netHours, null);
 });
 
 test('unlinked legacy machine lines use line-level physical-hour fallback only', () => {

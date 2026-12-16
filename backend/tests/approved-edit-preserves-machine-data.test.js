@@ -9,7 +9,7 @@ const BACKEND = path.join(__dirname, '..');
 
 function build({ mode = 'MACHINE', processId = 60001, actualTime = 8, machineNo = 'M1, M2', productName = 'P1, P2', storedDefects = [{ id: 1, report_id: 5001, defect_type_id: 11, quantity: 10 }], capacityValid = true } = {}) {
   const sqls = [];
-  const machineLine = { id: 501, report_id: 5001, machine_event_id: 901, machine_id: 6, machine_code: '6', product_code: 'P1', machine_time_hours: 2, counted_output: 150, ok_quantity: 145, ng_quantity: 5, participation_start_at: '2026-10-23 08:00:00', participation_end_at: '2026-10-23 10:00:00', sort_order: 1 };
+  const machineLine = { id: 501, report_id: 5001, machine_event_id: 901, machine_id: 6, machine_code: '6', product_code: 'P1', machine_time_hours: 2, deduction_time_hours: 0, standard_output: 100, maximum_output: 200, counted_output: 150, ok_quantity: 145, ng_quantity: 5, participation_start_at: '2026-10-23 08:00:00', participation_end_at: '2026-10-23 10:00:00', sort_order: 1 };
   const report = { id: 5001, worker_id: 7, process_id: processId, status: 'approved', operation_mode: mode, work_date: '2026-10-23', shift: 'A', machine_no: machineNo, product_name: productName, actual_time: actualTime, total_time: actualTime, deduction_time: 0, standard_output: 500, tt_ok: 90, tt_ng: 10, actual_output: 100, note: '', updated_at: '2026-10-23 01:00:00' };
   const answer = (sql) => {
     if (/SELECT \* FROM production_reports WHERE id=\?/.test(sql)) return [[report], []];
@@ -32,7 +32,7 @@ function build({ mode = 'MACHINE', processId = 60001, actualTime = 8, machineNo 
     factoryMachineRuleService: { validateMachineWorkerCapacityLocked: async (args) => { sqls.push(`CAPACITY_CHECK excludeApprovedReportId=${args.excludeApprovedReportId}`); return capacityValid ? { valid: true, errors: {} } : { valid: false, errors: { machine_lines: 'overlap' } }; } },
     productionTempCreateModel: { lockMachineCapacityKeys: async () => { sqls.push('LOCK_MACHINE_CAPACITY_KEYS'); } },
     approvedVersionSnapshotService: { createApprovedReportVersion: async () => 2, parseSnapshotJson: (v) => v, loadApprovedAggregateSnapshot: async () => ({}), validateApprovedVersionSnapshot: () => ({}), assertApprovedVersionSnapshotSafe: () => {}, approvedSnapshotsEqual: () => true, REPORT_FIELDS: [], MACHINE_LINE_FIELDS: [] },
-    auditService: { logActivity: async () => {} },
+    auditService: { logActivity: async () => { sqls.push('AUDIT'); } },
   };
   const original = Module._load;
   Module._load = function (request, ...rest) {
@@ -86,20 +86,20 @@ test('approved multi-machine note edit leaves aggregate columns exactly as store
   assert.match(upd, /note=\?/);
 });
 
-test('approved GC interval edit writes only the participation window and excludes its report from capacity checks', async () => {
+test('approved GC duration edit writes only duration and derived plan and excludes its report from capacity checks', async () => {
   const { svc, sqls } = build({ processId: 1, actualTime: 0 });
-  await run(svc, { machine_lines: [{ id: 501, participation_start_at: '2026-10-23 10:00:00', participation_end_at: '2026-10-23 12:00:00' }] });
+  await run(svc, { machine_lines: [{ id: 501, machine_time_hours: 3 }] });
   const update = sqls.find((sql) => /^UPDATE production_report_machine_lines/.test(sql));
-  assert.match(update, /SET participation_start_at=\?,participation_end_at=\?/);
-  assert.doesNotMatch(update, /machine_event_id|counted_output|machine_time_hours|ok_quantity|ng_quantity/);
+  assert.match(update, /SET machine_time_hours=\?,maximum_output=\?/);
+  assert.doesNotMatch(update, /machine_event_id|counted_output|participation_start_at|participation_end_at|ok_quantity|ng_quantity|deduction_time_hours/);
   assert.ok(sqls.includes('LOCK_MACHINE_CAPACITY_KEYS'));
   assert.ok(sqls.includes('CAPACITY_CHECK excludeApprovedReportId=5001'));
   assert.ok(sqls.includes('COMMIT'));
 });
 
-test('approved GC interval overlap rejects before changing machine lines', async () => {
+test('approved GC duration capacity conflict rejects before changing machine lines', async () => {
   const { svc, sqls } = build({ processId: 1, actualTime: 0, capacityValid: false });
-  await assert.rejects(() => run(svc, { machine_lines: [{ id: 501, participation_start_at: '2026-10-23 09:00:00', participation_end_at: '2026-10-23 11:00:00' }] }), (error) => error.code === 'MACHINE_WORKER_LIMIT_EXCEEDED');
+  await assert.rejects(() => run(svc, { machine_lines: [{ id: 501, machine_time_hours: 3 }] }), (error) => error.code === 'MACHINE_WORKER_LIMIT_EXCEEDED');
   assert.equal(sqls.some((sql) => /^UPDATE production_report_machine_lines/.test(sql)), false);
   assert.ok(sqls.includes('ROLLBACK'));
 });
@@ -149,3 +149,9 @@ test('Excel edits with matching versions can commit a note-only edit', async () 
   assert.ok(sqls.some((s) => /^UPDATE production_reports SET/.test(s)));
   assert.ok(sqls.includes('COMMIT'));
 });
+
+ test('approved GC rejects timestamp patches without writes', async () => {
+  const {svc,sqls}=build({processId:1,actualTime:0});
+  await assert.rejects(()=>run(svc,{machine_lines:[{id:501,machine_time_hours:3,participation_start_at:'2026-10-23 09:00:00',participation_end_at:'2026-10-23 12:00:00'}]}),{code:'MACHINE_DURATION_INVALID'});
+  assert.ok(sqls.includes('ROLLBACK'));assert.ok(!sqls.some(s=>/^(UPDATE|INSERT|DELETE)/.test(s)));
+ });

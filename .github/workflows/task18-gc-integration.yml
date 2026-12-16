@@ -1,0 +1,56 @@
+name: Task18 GC integration contract
+on:
+  push:
+    branches: [integration/task18-rc-workbook-candidate]
+permissions:
+  contents: read
+jobs:
+  accounting:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-gc-integration]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - run: node --test backend/tests/gc-accounting-lifecycle.test.js backend/tests/gc-accounting-persistence.test.js backend/tests/gc-machine-time-accounting.test.js backend/tests/gc-paged-physical-accounting.test.js backend/tests/gc-submission-accounting.test.js backend/tests/gc-task02-accounting.test.js backend/tests/shared-machine-accounting-flow.test.js backend/tests/rc-production-accounting-contract.test.js backend/tests/canonical-schema-contract.test.js
+  database-workbook:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-gc-integration]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: ktc_it_gc02
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+      - shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_IT_DB_HOST=127.0.0.1 KTC_IT_DB_PORT=3306 KTC_IT_DB_NAME=ktc_it_gc02 KTC_IT_DB_USER=gc_fixture
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 48)" JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
+          mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
+          git rev-parse HEAD
+          node --test backend/tests/integration/gc-task02.http.test.js

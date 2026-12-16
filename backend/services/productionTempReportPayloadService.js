@@ -15,6 +15,10 @@ function buildProductionTempReportPayload({ requestBody, validation, machineVali
 
         const data = {
             ...validation.normalized,
+            ...(masterValidation.processCode === 'GC' && machineValidation.lines.length ? {
+                worker_total_hours: requestBody.worker_total_hours ?? null,
+                worker_deduction_hours: requestBody.worker_deduction_hours ?? null
+            } : {}),
 
             // work_date là ngày công nhân chọn; entry_date là ngày thực tế nhập báo cáo.
             entry_date: String(requestBody?.entry_date || new Date().toISOString().slice(0, 10)).slice(0, 10),

@@ -21,11 +21,11 @@ async function validateRestoreEventLinks({ snapshot, executor, normalizeDateValu
     .filter((id) => Number.isInteger(id) && id > 0))];
   if (!eventIds.length) return true;
 
-  for (const eventId of eventIds) {
+  for (const eventId of eventIds.sort((a,b)=>a-b)) {
     const [rows] = await executor.query(
       `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status
          FROM machine_production_events
-        WHERE id=? LIMIT 1`,
+        WHERE id=? LIMIT 1${Number(report.process_id)===1?' FOR UPDATE':''}`,
       [eventId]
     );
     const event = rows[0];

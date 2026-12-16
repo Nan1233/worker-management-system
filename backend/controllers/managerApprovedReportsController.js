@@ -1,8 +1,9 @@
+const {monthlyAccountingProjection,loadGcMonthlyMachineAccounting}=require('../services/gcMonthlyAccountingData');
 'use strict';
 
 const db = require('../config/db');
 const { buildMaiDoMonthlySummaries, buildInspectionMonthlySummaries, buildCommonProcessMonthlySummaries } = require('../services/maiDoMonthlySummary');
-const { buildGcMonthlyScoreSummaries } = require('../services/gcMonthlyScoreSummary');
+const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require('../services/gcMonthlyScoreSummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 const { getSettingsMapsForDates } = require('../services/formulaSettingsService');
 const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
@@ -94,29 +95,7 @@ exports.getApprovedReports = async (req, res) => {
       const [rows] = await db.promise().query(
         `SELECT pr.*, w.worker_code, p.process_code,
               (SELECT SUM(CASE WHEN COALESCE(ml.machine_time_hours,0)>0 THEN COALESCE(NULLIF(GREATEST(0,COALESCE(ml.maximum_output,0)),0),GREATEST(0,COALESCE(ml.standard_output,0))*ml.machine_time_hours) ELSE 0 END) FROM production_report_machine_lines ml WHERE ml.report_id=pr.id) AS physical_capacity,
-              CASE
-                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.actual_time,0),(
-                  SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0)))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
-                ELSE pr.actual_time
-              END AS actual_time,
-              CASE
-                WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                 AND COALESCE(pr.standard_output,0)=0
-                THEN COALESCE((
-                  SELECT SUM(
-                           GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                           * GREATEST(0,COALESCE(ml.standard_output,0))
-                         )
-                         / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
-                ELSE pr.standard_output
-              END AS standard_output
+              ${monthlyAccountingProjection}
          FROM production_reports pr
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
@@ -149,10 +128,11 @@ exports.getApprovedReports = async (req, res) => {
         total.hours += hours;
         totals.set(code, total);
       }
+      const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,rows);
       return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, actual_output: total.actual, planned_output: total.planned,
         percent: total.actual / total.planned * 100, hours: total.hours
-      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows), inspection_monthly_summary: buildInspectionMonthlySummaries(rows), common_process_monthly_summary: buildCommonProcessMonthlySummaries(rows) });
+      })), mai_do_monthly_summary: buildMaiDoMonthlySummaries(rows), gc_monthly_summary: buildGcMonthlyScoreSummaries(rows), gc_machine_monthly_summary: buildGcMachineMonthlySummaries(gcMachineReports, machineEventsById), inspection_monthly_summary: buildInspectionMonthlySummaries(rows), common_process_monthly_summary: buildCommonProcessMonthlySummaries(rows) });
     }
 
     const [countRows] = await db.promise().query(

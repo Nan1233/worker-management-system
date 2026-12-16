@@ -210,7 +210,12 @@ CREATE TABLE IF NOT EXISTS production_reports_temp (
   approved_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  ktc_gc_group_prefix VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci GENERATED ALWAYS AS (LEFT(JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')),128)) VIRTUAL,
+  ktc_mai_group_prefix VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci GENERATED ALWAYS AS (LEFT(JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')),128)) VIRTUAL,
   PRIMARY KEY (id),
+  KEY idx_ktc_worker_request (worker_id, client_request_id),
+  KEY idx_ktc_gc_group (worker_id, ktc_gc_group_prefix),
+  KEY idx_ktc_mai_group (worker_id, ktc_mai_group_prefix),
   KEY idx_prt_worker_date (worker_id, work_date),
   KEY idx_prt_process_date (process_id, work_date, status),
   KEY idx_prt_status_created (status, created_at),
@@ -441,6 +446,18 @@ CREATE TABLE IF NOT EXISTS production_report_machine_lines (
 
 -- ==================== 022_shared_machine_accounting_20260812.sql ====================
 -- Physical machine truth for shared-machine accounting. Worker credit remains on report machine lines.
+CREATE TABLE IF NOT EXISTS gc_worker_report_groups (
+  worker_id BIGINT NOT NULL,
+  gc_group_request_id VARBINARY(480) NOT NULL,
+  process_id BIGINT NOT NULL,
+  work_date DATE NOT NULL,
+  shift VARCHAR(20) NOT NULL,
+  worker_total_hours DECIMAL(12,4) NULL,
+  worker_deduction_hours DECIMAL(12,4) NULL,
+  group_version BIGINT NOT NULL DEFAULT 1,
+  PRIMARY KEY (worker_id, gc_group_request_id)
+);
+
 CREATE TABLE IF NOT EXISTS machine_production_events (
   id BIGINT NOT NULL AUTO_INCREMENT,
   process_id BIGINT NOT NULL,
@@ -454,6 +471,7 @@ CREATE TABLE IF NOT EXISTS machine_production_events (
   physical_counted_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   physical_total_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   machine_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
+  physical_deduction_hours DECIMAL(12,4) NULL,
   maximum_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   standard_output DECIMAL(18,6) NOT NULL,
   standard_version_id BIGINT NULL,

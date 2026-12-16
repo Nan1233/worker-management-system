@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require('../services/dashboardSummaryCache');
 const db = require("../config/db");
 const atomicApprovalModel = require("../models/productionTempApprovalModel");
 const { getConnection, beginReadCommittedTransaction, query: transactionQuery, commit: commitTransaction, rollback: rollbackTransaction } = require("../models/productionTempModelShared");
@@ -155,6 +156,7 @@ exports.reviewProposal = async (req,res)=>{
 
         await commitTransaction(connection);
         committed = true;
+        invalidateDashboardCache();
         connection.release();
         connection = null;
         try { invalidateManagerReportLists(); } catch (cacheError) { console.error("PROPOSAL REVIEW POST-COMMIT CACHE ERROR:",cacheError); }

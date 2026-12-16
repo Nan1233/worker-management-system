@@ -1,4 +1,6 @@
 const profile = require('../utils/submitProfiler');
+const { lookup: lookupClientRequest } = require('./productionRequestLookup');
+const {prepareGcWorkerGroup,gcGroupMetadata,createWorkerGroup}=require('./gcSubmissionAccounting');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails, resolveMasterDetailsBatch } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
@@ -7,7 +9,7 @@ const { shortageHours, validateK2Hours } = require("../../shared/inspectionK2Wor
 const db = require("../config/db");
 const createModel = require("../models/productionTempCreateModel");
 const nonProductWorkService = require("./nonProductWorkCreateService");
-const { createSubmissionAuditWriter } = require("./productionTempSubmissionAuditService");
+const { createSubmissionAuditWriter, prepareSubmissionAudit } = require("./productionTempSubmissionAuditService");
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { validateMachineWorkerCapacityLocked } = require("./factoryMachineRuleService");
@@ -22,7 +24,6 @@ const {
     isMaiProcess,
     shouldSplitMachineReports,
     groupMaiMachineProductLines,
-    childRequestId,
     splitMachineLinePayload,
 } = require("./productionMachineReportGrouping");
 
@@ -73,18 +74,7 @@ const findExistingClientRequest = async (data, executor = db) => {
     if (!Number.isInteger(workerId) || workerId <= 0 || !requestId) return null;
     // Resolve ordinary requests and grouped per-machine submissions (GC legacy + Mài).
     // Exact child request IDs take precedence; a group retry returns every child report.
-    const matches = await query(executor,
-        `SELECT id, status, client_request_id,
-                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint,
-                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')) AS gc_group_request_id,
-                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')) AS machine_group_request_id
-           FROM production_reports_temp
-          WHERE worker_id=?
-            AND (client_request_id=?
-                 OR JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id'))=?
-                 OR JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id'))=?)
-          ORDER BY id ASC`,
-        [workerId, requestId, requestId, requestId]);
+    const matches = await lookupClientRequest(executor, query, workerId, requestId);
     const exact = matches.find((row) => String(row.client_request_id || "") === requestId);
     if (exact) { assertFingerprint([exact], data.extra_data?.[FINGERPRINT_KEY]); const {request_fingerprint,...publicRow}=exact; return publicRow; }
     if (!matches.length) return null;
@@ -120,8 +110,13 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
     // The transaction's capacity admission rejects exact and partial overlap,
     // including legacy rows; the request fingerprint still guards retries.
     if (participationReady(data.process_id,data.process_code)) return;
-    const tempDuplicate = await createModel.findSimilarTempReport(input, executor);
-    const approvedDuplicate = tempDuplicate ? null : await createModel.findSimilarApprovedReportWithoutRowLock(input, executor);
+    const candidate = await createModel.findSimilarTempReport({...input, includeApprovedCandidate: true}, executor);
+    // The original lookup shape is retained for compatibility with existing
+    // adapters; only the explicit combined result may skip the approved read.
+    const combined = candidate && Object.prototype.hasOwnProperty.call(candidate, 'approvedCandidate');
+    const tempDuplicate = combined ? candidate.report : candidate;
+    const approvedDuplicate = tempDuplicate || (combined && !candidate.approvedCandidate)
+        ? null : await createModel.findSimilarApprovedReportWithoutRowLock(input, executor);
     const existing = tempDuplicate || approvedDuplicate;
     if (existing && !data.force_create) {
         const error = new Error("Báo cáo trùng với báo cáo đã tồn tại trong cùng ngày/ca");
@@ -201,7 +196,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
 
     const requestFingerprint = fingerprint(data, defectsInput, deductionsInput, machineLines);
     data.extra_data = {...parseExtraData(data.extra_data,true),[FINGERPRINT_KEY]:requestFingerprint};
-    const existingRequest = await findExistingClientRequest(data);
+    const existingRequest = await profile.within('idempotency',()=>findExistingClientRequest(data));
     if (existingRequest) return idempotent(existingRequest);
 
     const trusted = validatedProcessCodes.get(payload);
@@ -216,10 +211,16 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         throw error;
     }
     if (participationReady(data.process_id,authoritativeCode)) {
-        const {canInterval}=require('../domain/canParticipationPolicy');
-        if (machineLines.length!==1 || !canInterval(machineLines[0]) || String(data.operation_mode || data.operationMode || '').toUpperCase()!=='MACHINE') {
-            throw Object.assign(new Error('Cán: báo cáo mới cần đúng một máy và khoảng tham gia hợp lệ'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
+        if (machineLines.length!==1 || String(data.operation_mode || data.operationMode || '').toUpperCase()!=='MACHINE') {
+            throw Object.assign(new Error('CAN/EP: báo cáo mới cần đúng một máy'),{status:422,code:'CAN_CAPACITY_SCOPE_INVALID',isPublic:true});
         }
+        const capacity = require('../domain/factoryMachineRuleService').validateCanParticipation({
+            machineLines, workerId, workDate:data.work_date, shift:data.shift,
+            totalTime:data.total_time, actualTime:data.actual_time, deductionTime:data.deduction_time
+        });
+        if (!capacity.valid) throw Object.assign(new Error('CAN/EP: dữ liệu thời lượng không hợp lệ'),{
+            status:422,code:'MACHINE_WORKER_LIMIT_EXCEEDED',isPublic:true,details:capacity.errors
+        });
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
@@ -251,6 +252,8 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         ? machineLines
         : isMaiProcess(data) ? groupMaiMachineProductLines(machineLines) : machineLines;
     const splitMachines = shouldSplitMachineReports(data, reportMachineLines);
+    const gcWorkerGroup=authoritativeCode==='GC' && machineLines.length ? prepareGcWorkerGroup(data,requestId) : null;
+    if(gcWorkerGroup) data.extra_data={...data.extra_data,...gcGroupMetadata(requestId,reportMachineLines.length)};
     return runSerializedSubmission(submissionQueueKey(data, machineLines), async () => {
         // No second pre-transaction idempotency lookup here: sequential retries already returned above,
         // and a concurrent duplicate is resolved authoritatively inside the transaction under the
@@ -264,56 +267,67 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         data.process_code = authoritativeCode;
         data._resolved_process_code = authoritativeCode;
 
-        const training = await resolveInitialTrainingSnapshot({ executor: db, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
-        data.training_percent_snapshot = Number(training);
-        data.standard_version_id = data.standard_version_id || null;
-        data.machine_standard_id = data.machine_standard_id || null;
-
-        const auditUserId = Number(audit?.userId || 0);
-        if (!Number.isInteger(auditUserId) || auditUserId <= 0) { const e = new Error("Không xác định được người tạo báo cáo để ghi audit"); e.status = 422; e.code = "REPORT_AUDIT_ACTOR_REQUIRED"; e.isPublic = true; throw e; }
-
-        // Preflight the exact master rows before the parent INSERT. This makes
-        // it impossible to create a report that only has tt_ng/deduction_time.
-        let defects;
-        let deductions;
-        // This preflight performs SELECT-only master-data lookups and arithmetic checks.
-        // Do not open a transaction just to roll it back: on the Cloudflare/TiDB
-        // Serverless HTTP driver that extra transaction lifecycle can fail independently
-        // and mask the real report error as TRANSACTION_ROLLBACK_FAILED. The authoritative
-        // write path below revalidates under its own transaction before inserting rows.
-        const preResolvedChildren = [];
-        if (splitMachines) {
-            const children = reportMachineLines.map((line, index) =>
-                splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length));
-            const resolvedChildren = await resolveMasterDetailsBatch(data.process_id, children, db);
-            for (const [index, childData] of children.entries()) {
-                const resolved = resolvedChildren[index];
-                validateChildTotals(childData, resolved.defects, resolved.deductions);
-                childData._skip_daily_hours_enforcement = index > 0;
-                preResolvedChildren.push({ childData, resolved });
-            }
-            defects = [];
-            deductions = [];
-        } else {
-            // The parent quantity is built from validated machine totals, even when
-            // there is only one line and no split. Resolve the matching line
-            // breakdown instead of the possibly empty/stale legacy parent array.
-            const reportDefects = selectReportDefects(machineLines, defectsInput);
-            const resolved = k2.present && machineLines.length
-                ? await resolveMasterDetails(data.process_id, reportDefects, machineLines[0].deductions, db)
-                : await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
-            defects = resolved.defects;
-            deductions = resolved.deductions;
-            validateChildTotals(data, defects, deductions);
-        }
-
+        // Keep the live training read, master-detail preflight and write on one
+        // request-owned connection. Preflight is still autocommit: BEGIN stays
+        // after validation, and recovery still uses the pool only after release.
         let tempId;
         let recoveryError = null;
         const createdIds = [];
         const parentConnection = await getConnection();
-        const endHold = profile.start('connection_hold');
         let endTransaction = () => {};
+        let transactionAttempted = false;
         try {
+            const training = await profile.within('master_data',()=>resolveInitialTrainingSnapshot({ executor: parentConnection, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent }));
+            data.training_percent_snapshot = Number(training);
+            data.standard_version_id = data.standard_version_id || null;
+            data.machine_standard_id = data.machine_standard_id || null;
+
+            const auditUserId = Number(audit?.userId || 0);
+            if (!Number.isInteger(auditUserId) || auditUserId <= 0) { const e = new Error("Không xác định được người tạo báo cáo để ghi audit"); e.status = 422; e.code = "REPORT_AUDIT_ACTOR_REQUIRED"; e.isPublic = true; throw e; }
+
+            // Preflight the exact master rows before the parent INSERT. This makes
+            // it impossible to create a report that only has tt_ng/deduction_time.
+            let defects;
+            let deductions;
+            // This preflight performs SELECT-only master-data lookups and arithmetic checks.
+            // Do not open a transaction just to roll it back: on the Cloudflare/TiDB
+            // Serverless HTTP driver that extra transaction lifecycle can fail independently
+            // and mask the real report error as TRANSACTION_ROLLBACK_FAILED. The authoritative
+            // write path below revalidates under its own transaction before inserting rows.
+            const preResolvedChildren = [];
+            if (splitMachines) {
+                const children = reportMachineLines.map((line, index) =>
+                    splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length));
+                const resolvedChildren = await resolveMasterDetailsBatch(data.process_id, children, parentConnection);
+                for (const [index, childData] of children.entries()) {
+                    const resolved = resolvedChildren[index];
+                    validateChildTotals(childData, resolved.defects, resolved.deductions);
+                    childData._skip_daily_hours_enforcement = index > 0;
+                    preResolvedChildren.push({ childData, resolved });
+                }
+                defects = [];
+                deductions = [];
+            } else {
+                // The parent quantity is built from validated machine totals, even when
+                // there is only one line and no split. Resolve the matching line
+                // breakdown instead of the possibly empty/stale legacy parent array.
+                const reportDefects = selectReportDefects(machineLines, defectsInput);
+                const resolved = k2.present && machineLines.length
+                    ? await resolveMasterDetails(data.process_id, reportDefects, machineLines[0].deductions, parentConnection)
+                    : await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, parentConnection);
+                defects = resolved.defects;
+                deductions = resolved.deductions;
+                validateChildTotals(data, defects, deductions);
+            }
+
+            // The validated child payload already owns its exact persisted request ID.
+            // Reuse it for audit instead of hashing the same machine/product/index
+            // again while the transaction owns a connection and locks.
+            const auditRequestIds = splitMachines
+                ? preResolvedChildren.map(({ childData }) => childData.client_request_id)
+                : [requestId];
+            const preparedAudit = typeof prepareSubmissionAudit === 'function' ? prepareSubmissionAudit({audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key}) : undefined;
+            transactionAttempted = true;
             // Keep the report parent and every child row in ONE transaction.
             // Committing the parent first allowed a detail-write failure to leave
             // a partial report marked need_fix; a retry with the same request ID
@@ -321,7 +335,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             endTransaction = profile.start('transaction');
             await beginReadCommittedTransaction(parentConnection);
             await createModel.lockClientRequestId(workerId, requestId, parentConnection);
-            const race = await findExistingClientRequest(data, parentConnection);
+            const race = await profile.within('idempotency',()=>findExistingClientRequest(data, parentConnection));
             if (race) {
                 // This branch is read-only apart from the admission lock. No report
                 // was inserted, so a failed COMMIT must not be treated as a new write.
@@ -331,19 +345,38 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             await createModel.lockLogicalDuplicateKey(data.logical_duplicate_key, parentConnection);
             await assertNoLogicalDuplicate(data, parentConnection);
             // CAN-01: staged caller integration. Keep disabled until every CAN
-            // writer shares the same lock order and interval contract.
+            // writer shares the same lock order and duration contract.
             if (participationReady(data.process_id,authoritativeCode)) {
                 const capacity = await lockAndCheckCanSubmissionScope(parentConnection, {
-                    processId:data.process_id,machineLines, workerId, workDate: data.work_date, shift: data.shift
+                    processId:data.process_id,machineLines, workerId, workDate: data.work_date, shift: data.shift,
+                    totalTime:data.total_time, actualTime:data.actual_time, deductionTime:data.deduction_time
                 });
                 if (!capacity.valid) {
-                    throw Object.assign(new Error("Cán: khoảng tham gia của công nhân hoặc máy bị chồng lấn"), {
+                    throw Object.assign(new Error("CAN/EP: tổng thời lượng máy hoặc công nhân không hợp lệ trong ngày/ca"), {
                         status: 422, code: "MACHINE_WORKER_LIMIT_EXCEEDED",
                         isPublic: true, details: capacity.errors
                     });
                 }
             } else if (machineLines.length) {
+                if (authoritativeCode === 'GC') {
+                    // The four-machine rule spans reports, including disjoint
+                    // machines. Serialize the worker before reading occupancy.
+                    // Pending edits already acquire the worker row before machine locks.
+                    await query(parentConnection, 'SELECT id FROM workers WHERE id=? FOR UPDATE', [workerId]);
+                }
                 await createModel.lockMachineCapacityKeys(data.process_id, data.work_date, data.shift, machineLines, parentConnection);
+                if(authoritativeCode==='GC'){
+                    const eventIds=new Set();
+                    for(const line of machineLines){
+                        if(line.machine_event_id==null)continue;
+                        const id=await require('./machineProductionEventService').validateGcSubmissionEvent({
+                            query:(sql,params)=>query(parentConnection,sql,params),
+                            processId:data.process_id,workDate:data.work_date,shift:data.shift,line,workerId,lock:true
+                        });
+                        if(eventIds.has(id))throw Object.assign(new Error('Một báo cáo không được lặp sự kiện máy'),{status:422,code:'MACHINE_EVENT_DUPLICATE',isPublic:true});
+                        eventIds.add(id);
+                    }
+                }
                 const capacity = await validateMachineWorkerCapacityLocked({
                     executor: parentConnection,
                     processCode: authoritativeCode,
@@ -354,7 +387,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     shift: data.shift
                 });
                 if (!capacity.valid) {
-                    const error = new Error("Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.");
+                    const error = new Error(authoritativeCode === 'GC'
+                        ? "Gia công: vượt giới hạn máy hoặc tổng thời lượng tham gia trong ngày/ca."
+                        : "Máy đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.");
                     error.status = 422;
                     error.code = "MACHINE_WORKER_LIMIT_EXCEEDED";
                     error.isPublic = true;
@@ -363,6 +398,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 }
             }
             try {
+                // Persist exactly one independent worker group after retry admission,
+                // on the same transaction as every child and audit record.
+                if(gcWorkerGroup){
+                    await require('./gcGroupHoursValidator').validateGcGroupHours(parentConnection,gcWorkerGroup);
+                    await createWorkerGroup(parentConnection,gcWorkerGroup);
+                }
                 if (splitMachines) {
                     // Keep each production run as its own report (including repeated machine/product), but batch all
                     // parent INSERTs and ID resolution into two SQL statements.
@@ -401,10 +442,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
                     await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
-                const auditRequestIds = createdIds.map((_, index) => splitMachines
-                    ? childRequestId(requestId, reportMachineLines[index]?._source_machine_lines || [reportMachineLines[index]], index)
-                    : requestId);
-                await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key, connection: parentConnection }));
+                await profile.measure('audit', () => createAuditAfterChildrenBatch({ tempIds: createdIds, audit, data, requestIds: auditRequestIds, logicalDuplicateKey: data.logical_duplicate_key, preparedAudit, connection: parentConnection }));
                 await commit(parentConnection);
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
@@ -418,6 +456,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 }
             }
         } catch (error) {
+            // A failed preflight never started a transaction. Preserve its
+            // original validation/read error and do not run write recovery.
+            if (!transactionAttempted) throw error;
             // Admission checks also hold row locks. Resolve the transaction before
             // returning a rejected submission's connection to the pool.
             if (parentConnection.__ktcTransactionActive) await rollbackOrThrow(parentConnection, error);
@@ -435,7 +476,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     try { await parentConnection.destroy(); }
                     catch (discardError) { console.error("[KTC][REPORT] connection discard failed", discardError?.code || discardError?.name); }
                 }
-            } finally { endHold(); }
+            }
         }
 
         // The transaction connection has been released by finally before any

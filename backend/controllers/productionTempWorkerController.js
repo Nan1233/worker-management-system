@@ -1,3 +1,5 @@
+const { invalidateManagerReportLists } = require('../services/managerReportListCache');
+const { invalidateDashboardCache } = require('../services/dashboardSummaryCache');
 const profile = require('../utils/submitProfiler');
 const ProductionTemp = require("../models/productionTempModel");
 const submissionService = require("../services/productionTempSubmissionService");
@@ -356,6 +358,8 @@ exports.createTempReport = async (req, res) => {
 
 
         if (!masterValidation.valid) {
+            // Preserve the authoritative assignment check and distinguish authorization from validation.
+            if (masterValidation.assignmentForbidden) return res.status(403).json({success:false,code:'PROCESS_SCOPE_FORBIDDEN',message:masterValidation.errors.process_id});
             return res.status(422).json({
                 success: false,
                 message:
@@ -395,6 +399,10 @@ exports.createTempReport = async (req, res) => {
                 }, masterValidation.processCode));
 
 
+        if (!result.duplicate) {
+            invalidateDashboardCache();
+            invalidateManagerReportLists();
+        }
         queuePostCreateSideEffects({
             result,
             workerId,
