@@ -25,6 +25,8 @@ Require ((& python -c "import sys;print(str(sys.version_info.major)+'.'+str(sys.
 Require (Test-Path "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe") 'Framework compiler required'
 Require (Test-Path "$env:ProgramFiles/7-Zip/7z.exe") 'Approved bootstrap 7-Zip required'
 if($PreflightOnly){Write-Host 'INTERNAL_PREFLIGHT_PASS (no build)';return}
+. (Join-Path $PSScriptRoot 'internal-environment.ps1')
+Invoke-Task18IsolatedEnvironment {
 $session=Join-Path ([IO.Path]::GetTempPath()) ('KTC-Task18-internal-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $session|Out-Null
 $checkout=Join-Path $session 'source'
@@ -180,9 +182,10 @@ if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
     Remove-Item "$payload/fixtures" -Recurse -Force
     # Recheck exact copied fixture bytes and independent contract before pinning.
     Push-Location desktop
+    try {
     if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" > "$bundle/fixture-contract-audit.txt" 2> "$env:RUNNER_TEMP/d6-fixtures-private.log"}else{node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"}
     if($LASTEXITCODE){throw 'Copied fixture contract failed'}
-    Pop-Location
+    } finally { Pop-Location }
     # Bind both exact same-run manifests independently of the delivered folder.
     $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
     $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -238,9 +241,10 @@ if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
   Remove-Item "$payload/fixtures" -Recurse -Force
   # Recheck exact copied fixture bytes and independent contract before pinning.
   Push-Location desktop
+  try {
   if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" > "$bundle/fixture-contract-audit.txt" 2> "$env:RUNNER_TEMP/d6-fixtures-private.log"}else{node scripts/task18/verify-fixtures.cjs "$bundle/fixtures" | Tee-Object "$bundle/fixture-contract-audit.txt"}
   if($LASTEXITCODE){throw 'Copied fixture contract failed'}
-  Pop-Location
+  } finally { Pop-Location }
   # Bind both exact same-run manifests independently of the delivered folder.
   $deliveryHash=(Get-FileHash "$bundle/delivery-manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
   $fixtureHash=(Get-FileHash "$bundle/fixtures/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -329,3 +333,4 @@ Invoke-D6Private -Code FINAL_EVIDENCE -Action {
  $receipt|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $session 'receipt.json') -Encoding utf8
  Write-Host "Local review workspace: $session"
 }finally{Pop-Location}
+}
