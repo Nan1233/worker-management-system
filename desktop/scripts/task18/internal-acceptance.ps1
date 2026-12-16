@@ -161,7 +161,7 @@ if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
     $payload=Join-Path $root 'payload'
     New-Item -ItemType Directory -Path "$payload/runtime" -Force | Out-Null
     Copy-Item "$env:RUNNER_TEMP/ktc-reviewed-fixtures" "$payload/fixtures" -Recurse
-    Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
+    Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256,desktop/scripts/task18/candidate_custody.py $payload
     $nodePath=(Get-Command node.exe).Source
     Copy-Item $nodePath "$payload/runtime/node.exe"
     Copy-Item (Join-Path (Split-Path $nodePath) "LICENSE") "$payload/runtime/Node-LICENSE.txt"
@@ -220,7 +220,7 @@ if($env:KTC_TASK18_D6_TECHNICAL -eq 'true'){
   $payload=Join-Path $root 'payload'
   New-Item -ItemType Directory -Path "$payload/runtime" -Force | Out-Null
   Copy-Item "$env:RUNNER_TEMP/ktc-reviewed-fixtures" "$payload/fixtures" -Recurse
-  Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
+  Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256,desktop/scripts/task18/candidate_custody.py $payload
   $nodePath=(Get-Command node.exe).Source
   Copy-Item $nodePath "$payload/runtime/node.exe"
   Copy-Item (Join-Path (Split-Path $nodePath) "LICENSE") "$payload/runtime/Node-LICENSE.txt"

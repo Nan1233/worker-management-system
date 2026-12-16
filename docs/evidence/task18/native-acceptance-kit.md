@@ -15,3 +15,6 @@ For each observation record requirement/component, candidate, package SHA256, UT
 
 ## Regression checkpoint
 CI 49765505467 / job 153310788083: all three regression suites PASS (operator-reported checkpoint). Native acceptance remains OPEN. GUI attachments OF08–OF10 are unreviewed observations, not trusted catalog entries.
+
+## Minimal handoff
+Use the existing internal-acceptance.cmd / internal-acceptance.ps1 -Authorization <external owner approval> -PreflightOnly on an IT-approved disposable Windows host; do not fabricate approval. The internal build is not a substitute for exact candidate custody: validation-source packages cannot be represented as candidate packages. Obtain retained exact-candidate bytes and independently reviewed manifest/fixture pairing before GUI execution. Empty trust catalog must remain fail-closed. If the candidate cannot use an approved isolated NAS root, stop OF09 rather than redirecting or bypassing the guard. No further public build is needed to establish these missing external inputs.
