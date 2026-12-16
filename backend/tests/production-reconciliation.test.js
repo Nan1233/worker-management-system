@@ -56,3 +56,9 @@ test('reconciliation rejects non-numeric metrics rather than silently coercing',
  const f=fixture();f.approvedReports[0].actual_output='?';
  assert.throws(()=>reconcileProductionSnapshot(f),{code:'RECONCILIATION_NUMBER_INVALID'});
 });
+
+test('reconciliation flags duplicate monthly and Excel keys even when summed values appear equal',()=>{
+ const f=fixture();f.excelRows.push({...f.excelRows[0],actual_output:0});
+ const result=reconcileProductionSnapshot(f);
+ assert.ok(result.findings.some(x=>x.type==='DUPLICATE'&&x.dataset==='excel_output_ACTUAL'));
+});
