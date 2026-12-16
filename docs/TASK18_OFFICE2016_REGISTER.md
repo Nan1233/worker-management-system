@@ -497,3 +497,25 @@ OF-08 remains PARTIAL: source IPC and HTTP transport are now tested on current v
 OF-09 remains PARTIAL: no authorized NAS/SMB scratch share. Do not substitute local filesystem tests for NAS.
 OF-10 remains PARTIAL: package inputs are unchanged and exact-candidate inventory evidence is retained; installed startup, upgrade/rollback baseline and signing approval are absent.
 No further GitHub/source/test action can honestly close these remaining gates without external native resources/authorization. Task18 remains 1/3; project remains 85%; PR396 Draft; no Task19 transition.
+
+
+## Native acceptance one-pass closure — final blocker assessment — 2026-12-16
+
+No new source/test/build was justified after the last validated HEAD. Exact-current evidence remains: source restart run 49747407883; IPC run 49748017153; real HTTP loopback run 49748017313; exact-target source contracts run 49722211981; local filesystem fault injection run 49745860107; exact-candidate Setup/Portable package integrity run 49738246996.
+
+| Criterion | Status | Evidence reused | Missing native evidence |
+|---|---|---|---|
+| OF-01 | BLOCKED | Existing source/automation audit | Licensed interactive Excel 2016 edition/build/architecture witness |
+| OF-02 | PARTIAL | Workbook fixture/source checks | Excel 2016 open/save/close/reopen |
+| OF-03 | PARTIAL | Formula/source oracle | Native Excel full recalculation |
+| OF-04 | PARTIAL | NULL/blank/zero fixtures | Native Excel round-trip |
+| OF-05 | PARTIAL | Formula assertions | Excel formula error scan |
+| OF-06 | BLOCKED | Harness source review | Interactive repair prompt observation |
+| OF-07 | PARTIAL | Metadata/source assertions | Native format and metadata visibility/preservation |
+| OF-08 | PARTIAL | Electron restart, IPC, HTTP and export/import synthetic tests | Native Windows file chooser; installed exact-candidate app startup/import/export |
+| OF-09 | PARTIAL | Local backup/retry/restore fault injection | Authorized KTC SMB/NAS interruption, remote lock, restore witness |
+| OF-10 | PARTIAL | Exact-candidate package/resource/hash evidence | Retained candidate installer, installed startup, valid upgrade/rollback baseline, signing approval |
+
+Important distinctions: packaged-runtime and virtual-real-ui use injected file selection (acceptance.selectImport/takeImport) rather than Native dialog.showOpenDialog; virtual-smb.ps1 targets a local loopback administrative share, not company NAS; packaged-acceptance checks out the triggering validation ref and is budget-gated, while the retained exact-candidate package run has zero retained artifacts. These paths cannot honestly be promoted to native PASS.
+
+No further GitHub-only action can close the remaining native gates without the external resources listed above. Independent review and final closure remain ineligible. Do not change criteria, run a replacement engine, publish, sign or transition Task19.

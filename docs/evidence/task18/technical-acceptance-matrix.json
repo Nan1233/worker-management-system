@@ -2452,5 +2452,78 @@
     "no_package_build": true,
     "no_source_mutation": true,
     "storage_status": "LOG_ONLY"
+  },
+  "one_pass_native_closure_assessment": {
+    "assessed_head": "96cf961aab20141241fd34312a2501eb594f9a27",
+    "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "assessed_at": "2026-12-16",
+    "status": "BLOCKED_EXTERNAL_NATIVE_RESOURCES",
+    "OF01_07": {
+      "status": "BLOCKED_PARTIAL",
+      "existing_statuses": {
+        "OF-01": "BLOCKED",
+        "OF-02": "PARTIAL",
+        "OF-03": "PARTIAL",
+        "OF-04": "PARTIAL",
+        "OF-05": "PARTIAL",
+        "OF-06": "BLOCKED",
+        "OF-07": "PARTIAL",
+        "OF-08": "PARTIAL",
+        "OF-09": "PARTIAL",
+        "OF-10": "PARTIAL"
+      },
+      "blocker": "Interactive Windows host with licensed Excel 2016, edition/build/architecture witness and approved trusted delivery/fixture manifest pair. Current hosted Actions workflows do not launch Excel 2016."
+    },
+    "OF08": {
+      "status": "PARTIAL",
+      "prior_evidence": [
+        "49747407883",
+        "49748017153",
+        "49748017313",
+        "49722211981"
+      ],
+      "remaining": [
+        "Native Windows file chooser: existing packaged-runtime and virtual-real-ui harnesses inject selected files through acceptance.selectImport/takeImport; they do not open dialog.showOpenDialog.",
+        "Installed exact-candidate startup/import/export: exact-candidate package run 49738246996 produced integrity/resource evidence only; its artifacts API returned zero, so binary bytes are not retained for installation. Existing packaged-acceptance workflow checks out the dispatch/push ref (validation HEAD), not the locked candidate, and is budget-gated."
+      ],
+      "no_new_test_or_source_change": true
+    },
+    "OF09": {
+      "status": "PARTIAL",
+      "prior_evidence": [
+        "49745860107",
+        "49747407883"
+      ],
+      "remaining": "Authorized KTC SMB/NAS scratch share and witness for network interruption, remote lock contention, partial write/retry, restore and source preservation. Existing virtual-smb.ps1 probes only a local loopback administrative share (drive$); it cannot prove the company NAS.",
+      "no_local_substitution": true
+    },
+    "OF10": {
+      "status": "PARTIAL",
+      "prior_evidence": [
+        "49738246996"
+      ],
+      "remaining": "Installed startup/upgrade/rollback/data preservation on retained exact-candidate Setup; package run artifacts total_count=0 and binary is not retained. Also requires valid baseline and signing identity approval. Do not rebuild current validation HEAD and describe it as exact-candidate evidence.",
+      "package_inputs_unchanged": true,
+      "no_rebuild_or_publish": true
+    },
+    "workflow_decision": {
+      "existing_native_office": "No eligible authorized interactive licensed Excel 2016 host workflow available.",
+      "existing_packaged_acceptance": "Not dispatched: runs on validation ref and requires zero_cost_verified owner confirmation; it is not exact-candidate install evidence; package runtime file-selection remains injected.",
+      "existing_smb_probe": "Not run: local admin loopback only; not KTC NAS.",
+      "new_workflow_or_test": "Not justified."
+    },
+    "independent_review": "NOT_APPROVED",
+    "final_closure": "NOT_ELIGIBLE",
+    "official_acceptance": false,
+    "task18_progress_unchanged": "1/3",
+    "project_progress_unchanged": "85%",
+    "protected_state": {
+      "PR396": "DRAFT",
+      "MAIN_TEST": "UNCHANGED",
+      "SX3": "NULL",
+      "CAN_EP": "OFF",
+      "D7_F_G_H": "UNKNOWN_MAPPING",
+      "TASK19": "NOT_STARTED"
+    }
   }
 }

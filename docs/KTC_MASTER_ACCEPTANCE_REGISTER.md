@@ -570,3 +570,17 @@ OF-08 remains PARTIAL: source IPC and HTTP transport are now tested on current v
 OF-09 remains PARTIAL: no authorized NAS/SMB scratch share. Do not substitute local filesystem tests for NAS.
 OF-10 remains PARTIAL: package inputs are unchanged and exact-candidate inventory evidence is retained; installed startup, upgrade/rollback baseline and signing approval are absent.
 No further GitHub/source/test action can honestly close these remaining gates without external native resources/authorization. Task18 remains 1/3; project remains 85%; PR396 Draft; no Task19 transition.
+
+
+## Native acceptance one-pass closure assessment — 2026-12-16
+
+Assessed branch HEAD 96cf961aab20141241fd34312a2501eb594f9a27; locked candidate 1256c7bf0abe7de9d8a5080e7034a37521d55f26. No production source/package changed and no new workflow/test/build was justified.
+
+- OF-01–07: retain statuses OF-01 BLOCKED; OF-02/03/04/05 PARTIAL; OF-06 BLOCKED; OF-07 PARTIAL. The existing Office harness requires an interactive Windows host with licensed Excel 2016, edition/build/architecture witness and an approved trusted delivery+fixture manifest pair. GitHub hosted workflows inspected do not launch Native Excel. LibreOffice/WPS are not substitutes.
+- OF-08: remains PARTIAL. Reuse runs 49747407883, 49748017153, 49748017313 and 49722211981. The existing packaged runtime and virtual UI harnesses select files through acceptance.selectImport/takeImport, not the native dialog.showOpenDialog. The exact-candidate package run 49738246996 verified build/resources/integrity but retained zero Actions artifacts; binary bytes are unavailable for installed startup. The packaged-acceptance workflow checks out the triggering validation ref and is budget-gated, so running it would not prove installed exact-candidate acceptance.
+- OF-09: remains PARTIAL. Reuse local fault-injection run 49745860107 and current source restart run 49747407883. Existing virtual-smb.ps1 uses a local loopback administrative share (drive$), not KTC NAS. Authorized KTC SMB/NAS scratch share is absent; do not substitute loopback/local filesystem evidence.
+- OF-10: remains PARTIAL. Reuse exact-candidate package run 49738246996. No binary artifact is retained (Actions artifact count zero); installed startup/upgrade/rollback against a valid baseline therefore remains unproven. Signing requires authorized identity/approval. No rebuild or publish performed.
+
+Existing source/runtime evidence and targeted regressions remain valid in their stated scopes: source restart 49747407883; IPC 49748017153; HTTP loopback 49748017313; exact-target components 49722211981; local filesystem fault injection 49745860107. No tests were rerun because relevant source/artifact identity and scope had not changed.
+
+Stop condition: no further truthful GitHub-only action can close these native gates. Required external resources are (1) an authorized interactive Windows machine with licensed Excel 2016 and trusted fixture pair; (2) authorized KTC SMB/NAS scratch share; (3) retained exact-candidate installer bytes plus an isolated install host and rollback baseline; (4) signing identity approval and independent reviewer. No approval/waiver created. Task18 remains 1/3, project 85%; 18.2 OPEN and 18.3 BLOCKED; PR396 Draft; MAIN/TEST untouched; SX3 NULL; CAN/EP OFF; D7/F/G/H UNKNOWN_MAPPING; Task19 not started.
