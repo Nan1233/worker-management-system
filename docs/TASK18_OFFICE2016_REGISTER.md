@@ -454,3 +454,32 @@ Validation-only change commit ced478e387f54d542e3757f93fce29217671a914 (parent 5
 New targeted verification on current validation branch: final-source run 49745860107 SUCCESS (21 closure unit tests; PowerShell syntax parse; local scratch copy/recovery probe; acceptance GUI compile-only); fixture-contract run 49745860155 SUCCESS (9 synthetic workbook fixtures and manifest SHA256 12497a59127c8e0ada341216ed4548f07ccf64ca5493791eef2ea58465933198); internal-preflight run 49745860153 SUCCESS (authorization fail-closed test). None invokes Excel COM or grants Native acceptance. Stored formula caches are not Excel calculation evidence.
 
 No build or broad regression rerun: candidate/current runtime and package files checked in the Excel/export path have identical blob SHAs. No changed workbook binary. Native Office criteria remain unchanged: OF-01 BLOCKED; OF-02/03/04/05 PARTIAL; OF-06 BLOCKED; OF-07 PARTIAL. The only unresolved Native Office environment blocker remains an authorized interactive Windows session with licensed Excel 2016, About Excel edition/build/architecture witness, approved scratch fixture/evidence retention, and a manual no-repair observation. No replacement with LibreOffice/WPS; no approval or waiver. Task18 status is unchanged and Task19 remains closed.
+
+
+## Round 2 — OF-08 / OF-09 / OF-10 change-impact result — 2026-12-16
+
+**OF-08 Native Desktop**
+
+| Tiêu chí | Source | Regression | Runtime | Native | Trạng thái |
+|---|---|---|---|---|---|
+| Export/import/workbook identity, snapshots, retry/persistence helpers | Candidate-relative blobs identical for workbook/export/import/persistence helper set | 15/15 exact-target component/source contracts PASS (run 49722211981); existing synthetic import/zero/stale tests reused | Current branch two-process Electron source restart PASS (run 49747407883); prior actual UI flow run 49715939701 | Native file chooser and installed candidate package NOT RUN | PARTIAL |
+
+Run 49747407883/job153250270813 started Electron 45.6.0 twice under isolated synthetic acceptance profile, different PIDs and same identity, exported MAI workbook in each process, retained one report/one mutation/revision 1 and logged EXCEL_DAILY_BACKUP_CREATED on restart. The file chooser was not exercised; actual UI observation run 49715939701 used simulated selection. Exact target run 49722211981 exercised 3 module tests + 12 startup/deployment/path contracts (15 PASS, 0 FAIL, 0 SKIP). No claim of installed package or native dialog acceptance.
+
+**OF-09 NAS**
+
+| Tiêu chí | Source | Regression | Runtime | Native | Trạng thái |
+|---|---|---|---|---|---|
+| Backup/atomic overwrite/lock/retry/restore | Core backup and atomicOverwrite functions identical to candidate; NAS guard/saveMonthlyCopy blocks also identical | Local scratch probe run 49745860107 covers backup, lock rejection, partial staging, retry, restore and source preservation | Run 49747407883 confirms actual local source export + restart backup created and save success | Authorized SMB/NAS share and network fault witness NOT RUN | PARTIAL |
+
+Local filesystem evidence is explicitly not NAS acceptance. No authorized KTC scratch share was available. Network disconnect, cross-process SMB lock contention and restore on NAS remain unverified.
+
+**OF-10 Installer and Packaging**
+
+| Tiêu chí | Source | Regression | Runtime | Native | Trạng thái |
+|---|---|---|---|---|---|
+| Setup/Portable/resources/checksums | Exact candidate and desktop tree identity retained; package manifest unchanged | Run 49738246996: resource inventory, 4 XLBV module resolution, PE header and archive integrity PASS | Installed Setup/Portable startup NOT RUN | Upgrade/rollback baseline, signing approval and independent review NOT RUN | PARTIAL |
+
+No rebuild was run because package/runtime candidate identity did not change. Exact-candidate run 49738246996 produced unsigned Setup and Portable; runner-attested SHA256 values are retained in this register, binary bytes/artifacts are not retained. NotSigned is not signing approval.
+
+No source repair was needed; no new test/workflow file was created. Current run 49747407883 evidence is LOG_ONLY. Candidate-specific exact package run remains separately bound. OF-08/09/10 are not closed and no acceptance criterion has been weakened.
