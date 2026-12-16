@@ -1232,5 +1232,24 @@
     "security_impact": "Targeted boundary PASS at original source; exact origin/port/main frame, ordinary packaged mode and strict API rejection verified.",
     "native_acceptance": false,
     "independent_admission": false
+  },
+  "integration_candidate": {
+    "source": "273a9af8c0b1367a71cb1bc84594ae4cef757698",
+    "trees": {
+      "backend": "4560431f1eff1b06c8904c24e84e8fa2c6c43858",
+      "desktop": "764fabab6d3ab6e67493b8a7f08533d0e231bba2",
+      "frontend": "4272f22ee1aaa6aa9b7b8ae359d985ad9377dc23"
+    },
+    "status": "SOURCE_SCOPE_LOCKED",
+    "official_admission": false,
+    "run": 49720503539,
+    "job": 153162652025,
+    "accounting_source": "abd6d906fab9aacf7d5e3735617ba830cb49be85",
+    "accounting_run": 49719655291,
+    "limitations": [
+      "RC fixture notification link_url absent; notification background errors not covered by assertions",
+      "Native/exact binary/independent admission not established"
+    ],
+    "target_package": null
   }
 }

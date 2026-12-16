@@ -380,6 +380,15 @@
       "scope": "8 files 68/68 PASS; previous lifecycle 3/3 at separate binding; no native admission",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/gc-accounting-run-49719655291.txt"
+    },
+    {
+      "source": "273a9af8c0b1367a71cb1bc84594ae4cef757698",
+      "run": 49720503539,
+      "job": 153162652025,
+      "type": "GC final integration source gate",
+      "scope": "2/2 PASS historical RC DDL, preservation, model concurrency and affected HTTP/API/XLSX. Notification background errors from missing link_url in RC-derived fixture excluded from PASS; notification behavior not verified. No native admission.",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/gc-final-integration-run-49720503539.txt"
     }
   ],
   "technical_checkpoint": {

@@ -402,3 +402,7 @@ Run 49718610336 job 153156429444 SUCCESS at f6e4e3600af4228287dca6de97d217ed461d
 
 ## GC accounting gate evidence lock
 Run 49719655291 job 153159838273 SUCCESS, source abd6d906fab9aacf7d5e3735617ba830cb49be85, eight files 68/68 PASS. Previous lifecycle 3/3 separately bound. docs/evidence/task18/gc-accounting-run-49719655291.txt. No native or independent admission; Task18 1/3, 85%.
+
+
+## Final GC integration source scope freeze
+Candidate 273a9af8c0b1367a71cb1bc84594ae4cef757698; trees {"backend":"4560431f1eff1b06c8904c24e84e8fa2c6c43858","desktop":"764fabab6d3ab6e67493b8a7f08533d0e231bba2","frontend":"4272f22ee1aaa6aa9b7b8ae359d985ad9377dc23"}. Run 49720503539 job 153162652025 SUCCESS 2/2; historical RC migration and model checks PASS, actual DB/API/XLSX PASS. Accounting run 49719655291 68/68 and earlier lifecycle 3/3 remain separately bound. RC fixture omitted notification link_url, producing background notification errors; notification behavior not admitted by this source gate. Source scope frozen, not release-ready; no native/exact binary/independent admission. Task18 1/3, 85%. Evidence docs/evidence/task18/gc-final-integration-run-49720503539.txt.

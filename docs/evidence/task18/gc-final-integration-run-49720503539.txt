@@ -1,0 +1,26 @@
+Source 273a9af8c0b1367a71cb1bc84594ae4cef757698
+Trees {"backend":"4560431f1eff1b06c8904c24e84e8fa2c6c43858","desktop":"764fabab6d3ab6e67493b8a7f08533d0e231bba2","frontend":"4272f22ee1aaa6aa9b7b8ae359d985ad9377dc23"}
+Run 49720503539 job 153162652025 SUCCESS
+2026-12-16T04:44:00.1481392Z # GC_MIGRATION_APPLIED 065_gc_independent_accounting.sql 2a1d6c51273958409efdf6b29ca59614276c048a445263ef2cb248868339356d
+2026-12-16T04:44:00.1558305Z # GC_MIGRATION_APPLIED 066_gc_worker_group_version.sql 74982e8db6d37dff0e4f98eb5f788f4d4008177e1b39cd37c7996356cdb5cdb8
+2026-12-16T04:44:00.1594527Z # TASK18_HISTORICAL_RC_DDL_PRESERVATION_PASS
+2026-12-16T04:44:00.5394753Z # TASK18_HISTORICAL_RC_UPGRADE_PASS
+2026-12-16T04:44:00.8771097Z # CREATE REPORT BACKGROUND TASK ERROR: Error: Unknown column 'link_url' in 'field list'
+2026-12-16T04:44:00.8797816Z #   sqlMessage: "Unknown column 'link_url' in 'field list'",
+2026-12-16T04:44:00.9198925Z # CREATE REPORT BACKGROUND TASK ERROR: Error: Unknown column 'link_url' in 'field list'
+2026-12-16T04:44:00.9209727Z #   sqlMessage: "Unknown column 'link_url' in 'field list'",
+2026-12-16T04:44:00.9500824Z # CREATE REPORT BACKGROUND TASK ERROR: Error: Unknown column 'link_url' in 'field list'
+2026-12-16T04:44:00.9509825Z #   sqlMessage: "Unknown column 'link_url' in 'field list'",
+2026-12-16T04:44:00.9850418Z # CREATE REPORT BACKGROUND TASK ERROR: Error: Unknown column 'link_url' in 'field list'
+2026-12-16T04:44:00.9865360Z #   sqlMessage: "Unknown column 'link_url' in 'field list'",
+2026-12-16T04:44:01.0232043Z # CREATE REPORT BACKGROUND TASK ERROR: Error: Unknown column 'link_url' in 'field list'
+2026-12-16T04:44:01.0254883Z #   sqlMessage: "Unknown column 'link_url' in 'field list'",
+2026-12-16T04:44:01.2619306Z # [KTC] Post-commit approval notification batch failed: Unknown column 'link_url' in 'field list'
+2026-12-16T04:44:01.3989921Z ok 1 - GC HTTP submit, retry, physical run creation, approval, editing and Excel payload
+2026-12-16T04:44:03.7035880Z # TASK18_GC_DB_API_XLSX_PASS
+2026-12-16T04:44:03.7497756Z ok 2 - historical GC snapshots preserve both worker credits and one physical total in API and Excel data
+2026-12-16T04:44:03.9859230Z # tests 2
+2026-12-16T04:44:03.9859929Z # pass 2
+2026-12-16T04:44:03.9860235Z # fail 0
+2026-12-16T04:44:03.9860499Z # cancelled 0
+2026-12-16T04:44:03.9860818Z # skipped 0
