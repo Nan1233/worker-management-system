@@ -28,5 +28,16 @@ if(!/\bidx_notification_entity\b/i.test(tables[notificationIndex])){
  if(!anchor.test(tables[notificationIndex]))throw Error('Missing notifications index anchor');
  tables[notificationIndex]=tables[notificationIndex].replace(anchor,'\n  KEY idx_notification_entity (entity_type, entity_id),\n  KEY idx_notification_user');
 }
+// Mirror migration 064's structural contract for custom synthetic initializers.
+// No production seed/update is needed: synthetic products default to disabled.
+const migration064=fs.readFileSync(path.resolve(__dirname,'../../backend/migrations/064_gc_kqd_first_enabled.sql'),'utf8');
+const gcColumn=migration064.match(/^ALTER TABLE product_standards ADD COLUMN IF NOT EXISTS (gc_kqd_first_enabled TINYINT NOT NULL DEFAULT 0);$/m);
+if(!gcColumn)throw Error('Unexpected migration 064 column contract');
+const standardIndex=names.indexOf('product_standards');
+if(!/\bgc_kqd_first_enabled\b/i.test(tables[standardIndex])){
+ const anchor=/\n\s*PRIMARY KEY \(id\),/;
+ if(!anchor.test(tables[standardIndex]))throw Error('Unexpected product_standards DDL');
+ tables[standardIndex]=tables[standardIndex].replace(anchor,'\n  '+gcColumn[1]+',\n  PRIMARY KEY (id),');
+}
 const sql='-- Disposable schema only; no master seed or accounts.\nSET FOREIGN_KEY_CHECKS=0;\n'+tables.join('\n\n')+'\nSET FOREIGN_KEY_CHECKS=1;\n';
 const out=process.argv[2];if(!out)throw Error('Output path required');fs.writeFileSync(out,sql,{flag:'wx'});console.log('Extracted tables: '+tables.length);

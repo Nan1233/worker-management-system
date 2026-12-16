@@ -32,6 +32,7 @@ async function initializeSyntheticDatabase(connection) {
     const tables = await verifyIdentity(connection, env.KTC_IT_DB_NAME);
     assert.equal(tables.length, 0, 'GC integration requires a fresh empty database apart from its disposable marker');
     await connection.query(fs.readFileSync(schema, 'utf8'));
+    await h.applyMigration(connection,'064_gc_kqd_first_enabled.sql',fs.readFileSync(path.resolve(__dirname,'../../migrations/064_gc_kqd_first_enabled.sql'),'utf8'));
     const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../migrations/manifest.json'),'utf8'));
     assert.equal(manifest.latestVersion,44);assert.equal(manifest.latestMigration,'066_gc_worker_group_version.sql');
     // Exercise actual 065/066 DDL from the RC accounting shape, not just

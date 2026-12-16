@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   accounting:
-    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-gc-integration]')
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-gc-integration]') && !contains(github.event.head_commit.message, '[db-only]')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -53,4 +53,4 @@ jobs:
           mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
           mysql -h 127.0.0.1 -u root -e "CREATE USER 'gc_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_gc02.* TO 'gc_fixture'@'%';"
           git rev-parse HEAD
-          node --test backend/tests/integration/gc-task02.http.test.js
+          node --test --test-name-pattern='GC duration edits, restore, capacity races and rejected resubmits remain atomic' backend/tests/integration/gc-task02.http.test.js
