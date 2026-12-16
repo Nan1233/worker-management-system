@@ -6,13 +6,13 @@ permissions:
   contents: read
 jobs:
   electron:
-    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-virtual-application]')
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-virtual-updater-cleanup]')
     runs-on: windows-latest
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        group: [application, updater]
+        group: [updater]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,21 +34,9 @@ jobs:
           } else {
             node scripts/task18/launch-runtime.cjs --preflight-only
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $exe = node -p "require('electron')"
-            & $exe scripts/task18/virtual-updater.cjs
+            node --test tests/task18-updater-exit.test.cjs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            node scripts/task18/run-virtual-updater.cjs
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash scripts/task18/virtual-application.cjs,scripts/task18/virtual-updater.cjs,scripts/task18/runtime-electron.cjs,scripts/task18/launch-runtime.cjs -Algorithm SHA256 | Format-List
-  smb:
-    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-virtual-application]')
-    runs-on: windows-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - shell: powershell
-        run: |
-          git rev-parse HEAD
-          & desktop/scripts/task18/virtual-smb.ps1
-          Get-FileHash desktop/scripts/task18/virtual-smb.ps1,desktop/scripts/task18/verify-office2016.ps1 -Algorithm SHA256 | Format-List
+          Get-FileHash scripts/task18/virtual-updater.cjs,scripts/task18/run-virtual-updater.cjs,tests/task18-updater-exit.test.cjs,scripts/task18/launch-runtime.cjs -Algorithm SHA256 | Format-List

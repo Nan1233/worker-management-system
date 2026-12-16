@@ -290,6 +290,33 @@
       "scope": "1/1 PASS; API note-only, workbook zero, stale and SQLite; no IPC",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/virtual-sync-run-49711973272.txt"
+    },
+    {
+      "run": 49712324266,
+      "job": 153135602065,
+      "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+      "type": "Virtual Electron application",
+      "scope": "ACTUAL_APPLICATION_RUNTIME PASS; synthetic page, token injection, no restart",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-application-run-49712324266.txt"
+    },
+    {
+      "run": 49712324266,
+      "job": 153135601719,
+      "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+      "type": "Virtual SMB",
+      "scope": "SMB 3.1.1 loopback PASS; not KTC NAS",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-application-run-49712324266.txt"
+    },
+    {
+      "run": 49712324266,
+      "job": 153135602025,
+      "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+      "type": "Virtual updater",
+      "scope": "FUNCTIONAL_ONLY; cleanup FAIL ENOTEMPTY; false-green",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-application-run-49712324266.txt"
     }
   ],
   "technical_checkpoint": {

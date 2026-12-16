@@ -366,3 +366,7 @@ Run 49711723283 job 153133624509 SUCCESS 1/1 PASS, 199.3769ms; see docs/evidence
 
 ## Virtual sync PASS LOCK and application batch
 Run 49711973272 job 153134447955 SUCCESS 1/1, suite 2508.0604ms. Evidence docs/evidence/task18/virtual-sync-run-49711973272.txt. Five virtual component/service suites now pass at original scopes. New source Electron acceptance variant, actual generic provider HTTP probe and existing loopback SMB scratch probe only; no installer build, upload, native Office or independent approval. Task18 1/3, 85%.
+
+
+## Virtual application and SMB locks; updater cleanup correction
+Run 49712324266 application job 153135602065 actual Electron 45.6.0 PASS, revision 2, one report, two mutations; SMB job 153135601719 PASS dialect 3.1.1. Updater job 153135602025 functional marker followed by ENOTEMPTY; not accepted despite CI SUCCESS. New async bounded cleanup and synchronous parent exit/marker/directory admission; updater-only retry. Evidence docs/evidence/task18/virtual-application-run-49712324266.txt. Actual KTC UI/login/restart and licensed Office/WPS/installed package/KTC NAS remain outside these scopes. Task18 1/3, 85%.

@@ -1,0 +1,34 @@
+Source eeabd4453a7069cfa4706e2d5e10ebd4b284989b
+Run 49712324266
+Application and SMB scoped PASS; updater functional result only, cleanup FAIL despite job green. No Native acceptance.
+Job 153135602025
+2026-12-16T03:43:51.5842823Z Hash      : BAB7EC4A66817CAA406DEEA3C90DE22D2DF52FAE9809DBD7E3D017BF7084BAA0
+2026-12-16T03:43:51.5844869Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\virtual-application.cjs
+2026-12-16T03:43:51.5852826Z Hash      : 7120D93EF98C92E1415A679F39EB83D5C7ACDFAEAD61215C03EAAB60FA4F9120
+2026-12-16T03:43:51.5854620Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\virtual-updater.cjs
+2026-12-16T03:43:51.5862163Z Hash      : 6CE03F1688C7E4EFC00C1172AF5975F318357FB8802270741CF9DB384D081D1E
+2026-12-16T03:43:51.5863758Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\runtime-electron.cjs
+2026-12-16T03:43:51.5870180Z Hash      : D4E063AD71DCFB1ADCA3CBC3058629628BF780E2C628FD1D75DDC7EFDA49682A
+2026-12-16T03:43:51.5871935Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\launch-runtime.cjs
+2026-12-16T03:43:51.8804331Z {"status":"SIMULATED_SERVICE_PASS","scope":"actual GenericProvider + ElectronHttpExecutor; inert bytes; no install or full AppUpdater version decision","version":"9.9.9-beta.1","sha512":"9JIgXdpjZki2pXTwSqcNPfVdnoMT2OcdKKIK7PMZHer4e1k11or7eIGsh6i9gDetrHbevtPbQ4NTGj5+groF3g==","requests":4}
+2026-12-16T03:43:51.9862467Z Error: ENOTEMPTY, Directory not empty: 'C:\Users\RUNNER~1\AppData\Local\Temp\ktc-updater-urTm0Y'
+2026-12-16T03:43:51.9873170Z   code: 'ENOTEMPTY',
+
+Job 153135602065
+2026-12-16T03:43:53.9054327Z {"status":"PASS","scope":"ACTUAL_APPLICATION_RUNTIME","electron":"45.6.0","checks":[{"name":"source Electron IPC zero import after API note-only mutation and stale rejection","status":"PASS"}],"revision":2,"reportCount":1,"mutations":2,"workbook_sha256":"9b19d5236d49d00c23801f4ee5cbd3db4aa4549417dd27a6aebee367cdeb8b08","limitations":"synthetic renderer page and token injection; no real login UI, native file chooser, installer or restart"}
+2026-12-16T03:43:53.9056017Z TASK18_VIRTUAL_APPLICATION_VERIFIED
+2026-12-16T03:43:53.9828287Z Hash      : BAB7EC4A66817CAA406DEEA3C90DE22D2DF52FAE9809DBD7E3D017BF7084BAA0
+2026-12-16T03:43:53.9829619Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\virtual-application.cjs
+2026-12-16T03:43:53.9839560Z Hash      : 7120D93EF98C92E1415A679F39EB83D5C7ACDFAEAD61215C03EAAB60FA4F9120
+2026-12-16T03:43:53.9841201Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\virtual-updater.cjs
+2026-12-16T03:43:53.9847726Z Hash      : 6CE03F1688C7E4EFC00C1172AF5975F318357FB8802270741CF9DB384D081D1E
+2026-12-16T03:43:53.9848691Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\runtime-electron.cjs
+2026-12-16T03:43:53.9853322Z Hash      : D4E063AD71DCFB1ADCA3CBC3058629628BF780E2C628FD1D75DDC7EFDA49682A
+2026-12-16T03:43:53.9854636Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\launch-runtime.cjs
+
+Job 153135601719
+2026-12-16T03:43:24.6658868Z TASK18_SMB_LOOPBACK_PASS dialect=3.1.1 original_sha256=74f81fe167d99b4cb41d6d0ccda82278caee9f3e2f25d5e5a3936ff3dcec60d0 replacement_sha256=fe6780defe332bdc44ca6bd4aa3c26cd3a5d925cc0f2c436ab011b75eafba9e4
+2026-12-16T03:43:24.6753147Z Hash      : 0712B12ADBEBB6CC5754366C36C005C69A2EA23968549ECF1CA3D21DD9D1BD87
+2026-12-16T03:43:24.6754069Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\virtual-smb.ps1
+2026-12-16T03:43:24.6763776Z Hash      : 60465956B494A3947CD62EE2E5C8D5E680F7CC0F99D370461F4CB1048B6C449A
+2026-12-16T03:43:24.6764899Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\verify-office2016.ps1
