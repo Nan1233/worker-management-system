@@ -6,6 +6,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 const readline = require('node:readline');
+const { pipeline } = require('node:stream');
 const { sha256File } = require('../scripts/backup/backupUtils');
 
 const SUPPORTED_FORMAT = 'KTC_DB_JSONL_GZIP_V1';
@@ -23,9 +24,7 @@ async function readJson(file, code) {
 }
 
 async function createDecodedStream(file, encryptionSecret = '') {
-  let input;
-  try { input = fs.createReadStream(file); }
-  catch (error) { throw artifactError('BACKUP_FILE_UNREADABLE', 'Không thể mở backup', error); }
+  const transforms = [];
   if (file.endsWith('.enc')) {
     if (!encryptionSecret) throw artifactError('BACKUP_ENCRYPTION_KEY_REQUIRED', 'Backup mã hóa nhưng thiếu khóa giải mã');
     const meta = await readJson(`${file}.crypto.json`, 'BACKUP_CRYPTO_METADATA_INVALID');
@@ -33,12 +32,14 @@ async function createDecodedStream(file, encryptionSecret = '') {
       const key = crypto.scryptSync(encryptionSecret, Buffer.from(meta.salt, 'base64'), 32);
       const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(meta.iv, 'base64'));
       decipher.setAuthTag(Buffer.from(meta.auth_tag, 'base64'));
-      input = input.pipe(decipher);
+      transforms.push(decipher);
     } catch (error) {
       throw artifactError('BACKUP_DECRYPTION_FAILED', 'Không thể khởi tạo giải mã backup', error);
     }
   }
-  return input.pipe(zlib.createGunzip());
+  const output = zlib.createGunzip();
+  pipeline(fs.createReadStream(file), ...transforms, output, () => {});
+  return output;
 }
 
 async function verifyBackupArtifact(filePath, { encryptionSecret = process.env.KTC_BACKUP_ENCRYPTION_KEY || '' } = {}) {
@@ -85,6 +86,7 @@ async function verifyBackupArtifact(filePath, { encryptionSecret = process.env.K
       if (!item || typeof item !== 'object' || typeof item.type !== 'string') {
         throw artifactError('BACKUP_RECORD_MALFORMED', `Record thiếu type tại line ${lineNo}`);
       }
+      if (end || (!meta && item.type !== 'meta')) throw artifactError('BACKUP_RECORD_ORDER_INVALID', 'Invalid backup record order');
       if (item.type === 'meta') {
         if (meta) throw artifactError('BACKUP_DUPLICATE_SECTION', 'Backup có nhiều meta record');
         meta = item;
@@ -99,6 +101,7 @@ async function verifyBackupArtifact(filePath, { encryptionSecret = process.env.K
         if (!table || !item.data || typeof item.data !== 'object' || Array.isArray(item.data)) {
           throw artifactError('BACKUP_RECORD_MALFORMED', `Row record không hợp lệ tại line ${lineNo}`);
         }
+        if (endedTables.has(table)) throw artifactError('BACKUP_RECORD_ORDER_INVALID', 'Row after table_end');
         if (!schemas.has(table)) throw artifactError('BACKUP_SCHEMA_INVALID', `Row xuất hiện trước/không có schema: ${table}`);
         rowCounts.set(table, (rowCounts.get(table) || 0) + 1);
       } else if (item.type === 'table_end') {
@@ -114,6 +117,7 @@ async function verifyBackupArtifact(filePath, { encryptionSecret = process.env.K
       }
     }
   } catch (error) {
+    stream.destroy();
     if (error.code) throw error;
     throw artifactError('BACKUP_STREAM_INVALID', 'Backup gzip/decrypt stream không hợp lệ hoặc bị cắt', error);
   }
