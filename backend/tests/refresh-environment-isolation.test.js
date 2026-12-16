@@ -32,3 +32,18 @@ test('deployment refresh credentials reject cross-environment and legacy tokens 
   assert.match(sessions.generateRefreshToken(),/^[0-9a-f]{64}$/);
  }finally{if(old===undefined)delete process.env.KTC_ENVIRONMENT;else process.env.KTC_ENVIRONMENT=old;}
 });
+
+test('main and test refresh credentials reject each other before database access', async () => {
+ const old=process.env.KTC_ENVIRONMENT;
+ try {
+  const pool={promise(){throw new Error('unexpected database access');}};
+  for(const [from,to] of [['main','test'],['test','main'],['production','main'],['main','production']]){
+   process.env.KTC_ENVIRONMENT=from;
+   const token=sessions.generateRefreshToken();
+   assert.match(token,new RegExp('^'+from+'\\.[0-9a-f]{64}$'));
+   process.env.KTC_ENVIRONMENT=to;
+   await assert.rejects(sessions.rotateRefreshToken({refreshToken:token},{pool}),{code:'REFRESH_TOKEN_RELOGIN_REQUIRED'});
+   assert.deepEqual(await sessions.revokeFamilyByRefreshToken(token,{executor:{query(){throw new Error('unexpected query');}}}),{found:false,familyId:null});
+  }
+ } finally {if(old===undefined)delete process.env.KTC_ENVIRONMENT;else process.env.KTC_ENVIRONMENT=old;}
+});

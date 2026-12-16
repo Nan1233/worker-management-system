@@ -14,7 +14,7 @@ class RefreshSessionError extends Error {
 
 function refreshEnvironment() {
   const value = String(process.env.KTC_ENVIRONMENT || '').trim().toLowerCase();
-  return ['test', 'production'].includes(value) ? value : null;
+  return ['test', 'main', 'production'].includes(value) ? value : null;
 }
 
 function refreshTokenMatchesEnvironment(token) {

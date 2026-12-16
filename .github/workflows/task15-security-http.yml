@@ -3,7 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: ['fix/security-task15']
+    branches: ['fix/security-task15', 'validation/task18-windows-office2016']
     paths:
       - 'scripts/ci/rc-fast-feedback.sh'
       - 'backend/**'
@@ -77,3 +77,16 @@ jobs:
           mysql -h 127.0.0.1 -u root -e 'SET GLOBAL log_bin_trust_function_creators=1;'
           mysql -h 127.0.0.1 -u root -e "CREATE USER 'security_fixture'@'%' IDENTIFIED BY '$KTC_IT_DB_PASSWORD'; GRANT ALL ON ktc_it_security15.* TO 'security_fixture'@'%';"
           node --test tests/integration/task15-security.http.test.js
+
+  task19-session-isolation:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task19-session]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test backend/tests/refresh-environment-isolation.test.js
