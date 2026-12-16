@@ -240,7 +240,7 @@ jobs:
         run: test "$SHARD_RESULT" = success
 
   task20-integrated-source-gate:
-    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task20]')
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
