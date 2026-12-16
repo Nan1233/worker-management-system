@@ -1,0 +1,24 @@
+name: Task18 Native Acceptance Runner regression (source only)
+on:
+  push:
+    branches: [validation/task18-windows-office2016]
+    paths: ['desktop/scripts/task18/Run-Task18-NativeAcceptance.ps1','desktop/scripts/task18/Run-Task18-NativeAcceptance.cmd','desktop/tests/task18-native-runner.test.cjs','.github/workflows/task18-native-runner-regression.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-regression:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Parse PowerShell only
+        shell: powershell
+        run: |
+          $e=$null;$t=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'desktop/scripts/task18/Run-Task18-NativeAcceptance.ps1'),[ref]$t,[ref]$e)
+          if($e.Count){$e|Format-List|Out-String|Write-Error;exit 1}
+      - run: node --test desktop/tests/task18-native-runner.test.cjs
+      - run: echo SOURCE_REGRESSION_ONLY_NOT_NATIVE_EVIDENCE
