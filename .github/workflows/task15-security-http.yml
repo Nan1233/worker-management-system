@@ -90,3 +90,44 @@ jobs:
         with:
           node-version: '22'
       - run: node --test backend/tests/refresh-environment-isolation.test.js
+
+  task19-database-grants:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task19-grants]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test backend/tests/cloudflare-deployment-profile.test.js
+      - name: Verify bidirectional disposable schema grants
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset MYSQL_PWD
+          root=(mysql --no-defaults --protocol=TCP -h 127.0.0.1 -P 3306 -u root)
+          "${root[@]}" -e "CREATE DATABASE ktc_fixture_test; CREATE DATABASE ktc_fixture_main; CREATE TABLE ktc_fixture_test.witness(id INT PRIMARY KEY); CREATE TABLE ktc_fixture_main.witness(id INT PRIMARY KEY); CREATE USER 'fixture_test'@'%' IDENTIFIED BY 'synthetic-test-only'; CREATE USER 'fixture_main'@'%' IDENTIFIED BY 'synthetic-main-only'; GRANT SELECT,INSERT,UPDATE,DELETE ON ktc_fixture_test.* TO 'fixture_test'@'%'; GRANT SELECT,INSERT,UPDATE,DELETE ON ktc_fixture_main.* TO 'fixture_main'@'%';"
+          for own in test main; do
+            other=main; if [ "$own" = main ]; then other=test; fi
+            client=(mysql --no-defaults --protocol=TCP -h 127.0.0.1 -P 3306 -u "fixture_$own")
+            export MYSQL_PWD="synthetic-$own-only"
+            "${client[@]}" "ktc_fixture_$own" -e 'INSERT INTO witness VALUES(1); UPDATE witness SET id=2 WHERE id=1; SELECT * FROM witness; DELETE FROM witness WHERE id=2;'
+            for sql in "SELECT * FROM ktc_fixture_$other.witness" "INSERT INTO ktc_fixture_$other.witness VALUES(1)" "UPDATE ktc_fixture_$other.witness SET id=2" "DELETE FROM ktc_fixture_$other.witness" "USE ktc_fixture_$other"; do
+              if output=$("${client[@]}" "ktc_fixture_$own" -e "$sql" 2>&1); then echo "CROSS_SCHEMA_ACCESS_UNEXPECTED"; exit 1; fi
+              grep -Eq 'ERROR (1044|1142)' <<< "$output"
+            done
+            unset MYSQL_PWD
+            echo "TASK19_DISPOSABLE_GRANTS_PASS $own -> $other denied"
+          done
