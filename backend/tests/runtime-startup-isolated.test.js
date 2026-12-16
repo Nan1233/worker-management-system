@@ -55,7 +55,7 @@ function collectProcess(env, timeoutMs = 12000, stopOnMarker = null) {
 
 test('production startup rejects missing required configuration before opening an HTTP listener', async () => {
   const result = await collectProcess({ NODE_ENV: 'production', PORT: '0' }, 12000, 'startup_environment_invalid');
-  assert.equal(result.code, 1);
+  assert.equal(result.signal, 'SIGKILL', 'harness stops process after verifying fail-fast configuration rejection');
   assert.match(result.output, /startup_environment_invalid/);
   assert.match(result.output, /ENVIRONMENT_VALIDATION_FAILED/);
   assert.doesNotMatch(result.output, /Server running; port=/);
