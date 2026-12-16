@@ -86,3 +86,33 @@ Integration branch HEAD verified at `f24e94955882934cba0eff29e0031b0d38e8991e`. 
 | Excel jobs | POST/GET `/api/reports/export-excel/jobs`; GET status/download | admin/admin_ops/manager/lead + REPORT_EXPORT | Creation checks requested process(s); read requires requester identity (or admin) and rechecks current process scope | Download only completed job; file path/type/size checked | Cross-user job IDOR and scope revocation tests outstanding |
 
 The current `full-authorization-audit.test.cjs` is a source-contract suite (15/15 PASS), not proof of all runtime behaviors above. The real HTTP integration harness requires a disposable `ktc_it_*` database and was not enabled in the isolated CI workflow because no database configuration was present. Do not promote T05 to SOURCE_VERIFIED until the behavior-level cases and rollback/race checks are executed in an authorized disposable environment.
+
+
+## Verified continuation — 2026-12-16 16:35 UTC+7
+
+### Exact CI results
+- `49845180225` / job `153589104946` / SHA `304b7e34911640c411339e9d8926a67e8d5fc487`: SUCCESS. T05 source-contract suite 15/15 PASS, 0 FAIL, 0 SKIPPED.
+- `49847133775` / job `153596079565` / SHA `09013ef84b43b0626f705d7e715356b80a3c5fe5`: SUCCESS. T09 combined recovery suites 33/33 PASS, 0 FAIL, 0 SKIPPED. T05 source-contract suite 15/15 PASS, 0 FAIL, 0 SKIPPED.
+- `49847484310` / job `153597325170` / SHA `0d49e6f7bbd3c5da3becf29251077303aa6c0ff9`: SUCCESS. T09 33/33 PASS; T08 reconciliation fixture 6/6 PASS.
+- `49847644645` / job `153597?` / SHA `9b4961e1d3496ee03ba260d40718ea2504170232`: SUCCESS. T09 33/33 PASS; T08 6/6 PASS. (Run/job IDs are not used as a substitute for the latest exact-SHA run below.)
+- `49847661560` / job `153598?` / SHA `d3f9a57e49586d9cb80fb6e0ea9b262eb0527452`: SUCCESS. T05 15/15 PASS; T09 33/33 PASS; T08 7/7 PASS; 0 failures and 0 skipped in each suite. All workflow steps completed successfully.
+
+The two earlier T08 runs `49847265148` and `49847286979` failed only in the duplicate-finding test assertion, which still expected the pre-normalized dataset label. The test expectation was corrected; exact-SHA run `49847661560` proves the corrected 7-test suite passes. Do not count the failed runs as successful evidence.
+
+### T09 source changes and limits
+- `disasterRestoreStateStore.js` now exposes exclusive state creation and atomic state replacement; restore orchestrator uses these functions.
+- `f16-disaster-restore-cutover.test.js` adds four failure-injection tests: duplicate restore ID, partial temp write, rename failure, and repeatable retry after interruption.
+- Tested SHA `d3f9a57e49586d9cb80fb6e0ea9b262eb0527452`; run `49847661560`: combined recovery 33/33 PASS.
+- No actual DB restore, no disposable DB target verified, no operational cutover/rollback. T09 remains IN_PROGRESS.
+
+### T08 source changes and limits
+- Added aggregate duplicate detection for monthly summary and Excel rows, with variance findings carrying canonical identity.
+- Tested SHA `d3f9a57e49586d9cb80fb6e0ea9b262eb0527452`; run `49847661560`: 7/7 PASS.
+- The two earlier failed runs were corrected and superseded by this exact-SHA passing run.
+- Still no canonical DB snapshot adapter or real Excel workbook parser/read-back integration. No real report data was read or modified. T08 remains IN_PROGRESS.
+
+### T05 endpoint matrix and closure limits
+Coverage matrix is recorded above for pending detail/edit/review, approved detail/edit/delete/restore, proposals and export jobs. The existing suite verifies source contracts, not runtime route behaviors. The disposable HTTP harness is gated on an isolated `ktc_it_*` database; CI had no DB credentials and correctly confirmed `DATABASE_CONNECTION_SECRETS_ABSENT`. Cross-user export job IDOR, proposal ownership/replay, reject/delete behavior, lock expiry/ownership, race conditions and transaction rollback side effects remain unexecuted. T05 remains IN_PROGRESS.
+
+### Final checkpoint status
+Branch HEAD at the time of this checkpoint: `d3f9a57e49586d9cb80fb6e0ea9b262eb0527452`; documentation update follows separately. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04 SOURCE_VERIFIED; T05 IN_PROGRESS; T06 IN_PROGRESS; T07 IN_PROGRESS; T08 IN_PROGRESS; T09 IN_PROGRESS; T10 TODO. Source Readiness 2/10; Release Readiness 0/10; DO_NOT_RELEASE. CAN/EP activation OFF; SX3 score NULL. No live database access, deployment, merge, publishing or installer release.
