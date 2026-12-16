@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "entries": [],
+  "target_source": "894d7d07d819ebf96e63b813b12c91ad451e767f",
+  "target_package_sha256": null,
+  "status": "NO_ADMISSIBLE_ENTRIES",
+  "official_acceptance": false,
+  "distribution_approval": false,
+  "review_note": "No independent review binding evidence to an exact target package; do not use this empty catalog to promote PASS.",
+  "observations": [
+    {
+      "requirement": "D6",
+      "source": "4e071b57f8e49dfc95618f87b9df15cedae91469",
+      "run_id": 49701192424,
+      "job_id": 153098686922,
+      "binding": "exact-binary",
+      "status": "HISTORICAL_PASS_LOCK_ONLY",
+      "reason": "Package SHA not available in retained public evidence; source differs",
+      "evidence": "docs/evidence/task18/d6-actual-run-49701192424.txt",
+      "manifest_sha256": "632b8c6dcfbc4df3b57b62f880fca6186722d89024fc92888aa3b683dcaa92e9",
+      "inventory_sha256": "5b89bca08a77ee7ecaac46679c4ff910ea053ca28bb92356d0cc1deae7cd1b4e",
+      "sbom_sha256": "df3efa9a4be279deb629828c1ac559640c2e5f7dcbdc1fe0e0e2a6f6e190dad5"
+    },
+    {
+      "requirement": "OF-09",
+      "component": "local-recovery",
+      "binding": "source",
+      "source": "894d7d07d819ebf96e63b813b12c91ad451e767f",
+      "run_id": 49707691640,
+      "job_id": 153120275306,
+      "kind": "synthetic",
+      "status": "PARTIAL_ONLY",
+      "evidence": "docs/evidence/task18/impact-acceptance-run-49707691640.txt",
+      "reason": "Local fixture only; native NAS/SMB component and target package identity missing"
+    }
+  ]
+}

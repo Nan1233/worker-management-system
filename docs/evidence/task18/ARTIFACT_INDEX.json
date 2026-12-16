@@ -252,6 +252,16 @@
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/d6-actual-run-49701192424.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49701192424"
+    },
+    {
+      "run": 49707691640,
+      "job": 153120275306,
+      "source": "894d7d07d819ebf96e63b813b12c91ad451e767f",
+      "type": "impact-based acceptance validator scoped regression",
+      "scope": "13/13 PASS; PowerShell parser, local filesystem fixture, GUI compile only; not native acceptance or final closure",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/impact-acceptance-run-49707691640.txt",
+      "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49707691640"
     }
   ],
   "technical_checkpoint": {
