@@ -1,4 +1,4 @@
-import importlib.util,json,pathlib,tempfile,unittest,subprocess,os
+import importlib.util,json,pathlib,tempfile,unittest,subprocess,os,copy
 spec=importlib.util.spec_from_file_location("sbom",pathlib.Path(__file__).with_name("package-sbom.py"))
 s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 class MappingTests(unittest.TestCase):
@@ -23,48 +23,57 @@ class MappingTests(unittest.TestCase):
     def test_real_production_collector_layout(self):
         # Public dependency manifests only; no application build, no binaries executed.
         desktop=pathlib.Path(__file__).resolve().parents[2]
-        script=r"""
-const fs=require('fs'),path=require('path');
-const root=process.cwd(),lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
-const builder=JSON.parse(fs.readFileSync('node_modules/app-builder-lib/package.json','utf8'));
-if(builder.version!==lock.packages['node_modules/app-builder-lib'].version)throw Error('collector pin mismatch');
-const {NpmNodeModulesCollector}=require('./node_modules/app-builder-lib/out/node-module-collector/npmNodeModulesCollector');
-const {TmpDir}=require('temp-file');
-(async()=>{const temp=new TmpDir();try{
- const collector=new NpmNodeModulesCollector(root,temp);
- const result=await collector.getNodeModules({packageName:lock.packages[''].name,archFilter:{cpu:'x64',os:process.platform==='win32'?'win32':'linux'}});
- const modules=Array.isArray(result)?result:result.nodeModules;
- if(!Array.isArray(modules)||!modules.length)throw Error('collector returned no modules');
- const rows=[];
- function visit(items,parent){for(const m of items){if(m.excluded)continue;const dest=parent+'node_modules/'+m.name;
- const origin=path.relative(root,m.dir).split(path.sep).join('/');
- const doc=JSON.parse(fs.readFileSync(path.join(m.dir,'package.json'),'utf8'));
- if(!lock.packages[origin])throw Error('collector origin not in lock');
- rows.push({dest,origin,name:doc.name,version:doc.version});
- visit(m.dependencies||[],dest+'/');}}
- visit(modules,'');fs.writeFileSync(process.argv[1],JSON.stringify(rows));
- }finally{await temp.cleanup()}})().catch(e=>{console.error(e);process.exitCode=1});
-"""
-        output=self.root/"collector.json"
-        result=subprocess.run(["node","-e",script,str(output)],cwd=desktop,capture_output=True,text=True)
-        self.assertEqual(result.returncode,0,"pinned collector execution failed")
-        rows=json.loads(output.read_text());output.unlink()
+        c=s.load("d6-collect-inputs");d=s.load("d6-same-run-review");v=d.v
         lock=json.loads((desktop/"package-lock.json").read_text())
+        layout=c.production_layout(desktop,lock)
         mismatches=[]
-        for row in rows:
-            origin=lock["packages"][row["origin"]]
-            self.assertEqual(row["version"],origin["version"])
-            self.assertEqual(row["name"],origin.get("name",row["origin"].rsplit("node_modules/",1)[1]))
-            dest=lock["packages"].get(row["dest"])
-            if dest is not None and (row["version"]!=dest.get("version") or row["name"]!=dest.get("name",row["dest"].rsplit("node_modules/",1)[1])):
-                mismatches.append(row)
-            self.pkg("resources/app/"+row["dest"],row["name"],row["version"])
-        self.assertTrue(mismatches,"expected to reproduce actual lock-layout mismatch")
-        for row in mismatches:
-            print("D6_NPM_RELOCATION "+json.dumps(row,sort_keys=True))
+        for dest,row in layout.items():
+            old=lock["packages"].get(dest)
+            if old is not None and (row["version"]!=old.get("version") or row["name"]!=old.get("name",dest.rsplit("node_modules/",1)[1])):
+                mismatches.append(dest)
+            self.pkg("resources/app/"+dest,row["name"],row["version"])
+        self.assertEqual(set(mismatches),{"node_modules/@types/node","node_modules/balanced-match","node_modules/brace-expansion","node_modules/semver"})
         with self.assertRaisesRegex(ValueError,"npm lock version/name mismatch"):
             self.classify(lock=lock)
-        print("D6_NPM_COLLECTOR_REPRODUCED count="+str(len(mismatches)))
+        rows=v.enumerate_tree(self.root)
+        docs={p:json.loads((self.root/p).read_text()) for p in rows if p.endswith("/package.json")}
+        bound=c.bind_production_layer(layout,rows,docs)
+        lock["ktc_production_layout"]=dict(source="a"*40,run="1",layers={"bundle":bound})
+        runtime=dict(source="a"*40,run="1",layers={})
+        custody=dict(source="a"*40,run="1",scope="same-run-build-custody",expected_root=rows)
+        with tempfile.TemporaryDirectory() as tmp:
+            stage=pathlib.Path(tmp)/"stage"
+            schemas=os.environ["TASK18_SCHEMA_DIR"]
+            d.prepare(self.root,stage,"a"*40,"1",None,schemas,custody,runtime,lock)
+            review=d.review(self.root,stage,None,schemas,custody,runtime,lock)
+            self.assertEqual(review["status"],"VERIFIED")
+            inv=d.read(stage/"exact-inventory.json")
+            for dest in mismatches:
+                folder="resources/app/"+dest
+                owner=next(x for x in inv["components"] if x["location"]=="bundle!/"+folder)
+                self.assertEqual(owner["evidence"]["lock_path"],layout[dest]["origin"])
+                self.assertEqual(owner["evidence"]["production_destination"],folder)
+                self.assertEqual(owner["version_status"],"verified")
+            ib=(stage/"exact-inventory.json").read_bytes();bb=(stage/"sbom.cdx.json").read_bytes()
+            trust=dict(source="a"*40,run="1",inventory_sha256=v.sha(ib),sbom_sha256=v.sha(bb),expected_files={"bundle":rows})
+            target="resources/app/node_modules/semver"
+            for mode in ("wrong_lock","wrong_origin","wrong_destination","wrong_version"):
+                bad=copy.deepcopy(lock);mapping=bad["ktc_production_layout"]["layers"]["bundle"]
+                if mode=="wrong_lock":bad["packages"][mapping[target]["origin"]]["version"]="0.0.0"
+                elif mode=="wrong_origin":mapping[target]["origin"]="node_modules/semver"
+                elif mode=="wrong_destination":mapping[target+"-fake"]=mapping.pop(target)
+                else:mapping[target]["version"]="0.0.0"
+                with self.assertRaises(ValueError):self.classify(lock=bad)
+                with self.assertRaises(ValueError):v.verify(self.root,ib,bb,trust,schemas,None,runtime,bad)
+            result=s.load("d6-negative-verification").run(self.root,stage,schemas,custody,runtime,lock,None,fixture=True)
+            self.assertEqual(len(result["cases"]),7)
+            self.assertTrue(result["original_unchanged"])
+            inputs=pathlib.Path(tmp)/"inputs";inputs.mkdir()
+            d.write(inputs/"runtime.json",runtime);d.write(inputs/"npm-lock.json",lock)
+            final=s.load("final-delivery-evidence").assemble(self.root,stage,inputs,schemas,None,pathlib.Path(tmp)/"final")
+            self.assertEqual(final["payload"],rows)
+            self.assertFalse(final["distribution_approval"])
+        print("D6_NPM_COLLECTOR_FIXED count=4 PREPARE REVIEW NEGATIVE_7 FINAL_EVIDENCE PASS tamper_rejected=4")
     def test_lock_mismatch(self):
         self.pkg("node_modules/a","a","1")
         with self.assertRaisesRegex(ValueError,"lock version"):self.classify(lock={"packages":{"node_modules/a":{"version":"2"}}})

@@ -49,6 +49,59 @@ def native_claim(path,digest,source,run,layer,relative,cache):
         claim=dict(source=source,run=run,layer=layer,path=relative,sha256=digest,versions={},method="windows-pe-file-version",status="unresolved",reason="Invalid PE header; native version not established",upstream_verified=False)
     cache[digest]=claim
     return claim
+def production_layout(desktop,lock):
+    """Derive destination/origin from the pinned builder, not from extracted package claims."""
+    require("ktc_production_layout" not in lock,"unexpected production layout in source lock")
+    script=r"""
+const fs=require('fs'),path=require('path');
+const root=process.cwd(),lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+const builder=JSON.parse(fs.readFileSync('node_modules/app-builder-lib/package.json','utf8'));
+if(builder.version!==lock.packages['node_modules/app-builder-lib'].version)throw Error('collector pin mismatch');
+const {NpmNodeModulesCollector}=require('./node_modules/app-builder-lib/out/node-module-collector/npmNodeModulesCollector');
+const {TmpDir}=require('temp-file');
+(async()=>{const temp=new TmpDir();try{
+ const collector=new NpmNodeModulesCollector(root,temp);
+ const result=await collector.getNodeModules({packageName:lock.packages[''].name,archFilter:{cpu:'x64',os:process.platform==='win32'?'win32':'linux'}});
+ const modules=Array.isArray(result)?result:result.nodeModules;
+ if(!Array.isArray(modules)||!modules.length)throw Error('collector returned no modules');
+ const rows=[];
+ function visit(items,parent){for(const m of items){if(m.excluded)continue;const dest=parent+'node_modules/'+m.name;
+ const origin=path.relative(root,m.dir).split(path.sep).join('/');
+ const doc=JSON.parse(fs.readFileSync(path.join(m.dir,'package.json'),'utf8'));
+ if(!lock.packages[origin])throw Error('collector origin not in lock');
+ rows.push({dest,origin,name:doc.name,version:doc.version});
+ visit(m.dependencies||[],dest+'/');}}
+ visit(modules,'');fs.writeFileSync(process.argv[1],JSON.stringify(rows));
+ }finally{await temp.cleanup()}})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        output=pathlib.Path(tmp)/"collector.json"
+        subprocess.run(["node","-e",script,str(output)],cwd=desktop,check=True,capture_output=True,text=True)
+        rows=read(output)
+    require(isinstance(rows,list) and rows,"empty production collector layout")
+    result={}
+    for row in rows:
+        require(set(row)=={"dest","origin","name","version"},"invalid collector row")
+        dest,origin=row["dest"],row["origin"]
+        require(s.safe.safe_name(dest) and s.safe.safe_name(origin) and dest.startswith("node_modules/") and origin.startswith("node_modules/"),"invalid collector path")
+        require(dest not in result,"duplicate collector destination")
+        locked=lock["packages"].get(origin)
+        require(locked is not None and row["version"]==locked.get("version") and row["name"]==locked.get("name",origin.rsplit("node_modules/",1)[1]) and dest.rsplit("node_modules/",1)[1]==origin.rsplit("node_modules/",1)[1],"collector origin identity mismatch")
+        result[dest]=dict(origin=origin,name=row["name"],version=row["version"])
+    return result
+
+def bind_production_layer(layout,rows,docs,prefix=""):
+    # This tree was independently matched to win-unpacked by locate_app.
+    result={}
+    for dest,identity in layout.items():
+        folder=prefix+"resources/app/"+dest
+        path=folder+"/package.json"
+        require(path in docs and path in rows,"missing production destination")
+        doc=docs[path]
+        require(doc.get("name")==identity["name"] and doc.get("version")==identity["version"],"production destination identity mismatch")
+        result[folder]=dict(identity,sha256=rows[path][1])
+    return result
+
 def capture(root,desktop,gui,tool,out,source,run,node,python):
     root=pathlib.Path(root).resolve();desktop=pathlib.Path(desktop).resolve();gui=pathlib.Path(gui).resolve();tool=pathlib.Path(tool).resolve()
     out=pathlib.Path(out).resolve()
@@ -86,6 +139,10 @@ def capture(root,desktop,gui,tool,out,source,run,node,python):
     for kind,runtime_source in (("node",node),("python",python)):
         p="runtime/"+kind+".exe"
         claims.setdefault(gui_layer,{})[p]=bound_runner(runtime_source,actual[gui_layer][p],kind,source,run,gui_layer,p)
+    lock=read(desktop/"package-lock.json")
+    require(isinstance(lock.get("packages"),dict),"trusted npm lock missing package inventory")
+    layout=production_layout(desktop,lock)
+    production_layers={}
     versions={}
     for x in build["files"]:
         outer=x["name"];phase="portable-initial" if "Portable" in outer else "setup-upgrade" if x["version"]=="1.9.27" else "setup-initial"
@@ -94,11 +151,13 @@ def capture(root,desktop,gui,tool,out,source,run,node,python):
         layer,path,claim=bind_electron(actual,outer,expected,proof,x,source,run)
         claims.setdefault(layer,{})[path]=claim
         versions[outer]=claim["versions"]
+        prefix=path.rpartition("/")[0]
+        require(layer not in production_layers,"duplicate production application layer")
+        production_layers[layer]=bind_production_layer(layout,actual[layer],metadata[layer],prefix+"/" if prefix else "")
     require(root_rows==v.enumerate_tree(root),"root changed after actual collection")
     custody=dict(source=source,run=run,scope="same-run-build-custody",expected_root=root_rows)
     runtime=dict(source=source,run=run,layers=claims)
-    lock=read(desktop/"package-lock.json")
-    require(isinstance(lock.get("packages"),dict),"trusted npm lock missing package inventory")
+    lock["ktc_production_layout"]=dict(source=source,run=run,layers=production_layers)
     out.mkdir()
     write(out/"custody.json",custody);write(out/"runtime.json",runtime);write(out/"npm-lock.json",lock)
     write(out/"independent-discovery.json",actual)

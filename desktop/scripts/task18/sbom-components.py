@@ -58,6 +58,12 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
     records={f["path"]:f for f in files}
     require(len(records)==len(files),"duplicate file mapping")
     claims=runtime_versions(root,files,evidence,source,run,layer)
+    layout=(lock or {}).get("ktc_production_layout")
+    bound=None
+    if layout is not None:
+        require(set(layout)=={"source","run","layers"} and layout["source"]==source and layout["run"]==str(run),"npm layout provenance mismatch")
+        bound=layout["layers"].get(layer)
+    seen_bound=set()
     packages={}
     metadata={}
     # Metadata may be in packed ASAR while native files are in the physical sidecar.
@@ -74,6 +80,14 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         require(version is None or (isinstance(version,str) and version.strip()),"invalid npm version")
         key="node_modules/"+folder.split("node_modules/",1)[1]
         matches=(lock or {}).get("packages",{})
+        binding=None
+        if bound is not None:
+            require(folder in bound,"npm destination absent from trusted collector layout")
+            binding=bound[folder]
+            require(set(binding)=={"origin","name","version","sha256"} and binding["name"]==m["name"] and binding["version"]==version and binding["sha256"]==sha(p),"npm destination metadata mismatch")
+            key=binding["origin"]
+            require(key.startswith("node_modules/") and key.rsplit("node_modules/",1)[1]==installed and key in matches,"npm origin identity mismatch")
+            seen_bound.add(folder)
         locked=matches.get(key)
         if locked is not None:
             require(version==locked.get("version") and m["name"]==locked.get("name",installed),"npm lock version/name mismatch: "+key)
@@ -84,7 +98,10 @@ def classify(root,files,layer,lock=None,evidence=None,seven=None,metadata_root=N
         packages[folder]=make(m["name"],version,"npm-runtime",layer+"!/"+folder,
             {"metadata":rel,"sha256":sha(p),"lock_path":key if locked else None,"lock_dev":locked.get("dev",False) if locked else None,"lock_status":"match" if locked else "unavailable","packaging_anomaly":bool(locked and locked.get("dev"))},
             license,locked.get("resolved") if locked else None)
+        if binding is not None:
+            packages[folder]["evidence"]["production_destination"]=folder
         if version and not locked:packages[folder]["version_status"]="metadata-only"
+    if bound is not None:require(seen_bound==set(bound),"npm destination coverage mismatch")
     appmeta=None
     for p in [metadata_root/"package.json",metadata_root/"resources/app/package.json"]:
         if p.is_file():

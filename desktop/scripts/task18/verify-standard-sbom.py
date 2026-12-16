@@ -67,18 +67,32 @@ def discover(root,tool,work,on_layer=None):
 
 def verify_ownership(layers,actual,metadata,refs,claims,npm_lock):
     """Check byte-grounded identity assertions, not regenerate classification."""
+    layout=(npm_lock or {}).get("ktc_production_layout")
+    bound_layers=layout["layers"] if layout is not None else {}
+    require(set(bound_layers)<=set(metadata),"npm layout layer missing")
     packages={}
     for layer,docs in metadata.items():
+        bound=bound_layers.get(layer)
+        seen=set()
         for path,doc in docs.items():
             folder=path.rpartition("/")[0]
             if "node_modules/" not in folder:continue
             tail=folder.rsplit("node_modules/",1)[-1].split("/")
             if len(tail)!=(2 if tail[0].startswith("@") else 1):continue
             key="node_modules/"+folder.split("node_modules/",1)[1]
+            binding=None
+            if bound is not None:
+                require(folder in bound,"actual npm destination missing")
+                binding=bound[folder]
+                require(set(binding)=={"origin","name","version","sha256"} and binding["name"]==doc.get("name") and binding["version"]==doc.get("version") and binding["sha256"]==actual[layer][path][1],"actual npm destination metadata mismatch")
+                key=binding["origin"]
+                require(key.startswith("node_modules/") and key.rsplit("node_modules/",1)[1]=="/".join(tail) and key in npm_lock["packages"],"actual npm origin identity mismatch")
+                seen.add(folder)
             locked=(npm_lock or {}).get("packages",{}).get(key)
             require(doc.get("name")== (locked.get("name","/".join(tail)) if locked is not None else "/".join(tail)),"actual npm name mismatch")
             if locked is not None:require(doc.get("version")==locked.get("version"),"actual npm lock version mismatch")
-            packages[layer,folder]=(doc,path,locked,key)
+            packages[layer,folder]=(doc,path,locked,key,binding)
+        if bound is not None:require(seen==set(bound),"actual npm destination coverage mismatch")
     aliases={}
     for child,members in refs.items():
         parent,archive=child.rsplit("!/",1)
@@ -97,9 +111,10 @@ def verify_ownership(layers,actual,metadata,refs,claims,npm_lock):
             logical_layer,logical_path=aliases.get((layer,p),(layer,p))
             pkg=package_for(logical_layer,logical_path)
             if pkg:
-                folder,(doc,meta,locked,key)=pkg
+                folder,(doc,meta,locked,key,binding)=pkg
                 require(c["kind"]=="npm-runtime" and c["location"]==logical_layer+"!/"+folder and c["name"]==doc["name"] and c["version"]==doc.get("version"),"npm ownership identity mismatch")
                 expected={"metadata":meta,"sha256":actual[logical_layer][meta][1],"lock_path":key if locked is not None else None,"lock_dev":locked.get("dev",False) if locked is not None else None,"lock_status":"match" if locked is not None else "unavailable","packaging_anomaly":bool(locked and locked.get("dev"))}
+                if binding is not None:expected["production_destination"]=folder
                 require(ev==expected and c["version_status"]==("verified" if locked is not None and doc.get("version") else "metadata-only" if doc.get("version") else "unresolved"),"npm evidence mismatch")
                 require(c["license_declared"]==(doc.get("license") if isinstance(doc.get("license"),str) else "NOASSERTION") and c["upstream"]==(locked.get("resolved") if locked is not None else None),"npm metadata mismatch")
                 continue
@@ -191,6 +206,9 @@ def verify(root,inventory_bytes,sbom_bytes,trust,schema_dir,tool=None,runtime_ev
             require((parent,archive+".unpacked/"+p) in owners and (child,p) not in owners,"packed/unpacked duplicate or missing file")
             candidates=[c for c in layers[child]["components"] if c["kind"]=="npm-runtime" and (child+"!/"+p).startswith(c["location"]+"/")]
             if candidates:require(owners[parent,archive+".unpacked/"+p]==max(candidates,key=lambda c:len(c["location"]))["id"],"packed/unpacked ownership mismatch")
+    layout=(npm_lock or {}).get("ktc_production_layout")
+    if layout is not None:
+        require(set(layout)=={"source","run","layers"} and layout["source"]==trust["source"] and layout["run"]==trust["run"],"actual npm layout provenance mismatch")
     verify_ownership(layers,actual,metadata,refs,claims,npm_lock)
     consolidated={c["id"]:c for c in inv["components"]}
     require(len(consolidated)==len(inv["components"]) and set(consolidated)==set(global_components),"duplicate/missing logical component")

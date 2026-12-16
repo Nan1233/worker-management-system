@@ -29,7 +29,7 @@ jobs:
           echo "TASK18_ASAR_FIXTURE=$RUNNER_TEMP/asar-fixture" >> "$GITHUB_ENV"
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: desktop
-      - run: TASK18_NPM_COLLECTOR_PROBE=1 python -m unittest discover -s desktop/scripts/task18 -p test_sbom_components.py -k test_real_production_collector_layout -v
+      - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" TASK18_NPM_COLLECTOR_PROBE=1 python -m unittest discover -s desktop/scripts/task18 -p test_sbom_components.py -k test_real_production_collector_layout -v
       - run: TASK18_SCHEMA_DIR="$RUNNER_TEMP/cdx" python -m unittest discover -s desktop/scripts/task18 -p test_d6_log_contract.py -v
       - if: always()
         run: sha256sum desktop/scripts/task18/{d6-negative-verification.py,d6-technical-gate.py,test_d6_log_contract.py,d6-private-log.ps1,d6-public-summary.py}
