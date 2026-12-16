@@ -56,6 +56,10 @@ static class AcceptanceGui {
         string p=Path.Combine(Path.GetTempPath(),"KTC-Acceptance-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(p); return p;
     }
+    // A failed or superseded run must not leave its evidence in temporary storage.
+    static void DeleteEvidence(string path) {
+        if(path!=null && Directory.Exists(path)) Directory.Delete(path,true);
+    }
     [STAThread] static int Main(string[] args) {
         // CI-only provenance probe; not a full acceptance result.
         if(args.Length==3 && args[0]=="--verify-provenance") {
@@ -95,6 +99,12 @@ static class AcceptanceGui {
                 if(TrustedPair(catalogProbe,manifest,fixtureProbe))return 1;
                 File.WriteAllText(catalogProbe,"# no trusted entries");
                 if(TrustedPair(catalogProbe,manifest,fixtureProbe))return 1;
+                string disposable=Scratch();
+                File.WriteAllText(Path.Combine(disposable,"partial.log"),"synthetic");
+                DeleteEvidence(disposable);
+                if(Directory.Exists(disposable))return 1;
+                DeleteEvidence(disposable);
+                DeleteEvidence(null);
                 string probe=Path.Combine(unicode,"báo cáo.txt");
                 File.WriteAllText(probe,"Kiểm tra tiếng Việt",Encoding.UTF8);
                 string zip=Path.Combine(root,"report.zip");
@@ -132,6 +142,8 @@ static class AcceptanceGui {
             nas.Enabled=nasApproved.Enabled=false;
             status.Text="Đang kiểm tra dữ liệu giả lập...";
             try {
+                DeleteEvidence(evidence);
+                evidence=null;
                 evidence=await Task.Run(()=>{
                     string root=Scratch(), report=Scratch();
                     try {
@@ -169,13 +181,17 @@ static class AcceptanceGui {
                         File.WriteAllText(Path.Combine(report,"bao-cao.txt"),summary,Encoding.UTF8);
                         File.WriteAllLines(Path.Combine(report,"checksums.sha256"),Directory.GetFiles(report,"*",SearchOption.AllDirectories).Select(p=>Hash(p)+"  "+p.Substring(report.Length+1)),Encoding.UTF8);
                         return report;
-                    } finally {Directory.Delete(root,true);}
+                    } catch {DeleteEvidence(report);throw;} finally {Directory.Delete(root,true);}
                 });
                 status.Text=File.ReadAllText(Path.Combine(evidence,"bao-cao.txt"));export.Enabled=true;
             } catch(Exception ex){status.Text="Lỗi kiểm tra: "+ex.Message;}
             finally{start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=nas.Enabled=nasApproved.Enabled=true;}
         };
         export.Click+=(s,e)=>{using(var d=new SaveFileDialog(){Filter="ZIP (*.zip)|*.zip",FileName="KTC-Task18-evidence.zip"}){if(d.ShowDialog()==DialogResult.OK){try{ZipFile.CreateFromDirectory(evidence,d.FileName);MessageBox.Show("Đã xuất báo cáo.");}catch(Exception ex){MessageBox.Show(ex.Message);}}}};
+        form.FormClosing+=(s,e)=>{
+            if(!start.Enabled){e.Cancel=true;return;}
+            try{DeleteEvidence(evidence);}catch(Exception ex){e.Cancel=true;MessageBox.Show(ex.Message);}
+        };
         panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,nasLabel,nas,nasApproved,start,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
     }
 }
