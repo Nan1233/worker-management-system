@@ -358,3 +358,7 @@ Scoped source 5d230f0b2d91f2736c94eddec0c44bb73701c032 run 49709068843 job 15312
 
 ## Technical review-ready dossier
 docs/evidence/task18/technical-acceptance-matrix.json and docs/evidence/task18/technical-review-dossier.md preserve original evidence identities and bounded mapping. E notices identified; D7/F/G/H UNKNOWN_MAPPING. Existing authorized internal route preferred over historical fixed-manifest wrapper; no authorization or native execution. No new admission, source changes or CI. Task18 1/3, official 85%.
+
+
+## Virtual transport lock and sync retry
+Run 49711723283 job 153133624509 SUCCESS 1/1 PASS, 199.3769ms; see docs/evidence/task18/virtual-transport-run-49711723283.txt. Sync job 153133624963 FAIL: empty changes array replay returns 400; replay original noteOnly instead, separately assert 400, version chain and exact zero patch. Test-only correction; sync retry only; no new native acceptance. Task18 1/3, 85%.

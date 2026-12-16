@@ -272,6 +272,15 @@
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/contract-v3-run-49709068843.txt",
       "url": "https://github.com/Nan1233/worker-management-system/actions/runs/49709068843"
+    },
+    {
+      "run": 49711723283,
+      "job": 153133624509,
+      "source": "6e38ad99f1cd14a5ea267e1d24d336a088ab9702",
+      "type": "Synthetic update transport",
+      "scope": "SIMULATED_SERVICE_PASS; actual HTTP and digest, no installer",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-transport-run-49711723283.txt"
     }
   ],
   "technical_checkpoint": {

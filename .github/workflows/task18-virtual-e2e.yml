@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [sync, transport]
+        group: [sync]
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
@@ -28,6 +28,6 @@ jobs:
           node --version
           $group = '${{ matrix.group }}'
           $test = "desktop/tests/task18-virtual-$group.test.cjs"
-          Get-FileHash $test -Algorithm SHA256 | Format-List
+          Get-FileHash $test,desktop/electron/task18SyntheticBusiness.cjs,desktop/electron/excelDbSync.cjs,desktop/electron/monthlyWorkbookLocal.cjs -Algorithm SHA256 | Format-List
           node --test $test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

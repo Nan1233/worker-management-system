@@ -32,8 +32,11 @@ test('real MAI workbook export/parser, API note-only mutation, stale replay, zer
   assert.deepEqual(changes,[]);
   const noteOnly=[{id:18001,expected_updated_at:meta.getCell('B3').value,patch:{note:'virtual note only'}}];
   const apply=changes=>a.request(apiUrl+'/production/excel-sync',{method:'POST',headers,body:JSON.stringify({changes})});
-  assert.equal((await apply(noteOnly)).status,200);
-  const stale=await apply(changes);assert.equal(stale.status,207);assert.equal((await stale.json()).results[0].code,'STALE_VERSION');
+  assert.equal(noteOnly[0].expected_updated_at,'2026-12-14T02:00:00.000Z');
+  const applied=await apply(noteOnly);assert.equal(applied.status,200);
+  assert.equal((await applied.json()).results[0].updated_at,'2026-12-14T02:00:01.000Z');
+  assert.equal((await apply(changes)).status,400);
+  const stale=await apply(noteOnly);assert.equal(stale.status,207);assert.equal((await stale.json()).results[0].code,'STALE_VERSION');
   const next=await exportFile('next.xlsx');assert.deepEqual((await readExcelChanges(next,{readOnly:true})).changes,[]);
   const b2=new ExcelJS.Workbook();await b2.xlsx.readFile(next);
   const cfg2=JSON.parse(b2.getWorksheet('_KTC_SYNC').getCell('A1').value);
@@ -41,10 +44,10 @@ test('real MAI workbook export/parser, API note-only mutation, stale replay, zer
   let row2;s2.eachRow(row=>{if(row.getCell(id2).value===18001)row2=row.number;});assert.ok(row2);
   s2.getCell(row2,ok2).value=0;await b2.xlsx.writeFile(next);
   const zero=(await readExcelChanges(next,{readOnly:true})).changes;
-  assert.equal(zero.length,1);assert.equal(zero[0].patch.tt_ok,0);assert.equal((await apply(zero)).status,200);
+  assert.equal(zero.length,1);assert.equal(zero[0].id,18001);assert.equal(zero[0].expected_updated_at,'2026-12-14T02:00:01.000Z');assert.deepEqual(zero[0].patch,{tt_ok:0});assert.equal((await apply(zero)).status,200);
   const db=new DatabaseSync(a.database,{readOnly:true});try{
    const row=db.prepare('SELECT * FROM synthetic_reports').get();
-   assert.equal(row.output,0);assert.equal(row.note,'virtual note only');assert.equal(row.revision,2);
+   assert.equal(row.id,18001);assert.equal(row.updated_at,'2026-12-14T02:00:02.000Z');assert.equal(row.output,0);assert.equal(row.note,'virtual note only');assert.equal(row.revision,2);
    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_reports').get().n,1);
    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_mutations').get().n,2);
    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
