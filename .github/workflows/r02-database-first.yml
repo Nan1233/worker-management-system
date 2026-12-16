@@ -1,0 +1,56 @@
+name: R02 Database-first source verification
+
+on:
+  push:
+    branches:
+      - release/integration-2026-12-16
+    paths:
+      - 'backend/tests/database-first-no-migrations.test.js'
+      - 'backend/tests/canonical-schema-contract.test.js'
+      - 'backend/services/canonicalSchemaContractService.js'
+      - 'backend/services/databaseSchemaService.js'
+      - 'backend/services/schemaCompatibilityService.js'
+      - 'backend/database/KTC_FULL_DATABASE_CANONICAL_20260817.sql'
+      - '.github/workflows/r02-database-first.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r02-database-first-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-and-runtime-regression:
+    name: Database-free source and schema-contract regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout exact integration commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Static source checks
+        run: npm run check
+      - name: Database-first runtime guard regression
+        run: node --test tests/database-first-no-migrations.test.js
+      - name: Full canonical schema contract regression
+        run: node --test tests/canonical-schema-contract.test.js
+      - name: Confirm no database configuration is present
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${TIDB_DATABASE_URL:-}"
+          test -z "${DATABASE_URL:-}"
+          echo "DATABASE_CONNECTION_SECRETS_ABSENT"

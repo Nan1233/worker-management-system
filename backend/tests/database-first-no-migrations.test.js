@@ -71,3 +71,36 @@ test('runtime and build entry points do not reference archived or manual SQL', (
     assert.doesNotMatch(command, forbidden, name);
   }
 });
+
+test('schema verification fails closed on missing schema and issues read-only metadata queries only', async () => {
+  const { verifyDatabaseSchema, SCHEMA_STATUS } = require('../services/databaseSchemaService');
+  const statements = [];
+  const executor = {
+    async query(sql) {
+      statements.push(String(sql).trim());
+      if (/^SELECT DATABASE\(\)/i.test(String(sql).trim())) return [[{ db_name: 'isolated_fixture' }]];
+      if (/FROM information_schema\.tables/i.test(sql)) return [[]];
+      throw new Error('Unexpected query in isolated schema verification: ' + sql);
+    },
+  };
+  const result = await verifyDatabaseSchema({ executor, strict: true });
+  assert.equal(result.ready, false);
+  assert.equal(result.status, SCHEMA_STATUS.CONTRACT_INVALID);
+  assert.ok(result.missingTables.length > 0);
+  assert.ok(statements.length >= 2);
+  assert.ok(statements.every((sql) => /^SELECT\b/i.test(sql)), 'schema verifier must not issue DDL or DML');
+});
+
+test('canonical schema contract is readable and internally consistent without a database', () => {
+  const { getCanonicalSchema, CONTRACT_VERSION } = require('../services/canonicalSchemaContractService');
+  const schema = getCanonicalSchema();
+  assert.equal(schema.version, CONTRACT_VERSION);
+  assert.ok(schema.tables && Object.keys(schema.tables).length >= 50);
+  for (const [tableName, table] of Object.entries(schema.tables)) {
+    assert.ok(Object.keys(table.columns).length > 0, tableName + ' has columns');
+    for (const [indexName, index] of Object.entries(table.indexes)) {
+      assert.ok(index.columns.length > 0, tableName + '.' + indexName + ' has index columns');
+      for (const column of index.columns) assert.ok(table.columns[column], tableName + '.' + indexName + ' references ' + column);
+    }
+  }
+});

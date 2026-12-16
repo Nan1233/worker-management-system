@@ -1,0 +1,39 @@
+{
+  "release_id": "R02-Database-first",
+  "generated_at": null,
+  "repository": "Nan1233/worker-management-system",
+  "branch": "release/integration-2026-12-16",
+  "head_sha": "05bfba1c3e649be0dfbef81167dd84f94e899603",
+  "category": "ci",
+  "results": [
+    {
+      "test_id": "R02-CI-001",
+      "status": "NOT_EXECUTED",
+      "expected": "Evidence from CI/runtime execution",
+      "actual": null,
+      "evidence_source": null,
+      "workflow_run_id": null,
+      "job_id": null,
+      "commit_sha": null,
+      "limitations": [
+        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
+      ]
+    },
+    {
+      "test_id": "R02-CI-002",
+      "status": "NOT_EXECUTED",
+      "expected": "Evidence from CI/runtime execution",
+      "actual": null,
+      "evidence_source": null,
+      "workflow_run_id": null,
+      "job_id": null,
+      "commit_sha": null,
+      "limitations": [
+        "Evidence placeholder; must be replaced by actual CI or permitted runtime result."
+      ]
+    }
+  ],
+  "limitations": [
+    "No SQL executed; no live MAIN/TEST database access; backup/restore not exercised."
+  ]
+}\n
