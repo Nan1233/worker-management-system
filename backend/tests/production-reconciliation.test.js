@@ -35,7 +35,9 @@ test('reconciliation detects missing and duplicate approved reports',()=>{
 test('reconciliation detects machine-event omission and incorrect physical time',()=>{
  const f=fixture();f.linkedMachineEvents=[];f.machineEvents[0].machine_time_hours=5;
  const result=reconcileProductionSnapshot(f);
- assert.ok(result.findings.some(x=>x.type==='MISSING'&&x.dataset==='machine_events'));
+ const missing=result.findings.find(x=>x.type==='MISSING'&&x.dataset==='machine_events');
+ assert.ok(missing);
+ assert.deepEqual(missing.identity,{event_id:'700'});
 });
 test('reconciliation distinguishes NULL from zero in persisted deductions and snapshots',()=>{
  const f=fixture();f.persistedDeductions[0].hours=null;f.monthlyAccountingSnapshots[0].worker_hours=null;
