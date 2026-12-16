@@ -1,0 +1,71 @@
+{
+  "version": 3,
+  "source": "5d230f0b2d91f2736c94eddec0c44bb73701c032",
+  "package_sha256": null,
+  "requirements": [
+    {
+      "id": "D6",
+      "status": "OPEN"
+    },
+    {
+      "id": "D7",
+      "status": "OPEN"
+    },
+    {
+      "id": "E",
+      "status": "OPEN"
+    },
+    {
+      "id": "F",
+      "status": "OPEN"
+    },
+    {
+      "id": "G",
+      "status": "OPEN"
+    },
+    {
+      "id": "H",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-01",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-02",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-03",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-04",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-05",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-06",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-07",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-08",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-09",
+      "status": "OPEN"
+    },
+    {
+      "id": "OF-10",
+      "status": "OPEN"
+    }
+  ]
+}

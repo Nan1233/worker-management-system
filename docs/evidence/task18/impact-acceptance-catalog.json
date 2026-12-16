@@ -1,37 +1,96 @@
 {
   "version": 1,
   "entries": [],
-  "target_source": "894d7d07d819ebf96e63b813b12c91ad451e767f",
+  "target_source": "5d230f0b2d91f2736c94eddec0c44bb73701c032",
   "target_package_sha256": null,
-  "status": "NO_ADMISSIBLE_ENTRIES",
-  "official_acceptance": false,
-  "distribution_approval": false,
-  "review_note": "No independent review binding evidence to an exact target package; do not use this empty catalog to promote PASS.",
-  "observations": [
+  "candidates": [
     {
       "requirement": "D6",
+      "status": "HISTORICAL_PASS_LOCK",
       "source": "4e071b57f8e49dfc95618f87b9df15cedae91469",
       "run_id": 49701192424,
       "job_id": 153098686922,
-      "binding": "exact-binary",
-      "status": "HISTORICAL_PASS_LOCK_ONLY",
-      "reason": "Package SHA not available in retained public evidence; source differs",
-      "evidence": "docs/evidence/task18/d6-actual-run-49701192424.txt",
-      "manifest_sha256": "632b8c6dcfbc4df3b57b62f880fca6186722d89024fc92888aa3b683dcaa92e9",
-      "inventory_sha256": "5b89bca08a77ee7ecaac46679c4ff910ea053ca28bb92356d0cc1deae7cd1b4e",
-      "sbom_sha256": "df3efa9a4be279deb629828c1ac559640c2e5f7dcbdc1fe0e0e2a6f6e190dad5"
+      "package_sha256": null,
+      "path": "docs/evidence/task18/d6-actual-run-49701192424.txt",
+      "reason": "Original technical lock; no retained exact binary identity or independently pinned V3 binding."
+    },
+    {
+      "requirement": "OF-08",
+      "status": "CANDIDATE",
+      "source": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
+      "run_id": 49537429300,
+      "job_id": 152517330330,
+      "path": "docs/evidence/task18/run-49537429300-evidence.json",
+      "reason": "Actual packaged runtime, synthetic workload; no target review binding.",
+      "binaries": [
+        {
+          "name": "1.9.26/KTC-Task18-Setup.exe",
+          "sha256": "ea80cb4fef7d1e4f8c047bc380d0583913966eaca3e5fd0b2ecd1c2ee8c34397",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.26/KTC-Task18-Portable.exe",
+          "sha256": "5ce642d2356644b0e1c891bb1522341c6ace5e8fb8c041bb90a12beedfb87b36",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.27/KTC-Task18-Setup.exe",
+          "sha256": "5360c01fac543afcf2eba1fdea8326c06223cf97594a0710954a61c2fd56f14",
+          "signature": "NotSigned"
+        }
+      ]
+    },
+    {
+      "requirement": "OF-10",
+      "status": "CANDIDATE",
+      "source": "017aeeaf2e0c5b11539e9c7e0ee28d418e3afd43",
+      "run_id": 49578628379,
+      "job_id": 152663543775,
+      "path": "docs/evidence/task18/delivery-run-49578628379-audit.json",
+      "reason": "Historical binary integrity; no target binding or signing acceptance.",
+      "binaries": [
+        {
+          "name": "1.9.26/KTC-Task18-Setup.exe",
+          "sha256": "d96cb3d128dca7a480a5548a7911fe52147995efd8f0e5261d85f2dab62c3bc4",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.26/KTC-Task18-Portable.exe",
+          "sha256": "86b737b8abc723cf3b3b4834703f9676b88324107addeb637efb351a9c35abaa",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.27/KTC-Task18-Setup.exe",
+          "sha256": "e1b234976c72a2f43ef524aca0d8b18a6fb92a77d1fb77111e6cb71c86ce0017",
+          "signature": "NotSigned"
+        }
+      ]
+    },
+    {
+      "requirement": "OF-02/03/04/05/07",
+      "status": "CANDIDATE",
+      "source": "be1aa70742dbe67cce3b68d41589d1a69023cb8c",
+      "run_id": 49581472913,
+      "job_id": 152673767952,
+      "path": "docs/evidence/task18/fixture-contract-run-49581472913.json",
+      "reason": "Stored formula/cache fixtures, not Native Excel."
     },
     {
       "requirement": "OF-09",
-      "component": "local-recovery",
-      "binding": "source",
+      "status": "CANDIDATE",
       "source": "894d7d07d819ebf96e63b813b12c91ad451e767f",
       "run_id": 49707691640,
       "job_id": 153120275306,
-      "kind": "synthetic",
-      "status": "PARTIAL_ONLY",
-      "evidence": "docs/evidence/task18/impact-acceptance-run-49707691640.txt",
-      "reason": "Local fixture only; native NAS/SMB component and target package identity missing"
+      "path": "docs/evidence/task18/impact-acceptance-run-49707691640.txt",
+      "reason": "Local fixture; source changed; no target review binding."
+    },
+    {
+      "requirement": "OF-09",
+      "status": "CANDIDATE",
+      "source": "5d230f0b2d91f2736c94eddec0c44bb73701c032",
+      "run_id": 49709068843,
+      "job_id": 153124838694,
+      "reason": "Same-source local fixture PASS; no independent catalog review or native SMB."
     }
   ]
 }
