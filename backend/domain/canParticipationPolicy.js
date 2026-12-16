@@ -70,6 +70,9 @@ function checkCanDuration({incoming,workerId,rows=[],workDate=incoming?.work_dat
     const previous=canProductionInterval(row,rowDay,rowShift);
     if(incomingInterval&&previous&&previous.start<incomingInterval.end&&incomingInterval.start<previous.end)return invalid('PARTICIPATION_OVERLAP');
     if(rowDay!==day||rowShift!==shiftCode)continue;
+    // Same-scope legacy rows without a provable interval are unknown occupancy,
+    // not permission to admit another worker/machine assignment. Fail closed.
+    if(incomingInterval&&!previous)return invalid('DURATION_SCOPE_UNKNOWN');
     const m=machineMatches?durationBudget(row,'machine'):0;
     const w=sameWorker?durationBudget(row,'worker'):0;
     if(m===null||w===null)return invalid('DURATION_DATA_REQUIRED');
