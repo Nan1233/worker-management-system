@@ -416,5 +416,27 @@
     "run": 49701192424,
     "scope": "Actual technical item 1 only; official Task18 OPEN; authorization consumed",
     "evidence": "docs/evidence/task18/d6-actual-run-49701192424.txt"
+  },
+  "of08_functional_binding_candidate": {
+    "status": "PARTIAL_NOT_APPROVED",
+    "source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+    "dossier": "docs/evidence/task18/of08-functional-binding-dossier.md",
+    "dossier_commit": "4b777a4e3d564b836f9a767874719318fbb73491",
+    "claims_with_scoped_evidence": 8,
+    "previous_direct_evidence_classification": 6,
+    "composite_partial": 2,
+    "concurrency": "BACKEND_VERIFIED_COMPOSITE_PARTIAL",
+    "template_mapping": "HISTORICAL_9_OF_9_COMPOSITE_PARTIAL",
+    "runs": [
+      49715939701,
+      49717351824,
+      49720503539,
+      49722211981,
+      49581472913
+    ],
+    "native_acceptance": "PENDING",
+    "official_acceptance": "OPEN",
+    "independent_approval": false,
+    "new_tests": 0
   }
 }
