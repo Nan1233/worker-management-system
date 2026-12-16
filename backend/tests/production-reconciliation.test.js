@@ -1,0 +1,56 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {reconcileProductionSnapshot}=require('../services/productionReconciliationService');
+
+function fixture(){
+ const dims={work_date:'2026-12-16',shift:'A',process_id:1,worker_id:501,machine_code:'5',product_code:'PX'};
+ return {
+  reports:[{report_id:10,actual_output:100,tt_ok:95,tt_ng:5,worker_hours:4,worker_deduction_hours:0,...dims}],
+  approvedReports:[{report_id:10,actual_output:100,tt_ok:95,tt_ng:5,worker_hours:4,worker_deduction_hours:0,...dims}],
+  machineLines:[{report_id:10,machine_code:'5',product_code:'PX',machine_time_hours:4,counted_output:100,maximum_output:100}],
+  approvedMachineLines:[{report_id:10,machine_code:'5',product_code:'PX',machine_time_hours:4,counted_output:100,maximum_output:100}],
+  defects:[{report_id:10,defect_type_id:77,quantity:5}],
+  persistedDefects:[{report_id:10,defect_type_id:77,quantity:5}],
+  deductions:[{report_id:10,deduction_type_id:56,hours:0}],
+  persistedDeductions:[{report_id:10,deduction_type_id:56,hours:0}],
+  machineEvents:[{event_id:700,machine_time_hours:4,physical_deduction_hours:0,physical_ok_quantity:95,physical_ng_quantity:5,physical_total_output:100}],
+  linkedMachineEvents:[{event_id:700,machine_time_hours:4,physical_deduction_hours:0,physical_ok_quantity:95,physical_ng_quantity:5,physical_total_output:100}],
+  accountingSnapshots:[{snapshot_id:800,machine_hours:4,worker_hours:4,machine_deduction_hours:0,worker_deduction_hours:0,actual_output:100,planned_output:100,score:25,...dims}],
+  monthlyAccountingSnapshots:[{snapshot_id:800,machine_hours:4,worker_hours:4,machine_deduction_hours:0,worker_deduction_hours:0,actual_output:100,planned_output:100,score:25,...dims}],
+  monthlySummary:[{actual_output:100,...dims}],
+  excelRows:[{actual_output:100,...dims}]
+ };
+}
+test('reconciliation accepts consistent report-to-Excel fixture and preserves zero',()=>{
+ const result=reconcileProductionSnapshot(fixture());
+ assert.equal(result.success,true);assert.equal(result.finding_count,0);
+});
+test('reconciliation detects missing and duplicate approved reports',()=>{
+ const f=fixture();f.approvedReports=[];f.reports.push({...f.reports[0]});
+ const result=reconcileProductionSnapshot(f);
+ assert.ok(result.findings.some(x=>x.type==='MISSING'&&x.dataset==='reports'));
+ assert.ok(result.findings.some(x=>x.type==='DUPLICATE'&&x.dataset==='reports_EXPECTED'));
+});
+test('reconciliation detects machine-event omission and incorrect physical time',()=>{
+ const f=fixture();f.linkedMachineEvents=[];f.machineEvents[0].machine_time_hours=5;
+ const result=reconcileProductionSnapshot(f);
+ assert.ok(result.findings.some(x=>x.type==='MISSING'&&x.dataset==='machine_events'));
+});
+test('reconciliation distinguishes NULL from zero in persisted deductions and snapshots',()=>{
+ const f=fixture();f.persistedDeductions[0].hours=null;f.monthlyAccountingSnapshots[0].worker_hours=null;
+ const result=reconcileProductionSnapshot(f);
+ assert.ok(result.findings.some(x=>x.type==='NULL_MISMATCH'&&x.dataset==='deductions'));
+ assert.ok(result.findings.some(x=>x.type==='NULL_MISMATCH'&&x.dataset==='accounting_snapshots'));
+});
+test('reconciliation detects defect, deduction, accounting and Excel value drift',()=>{
+ const f=fixture();f.persistedDefects[0].quantity=4;f.persistedDeductions[0].hours=1;
+ f.monthlyAccountingSnapshots[0].machine_hours=3;f.excelRows[0].actual_output=99;
+ const result=reconcileProductionSnapshot(f);
+ for(const dataset of ['defects','deductions','accounting_snapshots','excel_output'])
+  assert.ok(result.findings.some(x=>x.dataset===dataset&&x.type==='VALUE_MISMATCH'),dataset);
+});
+test('reconciliation rejects non-numeric metrics rather than silently coercing',()=>{
+ const f=fixture();f.approvedReports[0].actual_output='?';
+ assert.throws(()=>reconcileProductionSnapshot(f),{code:'RECONCILIATION_NUMBER_INVALID'});
+});
