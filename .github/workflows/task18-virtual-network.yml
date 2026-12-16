@@ -403,3 +403,100 @@ jobs:
           }
           Remove-Item -LiteralPath $s -Recurse -Force
           Write-Host 'OF08_CLEANUP_PASS'
+
+  candidate-windows-native-probe:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-candidate-native-probe]')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: '1256c7bf0abe7de9d8a5080e7034a37521d55f26'
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact candidate and run focused Windows regressions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $candidate=(Resolve-Path candidate).Path
+          $sha=git -C $candidate rev-parse HEAD
+          if($sha -ne '1256c7bf0abe7de9d8a5080e7034a37521d55f26'){throw 'CANDIDATE_IDENTITY_MISMATCH'}
+          if(git -C $candidate status --porcelain){throw 'CANDIDATE_CHECKOUT_MUTATED'}
+          Write-Host "CANDIDATE_SOURCE $sha"
+          node --test "$candidate/desktop/tests/deep-security-boundary.test.cjs" "$candidate/desktop/tests/deployment-profile.test.cjs" "$candidate/desktop/tests/portable-upgrade-safety.test.cjs" "$candidate/desktop/tests/excel-backup-retention.test.cjs"
+          if($LASTEXITCODE -ne 0){throw 'CANDIDATE_WINDOWS_REGRESSION_FAILED'}
+          $env:KTC_CANDIDATE_DESKTOP="$candidate/desktop"
+          node -e "const fs=require('node:fs'),assert=require('node:assert/strict'),p=process.env.KTC_CANDIDATE_DESKTOP+'/electron/main.cjs',s=fs.readFileSync(p,'utf8'); const a=s.indexOf('async function handlePreviewReportImport'),b=s.indexOf('async function handleApplyReportImport',a),h=s.slice(a,b),t=s.slice(s.indexOf('function handleTrustedIpc')); assert(a>=0&&b>a,'native import handler missing'); assert(h.includes('dialog.showOpenDialog(mainWindow'),'native Open dialog not wired'); assert(h.includes("extensions: ['xlsx']"),'XLSX filter missing'); assert(!h.includes('takeImport')&&!h.includes('acceptance.runtimeTest'),'native handler unexpectedly uses injection'); assert(s.includes("handleTrustedIpc('ktc-preview-report-import'"),'native import channel not registered'); assert(t.includes('assertTrustedIpcSender(event, TRUSTED_RENDERER_FILES)'),'trusted sender check missing'); assert(t.includes('event.sender !== mainWindow.webContents'),'main window ownership check missing'); console.log('CANDIDATE_NATIVE_CHOOSER_SOURCE_CONTRACT_PASS '+require('node:crypto').createHash('sha256').update(s).digest('hex'));"
+          if($LASTEXITCODE -ne 0){throw 'CANDIDATE_NATIVE_CHOOSER_SOURCE_CONTRACT_FAILED'}
+          Get-FileHash "$candidate/desktop/electron/main.cjs","$candidate/desktop/electron/securityPolicy.cjs","$candidate/desktop/tests/deep-security-boundary.test.cjs","$candidate/desktop/tests/deployment-profile.test.cjs","$candidate/desktop/tests/portable-upgrade-safety.test.cjs","$candidate/desktop/tests/excel-backup-retention.test.cjs" -Algorithm SHA256 | Format-List
+
+      - name: Probe Electron native Windows file dialog and hosted UI Automation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $probe=Join-Path $env:RUNNER_TEMP 'ktc-native-dialog-probe'
+          New-Item -ItemType Directory -Force $probe | Out-Null
+          $fixture=Join-Path $probe 'synthetic.xlsx'
+          [IO.File]::WriteAllBytes($fixture,[byte[]](80,75,3,4))
+          @{name='ktc-native-dialog-probe';version='1.0.0';main='main.cjs'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $probe 'package.json') -Encoding utf8
+          @'
+          const {app,BrowserWindow,dialog}=require('electron');
+          const fs=require('node:fs'),path=require('node:path');
+          app.whenReady().then(async()=>{
+            const win=new BrowserWindow({width:420,height:220,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false}});
+            await win.loadURL('data:text/html,<title>KTC Native Dialog Probe</title><h3>Native Windows Open dialog probe</h3>');
+            const result=await dialog.showOpenDialog(win,{title:'KTC TASK18 NATIVE FILE CHOOSER PROBE',properties:['openFile'],filters:[{name:'Excel',extensions:['xlsx']}]});
+            fs.writeFileSync(process.env.KTC_DIALOG_RESULT,JSON.stringify({canceled:result.canceled,filePaths:result.filePaths||[]},null,2));
+            app.quit();
+          }).catch(e=>{fs.writeFileSync(process.env.KTC_DIALOG_RESULT,JSON.stringify({error:String(e.stack||e)}));app.exit(1);});
+          '@ | Set-Content -LiteralPath (Join-Path $probe 'main.cjs') -Encoding utf8
+          npm install --prefix $probe --no-audit --no-fund --ignore-scripts electron@45.6.0
+          if($LASTEXITCODE -ne 0){throw 'ELECTRON_PROBE_PACKAGE_INSTALL_FAILED'}
+          node (Join-Path $probe 'node_modules/electron/install.js')
+          if($LASTEXITCODE -ne 0){throw 'ELECTRON_PROBE_RUNTIME_DOWNLOAD_FAILED'}
+          $env:KTC_DIALOG_RESULT=Join-Path $probe 'result.json'
+          $exe=Join-Path $probe 'node_modules/electron/dist/electron.exe'
+          if(!(Test-Path $exe)){throw 'ELECTRON_PROBE_EXE_MISSING'}
+          $proc=Start-Process -FilePath $exe -ArgumentList @($probe) -PassThru
+          $status='BLOCKED_NO_UI_AUTOMATION'
+          try {
+            Add-Type -AssemblyName UIAutomationClient
+            Add-Type -AssemblyName UIAutomationTypes
+            $deadline=(Get-Date).AddSeconds(25)
+            $dialogElement=$null
+            while((Get-Date) -lt $deadline -and !$dialogElement -and !$proc.HasExited){
+              $windows=[System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,[System.Windows.Automation.Condition]::TrueCondition)
+              foreach($w in $windows){if($w.Current.Name -eq 'KTC TASK18 NATIVE FILE CHOOSER PROBE'){$dialogElement=$w;break}}
+              if(!$dialogElement){Start-Sleep -Milliseconds 250}
+            }
+            if($dialogElement){
+              $edits=$dialogElement.FindAll([System.Windows.Automation.TreeScope]::Descendants,(New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit)))
+              $edit=$null
+              foreach($e in $edits){if($e.Current.AutomationId -eq '1148'){$edit=$e;break}}
+              if(!$edit -and $edits.Count -gt 0){$edit=$edits.Item(0)}
+              if($edit){
+                $pattern=$edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+                $pattern.SetValue($fixture)
+                $openCondition=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,'Open')
+                $open=$dialogElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$openCondition)
+                if($open){$open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
+              }
+              $wait=(Get-Date).AddSeconds(10)
+              while((Get-Date) -lt $wait -and !(Test-Path $env:KTC_DIALOG_RESULT)){Start-Sleep -Milliseconds 200}
+              if(Test-Path $env:KTC_DIALOG_RESULT){
+                $result=Get-Content $env:KTC_DIALOG_RESULT -Raw | ConvertFrom-Json
+                if(!$result.canceled -and $result.filePaths.Count -eq 1 -and [IO.Path]::GetFullPath($result.filePaths[0]) -eq [IO.Path]::GetFullPath($fixture)){
+                  $status='PASS_NATIVE_ELECTRON_DIALOG_ON_HOSTED_WINDOWS'
+                } else {$status='BLOCKED_DIALOG_INTERACTION_DID_NOT_SELECT_FIXTURE'}
+              } else {$status='BLOCKED_DIALOG_AUTOMATION_TIMEOUT'}
+            } elseif($proc.HasExited){$status='FAIL_ELECTRON_PROBE_EXITED_WITHOUT_DIALOG'} else {$status='BLOCKED_NO_INTERACTIVE_DESKTOP_WINDOW'}
+          } catch {$status='BLOCKED_UIAUTOMATION_UNAVAILABLE: '+$_.Exception.Message}
+          finally {if($proc -and !$proc.HasExited){Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue;Wait-Process -Id $proc.Id -Timeout 3 -ErrorAction SilentlyContinue}}
+          Write-Host "NATIVE_ELECTRON_DIALOG_PROBE=$status"
+          Set-Content -LiteralPath (Join-Path $probe 'probe-status.txt') -Value $status
+          Write-Host "RUNNER_SESSION=$env:SESSIONNAME"
+          Get-Process explorer -ErrorAction SilentlyContinue | Select-Object -First 3 ProcessName,Id,SessionId
+          if($status -like 'FAIL*'){throw $status}
