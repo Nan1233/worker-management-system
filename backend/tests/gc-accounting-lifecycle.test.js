@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {preserveGroupIdentity,assertSharedAccountingUnchanged,loadGcAccounting}=require('../services/gcAccountingSnapshotService');
+const db = require('../config/db');
+test.after(async () => { if (typeof db.closePool === 'function') await db.closePool(); });
 test('GC pending edit cannot replace or manufacture a group identity',()=>{
  assert.deepEqual(preserveGroupIdentity({gc_group_request_id:'r',gc_group_machine_index:0},{gc_group_request_id:'other',note:'n'}),{gc_group_request_id:'r',gc_group_machine_index:0,note:'n'});
  assert.deepEqual(preserveGroupIdentity({}, {gc_group_request_id:'fake'}),{});
