@@ -71,6 +71,16 @@ jobs:
           Invoke-D6Private -Code STEP_9_CAPTURE_FIXTURE -Action {
             python -m unittest discover -s desktop/scripts/task18 -p "test_d6_collect_inputs.py" -v
           }
-          Invoke-D6Private -Code FINAL_NOTICE_FIXTURE -Action {
-            python -m unittest discover -s desktop/scripts/task18 -p "test_third_party_notices.py" -v
+          $env:PYTHONPATH=(Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18')
+          Invoke-D6Private -Code FINAL_NOTICE_BYTES -Action {
+            python -m unittest test_third_party_notices.NoticesTests.test_actual_fixture_notice_bytes -v
+          }
+          Invoke-D6Private -Code FINAL_NOTICE_RUNTIME -Action {
+            python -m unittest test_third_party_notices.NoticesTests.test_runtime_notice_layer_location -v
+          }
+          Invoke-D6Private -Code FINAL_NOTICE_CHECKSUM -Action {
+            python -m unittest test_third_party_notices.NoticesTests.test_notice_render_rejects_substitution test_third_party_notices.NoticesTests.test_unknown_license_is_not_inferred -v
+          }
+          Invoke-D6Private -Code FINAL_EVIDENCE_FIXTURE -Action {
+            python -m unittest discover -s desktop/scripts/task18 -p "test_final_delivery_evidence.py" -v
           }
