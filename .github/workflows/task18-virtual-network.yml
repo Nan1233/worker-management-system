@@ -298,9 +298,14 @@ jobs:
                 # Same-host non-loopback IP is a local control, not an external boundary.
                 $ip=Get-NetIPAddress -AddressFamily $family | Where-Object {$_.AddressState -eq 'Preferred' -and ![Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($_.IPAddress)) -and $_.IPAddress -notlike '169.254.*'} | Select-Object -First 1
                 if(!$ip){throw "LOCAL_CANARY_ADDRESS_MISSING_$family"}
-                $localAddress=$ip.IPAddress
-                if($family -eq 'IPv6' -and ([Net.IPAddress]::Parse($localAddress)).IsIPv6LinkLocal){$localAddress+="%$($ip.InterfaceIndex)"}
-                $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($localAddress),0)
+                $localIp=[Net.IPAddress]::Parse($ip.IPAddress)
+                if($family -eq 'IPv6' -and $localIp.IsIPv6LinkLocal){
+                  # Canonicalize the scope; never append a second zone suffix.
+                  $localIp.ScopeId=[long]$ip.InterfaceIndex
+                }
+                $localAddress=$localIp.ToString()
+                Write-Host "OF08_LOCAL_ADDRESS $family address=$localAddress"
+                $listener=[Net.Sockets.TcpListener]::new($localIp,0)
                 $listener.Start()
                 $localPort=$listener.LocalEndpoint.Port
                 Set-ProbeRule $false
@@ -346,6 +351,23 @@ jobs:
             Write-Host 'OF08_AUDIT_RESTORED'
           }
           if($failures.Count){throw "FIREWALL_CANARY_NOT_PROVEN $($failures -join ',')"}
+      - name: Independent guest boundary capability (read-only)
+        if: always()
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $os=Get-CimInstance Win32_OperatingSystem
+          $cpu=@(Get-CimInstance Win32_Processor)
+          $system=Get-CimInstance Win32_ComputerSystem
+          $sandbox=Get-Command WindowsSandbox.exe -ErrorAction SilentlyContinue
+          $hyperv=Get-Command Get-VM -ErrorAction SilentlyContinue
+          Write-Host "OF08_BOUNDARY_CAPABILITY OS=$($os.Caption) PRODUCT_TYPE=$($os.ProductType) HYPERVISOR=$($system.HypervisorPresent) VM_MONITOR=$($cpu.VMMonitorModeExtensions -join ',') FIRMWARE_VIRTUALIZATION=$($cpu.VirtualizationFirmwareEnabled -join ',') SANDBOX=$([bool]$sandbox) HYPERV_CMDLET=$([bool]$hyperv)"
+          # Capability is not authorization or proof of an independent guest.
+          # Do not enable features, reboot, allocate a VM or alter the runner agent.
+          if($hyperv){
+            try{$count=@(Get-VM -ErrorAction Stop).Count;Write-Host "OF08_HYPERV_QUERY_PASS guest_count=$count"}catch{Write-Host 'OF08_HYPERV_QUERY_UNAVAILABLE'}
+          }
       - name: Full isolation gate
         timeout-minutes: 1
         shell: pwsh
