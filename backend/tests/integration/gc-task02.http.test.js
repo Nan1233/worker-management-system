@@ -34,12 +34,23 @@ async function initializeSyntheticDatabase(connection) {
     await connection.query(fs.readFileSync(schema, 'utf8'));
     const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../migrations/manifest.json'),'utf8'));
     assert.equal(manifest.latestVersion,44);assert.equal(manifest.latestMigration,'066_gc_worker_group_version.sql');
+    // Exercise actual 065/066 DDL from the RC accounting shape, not just
+    // compatibility skips against the already-current canonical snapshot.
+    const [[fresh]]=await connection.query("SELECT IS_NULLABLE,COLUMN_DEFAULT,COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='machine_production_events' AND column_name='physical_deduction_hours'");
+    assert.deepEqual([fresh.IS_NULLABLE,fresh.COLUMN_DEFAULT,fresh.COLUMN_TYPE],['YES',null,'decimal(12,4)']);
+    await connection.query('DROP TABLE gc_worker_report_groups');
+    await connection.query('ALTER TABLE machine_production_events DROP COLUMN physical_deduction_hours');
     for(const file of ['065_gc_independent_accounting.sql','066_gc_worker_group_version.sql']){
       const sql=fs.readFileSync(path.resolve(__dirname,'../../migrations',file),'utf8');
       await h.applyMigration(connection,file,sql);
       console.log('GC_MIGRATION_APPLIED',file,createHash('sha256').update(sql).digest('hex'));
     }
 
+    const [[upgraded]]=await connection.query("SELECT IS_NULLABLE,COLUMN_DEFAULT,COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='machine_production_events' AND column_name='physical_deduction_hours'");
+    assert.deepEqual(upgraded,fresh);
+    const [[version]]=await connection.query("SELECT IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='gc_worker_report_groups' AND column_name='group_version'");
+    assert.deepEqual([version.IS_NULLABLE,String(version.COLUMN_DEFAULT)],['NO','1']);
+    console.log('TASK18_GC_065_066_SCHEMA_SHAPE_PASS');
     await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
     await connection.query("ALTER TABLE production_temp_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
     await connection.query("ALTER TABLE production_report_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
