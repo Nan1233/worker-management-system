@@ -72,6 +72,8 @@ jobs:
           $env:PYTHONPATH=(Join-Path $env:GITHUB_WORKSPACE 'desktop/scripts/task18')
           python -m unittest test_d6_final_readiness.FinalTests.test_prepare_cli_package_native -v
           if($LASTEXITCODE){throw 'D6_PACKAGE_NATIVE_FIXTURE_FAIL'}
+          python -m unittest test_d6_log_contract.LogTests.test_prepare_diagnostic_allowlist -v
+          if($LASTEXITCODE){throw 'D6_PREPARE_DIAGNOSTIC_FIXTURE_FAIL'}
           Invoke-D6Private -Code STEP_9_CAPTURE_FIXTURE -Action {
             python -m unittest discover -s desktop/scripts/task18 -p "test_d6_collect_inputs.py" -v
           }

@@ -16,18 +16,85 @@ def binding(root,record,source,run):
     actual=v.enumerate_tree(root)
     require(actual and actual=={p:tuple(row) for p,row in record["expected_root"].items()},"build custody root mismatch")
     return actual
-def prepare(root,out,source,run,tool,schemas,custody,runtime,lock):
+# Fixed diagnostic vocabulary only. Never serialize exception text, paths or metadata.
+def prepare_reason(exc):
+    message=str(exc)
+    if isinstance(exc,ValueError):
+        for prefix,code in (
+            ("npm lock version/name mismatch","NPM_LOCK"),
+            ("unverified npm alias","NPM_ALIAS"),
+            ("missing package name","NPM_NAME"),
+            ("invalid npm version","NPM_VERSION"),
+            ("logical component metadata conflict","COMPONENT_CONFLICT"),
+            ("duplicate component","DUPLICATE_ID"),
+            ("duplicate physical file","DUPLICATE_ID"),
+            ("duplicate mapping","DUPLICATE_ID"),
+            ("component file evidence mismatch","OWNERSHIP"),
+            ("component evidence checksum mismatch","OWNERSHIP"),
+            ("component without","OWNERSHIP"),
+            ("file without component","OWNERSHIP"),
+            ("runtime","RUNTIME"),
+            ("Electron","RUNTIME"),
+            ("native","RUNTIME"),
+            ("invalid native","RUNTIME"),
+            ("invalid unresolved native","RUNTIME"),
+            ("unsupported runtime","RUNTIME"),
+            ("unused runtime","RUNTIME"),
+            ("invalid version schema","RUNTIME"),
+            ("invalid runtime","RUNTIME"),
+            ("7-Zip digest mismatch","PIN"),
+            ("invalid 7-Zip lock","PIN"),
+            ("aggregate inventory limit","LIMIT"),
+            ("inventory limit","LIMIT"),
+            ("unsafe","PATH"),
+            ("linked","PATH"),
+            ("nonregular","PATH"),
+            ("CycloneDX schema validation failed","SCHEMA"),
+            ("schema","SCHEMA"),
+            ("build custody","CUSTODY"),
+            ("root changed","CUSTODY"),
+            ("ASAR","ARCHIVE"),
+            ("ZIP","ARCHIVE"),
+            ("GUI resource","ARCHIVE"),
+            ("unpacked","ARCHIVE"),
+        ):
+            if message.startswith(prefix):return code
+        return "VALUE"
+    if isinstance(exc,OSError):return "IO"
+    if isinstance(exc,KeyError):return "KEY"
+    if isinstance(exc,TypeError):return "TYPE"
+    if isinstance(exc,MemoryError):return "MEMORY"
+    return "OTHER"
+
+def prepare(root,out,source,run,tool,schemas,custody,runtime,lock,diagnostic=None):
+    state=["PATH"]
+    try:
+        return _prepare(root,out,source,run,tool,schemas,custody,runtime,lock,lambda value: state.__setitem__(0,value))
+    except Exception as exc:
+        if diagnostic is not None:
+            pathlib.Path(diagnostic).write_text("D6_PREPARE_"+state[0]+"_"+prepare_reason(exc),encoding="ascii")
+        raise
+
+def _prepare(root,out,source,run,tool,schemas,custody,runtime,lock,mark):
     root=pathlib.Path(root).resolve();out=pathlib.Path(out).resolve()
     require(not out.is_relative_to(root) and not out.exists(),"unsafe or existing staging output")
+    mark("CUSTODY")
     root_rows=binding(root,custody,source,run)
+    mark("DISCOVERY")
     # Enumerate independently before the generator; no build/classify call
     # supplies the expected file list. Archive readers are shared primitives.
     with tempfile.TemporaryDirectory() as tmp:
         actual,refs,resources,metadata=v.discover(root,tool,pathlib.Path(tmp))
     require(actual["bundle"]==root_rows,"root changed during independent discovery")
+    mark("GENERATOR")
     inv=s.build(root,source,run,tool,npm_lock=lock,runtime_evidence=runtime)
-    ib=v.canonical(inv);bom=e.export(inv,ib);v.schema.validate(bom,schemas)
+    mark("PROJECTION")
+    ib=v.canonical(inv);bom=e.export(inv,ib)
+    mark("SCHEMA")
+    v.schema.validate(bom,schemas)
+    mark("REBIND")
     require(binding(root,custody,source,run)==root_rows,"build custody changed")
+    mark("STAGING")
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage=pathlib.Path(tmp)/"stage";stage.mkdir()
         (stage/"exact-inventory.json").write_bytes(ib)
@@ -73,11 +140,16 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("phase",choices=["prepare","review"])
     for n in ("root","stage","schemas","custody","runtime","lock"):p.add_argument(n)
-    p.add_argument("--tool")
+    p.add_argument("--tool");p.add_argument("--prepare-diagnostic")
     a=p.parse_args()
-    custody=read(a.custody);runtime=read(a.runtime);lock=read(a.lock)
+    try:
+        custody=read(a.custody);runtime=read(a.runtime);lock=read(a.lock)
+    except Exception as exc:
+        if a.phase=="prepare" and a.prepare_diagnostic:
+            pathlib.Path(a.prepare_diagnostic).write_text("D6_PREPARE_INPUT_"+prepare_reason(exc),encoding="ascii")
+        raise
     if a.phase=="prepare":
-        prepare(a.root,a.stage,custody["source"],custody["run"],a.tool,a.schemas,custody,runtime,lock)
+        prepare(a.root,a.stage,custody["source"],custody["run"],a.tool,a.schemas,custody,runtime,lock,diagnostic=a.prepare_diagnostic)
         print("D6_STAGE_NOT_VERIFIED")
     else:print(json.dumps(review(a.root,a.stage,a.tool,a.schemas,custody,runtime,lock),sort_keys=True))
 if __name__=="__main__":main()

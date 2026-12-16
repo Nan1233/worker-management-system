@@ -6,6 +6,25 @@ class LogTests(unittest.TestCase):
             script="$ErrorActionPreference='Stop'; . '"+str(HERE/"d6-private-log.ps1")+"'; Invoke-D6Private -Code NATIVE -Action { & python -c 'import sys; print(\"SYNTHETIC_PRIVATE_MARKER\"); sys.exit(7)'; Write-Output 'unreachable' }"
             p=subprocess.run(["pwsh","-NoProfile","-NonInteractive","-Command",script],env=dict(os.environ,RUNNER_TEMP=tmp),capture_output=True,text=True)
             self.assertNotEqual(p.returncode,0);self.assertNotIn("SYNTHETIC_PRIVATE_MARKER",p.stdout+p.stderr);self.assertNotIn(" PASS",p.stdout);self.assertIn("FAIL",p.stderr)
+    def test_prepare_diagnostic_allowlist(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("review",HERE/"d6-same-run-review.py")
+        d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)
+        for message,expected in [("npm lock version/name mismatch: SYNTHETIC_PRIVATE_MARKER","NPM_LOCK"),("logical component metadata conflict","COMPONENT_CONFLICT"),("CycloneDX schema validation failed: SYNTHETIC_PRIVATE_MARKER","SCHEMA"),("SYNTHETIC_PRIVATE_MARKER","VALUE")]:
+            self.assertEqual(d.prepare_reason(ValueError(message)),expected)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);diag=root/"safe.txt"
+            cli=subprocess.run([sys.executable,str(HERE/"d6-same-run-review.py"),"prepare",tmp,str(root/"stage"),tmp,str(root/"missing.json"),str(root/"runtime.json"),str(root/"lock.json"),"--prepare-diagnostic",str(diag)],capture_output=True,text=True)
+            self.assertNotEqual(cli.returncode,0)
+            self.assertEqual(diag.read_text(),"D6_PREPARE_INPUT_IO")
+            for value,visible in [("D6_PREPARE_GENERATOR_NPM_LOCK",True),("D6_PREPARE_GENERATOR_NPM_LOCK\\nSYNTHETIC_PRIVATE_MARKER",False),("D6_PREPARE_GENERATOR_SYNTHETIC_PRIVATE_MARKER",False)]:
+                diag.write_text(value)
+                script="$ErrorActionPreference='Stop'; . '"+str(HERE/"d6-private-log.ps1")+"'; Invoke-D6Private -Code STEP_9_PREPARE -PrepareDiagnostic '"+str(diag)+"' -Action { throw 'SYNTHETIC_PRIVATE_MARKER' }"
+                result=subprocess.run(["pwsh","-NoProfile","-NonInteractive","-Command",script],env=dict(os.environ,RUNNER_TEMP=tmp),capture_output=True,text=True)
+                self.assertNotEqual(result.returncode,0)
+                self.assertNotIn("SYNTHETIC_PRIVATE_MARKER",result.stdout+result.stderr)
+                self.assertEqual("D6_PREPARE_GENERATOR_NPM_LOCK" in result.stdout,visible)
+                self.assertNotIn(" PASS",result.stdout)
     def test_summary_allowlist(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);(root/"d6-stage").mkdir();(root/"d6-inputs").mkdir()

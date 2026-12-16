@@ -363,8 +363,10 @@ jobs:
           Invoke-D6Private -Code STEP_9_CAPTURE -Action {
             python desktop/scripts/task18/d6-collect-inputs.py $bundle desktop "$env:RUNNER_TEMP/ktc-gui" $tool $inputs $env:GITHUB_SHA $env:GITHUB_RUN_ID $node $python 2> "$env:RUNNER_TEMP/d6-capture-private.log"
           }
-          Invoke-D6Private -Code STEP_9_PREPARE -Action {
-            python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
+          $prepareDiagnostic="$env:RUNNER_TEMP/d6-prepare-safe-code.txt"
+          Remove-Item -LiteralPath $prepareDiagnostic -ErrorAction SilentlyContinue
+          Invoke-D6Private -Code STEP_9_PREPARE -PrepareDiagnostic $prepareDiagnostic -Action {
+            python desktop/scripts/task18/d6-same-run-review.py prepare $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool --prepare-diagnostic $prepareDiagnostic 2> "$env:RUNNER_TEMP/d6-prepare-private.log"
           }
           Invoke-D6Private -Code STEP_9_REVIEW -Action {
             python desktop/scripts/task18/d6-same-run-review.py review $bundle $stage "$env:RUNNER_TEMP/d6-cdx" "$inputs/custody.json" "$inputs/runtime.json" "$inputs/npm-lock.json" --tool $tool 2> "$env:RUNNER_TEMP/d6-review-private.log"
