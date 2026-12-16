@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-12-16T19:22:00+07:00",
+  "repository_head": "542235a418b2d476f92dd1674cf37dbbe32261a6",
+  "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+  "task19_source_acceptance": "PASS",
+  "live_verified": "BLOCKED_BY_EXECUTION_ENVIRONMENT",
+  "expected": {
+    "test_database": "worker_management_test",
+    "test_identity": "2cBABMjSVL8NUgZ.ktc_app_test",
+    "main_database": "worker_management",
+    "main_identity": "not_committed_or_exposed_in_source"
+  },
+  "checks": {
+    "test_database_identity": "NOT_EXECUTED",
+    "main_database_identity": "NOT_EXECUTED",
+    "test_grants": "NOT_EXECUTED",
+    "main_grants": "NOT_EXECUTED",
+    "test_to_main_denial": "NOT_EXECUTED",
+    "main_to_test_denial": "NOT_EXECUTED"
+  },
+  "execution_paths": {
+    "cloudflare_authenticated_live_path": "AUTHORIZATION_OR_LOGIN_REQUIRED_AND_DECLINED",
+    "github_actions": "NO_SOURCE_EVIDENCE_OF_TWO_DISTINCT_LIVE_TEST_MAIN_CREDENTIAL_SETS_AVAILABLE_TO_SAFE_VERIFIER",
+    "deployed_public_diagnostics": "INSUFFICIENT_FOR_GRANTS_AND_CROSS_DATABASE_DENIAL"
+  },
+  "safety": {
+    "database_mutations": 0,
+    "grant_changes": 0,
+    "secret_changes": 0,
+    "deployments": 0,
+    "publishes": 0,
+    "secrets_logged": false
+  },
+  "overall": "BLOCKED_NOT_PASS",
+  "note": "Disposable/synthetic evidence is not treated as live TiDB evidence. No equivalent closure inferred."
+}
