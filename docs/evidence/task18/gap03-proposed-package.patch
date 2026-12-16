@@ -1,0 +1,12 @@
+diff --git a/desktop/package.json b/desktop/package.json
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -162,3 +162,7 @@
+           "excelDateKey.cjs",
+-          "inspectionK2Workbook.cjs"
++          "inspectionK2Workbook.cjs",
++          "xlbvSavedSummary.cjs",
++          "xlbvMappingCandidate.cjs",
++          "xlbvWorkbookSheets.cjs",
++          "xlbvWorkbookArithmetic.cjs"
+         ]
