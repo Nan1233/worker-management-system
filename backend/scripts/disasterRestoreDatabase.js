@@ -3,6 +3,7 @@ try { require('dotenv').config(); } catch (_) { /* dry-run/static environments m
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { verifyBackupArtifact } = require('../services/disasterBackupArtifactService');
 const { defaultTargetDatabase, restoreId, assertSafeRestorePlan } = require('../services/disasterRestorePolicyService');
@@ -11,7 +12,7 @@ const { transition, safeFingerprint } = require('../services/disasterRestoreLife
 function arg(name){ const i=process.argv.indexOf(name); return i>=0 ? process.argv[i+1] : null; }
 const has=(name)=>process.argv.includes(name);
 function runNode(script,args,env){ return new Promise((resolve,reject)=>{ const child=spawn(process.execPath,[script,...args],{cwd:path.resolve(__dirname,'..'),env,stdio:'inherit'}); child.on('error',reject); child.on('exit',(code)=>code===0?resolve():reject(Object.assign(new Error(`${path.basename(script)} exit ${code}`),{code:'RESTORE_PHASE_FAILED',exitCode:code}))); }); }
-async function writeState(file,state){ await fs.mkdir(path.dirname(file),{recursive:true}); await fs.writeFile(file,JSON.stringify(state,null,2),'utf8'); }
+async function writeState(file,state){ await fs.mkdir(path.dirname(file),{recursive:true}); const temp=file+'.'+crypto.randomUUID()+'.tmp'; try { await fs.writeFile(temp,JSON.stringify(state,null,2),{encoding:'utf8',flag:'wx',mode:0o600}); await fs.rename(temp,file); } finally { await fs.rm(temp,{force:true}); } }
 function targetConfig(){
   const host=String(process.env.KTC_RESTORE_DB_HOST||'').trim(); const user=String(process.env.KTC_RESTORE_DB_USER||'').trim(); const password=String(process.env.KTC_RESTORE_DB_PASSWORD||'');
   if(!host||!user||!password) throw Object.assign(new Error('Thiếu KTC_RESTORE_DB_HOST/USER/PASSWORD'),{code:'RESTORE_TARGET_CREDENTIALS_REQUIRED'});
@@ -43,6 +44,7 @@ async function main(){
   const dryRun=has('--dry-run'); const id=arg('--restore-id')||restoreId(); const target=arg('--target-db')||process.env.KTC_RESTORE_TARGET_DB||defaultTargetDatabase();
   const targetHost=process.env.KTC_RESTORE_DB_HOST||''; const targetPort=process.env.KTC_RESTORE_DB_PORT||'4000';
   assertSafeRestorePlan({activeDb:process.env.DB_NAME,activeHost:process.env.DB_HOST,activePort:process.env.DB_PORT||'4000',targetDb:target,targetHost,targetPort,envClass:arg('--env-class')||process.env.KTC_RUNTIME_ENV_CLASS||process.env.KTC_RESTORE_ENV_CLASS,confirm:arg('--confirm'),dryRun});
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw Object.assign(new Error('Invalid restore ID'),{code:'RESTORE_ID_INVALID'});
   const stateFile=path.resolve(process.env.KTC_RESTORE_STATE_DIR||path.join(os.tmpdir(),'ktc-restore-state'),`${id}.json`);
   const state={
     restoreId:id,
@@ -63,7 +65,8 @@ async function main(){
     preCutoverActiveFingerprint:activeFingerprintFromEnv(),
     auditTrail:[],
   };
-  await writeState(stateFile,state);
+  await fs.mkdir(path.dirname(stateFile),{recursive:true});
+  await fs.writeFile(stateFile,JSON.stringify(state,null,2),{encoding:'utf8',flag:'wx',mode:0o600});
   try{
     Object.assign(state,transition(state,'VERIFYING_BACKUP',{operatorAction:'RESTORE_VERIFY_BACKUP_START'})); await writeState(stateFile,state);
     const artifact=await verifyBackupArtifact(file);
@@ -82,7 +85,7 @@ async function main(){
 
     const env={...process.env,DB_HOST:cfg.host,DB_PORT:String(cfg.port),DB_USER:cfg.user,DB_PASSWORD:cfg.password,DB_NAME:target,DB_SSL:process.env.KTC_RESTORE_DB_SSL||'true',KTC_RESTORE_LOW_LEVEL:'YES',KTC_RUNTIME_ENV_CLASS:'DISPOSABLE'};
     await runNode(path.join(__dirname,'restoreDatabaseBackupIntoTarget.js'),['--file',file],env);
-    Object.assign(state,transition(state,'VERIFYING_SCHEMA',{operatorAction:'RESTORE_VERIFY_DATABASE_CONTRACT'})); await writeState(stateFile,state);
+    Object.assign(state,transition(state,'MIGRATING',{operatorAction:'RESTORE_VERIFY_DATABASE_CONTRACT'})); await writeState(stateFile,state);
     await runNode(path.join(__dirname,'verifyDatabaseSchema.js'),[],env);
     Object.assign(state,transition(state,'VERIFYING',{operatorAction:'RESTORE_VERIFY_SCHEMA_AND_DATA'})); await writeState(stateFile,state);
     await runNode(path.join(__dirname,'verifyDatabaseSchema.js'),[],env); state.schemaReady=true; state.schemaStatus='READY';
