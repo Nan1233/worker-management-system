@@ -57,28 +57,7 @@ async function initializeSyntheticDatabase(connection) {
     }
     assert.deepEqual(await snapshot(),before);
     const [[legacy]]=await connection.query('SELECT physical_deduction_hours FROM machine_production_events WHERE id=90001');assert.equal(legacy.physical_deduction_hours,null);
-    const model=require('../../models/gcAccountingModel');
-    await connection.beginTransaction();
-    try{
-      for(const [workerId,workerDeductionHours] of [[90001,1],[90002,0]])await model.createWorkerGroup(connection,{workerId,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours});
-      const updated=await model.updateWorkerGroupHours(connection,{workerId:90001,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours:0,expectedVersion:1});
-      assert.equal(updated.group_version,2);
-      await assert.rejects(model.updateWorkerGroupHours(connection,{workerId:90001,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours:1,expectedVersion:1}),{code:'GC_GROUP_VERSION_CONFLICT'});
-      await model.updatePhysicalDeduction(connection,90001,0);
-      await connection.commit();
-    }catch(e){await connection.rollback();throw e;}
-    const [[zero]]=await connection.query('SELECT physical_deduction_hours FROM machine_production_events WHERE id=90001');assert.equal(Number(zero.physical_deduction_hours),0);assert.notEqual(zero.physical_deduction_hours,null);
-    const [groups]=await connection.query('SELECT worker_id,worker_deduction_hours,group_version FROM gc_worker_report_groups ORDER BY worker_id');assert.deepEqual(groups.map(g=>[Number(g.worker_id),Number(g.worker_deduction_hours),Number(g.group_version)]),[[90001,0,2],[90002,0,1]]);
-    console.log('TASK18_HISTORICAL_RC_UPGRADE_PASS');
-    // Remove only the isolated witnesses after asserting migration preservation;
-    // existing HTTP scenarios retain their own deterministic fixtures.
-    await connection.query('DELETE FROM gc_worker_report_groups WHERE worker_id IN (90001,90002)');
-    await connection.query('DELETE FROM production_report_snapshots WHERE report_id IN (90001,90002)');
-    await connection.query('DELETE FROM production_report_machine_lines WHERE id IN (90001,90002)');
-    await connection.query('DELETE FROM production_reports WHERE id IN (90001,90002)');
-    await connection.query('DELETE FROM machine_production_events WHERE id=90001');
-    await connection.query('DELETE FROM workers WHERE id IN (90001,90002)');
-    await connection.query('DELETE FROM users WHERE id IN (90001,90002)');
+    console.log('TASK18_HISTORICAL_RC_DDL_PRESERVATION_PASS');
     // Restore candidate-only structural additions needed by the existing harness.
     await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
     await connection.query("ALTER TABLE production_temp_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
@@ -101,6 +80,34 @@ async function initializeSyntheticDatabase(connection) {
 test.before(async () => {
   if (!h.enabled) return;
   ({ db: state.db } = await h.start({ initializeDatabase: initializeSyntheticDatabase }));
+  // Model imports are permitted only after the existing harness validates runtime and boots.
+  const connection=await state.db.getConnection();
+  try {
+    const day='2020-01-02';
+    const model=require('../../models/gcAccountingModel');
+    await connection.beginTransaction();
+    try{
+      for(const [workerId,workerDeductionHours] of [[90001,1],[90002,0]])await model.createWorkerGroup(connection,{workerId,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours});
+      const updated=await model.updateWorkerGroupHours(connection,{workerId:90001,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours:0,expectedVersion:1});
+      assert.equal(updated.group_version,2);
+      await assert.rejects(model.updateWorkerGroupHours(connection,{workerId:90001,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours:1,expectedVersion:1}),{code:'GC_GROUP_VERSION_CONFLICT'});
+      await model.updatePhysicalDeduction(connection,90001,0);
+      await connection.commit();
+    }catch(e){await connection.rollback();throw e;}
+    const [[zero]]=await connection.query('SELECT physical_deduction_hours FROM machine_production_events WHERE id=90001');assert.equal(Number(zero.physical_deduction_hours),0);assert.notEqual(zero.physical_deduction_hours,null);
+    const [groups]=await connection.query('SELECT worker_id,worker_deduction_hours,group_version FROM gc_worker_report_groups ORDER BY worker_id');assert.deepEqual(groups.map(g=>[Number(g.worker_id),Number(g.worker_deduction_hours),Number(g.group_version)]),[[90001,0,2],[90002,0,1]]);
+    console.log('TASK18_HISTORICAL_RC_UPGRADE_PASS');
+    // Remove only the isolated witnesses after asserting migration preservation;
+    // existing HTTP scenarios retain their own deterministic fixtures.
+    await connection.query('DELETE FROM gc_worker_report_groups WHERE worker_id IN (90001,90002)');
+    await connection.query('DELETE FROM production_report_snapshots WHERE report_id IN (90001,90002)');
+    await connection.query('DELETE FROM production_report_machine_lines WHERE id IN (90001,90002)');
+    await connection.query('DELETE FROM production_reports WHERE id IN (90001,90002)');
+    await connection.query('DELETE FROM machine_production_events WHERE id=90001');
+    await connection.query('DELETE FROM workers WHERE id IN (90001,90002)');
+    await connection.query('DELETE FROM users WHERE id IN (90001,90002)');
+  } finally { connection.release(); }
+
   await h.request('GET', '/api/health/ready');
   state.worker = await h.createUser(state.db, { username: 'gc-synthetic-1', role: 'worker', workerCode: '9101', processCodes: ['GC'] });
   state.historicalWorker = await h.createUser(state.db, { username: 'gc-synthetic-2', role: 'worker', workerCode: '9102', processCodes: ['GC'] });
