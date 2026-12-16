@@ -3,7 +3,7 @@ name: RC 2026-12-09 Safe Source Verification (no deploy)
 on:
   workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09]
+    branches: [fix/release-candidate-2026-12-09, validation/task18-windows-office2016]
     paths:
       - '.github/workflows/rc-2026-12-09-safe-verify.yml'
   pull_request:
@@ -230,3 +230,22 @@ jobs:
         env:
           SHARD_RESULT: ${{ needs.process-http-shard.result }}
         run: test "$SHARD_RESULT" = success
+
+  task20-integrated-source-gate:
+    if: github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task20]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Locked release/source contracts without deploy
+        run: |
+          set -euo pipefail
+          node --test tests/staging-release-gate-guard.test.cjs tests/staging-release-gate-timeout.test.cjs
+          node --test backend/tests/task19-jwt-audience.test.js backend/tests/refresh-environment-isolation.test.js backend/tests/task19-mobile-credential-isolation.test.js
+          node --check scripts/stagingReleaseGate.cjs
+          echo TASK20_INTEGRATED_SOURCE_GATE_PASS
