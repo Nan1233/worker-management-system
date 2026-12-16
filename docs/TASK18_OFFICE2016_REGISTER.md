@@ -600,3 +600,7 @@ Run 49768524424 / job 153321026778 SUCCESS at e1896f68932812ca80d902f67b9ddd3ba3
 
 ### OF10 isolation final checkpoint — 2026-12-16
 Run 49768976910 / job 153322568028 SUCCESS means capability probe completed only. Windows Server 2025 Datacenter; sandbox_exe=false; hypervisor_present=true; network_isolation_verified=false; application_started=false; OF10_BLOCK_ISOLATION_NOT_PROVEN. OF10 BLOCKED_ISOLATION; no upgrade/rollback execution. Stop hosted Windows OF10 experiments per Owner. Task18 OPEN, 2/10 sequential, official 17/20. See docs/evidence/task18/native-acceptance-kit.md for consolidated operator handoff. No candidate or live environment change.
+
+
+### Checklist 03 technical integration freeze — 2026-12-16
+Source 8be4d241fcbba7291ba332a2036ddbd1c93176a5; run 49770298296 / job 153327051535 SUCCESS, custody 4/4 and GUI self-test 16/16 PASS, upload skipped, no retained artifact. Evidence: docs/evidence/task18/custody-gui-run-49770298296.txt. Freeze technical integration within tested preflight scope: separate synthetic delivery and exact candidate roots, desktop tree identity, reparse/hardlink rejection, locked handle snapshot and mutation detection. Not a guarantee of later installer execution or hostile concurrent directory manipulation; no runtime authorization. Checklist 03 remains OPEN pending owner-authorized internal build/retention and actual verified kit. OF10 BLOCKED_ISOLATION; Task18 OPEN; 2/10 sequential, 17/20 official. Stop further GUI development and unrelated CI.

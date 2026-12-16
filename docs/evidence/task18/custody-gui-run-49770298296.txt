@@ -1,0 +1,23 @@
+Run 49770298296 job 153327051535 SUCCESS
+Source 8be4d241fcbba7291ba332a2036ddbd1c93176a5
+2026-12-16T10:02:12.4208026Z test_checkout_desktop_tree (__main__.CustodyTests.test_checkout_desktop_tree) ... ok
+2026-12-16T10:02:12.4425410Z test_inventory (__main__.CustodyTests.test_inventory) ... ok
+2026-12-16T10:02:12.4905017Z test_junction_and_hardlink (__main__.CustodyTests.test_junction_and_hardlink) ... ok
+2026-12-16T10:02:12.4954594Z test_mutation_during_hash (__main__.CustodyTests.test_mutation_during_hash) ... ok
+2026-12-16T10:02:12.4956181Z Ran 4 tests in 0.494s
+2026-12-16T10:02:45.7474354Z PASS payload extraction
+2026-12-16T10:02:45.7475427Z PASS bundled Python
+2026-12-16T10:02:45.7477279Z PASS bundled Node
+2026-12-16T10:02:45.7479977Z PASS external manifest rejection
+2026-12-16T10:02:45.7480725Z PASS COM harness
+2026-12-16T10:02:45.7481521Z PASS bundled delivery verifier rejects non-synthetic input on Unicode path
+2026-12-16T10:02:45.7482532Z PASS Unicode report ZIP roundtrip
+2026-12-16T10:02:45.7485181Z PASS bundled 7-Zip and PE verifier
+2026-12-16T10:02:45.7486011Z PASS trusted manifest pair
+2026-12-16T10:02:45.7488358Z PASS modified fixture manifest rejected
+2026-12-16T10:02:45.7489924Z PASS modified delivery manifest rejected
+2026-12-16T10:02:45.7491553Z PASS empty trust catalog rejected
+2026-12-16T10:02:45.7493750Z PASS candidate custody rejects invalid manifest
+2026-12-16T10:02:45.7495485Z PASS separate candidate and delivery roots
+2026-12-16T10:02:45.7497009Z PASS locked custody copy
+2026-12-16T10:02:45.7499240Z PASS unreviewed evidence and checksum refresh
