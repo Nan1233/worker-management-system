@@ -15,6 +15,7 @@ function keyOf(row, fields) {
     return value === null ? '∅' : value.replaceAll('|','||');
   }).join('|');
 }
+function identityOf(row, fields) { return Object.fromEntries(fields.map((field) => [field, scalar(row?.[field])])); }
 function numberOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
@@ -30,27 +31,27 @@ function index(rows, fields, label, findings) {
     map.set(key, group);
   }
   for (const [key, group] of map) {
-    if (group.length > 1) findings.push({type:'DUPLICATE',dataset:label,key,expected:1,actual:group.length});
+    if (group.length > 1) findings.push({type:'DUPLICATE',dataset:label.replace(/_(EXPECTED|ACTUAL)$/,''),key,identity:identityOf(group[0],fields),expected:1,actual:group.length});
   }
   return map;
 }
-function compareMetric(findings, dataset, key, field, expectedValue, actualValue) {
+function compareMetric(findings, dataset, key, field, expectedValue, actualValue, identity=null) {
   const expected = numberOrNull(expectedValue), actual = numberOrNull(actualValue);
   if (expected === null || actual === null) {
-    if (expected !== actual) findings.push({type:'NULL_MISMATCH',dataset,key,field,expected,actual});
+    if (expected !== actual) findings.push({type:'NULL_MISMATCH',dataset,key,identity,field,expected,actual});
     return;
   }
-  if (Math.abs(expected-actual)>1e-9) findings.push({type:'VALUE_MISMATCH',dataset,key,field,expected,actual});
+  if (Math.abs(expected-actual)>1e-9) findings.push({type:'VALUE_MISMATCH',dataset,key,identity,field,expected,actual});
 }
 function compareRows(findings, dataset, expectedRows, actualRows, fields, metrics=[]) {
   const expected=index(expectedRows,fields,dataset+'_EXPECTED',findings);
   const actual=index(actualRows,fields,dataset+'_ACTUAL',findings);
-  for(const [key,rows] of expected) if(!actual.has(key)) findings.push({type:'MISSING',dataset,key,expected:rows.length,actual:0});
-  for(const [key,rows] of actual) if(!expected.has(key)) findings.push({type:'UNEXPECTED',dataset,key,expected:0,actual:rows.length});
+  for(const [key,rows] of expected) if(!actual.has(key)) findings.push({type:'MISSING',dataset,key,identity:identityOf(rows[0],fields),expected:rows.length,actual:0});
+  for(const [key,rows] of actual) if(!expected.has(key)) findings.push({type:'UNEXPECTED',dataset,key,identity:identityOf(rows[0],fields),expected:0,actual:rows.length});
   for(const [key,left] of expected){
     const right=actual.get(key);
     if(!right||left.length!==1||right.length!==1) continue;
-    for(const field of metrics) compareMetric(findings,dataset,key,field,left[0][field],right[0][field]);
+    for(const field of metrics) compareMetric(findings,dataset,key,field,left[0][field],right[0][field],identityOf(left[0],fields));
   }
 }
 function aggregate(rows, fields, metric) {
@@ -69,7 +70,7 @@ function aggregate(rows, fields, metric) {
 }
 function compareAggregate(findings,dataset,expectedRows,actualRows,fields,metric){
   const left=aggregate(expectedRows,fields,metric),right=aggregate(actualRows,fields,metric);
-  for(const [key,v] of left) compareMetric(findings,dataset,key,metric,v.value,right.get(key)?.value??null);
+  for(const [key,v] of left) compareMetric(findings,dataset,key,metric,v.value,right.get(key)?.value??null,Object.fromEntries(fields.map((field,i)=>[field,key.split('|')[i]==='∅'?null:key.split('|')[i].replaceAll('||','|')])));
   for(const [key,v] of right) if(!left.has(key)) findings.push({type:'UNEXPECTED',dataset,key,expected:null,actual:v.value});
 }
 
