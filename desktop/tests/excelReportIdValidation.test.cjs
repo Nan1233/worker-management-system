@@ -14,7 +14,7 @@ async function fixture(t, ids, metaIds = [1], snapshot = { worker_code: '599' })
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet('ID TEST');
   const meta = wb.addWorksheet('_KTC_SYNC');
-  const columns = ['stt','id','workerCode','shift','product'].map((key,i)=>({key,index:i+1}));
+  const columns = ['stt','id','workerCode','shift','product',...(metaIds.length===0?['actualTime','ok']:[])].map((key,i)=>({key,index:i+1}));
   meta.getCell('A1').value = JSON.stringify({ version: EXCEL_SYNC_CONTRACT_VERSION, sheetName: sheet.name, processCode: 'MAI', columns });
   metaIds.forEach((id,i)=> {
     meta.getCell(i+3,1).value=id;
@@ -23,7 +23,7 @@ async function fixture(t, ids, metaIds = [1], snapshot = { worker_code: '599' })
   });
   sheet.getCell('A6').value='01/12/2026';
   ids.forEach((id,i)=> {
-    sheet.getRow(i+7).values=[i+1,id,'599','A','P1'];
+    sheet.getRow(i+7).values=[i+1,id,'599','A','P1',...(metaIds.length===0?[2,100]:[])];
   });
   const file=path.join(dir,'fixture.xlsx');
   await wb.xlsx.writeFile(file);
