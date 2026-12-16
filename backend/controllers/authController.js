@@ -1,3 +1,4 @@
+const { accessSignOptions } = require('../config/authAudience.cjs');
 const bcrypt = require("bcrypt");
 const { publicRoleFields } = require("../utils/roles");
 const crypto = require("crypto");
@@ -209,7 +210,7 @@ function generateAccessToken(user, familyId) {
         process.env.JWT_SECRET,
         {
             algorithm: 'HS256',
-            ...(['test','main','production'].includes(String(process.env.KTC_ENVIRONMENT || '').trim().toLowerCase()) ? { audience: `ktc-wms:${String(process.env.KTC_ENVIRONMENT).trim().toLowerCase()}` } : {}),
+            ...accessSignOptions(),
             expiresIn: ACCESS_TOKEN_EXPIRES_IN
         }
     );

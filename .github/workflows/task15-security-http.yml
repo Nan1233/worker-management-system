@@ -131,3 +131,20 @@ jobs:
             unset MYSQL_PWD
             echo "TASK19_DISPOSABLE_GRANTS_PASS $own -> $other denied"
           done
+
+  task19-jwt-isolation:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/validation/task18-windows-office2016' && contains(github.event.head_commit.message, '[task19-jwt]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/task19-jwt-audience.test.js tests/refresh-environment-isolation.test.js tests/cloudflare-deployment-profile.test.js

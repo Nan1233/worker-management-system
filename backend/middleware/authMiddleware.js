@@ -1,3 +1,4 @@
+const { accessVerifyOptions } = require('../config/authAudience.cjs');
 const profile = require('../utils/submitProfiler');
 const jwt = require("jsonwebtoken");
 const { assertActiveAccessSession } = require("../services/refreshSessionService");
@@ -31,7 +32,7 @@ module.exports = async (req,res,next) => {
     if (scheme !== "Bearer" || !token) return res.status(401).json({code:"TOKEN_MISSING",message:"Không có token"});
     let decoded;
     try {
-        decoded = profile.measure('jwt', () => jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'], ...(['test','main','production'].includes(String(process.env.KTC_ENVIRONMENT || '').trim().toLowerCase()) ? { audience: `ktc-wms:${String(process.env.KTC_ENVIRONMENT).trim().toLowerCase()}` } : {}) }));
+        decoded = profile.measure('jwt', () => jwt.verify(token, process.env.JWT_SECRET, accessVerifyOptions()));
     } catch (error) {
         return respondJwtFailure(res, error);
     }

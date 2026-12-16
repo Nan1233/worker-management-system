@@ -1,3 +1,4 @@
+const { accessVerifyOptions } = require('../config/authAudience.cjs');
 const jwt = require("jsonwebtoken");
 const { assertActiveAccessSession } = require("../services/refreshSessionService");
 const { effectiveRole, isSuperAdminRole } = require("../utils/roles");
