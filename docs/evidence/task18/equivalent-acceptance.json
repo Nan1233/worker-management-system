@@ -1,70 +1,70 @@
 {
-  "status": "PROPOSED_EQUIVALENT_SCOPE_NOT_OWNER_APPROVED",
+  "status": "CONDITIONAL_EQUIVALENT_METHOD_ACCEPTED_FINAL_RISK_DECISION_PENDING",
   "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
   "official_acceptance": false,
   "criteria": [
     {
       "id": "OF01",
       "status": "PARTIAL",
-      "scope": "OOXML compatibility target; no licensed Excel identity",
-      "evidence": "49768524424",
-      "risk": "Excel version-specific behavior not established",
+      "scope": "OOXML structure and editable reader compatibility",
+      "evidence": "49768524424,49771574666,49772141807",
+      "risk": "Excel 2016 version-specific behavior not proven",
       "native": "NOT_RUN"
     },
     {
       "id": "OF02",
       "status": "PARTIAL",
-      "scope": "Cross-engine open/save/reopen",
-      "evidence": "49715287196",
-      "risk": "Strict roundtrip failed metadata visibility",
+      "scope": "Independent editable open/save/reopen 9/9; LibreOffice roundtrip",
+      "evidence": "49772141807,49715287196",
+      "risk": "OpenPyXL does not preserve formula caches; native combined roundtrip not proven",
       "native": "NOT_RUN"
     },
     {
       "id": "OF03",
       "status": "PARTIAL",
-      "scope": "Cross-engine recalculation plus independent arithmetic oracle pending",
-      "evidence": "49715287196",
-      "risk": "No complete formula execution coverage",
+      "scope": "LibreOffice recalculation and independent decimal oracle 9/9",
+      "evidence": "49715287196,49771574666",
+      "risk": "Full Excel formula semantics not proven",
       "native": "NOT_RUN"
     },
     {
       "id": "OF04",
       "status": "PARTIAL",
-      "scope": "Stored blank/zero and fractional fixture contract",
-      "evidence": "49768524424",
-      "risk": "Roundtrip semantic coverage incomplete",
+      "scope": "Stored blank/zero/fractional values and cross-engine data checks",
+      "evidence": "49768524424,49771574666,49715287196",
+      "risk": "Complete native roundtrip semantics not proven",
       "native": "NOT_RUN"
     },
     {
       "id": "OF05",
       "status": "PARTIAL",
-      "scope": "Cross-engine error scan and stored error scan",
-      "evidence": "49715287196",
-      "risk": "Not exhaustive formula error behavior",
+      "scope": "Stored and cross-engine formula error scans",
+      "evidence": "49771574666,49715287196",
+      "risk": "Excel-specific calculation errors not excluded",
       "native": "NOT_RUN"
     },
     {
       "id": "OF06",
       "status": "PARTIAL",
-      "scope": "ZIP/OOXML structural oracle pending",
-      "evidence": "",
-      "risk": "No repair prompt witness or complete schema validation",
+      "scope": "ZIP/XML integrity and independent reader open/save",
+      "evidence": "49771574666,49772141807",
+      "risk": "No repair prompt witness or exhaustive schema validation",
       "native": "NOT_RUN"
     },
     {
       "id": "OF07",
-      "status": "FAIL",
-      "scope": "LibreOffice strict metadata preservation",
-      "evidence": "49715287196",
-      "risk": "veryHidden not preserved; original workbook integrity separate",
+      "status": "PASS_EQUIVALENT",
+      "scope": "Scoped editable OOXML metadata, report identity, formulas/styles and merges preserved 9/9",
+      "evidence": "49772141807,49771574666",
+      "risk": "LibreOffice veryHidden failure retained; OpenPyXL formula caches not verified; not native Excel",
       "native": "NOT_RUN"
     },
     {
       "id": "OF08",
       "status": "PARTIAL",
-      "scope": "Electron synthetic E2E and two-process restart; candidate security regression",
-      "evidence": "49747407883,49752799362",
-      "risk": "Installed exact candidate and real chooser not exercised",
+      "scope": "Actual source Electron UI import/export/stale and restart; exact candidate security tests",
+      "evidence": "49715939701,49747407883,49752799362,49748017153,49748017313",
+      "risk": "Native chooser and installed exact candidate startup not proven; no safe integrated run",
       "native": "NOT_RUN"
     },
     {
@@ -78,11 +78,11 @@
     {
       "id": "OF10",
       "status": "PARTIAL",
-      "scope": "Exact NSIS install/hash/uninstall and synthetic lifecycle",
-      "evidence": "49755556471",
-      "risk": "Exact installed startup, historical upgrade/rollback, signing disposition and isolation unresolved",
+      "scope": "Exact NSIS install/hash/uninstall and package inventory; candidate portable safety and synthetic lifecycle",
+      "evidence": "49755556471,49738246996,49752799362,49768976910",
+      "risk": "Historical baseline upgrade/rollback and installed startup not proven; OS isolation not proven; unsigned",
       "native": "NOT_RUN"
     }
   ],
-  "closure": "NOT_ELIGIBLE"
+  "closure": "NOT_ELIGIBLE_WITHOUT_EXPLICIT_RESIDUAL_RISK_DISPOSITION"
 }
