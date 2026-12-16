@@ -1,0 +1,61 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const os=require('node:os');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const zlib=require('node:zlib');
+const {verifyBackupArtifact,SUPPORTED_FORMAT}=require('../services/disasterBackupArtifactService');
+const secret='synthetic-fixture-only';
+async function fixture(t,{encrypted=true,incomplete=false}={}){
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-recovery-'));
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'fixture.jsonl.gz'+(encrypted?'.enc':''));
+ const manifest={format:SUPPORTED_FORMAT,created_at:'2026-12-16T00:00:00Z',database:'synthetic',tables:{reports:{rows:1}},encrypted};
+ const snapshot={id:1,sx3_score:null,hours:0,approved_snapshot:{plan:100}};
+ const records=[{type:'meta',...manifest,table_count:1},{type:'schema',table:'reports',create_sql:'fixture schema text'},{type:'row',table:'reports',data:snapshot},{type:'table_end',table:'reports',rows:1}];
+ if(!incomplete)records.push({type:'end',tables:manifest.tables});
+ let bytes=zlib.gzipSync(records.map(x=>JSON.stringify(x)).join('\n')+'\n');
+ if(encrypted){
+  const salt=crypto.randomBytes(16),iv=crypto.randomBytes(12);
+  const cipher=crypto.createCipheriv('aes-256-gcm',crypto.scryptSync(secret,salt,32),iv);
+  bytes=Buffer.concat([cipher.update(bytes),cipher.final()]);
+  await fs.writeFile(file+'.crypto.json',JSON.stringify({algorithm:'aes-256-gcm',kdf:'scrypt',salt:salt.toString('base64'),iv:iv.toString('base64'),auth_tag:cipher.getAuthTag().toString('base64')}));
+ }
+ const sha256=crypto.createHash('sha256').update(bytes).digest('hex');
+ await fs.writeFile(file,bytes);
+ await fs.writeFile(file+'.sha256',sha256+'  '+path.basename(file)+'\n');
+ await fs.writeFile(file+'.manifest.json',JSON.stringify({...manifest,sha256}));
+ return {file,sha256,snapshot};
+}
+test('valid encrypted and plaintext artifacts produce verification evidence',async t=>{
+ for(const encrypted of [true,false]){
+  const f=await fixture(t,{encrypted});
+  const result=await verifyBackupArtifact(f.file,{encryptionSecret:secret});
+  assert.equal(result.success,true);assert.equal(result.sha256,f.sha256);
+  assert.equal(result.rowCount,1);assert.equal(result.tableCount,1);
+  assert.equal(result.metadata.encrypted,encrypted);
+ }
+});
+test('wrong key and authentication tag reject',async t=>{
+ const f=await fixture(t);
+ await assert.rejects(verifyBackupArtifact(f.file,{encryptionSecret:'wrong'}));
+ const p=f.file+'.crypto.json',m=JSON.parse(await fs.readFile(p,'utf8'));
+ const tag=Buffer.from(m.auth_tag,'base64');tag[0]^=1;m.auth_tag=tag.toString('base64');
+ await fs.writeFile(p,JSON.stringify(m));
+ await assert.rejects(verifyBackupArtifact(f.file,{encryptionSecret:secret}));
+});
+test('missing artifact, missing manifest and modified bytes reject',async t=>{
+ const a=await fixture(t);await fs.unlink(a.file);
+ await assert.rejects(verifyBackupArtifact(a.file,{encryptionSecret:secret}),{code:'BACKUP_FILE_UNREADABLE'});
+ const b=await fixture(t);await fs.unlink(b.file+'.manifest.json');
+ await assert.rejects(verifyBackupArtifact(b.file,{encryptionSecret:secret}),{code:'BACKUP_MANIFEST_INVALID'});
+ const c=await fixture(t);await fs.appendFile(c.file,'changed');
+ await assert.rejects(verifyBackupArtifact(c.file,{encryptionSecret:secret}),{code:'BACKUP_CHECKSUM_MISMATCH'});
+});
+test('authenticated but incomplete backup rejects before fixture mutation',async t=>{
+ const f=await fixture(t,{incomplete:true});
+ const target=structuredClone(f.snapshot);
+ await assert.rejects(async()=>{await verifyBackupArtifact(f.file,{encryptionSecret:secret});target.hours=99;},{code:'BACKUP_END_MARKER_INVALID'});
+ assert.deepEqual(target,f.snapshot);
+});
