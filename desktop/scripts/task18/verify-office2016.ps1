@@ -123,7 +123,10 @@ try{
    $book=$excel.Workbooks.Open($copy,0,$true,$missing,$missing,$missing,$true,$missing,$missing,$false,$false,$missing,$false,$true,0)
    $sheet=$book.Worksheets.Item($case.sheet);$excel.CalculateFullRebuild();Scan-Errors $book
    Require ((Snapshot $sheet $case.checks) -ceq $before) 'Value/formula/format changed after native save/reopen'
-   Require ([string]$book.Worksheets.Item('_KTC_SYNC').Range('A1').Value2 -ceq [string]$case.syncA1) 'Metadata changed after save'
+   $sync=$book.Worksheets.Item('_KTC_SYNC')
+   Require ($sync.Visible -eq 2) 'Sync sheet not very hidden after save/reopen'
+   Require ([string]$sync.Range('A1').Value2 -ceq [string]$case.syncA1) 'Metadata changed after save'
+   Require ($sheet.Cells.Item($case.row,$case.idCol).Value2 -eq $case.id) 'Report ID changed after save/reopen'
    Require ((Hash $input) -eq $case.sha256) 'Original modified'
    Record ("OF-02/03/05/07:"+$case.code) 'PASS' ("Native open/recalc/save/reopen "+(Hash $copy))
   }catch{Record ("Workbook:"+$case.code) 'FAIL' $_.Exception.Message}finally{if($null -ne $book){$book.Close($false)}}

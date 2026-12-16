@@ -1938,5 +1938,35 @@
       "full_runtime": "NOT_RUN",
       "target_mutation": false
     }
+  },
+  "fixed_execution_checkpoint": {
+    "current": "OF-01–07 Office",
+    "order": [
+      "OF-08 Functional",
+      "OF-01–07 Office",
+      "OF-08 Native Desktop",
+      "OF-09 NAS",
+      "OF-10 Installer and GAP-03 packaging",
+      "Independent review and 18.2 closure",
+      "Final Closure 18.3"
+    ],
+    "functional_of08": "8/8 scoped lock 7b18087109145884f7d40f432edf35674f8dd020",
+    "office_native": "NOT_RUN",
+    "office_harness_post_reopen_assertions": "SOURCE_CORRECTED_NOT_RUN",
+    "cross_engine_strict": "FAIL_9_METADATA_VISIBILITY",
+    "official_acceptance": false,
+    "review": "NOT_APPROVED",
+    "status_by_criterion": {
+      "OF-01": "BLOCKED",
+      "OF-02": "PARTIAL",
+      "OF-03": "PARTIAL",
+      "OF-04": "PARTIAL",
+      "OF-05": "PARTIAL",
+      "OF-06": "BLOCKED",
+      "OF-07": "PARTIAL",
+      "OF-08": "PARTIAL",
+      "OF-09": "PARTIAL",
+      "OF-10": "PARTIAL"
+    }
   }
 }
