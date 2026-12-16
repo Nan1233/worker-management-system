@@ -1,80 +1,83 @@
 {
   "release_id": "R02-Database-first",
-  "generated_at": "2026-12-16T20:22:40+07:00",
+  "generated_at": "2026-12-16",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
-  "workflow_run_id": 49806680807,
-  "job_id": 153452526637,
-  "commit_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "head_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_run_id": 49810281958,
+  "job_id": 153465202448,
+  "commit_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_url": "https://github.com/Nan1233/worker-management-system/actions/runs/49810281958",
   "limitations": [
-    "Database-free GitHub-hosted runner only.",
-    "No SQL executed; no live MAIN/TEST connection; no disposable database DDL replay.",
-    "No backup or restore operation performed.",
-    "Source-level and runtime-with-isolated-executor tests are not live database integration evidence."
+    "No MAIN or TEST database connection or SQL execution.",
+    "All DB-shaped adapters and fixtures are isolated test fixtures; not live database integration evidence.",
+    "No deploy, publish, migration replay, backup or restore performed.",
+    "The 132 tests are a mixture of source-level, unit/component, isolated-process and workbook-fixture tests; they are not 132 live API/database tests.",
+    "CAN/EP locking behavior is tested with isolated query fixtures and modeled concurrency, not real TiDB transaction contention.",
+    "ExcelJS round-trip is a disposable workbook fixture; it does not verify the company's live Excel files or Office 2016/NAS behavior."
   ],
   "category": "runtime-regression",
   "status": "PASS",
-  "test_count": 8,
-  "passed": 8,
+  "test_count": 132,
+  "passed": 132,
   "failed": 0,
-  "results": [
+  "skipped": 0,
+  "groups": [
     {
-      "test_id": "DBF-001 historical SQL and manifest retained as archives",
+      "test_id": "R02-RT-STARTUP",
+      "category": "isolated-process-runtime",
       "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
+      "expected": "Production rejects missing required env before listener; development serves liveness but readiness remains 503 until DB available",
+      "actual": "4/4 passed; HTTP live=200, ready=503, schemaReady=false, schemaContractVersion=28; startup failure logged and exits under configured policy",
+      "assertion": "Process output and real HTTP responses asserted",
+      "evidence_source": "job 153465202448, startup step"
     },
     {
-      "test_id": "DBF-002 package scripts do not expose migration runner",
+      "test_id": "R02-RT-GC",
+      "category": "unit/component-with-fixtures",
       "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
+      "expected": "GC shared machine time counted once; worker accounting, snapshot identity and NULL/0 preserved",
+      "actual": "29/29 passed across monthly/shared-event and snapshot lifecycle groups",
+      "assertion": "Expected totals, deduplication, identity and NULL-vs-zero assertions passed",
+      "evidence_source": "job 153465202448, GC steps"
     },
     {
-      "test_id": "DBF-003 Cloudflare Worker has no migration status or manifest lookup",
+      "test_id": "R02-RT-LIFECYCLE",
+      "category": "unit/component-with-isolated-adapter",
       "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
+      "expected": "Approved edit concurrency, duplicate protection, retry identity and request fingerprint semantics",
+      "actual": "12/12 passed",
+      "assertion": "Conflict codes, prior-result idempotency, duplicate challenge and serialization assertions passed",
+      "evidence_source": "job 153465202448, lifecycle steps"
     },
     {
-      "test_id": "DBF-004 no migration runtime variables",
+      "test_id": "R02-RT-CANEP-AUTH",
+      "category": "unit/component-with-query-fixtures",
       "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
+      "expected": "CAN/EP capacity and independent hours, validation, process scope and role permission matrix",
+      "actual": "40/40 passed after normalizing missing participation interval parameters to SQL NULL",
+      "assertion": "All scoped SQL parameters, concurrency models, validation and authorization assertions passed",
+      "evidence_source": "job 153465202448, CAN/EP step"
     },
     {
-      "test_id": "DBF-005 manual SQL distinct from historical manifest",
+      "test_id": "R02-RT-EXCEL",
+      "category": "workbook-fixture-roundtrip-and-contract",
       "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
+      "expected": "Template mapping, formulas, process sheets, approved Excel create contract and workbook read-back",
+      "actual": "32/32 passed; ExcelJS fixture written to temp exportRoot, reopened with ExcelJS and verified",
+      "assertion": "Workbook sheet/header/value/formula assertions passed",
+      "evidence_source": "job 153465202448, Excel step"
     },
     {
-      "test_id": "DBF-006 runtime/build entrypoints contain no migration invocation",
+      "test_id": "R02-RT-SCHEMA",
+      "category": "static-source-contract",
       "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
-    },
-    {
-      "test_id": "DBF-007 schema mismatch fails closed; executor issued SELECT-only metadata queries",
-      "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
-    },
-    {
-      "test_id": "DBF-008 canonical schema parser returns internally consistent tables/indexes",
-      "status": "PASS",
-      "expected": "Assertion succeeds",
-      "actual": "Assertion passed in GitHub Actions",
-      "evidence_source": "job 153452526637"
+      "expected": "Canonical source schema parses and table/column/index contract is consistent",
+      "actual": "7/7 passed; 52 tables in canonical source",
+      "assertion": "Canonical contract suite passed",
+      "evidence_source": "job 153465202448, schema step"
     }
   ],
-  "database_integration_status": "NOT_EXECUTED"
+  "database_integration_status": "NOT_EXECUTED",
+  "production_excel_verification": "NOT_EXECUTED"
 }

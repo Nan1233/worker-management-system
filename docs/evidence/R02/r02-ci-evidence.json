@@ -1,48 +1,92 @@
 {
   "release_id": "R02-Database-first",
-  "generated_at": "2026-12-16T20:22:40+07:00",
+  "generated_at": "2026-12-16",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
-  "workflow_run_id": 49806680807,
-  "job_id": 153452526637,
-  "commit_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "head_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_run_id": 49810281958,
+  "job_id": 153465202448,
+  "commit_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_url": "https://github.com/Nan1233/worker-management-system/actions/runs/49810281958",
   "limitations": [
-    "Database-free GitHub-hosted runner only.",
-    "No SQL executed; no live MAIN/TEST connection; no disposable database DDL replay.",
-    "No backup or restore operation performed.",
-    "Source-level and runtime-with-isolated-executor tests are not live database integration evidence."
+    "No MAIN or TEST database connection or SQL execution.",
+    "All DB-shaped adapters and fixtures are isolated test fixtures; not live database integration evidence.",
+    "No deploy, publish, migration replay, backup or restore performed."
   ],
   "category": "ci",
   "status": "PASS",
-  "results": [
+  "job_conclusion": "success",
+  "checks": [
     {
-      "test_id": "R02-CI-STATIC-SOURCE",
+      "test_id": "R02-CI-SOURCE",
       "status": "PASS",
-      "expected": "npm run check succeeds",
+      "expected": "npm run check passes",
       "actual": "Syntax OK: 290 JavaScript files",
-      "evidence_source": "GitHub Actions job 153452526637 logs"
+      "evidence_source": "GitHub Actions job logs"
     },
     {
-      "test_id": "R02-CI-DB-FIRST",
+      "test_id": "R02-CI-DBFIRST",
       "status": "PASS",
-      "expected": "8 database-first tests pass",
+      "expected": "8 database-first tests",
       "actual": "8 passed, 0 failed",
       "evidence_source": "node --test tests/database-first-no-migrations.test.js"
     },
     {
-      "test_id": "R02-CI-CANONICAL",
+      "test_id": "R02-CI-STARTUP",
       "status": "PASS",
-      "expected": "7 canonical schema tests pass",
+      "expected": "4 startup tests",
+      "actual": "4 passed, 0 failed",
+      "evidence_source": "node --test tests/runtime-initialization-gate.test.js tests/runtime-startup-isolated.test.js"
+    },
+    {
+      "test_id": "R02-CI-GC",
+      "status": "PASS",
+      "expected": "29 GC accounting tests",
+      "actual": "26 monthly/shared-event + 3 snapshot lifecycle; all passed",
+      "evidence_source": "GC workflow steps"
+    },
+    {
+      "test_id": "R02-CI-LIFECYCLE",
+      "status": "PASS",
+      "expected": "12 lifecycle/idempotency/concurrency tests",
+      "actual": "4 approved-edit + 4 duplicate retry + 4 request fingerprint/lock; all passed",
+      "evidence_source": "Lifecycle workflow steps"
+    },
+    {
+      "test_id": "R02-CI-CANEP-AUTH",
+      "status": "PASS",
+      "expected": "40 CAN/EP and authorization tests",
+      "actual": "40 passed, 0 failed",
+      "evidence_source": "node --test CAN/EP and authorization regression group"
+    },
+    {
+      "test_id": "R02-CI-EXCEL",
+      "status": "PASS",
+      "expected": "32 Excel contract and workbook tests",
+      "actual": "32 passed, 0 failed; ExcelJS workbook fixture exported to temp file and read back",
+      "evidence_source": "Excel export and round-trip workflow step"
+    },
+    {
+      "test_id": "R02-CI-SCHEMA",
+      "status": "PASS",
+      "expected": "7 canonical schema tests",
       "actual": "7 passed, 0 failed",
       "evidence_source": "node --test tests/canonical-schema-contract.test.js"
     },
     {
-      "test_id": "R02-CI-NO-DB-SECRETS",
+      "test_id": "R02-CI-NODB",
       "status": "PASS",
-      "expected": "No DB connection variables supplied",
+      "expected": "No database credentials available to job",
       "actual": "DATABASE_CONNECTION_SECRETS_ABSENT",
-      "evidence_source": "GitHub Actions job 153452526637 logs"
+      "evidence_source": "GitHub Actions job logs"
     }
-  ]
+  ],
+  "totals": {
+    "tests": 132,
+    "passed": 132,
+    "failed": 0,
+    "skipped": 0,
+    "blocked": 0
+  },
+  "workflow_steps": "All 16 execution steps completed successfully; job conclusion success."
 }

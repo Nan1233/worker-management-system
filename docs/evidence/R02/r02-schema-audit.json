@@ -1,17 +1,19 @@
 {
   "release_id": "R02-Database-first",
-  "generated_at": "2026-12-16T20:22:40+07:00",
+  "generated_at": "2026-12-16",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
-  "workflow_run_id": 49806680807,
-  "job_id": 153452526637,
-  "commit_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "head_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_run_id": 49810281958,
+  "job_id": 153465202448,
+  "commit_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_url": "https://github.com/Nan1233/worker-management-system/actions/runs/49810281958",
   "limitations": [
-    "Database-free GitHub-hosted runner only.",
-    "No SQL executed; no live MAIN/TEST connection; no disposable database DDL replay.",
-    "No backup or restore operation performed.",
-    "Source-level and runtime-with-isolated-executor tests are not live database integration evidence."
+    "No MAIN or TEST database connection or SQL execution.",
+    "All DB-shaped adapters and fixtures are isolated test fixtures; not live database integration evidence.",
+    "No deploy, publish, migration replay, backup or restore performed.",
+    "Static source parsing does not prove MAIN/TEST schema equality, deployed migration prerequisites, data preservation or DDL compatibility.",
+    "Migration ordering/dependency graph is not certified; no migration replay or rollback test performed."
   ],
   "category": "schema-audit",
   "status": "PASS",
@@ -26,26 +28,22 @@
   "foreign_key_declarations": 0,
   "check_constraint_declarations": 0,
   "canonical_parser_contract_version": 28,
+  "canonical_contract_tests": {
+    "status": "PASS",
+    "passed": 7,
+    "failed": 0,
+    "workflow_run_id": 49810281958,
+    "job_id": 153465202448
+  },
+  "migration_audit_file": "docs/evidence/R02/r02-migration-audit.json",
   "findings": [
-    "Canonical parser and canonical-schema contract suite pass.",
-    "Existing test asserts all canonical tables/columns/indexes conform to parser contract.",
-    "Source has zero declared foreign-key constraints and zero CHECK constraints; not independently judged missing without an explicit business requirement.",
-    "Live schema comparison remains NOT_EXECUTED."
+    "Canonical source parser and bidirectional contract suite pass.",
+    "Source declares zero FK and zero CHECK constraints; no unsupported assertion that these are required was made.",
+    "Migration manifest has 44 historical entries; 9 migration SQL files are currently present in backend/migrations.",
+    "The manifest contains 060_schema_gaps_encoding_updated_by_standard_source_20261022.sql which is absent from the current directory; 060_remove_product_aliases.sql and 067_manual_idempotency_lookup_indexes.sql are unlisted manual files.",
+    "062/065/066 contain unguarded ADD COLUMN operations; 063 contains unguarded MODIFY COLUMN operations; 060_remove_product_aliases is destructive; 067 is manual-only with metadata guards."
   ],
-  "results": [
-    {
-      "test_id": "R02-SCHEMA-STATIC-001",
-      "status": "PASS",
-      "expected": "Canonical source parse succeeds",
-      "actual": "52 tables parsed; 7 canonical tests passed",
-      "evidence_source": "GitHub Actions job 153452526637"
-    },
-    {
-      "test_id": "R02-SCHEMA-LIVE-001",
-      "status": "NOT_EXECUTED",
-      "expected": "Compare actual MAIN/TEST information_schema",
-      "actual": null,
-      "evidence_source": null
-    }
-  ]
+  "live_schema_audit": "NOT_EXECUTED",
+  "main_schema": "NOT_EXECUTED",
+  "test_schema": "NOT_EXECUTED"
 }

@@ -1,72 +1,81 @@
 {
   "release_id": "R02-Database-first",
-  "generated_at": "2026-12-16T20:22:40+07:00",
+  "generated_at": "2026-12-16",
   "repository": "Nan1233/worker-management-system",
   "branch": "release/integration-2026-12-16",
-  "head_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
-  "workflow_run_id": 49806680807,
-  "job_id": 153452526637,
-  "commit_sha": "8f9e0663b6bd2012a40636ffd3141165f1e8a7e6",
+  "head_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_run_id": 49810281958,
+  "job_id": 153465202448,
+  "commit_sha": "5000bcbd5f645a003ebdf01869abb1569b96f747",
+  "workflow_url": "https://github.com/Nan1233/worker-management-system/actions/runs/49810281958",
   "limitations": [
-    "Database-free GitHub-hosted runner only.",
-    "No SQL executed; no live MAIN/TEST connection; no disposable database DDL replay.",
-    "No backup or restore operation performed.",
-    "Source-level and runtime-with-isolated-executor tests are not live database integration evidence."
+    "No MAIN or TEST database connection or SQL execution.",
+    "All DB-shaped adapters and fixtures are isolated test fixtures; not live database integration evidence.",
+    "No deploy, publish, migration replay, backup or restore performed."
   ],
   "category": "release-readiness",
   "overall_status": "IN_PROGRESS",
   "readiness_score": "0/10",
   "r02_status": "IN_PROGRESS",
+  "gate_counts": {
+    "pass": 0,
+    "fail": 0,
+    "blocked": 4,
+    "in_progress": 6,
+    "not_executed_subchecks": true
+  },
   "gates": [
     {
       "gate": "R01",
       "status": "IN_PROGRESS",
-      "evidence": "No new evidence in this execution"
+      "evidence": "Existing release register; candidate reconciliation remains outstanding"
     },
     {
       "gate": "R02",
       "status": "IN_PROGRESS",
-      "evidence": "Database-free CI run 49806680807 PASS; live schema, DDL and restore not executed"
+      "evidence": "Commit 033e606f fixes CAN/EP SQL NULL binding; run 49810281958/job 153465202448 PASS, 132/132 tests; static schema/migration audit committed",
+      "blocker": "Live MAIN/TEST schema comparison, disposable DDL replay, actual backup/restore and data-preservation verification NOT_EXECUTED"
     },
     {
       "gate": "R03",
       "status": "BLOCKED",
-      "evidence": "Prior register: authorized runtime identity/grant checks unavailable"
+      "evidence": "Existing live TiDB identity/grant/denial verification blocker"
     },
     {
       "gate": "R04",
       "status": "IN_PROGRESS",
-      "evidence": "No aligned full candidate verification in this execution"
+      "evidence": "Prior RC build/security/performance evidence remains scoped to prior candidate"
     },
     {
       "gate": "R05",
       "status": "IN_PROGRESS",
-      "evidence": "No candidate frontend runtime verification in this execution"
+      "evidence": "Frontend build and candidate-specific TEST runtime remain pending"
     },
     {
       "gate": "R06",
       "status": "IN_PROGRESS",
-      "evidence": "No installed package update lifecycle evidence in this execution"
+      "evidence": "Installed package update lifecycle remains unverified"
     },
     {
       "gate": "R07",
       "status": "BLOCKED",
-      "evidence": "Native Office/NAS operational evidence outstanding"
+      "evidence": "Native Office 2016/NAS/installed export operational verification pending"
     },
     {
       "gate": "R08",
       "status": "BLOCKED",
-      "evidence": "TEST deployment and isolated E2E not authorized/executed"
+      "evidence": "Authorized TEST deployment and isolated E2E not executed"
     },
     {
       "gate": "R09",
       "status": "IN_PROGRESS",
-      "evidence": "Backup plan source exists; actual backup/restore drill NOT_EXECUTED"
+      "evidence": "Recovery plan exists; actual backup/restore and rollback drill NOT_EXECUTED"
     },
     {
       "gate": "R10",
       "status": "BLOCKED",
-      "evidence": "Mandatory release gates remain open"
+      "evidence": "Mandatory release gates, signing, distribution and release approvals remain open"
     }
-  ]
+  ],
+  "release_decision": "DO_NOT_RELEASE"
 }
