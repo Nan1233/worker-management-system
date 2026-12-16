@@ -2316,5 +2316,26 @@
       "signing review",
       "independent approval"
     ]
+  },
+  "mapping_provenance_trace": {
+    "status": "SEARCH_COMPLETE_WITHIN_SCOPE_OWNER_DEFINITION_REQUIRED",
+    "unresolved": [
+      "D7",
+      "F",
+      "G",
+      "H"
+    ],
+    "history": [
+      "8c12edfa34bd3f2aa7b7a7a9895471e3f7694b2a",
+      "894d7d07d819ebf96e63b813b12c91ad451e767f",
+      "5d230f0b2d91f2736c94eddec0c44bb73701c032"
+    ],
+    "pr396_comments": 2,
+    "pr396_reviews": 0,
+    "matching_commit_search_results": 0,
+    "matching_issue_search_results": 0,
+    "search_exhaustive": false,
+    "policy_changed": false,
+    "approval": false
   }
 }
