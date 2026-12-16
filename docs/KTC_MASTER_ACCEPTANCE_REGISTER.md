@@ -637,3 +637,8 @@ Run 49755556471 / job 153277374568 SUCCESS. Raw CI log confirms EXACT_CANDIDATE_
 
 ### Task18 custody / GUI technical checkpoint
 Candidate custody is required before Office execution; independently supplied custody manifest and both package hashes are checked, alongside embedded manifest trust. GUI technical CI and isolated regression requested; results pending verification. Task18 remains OPEN; no native acceptance or distribution approval claimed.
+
+### Verified technical evidence — 2026-12-16
+- Source 69f171e3189ca2f135d1897bfc94abf84233cea5: isolated regression run 49766206599 job 153313172608 SUCCESS (all three steps); GUI run 49766206626 job 153313171760 SUCCESS, 12 raw self-test PASS lines, upload skipped, cleanup success, zero artifacts.
+- Delivery run 49766206753 observed in progress, zero artifacts at inspection; publisher run 49766206530 publish skipped. Cancellation unavailable via connector. GUI trigger separated from shared technical marker.
+- Technical only; native acceptance and independent review remain OPEN; no distribution approval.

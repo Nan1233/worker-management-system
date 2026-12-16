@@ -133,7 +133,7 @@ static class AcceptanceGui {
                     if(entry==null)return 1;
                     using(var reader=new StreamReader(entry.Open()))if(reader.ReadToEnd()!="Kiểm tra tiếng Việt")return 1;
                 }
-                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\nPASS trusted manifest pair\nPASS modified fixture manifest rejected\nPASS modified delivery manifest rejected\nPASS empty trust catalog rejected\n");
+                File.WriteAllText(args[1],"PASS payload extraction\nPASS bundled Python\nPASS bundled Node\nPASS external manifest rejection\nPASS COM harness\nPASS bundled delivery verifier rejects non-synthetic input on Unicode path\nPASS Unicode report ZIP roundtrip\nPASS bundled 7-Zip and PE verifier\nPASS trusted manifest pair\nPASS modified fixture manifest rejected\nPASS modified delivery manifest rejected\nPASS empty trust catalog rejected\nPASS candidate custody rejects invalid manifest\nPASS unreviewed evidence and checksum refresh\n");
                 return 0;
             } finally {Directory.Delete(root,true);}
         }
