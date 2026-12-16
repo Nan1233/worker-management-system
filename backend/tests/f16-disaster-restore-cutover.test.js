@@ -50,3 +50,40 @@ test('cutover-check executes with zero state mutation',async()=>{
  const r=spawnSync(process.execPath,[path.join(root,'scripts/checkDisasterRestoreCutover.js'),'--state-file',file,'--target-host','restore.local','--target-port','4000','--target-db','worker_management_restore_1','--target-user','different_runtime_user','--active-host','active.local','--active-port','4000','--active-db','worker_management','--active-user','app_user'],{env:{...process.env,KTC_MAINTENANCE_MODE:'RESTORE',KTC_WORKERS_QUIESCED:'YES',KTC_JOBS_QUIESCED:'YES'},encoding:'utf8'});
  assert.equal(r.status,0,r.stderr); assert.match(r.stdout,/ELIGIBLE_BUT_NOT_PERFORMED/); assert.match(r.stdout,/"infrastructure_mutation": false/); const after=await fsp.readFile(file,'utf8'); assert.equal(after,before);
 });
+
+const {createStateExclusive,writeStateAtomic}=require('../services/disasterRestoreStateStore');
+test('restore state creation is exclusive and duplicate restore ID cannot overwrite prior state',async()=>{
+ const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ktc-restore-state-'));
+ const file=path.join(dir,'restore_x.json');const original={finalState:'PLANNED',restoreId:'restore_x'};
+ await createStateExclusive(file,original);
+ await assert.rejects(createStateExclusive(file,{finalState:'FAILED'}),e=>e.code==='EEXIST');
+ assert.deepEqual(JSON.parse(await fsp.readFile(file,'utf8')),original);
+});
+test('atomic restore state write retains previous state after partial temp write failure',async()=>{
+ const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ktc-restore-state-'));
+ const file=path.join(dir,'restore_x.json');const original={finalState:'RESTORING',version:1};
+ await fsp.writeFile(file,JSON.stringify(original));
+ const injected={...fsp, mkdir:fsp.mkdir.bind(fsp), rename:fsp.rename.bind(fsp), rm:fsp.rm.bind(fsp),
+  writeFile:async(target,data,options)=>{if(String(target).endsWith('.tmp')){await fsp.writeFile(target,String(data).slice(0,8),options);throw Object.assign(new Error('injected partial write'),{code:'EIO'});}return fsp.writeFile(target,data,options);}};
+ await assert.rejects(writeStateAtomic(file,{finalState:'VERIFIED_NOT_ACTIVATED',version:2},{fsImpl:injected,uuid:()=> 'partial'}),{code:'EIO'});
+ assert.deepEqual(JSON.parse(await fsp.readFile(file,'utf8')),original);
+ assert.deepEqual((await fsp.readdir(dir)).sort(),['restore_x.json']);
+});
+test('atomic restore state write retains prior state when final rename fails and cleans temporary file',async()=>{
+ const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ktc-restore-state-'));
+ const file=path.join(dir,'restore_x.json');const original={finalState:'RESTORING',version:1};
+ await fsp.writeFile(file,JSON.stringify(original));
+ const injected={...fsp,mkdir:fsp.mkdir.bind(fsp),writeFile:fsp.writeFile.bind(fsp),rm:fsp.rm.bind(fsp),rename:async()=>{throw Object.assign(new Error('injected rename failure'),{code:'EIO'});}};
+ await assert.rejects(writeStateAtomic(file,{finalState:'FAILED',version:2},{fsImpl:injected,uuid:()=> 'rename'}),{code:'EIO'});
+ assert.deepEqual(JSON.parse(await fsp.readFile(file,'utf8')),original);
+ assert.deepEqual((await fsp.readdir(dir)).sort(),['restore_x.json']);
+});
+test('atomic restore state write commits complete JSON and is repeatable after interrupted attempt',async()=>{
+ const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ktc-restore-state-'));
+ const file=path.join(dir,'restore_x.json');const first={finalState:'RESTORING',version:1};
+ await createStateExclusive(file,first);
+ await writeStateAtomic(file,{finalState:'FAILED',version:2},{uuid:()=> 'retry1'});
+ await writeStateAtomic(file,{finalState:'FAILED',version:2},{uuid:()=> 'retry2'});
+ assert.deepEqual(JSON.parse(await fsp.readFile(file,'utf8')),{finalState:'FAILED',version:2});
+ assert.deepEqual((await fsp.readdir(dir)).sort(),['restore_x.json']);
+});
