@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "source": "6297ed941864ffed18a75c11984203e23427d66e",
+  "target_package_sha256": null,
+  "official_acceptance": false,
+  "master_sources": [
+    "docs/RC_2026_12_09_RELEASE_NOTES.md",
+    "docs/KTC_MASTER_ACCEPTANCE_REGISTER.md",
+    "docs/TASK18_OFFICE2016_REGISTER.md"
+  ],
+  "locked_scope": [
+    "Setup/Portable installation and runtime",
+    "upgrade/auto-update and rollback",
+    "NAS/WPS/Office 2016",
+    "signing"
+  ],
+  "technical_labels": {
+    "D6": "HISTORICAL_PASS_LOCK",
+    "E": "third-party notices; commit bb0310782598912c615306e0590b6635f31eaf44",
+    "D7": "UNKNOWN_MAPPING",
+    "F": "UNKNOWN_MAPPING",
+    "G": "UNKNOWN_MAPPING",
+    "H": "UNKNOWN_MAPPING"
+  },
+  "supplemental": [
+    {
+      "id": "OF-01",
+      "criterion": "Excel 2016 edition/build/architecture",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-02",
+      "criterion": "open/save/close/reopen",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-03",
+      "criterion": "native full recalculation",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-04",
+      "criterion": "NULL/blank/zero",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-05",
+      "criterion": "formula error scan",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-06",
+      "criterion": "interactive repair observation",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-07",
+      "criterion": "format/metadata",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-08",
+      "criterion": "native Desktop export/sync/import",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-09",
+      "criterion": "authorized NAS/SMB",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    },
+    {
+      "id": "OF-10",
+      "criterion": "Setup/Portable upgrade/rollback and signing",
+      "status": "OPEN",
+      "native": "NOT_RUN"
+    }
+  ],
+  "candidates": [
+    {
+      "requirement": "D6",
+      "status": "HISTORICAL_PASS_LOCK",
+      "source": "4e071b57f8e49dfc95618f87b9df15cedae91469",
+      "run_id": 49701192424,
+      "job_id": 153098686922,
+      "package_sha256": null,
+      "path": "docs/evidence/task18/d6-actual-run-49701192424.txt",
+      "reason": "Original technical lock; no retained exact binary identity or independently pinned V3 binding.",
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE",
+      "evidence_git_blob_sha1": "a2ec10eab6f9d6cf200b36e4e4e07db78d792a18",
+      "checksum_scope": "Git blob identity of retained evidence document, not package SHA256"
+    },
+    {
+      "requirement": "OF-08",
+      "status": "CANDIDATE",
+      "source": "d8747a38bff4647781f841e1e9b1136fa48d18ac",
+      "run_id": 49537429300,
+      "job_id": 152517330330,
+      "path": "docs/evidence/task18/run-49537429300-evidence.json",
+      "reason": "Actual packaged runtime, synthetic workload; no target review binding.",
+      "binaries": [
+        {
+          "name": "1.9.26/KTC-Task18-Setup.exe",
+          "sha256": "ea80cb4fef7d1e4f8c047bc380d0583913966eaca3e5fd0b2ecd1c2ee8c34397",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.26/KTC-Task18-Portable.exe",
+          "sha256": "5ce642d2356644b0e1c891bb1522341c6ace5e8fb8c041bb90a12beedfb87b36",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.27/KTC-Task18-Setup.exe",
+          "sha256": "5360c01fac543afcf2eba1fdea8326c06223cf97594a0710954a61c2fd56f14",
+          "signature": "NotSigned"
+        }
+      ],
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE",
+      "evidence_git_blob_sha1": "3ee3bffa6c14baf9b759185958884e77b8d807df",
+      "checksum_scope": "Git blob identity of retained evidence document, not package SHA256"
+    },
+    {
+      "requirement": "OF-10",
+      "status": "CANDIDATE",
+      "source": "017aeeaf2e0c5b11539e9c7e0ee28d418e3afd43",
+      "run_id": 49578628379,
+      "job_id": 152663543775,
+      "path": "docs/evidence/task18/delivery-run-49578628379-audit.json",
+      "reason": "Historical binary integrity; no target binding or signing acceptance.",
+      "binaries": [
+        {
+          "name": "1.9.26/KTC-Task18-Setup.exe",
+          "sha256": "d96cb3d128dca7a480a5548a7911fe52147995efd8f0e5261d85f2dab62c3bc4",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.26/KTC-Task18-Portable.exe",
+          "sha256": "86b737b8abc723cf3b3b4834703f9676b88324107addeb637efb351a9c35abaa",
+          "signature": "NotSigned"
+        },
+        {
+          "name": "1.9.27/KTC-Task18-Setup.exe",
+          "sha256": "e1b234976c72a2f43ef524aca0d8b18a6fb92a77d1fb77111e6cb71c86ce0017",
+          "signature": "NotSigned"
+        }
+      ],
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE",
+      "evidence_git_blob_sha1": "48996da26fa3a09bb914bffa3664d2076d0f1be6",
+      "checksum_scope": "Git blob identity of retained evidence document, not package SHA256"
+    },
+    {
+      "requirement": "OF-02/03/04/05/07",
+      "status": "CANDIDATE",
+      "source": "be1aa70742dbe67cce3b68d41589d1a69023cb8c",
+      "run_id": 49581472913,
+      "job_id": 152673767952,
+      "path": "docs/evidence/task18/fixture-contract-run-49581472913.json",
+      "reason": "Stored formula/cache fixtures, not Native Excel.",
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE",
+      "evidence_git_blob_sha1": "4491a1d142de18241ef1d174388585d658e8a006",
+      "checksum_scope": "Git blob identity of retained evidence document, not package SHA256"
+    },
+    {
+      "requirement": "OF-09",
+      "status": "CANDIDATE",
+      "source": "894d7d07d819ebf96e63b813b12c91ad451e767f",
+      "run_id": 49707691640,
+      "job_id": 153120275306,
+      "path": "docs/evidence/task18/impact-acceptance-run-49707691640.txt",
+      "reason": "Local fixture; source changed; no target review binding.",
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE",
+      "evidence_git_blob_sha1": "b4fb054d77f8ecd63e548ec29d6e882a2a6f65e5",
+      "checksum_scope": "Git blob identity of retained evidence document, not package SHA256"
+    },
+    {
+      "requirement": "OF-09",
+      "status": "CANDIDATE",
+      "source": "5d230f0b2d91f2736c94eddec0c44bb73701c032",
+      "run_id": 49709068843,
+      "job_id": 153124838694,
+      "reason": "Same-source local fixture PASS; no independent catalog review or native SMB.",
+      "path": "docs/evidence/task18/contract-v3-run-49709068843.txt",
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE",
+      "evidence_git_blob_sha1": "538bd1f4d15b7b0a8d5b356926b0c4e3e727e674",
+      "checksum_scope": "Git blob identity of retained evidence document, not package SHA256"
+    }
+  ],
+  "technical_regressions": [
+    {
+      "requirement": "E",
+      "run_id": 49618004706,
+      "job_id": 152805196068,
+      "implementation": "third-party-notices.py",
+      "regression": "test_third_party_notices.py",
+      "scope": "3/3 notices regression; legal compliance NOT_ASSESSED",
+      "source": "bb0310782598912c615306e0590b6635f31eaf44",
+      "result": "success",
+      "log_excerpt": [
+        "2026-12-15T18:41:49.9637887Z Ran 3 tests in 0.041s",
+        "2026-12-15T18:41:49.9638170Z OK",
+        "2026-12-15T18:41:49.9950503Z 15a9e530c8b699aba34efba826fc93e2be1976e38817105ad7c33ca951c59164  desktop/scripts/task18/third-party-notices.py",
+        "2026-12-15T18:41:49.9956722Z 26e7086a85ad2eba0817afdbd34c6e18809fb9577c3334b8755a27eb369219ed  desktop/scripts/task18/test_third_party_notices.py"
+      ],
+      "path": "docs/evidence/task18/technical-review-dossier.md",
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE"
+    },
+    {
+      "requirement": "UNKNOWN_MAPPING",
+      "run_id": 49621349977,
+      "job_id": 152817212636,
+      "implementation": "final-delivery-evidence.py",
+      "regression": "test_final_delivery_evidence.py",
+      "scope": "2/2 detached evidence regression",
+      "source": "0aac8e0f0875ff3ac94349efe46df4395499b657",
+      "result": "success",
+      "log_excerpt": [
+        "2026-12-15T18:58:14.4631869Z Ran 2 tests in 0.056s",
+        "2026-12-15T18:58:14.4632287Z OK",
+        "2026-12-15T18:58:14.4935066Z 59795607ad877ae8fb7dfb19f3620ef7d4802a36645caf00a3b1a19d8b6048e9  desktop/scripts/task18/final-delivery-evidence.py",
+        "2026-12-15T18:58:14.4936329Z efd4812a5a2194afbc42ab222c2d4ea6e997b77d84a5c2cd50611eff0ee324b3  desktop/scripts/task18/test_final_delivery_evidence.py",
+        "2026-12-15T18:58:14.4937513Z 5a534abe4bb6a482c6a9cf763f238ca3970fe7d1fc6d3294ac0e925853dabb6e  desktop/scripts/task18/publish-acceptance.py"
+      ],
+      "path": "docs/evidence/task18/technical-review-dossier.md",
+      "target_acceptance": "OPEN",
+      "independent_review": "NOT_BOUND",
+      "impact": "NOT_APPROVED_FOR_INHERITANCE"
+    }
+  ],
+  "native_route": {
+    "historical_wrapper": "Fixed historical manifest intentionally fails closed; raw files absent",
+    "preferred": "internal-acceptance.ps1 with external approved identity, same-run manifests and AcceptanceGui.cs embedded manifest pair",
+    "status": "NOT_RUN",
+    "missing": [
+      "authorized isolated licensed Windows Excel 2016",
+      "approved local processing/retention and exact new package provenance",
+      "interactive witnesses",
+      "authorized NAS and WPS compatibility",
+      "signing review"
+    ]
+  },
+  "progress": {
+    "task18": "1/3",
+    "project": "85%"
+  }
+}

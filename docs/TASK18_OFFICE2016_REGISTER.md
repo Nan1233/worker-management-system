@@ -354,3 +354,7 @@ Source 894d7d07d819ebf96e63b813b12c91ad451e767f; run 49707691640 job 15312027530
 
 ## Contract V3 actual admission — 2026-12-16
 Scoped source 5d230f0b2d91f2736c94eddec0c44bb73701c032 run 49709068843 job 153124838694 SUCCESS, 21/21 PASS, 9.282 seconds. Local Python actual Contract V3 execution returned exit 2 OPEN with target package null, zero target PASS or accepted partial, 16 pending. See docs/evidence/task18/actual-admission-v3-result.md. Historical D6 technical PASS LOCK remains at original source; candidate metadata is not independently admitted. No target review binding available; mandatory Native and exact binary acceptance remain OPEN. Task18 1/3; overall 17/20 (85%). No new build, retention, publication, MAIN/TEST or Task19.
+
+
+## Technical review-ready dossier
+docs/evidence/task18/technical-acceptance-matrix.json and docs/evidence/task18/technical-review-dossier.md preserve original evidence identities and bounded mapping. E notices identified; D7/F/G/H UNKNOWN_MAPPING. Existing authorized internal route preferred over historical fixed-manifest wrapper; no authorization or native execution. No new admission, source changes or CI. Task18 1/3, official 85%.
