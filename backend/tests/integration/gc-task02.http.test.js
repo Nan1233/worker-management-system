@@ -25,33 +25,61 @@ async function initializeSyntheticDatabase(connection) {
   const schema = path.join(dir, 'schema.sql');
   // The harness owns and verifies the very connection used for all fixture SQL.
   try {
-    execFileSync(process.execPath, [
-      path.resolve(__dirname, '../../../scripts/zero-cost/extract-synthetic-schema.cjs'), schema
-    ]);
     const { verifyIdentity } = require('./disposableGuard.cjs');
     const tables = await verifyIdentity(connection, env.KTC_IT_DB_NAME);
-    assert.equal(tables.length, 0, 'GC integration requires a fresh empty database apart from its disposable marker');
-    await connection.query(fs.readFileSync(schema, 'utf8'));
-    await h.applyMigration(connection,'064_gc_kqd_first_enabled.sql',fs.readFileSync(path.resolve(__dirname,'../../migrations/064_gc_kqd_first_enabled.sql'),'utf8'));
+    assert.equal(tables.length, 0);
+    await connection.query(fs.readFileSync(path.join(__dirname,'task18-rc-schema.sql'),'utf8'));
+    // Historical witnesses exist BEFORE 065/066; use distinct IDs/date from lifecycle fixtures.
+    const day='2020-01-02';
+    await connection.query("INSERT INTO users(id,username,password,full_name) VALUES(90001,'historical-rc-a','disabled','Synthetic historical A'),(90002,'historical-rc-b','disabled','Synthetic historical B')");
+    await connection.query("INSERT INTO workers(id,user_id,worker_code,training_percent) VALUES(90001,90001,'99001',100),(90002,90002,'99002',50)");
+    await connection.query("INSERT INTO machine_production_events(id,process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,exclude_kqd_from_tt_snapshot,status,created_by) VALUES(90001,1,5,'5','SYNTH-X',?,'A',600,600,600,8,800,100,1,'approved',90001)",[day]);
+    for(const [id,hours,deduction,training] of [[90001,5,1,100],[90002,4,0,50]]){
+      await connection.query("INSERT INTO production_reports(id,worker_id,process_id,work_date,shift,operation_mode,machine_no,product_name,total_time,actual_time,deduction_time,standard_output,training_percent_snapshot,actual_output,tt_ok,status) VALUES(?,?,1,?,'A','MACHINE','5','SYNTH-X',?,?,?,100,?,600,600,'approved')",[id,id,day,hours,hours-deduction,deduction,training]);
+      await connection.query("INSERT INTO production_report_machine_lines(id,report_id,machine_event_id,machine_id,machine_code,product_code,machine_time_hours,deduction_time_hours,standard_output,ok_quantity,maximum_output,counted_output,earned_standard_hours) VALUES(?,?,90001,5,'5','SYNTH-X',?,?,100,600,800,600,6)",[id,id,hours,deduction]);
+      await connection.query("INSERT INTO production_report_snapshots(report_id,snapshot_type,snapshot_data) VALUES(?,'historical',?)",[id,JSON.stringify({training,deduction,hours})]);
+    }
+    const snapshot=async()=> {
+      const out=[];
+      for(const [table,filter] of [['production_reports','id>=90001'],['production_report_machine_lines','id>=90001'],['production_report_snapshots','report_id>=90001']]){
+        const [rows]=await connection.query('SELECT * FROM '+table+' WHERE '+filter+' ORDER BY id');out.push(rows);
+      }
+      const [events]=await connection.query('SELECT id,machine_time_hours,physical_counted_output,exclude_kqd_from_tt_snapshot,updated_at FROM machine_production_events WHERE id=90001');out.push(events);return out;
+    };
+    const before=await snapshot();
     const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../migrations/manifest.json'),'utf8'));
     assert.equal(manifest.latestVersion,44);assert.equal(manifest.latestMigration,'066_gc_worker_group_version.sql');
-    // Exercise actual 065/066 DDL from the RC accounting shape, not just
-    // compatibility skips against the already-current canonical snapshot.
-    const [[fresh]]=await connection.query("SELECT IS_NULLABLE,COLUMN_DEFAULT,COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='machine_production_events' AND column_name='physical_deduction_hours'");
-    assert.deepEqual([fresh.IS_NULLABLE,fresh.COLUMN_DEFAULT,fresh.COLUMN_TYPE],['YES',null,'decimal(12,4)']);
-    await connection.query('DROP TABLE gc_worker_report_groups');
-    await connection.query('ALTER TABLE machine_production_events DROP COLUMN physical_deduction_hours');
+    await h.applyMigration(connection,'064_gc_kqd_first_enabled.sql',fs.readFileSync(path.resolve(__dirname,'../../migrations/064_gc_kqd_first_enabled.sql'),'utf8'));
     for(const file of ['065_gc_independent_accounting.sql','066_gc_worker_group_version.sql']){
-      const sql=fs.readFileSync(path.resolve(__dirname,'../../migrations',file),'utf8');
-      await h.applyMigration(connection,file,sql);
-      console.log('GC_MIGRATION_APPLIED',file,createHash('sha256').update(sql).digest('hex'));
+      const migration=fs.readFileSync(path.resolve(__dirname,'../../migrations',file),'utf8');
+      await h.applyMigration(connection,file,migration);
+      console.log('GC_MIGRATION_APPLIED',file,createHash('sha256').update(migration).digest('hex'));
     }
-
-    const [[upgraded]]=await connection.query("SELECT IS_NULLABLE,COLUMN_DEFAULT,COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='machine_production_events' AND column_name='physical_deduction_hours'");
-    assert.deepEqual(upgraded,fresh);
-    const [[version]]=await connection.query("SELECT IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='gc_worker_report_groups' AND column_name='group_version'");
-    assert.deepEqual([version.IS_NULLABLE,String(version.COLUMN_DEFAULT)],['NO','1']);
-    console.log('TASK18_GC_065_066_SCHEMA_SHAPE_PASS');
+    assert.deepEqual(await snapshot(),before);
+    const [[legacy]]=await connection.query('SELECT physical_deduction_hours FROM machine_production_events WHERE id=90001');assert.equal(legacy.physical_deduction_hours,null);
+    const model=require('../../models/gcAccountingModel');
+    await connection.beginTransaction();
+    try{
+      for(const [workerId,workerDeductionHours] of [[90001,1],[90002,0]])await model.createWorkerGroup(connection,{workerId,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours});
+      const updated=await model.updateWorkerGroupHours(connection,{workerId:90001,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours:0,expectedVersion:1});
+      assert.equal(updated.group_version,2);
+      await assert.rejects(model.updateWorkerGroupHours(connection,{workerId:90001,requestId:'rc-upgrade',processId:1,workDate:day,shift:'A',workerTotalHours:8,workerDeductionHours:1,expectedVersion:1}),{code:'GC_GROUP_VERSION_CONFLICT'});
+      await model.updatePhysicalDeduction(connection,90001,0);
+      await connection.commit();
+    }catch(e){await connection.rollback();throw e;}
+    const [[zero]]=await connection.query('SELECT physical_deduction_hours FROM machine_production_events WHERE id=90001');assert.equal(Number(zero.physical_deduction_hours),0);assert.notEqual(zero.physical_deduction_hours,null);
+    const [groups]=await connection.query('SELECT worker_id,worker_deduction_hours,group_version FROM gc_worker_report_groups ORDER BY worker_id');assert.deepEqual(groups.map(g=>[Number(g.worker_id),Number(g.worker_deduction_hours),Number(g.group_version)]),[[90001,0,2],[90002,0,1]]);
+    console.log('TASK18_HISTORICAL_RC_UPGRADE_PASS');
+    // Remove only the isolated witnesses after asserting migration preservation;
+    // existing HTTP scenarios retain their own deterministic fixtures.
+    await connection.query('DELETE FROM gc_worker_report_groups WHERE worker_id IN (90001,90002)');
+    await connection.query('DELETE FROM production_report_snapshots WHERE report_id IN (90001,90002)');
+    await connection.query('DELETE FROM production_report_machine_lines WHERE id IN (90001,90002)');
+    await connection.query('DELETE FROM production_reports WHERE id IN (90001,90002)');
+    await connection.query('DELETE FROM machine_production_events WHERE id=90001');
+    await connection.query('DELETE FROM workers WHERE id IN (90001,90002)');
+    await connection.query('DELETE FROM users WHERE id IN (90001,90002)');
+    // Restore candidate-only structural additions needed by the existing harness.
     await connection.query("ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL");
     await connection.query("ALTER TABLE production_temp_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
     await connection.query("ALTER TABLE production_report_machine_lines DROP COLUMN participation_start_at, DROP COLUMN participation_end_at");
