@@ -1,0 +1,25 @@
+D6 PREPARE scoped readiness and safe diagnostic — PASS LOCK
+2026-12-16 ICT
+Verified source 7e60f07d0725be087b00c08e676a4187fbadb389
+Desktop tree 05f7405d91be8b8c82c7e6de12b141069928e093
+Dedicated workflow blob 80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5
+RC 38c53c74451d25563077dd68bb559cf7e68667de
+Run 49697418102 completed SUCCESS, exact head verified.
+Windows job 153086073711 SUCCESS:
+01:59:12.9867178Z D6_STEP STEP_2_PYTHON PASS
+01:59:13.7271975Z D6_STEP STEP_2_SCHEMA PASS
+01:59:17.2368237Z D6_STEP STEP_2_ASAR_DEPS PASS
+01:59:17.3585382Z D6_STEP STEP_2_ASAR_FIXTURE PASS
+01:59:18.3506644Z D6_STEP STEP_9_FIXTURE PASS
+01:59:19.8950029Z D6_PACKAGE_NATIVE_CLI PREPARE REVIEW NEGATIVE_8 FINAL_EVIDENCE PASS
+01:59:21.5733354Z test_prepare_diagnostic_allowlist ... ok
+01:59:22.0354577Z D6_STEP STEP_9_CAPTURE_FIXTURE PASS
+01:59:22.2703290Z D6_STEP FINAL_NOTICE_BYTES PASS
+01:59:22.4645064Z D6_STEP FINAL_NOTICE_RUNTIME PASS
+01:59:22.6377326Z D6_STEP FINAL_NOTICE_CHECKSUM PASS
+01:59:22.8939643Z D6_STEP FINAL_EVIDENCE_FIXTURE PASS
+Ubuntu job 153086074032 SUCCESS: diagnostic allowlist ok; 4 tests in 6.013s; OK.
+Prior fixture run 49697023124 SUCCESS, Windows 153084720591 native package CLI chain PASS, Ubuntu 153084720349 3/3.
+Prior actual run 49694592925 job 153076549381: 01:48:43.9039827Z STEP_6 PASS; 01:49:13.3829129Z STEP_7 PASS; 01:49:39.3071605Z STEP_8 PASS; 01:50:44.6212212Z STEP_9_CAPTURE PASS; 01:51:42.0287687Z STEP_9_PREPARE FAIL. Review/negative/final evidence/summary not reached. Retention/publication skipped.
+Root exception from prior actual run unavailable; no proven production algorithm defect fixed by diagnostic commit. Actual-only differences include nested NSIS/7-Zip, embedded GUI payload, actual npm metadata and aggregate scale. New fixture uses real ASAR, synthetic native/runtime identities, npm lock, exact CLI PREPARE/REVIEW, eight fixture negative checks and final evidence. Actual ninth pinned identity case remains mandatory. New diagnostic emits only fixed phase/category codes, rejects non-allowlisted/multiline strings, preserves private streams and failure exit. Generic VALUE/OTHER codes may still need further targeted investigation; no claim of exact original root cause.
+Authorization BLOCKED, old one-build grant consumed; new exact identity requires renewed approval. No rebuild, upload, retention, publish or distribution. No MAIN/TEST changes. No rerun of 252 historical scoped checks, no new cumulative count asserted. Actual package verification OPEN, official 17/20 (85%).

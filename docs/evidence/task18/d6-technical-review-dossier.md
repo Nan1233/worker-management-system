@@ -1,6 +1,18 @@
 # D6 proposed technical review dossier — NOT APPROVED
 Repository: Nan1233/worker-management-system
 Validation branch: validation/task18-windows-office2016
+Verified source HEAD: 7e60f07d0725be087b00c08e676a4187fbadb389
+Proposed desktop tree: 05f7405d91be8b8c82c7e6de12b141069928e093
+Proposed dedicated workflow blob: 80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5
+RC SHA: 38c53c74451d25563077dd68bb559cf7e68667de
+Scoped PREPARE readiness and safe diagnostic PASS LOCK: run 49697418102 Windows 153086073711 and Ubuntu 153086074032 SUCCESS. Native ASAR CLI PREPARE, REVIEW, eight fixture negatives, final evidence, capture, notices/checksum and diagnostic allowlist PASS. Ubuntu 4/4. Evidence: docs/evidence/task18/d6-prepare-diagnostic-run-49697418102.txt.
+Previous actual run 49694592925 STEP_6/7/8 and STEP_9_CAPTURE PASS; STEP_9_PREPARE FAIL. Exact original exception unavailable. Diagnostic now distinguishes phase/category without raw logs; generic fallback codes remain possible. No proven production algorithm defect fixed. Actual nested package verification, ninth actual negative case, final evidence and allowlisted summary remain OPEN.
+This documentation-only commit preserves the reviewed desktop and dedicated workflow identities; resulting HEAD read after commit.
+Authorization BLOCKED, previous one-build permission consumed, all three approval booleans false and reviewed identities null. Proposed identity is not approval. Renew explicit KTC authority for processing source/templates on standard public Windows runner, zero incremental cost, acceptance of current technical log protection, and one controlled ephemeral actual build for this exact identity. Account billing and legal authority not independently verified. No upload, retention, publish, distribution. License compliance/external authenticity NOT_ASSESSED. Preserve MAIN/TEST, PR396 Draft, SX3 NULL, CAN/EP OFF; official 85%. No actual build before renewed approval.
+## Historical dossier (superseded identities, retained evidence)
+# D6 proposed technical review dossier — NOT APPROVED
+Repository: Nan1233/worker-management-system
+Validation branch: validation/task18-windows-office2016
 Verified source HEAD: 3041145d60f8ccd40fde7e11709b73dcbde9940b
 Proposed desktop tree: 08f73e2e6c574d27ebd2b7eecdff6d6b0f97c1a6
 Proposed dedicated workflow blob: 3b47b29c447a111fba05b8e599d7a3991008c5ec
