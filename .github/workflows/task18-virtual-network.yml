@@ -69,3 +69,126 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $env:USERPROFILE -Recurse -Force
           }
+
+  of08-isolated-startup:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[of08-isolated-startup]')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: '9c8cfbda1cb98b3a1e3846cdb82d6822e8552411'
+          path: target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Source-only isolation preflight and gated startup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=(Resolve-Path target).Path
+          if ((git -C $target rev-parse HEAD) -ne '9c8cfbda1cb98b3a1e3846cdb82d6822e8552411' -or (git -C $target status --porcelain)) {throw 'TARGET_IDENTITY'}
+          $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or !$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'RUNNER_AUTHORITY'}
+          Write-Host 'OF08_ADMIN_PASS'
+          $scratch=Join-Path $env:RUNNER_TEMP ('of08-'+[guid]::NewGuid())
+          New-Item -ItemType Directory $scratch | Out-Null
+          $group='KTC-OF08-'+[guid]::NewGuid()
+          $hosts=Join-Path $env:SystemRoot 'System32/drivers/etc/hosts'
+          $original=[IO.File]::ReadAllBytes($hosts)
+          $cert=$null; $server=$null; $electron=$null
+          $homeBefore=$env:USERPROFILE; $caBefore=$env:NODE_EXTRA_CA_CERTS
+          $stage='TLS_SETUP'
+          try {
+            $fe='ktc-fe-test.nan978971.workers.dev'; $be='ktc-be-test.nan978971.workers.dev'
+            $cert=New-SelfSignedCertificate -DnsName $fe,$be -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable -NotAfter (Get-Date).AddHours(2)
+            $password=[guid]::NewGuid().ToString()
+            Export-PfxCertificate -Cert $cert -FilePath "$scratch/local.pfx" -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+            Export-Certificate -Cert $cert -FilePath "$scratch/local.cer" | Out-Null
+            Import-Certificate -FilePath "$scratch/local.cer" -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+            [IO.File]::WriteAllLines("$scratch/local.pem",@('-----BEGIN CERTIFICATE-----',[Convert]::ToBase64String($cert.RawData,[Base64FormattingOptions]::InsertLineBreaks),'-----END CERTIFICATE-----'))
+            $env:NODE_EXTRA_CA_CERTS="$scratch/local.pem"
+            $env:OF08_PASSWORD=$password
+            $env:OF08_SCRATCH=$scratch
+            $env:OF08_ROOT="$target/frontend/dist"
+            @'
+          const https=require('node:https'),fs=require('node:fs'),path=require('node:path');
+          const scratch=process.env.OF08_SCRATCH,root=path.resolve(process.env.OF08_ROOT);
+          const tls={pfx:fs.readFileSync(path.join(scratch,'local.pfx')),passphrase:process.env.OF08_PASSWORD};
+          const handler=(req,res)=>{
+            if(req.url==='/__of08'){res.end('OF08_SYNTHETIC');return;}
+            if(req.headers.host==='ktc-be-test.nan978971.workers.dev'){res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'https://ktc-fe-test.nan978971.workers.dev','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,OPTIONS'});res.end(JSON.stringify({success:true,data:[],synthetic:true}));return;}
+            if(req.headers.host!=='ktc-fe-test.nan978971.workers.dev'){res.writeHead(421);res.end();return;}
+            const f=path.resolve(root,decodeURIComponent(new URL(req.url,'https://local.invalid').pathname).replace(/^\/+/,'')||'index.html');
+            if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404);res.end();return;}
+            const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
+            res.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(res);
+          };
+          Promise.all(['127.0.0.1','::1'].map(host=>new Promise((ok,bad)=>{const s=https.createServer(tls,handler);s.once('error',bad);s.listen({host,port:443,ipv6Only:host==='::1'},ok);}))).then(()=>fs.writeFileSync(path.join(scratch,'ready'),'ready')).catch(()=>process.exit(1));
+          '@ | Set-Content "$scratch/server.cjs"
+            $server=Start-Process node.exe -ArgumentList ('"'+$scratch+'/server.cjs"') -PassThru -WindowStyle Hidden
+            for($i=0;$i -lt 50 -and !(Test-Path "$scratch/ready");$i++){Start-Sleep -Milliseconds 200}
+            if (!(Test-Path "$scratch/ready")) {throw 'SYNTHETIC_BIND'}
+            $stage='DEPENDENCIES'
+            npm ci --prefix "$target/desktop" --no-audit --no-fund
+            if($LASTEXITCODE){throw 'DESKTOP_DEPENDENCIES'}
+            npm ci --prefix "$target/frontend" --no-audit --no-fund
+            if($LASTEXITCODE){throw 'FRONTEND_DEPENDENCIES'}
+            $env:VITE_API_URL="https://$be/api"
+            npm run --prefix "$target/frontend" build:cloudflare:test
+            if($LASTEXITCODE){throw 'FRONTEND_BUILD'}
+            $stage='NETWORK_BOUNDARY'
+            # VM-wide rule covers every executable and child process. No live endpoint probes.
+            $ranges=@('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')
+            if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object {$_.Enabled -ne 'True'}).Count) {throw 'FIREWALL_PROFILE_DISABLED'}
+            New-NetFirewallRule -DisplayName $group -Group $group -Direction Outbound -Action Block -Enabled True -Profile Any -Protocol Any -RemoteAddress $ranges | Out-Null
+            $active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Group $group)
+            if($active.Count -ne 1 -or $active[0].Enabled -ne 'True' -or $active[0].Action -ne 'Block' -or $active[0].Direction -ne 'Outbound'){throw 'FIREWALL_NOT_ACTIVE'}
+            if(($active | Get-NetFirewallApplicationFilter).Program -ne 'Any'){throw 'CHILD_COVERAGE'}
+            $actual=@(($active | Get-NetFirewallAddressFilter).RemoteAddress)
+            if($actual.Count -ne 3){throw 'ADDRESS_COVERAGE'}
+            Add-Content -LiteralPath $hosts -Value @('',"127.0.0.1 $fe $be","::1 $fe $be")
+            Clear-DnsClientCache
+            foreach($name in @($fe,$be)){
+              $ips=@([Net.Dns]::GetHostAddresses($name))
+              if(!$ips.Count -or @($ips | Where-Object {![Net.IPAddress]::IsLoopback($_)}).Count){throw 'DNS_NOT_LOOPBACK'}
+              foreach($ip in @('127.0.0.1','[::1]')){
+                $result=& curl.exe --noproxy '*' --silent --show-error --fail --max-time 3 --resolve ("{0}:443:{1}" -f $name,$ip) "https://$name/__of08"
+                if($LASTEXITCODE -ne 0 -or $result -ne 'OF08_SYNTHETIC'){throw 'TLS_WITNESS'}
+              }
+            }
+            Write-Host 'OF08_SYNTHETIC_TLS_PASS'
+            # Require a real denial of connections to synthetic local non-loopback listeners.
+            # A timeout or missing interface is NOT sufficient evidence.
+            foreach($family in @('IPv4','IPv6')){
+              $ip=Get-NetIPAddress -AddressFamily $family | Where-Object {$_.AddressState -eq 'Preferred' -and ![Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($_.IPAddress)) -and $_.IPAddress -notlike '169.254.*'} | Select-Object -First 1
+              if(!$ip){throw "CANARY_ADDRESS_MISSING_$family"}
+              $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($ip.IPAddress),0)
+              $listener.Start()
+              try {
+                & node.exe -e "const s=require('node:net').connect({host:process.argv[1],port:Number(process.argv[2])});s.on('connect',()=>{s.destroy();process.exit(9)});s.on('error',e=>process.exit(['EACCES','EPERM'].includes(e.code)?0:8));setTimeout(()=>{s.destroy();process.exit(8)},1500)" $ip.IPAddress $listener.LocalEndpoint.Port
+                if($LASTEXITCODE -ne 0){throw "CANARY_DENIAL_NOT_PROVEN_$family"}
+              } finally {$listener.Stop()}
+            }
+            # The local canary is not sufficient to prove an independent external
+            # egress boundary or platform-wide exclusions. Fail closed until such
+            # a boundary is independently observed; never launch on rule presence alone.
+            throw 'EXTERNAL_EGRESS_WITNESS_NOT_ESTABLISHED'
+          } catch {
+            Write-Host "OF08_FAILURE_STAGE $stage"
+            throw
+          } finally {
+            if($electron -and !$electron.HasExited){& taskkill.exe /PID $electron.Id /T /F | Out-Null}
+            if($server -and !$server.HasExited){Stop-Process -Id $server.Id -Force}
+            [IO.File]::WriteAllBytes($hosts,$original)
+            Clear-DnsClientCache
+            if($cert){Remove-Item "Cert:\CurrentUser\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue;Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue}
+            $env:USERPROFILE=$homeBefore
+            $env:NODE_EXTRA_CA_CERTS=$caBefore
+            Remove-Item Env:OF08_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $scratch -Recurse -Force
+            Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+            if(Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue){throw 'CLEANUP_FIREWALL'}
+            Write-Host 'OF08_CLEANUP_PASS'
+          }
