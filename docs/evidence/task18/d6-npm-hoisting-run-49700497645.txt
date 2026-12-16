@@ -1,0 +1,31 @@
+NPM hoisting defect SCOPED PASS LOCK; actual package verification OPEN.
+Verified source f60440c584ec8aa7d7214d000f4823188f7a1dce
+Proposed desktop tree e1fbb5ca35bc87fd7d749633acb99d25bb3ee412
+Proposed workflow blob 80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5
+RC 38c53c74451d25563077dd68bb559cf7e68667de
+Actual run 49697838483 job 153087435721: STEP_1 through STEP_8 and STEP_9_CAPTURE PASS; 2026-12-16T02:13:11.4304213Z D6_PREPARE_GENERATOR_NPM_LOCK; PREPARE FAIL. No REVIEW/actual negative/final evidence. 
+Reproduction run 49699968200 SUCCESS Windows 153094601390 and Ubuntu 153094600954. Both reproduced four collector relocations:
+node_modules/@fast-csv/parse/node_modules/@types/node -> node_modules/@types/node 14.18.63
+node_modules/minimatch/node_modules/balanced-match -> node_modules/balanced-match 1.0.2
+node_modules/minimatch/node_modules/brace-expansion -> node_modules/brace-expansion 1.1.22
+node_modules/electron-updater/node_modules/semver -> node_modules/semver 7.7.4
+Root defect: generator used packaged destination as source lock path. Fix uses pinned collector origin/destination mapping, capture binds package metadata digest to verified same-run app tree, generator and independent verifier check identity and coverage against trusted external mapping and lock. No arbitrary version search or downgrade to metadata-only for mapped packages.
+Run 49700497645 exact source verified; both jobs SUCCESS.
+Ubuntu 153096364888:
+2026-12-16T02:19:48.7703176Z D6_NPM_COLLECTOR_FIXED count=4 PREPARE REVIEW NEGATIVE_7 FINAL_EVIDENCE PASS tamper_rejected=4
+2026-12-16T02:19:56.1084027Z Ran 4 tests in 7.269s
+Windows 153096365396:
+2026-12-16T02:19:58.0938658Z D6_STEP STEP_2_PYTHON PASS
+2026-12-16T02:19:58.7924337Z D6_STEP STEP_2_SCHEMA PASS
+2026-12-16T02:20:04.8695120Z D6_STEP STEP_2_ASAR_DEPS PASS
+2026-12-16T02:20:05.0309441Z D6_STEP STEP_2_ASAR_FIXTURE PASS
+2026-12-16T02:20:06.2064144Z D6_STEP STEP_9_FIXTURE PASS
+2026-12-16T02:20:22.0341556Z D6_NPM_COLLECTOR_FIXED count=4 PREPARE REVIEW NEGATIVE_7 FINAL_EVIDENCE PASS tamper_rejected=4
+2026-12-16T02:20:23.7786181Z D6_PACKAGE_NATIVE_CLI PREPARE REVIEW NEGATIVE_8 FINAL_EVIDENCE PASS
+2026-12-16T02:20:25.8927754Z test_prepare_diagnostic_allowlist ... ok
+2026-12-16T02:20:26.3746856Z D6_STEP STEP_9_CAPTURE_FIXTURE PASS
+2026-12-16T02:20:26.6602380Z D6_STEP FINAL_NOTICE_BYTES PASS
+2026-12-16T02:20:26.8992839Z D6_STEP FINAL_NOTICE_RUNTIME PASS
+2026-12-16T02:20:27.1227960Z D6_STEP FINAL_NOTICE_CHECKSUM PASS
+2026-12-16T02:20:27.4865762Z D6_STEP FINAL_EVIDENCE_FIXTURE PASS
+Four negative binding mutations rejected by generator and verifier: wrong lock version, wrong origin, wrong destination, wrong mapped version. Fixture results do not attest actual nested archive mapping, actual 9/9 mandatory negatives, or actual final summary. Trusted mapping is same-run capture input, not independently authenticated external origin; verifier checks against that input, not a second collector run. Authorization BLOCKED; prior one-build grant consumed. No actual rebuild, upload, retention, publication or distribution. MAIN/TEST unchanged. Official 17/20 (85%); historical 252 count unchanged.

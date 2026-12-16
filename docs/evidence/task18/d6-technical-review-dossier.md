@@ -1,6 +1,17 @@
 # D6 proposed technical review dossier — NOT APPROVED
 Repository: Nan1233/worker-management-system
 Validation branch: validation/task18-windows-office2016
+Verified source HEAD: f60440c584ec8aa7d7214d000f4823188f7a1dce
+Proposed desktop tree: e1fbb5ca35bc87fd7d749633acb99d25bb3ee412
+Proposed dedicated workflow blob: 80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5
+RC SHA: 38c53c74451d25563077dd68bb559cf7e68667de
+NPM hoisting defect SCOPED PASS LOCK: run 49700497645 Windows 153096365396 and Ubuntu 153096364888 SUCCESS. Both 4 relocations accepted, 4 binding tamper cases rejected, PREPARE/REVIEW/NEGATIVE_7/FINAL_EVIDENCE PASS; Windows native ASAR NEGATIVE_8 and notices/checksum PASS. Evidence docs/evidence/task18/d6-npm-hoisting-run-49700497645.txt. Prior actual run 49697838483 failed D6_PREPARE_GENERATOR_NPM_LOCK after CAPTURE PASS; pinned collector reproduction 49699968200 verified four relocations on both OS. Actual package verification and actual 9/9 negatives remain OPEN.
+This documentation-only commit preserves reviewed desktop and workflow identity; resulting HEAD read after commit. Trusted mapping is same-run technical capture evidence, not independent external authentication.
+Authorization BLOCKED; prior one-build approval consumed. All three approval booleans false and reviewed identities null. Renew explicit KTC authority for processing source/templates on standard public Windows runner, zero incremental cost, current technical log protection, and one controlled ephemeral actual build for exact proposed identity. Account billing and legal authority not independently verified. No upload, retention, publication or distribution. License compliance/external authenticity NOT_ASSESSED. Preserve MAIN/TEST, PR396 Draft, SX3 NULL, CAN/EP OFF; official 85%. Do not trigger actual build before renewed approval.
+## Historical dossier (superseded identities, retained evidence)
+# D6 proposed technical review dossier — NOT APPROVED
+Repository: Nan1233/worker-management-system
+Validation branch: validation/task18-windows-office2016
 Verified source HEAD: 7e60f07d0725be087b00c08e676a4187fbadb389
 Proposed desktop tree: 05f7405d91be8b8c82c7e6de12b141069928e093
 Proposed dedicated workflow blob: 80a2899f810ac3f01c5f58fa3b0934d2e3dcd8a5
