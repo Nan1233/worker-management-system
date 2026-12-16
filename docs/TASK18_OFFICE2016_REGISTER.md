@@ -544,3 +544,10 @@ No further GitHub-only action can close the remaining native gates without the e
 The single AcceptanceGui does not replace the KTC Desktop app test; it does not drive the app's native chooser or verify installed exact-candidate startup. No current one-command workflow combines these two runtimes without changing the existing acceptance design.
 
 **Input blockers:** (a) retained exact-candidate Setup/Portable bytes; Actions run 49738246996 has zero artifacts, (b) valid prior installer baseline, (c) licensed interactive Excel 2016 host, (d) same-run trusted GUI/delivery/fixture bundle — checked-in trust catalog is empty and older run-49537429300 manifest is for source d8747a..., not candidate, (e) authorized KTC SMB/UNC scratch and interruption window, (f) signing approval if requested, (g) independent reviewer. No build, upload, publication or approval made in this preparation pass.
+
+
+## Candidate Windows source/OS capability probe — 2026-12-16
+
+Run 49752799362 / job 153268077259 checked out exact candidate 1256c7bf0abe7de9d8a5080e7034a37521d55f26 on windows-latest. Existing tests: 14/14 PASS across deep-security-boundary (5), deployment-profile (3), portable-upgrade-safety (4) and excel-backup-retention (2). Source contract PASS: candidate main.cjs uses dialog.showOpenDialog(mainWindow), XLSX filter, trusted IPC sender and mainWindow binding; it does not use acceptance file injection. This provides candidate-specific source/regression evidence only.
+
+An Electron 45.6.0 standalone native file-dialog capability probe was blocked because the hosted Actions session did not expose a top-level native dialog to UI Automation (BLOCKED_NO_INTERACTIVE_DESKTOP_WINDOW, SESSIONNAME empty, Explorer Session 2). The standalone probe is not the KTC app; KTC native chooser was not exercised. OF-08 remains PARTIAL. Candidate portable-upgrade/backup-retention tests add regression evidence to OF-10/OF-09 respectively, not installed installer or real NAS acceptance. No acceptance status was promoted.

@@ -2392,21 +2392,21 @@
     "OF08": {
       "status": "PARTIAL",
       "source": "Candidate-relative export/import, workbook-builder, metadata, auth, preload and persistence helpers verified identical to prior evidence bindings; main/launcher/platform/security/transport/export-root require current runtime revalidation.",
-      "regression": "15/15 exact-target component/source contracts PASS in run 49722211981 (3 actual module tests + 12 startup/deployment/path contracts).; current validation source IPC trust 1/1 PASS run 49748017153; current source HTTP loopback 1/1 PASS run 49748017313",
+      "regression": "15/15 exact-target component/source contracts PASS in run 49722211981 (3 actual module tests + 12 startup/deployment/path contracts).; current validation source IPC trust 1/1 PASS run 49748017153; current source HTTP loopback 1/1 PASS run 49748017313; exact candidate Windows run 49752799362: focused regression 14/14 PASS and native chooser source/trusted IPC contract PASS; hosted Electron UI probe BLOCKED_NO_INTERACTIVE_DESKTOP_WINDOW",
       "runtime": "Current validation branch Electron source restart run 49747407883 SUCCESS; actual React/Electron UI and simulated file selection existing run 49715939701; stale/zero/import flows previously exercised under synthetic runtime.",
       "native": "NOT_RUN: native file chooser and installed exact candidate package interaction absent."
     },
     "OF09": {
       "status": "PARTIAL",
       "source": "backupExistingExcel, backupIncompatibleExcel, atomicOverwrite, assertNasWriteAllowed and saveMonthlyCopy code blocks byte-identical between candidate/current/prior restart source.",
-      "regression": "Local scratch fault-injection run 49745860107 verifies backup, exclusive lock rejection, partial staging preservation, retry, restore and source preservation. This is helper/local filesystem evidence, not actual NAS.",
+      "regression": "Local scratch fault-injection run 49745860107 verifies backup, exclusive lock rejection, partial staging preservation, retry, restore and source preservation. This is helper/local filesystem evidence, not actual NAS.; exact candidate Windows run 49752799362: backup retention 2 tests PASS (within 14/14 focused suite), local only",
       "runtime": "Run 49747407883 source Electron local export across two processes; second process emitted EXCEL_DAILY_BACKUP_CREATED and completed saved=true.",
       "native": "NOT_RUN: no authorized KTC SMB/NAS scratch share, network outage, remote lock-owner contention or SMB restore witness."
     },
     "OF10": {
       "status": "PARTIAL",
       "source": "Exact candidate and desktop/package.json identity retained; no package/runtime source change requiring rebuild.",
-      "regression": "Exact-candidate package run 49738246996 SUCCESS: 23 configured extraResources, four XLBV modules resolved from actual win-unpacked package resources, Setup/Portable archive/PE integrity PASS.",
+      "regression": "Exact-candidate package run 49738246996 SUCCESS: 23 configured extraResources, four XLBV modules resolved from actual win-unpacked package resources, Setup/Portable archive/PE integrity PASS.; exact candidate Windows run 49752799362: portable-upgrade safety 4 tests PASS (within 14/14 focused suite), no installer build/install",
       "runtime": "Installed application startup NOT_RUN; this round's source Electron process is not installed Setup/Portable.",
       "native": "NOT_RUN: upgrade/rollback with baseline, signing approval and independent review outstanding."
     },
@@ -2617,5 +2617,57 @@
     "final_closure": "NOT_ELIGIBLE",
     "task18_progress": "1/3",
     "project_progress": "85%"
+  },
+  "candidate_windows_native_probe": {
+    "status": "SOURCE_AND_WINDOWS_REGRESSION_PASS_NATIVE_UI_BLOCKED",
+    "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
+    "validation_workflow_commit": "3f3fb5a9169771fda6173c854e847b20991a81e2",
+    "workflow": ".github/workflows/task18-virtual-network.yml",
+    "run_id": 49752799362,
+    "job_id": 153268077259,
+    "runner": "windows-latest",
+    "checkout": "exact candidate detached checkout; git status clean",
+    "focused_regressions": {
+      "tests": 14,
+      "pass": 14,
+      "fail": 0,
+      "skip": 0,
+      "files": [
+        "desktop/tests/deep-security-boundary.test.cjs",
+        "desktop/tests/deployment-profile.test.cjs",
+        "desktop/tests/portable-upgrade-safety.test.cjs",
+        "desktop/tests/excel-backup-retention.test.cjs"
+      ]
+    },
+    "native_chooser_source_contract": {
+      "result": "PASS",
+      "source": "desktop/electron/main.cjs",
+      "source_sha256": "328a5cd3b50bf5ecf5ca197d4cc2fc08d2a532a2484e4f018e04e76588ef7f35",
+      "verified": [
+        "handlePreviewReportImport invokes dialog.showOpenDialog(mainWindow)",
+        "XLSX-only filter is configured",
+        "ktc-preview-report-import is registered through handleTrustedIpc",
+        "trusted renderer sender and owning mainWindow checks are present",
+        "native handler body contains no acceptance.takeImport/runtimeTest injection"
+      ]
+    },
+    "hosted_native_dialog_capability": {
+      "electron_version": "45.6.0",
+      "result": "BLOCKED_NO_INTERACTIVE_DESKTOP_WINDOW",
+      "session_name": "",
+      "explorer_session_id": 2,
+      "meaning": "A separate Electron 45.6.0 probe did not expose its native Open dialog as a UI Automation top-level window in this hosted Actions session. This establishes the hosted-runner UI limitation only; it is not a KTC application native-chooser failure.",
+      "KTC_native_chooser": "NOT_RUN"
+    },
+    "sha256": {
+      "desktop/electron/securityPolicy.cjs": "040a3b60ac7e9b3797b8d3734b0d56d5caf1a0fc12ff1b277074ce3f494e80da",
+      "desktop/tests/deep-security-boundary.test.cjs": "e64af32957a98e479b51da516ca2ecb4e510f85ad501a10682a2aed988ccc12c",
+      "desktop/tests/deployment-profile.test.cjs": "5134c41cf16b0a5243f3a3caa64f6045b6d64f98320ae1f7dc3f33afc7b6f9d8",
+      "desktop/tests/portable-upgrade-safety.test.cjs": "46242ba6c33bd9b5082a7e9ce545481513f290fc87f46f18eb9669959d0b4c4f",
+      "desktop/tests/excel-backup-retention.test.cjs": "03fff9b1035ca53fa856b507e19dd50cd299ee7ea4dcb2f4796339831e8a2cfd"
+    },
+    "scope": "Candidate source and local synthetic regression only; no package build, no application launch against MAIN/TEST, no installer, no NAS, no Office.",
+    "acceptance_effect": "Adds candidate-bound source/regression evidence for OF-08/OF-09/OF-10; does not change Native acceptance status.",
+    "workflow_conclusion": "SUCCESS"
   }
 }
