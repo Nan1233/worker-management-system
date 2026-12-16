@@ -33,3 +33,12 @@ def verify_packages(root, manifest):
         if actual != e['sha256'] or p.stat().st_size != e['bytes']:
             raise ValueError('package checksum mismatch')
     return {'status': 'CUSTODY_CHECK_ONLY', 'official_acceptance': False, 'distribution_approval': False}
+
+if __name__ == '__main__':
+    import json
+    import sys
+    try:
+        print(json.dumps(verify_packages(sys.argv[1], json.loads(pathlib.Path(sys.argv[2]).read_text(encoding='utf-8-sig')))))
+    except Exception as exc:
+        print('FAIL: ' + str(exc))
+        sys.exit(1)

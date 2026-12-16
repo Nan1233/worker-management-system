@@ -100,7 +100,9 @@ static class AcceptanceGui {
                 File.WriteAllText(manifest,"{\"synthetic\":false}",new UTF8Encoding(false));
                 int missing=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(unicode)+" "+Quote(manifest),root,Path.Combine(root,"negative.log"));
                 if(missing==0 || !File.ReadAllText(Path.Combine(root,"negative.log")).Contains("synthetic manifest required")) return 1;
-                if(!File.Exists(Path.Combine(root,"trusted-manifests.sha256")))return 1;
+                if(!File.Exists(Path.Combine(root,"trusted-manifests.sha256"))||!File.Exists(Path.Combine(root,"candidate_custody.py")))return 1;
+                int custodyNegative=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(unicode)+" "+Quote(manifest),root,Path.Combine(root,"custody-negative.log"));
+                if(custodyNegative==0)return 1;
                 string fixtureProbe=Path.Combine(root,"fixture-probe.json");
                 string catalogProbe=Path.Combine(root,"catalog-probe.txt");
                 File.WriteAllText(fixtureProbe,"fixture A");
@@ -147,6 +149,9 @@ static class AcceptanceGui {
         var nas=new TextBox(){Width=650};
         var nasLabel=new Label(){Text="Thư mục NAS thử nghiệm được cấp quyền (UNC, bỏ trống nếu chưa có)",AutoSize=true};
         var nasApproved=new CheckBox(){Text="Tôi được phép tạo thư mục thử nghiệm riêng trên NAS này",AutoSize=true};
+        var custody=new Button(){Text="Chọn manifest custody từ người quản lý được ủy quyền",Width=600,Height=38};
+        string custodyPath=null;
+        custody.Click+=(sender,ev)=>{using(var d=new OpenFileDialog(){Filter="JSON (*.json)|*.json"}){if(d.ShowDialog()==DialogResult.OK)custodyPath=d.FileName;}};
         var start=new Button(){Text="Bắt đầu kiểm tra",Width=340,Height=42};
         var export=new Button(){Text="Xuất báo cáo nghiệm thu (ZIP)",Width=340,Height=38,Enabled=false};
         var collect=new Button(){Text="Đính kèm bằng chứng OF08–OF10 (chờ duyệt)",Width=460,Height=38,Enabled=false};
@@ -158,6 +163,8 @@ static class AcceptanceGui {
         choose.Click+=(s,e)=>{using(var d=new FolderBrowserDialog()){if(d.ShowDialog()==DialogResult.OK){artifact=d.SelectedPath;status.Text="Đã chọn thư mục artifact.";}}};
         start.Click+=async(s,e)=>{
             start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=export.Enabled=collect.Enabled=false;
+            custody.Enabled=false;
+            string custodyManifest=custodyPath;
             bool confirmed=attestation.Checked; bool authorized=approved.Checked; string selected=artifact;
             string nasPath=nas.Text.Trim(); bool nasAuthorized=nasApproved.Checked;
             nas.Enabled=nasApproved.Enabled=false;
@@ -170,7 +177,7 @@ static class AcceptanceGui {
                     try {
                         Extract(root);
                         string summary="KTC TASK18 - PHẠM VI KIỂM TRA ĐỘC LẬP\r\n";
-                        if(selected==null||!authorized) {
+                        if(selected==null||!authorized||custodyManifest==null) {
                             summary+="Artifact và Office2016: BLOCK_ENV - chưa có bộ file được phép sử dụng.\r\n";
                         } else {
                             string delivery=Path.Combine(selected,"delivery-manifest.json");
@@ -186,19 +193,29 @@ static class AcceptanceGui {
                                         summary+="Artifact và Office2016: BLOCK_TRUST - cặp SHA256 manifest không khớp bằng chứng tin cậy nhúng trong EXE.\r\n";
                                     } else {
                                         summary+="Provenance: PASS cặp manifest đã ghim SHA256.\r\n";
+                                        if(Path.GetFullPath(custodyManifest).StartsWith(Path.GetFullPath(selected).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                                            throw new InvalidDataException("FAIL - manifest custody phải được cung cấp độc lập.");
+                                        using(var custodyLock=new FileStream(custodyManifest,FileMode.Open,FileAccess.Read,FileShare.Read))
+                                        using(var setupLock=new FileStream(Path.Combine(selected,"KTC-Production-Control-Setup.exe"),FileMode.Open,FileAccess.Read,FileShare.Read))
+                                        using(var portableLock=new FileStream(Path.Combine(selected,"KTC-Production-Control.exe"),FileMode.Open,FileAccess.Read,FileShare.Read)) {
+                                        int custodyCode=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"candidate_custody.py"))+" "+Quote(selected)+" "+Quote(custodyManifest),root,Path.Combine(report,"custody.log"));
+                                        if(custodyCode!=0) throw new InvalidDataException("FAIL - candidate hoặc package không khớp custody manifest.");
+                                        summary+="Candidate Custody: PASS - chỉ kiểm tra định danh và checksum.\r\n";
                                         int code=Run(Path.Combine(root,"runtime","python.exe"),Quote(Path.Combine(root,"verify-delivery.py"))+" "+Quote(selected)+" "+Quote(delivery),root,Path.Combine(report,"delivery.log"));
                                         summary+="Artifact EXE/XLSX/SQLite: "+(code==0?"PASS (phạm vi verifier)":"FAIL")+"\r\n";
+                                        summary+="Preflight: "+(code!=0?"FAIL":!confirmed?"BLOCK_ENV":"PASS - chỉ điều kiện kỹ thuật")+"\r\n";
                                         if(code!=0) summary+="Office2016: BLOCK_TRUST - verifier chưa đạt.\r\n";
                                         else if(!confirmed) summary+="Office2016: BLOCK_ENV - chưa xác nhận bản quyền/phiên bản.\r\n";
                                         else {
                                             int officeCode=Run(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"),"-NoProfile -NonInteractive -File "+Quote(Path.Combine(root,"verify-office2016.ps1"))+" -FixtureRoot "+Quote(Path.Combine(selected,"fixtures"))+" -EvidenceRoot "+Quote(Path.Combine(report,"office"))+" -ConfirmLicensedExcel2016"+(nasAuthorized && nasPath.Length>0 ? " -NasScratch "+Quote(nasPath) : ""),root,Path.Combine(report,"office.log"));
                                             summary+="Office2016: "+(officeCode==2?"PARTIAL - xem results.json":"FAIL hoặc BLOCK_ENV")+" (exit "+officeCode+")\r\n";
                                         }
+                                        }
                                     }
                                 }
                             }
                         }
-                        summary+="Preflight: "+(selected==null||!authorized||!confirmed?"BLOCK_ENV - thiếu điều kiện môi trường":"CHỜ ĐỐI CHIẾU - xem kết quả verifier")+"\r\n";
+                        if(!summary.Contains("Preflight:")) summary+="Preflight: "+(selected==null||!authorized||custodyManifest==null?"BLOCK_ENV - thiếu điều kiện môi trường":"FAIL - manifest không tin cậy")+"\r\n";
                         summary+="Native UI, bằng chứng phiên bản và nghiệm thu tổng thể: CHƯA ĐẠT.\r\n";
                         File.WriteAllText(Path.Combine(report,"bao-cao.txt"),summary,Encoding.UTF8);
                         WriteChecksums(report);
@@ -207,13 +224,13 @@ static class AcceptanceGui {
                 });
                 status.Text=File.ReadAllText(Path.Combine(evidence,"bao-cao.txt"));export.Enabled=collect.Enabled=true;
             } catch(Exception ex){status.Text="Lỗi kiểm tra: "+ex.Message;}
-            finally{start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=nas.Enabled=nasApproved.Enabled=true;}
+            finally{custody.Enabled=true;start.Enabled=choose.Enabled=attestation.Enabled=approved.Enabled=nas.Enabled=nasApproved.Enabled=true;}
         };
         export.Click+=(s,e)=>{using(var d=new SaveFileDialog(){Filter="ZIP (*.zip)|*.zip",FileName="KTC-Task18-evidence.zip"}){if(d.ShowDialog()==DialogResult.OK){try{ZipFile.CreateFromDirectory(evidence,d.FileName);MessageBox.Show("Đã xuất báo cáo.");}catch(Exception ex){MessageBox.Show(ex.Message);}}}};
         form.FormClosing+=(s,e)=>{
             if(!start.Enabled){e.Cancel=true;return;}
             try{DeleteEvidence(evidence);}catch(Exception ex){e.Cancel=true;MessageBox.Show(ex.Message);}
         };
-        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,nasLabel,nas,nasApproved,start,requirement,collect,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
+        panel.Controls.AddRange(new Control[]{label,info,approved,attestation,choose,custody,nasLabel,nas,nasApproved,start,requirement,collect,export,status});form.Controls.Add(panel);Application.Run(form);return 0;
     }
 }

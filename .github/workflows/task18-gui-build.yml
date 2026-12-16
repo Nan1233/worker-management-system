@@ -42,7 +42,7 @@ jobs:
             $tree=git rev-parse HEAD:desktop/scripts/task18
             if($LASTEXITCODE -or $tree -ne $review.approved_tree){throw 'Reviewed tool source changed'}
           } else { Write-Host 'TECHNICAL ONLY: no artifact upload or publication' }
-          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256 $payload
+          Copy-Item desktop/scripts/task18/verify-delivery.py,desktop/scripts/task18/verify-pe-layers.py,desktop/scripts/task18/verify-snapshot.cjs,desktop/scripts/task18/verify-office2016.ps1,desktop/scripts/task18/trusted-manifests.sha256,desktop/scripts/task18/candidate_custody.py $payload
           $nodePath=(Get-Command node.exe).Source
           Copy-Item $nodePath "$payload/runtime/node.exe"
           Copy-Item (Join-Path (Split-Path $nodePath) 'LICENSE') "$payload/runtime/Node-LICENSE.txt"
