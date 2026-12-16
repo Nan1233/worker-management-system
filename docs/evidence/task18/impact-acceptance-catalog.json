@@ -92,5 +92,598 @@
       "job_id": 153124838694,
       "reason": "Same-source local fixture PASS; no independent catalog review or native SMB."
     }
-  ]
+  ],
+  "component_review_candidate": {
+    "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+    "observations": [
+      {
+        "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+        "run": 49715939701,
+        "job": 153147556980,
+        "result": "SUCCESS: real React/Electron login/export/import/stale; synthetic service and file selection",
+        "path": "docs/evidence/task18/virtual-real-ui-run-49715939701.txt"
+      },
+      {
+        "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+        "run": 49711973272,
+        "job": 153134447955,
+        "result": "SUCCESS: actual renderer/parser, synthetic API and SQLite; not IPC",
+        "path": "docs/evidence/task18/virtual-sync-run-49711973272.txt"
+      },
+      {
+        "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+        "run": 49712324266,
+        "job": 153135602065,
+        "result": "SUCCESS: actual Electron IPC, synthetic renderer/token, zero and stale",
+        "path": "docs/evidence/task18/virtual-application-run-49712324266.txt"
+      },
+      {
+        "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+        "run": 49713638056,
+        "job": 153139963251,
+        "result": "SUCCESS: actual two-process Electron source restart, synthetic profile",
+        "path": "docs/evidence/task18/virtual-restart-run-49713638056.txt"
+      }
+    ],
+    "records": [
+      {
+        "requirement": "OF-08",
+        "component": "Authentication token",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/authToken.cjs",
+            "target_blob": "1f50c8ef6f19bf72bd9c5bbf24e691a19ba507be",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "1f50c8ef6f19bf72bd9c5bbf24e691a19ba507be",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "1f50c8ef6f19bf72bd9c5bbf24e691a19ba507be",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "1f50c8ef6f19bf72bd9c5bbf24e691a19ba507be",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "1f50c8ef6f19bf72bd9c5bbf24e691a19ba507be",
+                "same": true
+              }
+            ]
+          }
+        ],
+        "impact": "A_IDENTICAL_TO_UI_SOURCE",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Preload interface",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/preload.cjs",
+            "target_blob": "ad8ff7a092b8f07d0c9183537949f075bf916bf9",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "ad8ff7a092b8f07d0c9183537949f075bf916bf9",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "ad8ff7a092b8f07d0c9183537949f075bf916bf9",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "ad8ff7a092b8f07d0c9183537949f075bf916bf9",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "ad8ff7a092b8f07d0c9183537949f075bf916bf9",
+                "same": true
+              }
+            ]
+          }
+        ],
+        "impact": "A_IDENTICAL_TO_UI_SOURCE",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Workbook export/import",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/excelDbSync.cjs",
+            "target_blob": "a862343ddad0648cb4adcc56bb9e8a77806590b5",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "a862343ddad0648cb4adcc56bb9e8a77806590b5",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "a862343ddad0648cb4adcc56bb9e8a77806590b5",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "a862343ddad0648cb4adcc56bb9e8a77806590b5",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "a862343ddad0648cb4adcc56bb9e8a77806590b5",
+                "same": true
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/monthlyWorkbookLocal.cjs",
+            "target_blob": "b1941cee5cc5b344ef7fc0530930597096dec35f",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "b1941cee5cc5b344ef7fc0530930597096dec35f",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "b1941cee5cc5b344ef7fc0530930597096dec35f",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "b1941cee5cc5b344ef7fc0530930597096dec35f",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "b1941cee5cc5b344ef7fc0530930597096dec35f",
+                "same": true
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/monthlyWorkbookPhysicalEvents.cjs",
+            "target_blob": "aed4193a320a659c42e85726ff69ac91759956ae",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "aed4193a320a659c42e85726ff69ac91759956ae",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "aed4193a320a659c42e85726ff69ac91759956ae",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "aed4193a320a659c42e85726ff69ac91759956ae",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "aed4193a320a659c42e85726ff69ac91759956ae",
+                "same": true
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/originalProcessExcelTemplate.cjs",
+            "target_blob": "266b6f238e899d965ebdf035362849b2d4a11957",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "266b6f238e899d965ebdf035362849b2d4a11957",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "266b6f238e899d965ebdf035362849b2d4a11957",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "266b6f238e899d965ebdf035362849b2d4a11957",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "266b6f238e899d965ebdf035362849b2d4a11957",
+                "same": true
+              }
+            ]
+          }
+        ],
+        "impact": "A_IDENTICAL_TO_UI_SOURCE",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Persistence helpers",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/excelSnapshotCache.cjs",
+            "target_blob": "50333b06512e5e6e9a30294d4e9b3e7a44924a67",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "50333b06512e5e6e9a30294d4e9b3e7a44924a67",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "50333b06512e5e6e9a30294d4e9b3e7a44924a67",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "50333b06512e5e6e9a30294d4e9b3e7a44924a67",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "50333b06512e5e6e9a30294d4e9b3e7a44924a67",
+                "same": true
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/excelImportReceiptStore.cjs",
+            "target_blob": "21a471813287298f2074c0de5e19d0eb5b9ca372",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "21a471813287298f2074c0de5e19d0eb5b9ca372",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "21a471813287298f2074c0de5e19d0eb5b9ca372",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "21a471813287298f2074c0de5e19d0eb5b9ca372",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "21a471813287298f2074c0de5e19d0eb5b9ca372",
+                "same": true
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/excelRetryJournal.cjs",
+            "target_blob": "4dbe5c892f462604160ca17836b4ca3e5da5be88",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "4dbe5c892f462604160ca17836b4ca3e5da5be88",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "4dbe5c892f462604160ca17836b4ca3e5da5be88",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "4dbe5c892f462604160ca17836b4ca3e5da5be88",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "4dbe5c892f462604160ca17836b4ca3e5da5be88",
+                "same": true
+              }
+            ]
+          }
+        ],
+        "impact": "A_IDENTICAL_TO_UI_SOURCE",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Startup/launcher",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/main.cjs",
+            "target_blob": "784effdf28267ecc6151164f361f9649ef959058",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "7105ce8f1bedbec17228ede1edc8078d7eeaa0d3",
+                "same": false
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "152b4ae22c9fb8d0443f2b8d23d883e54c24c0af",
+                "same": false
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "152b4ae22c9fb8d0443f2b8d23d883e54c24c0af",
+                "same": false
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "152b4ae22c9fb8d0443f2b8d23d883e54c24c0af",
+                "same": false
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/launcher.cjs",
+            "target_blob": "09a7e0e7c474958a52b0bcdc2024018e98b1c63e",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "9e7af36518d35a5ecbb813f9e14c0fb4b8976e84",
+                "same": false
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "887ad7416417b72f00a122458937911396c30169",
+                "same": false
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "887ad7416417b72f00a122458937911396c30169",
+                "same": false
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "9e7af36518d35a5ecbb813f9e14c0fb4b8976e84",
+                "same": false
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/platformPaths.cjs",
+            "target_blob": "9b7549af7ac860db0f51b61566c45206b24c8fb5",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "d221d391da7bd2eecec92865548eafa36461b087",
+                "same": false
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "d221d391da7bd2eecec92865548eafa36461b087",
+                "same": false
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "d221d391da7bd2eecec92865548eafa36461b087",
+                "same": false
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "d221d391da7bd2eecec92865548eafa36461b087",
+                "same": false
+              }
+            ]
+          }
+        ],
+        "impact": "C_REVALIDATION_REQUIRED",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "IPC security",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/securityPolicy.cjs",
+            "target_blob": "c528113b00dd16dec5a7a93bbe4665144948767a",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "963b337d408e49d490e5b795f4e3f8113e93531c",
+                "same": false
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "690fa4e3ef3c77d894e5bc56e6028922d7d2fb1a",
+                "same": false
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "690fa4e3ef3c77d894e5bc56e6028922d7d2fb1a",
+                "same": false
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "690fa4e3ef3c77d894e5bc56e6028922d7d2fb1a",
+                "same": false
+              }
+            ]
+          }
+        ],
+        "impact": "C_REVALIDATION_REQUIRED",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "HTTP transport",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/desktopHttpTransport.cjs",
+            "target_blob": "89451a0b9f53a5870e1fdfb1560dd77e30d26a4f",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "175a745c4ce89bfdc6e92b0e49d15f06853814cc",
+                "same": false
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "175a745c4ce89bfdc6e92b0e49d15f06853814cc",
+                "same": false
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "175a745c4ce89bfdc6e92b0e49d15f06853814cc",
+                "same": false
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "175a745c4ce89bfdc6e92b0e49d15f06853814cc",
+                "same": false
+              }
+            ]
+          }
+        ],
+        "impact": "C_REVALIDATION_REQUIRED",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Export filesystem root",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/excelExportRoot.cjs",
+            "target_blob": "10bc30f3eb291c434a0c996c1a1d4eed756f3abe",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "c3e9d0b6273d5ef16b1deb167c642ad758485e1c",
+                "same": false
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "c3e9d0b6273d5ef16b1deb167c642ad758485e1c",
+                "same": false
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "c3e9d0b6273d5ef16b1deb167c642ad758485e1c",
+                "same": false
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "c3e9d0b6273d5ef16b1deb167c642ad758485e1c",
+                "same": false
+              }
+            ]
+          }
+        ],
+        "impact": "C_REVALIDATION_REQUIRED",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Updater",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "files": [
+          {
+            "path": "desktop/electron/autoUpdate.cjs",
+            "target_blob": "c36fa173614f94ae4f0a5b4ce0d7a2b6b3e42ab4",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "c36fa173614f94ae4f0a5b4ce0d7a2b6b3e42ab4",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "c36fa173614f94ae4f0a5b4ce0d7a2b6b3e42ab4",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "c36fa173614f94ae4f0a5b4ce0d7a2b6b3e42ab4",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "c36fa173614f94ae4f0a5b4ce0d7a2b6b3e42ab4",
+                "same": true
+              }
+            ]
+          },
+          {
+            "path": "desktop/electron/updateChannel.cjs",
+            "target_blob": "164619bbc8b4c413d57bf287978ef961b98db545",
+            "evidence_blobs": [
+              {
+                "source": "e9dd9fe0f12a913dd05ab46d6291e31bf3eb5dfe",
+                "blob": "164619bbc8b4c413d57bf287978ef961b98db545",
+                "same": true
+              },
+              {
+                "source": "52d4bc799eb2f7f684c1f577bf929c3cac8c0c2c",
+                "blob": "164619bbc8b4c413d57bf287978ef961b98db545",
+                "same": true
+              },
+              {
+                "source": "eeabd4453a7069cfa4706e2d5e10ebd4b284989b",
+                "blob": "164619bbc8b4c413d57bf287978ef961b98db545",
+                "same": true
+              },
+              {
+                "source": "8d58d367451e0343fe5ca7527352c81e1269b760",
+                "blob": "164619bbc8b4c413d57bf287978ef961b98db545",
+                "same": true
+              }
+            ]
+          }
+        ],
+        "impact": "A_IDENTICAL_TO_UI_SOURCE",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Independent component scope review; runtime dependency and exact target execution not implied"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Frontend workflow",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "impact": "C_REVALIDATION_REQUIRED",
+        "status": "PARTIAL_NOT_ADMITTED",
+        "remaining": "Target React runtime; changed frontend pages/configuration"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Native file chooser",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "impact": "D_NATIVE_REQUIRED",
+        "status": "OPEN",
+        "remaining": "Authorized Windows and exact target package"
+      },
+      {
+        "requirement": "OF-08",
+        "component": "Installed runtime",
+        "target_source": "9c8cfbda1cb98b3a1e3846cdb82d6822e8552411",
+        "impact": "D_NATIVE_REQUIRED",
+        "status": "OPEN",
+        "remaining": "Authorized Windows and exact target package"
+      }
+    ],
+    "independent_review": "NOT_BOUND",
+    "target_package_sha256": null
+  }
 }
