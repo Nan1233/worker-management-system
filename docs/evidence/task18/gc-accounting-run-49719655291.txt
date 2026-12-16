@@ -1,0 +1,134 @@
+Source abd6d906fab9aacf7d5e3735617ba830cb49be85
+Run 49719655291 job 153159838273
+2026-12-16T04:37:11.3328511Z ACCOUNTING_START backend/tests/gc-accounting-persistence.test.js
+2026-12-16T04:37:11.3347006Z ok 1 - group identity is worker scoped and exact
+2026-12-16T04:37:11.3349206Z ok 2 - approved example and unknown history
+2026-12-16T04:37:11.3351136Z ok 3 - group persistence writes once and retains explicit null
+2026-12-16T04:37:11.3353231Z ok 4 - group edit locks existing scoped row before updating independent hours
+2026-12-16T04:37:11.3355428Z ok 5 - event deduction update locks event and does not alter participant hours
+2026-12-16T04:37:11.3356960Z ok 6 - stale group version cannot write
+2026-12-16T04:37:11.3358299Z # tests 6
+2026-12-16T04:37:11.3358740Z # pass 6
+2026-12-16T04:37:11.3358954Z # fail 0
+2026-12-16T04:37:11.3359150Z # cancelled 0
+2026-12-16T04:37:11.3359384Z # skipped 0
+2026-12-16T04:37:11.3359801Z # duration_ms 123.833721
+2026-12-16T04:37:11.3367772Z ACCOUNTING_EXIT backend/tests/gc-accounting-persistence.test.js 0
+2026-12-16T04:37:11.3387716Z ACCOUNTING_START backend/tests/gc-machine-time-accounting.test.js
+2026-12-16T04:37:11.3403424Z ok 1 - GC machine accounting uses each physical machine event once and moves deductions to machine time
+2026-12-16T04:37:11.3405698Z ok 2 - GC machine accounting falls back to machine-line time when no physical event is linked
+2026-12-16T04:37:11.3407621Z ok 3 - GC machine accounting does not substitute worker time when machine lines are missing
+2026-12-16T04:37:11.3409725Z ok 4 - GC machine accounting does not substitute worker deduction when machine line has no deduction rows
+2026-12-16T04:37:11.3411714Z ok 5 - linked machine event missing from map does not fall back to worker participation time
+2026-12-16T04:37:11.3414104Z ok 6 - monthly Excel delegates GC accounting to the canonical shared implementation
+2026-12-16T04:37:11.3416144Z ok 7 - legacy single-line GC MACHINE report may use explicitly named machine deduction fields
+2026-12-16T04:37:11.3418144Z ok 8 - explicit legacy machine deduction details are retained without using Worker deductions
+2026-12-16T04:37:11.3420250Z ok 9 - report-level worker deduction rows are not projected onto machine time without explicit MACHINE mode
+2026-12-16T04:37:11.3422626Z ok 10 - single-line GC MACHINE report never converts Worker deductions into machine deductions
+2026-12-16T04:37:11.3425608Z ok 11 - zero-hour deduction row on an earlier shared participant does not hide another participant deduction
+2026-12-16T04:37:11.3427786Z ok 12 - zero-only machine deduction detail allows the guarded legacy report breakdown fallback
+2026-12-16T04:37:11.3429788Z ok 13 - shared event explicit zero and unknown remain independent of participant deductions
+2026-12-16T04:37:11.3431210Z # tests 13
+2026-12-16T04:37:11.3431657Z # pass 13
+2026-12-16T04:37:11.3431864Z # fail 0
+2026-12-16T04:37:11.3432066Z # cancelled 0
+2026-12-16T04:37:11.3432282Z # skipped 0
+2026-12-16T04:37:11.3432697Z # duration_ms 88.154439
+2026-12-16T04:37:11.3433073Z ACCOUNTING_EXIT backend/tests/gc-machine-time-accounting.test.js 0
+2026-12-16T04:37:11.3439813Z ACCOUNTING_START backend/tests/gc-paged-physical-accounting.test.js
+2026-12-16T04:37:11.3455572Z ok 1 - shared event across two pages, physical hours=8
+2026-12-16T04:37:11.3457619Z ok 2 - shared event across two pages, physical hours=null
+2026-12-16T04:37:11.3458962Z # tests 2
+2026-12-16T04:37:11.3459458Z # pass 2
+2026-12-16T04:37:11.3459644Z # fail 0
+2026-12-16T04:37:11.3459863Z # cancelled 0
+2026-12-16T04:37:11.3460066Z # skipped 0
+2026-12-16T04:37:11.3460523Z # duration_ms 53.341461
+2026-12-16T04:37:11.3473546Z ACCOUNTING_EXIT backend/tests/gc-paged-physical-accounting.test.js 0
+2026-12-16T04:37:11.3492366Z ACCOUNTING_START backend/tests/gc-submission-accounting.test.js
+2026-12-16T04:37:11.3512276Z ok 1 - independent group hours never inferred from legacy machine fields
+2026-12-16T04:37:11.3514515Z ok 2 - one group insert for one or multiple machine reports
+2026-12-16T04:37:11.3516295Z ok 3 - submission group write is after retry and before report audit and commit
+2026-12-16T04:37:11.3517739Z # tests 3
+2026-12-16T04:37:11.3518469Z # pass 3
+2026-12-16T04:37:11.3518714Z # fail 0
+2026-12-16T04:37:11.3518929Z # cancelled 0
+2026-12-16T04:37:11.3519146Z # skipped 0
+2026-12-16T04:37:11.3519536Z # duration_ms 86.035657
+2026-12-16T04:37:11.3535673Z ACCOUNTING_EXIT backend/tests/gc-submission-accounting.test.js 0
+2026-12-16T04:37:11.3554369Z ACCOUNTING_START backend/tests/gc-task02-accounting.test.js
+2026-12-16T04:37:11.3571910Z ok 1 - GC PRODUCT: workbook net hours, training plan, actual and KQD reconcile
+2026-12-16T04:37:11.3574103Z ok 2 - GC PRODUCT policy keeps worker plan, physical capacity, output rate and achievement distinct
+2026-12-16T04:37:11.3576058Z ok 3 - GC MACHINE: one event retains physical hours and output independently from worker credits
+2026-12-16T04:37:11.3578011Z ok 4 - GC MACHINE: distinct products on one machine retain both physical durations
+2026-12-16T04:37:11.3579983Z ok 5 - physical event new snapshot includes KQD and is explicitly bound; edits retain historical flags
+2026-12-16T04:37:11.3581373Z # tests 5
+2026-12-16T04:37:11.3581784Z # pass 5
+2026-12-16T04:37:11.3581974Z # fail 0
+2026-12-16T04:37:11.3582166Z # cancelled 0
+2026-12-16T04:37:11.3582381Z # skipped 0
+2026-12-16T04:37:11.3582810Z # duration_ms 95.397269
+2026-12-16T04:37:11.3588471Z ACCOUNTING_EXIT backend/tests/gc-task02-accounting.test.js 0
+2026-12-16T04:37:11.3604638Z ACCOUNTING_START backend/tests/shared-machine-accounting-flow.test.js
+2026-12-16T04:37:11.3619344Z ok 1 - physical event output is independent from worker credits and treats KQD as normal NG
+2026-12-16T04:37:11.3621100Z ok 2 - unconfigured KQD_TEST remains a normal physical defect
+2026-12-16T04:37:11.3623085Z ok 3 - GC shared-event accounting follows explicit capacity config, independently of automation
+2026-12-16T04:37:11.3625025Z ok 4 - approval hard-block accepts only matching approved event
+2026-12-16T04:37:11.3627031Z ok 5 - GC transactional capacity rejects excess combined duration on a single-capacity machine
+2026-12-16T04:37:11.3629149Z ok 6 - GC transactional capacity allows same worker and scopes conflicts to date/shift
+2026-12-16T04:37:11.3630926Z ok 7 - GC capacity is not applied to other processes
+2026-12-16T04:37:11.3632666Z ok 8 - GC still allows one worker to operate up to four distinct machines
+2026-12-16T04:37:11.3634858Z ok 9 - worker report approval copies machine_event_id and cannot fabricate physical event
+2026-12-16T04:37:11.3636948Z ok 10 - dashboard machine metrics aggregate approved physical events, not worker credits
+2026-12-16T04:37:11.3638890Z ok 11 - Excel company payload carries physical events separately from worker reports
+2026-12-16T04:37:11.3640716Z ok 12 - shared-machine scanner is read-only and never creates events automatically
+2026-12-16T04:37:11.3642620Z ok 13 - split GC reports re-check the 12-hour cap under the worker lock only once per group
+2026-12-16T04:37:11.3644733Z ok 14 - GC process code is resolved from the database when the client sends only process_id
+2026-12-16T04:37:11.3646636Z ok 15 - repository introduces no equal-split allocation in F05 production files
+2026-12-16T04:37:11.3648719Z ok 16 - company Excel passes GC machine mode into canonical accounting for legacy deduction fallback
+2026-12-16T04:37:11.3650733Z ok 17 - bulk company Excel uses approved detail exclusively, including empty collections
+2026-12-16T04:37:11.3652931Z ok 18 - approved detail integrity detects missing legacy rows without recovering obsolete temp details
+2026-12-16T04:37:11.3655239Z ok 19 - bulk company Excel preserves worker deductions separately from physical machine deductions
+2026-12-16T04:37:11.3657117Z ok 20 - shared physical event is counted once when several Worker lines reference it
+2026-12-16T04:37:11.3659113Z ok 21 - different physical events are summed independently without merging Worker participation
+2026-12-16T04:37:11.3661078Z ok 22 - missing one linked physical event reports partial source and never invents its hours
+2026-12-16T04:37:11.3662967Z ok 23 - unlinked legacy machine lines use line-level physical-hour fallback only
+2026-12-16T04:37:11.3665035Z ok 24 - machine report with no machine lines is explicitly marked as missing
+2026-12-16T04:37:11.3667246Z ok 25 - Mài preserves repeated machine/product runs as separate reports
+2026-12-16T04:37:11.3669415Z ok 26 - parallel-machine daily hours aggregate net hours by machine before taking the maximum
+2026-12-16T04:37:11.3671481Z ok 27 - MAI child identity uses run position to distinguish identical machine and product
+2026-12-16T04:37:11.3673722Z ok 28 - dashboard worker-hour metrics use GC MACHINE worker participation lines, not parent report actual_time
+2026-12-16T04:37:11.3675441Z # tests 28
+2026-12-16T04:37:11.3675872Z # pass 28
+2026-12-16T04:37:11.3676077Z # fail 0
+2026-12-16T04:37:11.3676282Z # cancelled 0
+2026-12-16T04:37:11.3676505Z # skipped 0
+2026-12-16T04:37:11.3676981Z # duration_ms 109.259085
+2026-12-16T04:37:11.3677347Z ACCOUNTING_EXIT backend/tests/shared-machine-accounting-flow.test.js 0
+2026-12-16T04:37:11.3677843Z ACCOUNTING_START backend/tests/rc-production-accounting-contract.test.js
+2026-12-16T04:37:11.3679057Z ok 1 - GC physical event counted once despite two worker participation lines
+2026-12-16T04:37:11.3681044Z ok 2 - missing linked physical event makes gross hours unknown, not worker hours or zero
+2026-12-16T04:37:11.3683000Z ok 3 - XLBV and SX3 remain manual-only; K1 K2 retain existing single-machine policy
+2026-12-16T04:37:11.3685306Z ok 4 - shared current output contract preserves fractional quantity and counts every NG including KQD
+2026-12-16T04:37:11.3686801Z # tests 4
+2026-12-16T04:37:11.3687218Z # pass 4
+2026-12-16T04:37:11.3687507Z # fail 0
+2026-12-16T04:37:11.3687714Z # cancelled 0
+2026-12-16T04:37:11.3687937Z # skipped 0
+2026-12-16T04:37:11.3688372Z # duration_ms 45.756552
+2026-12-16T04:37:11.3688743Z ACCOUNTING_EXIT backend/tests/rc-production-accounting-contract.test.js 0
+2026-12-16T04:37:11.3699770Z ACCOUNTING_START backend/tests/canonical-schema-contract.test.js
+2026-12-16T04:37:11.3714237Z ok 1 - canonical schema contract parses the full production source
+2026-12-16T04:37:11.3716100Z ok 2 - canonical contract includes precision, nullability and critical indexes
+2026-12-16T04:37:11.3718200Z ok 3 - canonical contract is bidirectional: every DB table/column/index must belong to the source contract
+2026-12-16T04:37:11.3720102Z ok 4 - table-level INDEX / KEY / UNIQUE / FOREIGN clauses are never parsed as columns
+2026-12-16T04:37:11.3721764Z ok 5 - the canonical SQL has no column called "index" or "foreign"
+2026-12-16T04:37:11.3723473Z ok 6 - canonical proposal table preserves archived migration 028 contract
+2026-12-16T04:37:11.3725493Z ok 7 - GC independent accounting schema retains unknown legacy values and scoped identity
+2026-12-16T04:37:11.3726866Z # tests 7
+2026-12-16T04:37:11.3727257Z # pass 7
+2026-12-16T04:37:11.3727451Z # fail 0
+2026-12-16T04:37:11.3727645Z # cancelled 0
+2026-12-16T04:37:11.3727861Z # skipped 0
+2026-12-16T04:37:11.3728301Z # duration_ms 64.045507
+2026-12-16T04:37:11.3731901Z ACCOUNTING_EXIT backend/tests/canonical-schema-contract.test.js 0

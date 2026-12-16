@@ -398,3 +398,7 @@ Run 49716736984 job 153150180449 SUCCESS 1/1, source b9184bdc63089b10250f7f78c37
 
 ## GC integration lifecycle evidence lock
 Run 49718610336 job 153156429444 SUCCESS at f6e4e3600af4228287dca6de97d217ed461dcae6: 1/1 PASS, 25 successful mutations, 9 expected rejections. docs/evidence/task18/gc-lifecycle-run-49718610336.txt. Candidate binding only; no official admission. Product/Native acceptance remains OPEN; Task18 1/3, 85%.
+
+
+## GC accounting gate evidence lock
+Run 49719655291 job 153159838273 SUCCESS, source abd6d906fab9aacf7d5e3735617ba830cb49be85, eight files 68/68 PASS. Previous lifecycle 3/3 separately bound. docs/evidence/task18/gc-accounting-run-49719655291.txt. No native or independent admission; Task18 1/3, 85%.
