@@ -10,6 +10,7 @@ async function run({window,acceptance:a,app}){
   assert.equal(app.isPackaged,false);assert.equal(a.persistent,false);assert.equal(a.runtimeTest,true);
   return require('./virtual-application.cjs').run({window,acceptance:a,app});
  }
+ if(process.env.KTC_TASK18_SOURCE_RESTART){assert.equal(app.isPackaged,false);assert.equal(a.kind,'source');return require('./virtual-restart.cjs').run({window,acceptance:a,app});}
  if(a.persistent)return require('./packaged-runtime.cjs').run({window,acceptance:a,app,runFresh:runFresh});
  return runFresh({window,acceptance:a,app});
 }

@@ -370,3 +370,7 @@ Run 49711973272 job 153134447955 SUCCESS 1/1, suite 2508.0604ms. Evidence docs/e
 
 ## Virtual application and SMB locks; updater cleanup correction
 Run 49712324266 application job 153135602065 actual Electron 45.6.0 PASS, revision 2, one report, two mutations; SMB job 153135601719 PASS dialect 3.1.1. Updater job 153135602025 functional marker followed by ENOTEMPTY; not accepted despite CI SUCCESS. New async bounded cleanup and synchronous parent exit/marker/directory admission; updater-only retry. Evidence docs/evidence/task18/virtual-application-run-49712324266.txt. Actual KTC UI/login/restart and licensed Office/WPS/installed package/KTC NAS remain outside these scopes. Task18 1/3, 85%.
+
+
+## Virtual updater final PASS and source restart
+Run 49713364570 job 153139042336 SUCCESS, exit regression 1/1 and actual provider cleanup PASS. Evidence docs/evidence/task18/virtual-updater-run-49713364570.txt. Source-only two-process restart variant uses dedicated synthetic profile, no package. Actual KTC frontend remains separate; synthetic page/token injection not real login. No Native or independent admission. Task18 1/3, 85%.

@@ -29,6 +29,9 @@ try{
  const smoke=path.join(root,'task18-runtime-smoke.json');
  run(real,[path.join(__dirname,'runtime-smoke.cjs')],{env:{...env,KTC_TASK18_SMOKE_RESULT:smoke},log:'task18-smoke.log'});
  const identity=JSON.parse(fs.readFileSync(smoke,'utf8'));assert.equal(identity.electron,installed.version);assert.equal(identity.sqlite,1);assert.equal(identity.ready,true);append(JSON.stringify(identity));
+ if(process.argv.includes('--source-restart')){
+  const restart=run(process.execPath,[path.join(__dirname,'run-virtual-restart.cjs'),real],{timeout:360000});console.log(restart.stdout);console.log('TASK18_SOURCE_RESTART_VERIFIED');return;
+ }
  if(process.argv.includes('--preflight-only')){append('TASK18_PREFLIGHT_ONLY_PASS');return;}
  const result=spawnSync(real,['.'],{cwd:root,env:{...env,KTC_TASK18_ACCEPTANCE:'1',KTC_TASK18_RUNTIME_TEST:'1'},encoding:'utf8',timeout:360000,maxBuffer:16*1024*1024});
  fs.writeFileSync(path.join(root,'task18-stdout.log'),result.stdout||'');fs.writeFileSync(path.join(root,'task18-stderr.log'),result.stderr||'');

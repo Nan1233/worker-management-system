@@ -5,7 +5,8 @@ const acceptanceModule = require('./task18Acceptance.cjs');
 const packageMetadata = require('../package.json');
 acceptanceMark=require('./task18StartupEvidence.cjs').create(packageMetadata,process.env,app.isPackaged);
 if(acceptanceMark){global.__KTC_TASK18_MARK__=acceptanceMark;acceptanceMark('launcher-enter');process.on('uncaughtExceptionMonitor',error=>acceptanceMark('uncaught',error));process.on('unhandledRejection',error=>acceptanceMark('unhandled',error));}
-const acceptance = acceptanceModule.requested(packageMetadata, process.env, app.isPackaged) ? acceptanceModule.activate(packageMetadata.ktcTask18Package === true ? {persistent:true,kind:process.env.PORTABLE_EXECUTABLE_FILE?'portable':'setup',session:process.env.KTC_TASK18_SESSION,schema:packageMetadata.ktcTask18Schema,phase:process.env.KTC_TASK18_PHASE} : undefined) : null;
+const restart=process.env.KTC_TASK18_SOURCE_RESTART?.split(':');
+const acceptance = acceptanceModule.requested(packageMetadata, process.env, app.isPackaged) ? acceptanceModule.activate(packageMetadata.ktcTask18Package === true ? {persistent:true,kind:process.env.PORTABLE_EXECUTABLE_FILE?'portable':'setup',session:process.env.KTC_TASK18_SESSION,schema:packageMetadata.ktcTask18Schema,phase:process.env.KTC_TASK18_PHASE} : restart ? {persistent:true,kind:'source',session:restart[0],phase:restart[1],sourceRestart:true} : undefined) : null;
 acceptanceMark?.('profile-activated');
 let acceptanceDeployment;
 if (acceptance) {

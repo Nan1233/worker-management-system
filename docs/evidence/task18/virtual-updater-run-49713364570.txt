@@ -1,0 +1,13 @@
+Source 8d80aef2bd5cf023980aabd330cc0abe6087abff; run 49713364570 job 153139042336 SUCCESS
+2026-12-16T03:51:31.0032462Z ok 1 - final admission rejects a green marker followed by nonzero exit and rejects leftover scratch
+2026-12-16T03:51:31.0148566Z # pass 1
+2026-12-16T03:51:31.0151056Z # fail 0
+2026-12-16T03:51:31.8101259Z TASK18_UPDATER_EXIT_AND_CLEANUP_VERIFIED {"status":"SIMULATED_SERVICE_PASS","scope":"actual GenericProvider + ElectronHttpExecutor; inert bytes; no install or full AppUpdater version decision","version":"9.9.9-beta.1","sha512":"9JIgXdpjZki2pXTwSqcNPfVdnoMT2OcdKKIK7PMZHer4e1k11or7eIGsh6i9gDetrHbevtPbQ4NTGj5+groF3g==","requests":4,"cleanup":"PASS"}
+2026-12-16T03:51:31.9036625Z Hash      : 8AAAA512675C30D0C0F92C7F29C7A33E1CF1A155C9B3CD040A926B4416C240E1
+2026-12-16T03:51:31.9038042Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\virtual-updater.cjs
+2026-12-16T03:51:31.9047169Z Hash      : 1B463DBDF780C216336C004F692AD4BC24610DA22CD0A6AA0F578B673F2A48E9
+2026-12-16T03:51:31.9048249Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\run-virtual-updater.cjs
+2026-12-16T03:51:31.9050933Z Hash      : F38B28ADB937B67DCDA53D6A13541646A795980E7B918F516010145674B44467
+2026-12-16T03:51:31.9052391Z Path      : D:\a\worker-management-system\worker-management-system\desktop\tests\task18-updater-exit.test.cjs
+2026-12-16T03:51:31.9057824Z Hash      : D4E063AD71DCFB1ADCA3CBC3058629628BF780E2C628FD1D75DDC7EFDA49682A
+2026-12-16T03:51:31.9059320Z Path      : D:\a\worker-management-system\worker-management-system\desktop\scripts\task18\launch-runtime.cjs

@@ -317,6 +317,15 @@
       "scope": "FUNCTIONAL_ONLY; cleanup FAIL ENOTEMPTY; false-green",
       "storage_status": "LOG_ONLY",
       "evidence": "docs/evidence/task18/virtual-application-run-49712324266.txt"
+    },
+    {
+      "run": 49713364570,
+      "job": 153139042336,
+      "source": "8d80aef2bd5cf023980aabd330cc0abe6087abff",
+      "type": "Virtual updater final",
+      "scope": "SIMULATED_SERVICE_PASS, exit regression 1/1 and cleanup verified; no installer",
+      "storage_status": "LOG_ONLY",
+      "evidence": "docs/evidence/task18/virtual-updater-run-49713364570.txt"
     }
   ],
   "technical_checkpoint": {

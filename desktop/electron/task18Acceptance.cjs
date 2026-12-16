@@ -19,6 +19,7 @@ function requested(pkg, env, packaged) {
   if (env.KTC_TASK18_PHASE !== undefined && (!packaged || pkg.ktcTask18Package !== true || !['initial','restart','upgrade','failed-upgrade','rollback'].includes(env.KTC_TASK18_PHASE))) fail('invalid phase');
   if (env.KTC_TASK18_SESSION !== undefined && (!packaged || pkg.ktcTask18Package !== true || !/^[a-f0-9]{32}$/.test(env.KTC_TASK18_SESSION))) fail('invalid persistent session');
   if (packaged && enabled && (pkg.ktcTask18Package !== true || !env.KTC_TASK18_SESSION || env.KTC_TASK18_RUNTIME_TEST !== '1' || !env.KTC_TASK18_PHASE || ![1,2].includes(pkg.ktcTask18Schema))) fail('dedicated package requires explicit isolated runtime session');
+  if (env.KTC_TASK18_SOURCE_RESTART !== undefined && (!enabled || packaged || env.KTC_TASK18_RUNTIME_TEST !== '1' || !/^[a-f0-9]{32}:(initial|restart)$/.test(env.KTC_TASK18_SOURCE_RESTART))) fail('invalid source restart session');
   if (enabled) {
     if (pkg.ktcStoreDistribution === true || pkg.ktcBundledFrontend === true) fail('incompatible package');
     for (const key of ['KTC_DESKTOP_ENV','KTC_API_URL','KTC_WEB_ORIGIN','KTC_EXPORT_ROOT','KTC_GIA_CONG_SAMPLE_ROOT','KTC_GIA_CONG_SAMPLE_MIRROR','KTC_AUTO_EXCEL_SYNC','KTC_TASK18_ROOT','KTC_TASK18_DATABASE','KTC_TASK18_API','DATABASE_URL','TIDB_DATABASE_URL','MYSQL_URL','DB_HOST','DB_NAME','DB_DATABASE']) {
@@ -39,10 +40,11 @@ function inspect(p, directory) {
   if (s.isSymbolicLink() || (directory ? !s.isDirectory() : !s.isFile()) || (!directory && s.nlink !== 1)) fail('link or unexpected file type');
   if (!equal(canonical(p),path.resolve(p))) fail('non-canonical path');
 }
-function createAcceptance({persistent=false, kind, session, schema=1, phase='initial'}={}) {
+function createAcceptance({persistent=false, kind, session, schema=1, phase='initial',sourceRestart=false}={}) {
+  if(sourceRestart && (!persistent || kind!=='source' || schema!==1 || !['initial','restart'].includes(phase))) fail('invalid source restart');
   const temp=canonical(os.tmpdir());
-  if(persistent && (!['setup','portable'].includes(kind)||!/^[a-f0-9]{32}$/.test(session||''))) fail('invalid persistent identity');
-  const root=persistent?path.join(temp,'ktc-task18-package-'+kind+'-'+session):fs.mkdtempSync(path.join(temp,'ktc-task18-'));
+  if(persistent && (!(sourceRestart?['source']:['setup','portable']).includes(kind)||!/^[a-f0-9]{32}$/.test(session||''))) fail('invalid persistent identity');
+  const root=persistent?path.join(temp,(sourceRestart?'ktc-task18-source-restart-':'ktc-task18-package-'+kind+'-')+session):fs.mkdtempSync(path.join(temp,'ktc-task18-'));
   const journal=require('./recovery-journal.cjs');
   const existing=persistent && journal.exists(root);
   if(![1,2].includes(schema)||(!persistent&&schema!==1))fail('unsupported schema');
