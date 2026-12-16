@@ -14,7 +14,7 @@ test('independent group hours never inferred from legacy machine fields',()=>{
 });
 test('one group insert for one or multiple machine reports',async()=>{
  for(const count of [1,2,4]){
-  const calls=[],connection={query:async(sql,args)=>{calls.push({sql,args});return [[]]}};
+  const calls=[],connection={query:async(sql,args)=>{calls.push({sql,args});return [{affectedRows:1,insertId:0},[]]}};
   await createWorkerGroup(connection,prepareGcWorkerGroup({...data,worker_total_hours:8,worker_deduction_hours:.5},'r'));
   const children=Array.from({length:count},(_,index)=>gcGroupMetadata('r',count,index));
   assert.equal(calls.length,1);assert.equal(children.every(c=>c.gc_group_request_id==='r'),true);
@@ -29,3 +29,5 @@ test('submission group write is after retry and before report audit and commit',
  assert.ok(start>=0&&start<retry&&retry<group&&group<write&&write<audit&&audit<commit);
  assert.match(s.slice(commit),/await rollbackOrThrow\(parentConnection, error\)/);
 });
+
+test.after(async()=>{await require('../config/db').closePool();});

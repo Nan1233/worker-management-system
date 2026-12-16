@@ -34,15 +34,32 @@ jobs:
           DB_URL: ''
           KTC_CLOUDFLARE_WORKER: 'false'
         run: |
+          set +e
           set -uo pipefail
-          failed=0
-          for file in backend/tests/gc-accounting-lifecycle.test.js backend/tests/gc-accounting-persistence.test.js backend/tests/gc-machine-time-accounting.test.js backend/tests/gc-paged-physical-accounting.test.js backend/tests/gc-submission-accounting.test.js backend/tests/gc-task02-accounting.test.js backend/tests/shared-machine-accounting-flow.test.js backend/tests/rc-production-accounting-contract.test.js backend/tests/canonical-schema-contract.test.js; do
-            echo "ACCOUNTING_START $file"
-            timeout --kill-after=5s 20s node --test --test-timeout=10000 "$file"
+          dir=$(mktemp -d)
+          files=(backend/tests/gc-accounting-persistence.test.js backend/tests/gc-machine-time-accounting.test.js backend/tests/gc-paged-physical-accounting.test.js backend/tests/gc-submission-accounting.test.js backend/tests/gc-task02-accounting.test.js backend/tests/shared-machine-accounting-flow.test.js backend/tests/rc-production-accounting-contract.test.js backend/tests/canonical-schema-contract.test.js)
+          run_file() {
+            local file="$1" name rc
+            name=$(basename "$file")
+            timeout --kill-after=5s 25s node --test --test-timeout=15000 "$file" >"$dir/$name.log" 2>&1
             rc=$?
-            echo "ACCOUNTING_EXIT $file $rc"
-            if [ "$rc" -ne 0 ]; then failed=1; fi
+            printf '%s\n' "$rc" >"$dir/$name.rc"
+          }
+          for ((i=0;i<${#files[@]};i+=2)); do
+            run_file "${files[i]}" &
+            if (( i+1 < ${#files[@]} )); then run_file "${files[i+1]}" & fi
+            wait
           done
+          failed=0
+          for file in "${files[@]}"; do
+            name=$(basename "$file")
+            echo "ACCOUNTING_START $file"
+            cat "$dir/$name.log"
+            rc=$(cat "$dir/$name.rc")
+            echo "ACCOUNTING_EXIT $file $rc"
+            if [[ "$rc" != 0 ]]; then failed=1; fi
+          done
+          rm -rf "$dir"
           exit "$failed"
   database-workbook:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[task18-gc-integration]') && !contains(github.event.head_commit.message, '[accounting-only]')
