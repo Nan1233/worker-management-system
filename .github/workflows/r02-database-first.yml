@@ -67,8 +67,16 @@ jobs:
         run: node --test tests/database-first-no-migrations.test.js
       - name: Backend startup runtime regression (isolated, no database)
         run: node --test tests/runtime-initialization-gate.test.js tests/runtime-startup-isolated.test.js
-      - name: Production lifecycle and GC accounting regression
-        run: node --test tests/gc-monthly-score-summary.test.js tests/gc-event-concurrency.test.js tests/gc-accounting-lifecycle.test.js tests/approved-edit-concurrency.test.js tests/logical-duplicate-transaction.test.js tests/submission-request-fingerprint.test.js tests/production-submission-lock.contract.test.js
+      - name: GC monthly and shared-event accounting regression
+        run: node --test tests/gc-monthly-score-summary.test.js tests/gc-event-concurrency.test.js
+      - name: GC snapshot lifecycle regression
+        run: node --test tests/gc-accounting-lifecycle.test.js
+      - name: Approved report edit concurrency regression
+        run: node --test tests/approved-edit-concurrency.test.js
+      - name: Duplicate submission and retry regression
+        run: node --test tests/logical-duplicate-transaction.test.js
+      - name: Request fingerprint and submission-lock regression
+        run: node --test tests/submission-request-fingerprint.test.js tests/production-submission-lock.contract.test.js
       - name: CAN/EP concurrency, validation and authorization regression
         run: node --test tests/can-ep-machine-policy.test.js tests/can-capacity-transaction.test.js tests/can-ep-new-submission-duration.test.js tests/ep-report-write-validation.test.js tests/authorization-process-scope.test.js tests/permission-matrix.test.cjs
       - name: Excel export and round-trip regression
