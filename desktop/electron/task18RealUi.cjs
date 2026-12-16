@@ -1,4 +1,5 @@
 'use strict';
+const crypto=require('node:crypto');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 function create({db,token,nonce}){
  const root=fs.realpathSync(path.resolve(__dirname,'../../frontend/dist'));
@@ -11,8 +12,10 @@ function create({db,token,nonce}){
   const u=new URL(req.url,'http://127.0.0.1'),rel=u.pathname==='/'?'index.html':decodeURIComponent(u.pathname.slice(1));
   const file=path.resolve(root,rel);
   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()||fs.realpathSync(file)!==file||!mime[path.extname(file)])return json(res,404,{success:false});
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-  res.writeHead(200,{'Content-Type':mime[path.extname(file)]});res.end(fs.readFileSync(file));
+  const body=fs.readFileSync(file);
+  const hashes=path.extname(file)==='.html'?[...body.toString('utf8').matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m=>! /\bsrc\s*=/i.test(m[1])).map(m=>"'sha256-"+crypto.createHash('sha256').update(m[2].replace(/\r\n?/g,'\n')).digest('base64')+"'"):[];
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'"+(hashes.length?' '+hashes.join(' '):'')+"; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.writeHead(200,{'Content-Type':mime[path.extname(file)]});res.end(body);
  }
  async function handle(req,res){
   const u=new URL(req.url,'http://127.0.0.1');

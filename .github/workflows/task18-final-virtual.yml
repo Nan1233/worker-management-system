@@ -58,5 +58,5 @@ jobs:
           node scripts/task18/generate.cjs "$scratch/input"
           mkdir "$scratch/output"
           libreoffice "-env:UserInstallation=file://$scratch/profile" --headless --convert-to xlsx --outdir "$scratch/output" "$scratch/input/"*.xlsx
-          node scripts/task18/virtual-cross-engine.cjs "$scratch/input" "$scratch/output"
           sha256sum scripts/task18/virtual-cross-engine.cjs scripts/task18/generate.cjs
+          node scripts/task18/virtual-cross-engine.cjs "$scratch/input" "$scratch/output"
