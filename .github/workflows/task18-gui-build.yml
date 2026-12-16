@@ -84,3 +84,12 @@ jobs:
           compression-level: 0
       - if: github.event_name == 'workflow_dispatch' && inputs.public_distribution_approved && inputs.zero_cost_verified
         run: echo "Artifact ${{ steps.retain.outputs.artifact-id }} digest ${{ steps.retain.outputs.artifact-digest }} source ${{ github.sha }}"
+      - name: Cleanup temporary GUI build
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'ktc-gui'
+          if (Test-Path -LiteralPath $root) {
+            Remove-Item -LiteralPath $root -Recurse -Force
+          }
