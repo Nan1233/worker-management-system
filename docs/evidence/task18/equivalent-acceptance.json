@@ -1,5 +1,5 @@
 {
-  "status": "CONDITIONAL_EQUIVALENT_METHOD_ACCEPTED_FINAL_RISK_DECISION_PENDING",
+  "status": "ACCEPTED_WITH_CONDITIONS",
   "candidate": "1256c7bf0abe7de9d8a5080e7034a37521d55f26",
   "official_acceptance": false,
   "criteria": [
@@ -84,5 +84,7 @@
       "native": "NOT_RUN"
     }
   ],
-  "closure": "NOT_ELIGIBLE_WITHOUT_EXPLICIT_RESIDUAL_RISK_DISPOSITION"
+  "closure": "CONDITIONAL_TASK_TRANSITION_ONLY",
+  "release_gate": "BLOCKED",
+  "frozen_evidence_head": "b20b6a47f5cf7f68a62172b57412c5546aced2a0"
 }
