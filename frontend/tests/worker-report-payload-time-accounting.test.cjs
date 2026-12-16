@@ -157,7 +157,13 @@ test('non-GC machine-line payload preserves worker actual/gross/deduction time f
 });
 
 test('GC machine-line payload preserves its established per-machine-only time contract', async () => {
-  const payload = await makePayload('GC');
+  const { buildProductionReportPayload } = loadSubmissionModule();
+  const args = makeArgs('GC');
+  Object.assign(args.form, { gcWorkerTotalHours: '7.5', gcWorkerDeductionHours: '0.5' });
+  const payload = buildProductionReportPayload(args);
+  assert.equal(payload.worker_total_hours, 7.5);
+  assert.equal(payload.worker_deduction_hours, 0.5);
+  assert.equal(payload.machine_lines[0].deduction_time_hours, 1);
   assert.equal(payload.actual_time, 0);
   assert.equal(payload.deduction_time, 0);
   assert.equal(payload.total_time, 0);
@@ -306,4 +312,13 @@ test('EP explicit participation uses selected date and preserves integer output'
  assert.equal(l.ok_quantity,100);assert.equal(l.ng_quantity,0);
  Object.assign(a.machineLines[0],{participationEnd:'09:00'});
  assert.throws(()=>buildProductionReportPayload(a),/khoảng tham gia/);
+});
+
+ test('GC new machine report rejects missing or invalid independent attendance', () => {
+  const { buildProductionReportPayload } = loadSubmissionModule();
+  for (const [total, deduction] of [['','0'], ['8',''], ['8','9'], ['13','0'], ['8','-1']]) {
+    const args = makeArgs('GC');
+    Object.assign(args.form, { gcWorkerTotalHours: total, gcWorkerDeductionHours: deduction });
+    assert.throws(() => buildProductionReportPayload(args), /tổng giờ công và khấu trừ công nhân/);
+  }
 });
