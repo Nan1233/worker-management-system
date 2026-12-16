@@ -160,7 +160,7 @@ for(const c of cases)test('TASK17-E2E-02 '+c.code+' L='+c.eligible+' Browser SQL
   for(const sh of wb.worksheets)sh.eachRow((r:any)=>r.eachCell((cell:any)=>{expect(cell.type).not.toBe(ExcelJS.ValueType.Error);if(cell.type===ExcelJS.ValueType.Formula){expect(cell.formula).not.toMatch(/#REF!|#NAME\?|_xlfn\./i);expect(cell.result?.error).toBeUndefined();}}));
   const file=join(dir,'actual.xlsx');const read=async()=>{await wb.xlsx.writeFile(file);return readExcelChanges(file,{readOnly:true});};
   const untouched=await read();expect(untouched.managed).toBe(true);expect(untouched.changes).toEqual([]);
-  x.getCell(c.okCol).value=0;let changes=(await read()).changes;expect(changes).toHaveLength(1);expect(changes[0].id).toBe(id);expect(changes[0].patch).toEqual({tt_ok:0});expect(changes[0].expected_updated_at).toBeTruthy();
+  x.getCell(c.okCol).value=0;const changes=(await read()).changes;expect(changes).toHaveLength(1);expect(changes[0].id).toBe(id);expect(changes[0].patch).toEqual({tt_ok:0});expect(changes[0].expected_updated_at).toBeTruthy();
   x.getCell(c.okCol).value=1.5;await expect(read()).rejects.toThrow();
   x.getCell(c.okCol).value=null;await expect(read()).rejects.toThrow();
   expect(await readApprovedGraph(db,id)).toEqual(graph);await barrier.assertPresent(ca);await barrier.assertPresent(aa);

@@ -59,7 +59,7 @@ export default function WorkerStatistics() {
     const map=new Map<string,ProductionReport[]>();
     approvedRows.forEach(r=>{const key=String(r.work_date||"").slice(0,10);if(key)map.set(key,[...(map.get(key)||[]),r]);});
     return [...map.entries()].sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7).map(([day,rows])=>[day,{ok:sumQuantity(rows,"tt_ok"),ng:sumQuantity(rows,"tt_ng"),reports:rows.length}] as const);
-  }, [approvedRows,can,sumQuantity]);
+  }, [approvedRows,sumQuantity]);
 
   return <main className="worker-statistics-page">
     <style>{`\

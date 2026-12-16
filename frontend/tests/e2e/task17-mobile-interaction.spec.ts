@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {phoneContext,loginWorker,hashPath,route} from './helpers';
+import {phoneContext,loginWorker,hashPath} from './helpers';
 test('E2E04 real touch focus scroll and sticky worker navigation',async({browser})=>{
  const c=await phoneContext(browser);try{
  const p=await c.newPage();const errors:string[]=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});

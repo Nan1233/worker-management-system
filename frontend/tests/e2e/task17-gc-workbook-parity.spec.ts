@@ -1,7 +1,7 @@
 import { roleContext } from './helpers';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { mysql, validateTarget, verifyIdentity, databaseAuditBarrier, ExcelJS, buildProcessWorkbookLocal, json, fields, value, readApprovedGraph } from './task17-parity-harness';
-import { ACCOUNTS, API, currentUiToken, hashPath, loginManagement, loginWorker, phoneContext, route } from './helpers';
+import { ACCOUNTS, API, currentUiToken, loginManagement, loginWorker, phoneContext, route } from './helpers';
 
 // Independent literal oracle. No imports from production accounting/calculation code.
 // Test-only shared-machine setup is performed by the guarded disposable harness.
