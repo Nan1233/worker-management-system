@@ -4,6 +4,16 @@ const {dateKey,prepareCommonProcessExcelReports}=require('./commonProcessExcelRe
 const {TEMPLATE_SHEETS,groupReportsByProcessSheet}=require('./commonProcessExcelGrouping');
 const {reconcileProductionSnapshot}=require('./productionReconciliationService');
 
+// Read only the actual workbook worksheet; never synthesize missing metadata.
+function readPhysicalMachineMetadata(workbook) {
+ const metadata=workbook.getWorksheet('_KTC_MACHINE_EVENTS_V1');
+ if(!metadata) {
+  const code='RECONCILIATION_MACHINE_METADATA_REQUIRED';
+  throw Object.assign(new Error(code),{code});
+ }
+ return metadata;
+}
+
 function snapshotRows(reports) {
  if(!Array.isArray(reports)) throw new TypeError('Approved reports required');
  const prepared=prepareCommonProcessExcelReports(structuredClone(reports));
@@ -64,4 +74,4 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
  const excelRows=await workbookRows(buffer,expected);
  return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected});
 }
-module.exports={snapshotRows,workbookRows,reconcileWorkbook};
+module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata};
