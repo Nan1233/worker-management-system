@@ -331,6 +331,55 @@ test('production exporter round-trip preserves independent physical events and s
  assert.deepStrictEqual(totals,[11]);
 });
 
+test('production exporter round-trip preserves physical NULL and zero without worker time fallback',async(t)=>{
+ const fs=require('node:fs/promises');
+ const os=require('node:os');
+ const path=require('node:path');
+ const ExcelJS=require('exceljs');
+ const settings=require('../services/formulaSettingsService');
+ t.after(()=>require('../config/db').closePool());
+ t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
+ const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-null-zero-'));
+ t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ const reports=[
+  [101,null,1],[102,0,0],[103,4,null],[104,4,0],[105,null,null]
+ ].map(([eventId,hours,deduction],index)=>({
+  id:10+index,worker_id:501+index,worker_code:String(501+index),process_id:1,process_code:'GC',
+  process_name:'Gia công',operation_mode:'MACHINE',work_date:'2026-12-16',shift:'A',
+  machine_no:'5',product_name:'PX',total_time:6,actual_time:5.5,deduction_time:0.5,
+  actual_output:100,tt_ok:95,tt_ng:5,standard_output:25,training_percent_snapshot:100,
+  deductions:[],defects:[],
+  machineLines:[{id:20+index,machine_event_id:eventId,machine_code:'5',product_code:'PX',
+   machine_time_hours:6,excel_machine_time_hours:hours,deduction_time_hours:0.5,
+   standard_output:25,ok_quantity:95,ng_quantity:5,deductions_json:'[]',defects_json:'[]'}],
+  eventLines:[{id:eventId,machine_time_hours:hours,physical_deduction_hours:deduction}]
+ }));
+ const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
+ await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
+ const book=new ExcelJS.Workbook();
+ await book.xlsx.load(await fs.readFile(target.filePath));
+ const metadata=book.getWorksheet('_KTC_MACHINE_EVENTS_V1');
+ assert.ok(metadata);
+ assert.strictEqual(metadata.actualRowCount,6);
+ assert.strictEqual(metadata.rowCount,6);
+ const rows=[];
+ metadata.eachRow((row,index)=>{
+  if(index!==1)rows.push(row);
+ });
+ rows.sort((a,b)=>a.getCell(1).value-b.getCell(1).value);
+ const expected=[
+  [101,null,1,null],[102,0,0,0],[103,4,null,null],[104,4,0,4],[105,null,null,null]
+ ];
+ assert.strictEqual(rows.length,expected.length);
+ for(let i=0;i<expected.length;i++){
+  for(let col=1;col<=4;col++){
+   assert.strictEqual(rows[i].getCell(col).value,expected[i][col-1],
+    'Event '+expected[i][0]+' column '+col);
+  }
+ }
+});
+
 test('independent runs with identical production dimensions aggregate without duplicates',()=>{
  const f=fixture();
  for(const key of ['accountingSnapshots','monthlyAccountingSnapshots'])
