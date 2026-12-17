@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildGiaCongMachineAccounting } = require('../services/giaCongMachineAccounting');
+const { buildGiaCongMachineAccounting, calculateGiaCongMachineNetHours } = require('../services/giaCongMachineAccounting');
 
 test('GC machine accounting uses each physical machine event once and moves deductions to machine time', () => {
   const report = {
@@ -274,3 +274,19 @@ test('shared event explicit zero and unknown remain independent of participant d
   assert.equal(result.grossHours,8);assert.equal(result.deductionHours,physical);assert.equal(result.netHours,physical===null?null:8-physical);assert.deepEqual(result.deductions,[]);
  }
 });
+
+// T08-B.1.7: strict equality distinguishes unknown duration from explicit zero.
+for (const [grossHours, deductionHours, expected] of [
+  [4,1,3],
+  [3,0.5,2.5],
+  [4,0,4],
+  [0,0,0],
+  [null,1,null],
+  [4,null,null],
+  [null,null,null],
+  [2,3,0]
+]) {
+  test(`GC physical net hours: ${grossHours} - ${deductionHours} => ${expected}`, () => {
+    assert.strictEqual(calculateGiaCongMachineNetHours(grossHours, deductionHours), expected);
+  });
+}
