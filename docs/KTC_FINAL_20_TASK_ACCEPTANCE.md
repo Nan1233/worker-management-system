@@ -1,0 +1,38 @@
+# Final 20-task source acceptance dossier — 2026-12-17
+
+Status: SOURCE_CLOSURE_PENDING / DO_NOT_RELEASE. Candidate reviewed: 9a85978fb9cee474806d7d5771f401221a0b3089.
+Historical authoritative acceptance: 20/20, per final Task19 equivalent closure in RC_2026_12_09_RELEASE_NOTES.md. This supersedes the opening table's stale statuses, not historical evidence. Current candidate acceptance is not yet established.
+
+## Locked task evidence index
+The original criteria and owner-approved dispositions remain in RC_2026_12_09_RELEASE_NOTES.md and its referenced task registers; this index does not replace or relax them. SHA prefixes below are historical identifiers as recorded in the source register, not new tested SHA claims.
+
+| Task | Locked scope | Historical accepted source / evidence | Candidate disposition |
+|---|---|---|---|
+|01|Source verification|daf028e3b18be93d77f73ffea4c68d59f40b13f0; 48450893305 et al.; integrated 49784577137|Revalidate affected builds/startup|
+|02|GC lifecycle, shared event, accounting|3146c63c274a3e7499df49f4a7b55c3f277c3f11; HTTP job 148885605090; integrated 49784577137|Affected accounting/export|
+|03|MAI lifecycle and multi-machine oracle|8c9ee81eae3df1b61e3e3f0f9d697f56f0b060dd; jobs 148894792758,148894687041|Shared export/UI impact review|
+|04|DO single machine and historical rates|e83c1716193b71800bb4aac071b53ec1b244d7bd; integrated 49784577137|Shared export/UI impact review|
+|05|K1 lifecycle and workbook|072a3400d3a1c8a546f73fe4dc41337278ebfd88; jobs 148950644008,148950644461|Affected inspection E2E/export|
+|06|K2 lifecycle and workbook|072a3400d3a1c8a546f73fe4dc41337278ebfd88; same jobs|Affected inspection E2E/export|
+|07|CAN 17/17; actual intervals, decimal precision|6561ea4cbbb262f4b84bceddde4b4d68e65cdd2e; 49104874776,49104878735|Affected capacity/export; activation OFF|
+|08|EP 17/17; integer quantities, lifecycle|0361e337dd6321fe6d8166f0041f7a185e738589; 49111987866|Affected shared capacity/export; activation OFF|
+|09|XLBV 9/9, owner mapping|49222568693 (jobs 151427349416,151427349705,151427349784,151427349876); integrated SHA 8aa572d8024cdf124ed04111dc7a89df3925056f|Affected E2E/export|
+|10|SX3 operational; score deferred NULL|49224530270; integrated SHA 8aa572d8024cdf124ed04111dc7a89df3925056f|Affected E2E/export; score NULL|
+|11|Monthly accounting, independent hours/deductions|d74bee935fb8215d9e023e139b904342667494fc; 49228173964 16/16|Affected GC accounting|
+|12|Approved-only dashboard and nine-process parity|8550bc155fe053602ec8cda03331f4ffd7b92ab2; 49233744940 2/2|Accounting/UI impact review|
+|13|Six workbooks, formulas, daily STT, identity|be2d346e2d3f930e32c28746f278ed7dc38811d9; 49235428111|Affected monthly workbook/reconciliation; preserve 53 columns|
+|14|UI/UX and recovery|20ded4809fe5385b6b9a109fa1abb34a9b19c1cb; 49239963554 38/38|Affected WorkerStatistics/mobile|
+|15|Security, scope, revocation|293f531b5858c4d31dfefc471aa5feeb7704f607; 49242409193 7/7|Candidate security workflow 49991396300 SUCCESS; broader impact review pending|
+|16|400 workers/pool20/max<=3000ms 3/3; FAST<=35s|396b95842855ff8d875e89e43dbb9901bef538d6; 49454988920; FAST 3efc7ffa8a53fb4d326b0168c686d0cd710b4afc 49466708908 33s; GC 49468785890|Impact binding/revalidation pending; thresholds unchanged|
+|17|E2E lifecycle and 56 browser scenarios|fe6038952785bf383ead113c67704b641cd3d298; 49473344904,49500464671,49504012645,49506172193,49508052326|Affected E2E specs; cumulative historical PASS retained|
+|18|Owner-approved equivalent Office/Desktop closure|candidate 1256c7bf0abe7de9d8a5080e7034a37521d55f26; verifier 4d146b9b7c4d2bafd91b4fffd14e6aacc4c8a7d6; 49783210801 1/1|Affected updater/export; native release risks retained|
+|19|Owner-approved equivalent isolation 10/10|92abe8e2d459bd56d0243c9f5a2222104dc257f1; reviewed e58684105115324956ec695309c4fa76da21c611; docs/evidence/task19/equivalent-acceptance.json|Startup/security impact review; live TiDB NOT_EXECUTED|
+|20|Integrated source gate|8aa572d8024cdf124ed04111dc7a89df3925056f; 49784577137 job 153376364043 and aggregate 153377259923|Candidate integrated evidence pending|
+
+## Candidate evidence and remaining mandatory work
+Compare acceptance baseline 7d4afc3595636f7d335beb95e3b2b119f87140d8 to candidate: 114 ahead, 0 behind, 50 changed files returned. Changes include CAN capacity, GC accounting, monthly export/reconciliation, startup/schema, recovery, authorization tests, updater, WorkerStatistics and E2E specs/workflows. This is a file-level impact screen, not completed criterion-level binding. Preserve unaffected historical evidence; do not claim all candidate criteria PASS. R02 49991396366 IN_PROGRESS at inspection; security 49991396300 SUCCESS. OOM resolution not established. No new regression run or source fix claimed. Only fix actual mandatory regressions and revalidate affected criteria; do not expand canonical snapshot. Final candidate CI and exact source binding are required before SOURCE_CLOSED.
+
+## Separate release blockers
+Retain R01–R10 in KTC_RELEASE_READINESS_REGISTER.md, including live TiDB six checks, schema/recovery, authorized TEST, exact installer/update, native Office/NAS, signing/distribution, rollback and MAIN approval. Equivalent task closure does not certify native/live execution. Preserve CAN/EP OFF, SX3 NULL, 53 Excel columns, PR396 Draft. No MAIN, real database, secrets, deploy, publish, merge or force push. No release approval.
+
+This dossier is a pending handover checkpoint, not a final acceptance certificate.
