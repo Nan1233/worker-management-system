@@ -1,0 +1,56 @@
+name: CAN EP timestamp disposable regression
+on:
+  push:
+    branches: [release/integration-2026-12-16]
+    paths:
+      - '.github/workflows/can-ep-timestamp-regression.yml'
+      - 'backend/tests/integration/can-ep-timestamp-persistence.http.test.js'
+permissions:
+  contents: read
+jobs:
+  timestamp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: ktc_it_can_ep_clock
+          MYSQL_USER: clock_fixture
+          MYSQL_PASSWORD: disposable-clock-fixture
+          MYSQL_ROOT_PASSWORD: disposable-clock-root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: 3306
+      KTC_IT_DB_NAME: ktc_it_can_ep_clock
+      KTC_IT_DB_USER: clock_fixture
+      KTC_IT_DB_PASSWORD: disposable-clock-fixture
+      KTC_DEPLOYMENT_AUDIENCE: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Execute four timestamp regressions without skips
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          node --test --test-reporter=tap tests/integration/can-ep-timestamp-persistence.http.test.js | tee "$RUNNER_TEMP/clock.tap"
+          grep -Ex '# tests 4' "$RUNNER_TEMP/clock.tap"
+          grep -Ex '# pass 4' "$RUNNER_TEMP/clock.tap"
+          grep -Ex '# fail 0' "$RUNNER_TEMP/clock.tap"
+          grep -Ex '# skipped 0' "$RUNNER_TEMP/clock.tap"
