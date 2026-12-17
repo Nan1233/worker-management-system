@@ -1,0 +1,68 @@
+name: EP approved rejection isolated disposable
+on:
+  push:
+    branches: [release/integration-2026-12-16]
+    paths:
+      - '.github/workflows/ep-approved-rejection-isolated.yml'
+      - 'backend/tests/integration/can-ep-timestamp-persistence.http.test.js'
+  workflow_dispatch:
+    inputs:
+      confirm_disposable:
+        description: Run only against the disposable MySQL service
+        required: true
+        default: 'yes'
+        type: choice
+        options: ['yes']
+permissions:
+  contents: read
+jobs:
+  ep-approved-rejection:
+    if: github.ref == 'refs/heads/release/integration-2026-12-16'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: ktc_it_ep_rejection
+          MYSQL_USER: ep_fixture
+          MYSQL_PASSWORD: disposable-ep-fixture
+          MYSQL_ROOT_PASSWORD: disposable-ep-root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NODE_ENV: test
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: 3306
+      KTC_IT_DB_NAME: ktc_it_ep_rejection
+      KTC_IT_DB_USER: ep_fixture
+      KTC_IT_DB_PASSWORD: disposable-ep-fixture
+      KTC_DEPLOYMENT_AUDIENCE: test
+      KTC_ENVIRONMENT: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Execute only EP approved rejection HTTP regression
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          node --test --test-name-pattern='EP approved quantity edit is rejected' --test-reporter=tap tests/integration/can-ep-timestamp-persistence.http.test.js | tee "$RUNNER_TEMP/ep-deduction.tap"
+          grep -Ex '# tests 1' "$RUNNER_TEMP/ep-deduction.tap"
+          grep -Ex '# pass 1' "$RUNNER_TEMP/ep-deduction.tap"
+          grep -Ex '# fail 0' "$RUNNER_TEMP/ep-deduction.tap"
+          grep -Ex '# skipped 0' "$RUNNER_TEMP/ep-deduction.tap"
+          grep -Ex '# cancelled 0' "$RUNNER_TEMP/ep-deduction.tap"
