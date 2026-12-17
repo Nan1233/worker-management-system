@@ -173,7 +173,7 @@ jobs:
           path: frontend/node_modules
           key: ${{ steps.installed-lint.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
-        if: matrix.lane == 'lint' && steps.installed-lint.outputs.cache-hit != 'true'
+        if: matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true' && steps.installed-lint.outputs.cache-hit != 'true'
         with:
           name: fast-lint-closure-audit
           path: |
