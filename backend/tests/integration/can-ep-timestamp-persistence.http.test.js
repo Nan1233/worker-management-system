@@ -20,8 +20,20 @@ test.before(async () => {
   process.env.KTC_TEST_EP_PARTICIPATION = '1';
   ({ db: s.db } = await h.start());
   await verifyIdentity(s.db, target.database);
+  // start() opens the HTTP listener before asynchronous application readiness.
+  // Wait for the real readiness endpoint before authenticating fixture users.
+  const deadline = Date.now() + 30000;
+  let ready;
+  do {
+    ready = await h.request('GET', '/api/health/ready');
+    if (ready.status === 200) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  } while (Date.now() < deadline);
+  assert.equal(ready.status, 200, JSON.stringify(ready.body));
   const manager = await h.createUser(s.db, { username: 'clock-manager', role: 'manager', processCodes: ['CAN','EP'] });
-  s.manager = (await h.loginManagement(manager.username, manager.password)).token;
+  const managerLogin = await h.loginManagement(manager.username, manager.password);
+  assert.equal(managerLogin.status, 200, JSON.stringify(managerLogin.body));
+  s.manager = managerLogin.token;
   assert.ok(s.manager);
   for (const c of cases) {
     c.product = 'CLOCK-' + c.code;
