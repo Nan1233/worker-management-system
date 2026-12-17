@@ -68,14 +68,11 @@ function aggregate(rows, fields, metric) {
 function compareAggregate(findings,dataset,expectedRows,actualRows,fields,metric){
   const left=aggregate(expectedRows,fields,metric),right=aggregate(actualRows,fields,metric);
   for(const [key,v] of left) {
-    if(v.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_EXPECTED',key,identity:v.identity,expected:1,actual:v.count});
     const observed=right.get(key);
-    if(observed?.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_ACTUAL',key,identity:observed.identity,expected:1,actual:observed.count});
     if(!observed) findings.push({type:'MISSING',dataset,key,identity:v.identity,expected:v.count,actual:0});
     else compareMetric(findings,dataset,key,metric,v.value,observed.value,v.identity);
   }
   for(const [key,v] of right) if(!left.has(key)) {
-    if(v.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_ACTUAL',key,identity:v.identity,expected:1,actual:v.count});
     findings.push({type:'UNEXPECTED',dataset,key,identity:v.identity,expected:null,actual:v.value});
   }
 }
@@ -85,7 +82,7 @@ function reconcileProductionSnapshot(snapshot={}) {
   compareRows(findings,'reports',snapshot.reports||[],snapshot.approvedReports||[],['report_id'],[
     'actual_output','tt_ok','tt_ng','worker_hours','worker_deduction_hours'
   ]);
-  compareRows(findings,'machine_lines',snapshot.machineLines||[],snapshot.approvedMachineLines||[],['report_id','machine_code','product_code'],[
+  compareRows(findings,'machine_lines',snapshot.machineLines||[],snapshot.approvedMachineLines||[],['report_id','machine_line_id','machine_code','product_code'],[
     'machine_time_hours','counted_output','maximum_output'
   ]);
   compareRows(findings,'defects',snapshot.defects||[],snapshot.persistedDefects||[],['report_id','defect_type_id'],['quantity']);
@@ -97,6 +94,10 @@ function reconcileProductionSnapshot(snapshot={}) {
     'machine_hours','worker_hours','machine_deduction_hours','worker_deduction_hours','actual_output','planned_output','score'
   ]);
   compareAggregate(findings,'monthly_summary',snapshot.accountingSnapshots||[],snapshot.monthlySummary||[],DIMENSIONS,'actual_output');
+  // Excel identity is independent of production grouping. Legacy aggregate-only
+  // inputs have no row identity and cannot establish identity uniqueness.
+  index((snapshot.excelRows||[]).filter(row=>scalar(row.report_id)!==null),
+    ['report_id','machine_line_id','event_id','worker_id'],'excel_output_ACTUAL',findings);
   compareAggregate(findings,'excel_output',snapshot.monthlySummary||[],snapshot.excelRows||[],DIMENSIONS,'actual_output');
   if (Array.isArray(snapshot.excelExpectedRows)) {
     compareRows(findings,'excel_worker_metrics',snapshot.excelExpectedRows,snapshot.excelRows||[],['sheet','report_id','machine_line_id','event_id','worker_code',...DIMENSIONS],[
