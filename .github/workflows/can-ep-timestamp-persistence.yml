@@ -25,6 +25,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
+      NODE_ENV: test
       KTC_IT_DB_HOST: 127.0.0.1
       KTC_IT_DB_PORT: 3306
       KTC_IT_DB_NAME: ktc_it_timestamp
@@ -55,3 +56,4 @@ jobs:
           grep -Ex '# pass 4' "$RUNNER_TEMP/timestamp.tap"
           grep -Ex '# fail 0' "$RUNNER_TEMP/timestamp.tap"
           grep -Ex '# skipped 0' "$RUNNER_TEMP/timestamp.tap"
+          grep -Ex '# cancelled 0' "$RUNNER_TEMP/timestamp.tap"
