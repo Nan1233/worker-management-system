@@ -4,6 +4,7 @@ on:
     branches: [release/integration-2026-12-16]
     paths:
       - '.github/workflows/can-nonzero-deduction-isolated.yml'
+      - 'backend/tests/integration/can-nonzero-deduction.isolated.http.test.js'
   workflow_dispatch:
     inputs:
       confirm_disposable:
