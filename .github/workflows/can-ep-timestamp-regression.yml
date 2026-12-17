@@ -41,7 +41,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
-      - name: Execute six timestamp regressions without skips
+      - name: Execute nine timestamp regressions without skips
         working-directory: backend
         shell: bash
         run: |
