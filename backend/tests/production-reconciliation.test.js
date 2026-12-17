@@ -701,6 +701,23 @@ test('production exporter round-trip preserves independent machine line details 
  assert.strictEqual(physical.actualRowCount,physicalExpected.length+1);
  for(let i=0;i<physicalExpected.length;i++)for(let j=0;j<4;j++)
   assert.strictEqual(physical.getRow(i+2).getCell(j+1).value,physicalExpected[i][j]);
+ const {parsePhysicalEventDefects}=require('../services/productionReconciliationAdapters');
+ assert.deepStrictEqual(parsePhysicalEventDefects(book),physicalEventDefects);
+ const eventCopy=async()=>{const copy=new ExcelJS.Workbook();await copy.xlsx.load(await book.xlsx.writeBuffer());return copy;};
+ for(const [col,value,code] of [[1,0,'INVALID'],[1,999,'LINK_INVALID'],[2,null,'INVALID'],[3,-1,'INVALID'],[4,-1,'INVALID'],[4,'0','INVALID'],[4,{formula:'1+1',result:2},'INVALID']]){
+  const copy=await eventCopy();copy.getWorksheet(physical.name).getRow(2).getCell(col).value=value;
+  assert.throws(()=>parsePhysicalEventDefects(copy),{code:'RECONCILIATION_EVENT_DEFECT_'+code});
+ }
+ const eventDuplicate=await eventCopy();
+ eventDuplicate.getWorksheet(physical.name).addRow(physicalExpected[0]);
+ assert.deepStrictEqual(parsePhysicalEventDefects(eventDuplicate),[...physicalEventDefects,physicalEventDefects[0]]);
+ const eventEmpty=await eventCopy();
+ eventEmpty.getWorksheet(physical.name).spliceRows(2,physicalExpected.length);
+ assert.deepStrictEqual(parsePhysicalEventDefects(eventEmpty),[]);
+ eventEmpty.removeWorksheet(eventEmpty.getWorksheet(physical.name).id);
+ assert.throws(()=>parsePhysicalEventDefects(eventEmpty),{code:'RECONCILIATION_EVENT_DEFECT_REQUIRED'});
+ const eventHeader=await eventCopy();eventHeader.getWorksheet(physical.name).getRow(1).getCell(1).value='wrong';
+ assert.throws(()=>parsePhysicalEventDefects(eventHeader),{code:'RECONCILIATION_EVENT_DEFECT_HEADER_INVALID'});
  const details=book.getWorksheet('_KTC_MACHINE_LINE_DETAILS_V1');
  assert.strictEqual(details.state,'veryHidden');
  assert.deepStrictEqual(details.getRow(1).values.slice(1),['report_id','machine_line_id','machine_event_id','detail_kind','detail_type_id','value']);

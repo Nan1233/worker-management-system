@@ -75,6 +75,31 @@ function parseReportDetails(book,observedRows){return parseDetailedMetadata(book
 function parseMachineLineDetails(book,observedRows){return parseDetailedMetadata(book,'line',observedRows);}
 function parseLegacyMachineDeductions(book,observedRows){return parseDetailedMetadata(book,'legacy',observedRows);}
 
+// Physical event details are independent of worker participation details.
+function parsePhysicalEventDefects(book, observedRows, physicalRows) {
+ const sheet='_KTC_EVENT_DEFECTS_V1';
+ const fail=suffix=>{const code='RECONCILIATION_EVENT_DEFECT_'+suffix;throw Object.assign(new Error(code+': '+sheet),{code});};
+ const metadata=book.getWorksheet(sheet);
+ if(!metadata)fail('REQUIRED');
+ const headers=['machine_event_id','defect_type_id','responsible_worker_id','quantity'];
+ const header=metadata.getRow(1);
+ if(header.cellCount!==headers.length||headers.some((h,i)=>header.getCell(i+1).value!==h))fail('HEADER_INVALID');
+ const linked=new Set((observedRows??readWorkbookRows(book,[])).filter(r=>r.event_id!==null).map(r=>String(r.event_id)));
+ const events=new Set((physicalRows??parsePhysicalMachineMetadata(book)).map(r=>String(r.machine_event_id)));
+ const rows=[];
+ metadata.eachRow((row,n)=>{
+  if(n===1)return;
+  const r=Object.fromEntries(headers.map((h,i)=>[h,row.getCell(i+1).value]));
+  // Preserve unknown raw values pending verification of the deployed schema.
+  if(row.cellCount>headers.length||!detailId(r.machine_event_id)||!detailId(r.defect_type_id)||
+    !(r.responsible_worker_id===null||detailId(r.responsible_worker_id))||
+    !(r.quantity===null||(typeof r.quantity==='number'&&Number.isSafeInteger(r.quantity)&&r.quantity>=0)))fail('INVALID');
+  if(!linked.has(String(r.machine_event_id))||!events.has(String(r.machine_event_id)))fail('LINK_INVALID');
+  rows.push(r);
+ });
+ return rows;
+}
+
 const {buildCommonProcessExcelRowValues}=require('./commonProcessExcelRowValues');
 const {MAX_DEDUCTIONS,MAX_DEFECTS,PRODUCT_COLUMN,NG_RATE_COLUMN}=require('./commonProcessExcelColumns');
 const detailColumns=[
@@ -189,4 +214,4 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
   excelMachineLineDetails:parseMachineLineDetails(book,excelRows),
   excelLegacyMachineDeductions:parseLegacyMachineDeductions(book,excelRows)});
 }
-module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata,parsePhysicalMachineMetadata,parseReportDetails,parseMachineLineDetails,parseLegacyMachineDeductions};
+module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata,parsePhysicalMachineMetadata,parseReportDetails,parseMachineLineDetails,parseLegacyMachineDeductions,parsePhysicalEventDefects};
