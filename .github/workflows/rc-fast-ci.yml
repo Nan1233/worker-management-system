@@ -2,7 +2,7 @@ name: RC FAST CI (development feedback only)
 on:
   workflow_call:
   push:
-    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', fix/gc-accounting-completion, validation/task16-fast-lint-cache]
+    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', fix/gc-accounting-completion, validation/task16-fast-lint-cache, release/integration-2026-12-16]
   workflow_dispatch:
 permissions:
   contents: read
