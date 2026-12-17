@@ -251,6 +251,86 @@ test('production exporter round-trip preserves two workers sharing one physical 
  assert.deepStrictEqual(totals,[4]);
 });
 
+test('production exporter round-trip preserves independent physical events and shared participants',async(t)=>{
+ const fs=require('node:fs/promises');
+ const os=require('node:os');
+ const path=require('node:path');
+ const ExcelJS=require('exceljs');
+ const settings=require('../services/formulaSettingsService');
+ t.after(()=>require('../config/db').closePool());
+ t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
+ const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-multiple-events-'));
+ t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ const reports=[{id:10,worker_id:501,worker_code:'501',process_id:1,process_code:'GC',
+  process_name:'Gia công',operation_mode:'MACHINE',work_date:'2026-12-16',shift:'A',
+  machine_no:'5',product_name:'PX',total_time:4,actual_time:4,deduction_time:0,
+  actual_output:100,tt_ok:95,tt_ng:5,standard_output:25,training_percent_snapshot:100,
+  deductions:[],defects:[],
+  machineLines:[{id:20,machine_event_id:101,machine_code:'5',product_code:'PX',
+   machine_time_hours:4,excel_machine_time_hours:4,deduction_time_hours:0,
+   standard_output:25,ok_quantity:95,ng_quantity:5,deductions_json:'[]',defects_json:'[]'}],
+  eventLines:[{id:101,machine_time_hours:4,physical_deduction_hours:1}]}];
+ for(const [reportId,workerId,lineId,eventId,hours,deduction] of [
+  [11,502,21,102,4,0.5],[12,503,22,102,4,0.5],[13,504,23,103,3,0]
+ ]){
+  const report=structuredClone(reports[0]);
+  Object.assign(report,{id:reportId,worker_id:workerId,worker_code:String(workerId),total_time:hours,actual_time:hours});
+  Object.assign(report.machineLines[0],{id:lineId,machine_event_id:eventId,machine_time_hours:hours,excel_machine_time_hours:hours});
+  report.eventLines=[{id:eventId,machine_time_hours:hours,physical_deduction_hours:deduction}];
+  reports.push(report);
+ }
+ const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
+ await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
+ const book=new ExcelJS.Workbook();
+ await book.xlsx.load(await fs.readFile(target.filePath));
+ const metadata=book.getWorksheet('_KTC_MACHINE_EVENTS_V1');
+ assert.ok(metadata);
+ assert.strictEqual(metadata.actualRowCount,4);
+ assert.strictEqual(metadata.rowCount,4);
+ const events=[];
+ metadata.eachRow((row,index)=>{
+  if(index!==1)events.push(row.values.slice(1));
+ });
+ events.sort((a,b)=>a[0]-b[0]);
+ assert.deepStrictEqual(events,[[101,4,1,3],[102,4,0.5,3.5],[103,3,0,3]]);
+ assert.deepStrictEqual(events.reduce((sum,row)=>[
+  sum[0]+row[1],sum[1]+row[2],sum[2]+row[3]
+ ],[0,0,0]),[11,1.5,9.5]);
+ const identities=book.getWorksheet('_KTC_RECONCILE_V1');
+ assert.ok(identities);
+ assert.strictEqual(identities.actualRowCount,5);
+ const participants=[];
+ identities.eachRow((row,index)=>{
+  if(index===1)return;
+  assert.strictEqual(row.getCell(1).value,'Cắt lồng');
+  participants.push({
+   excelRow:row.getCell(2).value,reportId:row.getCell(3).value,
+   workerId:row.getCell(4).value,lineId:row.getCell(6).value,eventId:row.getCell(7).value
+  });
+ });
+ participants.sort((a,b)=>a.reportId-b.reportId);
+ assert.deepStrictEqual(participants.map(p=>[p.reportId,p.workerId,p.lineId,p.eventId]),[
+  [10,501,20,101],[11,502,21,102],[12,503,22,102],[13,504,23,103]
+ ]);
+ const sheet=book.getWorksheet('Cắt lồng');
+ assert.ok(sheet);
+ const workerRows=[];
+ sheet.eachRow(row=>{
+  if(typeof row.getCell(1).value==='number')workerRows.push(row.number);
+ });
+ assert.strictEqual(workerRows.length,4);
+ assert.deepStrictEqual(participants.map(p=>p.excelRow).sort((a,b)=>a-b),workerRows);
+ assert.deepStrictEqual(participants.map(p=>String(sheet.getRow(p.excelRow).getCell(2).value)),['501','502','503','504']);
+ const physicalSummary=book.getWorksheet('GC - Giờ máy vật lý');
+ assert.ok(physicalSummary);
+ const totals=[];
+ physicalSummary.eachRow(row=>{
+  if(row.getCell(1).value==='Tổng giờ máy trước khấu trừ')totals.push(row.getCell(2).value);
+ });
+ assert.deepStrictEqual(totals,[11]);
+});
+
 test('independent runs with identical production dimensions aggregate without duplicates',()=>{
  const f=fixture();
  for(const key of ['accountingSnapshots','monthlyAccountingSnapshots'])
