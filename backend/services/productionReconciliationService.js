@@ -10,10 +10,7 @@ function scalar(value) {
   return String(value).trim();
 }
 function keyOf(row, fields) {
-  return fields.map((field) => {
-    const value = scalar(row?.[field]);
-    return value === null ? '∅' : value.replaceAll('|','||');
-  }).join('|');
+  return JSON.stringify(fields.map(field => scalar(row?.[field])));
 }
 function identityOf(row, fields) { return Object.fromEntries(fields.map((field) => [field, scalar(row?.[field])])); }
 function numberOrNull(value) {

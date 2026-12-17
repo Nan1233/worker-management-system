@@ -73,3 +73,16 @@ test('missing Excel row with NULL output is not equivalent to an existing NULL r
  assert.equal(result.success,false);
  assert.ok(result.findings.some(x=>x.type==='MISSING'&&x.dataset==='excel_output'));
 });
+
+test('workbook adapter reads serialized common-layout cells independently of snapshot quantities',async()=>{
+ const ExcelJS=require('exceljs');
+ const {workbookRows}=require('../services/productionReconciliationAdapters');
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Cắt lồng');
+ const row=sheet.getRow(3);
+ for(const [col,value] of [[1,1],[2,'501'],[4,'5'],[5,'A'],[27,'PX'],[29,0],[31,new Date('2026-12-16T00:00:00Z')],[7,4],[10,0],[52,0],[53,0]])row.getCell(col).value=value;
+ const expected=[{sheet:'Cắt lồng',worker_code:'501',worker_id:501,process_id:1,actual_output:100}];
+ const rows=await workbookRows(await book.xlsx.writeBuffer(),expected);
+ assert.equal(rows.length,1);assert.equal(rows[0].actual_output,0);assert.equal(rows[0].worker_id,501);assert.equal(rows[0].worker_deduction_hours,0);
+ row.getCell(29).value=null;
+ assert.equal((await workbookRows(await book.xlsx.writeBuffer(),expected))[0].actual_output,null);
+});
