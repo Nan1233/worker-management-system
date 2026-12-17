@@ -111,7 +111,7 @@ function checkApproved(r,c,ok,clocks) {
   assert.deepEqual([r.line.clock_start,r.line.clock_end],clocks);
 }
 for (const c of cases) {
-  test(c.code+' approved quantity edit preserves historical timestamps',opts,async()=>{
+  test(c.code+(c.code==='EP'?' approved quantity edit is rejected and preserves historical timestamps':' approved quantity edit preserves historical timestamps'),opts,async()=>{
     const date=h.vnDate(-7);
     const clocks=[date+' 23:00:00.123',h.vnDate(-6)+' 01:00:00.123'];
     const line={machine_id:c.machineId,machine_code:c.machine,product_code:c.product,machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:c.ok,ng_quantity:0,defects:[],deductions:[]};
@@ -133,7 +133,31 @@ for (const c of cases) {
     const detail=await h.request('GET','/api/production/'+approvedId,{token:s.manager});
     assert.equal(detail.status,200,JSON.stringify(detail.body));
     assert.ok(detail.body.data.updated_at);
+    async function epSnapshot() {
+      const state=await approvedPersisted(id);
+      const queries=[
+        ['SELECT * FROM production_report_deductions WHERE report_id=? ORDER BY id',approvedId],
+        ['SELECT * FROM production_report_defects WHERE report_id=? ORDER BY id',approvedId],
+        ['SELECT * FROM production_report_machine_defects WHERE machine_line_id=? ORDER BY id',state.line.id],
+        ["SELECT * FROM report_versions WHERE report_type='approved' AND report_id=? ORDER BY version_no",approvedId],
+        ["SELECT * FROM report_edit_logs WHERE report_type='approved' AND report_id=? ORDER BY id",approvedId]
+      ];
+      return {state,children:await Promise.all(queries.map(async ([sql,key])=>(await s.db.query(sql,[key]))[0]))};
+    }
+    const epBefore=c.code==='EP'?await epSnapshot():null;
     const edit=await h.request('PUT','/api/production/'+approvedId,{token:s.manager,body:c.code==='CAN'?{machine_lines:[{id:Number(before.line.id),ok_quantity:c.edited,ng_quantity:0,actual_quantity:c.edited,defects:[]}],reason:'Timestamp regression quantity edit',expected_updated_at:detail.body.data.updated_at}:{...body,tt_ok:c.edited,actual_output:c.edited,machine_lines:[{...line,ok_quantity:c.edited}],reason:'Timestamp regression quantity edit',expected_updated_at:detail.body.data.updated_at}});
+    if(c.code==='EP') {
+      assert.equal(edit.status,422,JSON.stringify(edit.body));
+      assert.equal(edit.body.code ?? edit.body.error?.code ?? edit.body.error_code,'MACHINE_LINES_EDIT_NOT_SUPPORTED',JSON.stringify(edit.body));
+      assert.deepEqual(await epSnapshot(),epBefore,'Rejected EP edit must preserve persisted report, line identity, deductions, defects, versions and edit logs');
+      const after=await approvedPersisted(id);
+      checkApproved(after,c,c.ok,clocks);
+      const readback=await h.request('GET','/api/production/'+approvedId,{token:s.manager});
+      assert.equal(readback.status,200,JSON.stringify(readback.body));
+      assert.equal(readback.body.data.updated_at,detail.body.data.updated_at);
+      console.log('EP_APPROVED_QUANTITY_REJECTED_PERSISTED',JSON.stringify({id:approvedId,lineId:after.line.id,ok:after.parent.tt_ok,clocks:[after.line.clock_start,after.line.clock_end]}));
+      return;
+    }
     assert.equal(edit.status,200,JSON.stringify(edit.body));
     const after=await approvedPersisted(id);
     assert.equal(Number(after.parent.id),approvedId);
