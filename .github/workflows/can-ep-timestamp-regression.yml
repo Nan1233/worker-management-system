@@ -29,6 +29,7 @@ jobs:
       KTC_IT_DB_USER: clock_fixture
       KTC_IT_DB_PASSWORD: disposable-clock-fixture
       KTC_DEPLOYMENT_AUDIENCE: test
+      KTC_ENVIRONMENT: test
     steps:
       - uses: actions/checkout@v4
         with:
