@@ -819,3 +819,18 @@ test('production exporter round-trip preserves independent machine line details 
  }
 
 });
+
+test('monthly physical event reader batches shared and independent events without losing source rows',async()=>{
+ const {loadPhysicalEventDefects}=require('../services/monthlyExcelService').__test;
+ const rows=[{machine_event_id:101,defect_type_id:77,responsible_worker_id:501,quantity:3},
+  {machine_event_id:101,defect_type_id:77,responsible_worker_id:502,quantity:0}];
+ rows.push({...rows[0]});
+ let calls=0;
+ const read=async(sql,ids)=>{calls++;assert.match(sql,/FROM machine_production_event_defects/);assert.deepStrictEqual(ids,[101,102]);return rows;};
+ assert.deepStrictEqual(await loadPhysicalEventDefects([101,101,102],read),rows);
+ assert.strictEqual(calls,1);
+ assert.deepStrictEqual(await loadPhysicalEventDefects([],()=>{throw Error('unexpected query');}),[]);
+ assert.deepStrictEqual(await loadPhysicalEventDefects([102],async()=>[]),[]);
+ await assert.rejects(loadPhysicalEventDefects([101],async()=>{throw Error('reader failed');}),/reader failed/);
+ await assert.rejects(loadPhysicalEventDefects([101],async()=>undefined),/invalid rows/);
+});
