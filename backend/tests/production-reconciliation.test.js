@@ -958,3 +958,10 @@ test('production schema rejects unresolved physical defect identity and null man
   assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.field==='production_schema'));
  }
 });
+
+test('canonical report extra JSON is validated before legacy accounting',()=>{
+ const {strictReportExtra}=require('../services/monthlyExcelService').__test;
+ assert.deepStrictEqual(strictReportExtra('{"gc_group_request_id":"001","hours":0}'),{gc_group_request_id:'001',hours:0});
+ assert.equal(strictReportExtra(null),null);
+ for(const value of ['{','[]','null','1'])assert.throws(()=>strictReportExtra(value),{code:'RECONCILIATION_SOURCE_JSON_INVALID'});
+});

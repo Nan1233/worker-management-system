@@ -116,3 +116,7 @@ Coverage matrix is recorded above for pending detail/edit/review, approved detai
 
 ### Final checkpoint status
 Branch HEAD at the time of this checkpoint: `d3f9a57e49586d9cb80fb6e0ea9b262eb0527452`; documentation update follows separately. T01 IMPLEMENTED; T02 IN_PROGRESS; T03 SOURCE_VERIFIED; T04 SOURCE_VERIFIED; T05 IN_PROGRESS; T06 IN_PROGRESS; T07 IN_PROGRESS; T08 IN_PROGRESS; T09 IN_PROGRESS; T10 TODO. Source Readiness 2/10; Release Readiness 0/10; DO_NOT_RELEASE. CAN/EP activation OFF; SX3 score NULL. No live database access, deployment, merge, publishing or installer release.
+
+## T08-D1 continuation checkpoint — 2026-12-17
+
+Exact tested SHA `29d23c13167162af6239689685b87211749457df`: Security HTTP run 49989300177 SUCCESS (workflow conclusion verified; individual test counts not established). R02 run 49989300143 IN_PROGRESS at inspection. No C6b/C6c promotion pending exact regression results. Canonical reader now validates report extra_data and line detail JSON before permissive accounting and reads persisted line defects for all processes in canonical mode; legacy display filtering remains unchanged. Regression added, not yet verified. Canonical builder, independent accounting/monthly summary and production caller remain SOURCE_GAP. T08 IN_PROGRESS; Source Readiness 2/10; Release Readiness 0/10; DO_NOT_RELEASE. No live database or deployment action.

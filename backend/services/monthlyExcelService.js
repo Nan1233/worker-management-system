@@ -72,8 +72,16 @@ const strictDetailArray = (value, field) => {
     if (!Array.isArray(decoded)) throw Object.assign(new Error('Invalid production detail array: '+field),{code:'RECONCILIATION_SOURCE_JSON_INVALID'});
     return structuredClone(decoded);
 };
+const strictReportExtra = (value) => {
+    if(value===null||value===undefined)return null;
+    let decoded;
+    try { decoded=typeof value==='string'?JSON.parse(value):value; }
+    catch(cause){throw Object.assign(new Error('Malformed production JSON: extra_data',{cause}),{code:'RECONCILIATION_SOURCE_JSON_INVALID'});}
+    if(!decoded||typeof decoded!=='object'||Array.isArray(decoded))throw Object.assign(new Error('Invalid production extra_data'),{code:'RECONCILIATION_SOURCE_JSON_INVALID'});
+    return structuredClone(decoded);
+};
 const captureCanonicalDetails = (reports, deductionRows, defectRows, machineLineRows, machineEventRows, physicalEventDefects, machineLineDefects) => ({
-    reports: structuredClone(reports),
+    reports: reports.map(report=>({...structuredClone(report),extra_data:strictReportExtra(report.extra_data)})),
     deductions: structuredClone(deductionRows),
     defects: structuredClone(defectRows),
     machineLines: machineLineRows.map(line=>({...structuredClone(line),
@@ -198,6 +206,8 @@ const loadMonthReports = async (yearMonth, {canonical=false}={}) => {
         .map(line => Number(line.machine_event_id)).filter(id => machineEventMap.has(id));
     reports.physicalEventDefects = await loadPhysicalEventDefects(gcEventIds);
     const rawReports=canonical?structuredClone(reports):null;
+    // Validate before any permissive accounting/display parser consumes the data.
+    if(canonical)captureCanonicalDetails(rawReports,deductionRows,defectRows,machineLineRows,machineEventRows,reports.physicalEventDefects,[]);
     const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
     reports.forEach((report) => {
         const id = Number(report.id);
@@ -225,7 +235,7 @@ const loadMonthReports = async (yearMonth, {canonical=false}={}) => {
 
     // Prefer persisted machine-line defects for Gia công, not report-level aggregates.
     const gcLineIds = reports
-        .filter((report) => String(report.process_code || '').trim().toUpperCase() === 'GC')
+        .filter((report) => canonical || String(report.process_code || '').trim().toUpperCase() === 'GC')
         .flatMap((report) => report.machineLines || [])
         .map((line) => Number(line.id))
         .filter((id) => Number.isInteger(id) && id > 0);
@@ -309,5 +319,5 @@ module.exports = {
     scheduleMonthlyRebuild,
     getMonthlyFile,
     loadMonthReports,
-    __test: { loadPhysicalEventDefects, strictDetailArray, captureCanonicalDetails }
+    __test: { loadPhysicalEventDefects, strictDetailArray, captureCanonicalDetails, strictReportExtra }
 };
