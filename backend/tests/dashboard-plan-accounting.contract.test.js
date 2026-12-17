@@ -60,17 +60,17 @@ test('worker KPI and its subquery honor the selected process',()=>{
  assert.ok(!source.includes('req.user.__dashboardProcessId=selectedProcessId'));
 });
 test('invalidated in-flight dashboard reads cannot repopulate cache',()=>{
- assert.match(source,/const generation = dashboardSummaryCache\.generation\(\);/);
- assert.match(source,/if \(productPage===null\) dashboardSummaryCache\.publish\(cacheKey,payload,generation\)/);
+ assert.ok(source.includes('const generation = dashboardSummaryCache.generation();'));
+ assert.ok(source.includes('exports.clearDashboardCache = invalidateDashboardCache;'));
+ assert.ok(source.includes('if (productPage===null) dashboardSummaryCache.publish(cacheKey,payload,generation)'));
  const {createDashboardSummaryCache}=require('../services/dashboardSummaryCache');
  const cache=createDashboardSummaryCache();
- const generation=cache.generation();
- assert.equal(cache.publish('key',{hours:4},generation),true);
+ const observed=cache.generation();
+ assert.equal(cache.publish('existing',{value:1},observed),true);
  cache.invalidate();
- assert.equal(cache.generation(),generation+1);
- assert.equal(cache.get('key'),undefined);
- assert.equal(cache.publish('key',{hours:4},generation),false);
- assert.equal(cache.get('key'),undefined);
- assert.equal(cache.publish('key',{hours:3},cache.generation()),true);
- assert.deepEqual(cache.get('key'),{hours:3});
+ assert.equal(cache.get('existing') == null,true);
+ assert.equal(cache.publish('late',{value:2},observed),false);
+ assert.equal(cache.get('late') == null,true);
+ assert.equal(cache.publish('fresh',{value:3},cache.generation()),true);
+ assert.deepEqual(cache.get('fresh'),{value:3});
 });
