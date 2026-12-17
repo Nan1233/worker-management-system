@@ -711,4 +711,49 @@ test('production exporter round-trip preserves independent machine line details 
  assert.deepStrictEqual(parent.getRow(2).values.slice(1),[10,'DEDUCTION',56,2]);
  assert.strictEqual(book.getWorksheet('_KTC_RECONCILE_V1').actualRowCount,4);
  for(const [n,worker] of [[3,'501'],[4,'501'],[5,'502']])assertGcBusinessRow(book.getWorksheet('Cắt lồng'),n,worker,95,5);
+ const {parseReportDetails,parseMachineLineDetails,parseLegacyMachineDeductions}=require('../services/productionReconciliationAdapters');
+ const contracts=[
+  [parent,parseReportDetails,['report_id','detail_kind','detail_type_id','value']],
+  [details,parseMachineLineDetails,['report_id','machine_line_id','machine_event_id','detail_kind','detail_type_id','value']],
+  [legacy,parseLegacyMachineDeductions,['report_id','deduction_type_id','hours']]
+ ];
+ assert.deepStrictEqual(parseMachineLineDetails(book),expected.map(values=>Object.fromEntries(contracts[1][2].map((h,i)=>[h,values[i]]))));
+ assert.deepStrictEqual(parseLegacyMachineDeductions(book),legacyExpected.map(values=>Object.fromEntries(contracts[2][2].map((h,i)=>[h,values[i]]))));
+ assert.deepStrictEqual(parseReportDetails(book),[{report_id:10,detail_kind:'DEDUCTION',detail_type_id:56,value:2},{report_id:10,detail_kind:'DEFECT',detail_type_id:77,value:5}]);
+ for(const [sheet,parse,headers] of contracts){
+  const original=parse(book);
+  const row=sheet.getRow(2);
+  const change=(col,value,code)=>{
+   const cell=row.getCell(col),old=cell.value;cell.value=value;
+   try{assert.throws(()=>parse(book),{code:'RECONCILIATION_DETAIL_'+code});}finally{cell.value=old;}
+  };
+  for(const bad of [null,0,-1,1.5,'bad',true])change(1,bad,'INVALID');
+  change(1,999,'LINK_INVALID');
+  const typeCol=headers.indexOf('detail_type_id')+1||headers.indexOf('deduction_type_id')+1;
+  for(const bad of [null,0,-1,'bad',true])change(typeCol,bad,'INVALID');
+  for(const bad of [-1,'0',true,NaN,Infinity,{formula:'1+1',result:2}])change(headers.length,bad,'INVALID');
+  if(headers.includes('detail_kind'))change(headers.indexOf('detail_kind')+1,'UNKNOWN','INVALID');
+  const metric=row.getCell(headers.length),old=metric.value;
+  metric.value=null;assert.strictEqual(parse(book)[0][headers.at(-1)],null);
+  metric.value=0;assert.strictEqual(parse(book)[0][headers.at(-1)],0);metric.value=old;
+  const headerBook=new ExcelJS.Workbook();await headerBook.xlsx.load(await book.xlsx.writeBuffer());
+  const headerSheet=headerBook.getWorksheet(sheet.name);
+  const h=headerSheet.getRow(1).getCell(1);h.value='wrong';
+  assert.throws(()=>parse(headerBook),{code:'RECONCILIATION_DETAIL_HEADER_INVALID'});h.value=headers[0];
+  const extra=headerSheet.getRow(1).getCell(headers.length+1);extra.value='extra';
+  assert.throws(()=>parse(headerBook),{code:'RECONCILIATION_DETAIL_HEADER_INVALID'});extra.value=null;
+  // Round-trip removes the deliberately created empty trailing cell.
+  const clean=new ExcelJS.Workbook();await clean.xlsx.load(await book.xlsx.writeBuffer());
+  const cleanSheet=clean.getWorksheet(sheet.name);
+  cleanSheet.addRow(headers.map(h=>original[0][h]));
+  assert.deepStrictEqual(parse(clean),[...original,original[0]]);
+  clean.removeWorksheet(cleanSheet.id);
+  assert.throws(()=>parse(clean),{code:'RECONCILIATION_DETAIL_REQUIRED'});
+ }
+ const line=details.getRow(2);
+ for(const [col,bad,code] of [[2,null,'INVALID'],[2,22,'LINK_INVALID'],[3,null,'LINK_INVALID'],[3,999,'LINK_INVALID'],[3,0,'INVALID']]){
+  const cell=line.getCell(col),old=cell.value;cell.value=bad;
+  assert.throws(()=>parseMachineLineDetails(book),{code:'RECONCILIATION_DETAIL_'+code});cell.value=old;
+ }
+
 });

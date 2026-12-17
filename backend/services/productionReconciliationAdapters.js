@@ -36,6 +36,45 @@ function parsePhysicalMachineMetadata(workbook) {
  return rows;
 }
 
+// Validate observed workbook data only; preserve duplicates for reconciliation.
+const detailContracts={
+ report:{sheet:'_KTC_REPORT_DETAILS_V1',headers:['report_id','detail_kind','detail_type_id','value']},
+ line:{sheet:'_KTC_MACHINE_LINE_DETAILS_V1',headers:['report_id','machine_line_id','machine_event_id','detail_kind','detail_type_id','value']},
+ legacy:{sheet:'_KTC_LEGACY_MACHINE_DEDUCT_V1',headers:['report_id','deduction_type_id','hours']}
+};
+const detailId=value=>typeof value==='number'?Number.isSafeInteger(value)&&value>0:
+ typeof value==='string'&&/^[1-9][0-9]*$/.test(value);
+const detailKey=(report,line,event)=>JSON.stringify([String(report),String(line),event===null?null:String(event)]);
+function parseDetailedMetadata(book,kind,observedRows){
+ const {sheet,headers}=detailContracts[kind];
+ const fail=suffix=>{const code='RECONCILIATION_DETAIL_'+suffix;throw Object.assign(new Error(code+': '+sheet),{code});};
+ const metadata=book.getWorksheet(sheet);
+ if(!metadata)fail('REQUIRED');
+ const header=metadata.getRow(1);
+ if(header.cellCount!==headers.length||headers.some((h,i)=>header.getCell(i+1).value!==h))fail('HEADER_INVALID');
+ const identities=observedRows??readWorkbookRows(book,[]);
+ const reports=new Set(identities.map(r=>String(r.report_id)));
+ const links=new Set(identities.filter(r=>r.machine_line_id!==null).map(r=>detailKey(r.report_id,r.machine_line_id,r.event_id)));
+ const rows=[];
+ metadata.eachRow((row,n)=>{
+  if(n===1)return;
+  const r=Object.fromEntries(headers.map((h,i)=>[h,row.getCell(i+1).value]));
+  const metric=kind==='legacy'?r.hours:r.value;
+  if(row.cellCount>headers.length||!detailId(r.report_id)||
+    !detailId(kind==='legacy'?r.deduction_type_id:r.detail_type_id)||
+    (kind!=='legacy'&&!['DEDUCTION','DEFECT'].includes(r.detail_kind))||
+    (kind==='line'&&(!detailId(r.machine_line_id)||(r.machine_event_id!==null&&!detailId(r.machine_event_id))))||
+    !(metric===null||(typeof metric==='number'&&Number.isFinite(metric)&&metric>=0)))fail('INVALID');
+  if(!reports.has(String(r.report_id))||
+    (kind==='line'&&!links.has(detailKey(r.report_id,r.machine_line_id,r.machine_event_id))))fail('LINK_INVALID');
+  rows.push(r);
+ });
+ return rows;
+}
+function parseReportDetails(book,observedRows){return parseDetailedMetadata(book,'report',observedRows);}
+function parseMachineLineDetails(book,observedRows){return parseDetailedMetadata(book,'line',observedRows);}
+function parseLegacyMachineDeductions(book,observedRows){return parseDetailedMetadata(book,'legacy',observedRows);}
+
 function snapshotRows(reports) {
  if(!Array.isArray(reports)) throw new TypeError('Approved reports required');
  const prepared=prepareCommonProcessExcelReports(structuredClone(reports));
@@ -101,4 +140,4 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
  const excelPhysicalMachineRows=parsePhysicalMachineMetadata(book);
  return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected,excelPhysicalMachineRows});
 }
-module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata,parsePhysicalMachineMetadata};
+module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata,parsePhysicalMachineMetadata,parseReportDetails,parseMachineLineDetails,parseLegacyMachineDeductions};
