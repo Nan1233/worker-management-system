@@ -294,6 +294,7 @@ test('production exporter round-trip preserves independent physical events and s
  });
  events.sort((a,b)=>a[0]-b[0]);
  assert.deepStrictEqual(events,[[101,4,1,3],[102,4,0.5,3.5],[103,3,0,3]]);
+ assert.deepStrictEqual(parsePhysical(book).sort((a,b)=>a.machine_event_id-b.machine_event_id),events.map(([machine_event_id,machine_hours,machine_deduction_hours,machine_net_hours])=>({machine_event_id,machine_hours,machine_deduction_hours,machine_net_hours})).sort((a,b)=>a.machine_event_id-b.machine_event_id));
  assert.deepStrictEqual(events.reduce((sum,row)=>[
   sum[0]+row[1],sum[1]+row[2],sum[2]+row[3]
  ],[0,0,0]),[11,1.5,9.5]);
@@ -425,6 +426,67 @@ for(const [name,inputs,field] of [
  assert.deepStrictEqual(await fs.readdir(folder),[]);
  });
 }
+
+// Parser-only fixtures exercise untrusted workbook cells independently of expected reports.
+const physicalHeaders=['machine_event_id','machine_hours','machine_deduction_hours','machine_net_hours'];
+function physicalParserFixture(headers=physicalHeaders,rows=[]){
+ const ExcelJS=require('exceljs');
+ const book=new ExcelJS.Workbook();
+ const sheet=book.addWorksheet('_KTC_MACHINE_EVENTS_V1');
+ sheet.state='veryHidden';
+ sheet.addRow(headers);
+ for(const row of rows)sheet.addRow(row);
+ return book;
+}
+function parsePhysical(book){
+ return require('../services/productionReconciliationAdapters').parsePhysicalMachineMetadata(book);
+}
+test('physical parser round-trip preserves independent values including NULL and zero',async()=>{
+ const ExcelJS=require('exceljs');
+ const book=physicalParserFixture(physicalHeaders,[[101,4,1,3],[102,0,0,0],[103,null,1,null],[104,4,null,null],[105,null,null,null],[106,4,0,2]]);
+ const loaded=new ExcelJS.Workbook();
+ await loaded.xlsx.load(await book.xlsx.writeBuffer());
+ const rows=parsePhysical(loaded);
+ assert.strictEqual(rows.length,6);
+ const expected=[[101,4,1,3],[102,0,0,0],[103,null,1,null],[104,4,null,null],[105,null,null,null],[106,4,0,2]];
+ for(let i=0;i<expected.length;i++)for(let j=0;j<4;j++)
+  assert.strictEqual(rows[i][physicalHeaders[j]],expected[i][j]);
+});
+test('physical parser rejects missing worksheet without creating it',()=>{
+ const book=new (require('exceljs').Workbook)();
+ assert.throws(()=>parsePhysical(book),{code:'RECONCILIATION_MACHINE_METADATA_REQUIRED'});
+ assert.strictEqual(book.worksheets.length,0);
+});
+for(const [name,headers] of [
+ ['missing',physicalHeaders.slice(0,3)],
+ ['wrong name',[...physicalHeaders.slice(0,3),'wrong']],
+ ['wrong order',[physicalHeaders[1],physicalHeaders[0],...physicalHeaders.slice(2)]],
+ ['extra',[...physicalHeaders,'extra']]
+]){
+ test('physical parser rejects '+name+' header',()=>{
+  assert.throws(()=>parsePhysical(physicalParserFixture(headers)),{code:'RECONCILIATION_MACHINE_METADATA_HEADER_INVALID'});
+ });
+}
+test('physical parser rejects duplicate event identity',()=>{
+ assert.throws(()=>parsePhysical(physicalParserFixture(physicalHeaders,[[101,4,1,3],[101,4,1,3]])),{code:'RECONCILIATION_MACHINE_METADATA_DUPLICATE'});
+});
+test('physical parser rejects invalid event identities',()=>{
+ for(const id of [null,0,-1,1.5,Number.MAX_SAFE_INTEGER+1,NaN,Infinity,'101',true,{formula:'101',result:101}]){
+  assert.throws(()=>parsePhysical(physicalParserFixture(physicalHeaders,[[id,4,1,3]])),{code:'RECONCILIATION_MACHINE_METADATA_INVALID'});
+ }
+});
+test('physical parser rejects invalid hours in each metric column',()=>{
+ for(const value of [-1,NaN,Infinity,-Infinity,'0','',true,new Date('2026-12-16'),{formula:'1+1',result:2},{error:'#DIV/0!'}]){
+  for(let col=1;col<=3;col++){
+   const row=[101,4,1,3];row[col]=value;
+   assert.throws(()=>parsePhysical(physicalParserFixture(physicalHeaders,[row])),{code:'RECONCILIATION_MACHINE_METADATA_INVALID'});
+  }
+ }
+});
+test('physical parser rejects extra data column and accepts header-only metadata',()=>{
+ assert.throws(()=>parsePhysical(physicalParserFixture(physicalHeaders,[[101,4,1,3,99]])),{code:'RECONCILIATION_MACHINE_METADATA_INVALID'});
+ assert.deepStrictEqual(parsePhysical(physicalParserFixture()),[]);
+});
 
 test('independent runs with identical production dimensions aggregate without duplicates',()=>{
  const f=fixture();
