@@ -120,3 +120,8 @@ Branch HEAD at the time of this checkpoint: `d3f9a57e49586d9cb80fb6e0ea9b262eb05
 ## T08-D1 continuation checkpoint — 2026-12-17
 
 Exact tested SHA `29d23c13167162af6239689685b87211749457df`: Security HTTP run 49989300177 SUCCESS (workflow conclusion verified; individual test counts not established). R02 run 49989300143 IN_PROGRESS at inspection. No C6b/C6c promotion pending exact regression results. Canonical reader now validates report extra_data and line detail JSON before permissive accounting and reads persisted line defects for all processes in canonical mode; legacy display filtering remains unchanged. Regression added, not yet verified. Canonical builder, independent accounting/monthly summary and production caller remain SOURCE_GAP. T08 IN_PROGRESS; Source Readiness 2/10; Release Readiness 0/10; DO_NOT_RELEASE. No live database or deployment action.
+
+
+## Owner decision — EP approved quantity edit — 2026-12-17
+
+Owner confirms EP approved quantity edit is not supported. Keep application source and acceptance gates unchanged. `EP_APPROVED_QUANTITY_EDIT_CONTRACT_BLOCKED` remains OPEN; HTTP 422 `MACHINE_LINES_EDIT_NOT_SUPPORTED` is consistent with current service restriction. Historical Task08 approved note edit/restore evidence is not quantity edit evidence. CAN and EP independent nonzero deduction evidence retained (runs 50031350172 and 50037257935, Owner-confirmed). Original timestamp suite not FULL PASS. See KTC_FINAL_20_TASK_ACCEPTANCE.md decision at f01c6c984890fd1f777a55cc3b4cd50959f5efbc. No new tests executed, no gate relaxation or release approval. FAST unchanged. SOURCE_CLOSURE_PENDING / DO_NOT_RELEASE; CAN/EP OFF, SX3 NULL, 53 Excel columns, PR Draft.
