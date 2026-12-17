@@ -380,6 +380,52 @@ test('production exporter round-trip preserves physical NULL and zero without wo
  }
 });
 
+for(const [name,inputs,field] of [
+ ['different physical hours',[[101,4,1],[101,5,1]],'hours'],
+ ['different physical deductions',[[101,4,1],[101,4,2]],'deductions'],
+ ['NULL versus zero physical hours',[[101,null,0],[101,0,0]],'hours'],
+ ['NULL versus zero physical deductions',[[101,4,null],[101,4,0]],'deductions']
+]){
+ test('production exporter rejects conflicting physical machine metadata: '+name,async(t)=>{
+ const fs=require('node:fs/promises');
+ const os=require('node:os');
+ const path=require('node:path');
+ const settings=require('../services/formulaSettingsService');
+ t.after(()=>require('../config/db').closePool());
+ t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
+ const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-conflict-'));
+ t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ const reports=inputs.map(([eventId,hours,deduction],index)=>({
+  id:10+index,worker_id:501+index,worker_code:String(501+index),process_id:1,process_code:'GC',
+  process_name:'Gia công',operation_mode:'MACHINE',work_date:'2026-12-16',shift:'A',
+  machine_no:'5',product_name:'PX',total_time:6,actual_time:5.5,deduction_time:0.5,
+  actual_output:100,tt_ok:95,tt_ng:5,standard_output:25,training_percent_snapshot:100,
+  deductions:[],defects:[],
+  machineLines:[{id:20+index,machine_event_id:eventId,machine_code:'5',product_code:'PX',
+   machine_time_hours:6,excel_machine_time_hours:hours,deduction_time_hours:0.5,
+   standard_output:25,ok_quantity:95,ng_quantity:5,deductions_json:'[]',defects_json:'[]'}],
+  eventLines:[{id:eventId,machine_time_hours:hours,physical_deduction_hours:deduction}]
+ }));
+ const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
+ assert.deepStrictEqual(await fs.readdir(folder),[]);
+ await assert.rejects(
+  buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}}),
+  error=>{
+   assert.match(error.message,/Conflicting physical machine metadata for event 101:/);
+   const index=field==='hours'?1:2;
+   const forward=field+' '+inputs[0][index]+' vs '+inputs[1][index];
+   const reverse=field+' '+inputs[1][index]+' vs '+inputs[0][index];
+   assert.ok(error.message.includes(forward)||error.message.includes(reverse),error.message);
+   return true;
+  }
+ );
+ await assert.rejects(fs.stat(target.filePath),{code:'ENOENT'});
+ await assert.rejects(fs.stat(target.metadataPath),{code:'ENOENT'});
+ assert.deepStrictEqual(await fs.readdir(folder),[]);
+ });
+}
+
 test('independent runs with identical production dimensions aggregate without duplicates',()=>{
  const f=fixture();
  for(const key of ['accountingSnapshots','monthlyAccountingSnapshots'])
