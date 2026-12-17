@@ -62,3 +62,14 @@ test('reconciliation flags duplicate monthly and Excel keys even when summed val
  const result=reconcileProductionSnapshot(f);
  assert.ok(result.findings.some(x=>x.type==='DUPLICATE'&&x.dataset==='excel_output_ACTUAL'));
 });
+
+test('missing Excel row with NULL output is not equivalent to an existing NULL row',()=>{
+ const f=fixture();
+ f.accountingSnapshots[0].actual_output=null;
+ f.monthlyAccountingSnapshots[0].actual_output=null;
+ f.monthlySummary[0].actual_output=null;
+ f.excelRows=[];
+ const result=reconcileProductionSnapshot(f);
+ assert.equal(result.success,false);
+ assert.ok(result.findings.some(x=>x.type==='MISSING'&&x.dataset==='excel_output'));
+});
