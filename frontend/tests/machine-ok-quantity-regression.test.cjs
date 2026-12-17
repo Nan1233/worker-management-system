@@ -42,7 +42,7 @@ test('backend accepts camelCase machine quantities without defaulting submitted 
 test('editor synchronously fences duplicate saves and announces validation errors',()=>{
  const source=read('src/pages/worker/WorkerReportEditV2.tsx');
  assert.match(source,/const savingRef = useRef\(false\)/);
- assert.match(source,/if \(!report \|\| readOnly \|\| savingRef.current\) return/);
+ assert.match(source,/if \(!report \|\| readOnly \|\| savingRef.current \|\| groupSaved\) return/);
  assert.match(source,/savingRef.current = true;\s*try/);
  assert.match(source,/finally \{ savingRef.current = false; setSaving\(false\); \}/);
  assert.match(source,/role="alert"/);

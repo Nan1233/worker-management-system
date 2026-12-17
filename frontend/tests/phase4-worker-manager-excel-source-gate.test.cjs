@@ -18,7 +18,7 @@ test('phase 4 worker entry focuses validation and handles offline submission', (
   assert.match(workflow, /focusValidationTarget\(validationMessage\)/);
   const focus = read('pages/worker/processValidationFocus.ts');
   assert.match(s, /focusProcessValidationTarget/);
-  assert.match(focus, /selector = '#ttNg'/);
+  assert.match(focus, /selector = usesMultiMachineLines \? "\.machine-quantity-ng input" : "#ttNg"/);
   assert.match(workflow, /queueRemainingMachineReports\(payloads\)/);
   assert.match(read('pages/worker/processMachineReportQueue.ts'), /enqueueOfflineReports\(reports\)/);
 });

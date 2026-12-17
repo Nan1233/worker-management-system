@@ -141,12 +141,13 @@ test('Mài worker master only exposes the approved time deductions and NG types'
   assert.ok(hook.includes('dedupeEncodedOrLegacyDeductions('));
 });
 
-test('production bundle version replacement matches the frontend and service-worker version', () => {
+test('production bundle version validation preserves assets and matches frontend and service-worker version', () => {
   const version = fs.readFileSync(path.join(root, 'src/config/version.ts'), 'utf8');
   const serviceWorker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
   const forceVersion = fs.readFileSync(path.join(root, 'scripts/forceFrontendVersion.cjs'), 'utf8');
   const frontendVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-  assert.match(forceVersion, /const VERSION = require\("\.\.\/package\.json"\)\.version;/);
+  assert.match(forceVersion, /function verifyBuild\(/);
+  assert.doesNotMatch(forceVersion, /writeFileSync|replace\(/);
   const forcedVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   const workerVersion = serviceWorker.match(/const BUILD_VERSION = "([^"]+)"/)?.[1];
   assert.match(version, /import packageMetadata from "\.\.\/\.\.\/package\.json"/);
@@ -182,7 +183,7 @@ test('worker process schema IDs match the live TiDB processes table', () => {
     for (const match of matches) assert.equal(Number(match[1]), id, code + ' has wrong process ID');
     assert.ok(access.includes(code + ': ' + id + ','), code + ' must have canonical access mapping');
   }
-  assert.ok(page.includes('useProcessMasterData(processInfo.id, processCode)'));
+  assert.ok(page.includes('useProcessMasterData(processInfo.id, processCode, Boolean('));
   assert.ok(page.includes('processId: processInfo.id'));
 });
 

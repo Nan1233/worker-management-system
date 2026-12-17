@@ -23,7 +23,9 @@ test('worker shared-machine wording distinguishes credited output from physical 
   const source=read('src/pages/worker/components/ProcessBasicInfoSection.tsx');
   assert.match(source,/max_workers_per_machine|cấu hình danh mục/);
   assert.match(source,/cờ tự động không xác định khả năng dùng chung/);
-  assert.match(source,/khoảng thời gian để kiểm tra bàn giao/);
+  assert.match(source,/data-worker-time="machine-actual"/);
+  assert.match(source,/data-worker-time="machine-total"/);
+  assert.doesNotMatch(source,/type=["']time["']/);
 });
 
 test('frontend event API separates event physical truth from report service',()=>{

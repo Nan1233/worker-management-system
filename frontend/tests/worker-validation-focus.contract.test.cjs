@@ -6,7 +6,7 @@ const page = fs.readFileSync(path.resolve(__dirname, '../src/pages/worker/Proces
 const source = fs.readFileSync(path.resolve(__dirname, '../src/pages/worker/processValidationFocus.ts'), 'utf8');
 test('validation focus targets time minutes and quality NG errors', () => {
   assert.match(source, /normalized\.includes\("số phút"\)/);
-  assert.match(source, /selector = '#ttNg'/);
+  assert.match(source, /selector = usesMultiMachineLines \? "\.machine-quantity-ng input" : "#ttNg"/);
   assert.match(page, /createProcessSubmitWorkflow\(/);
   const workflow = fs.readFileSync(path.resolve(__dirname, '../src/pages/worker/processSubmitWorkflow.ts'), 'utf8');
   assert.match(workflow, /focusValidationTarget\(validationMessage\)/);
