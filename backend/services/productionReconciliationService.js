@@ -123,6 +123,20 @@ function reconcileProductionSnapshot(snapshot={}) {
     for(const row of snapshot.excelRows||[]) if(row.event_id!=null&&(row.machine_line_id==null||Number(row.process_id)!==1))
       findings.push({type:'VALUE_MISMATCH',dataset:'excel_physical_machine_links',identity:{report_id:scalar(row.report_id),machine_event_id:scalar(row.event_id)},field:'event_link',expected:1,actual:0});
   }
+  const detailContracts=[
+    ['excel_report_details','expectedReportDetails','excelReportDetails',['report_id','detail_kind','detail_type_id'],['value']],
+    ['excel_machine_line_details','expectedMachineLineDetails','excelMachineLineDetails',['report_id','machine_line_id','machine_event_id','detail_kind','detail_type_id'],['value']],
+    ['excel_legacy_machine_deductions','expectedLegacyMachineDeductions','excelLegacyMachineDeductions',['report_id','deduction_type_id'],['hours']]
+  ];
+  if(detailContracts.some(([,expected,actual])=>Object.hasOwn(snapshot,expected)||Object.hasOwn(snapshot,actual))){
+    for(const [dataset,expected,actual,keys,metrics] of detailContracts){
+      if(!Array.isArray(snapshot[expected])||!Array.isArray(snapshot[actual])){
+        const code='RECONCILIATION_DETAIL_SNAPSHOT_REQUIRED';
+        throw Object.assign(new Error(code+': '+dataset),{code,dataset});
+      }
+      compareRows(findings,dataset,snapshot[expected],snapshot[actual],keys,metrics);
+    }
+  }
   return {success:findings.length===0,read_only:true,finding_count:findings.length,findings};
 }
 

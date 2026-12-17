@@ -138,6 +138,9 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
  const book=new ExcelJS.Workbook(); await book.xlsx.load(buffer);
  const excelRows=readWorkbookRows(book,expected);
  const excelPhysicalMachineRows=parsePhysicalMachineMetadata(book);
- return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected,excelPhysicalMachineRows});
+ return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected,excelPhysicalMachineRows,
+  excelReportDetails:parseReportDetails(book,excelRows),
+  excelMachineLineDetails:parseMachineLineDetails(book,excelRows),
+  excelLegacyMachineDeductions:parseLegacyMachineDeductions(book,excelRows)});
 }
 module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata,parsePhysicalMachineMetadata,parseReportDetails,parseMachineLineDetails,parseLegacyMachineDeductions};

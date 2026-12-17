@@ -134,6 +134,7 @@ test('production exporter round-trip detects changed worker metrics and unexpect
  const buffer=await fs.readFile(target.filePath);
  const snapshot=fixture();
  snapshot.machineEvents=[]; snapshot.linkedMachineEvents=[];
+ Object.assign(snapshot,{expectedReportDetails:[],expectedMachineLineDetails:[],expectedLegacyMachineDeductions:[]});
  assert.deepEqual((await reconcileWorkbook({reports,snapshot,buffer})).findings,[]);
  const book=new ExcelJS.Workbook();
  await book.xlsx.load(buffer);
@@ -356,6 +357,7 @@ test('production exporter round-trip preserves independent physical events and s
  const monthlySummary=[501,502,503,504].map(worker_id=>({work_date:'2026-12-16',shift:'A',process_id:1,worker_id,machine_code:'5',product_code:'PX',actual_output:100}));
  const snapshot={machineEvents,linkedMachineEvents:structuredClone(machineEvents),monthlySummary,accountingSnapshots:monthlySummary.map((row,i)=>({...row,snapshot_id:800+i}))};
  snapshot.monthlyAccountingSnapshots=structuredClone(snapshot.accountingSnapshots);
+ Object.assign(snapshot,{expectedReportDetails:[],expectedMachineLineDetails:[],expectedLegacyMachineDeductions:[]});
  const reconcile=async()=>reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()});
  assert.deepStrictEqual((await reconcile()).findings,[]);
  const eventRow=metadata.getRow(2);
@@ -749,6 +751,42 @@ test('production exporter round-trip preserves independent machine line details 
   assert.deepStrictEqual(parse(clean),[...original,original[0]]);
   clean.removeWorksheet(cleanSheet.id);
   assert.throws(()=>parse(clean),{code:'RECONCILIATION_DETAIL_REQUIRED'});
+ }
+ // Expected detail rows are independent fixture facts, never parsed from Excel.
+ const {reconcileWorkbook}=require('../services/productionReconciliationAdapters');
+ const monthlySummary=[{worker_id:501,actual_output:200},{worker_id:502,actual_output:100}].map(r=>({...r,work_date:'2026-12-16',shift:'A',process_id:1,machine_code:'5',product_code:'PX'}));
+ const machineEvents=[{event_id:101,machine_time_hours:4,physical_deduction_hours:1}];
+ const snapshot={monthlySummary,machineEvents,linkedMachineEvents:structuredClone(machineEvents),
+  accountingSnapshots:monthlySummary.map((r,i)=>({...r,snapshot_id:800+i})),
+  expectedReportDetails:[{report_id:10,detail_kind:'DEDUCTION',detail_type_id:56,value:2},{report_id:10,detail_kind:'DEFECT',detail_type_id:77,value:5}],
+  expectedMachineLineDetails:expected.map(values=>Object.fromEntries(contracts[1][2].map((h,i)=>[h,values[i]]))),
+  expectedLegacyMachineDeductions:legacyExpected.map(values=>Object.fromEntries(contracts[2][2].map((h,i)=>[h,values[i]])))};
+ snapshot.monthlyAccountingSnapshots=structuredClone(snapshot.accountingSnapshots);
+ const baseline=await book.xlsx.writeBuffer();
+ const reconcile=(buffer=baseline,source=snapshot)=>reconcileWorkbook({reports,snapshot:source,buffer});
+ assert.deepStrictEqual((await reconcile()).findings,[]);
+ const datasets=['excel_report_details','excel_machine_line_details','excel_legacy_machine_deductions'];
+ const expectedKeys=['expectedReportDetails','expectedMachineLineDetails','expectedLegacyMachineDeductions'];
+ for(let i=0;i<contracts.length;i++){
+  const [sheet,,headers]=contracts[i],dataset=datasets[i],key=expectedKeys[i];
+  const verify=async(type,mutate)=>{
+   const copy=new ExcelJS.Workbook();await copy.xlsx.load(baseline);
+   mutate(copy.getWorksheet(sheet.name));
+   const result=await reconcile(await copy.xlsx.writeBuffer());
+   assert.strictEqual(result.success,false);
+   assert.ok(result.findings.some(f=>f.dataset===dataset&&f.type===type),dataset+' '+type);
+  };
+  await verify('VALUE_MISMATCH',ws=>{ws.getRow(2).getCell(headers.length).value=99;});
+  await verify('NULL_MISMATCH',ws=>{ws.getRow(2).getCell(headers.length).value=null;});
+  await verify('MISSING',ws=>ws.spliceRows(2,1));
+  await verify('DUPLICATE',ws=>ws.addRow(headers.map(h=>snapshot[key][0][h])));
+  await verify('UNEXPECTED',ws=>{const values=headers.map(h=>snapshot[key][0][h]);values[headers.length-2]=999;ws.addRow(values);});
+  const duplicate=structuredClone(snapshot);duplicate[key].push(structuredClone(duplicate[key][0]));
+  assert.ok((await reconcile(baseline,duplicate)).findings.some(f=>f.dataset===dataset&&f.type==='DUPLICATE'));
+  const missing=structuredClone(snapshot);delete missing[key];
+  await assert.rejects(reconcile(baseline,missing),{code:'RECONCILIATION_DETAIL_SNAPSHOT_REQUIRED'});
+  const empty=structuredClone(snapshot);empty[key]=[];
+  assert.ok((await reconcile(baseline,empty)).findings.some(f=>f.dataset===dataset&&f.type==='UNEXPECTED'));
  }
  const line=details.getRow(2);
  for(const [col,bad,code] of [[2,null,'INVALID'],[2,22,'LINK_INVALID'],[3,null,'LINK_INVALID'],[3,999,'LINK_INVALID'],[3,0,'INVALID']]){
