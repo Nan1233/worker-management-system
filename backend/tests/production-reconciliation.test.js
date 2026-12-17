@@ -896,3 +896,31 @@ test('monthly physical event reader batches shared and independent events withou
  delete f.expectedPhysicalEventDefects;
  assert.throws(()=>reconcileProductionSnapshot(f),{code:'RECONCILIATION_EVENT_DEFECT_SNAPSHOT_REQUIRED'});
 });
+
+ test('production mode cannot silently omit expected and observed datasets',()=>{
+ const {PRODUCTION_SOURCE_DATASETS,PRODUCTION_EXCEL_DATASETS}=require('../services/productionReconciliationService');
+ const f=Object.fromEntries([...PRODUCTION_SOURCE_DATASETS,...PRODUCTION_EXCEL_DATASETS].map(k=>[k,[]]));
+ f.mode='production';
+ assert.equal(reconcileProductionSnapshot(f).success,true);
+ for(const key of [...PRODUCTION_SOURCE_DATASETS,...PRODUCTION_EXCEL_DATASETS]){
+  const missing={...f};delete missing[key];
+  assert.throws(()=>reconcileProductionSnapshot(missing),{code:'RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED',dataset:key});
+ }
+ const missing={...f};delete missing.expectedPhysicalEventDefects;delete missing.excelPhysicalEventDefects;
+ assert.throws(()=>reconcileProductionSnapshot(missing),{code:'RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED'});
+});
+test('production physical NG detects missing, out-of-scope and incomplete event facts',()=>{
+ const {PRODUCTION_SOURCE_DATASETS,PRODUCTION_EXCEL_DATASETS}=require('../services/productionReconciliationService');
+ const f=Object.fromEntries([...PRODUCTION_SOURCE_DATASETS,...PRODUCTION_EXCEL_DATASETS].map(k=>[k,[]]));
+ f.mode='production';
+ f.machineLines=[{report_id:10,machine_line_id:20,machine_event_id:700}];
+ f.approvedMachineLines=structuredClone(f.machineLines);
+ f.machineEvents=[{event_id:701}];f.linkedMachineEvents=structuredClone(f.machineEvents);
+ f.excelPhysicalEventDefects=[{machine_event_id:702,defect_type_id:77,responsible_worker_id:501,quantity:0}];
+ f.expectedPhysicalEventDefects=structuredClone(f.excelPhysicalEventDefects);
+ const findings=reconcileProductionSnapshot(f).findings.filter(x=>x.dataset==='excel_physical_event_ng');
+ assert.ok(findings.some(x=>x.type==='MISSING'&&x.identity.machine_event_id==='700'));
+ assert.ok(findings.some(x=>x.type==='UNEXPECTED'&&x.identity.machine_event_id==='701'));
+ assert.ok(findings.some(x=>x.type==='UNEXPECTED'&&x.identity.machine_event_id==='702'));
+ assert.ok(findings.some(x=>x.type==='MISSING'&&x.field==='physical_ng_quantity'));
+});

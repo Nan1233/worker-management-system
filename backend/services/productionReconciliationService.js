@@ -78,7 +78,16 @@ function compareAggregate(findings,dataset,expectedRows,actualRows,fields,metric
   }
 }
 
+const PRODUCTION_SOURCE_DATASETS=Object.freeze(["reports","approvedReports","machineLines","approvedMachineLines","defects","persistedDefects","deductions","persistedDeductions","machineEvents","linkedMachineEvents","accountingSnapshots","monthlyAccountingSnapshots","monthlySummary","expectedReportDetails","expectedMachineLineDetails","expectedLegacyMachineDeductions","expectedPhysicalEventDefects"]);
+const PRODUCTION_EXCEL_DATASETS=Object.freeze(["excelRows","excelExpectedRows","excelPhysicalMachineRows","excelExpectedVisibleDetails","excelVisibleDetails","excelReportDetails","excelMachineLineDetails","excelLegacyMachineDeductions","excelPhysicalEventDefects"]);
+function requireProductionDatasets(snapshot,keys=PRODUCTION_SOURCE_DATASETS){
+  for(const dataset of keys) if(!Array.isArray(snapshot[dataset])){
+    const code='RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED';
+    throw Object.assign(new Error(code+': '+dataset),{code,dataset});
+  }
+}
 function reconcileProductionSnapshot(snapshot={}) {
+  if(snapshot.mode==='production')requireProductionDatasets(snapshot,[...PRODUCTION_SOURCE_DATASETS,...PRODUCTION_EXCEL_DATASETS]);
   const findings=[];
   compareRows(findings,'reports',snapshot.reports||[],snapshot.approvedReports||[],['report_id'],[
     'actual_output','tt_ok','tt_ng','worker_hours','worker_deduction_hours'
@@ -163,9 +172,19 @@ function reconcileProductionSnapshot(snapshot={}) {
     // An unknown quantity makes the event total unknown; no rows means zero.
     const totals=aggregate(actual,['machine_event_id'],'quantity');
     const events=index(snapshot.machineEvents||[],['event_id'],'excel_physical_event_ng_EXPECTED',[]);
+    if(snapshot.mode==='production'){
+      const linked=new Set(snapshot.machineLines.filter(row=>row.machine_event_id!=null).map(row=>scalar(row.machine_event_id)));
+      for(const id of linked)if(!events.has(JSON.stringify([id])))findings.push({type:'MISSING',dataset:'excel_physical_event_ng',key:JSON.stringify([id]),identity:{machine_event_id:id},expected:1,actual:0});
+      for(const [key,group] of events)if(!linked.has(scalar(group[0].event_id)))findings.push({type:'UNEXPECTED',dataset:'excel_physical_event_ng',key,identity:{machine_event_id:scalar(group[0].event_id)},expected:0,actual:1});
+      for(const [key,total] of totals)if(!events.has(key))findings.push({type:'UNEXPECTED',dataset:'excel_physical_event_ng',key,identity:total.identity,expected:null,actual:total.value});
+      for(const row of expected)if(!events.has(keyOf(row,['machine_event_id'])))findings.push({type:'UNEXPECTED',dataset:'expected_physical_event_defects',key:keyOf(row,['machine_event_id']),identity:identityOf(row,['machine_event_id']),expected:0,actual:1});
+    }
     for(const [key,group] of events){
       if(group.length!==1)continue;
       const event=group[0],identity={machine_event_id:scalar(event.event_id)};
+      if(snapshot.mode==='production'&&(!Object.hasOwn(event,'physical_ng_quantity')||event.physical_ng_quantity===undefined)){
+        findings.push({type:'MISSING',dataset:'excel_physical_event_ng',key,identity,field:'physical_ng_quantity',expected:1,actual:0});continue;
+      }
       compareMetric(findings,'excel_physical_event_ng',key,'physical_ng_quantity',
         event.physical_ng_quantity,totals.has(key)?totals.get(key).value:0,identity);
     }
@@ -173,4 +192,4 @@ function reconcileProductionSnapshot(snapshot={}) {
   return {success:findings.length===0,read_only:true,finding_count:findings.length,findings};
 }
 
-module.exports={DIMENSIONS,reconcileProductionSnapshot};
+module.exports={DIMENSIONS,reconcileProductionSnapshot,requireProductionDatasets,PRODUCTION_SOURCE_DATASETS,PRODUCTION_EXCEL_DATASETS};

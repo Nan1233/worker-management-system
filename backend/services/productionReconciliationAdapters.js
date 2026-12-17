@@ -2,7 +2,7 @@
 const ExcelJS = require('exceljs');
 const {dateKey,prepareCommonProcessExcelReports}=require('./commonProcessExcelReportPreparation');
 const {TEMPLATE_SHEETS,groupReportsByProcessSheet,getProcessDetailTypes}=require('./commonProcessExcelGrouping');
-const {reconcileProductionSnapshot}=require('./productionReconciliationService');
+const {reconcileProductionSnapshot,requireProductionDatasets}=require('./productionReconciliationService');
 
 // Read only the actual workbook worksheet; never synthesize missing metadata.
 function readPhysicalMachineMetadata(workbook) {
@@ -204,6 +204,7 @@ function readWorkbookRows(book,expected) {
 }
 async function reconcileWorkbook({reports,snapshot,buffer}){
  if(!snapshot||!Array.isArray(snapshot.monthlySummary)) throw new TypeError('Independent monthly snapshot required');
+ if(snapshot.mode==='production')requireProductionDatasets(snapshot);
  const expected=snapshotRows(reports);
  const book=new ExcelJS.Workbook(); await book.xlsx.load(buffer);
  const excelRows=readWorkbookRows(book,expected);
