@@ -152,7 +152,9 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     const rawHours = report._gcPhysicalHours;
     const machineHours = rawHours == null || String(rawHours).trim() === ''
       || !Number.isFinite(Number(rawHours)) ? null : Math.max(0, Number(rawHours));
-    machineEventSheet.addRow([eventId, machineHours]);
+    // Already normalized event-level deduction; preserve unknown and zero.
+    const machineDeductionHours = report._gcPhysicalDeductionHours ?? null;
+    machineEventSheet.addRow([eventId, machineHours, machineDeductionHours]);
   }
   for (const name of allSheetNames) {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth, identitySheet);
