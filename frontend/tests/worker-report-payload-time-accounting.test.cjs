@@ -240,36 +240,40 @@ test('K2 explicit selected machine keeps line OK and counted NG despite stale pa
 });
 
 
-test('CAN payload preserves explicit overnight participation independently of machine and worker hours',()=>{
+test('CAN duration-only payload never reconstructs overnight participation from hidden clock values',()=>{
  const {buildProductionReportPayload}=loadSubmissionModule();
  const a=makeArgs('CAN');a.processId=8;
  Object.assign(a.machineLines[0],{participationStart:'20:00',participationEnd:'05:00'});
  const p=buildProductionReportPayload(a),l=p.machine_lines[0];
- assert.equal(l.participation_start_at,'2026-10-14 20:00:00');assert.equal(l.participation_end_at,'2026-10-15 05:00:00');
+ assert.equal(Object.hasOwn(l,'participation_start_at'),false);assert.equal(Object.hasOwn(l,'participation_end_at'),false);
  assert.equal(l.actual_time_hours,8);assert.equal(l.machine_time_hours,9);
  Object.assign(a.machineLines[0],{participationStart:'',participationEnd:''});
- const old=buildProductionReportPayload(a).machine_lines[0];assert.equal(old.participation_start_at,null);assert.equal(old.participation_end_at,null);
+ const old=buildProductionReportPayload(a).machine_lines[0];assert.equal(Object.hasOwn(old,'participation_start_at'),false);assert.equal(Object.hasOwn(old,'participation_end_at'),false);
 });
 
 
-test('CAN edit hydration and payload round-trip overnight timestamps without timezone conversion',()=>{
+test('CAN edit hydration preserves wall clock but duration-only payload leaves stored interval untouched',()=>{
  const {restoreCanParticipationTime,buildCanParticipationPayload,buildProductionReportPayload}=loadSubmissionModule();
  const a=makeArgs('CAN');a.processId=8;
  const start=restoreCanParticipationTime('2026-10-14 20:00:00.000');
  const end=restoreCanParticipationTime('2026-10-15T05:00:00.000Z');
  Object.assign(a.machineLines[0],{participationStart:start,participationEnd:end});
  const line=buildProductionReportPayload(a).machine_lines[0];
- assert.equal(line.participation_start_at,'2026-10-14 20:00:00');assert.equal(line.participation_end_at,'2026-10-15 05:00:00');
+ assert.equal(start,'20:00');assert.equal(end,'05:00');
+ assert.deepEqual(buildCanParticipationPayload(a.form.workDate,start,end),{participation_start_at:'2026-10-14 20:00:00',participation_end_at:'2026-10-15 05:00:00'});
+ assert.equal(Object.hasOwn(line,'participation_start_at'),false);assert.equal(Object.hasOwn(line,'participation_end_at'),false);
  for(const value of [null,undefined,'','invalid'])assert.equal(restoreCanParticipationTime(value),'');
  for(const args of [['2026-02-30','08:00','09:00'],['2026-10-14','25:00','09:00'],['2026-10-14','08:00','08:00'],['2026-10-14','08:00','21:00']])assert.deepEqual(buildCanParticipationPayload(...args),{participation_start_at:null,participation_end_at:null});
 });
 
-test('CAN report payload rejects supplied malformed intervals instead of converting them to legacy null',()=>{
- const {buildProductionReportPayload}=loadSubmissionModule();
+test('CAN duration-only payload ignores stale clock values; explicit interval helper rejects malformed intervals',()=>{
+ const {buildProductionReportPayload,buildCanParticipationPayload}=loadSubmissionModule();
  const a=makeArgs('CAN');a.processId=8;
  for(const [start,end] of [['08:00',''],['','09:00'],['08:00','08:00'],['25:00','09:00'],['08:00','21:00']]){
   Object.assign(a.machineLines[0],{participationStart:start,participationEnd:end});
-  assert.throws(()=>buildProductionReportPayload(a),/khoảng tham gia/);
+  assert.deepEqual(buildCanParticipationPayload(a.form.workDate,start,end),{participation_start_at:null,participation_end_at:null});
+  const l=buildProductionReportPayload(a).machine_lines[0];
+  assert.equal(Object.hasOwn(l,'participation_start_at'),false);assert.equal(Object.hasOwn(l,'participation_end_at'),false);
  }
 });
 
@@ -302,16 +306,17 @@ test('CAN owner-approved selected date, exact 12h and month/year rollover',()=>{
 });
 
 
-test('EP explicit participation uses selected date and preserves integer output',()=>{
+test('EP duration-only payload preserves integer output and explicit interval helper uses selected date',()=>{
  const {buildProductionReportPayload}=loadSubmissionModule();
- const a=makeArgs('EP');a.processId=9;
+ const a=makeArgs('EP');a.processId=7;
  Object.assign(a.machineLines[0],{participationStart:'20:00',participationEnd:'05:00',okQuantity:'100',ngQuantity:'0',defects:{},selectedDefects:[]});
  const p=buildProductionReportPayload(a),l=p.machine_lines[0];
  assert.equal(l.participation_start_at,'2026-10-14 20:00:00');
  assert.equal(l.participation_end_at,'2026-10-15 05:00:00');
  assert.equal(l.ok_quantity,100);assert.equal(l.ng_quantity,0);
  Object.assign(a.machineLines[0],{participationEnd:'09:00'});
- assert.throws(()=>buildProductionReportPayload(a),/khoảng tham gia/);
+ const invalid=buildProductionReportPayload(a).machine_lines[0];
+ assert.equal(Object.hasOwn(invalid,'participation_start_at'),false);assert.equal(Object.hasOwn(invalid,'participation_end_at'),false);
 });
 
  test('GC new machine report rejects missing or invalid independent attendance', () => {
