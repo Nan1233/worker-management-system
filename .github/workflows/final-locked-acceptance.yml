@@ -54,6 +54,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
+      KTC_ENVIRONMENT: test
       KTC_IT_DB_HOST: 127.0.0.1
       KTC_IT_DB_PORT: 3306
       KTC_IT_DB_NAME: ktc_it_e2e02
@@ -124,6 +125,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
+      KTC_ENVIRONMENT: test
       KTC_IT_DB_HOST: 127.0.0.1
       KTC_IT_DB_PORT: 3306
       KTC_IT_DB_NAME: ktc_it_e2e02
@@ -195,6 +197,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
+      KTC_ENVIRONMENT: test
       KTC_IT_DB_HOST: 127.0.0.1
       KTC_IT_DB_PORT: 3306
       KTC_IT_DB_NAME: ktc_it_e2e02
@@ -264,6 +267,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
+      KTC_ENVIRONMENT: test
       KTC_IT_DB_HOST: 127.0.0.1
       KTC_IT_DB_PORT: 3306
       KTC_IT_DB_NAME: ktc_it_e2e02
@@ -410,6 +414,7 @@ jobs:
       KTC_CPU_MODE: ${{ matrix.measurement }}
       PORT: 19080
       NODE_ENV: test
+      KTC_ENVIRONMENT: test
       KTC_RUNTIME_ENV_CLASS: STAGING
       KTC_LOAD_CONFIRM: ISOLATED_TEST_ONLY
       KTC_LOAD_ORIGIN: http://127.0.0.1:19080
