@@ -343,6 +343,7 @@ async function manualReportBody(db, { processCode = 'XLBV', workDate = vnDate(-1
     tt_ok: ok,
     tt_ng: ng,
     actual_output: ok + ng,
+    ...(processCode === 'XLBV' ? { extra_data: { xlbv_mapping_v1: { version: 'xlbv-v1', classification: 'DIRECT', eligibleHours: actualHours } } } : {}),
     defects: [],
     deductions: deductionHours > 0 ? [{ deduction_type_id: deduction.id, hours: deductionHours }] : [],
     client_request_id: clientRequestId || `it-${process.pid}-${Date.now()}-${requestCounter}`
