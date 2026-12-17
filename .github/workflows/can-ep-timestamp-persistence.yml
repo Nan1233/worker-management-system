@@ -32,6 +32,7 @@ jobs:
       KTC_IT_DB_USER: timestamp_fixture
       KTC_IT_DB_PASSWORD: disposable-timestamp-fixture
       KTC_DEPLOYMENT_AUDIENCE: test
+      KTC_ENVIRONMENT: test
     steps:
       - uses: actions/checkout@v4
         with:
