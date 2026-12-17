@@ -68,6 +68,7 @@ test('invalidated in-flight dashboard reads cannot repopulate cache',()=>{
  const observed=cache.generation();
  assert.equal(cache.publish('existing',{value:1},observed),true);
  cache.invalidate();
+ assert.equal(cache.generation(),observed+1);
  assert.equal(cache.get('existing') == null,true);
  assert.equal(cache.publish('late',{value:2},observed),false);
  assert.equal(cache.get('late') == null,true);
