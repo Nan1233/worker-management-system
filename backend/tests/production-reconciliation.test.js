@@ -117,6 +117,7 @@ test('production exporter round-trip detects changed worker metrics and unexpect
  await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
  const buffer=await fs.readFile(target.filePath);
  const snapshot=fixture();
+ snapshot.machineEvents=[]; snapshot.linkedMachineEvents=[];
  assert.deepEqual((await reconcileWorkbook({reports,snapshot,buffer})).findings,[]);
  const book=new ExcelJS.Workbook();
  await book.xlsx.load(buffer);
@@ -330,6 +331,54 @@ test('production exporter round-trip preserves independent physical events and s
   if(row.getCell(1).value==='Tổng giờ máy trước khấu trừ')totals.push(row.getCell(2).value);
  });
  assert.deepStrictEqual(totals,[11]);
+ const {reconcileWorkbook}=require('../services/productionReconciliationAdapters');
+ const machineEvents=[
+  {event_id:101,machine_time_hours:4,physical_deduction_hours:1},
+  {event_id:102,machine_time_hours:4,physical_deduction_hours:0.5},
+  {event_id:103,machine_time_hours:3,physical_deduction_hours:0}
+ ];
+ const monthlySummary=[501,502,503,504].map(worker_id=>({work_date:'2026-12-16',shift:'A',process_id:1,worker_id,machine_code:'5',product_code:'PX',actual_output:100}));
+ const snapshot={machineEvents,linkedMachineEvents:structuredClone(machineEvents),monthlySummary,accountingSnapshots:monthlySummary.map((row,i)=>({...row,snapshot_id:800+i}))};
+ snapshot.monthlyAccountingSnapshots=structuredClone(snapshot.accountingSnapshots);
+ const reconcile=async()=>reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()});
+ assert.deepStrictEqual((await reconcile()).findings,[]);
+ const eventRow=metadata.getRow(2);
+ const eventId=eventRow.getCell(1).value;
+ for(const [col,field] of [[2,'machine_hours'],[3,'machine_deduction_hours'],[4,'machine_net_hours']]){
+  const old=eventRow.getCell(col).value;
+  eventRow.getCell(col).value=old+1;
+  assert.ok((await reconcile()).findings.some(f=>f.dataset==='excel_physical_machine_metrics'&&f.type==='VALUE_MISMATCH'&&f.field===field&&f.identity.machine_event_id===String(eventId)));
+  eventRow.getCell(col).value=null;
+  assert.ok((await reconcile()).findings.some(f=>f.dataset==='excel_physical_machine_metrics'&&f.type==='NULL_MISMATCH'&&f.field===field));
+  eventRow.getCell(col).value=old;
+ }
+ // Find explicit zero independently of exporter row order.
+ const zeroEvent=metadata.getRows(2,3).find(row=>row.getCell(1).value===103);
+ assert.strictEqual(zeroEvent.getCell(3).value,0);
+ zeroEvent.getCell(3).value=null;
+ assert.ok((await reconcile()).findings.some(f=>f.type==='NULL_MISMATCH'&&f.field==='machine_deduction_hours'&&f.identity.machine_event_id==='103'));
+ zeroEvent.getCell(3).value=0;
+ const saved=eventRow.values.slice(1);
+ metadata.spliceRows(2,1);
+ assert.ok((await reconcile()).findings.some(f=>f.type==='MISSING'&&f.dataset==='excel_physical_machine_metrics'));
+ metadata.addRow(saved);
+ metadata.addRow([999,1,0,1]);
+ const extra=(await reconcile()).findings;
+ assert.ok(extra.some(f=>f.type==='UNEXPECTED'&&f.dataset==='excel_physical_machine_metrics'));
+ assert.ok(extra.some(f=>f.type==='UNEXPECTED'&&f.dataset==='excel_physical_machine_links'));
+ metadata.spliceRows(metadata.rowCount,1);
+ metadata.addRow(saved);
+ await assert.rejects(reconcile(),{code:'RECONCILIATION_MACHINE_METADATA_DUPLICATE'});
+ metadata.spliceRows(metadata.rowCount,1);
+ const link=identities.getRow(2).getCell(7);
+ const oldLink=link.value;link.value=999;
+ assert.ok((await reconcile()).findings.some(f=>f.dataset==='excel_worker_metrics'&&f.type==='MISSING'));
+ link.value=oldLink;
+ metadata.getRow(1).getCell(2).value='wrong';
+ await assert.rejects(reconcile(),{code:'RECONCILIATION_MACHINE_METADATA_HEADER_INVALID'});
+ book.removeWorksheet(metadata.id);
+ await assert.rejects(reconcile(),{code:'RECONCILIATION_MACHINE_METADATA_REQUIRED'});
+
 });
 
 test('production exporter round-trip preserves physical NULL and zero without worker time fallback',async(t)=>{
@@ -507,4 +556,9 @@ test('shared event is not a duplicate Excel participant identity',()=>{
  f.monthlySummary.push({...f.monthlySummary[0],worker_id:502});
  f.excelRows.push({...f.excelRows[0],report_id:11,machine_line_id:21,worker_id:502});
  assert.deepEqual(reconcileProductionSnapshot(f).findings,[]);
+});
+
+test('physical reconciliation engine detects duplicate event rows independently of parser',()=>{
+ const f={machineEvents:[{event_id:101,machine_time_hours:4,physical_deduction_hours:1}],excelPhysicalMachineRows:[{machine_event_id:101,machine_hours:4,machine_deduction_hours:1,machine_net_hours:3},{machine_event_id:101,machine_hours:4,machine_deduction_hours:1,machine_net_hours:3}]};
+ assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_machine_metrics'&&x.type==='DUPLICATE'));
 });

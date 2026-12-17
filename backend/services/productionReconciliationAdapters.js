@@ -54,6 +54,9 @@ function snapshotRows(reports) {
 }
 async function workbookRows(buffer,expected) {
  const book=new ExcelJS.Workbook(); await book.xlsx.load(buffer);
+ return readWorkbookRows(book,expected);
+}
+function readWorkbookRows(book,expected) {
  const metadata=book.getWorksheet('_KTC_RECONCILE_V1');
  const fail=(code)=>{throw Object.assign(new Error(code),{code});};
  if(!metadata) fail('RECONCILIATION_METADATA_REQUIRED');
@@ -93,7 +96,9 @@ async function workbookRows(buffer,expected) {
 async function reconcileWorkbook({reports,snapshot,buffer}){
  if(!snapshot||!Array.isArray(snapshot.monthlySummary)) throw new TypeError('Independent monthly snapshot required');
  const expected=snapshotRows(reports);
- const excelRows=await workbookRows(buffer,expected);
- return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected});
+ const book=new ExcelJS.Workbook(); await book.xlsx.load(buffer);
+ const excelRows=readWorkbookRows(book,expected);
+ const excelPhysicalMachineRows=parsePhysicalMachineMetadata(book);
+ return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected,excelPhysicalMachineRows});
 }
 module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata,parsePhysicalMachineMetadata};

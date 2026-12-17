@@ -2,6 +2,7 @@
 
 // Pure, read-only reconciliation contract. Callers supply canonical snapshots;
 // this module never connects to a database or mutates source records.
+const {calculateGiaCongMachineNetHours}=require('./giaCongMachineAccounting');
 const DIMENSIONS = Object.freeze(['work_date','shift','process_id','worker_id','machine_code','product_code']);
 
 function scalar(value) {
@@ -104,6 +105,23 @@ function reconcileProductionSnapshot(snapshot={}) {
       'actual_output',
       'tt_ok','tt_ng','worker_hours','worker_deduction_hours'
     ]);
+  }
+  if(Array.isArray(snapshot.excelPhysicalMachineRows)){
+    const expected=(snapshot.machineEvents||[]).map(event=>({
+      machine_event_id:event.event_id,
+      machine_hours:numberOrNull(event.machine_time_hours),
+      machine_deduction_hours:numberOrNull(event.physical_deduction_hours),
+      machine_net_hours:calculateGiaCongMachineNetHours(numberOrNull(event.machine_time_hours),numberOrNull(event.physical_deduction_hours))
+    }));
+    const actual=snapshot.excelPhysicalMachineRows;
+    compareRows(findings,'excel_physical_machine_metrics',expected,actual,['machine_event_id'],
+      ['machine_hours','machine_deduction_hours','machine_net_hours']);
+    const linked=new Set((snapshot.excelRows||[]).filter(row=>row.event_id!=null&&row.machine_line_id!=null&&Number(row.process_id)===1).map(row=>scalar(row.event_id)));
+    const physical=new Set(actual.map(row=>scalar(row.machine_event_id)));
+    for(const id of linked) if(!physical.has(id)) findings.push({type:'MISSING',dataset:'excel_physical_machine_links',identity:{machine_event_id:id},key:JSON.stringify([id]),expected:1,actual:0});
+    for(const id of physical) if(!linked.has(id)) findings.push({type:'UNEXPECTED',dataset:'excel_physical_machine_links',identity:{machine_event_id:id},key:JSON.stringify([id]),expected:0,actual:1});
+    for(const row of snapshot.excelRows||[]) if(row.event_id!=null&&(row.machine_line_id==null||Number(row.process_id)!==1))
+      findings.push({type:'VALUE_MISMATCH',dataset:'excel_physical_machine_links',identity:{report_id:scalar(row.report_id),machine_event_id:scalar(row.event_id)},field:'event_link',expected:1,actual:0});
   }
   return {success:findings.length===0,read_only:true,finding_count:findings.length,findings};
 }
