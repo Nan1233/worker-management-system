@@ -213,6 +213,23 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     physicalEventsById.set(eventKey, { machineHours, machineDeductionHours });
     machineEventSheet.addRow([eventKey, machineHours, machineDeductionHours, machineNetHours]);
   }
+  // Explicit batch source: undefined means not loaded, [] means loaded with no defects.
+  // Omit the worksheet when unavailable; never fabricate an empty physical dataset.
+  const eventDefects = options.physicalEventDefects;
+  if (eventDefects !== undefined) {
+    if (!Array.isArray(eventDefects)) throw new TypeError('physicalEventDefects must be an array');
+    const eventDefectSheet = workbook.addWorksheet('_KTC_EVENT_DEFECTS_V1');
+    eventDefectSheet.state = 'veryHidden';
+    eventDefectSheet.addRow(['machine_event_id', 'defect_type_id', 'responsible_worker_id', 'quantity']);
+    // Iterate the independent source once, not the participant rows. Preserve source duplicates for later reconciliation.
+    for (const detail of eventDefects) {
+      if (!detail || !physicalEventsById.has(Number(detail.machine_event_id))) {
+        throw new Error('Physical event defect has no linked exported event');
+      }
+      eventDefectSheet.addRow([detail.machine_event_id, detail.defect_type_id ?? null,
+        detail.responsible_worker_id ?? null, detail.quantity ?? null]);
+    }
+  }
   for (const name of allSheetNames) {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth, identitySheet);
   }

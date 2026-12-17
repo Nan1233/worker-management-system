@@ -633,6 +633,7 @@ test('production exporter round-trip preserves raw report details once before ma
  await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
  const book=new ExcelJS.Workbook();
  await book.xlsx.load(await fs.readFile(target.filePath));
+ assert.strictEqual(book.getWorksheet('_KTC_EVENT_DEFECTS_V1'),undefined);
  const metadata=book.getWorksheet('_KTC_MACHINE_EVENTS_V1');
  assert.ok(metadata);
  assert.strictEqual(metadata.actualRowCount,2);
@@ -684,7 +685,9 @@ test('production exporter round-trip preserves independent machine line details 
  second.machineLines=[{...first,id:22,deductions_json:[{deduction_type_id:56,hours:0.25}],defects_json:[{defect_type_id:77,quantity:1}]}];
  reports.push(second,structuredClone(reports[0]));
  const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
- await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
+ const physicalExpected=[[101,77,501,3],[101,77,502,2],[101,78,null,null],[101,79,501,0]];
+ const physicalEventDefects=physicalExpected.map(([machine_event_id,defect_type_id,responsible_worker_id,quantity])=>({machine_event_id,defect_type_id,responsible_worker_id,quantity}));
+ await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{physicalEventDefects,persistence:{getMonthlyTarget:()=>target}});
  const book=new ExcelJS.Workbook();
  await book.xlsx.load(await fs.readFile(target.filePath));
  const metadata=book.getWorksheet('_KTC_MACHINE_EVENTS_V1');
@@ -692,6 +695,12 @@ test('production exporter round-trip preserves independent machine line details 
  assert.strictEqual(metadata.actualRowCount,2);
  assert.strictEqual(metadata.rowCount,2);
  assert.deepStrictEqual(metadata.getRow(2).values.slice(1),[101,4,1,3]);
+ const physical=book.getWorksheet('_KTC_EVENT_DEFECTS_V1');
+ assert.strictEqual(physical.state,'veryHidden');
+ assert.deepStrictEqual(physical.getRow(1).values.slice(1),['machine_event_id','defect_type_id','responsible_worker_id','quantity']);
+ assert.strictEqual(physical.actualRowCount,physicalExpected.length+1);
+ for(let i=0;i<physicalExpected.length;i++)for(let j=0;j<4;j++)
+  assert.strictEqual(physical.getRow(i+2).getCell(j+1).value,physicalExpected[i][j]);
  const details=book.getWorksheet('_KTC_MACHINE_LINE_DETAILS_V1');
  assert.strictEqual(details.state,'veryHidden');
  assert.deepStrictEqual(details.getRow(1).values.slice(1),['report_id','machine_line_id','machine_event_id','detail_kind','detail_type_id','value']);
