@@ -57,10 +57,10 @@ test('reconciliation rejects non-numeric metrics rather than silently coercing',
  assert.throws(()=>reconcileProductionSnapshot(f),{code:'RECONCILIATION_NUMBER_INVALID'});
 });
 
-test('reconciliation flags duplicate monthly and Excel keys even when summed values appear equal',()=>{
- const f=fixture();f.excelRows.push({...f.excelRows[0],actual_output:0});
+test('reconciliation flags duplicate Excel identities even when summed values appear equal',()=>{
+ const f=fixture();Object.assign(f.excelRows[0],{report_id:10,machine_line_id:20,event_id:700});f.excelRows.push({...f.excelRows[0],actual_output:0});
  const result=reconcileProductionSnapshot(f);
- assert.ok(result.findings.some(x=>x.type==='DUPLICATE'&&x.dataset==='excel_output_ACTUAL'));
+ assert.ok(result.findings.some(x=>x.type==='DUPLICATE'&&x.dataset==='excel_output'));
 });
 
 test('missing Excel row with NULL output is not equivalent to an existing NULL row',()=>{
@@ -140,4 +140,25 @@ test('production exporter round-trip detects changed worker metrics and unexpect
  metadata.addRow(['TT Mài',4,99,999,2,null,null]);
  const unexpected=await reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()});
  assert.ok(unexpected.findings.some(x=>x.type==='UNEXPECTED'&&x.dataset==='excel_output'));
+});
+
+test('independent runs with identical production dimensions aggregate without duplicates',()=>{
+ const f=fixture();
+ for(const key of ['accountingSnapshots','monthlyAccountingSnapshots'])
+  f[key].push({...f[key][0],snapshot_id:801,actual_output:150});
+ f.monthlySummary[0].actual_output=250;
+ Object.assign(f.excelRows[0],{report_id:10,machine_line_id:20,event_id:700});
+ f.excelRows.push({...f.excelRows[0],report_id:11,machine_line_id:21,event_id:701,actual_output:150});
+ assert.deepEqual(reconcileProductionSnapshot(f).findings,[]);
+ f.excelRows[1].actual_output=149;
+ assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_output'&&x.type==='VALUE_MISMATCH'));
+});
+test('shared event is not a duplicate Excel participant identity',()=>{
+ const f=fixture();
+ Object.assign(f.excelRows[0],{report_id:10,machine_line_id:20,event_id:700});
+ for(const key of ['accountingSnapshots','monthlyAccountingSnapshots'])
+  f[key].push({...f[key][0],snapshot_id:801,worker_id:502});
+ f.monthlySummary.push({...f.monthlySummary[0],worker_id:502});
+ f.excelRows.push({...f.excelRows[0],report_id:11,machine_line_id:21,worker_id:502});
+ assert.deepEqual(reconcileProductionSnapshot(f).findings,[]);
 });
