@@ -126,6 +126,27 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(templatePath);
 
+  // Capture parent details before GC expansion or display normalization.
+  const reportDetails = workbook.addWorksheet('_KTC_REPORT_DETAILS_V1');
+  reportDetails.state = 'veryHidden';
+  reportDetails.addRow(['report_id', 'detail_kind', 'detail_type_id', 'value']);
+  const seenDetailReports = new Set();
+  for (const report of reports || []) {
+    if ((Number(report.process_id) === 9 || String(report.process_code || '').toUpperCase() === 'SX3')
+        && report.status != null && report.status !== 'approved') continue;
+    const id = Number(report.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || seenDetailReports.has(id)) continue;
+    seenDetailReports.add(id);
+    for (const [kind, items, typeKey, valueKey] of [
+      ['DEDUCTION', report.deductions, 'deduction_type_id', 'hours'],
+      ['DEFECT', report.defects, 'defect_type_id', 'quantity']
+    ]) {
+      for (const detail of Array.isArray(items) ? items : []) {
+        reportDetails.addRow([report.id, kind, detail?.[typeKey] ?? null, detail?.[valueKey] ?? null]);
+      }
+    }
+  }
+
   const reportList = prepareCommonProcessExcelReports(reports);
   const dates = [...new Set(reportList.map(report => dateKey(report.work_date)).filter(Boolean))];
   const settingsByDate = await getSettingsMapsForDates(dates);

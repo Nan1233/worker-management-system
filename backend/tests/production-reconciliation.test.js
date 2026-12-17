@@ -585,3 +585,49 @@ test('physical reconciliation distinguishes missing links from duplicate expecte
  f.machineEvents.push({...f.machineEvents[0]});
  assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_machine_metrics'&&x.type==='DUPLICATE'));
 });
+
+
+test('production exporter round-trip preserves raw report details once before machine expansion',async(t)=>{
+ const fs=require('node:fs/promises');
+ const os=require('node:os');
+ const path=require('node:path');
+ const ExcelJS=require('exceljs');
+ const settings=require('../services/formulaSettingsService');
+ t.after(()=>require('../config/db').closePool());
+ t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
+ const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-report-details-'));
+ t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ const reports=[{id:10,worker_id:501,worker_code:'501',process_id:1,process_code:'GC',
+  process_name:'Gia công',operation_mode:'MACHINE',work_date:'2026-12-16',shift:'A',
+  machine_no:'5',product_name:'PX',total_time:4,actual_time:4,deduction_time:0,
+  actual_output:100,tt_ok:95,tt_ng:5,standard_output:25,training_percent_snapshot:100,
+  deductions:[],defects:[],
+  machineLines:[{id:20,machine_event_id:101,machine_code:'5',product_code:'PX',
+   machine_time_hours:4,excel_machine_time_hours:4,deduction_time_hours:0,
+   standard_output:25,ok_quantity:95,ng_quantity:5,deductions_json:'[]',defects_json:'[]'}],
+  eventLines:[{id:101,machine_time_hours:4,physical_deduction_hours:1}]}];
+ reports[0].deductions=[{deduction_type_id:56,hours:1},{deduction_type_id:57,hours:null},{deduction_type_id:58,hours:0}];
+ reports[0].defects=[{defect_type_id:77,quantity:5},{defect_type_id:78,quantity:null},{defect_type_id:79,quantity:0}];
+ reports[0].machineLines.push({...reports[0].machineLines[0],id:21});
+ reports.push(structuredClone(reports[0]));
+ const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
+ await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
+ const book=new ExcelJS.Workbook();
+ await book.xlsx.load(await fs.readFile(target.filePath));
+ const metadata=book.getWorksheet('_KTC_MACHINE_EVENTS_V1');
+ assert.ok(metadata);
+ assert.strictEqual(metadata.actualRowCount,2);
+ assert.strictEqual(metadata.rowCount,2);
+ assert.deepStrictEqual(metadata.getRow(2).values.slice(1),[101,4,1,3]);
+ const details=book.getWorksheet('_KTC_REPORT_DETAILS_V1');
+ assert.strictEqual(details.state,'veryHidden');
+ assert.deepStrictEqual(details.getRow(1).values.slice(1),['report_id','detail_kind','detail_type_id','value']);
+ assert.strictEqual(details.actualRowCount,7);
+ const expected=[[10,'DEDUCTION',56,1],[10,'DEDUCTION',57,null],[10,'DEDUCTION',58,0],[10,'DEFECT',77,5],[10,'DEFECT',78,null],[10,'DEFECT',79,0]];
+ for(let i=0;i<expected.length;i++)for(let j=0;j<4;j++)
+  assert.strictEqual(details.getRow(i+2).getCell(j+1).value,expected[i][j]);
+ assert.strictEqual(book.getWorksheet('_KTC_RECONCILE_V1').actualRowCount,3);
+ assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(3).cellCount,53);
+ assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(4).cellCount,53);
+});
