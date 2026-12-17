@@ -374,6 +374,17 @@ test('production exporter round-trip preserves independent physical events and s
  const oldLink=link.value;link.value=999;
  assert.ok((await reconcile()).findings.some(f=>f.dataset==='excel_worker_metrics'&&f.type==='MISSING'));
  link.value=oldLink;
+ const line=identities.getRow(2).getCell(6);
+ const oldLine=line.value;
+ line.value=null;
+ assert.ok((await reconcile()).findings.some(f=>f.dataset==='excel_physical_machine_links'&&f.type==='VALUE_MISMATCH'&&f.field==='event_link'));
+ line.value=oldLine;
+ const process=identities.getRow(2).getCell(5);
+ const oldProcess=process.value;
+ process.value=2;
+ assert.ok((await reconcile()).findings.some(f=>f.dataset==='excel_physical_machine_links'&&f.type==='VALUE_MISMATCH'&&f.field==='event_link'));
+ process.value=oldProcess;
+ assert.deepStrictEqual((await reconcile()).findings,[]);
  metadata.getRow(1).getCell(2).value='wrong';
  await assert.rejects(reconcile(),{code:'RECONCILIATION_MACHINE_METADATA_HEADER_INVALID'});
  book.removeWorksheet(metadata.id);
@@ -560,5 +571,17 @@ test('shared event is not a duplicate Excel participant identity',()=>{
 
 test('physical reconciliation engine detects duplicate event rows independently of parser',()=>{
  const f={machineEvents:[{event_id:101,machine_time_hours:4,physical_deduction_hours:1}],excelPhysicalMachineRows:[{machine_event_id:101,machine_hours:4,machine_deduction_hours:1,machine_net_hours:3},{machine_event_id:101,machine_hours:4,machine_deduction_hours:1,machine_net_hours:3}]};
+ assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_machine_metrics'&&x.type==='DUPLICATE'));
+});
+
+test('physical reconciliation distinguishes missing links from duplicate expected event records',()=>{
+ const f=fixture();
+ Object.assign(f.excelRows[0],{report_id:10,machine_line_id:20,event_id:700});
+ f.excelPhysicalMachineRows=[{machine_event_id:700,machine_hours:4,machine_deduction_hours:0,machine_net_hours:4}];
+ assert.deepStrictEqual(reconcileProductionSnapshot(f).findings,[]);
+ f.excelPhysicalMachineRows=[];
+ assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_machine_links'&&x.type==='MISSING'));
+ f.excelPhysicalMachineRows=[{machine_event_id:700,machine_hours:4,machine_deduction_hours:0,machine_net_hours:4}];
+ f.machineEvents.push({...f.machineEvents[0]});
  assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_machine_metrics'&&x.type==='DUPLICATE'));
 });
