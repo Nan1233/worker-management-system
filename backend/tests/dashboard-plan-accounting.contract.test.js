@@ -60,7 +60,17 @@ test('worker KPI and its subquery honor the selected process',()=>{
  assert.ok(!source.includes('req.user.__dashboardProcessId=selectedProcessId'));
 });
 test('invalidated in-flight dashboard reads cannot repopulate cache',()=>{
- assert.ok(source.includes('const generation = cacheGeneration;'));
- assert.ok(source.includes('cacheGeneration++; dashboardCache.clear();'));
- assert.ok(source.includes('if (productPage===null && generation === cacheGeneration) dashboardCache.set'));
+ assert.match(source,/const generation = dashboardSummaryCache\.generation\(\);/);
+ assert.match(source,/if \(productPage===null\) dashboardSummaryCache\.publish\(cacheKey,payload,generation\)/);
+ const {createDashboardSummaryCache}=require('../services/dashboardSummaryCache');
+ const cache=createDashboardSummaryCache();
+ const generation=cache.generation();
+ assert.equal(cache.publish('key',{hours:4},generation),true);
+ cache.invalidate();
+ assert.equal(cache.generation(),generation+1);
+ assert.equal(cache.get('key'),undefined);
+ assert.equal(cache.publish('key',{hours:4},generation),false);
+ assert.equal(cache.get('key'),undefined);
+ assert.equal(cache.publish('key',{hours:3},cache.generation()),true);
+ assert.deepEqual(cache.get('key'),{hours:3});
 });
