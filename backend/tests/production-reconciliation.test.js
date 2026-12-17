@@ -151,6 +151,37 @@ test('production exporter round-trip detects changed worker metrics and unexpect
  assert.ok(unexpected.findings.some(x=>x.type==='UNEXPECTED'&&x.dataset==='excel_output'));
 });
 
+test('production exporter round-trip preserves one physical machine event metadata row',async(t)=>{
+ const fs=require('node:fs/promises');
+ const os=require('node:os');
+ const path=require('node:path');
+ const ExcelJS=require('exceljs');
+ const settings=require('../services/formulaSettingsService');
+ t.after(()=>require('../config/db').closePool());
+ t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
+ const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-event-'));
+ t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ const reports=[{id:10,worker_id:501,worker_code:'501',process_id:1,process_code:'GC',
+  process_name:'Gia công',operation_mode:'MACHINE',work_date:'2026-12-16',shift:'A',
+  machine_no:'5',product_name:'PX',total_time:4,actual_time:4,deduction_time:0,
+  actual_output:100,tt_ok:95,tt_ng:5,standard_output:25,training_percent_snapshot:100,
+  deductions:[],defects:[],
+  machineLines:[{id:20,machine_event_id:101,machine_code:'5',product_code:'PX',
+   machine_time_hours:4,excel_machine_time_hours:4,deduction_time_hours:0,
+   standard_output:25,ok_quantity:95,ng_quantity:5,deductions_json:'[]',defects_json:'[]'}],
+  eventLines:[{id:101,machine_time_hours:4,physical_deduction_hours:1}]}];
+ const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
+ await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
+ const book=new ExcelJS.Workbook();
+ await book.xlsx.load(await fs.readFile(target.filePath));
+ const metadata=book.getWorksheet('_KTC_MACHINE_EVENTS_V1');
+ assert.ok(metadata);
+ assert.strictEqual(metadata.actualRowCount,2);
+ assert.strictEqual(metadata.rowCount,2);
+ assert.deepStrictEqual(metadata.getRow(2).values.slice(1),[101,4,1,3]);
+});
+
 test('independent runs with identical production dimensions aggregate without duplicates',()=>{
  const f=fixture();
  for(const key of ['accountingSnapshots','monthlyAccountingSnapshots'])
