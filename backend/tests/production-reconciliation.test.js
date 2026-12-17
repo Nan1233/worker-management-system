@@ -631,3 +631,60 @@ test('production exporter round-trip preserves raw report details once before ma
  assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(3).cellCount,53);
  assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(4).cellCount,53);
 });
+
+
+test('production exporter round-trip preserves independent machine line details and shared event participants',async(t)=>{
+ const fs=require('node:fs/promises');
+ const os=require('node:os');
+ const path=require('node:path');
+ const ExcelJS=require('exceljs');
+ const settings=require('../services/formulaSettingsService');
+ t.after(()=>require('../config/db').closePool());
+ t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
+ const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-line-details-'));
+ t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ const reports=[{id:10,worker_id:501,worker_code:'501',process_id:1,process_code:'GC',
+  process_name:'Gia công',operation_mode:'MACHINE',work_date:'2026-12-16',shift:'A',
+  machine_no:'5',product_name:'PX',total_time:4,actual_time:4,deduction_time:0,
+  actual_output:100,tt_ok:95,tt_ng:5,standard_output:25,training_percent_snapshot:100,
+  deductions:[],defects:[],
+  machineLines:[{id:20,machine_event_id:101,machine_code:'5',product_code:'PX',
+   machine_time_hours:4,excel_machine_time_hours:4,deduction_time_hours:0,
+   standard_output:25,ok_quantity:95,ng_quantity:5,deductions_json:'[]',defects_json:'[]'}],
+  eventLines:[{id:101,machine_time_hours:4,physical_deduction_hours:1}]}];
+ reports[0].deductions=[{deduction_type_id:56,hours:2}];
+ reports[0].defects=[{defect_type_id:77,quantity:5}];
+ const first=reports[0].machineLines[0];
+ first.deductions_json=JSON.stringify([{deduction_type_id:56,hours:0.5},{deduction_type_id:57,hours:null},{deduction_type_id:58,hours:0}]);
+ first.defects_json=JSON.stringify([{defect_type_id:77,quantity:5},{defect_type_id:78,quantity:null},{defect_type_id:79,quantity:0}]);
+ reports[0].machineLines.push({...first,id:21,machine_event_id:null,deductions_json:'[]',defects_json:'[]',
+  deductions:[],defects:[{defect_type_id:77,quantity:2}]});
+ const second=structuredClone(reports[0]);
+ Object.assign(second,{id:11,worker_id:502,worker_code:'502',deductions:[],defects:[]});
+ second.machineLines=[{...first,id:22,deductions_json:[{deduction_type_id:56,hours:0.25}],defects_json:[{defect_type_id:77,quantity:1}]}];
+ reports.push(second,structuredClone(reports[0]));
+ const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
+ await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
+ const book=new ExcelJS.Workbook();
+ await book.xlsx.load(await fs.readFile(target.filePath));
+ const metadata=book.getWorksheet('_KTC_MACHINE_EVENTS_V1');
+ assert.ok(metadata);
+ assert.strictEqual(metadata.actualRowCount,2);
+ assert.strictEqual(metadata.rowCount,2);
+ assert.deepStrictEqual(metadata.getRow(2).values.slice(1),[101,4,1,3]);
+ const details=book.getWorksheet('_KTC_MACHINE_LINE_DETAILS_V1');
+ assert.strictEqual(details.state,'veryHidden');
+ assert.deepStrictEqual(details.getRow(1).values.slice(1),['report_id','machine_line_id','machine_event_id','detail_kind','detail_type_id','value']);
+ const expected=[[10,20,101,'DEDUCTION',56,0.5],[10,20,101,'DEDUCTION',57,null],[10,20,101,'DEDUCTION',58,0],
+  [10,20,101,'DEFECT',77,5],[10,20,101,'DEFECT',78,null],[10,20,101,'DEFECT',79,0],
+  [10,21,null,'DEFECT',77,2],[11,22,101,'DEDUCTION',56,0.25],[11,22,101,'DEFECT',77,1]];
+ assert.strictEqual(details.actualRowCount,expected.length+1);
+ for(let i=0;i<expected.length;i++)for(let j=0;j<6;j++)
+  assert.strictEqual(details.getRow(i+2).getCell(j+1).value,expected[i][j]);
+ const parent=book.getWorksheet('_KTC_REPORT_DETAILS_V1');
+ assert.strictEqual(parent.actualRowCount,3);
+ assert.deepStrictEqual(parent.getRow(2).values.slice(1),[10,'DEDUCTION',56,2]);
+ assert.strictEqual(book.getWorksheet('_KTC_RECONCILE_V1').actualRowCount,4);
+ for(const n of [3,4,5])assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(n).cellCount,53);
+});

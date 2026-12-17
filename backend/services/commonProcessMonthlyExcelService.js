@@ -1,6 +1,7 @@
 'use strict';
 
 const ExcelJS = require('exceljs');
+const { parseJsonArray } = require('./machineAccountingJson');
 const { calculateGiaCongMachineNetHours } = require('./giaCongMachineAccounting');
 const { resolveTemplatePath, normalizeLabel } = require('./excelTemplateContractService');
 const { saveCommonProcessMonthlyWorkbook } = require('./commonProcessExcelPersistence');
@@ -130,6 +131,9 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   const reportDetails = workbook.addWorksheet('_KTC_REPORT_DETAILS_V1');
   reportDetails.state = 'veryHidden';
   reportDetails.addRow(['report_id', 'detail_kind', 'detail_type_id', 'value']);
+  const lineDetails = workbook.addWorksheet('_KTC_MACHINE_LINE_DETAILS_V1');
+  lineDetails.state = 'veryHidden';
+  lineDetails.addRow(['report_id', 'machine_line_id', 'machine_event_id', 'detail_kind', 'detail_type_id', 'value']);
   const seenDetailReports = new Set();
   for (const report of reports || []) {
     if ((Number(report.process_id) === 9 || String(report.process_code || '').toUpperCase() === 'SX3')
@@ -137,6 +141,18 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     const id = Number(report.id);
     if (!Number.isSafeInteger(id) || id <= 0 || seenDetailReports.has(id)) continue;
     seenDetailReports.add(id);
+    // Participation details are report/line facts, never physical event facts.
+    for (const line of Array.isArray(report.machineLines) ? report.machineLines : []) {
+      for (const [kind, items, typeKey, valueKey] of [
+        ['DEDUCTION', line.deductions_json ?? line.deductions, 'deduction_type_id', 'hours'],
+        ['DEFECT', line.defects ?? line.defects_json, 'defect_type_id', 'quantity']
+      ]) {
+        for (const detail of parseJsonArray(items)) {
+          lineDetails.addRow([report.id, line.id ?? null, line.machine_event_id ?? null,
+            kind, detail?.[typeKey] ?? null, detail?.[valueKey] ?? null]);
+        }
+      }
+    }
     for (const [kind, items, typeKey, valueKey] of [
       ['DEDUCTION', report.deductions, 'deduction_type_id', 'hours'],
       ['DEFECT', report.defects, 'defect_type_id', 'quantity']
