@@ -109,7 +109,14 @@ test('production exporter round-trip detects changed worker metrics and unexpect
  assert.deepEqual((await reconcileWorkbook({reports,snapshot,buffer})).findings,[]);
  const book=new ExcelJS.Workbook();
  await book.xlsx.load(buffer);
+ const metadata=book.getWorksheet('_KTC_RECONCILE_V1');
+ assert.ok(metadata);
+ assert.equal(metadata.state,'veryHidden');
+ assert.deepEqual(metadata.getRow(1).values.slice(1),['sheet','excel_row','report_id','worker_id','process_id','machine_line_id','machine_event_id']);
+ assert.deepEqual(Array.from({length:7},(_,i)=>metadata.getRow(2).getCell(i+1).value),['Cắt lồng',3,10,501,1,null,null]);
+ assert.equal(metadata.actualRowCount,2);
  const sheet=book.getWorksheet('Cắt lồng');
+ assert.equal(sheet.getRow(3).getCell(54).value,null);
  sheet.getRow(3).getCell(7).value=3;
  sheet.getRow(3).getCell(52).value=94;
  const changed=await reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()});
