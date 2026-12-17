@@ -143,6 +143,13 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   const machineEventSheet = workbook.addWorksheet('_KTC_MACHINE_EVENTS_V1');
   machineEventSheet.state = 'veryHidden';
   machineEventSheet.addRow(['machine_event_id', 'machine_hours', 'machine_deduction_hours', 'machine_net_hours']);
+  // Use the same canonical event identity as the existing row metadata.
+  // Historical rows without a linked event have no event metadata entry.
+  for (const report of reportList) {
+    const eventId = report._gcMachineEventId;
+    if (eventId == null || !Number.isSafeInteger(Number(eventId)) || Number(eventId) <= 0) continue;
+    machineEventSheet.addRow([eventId]);
+  }
   for (const name of allSheetNames) {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth, identitySheet);
   }
