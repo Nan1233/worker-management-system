@@ -142,18 +142,20 @@ jobs:
           SCOPE_FRONTEND: ${{ steps.scope.outputs.frontend }}
           SCOPE_DESKTOP: ${{ steps.scope.outputs.desktop }}
         run: bash scripts/ci/rc-fast-feedback.sh
+      # Full-scope misses save only the combined archive; partial scopes still
+      # restore/save their exact per-area keys and retain clean-install fallback.
       - uses: actions/cache/save@v4
-        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-backend.outputs.cache-hit != 'true'
+        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-backend.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
         with:
           path: backend/node_modules
           key: ${{ steps.installed-backend.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
-        if: success() && matrix.lane == 'core' && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-frontend.outputs.cache-hit != 'true'
+        if: success() && matrix.lane == 'core' && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-frontend.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
         with:
           path: frontend/node_modules
           key: ${{ steps.installed-frontend.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
-        if: success() && matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-desktop.outputs.cache-hit != 'true'
+        if: success() && matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-desktop.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
         with:
           path: desktop/node_modules
           key: ${{ steps.installed-desktop.outputs.cache-primary-key }}
