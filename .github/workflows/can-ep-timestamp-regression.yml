@@ -41,7 +41,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund --prefer-offline
-      - name: Execute four timestamp regressions without skips
+      - name: Execute six timestamp regressions without skips
         working-directory: backend
         shell: bash
         run: |
@@ -51,7 +51,7 @@ jobs:
           echo "::add-mask::$JWT_SECRET"
           echo "::add-mask::$JWT_REFRESH_SECRET"
           node --test --test-reporter=tap tests/integration/can-ep-timestamp-persistence.http.test.js | tee "$RUNNER_TEMP/clock.tap"
-          grep -Ex '# tests 4' "$RUNNER_TEMP/clock.tap"
-          grep -Ex '# pass 4' "$RUNNER_TEMP/clock.tap"
+          grep -Ex '# tests 6' "$RUNNER_TEMP/clock.tap"
+          grep -Ex '# pass 6' "$RUNNER_TEMP/clock.tap"
           grep -Ex '# fail 0' "$RUNNER_TEMP/clock.tap"
           grep -Ex '# skipped 0' "$RUNNER_TEMP/clock.tap"
