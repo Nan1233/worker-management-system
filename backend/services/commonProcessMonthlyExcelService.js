@@ -148,7 +148,11 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   for (const report of reportList) {
     const eventId = report._gcMachineEventId;
     if (eventId == null || !Number.isSafeInteger(Number(eventId)) || Number(eventId) <= 0) continue;
-    machineEventSheet.addRow([eventId]);
+    // Raw event duration, not the per-row deduplicated aggregate or worker hours.
+    const rawHours = report._gcPhysicalHours;
+    const machineHours = rawHours == null || String(rawHours).trim() === ''
+      || !Number.isFinite(Number(rawHours)) ? null : Math.max(0, Number(rawHours));
+    machineEventSheet.addRow([eventId, machineHours]);
   }
   for (const name of allSheetNames) {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth, identitySheet);
