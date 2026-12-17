@@ -133,7 +133,7 @@ for (const c of cases) {
     const detail=await h.request('GET','/api/production/'+approvedId,{token:s.manager});
     assert.equal(detail.status,200,JSON.stringify(detail.body));
     assert.ok(detail.body.data.updated_at);
-    const edit=await h.request('PUT','/api/production/'+approvedId,{token:s.manager,body:{...body,tt_ok:c.edited,actual_output:c.edited,machine_lines:[{...line,ok_quantity:c.edited}],reason:'Timestamp regression quantity edit',expected_updated_at:detail.body.data.updated_at}});
+    const edit=await h.request('PUT','/api/production/'+approvedId,{token:s.manager,body:c.code==='CAN'?{machine_lines:[{id:Number(before.line.id),ok_quantity:c.edited,ng_quantity:0,actual_quantity:c.edited,defects:[]}],reason:'Timestamp regression quantity edit',expected_updated_at:detail.body.data.updated_at}:{...body,tt_ok:c.edited,actual_output:c.edited,machine_lines:[{...line,ok_quantity:c.edited}],reason:'Timestamp regression quantity edit',expected_updated_at:detail.body.data.updated_at}});
     assert.equal(edit.status,200,JSON.stringify(edit.body));
     const after=await approvedPersisted(id);
     assert.equal(Number(after.parent.id),approvedId);
