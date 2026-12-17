@@ -705,9 +705,16 @@ test('production exporter round-trip preserves independent machine line details 
  const {parsePhysicalEventDefects}=require('../services/productionReconciliationAdapters');
  assert.deepStrictEqual(parsePhysicalEventDefects(book),physicalEventDefects);
  const eventCopy=async()=>{const copy=new ExcelJS.Workbook();await copy.xlsx.load(baseline);return copy;};
+ // Keep mutation workbooks out of scope before the reconciliation adapter loads its own copy.
+ const mutatedBuffer=async(sheetName,mutate)=>{
+  const copy=await eventCopy();
+  mutate(copy.getWorksheet(sheetName));
+  return await copy.xlsx.writeBuffer();
+ };
  for(const [col,value,code] of [[1,0,'INVALID'],[1,999,'LINK_INVALID'],[2,null,'INVALID'],[3,-1,'INVALID'],[4,-1,'INVALID'],[4,'0','INVALID'],[4,{formula:'1+1',result:2},'INVALID']]){
-  const copy=await eventCopy();copy.getWorksheet(physical.name).getRow(2).getCell(col).value=value;
-  assert.throws(()=>parsePhysicalEventDefects(copy),{code:'RECONCILIATION_EVENT_DEFECT_'+code});
+  const cell=physical.getRow(2).getCell(col),old=cell.value;
+  cell.value=value;
+  try{assert.throws(()=>parsePhysicalEventDefects(book),{code:'RECONCILIATION_EVENT_DEFECT_'+code});}finally{cell.value=old;}
  }
  {
  const eventDuplicate=await eventCopy();
@@ -812,8 +819,7 @@ test('production exporter round-trip preserves independent machine line details 
   ['DUPLICATE',ws=>ws.addRow(physicalExpected[0])],
   ['UNEXPECTED',ws=>ws.addRow([101,999,null,0])]
  ]){
-  const copy=await eventCopy();mutate(copy.getWorksheet(physical.name));
-  assert.ok((await reconcile(await copy.xlsx.writeBuffer())).findings.some(f=>f.dataset===physicalDataset&&f.type===type),type);
+  assert.ok((await reconcile(await mutatedBuffer(physical.name,mutate))).findings.some(f=>f.dataset===physicalDataset&&f.type===type),type);
  }
  const missingExpected=structuredClone(snapshot);delete missingExpected.expectedPhysicalEventDefects;
  await assert.rejects(reconcile(baseline,missingExpected),{code:'RECONCILIATION_EVENT_DEFECT_SNAPSHOT_REQUIRED'});
@@ -833,9 +839,7 @@ test('production exporter round-trip preserves independent machine line details 
   [3,26,7,'excel_visible_details','NULL_MISMATCH'],
   [2,12,'changed header','excel_visible_headers','VALUE_MISMATCH']
  ]){
-  const copy=new ExcelJS.Workbook();await copy.xlsx.load(baseline);
-  copy.getWorksheet('Cắt lồng').getRow(row).getCell(col).value=value;
-  const result=await reconcile(await copy.xlsx.writeBuffer());
+  const result=await reconcile(await mutatedBuffer('Cắt lồng',ws=>{ws.getRow(row).getCell(col).value=value;}));
   assert.strictEqual(result.success,false);
   assert.ok(result.findings.some(f=>f.dataset===dataset&&f.type===type&&f.identity.column===String(col)),dataset+' '+col);
   assert.ok(!result.findings.some(f=>['excel_report_details','excel_machine_line_details','excel_legacy_machine_deductions'].includes(f.dataset)));
@@ -845,9 +849,7 @@ test('production exporter round-trip preserves independent machine line details 
  for(let i=0;i<contracts.length;i++){
   const [sheet,,headers]=contracts[i],dataset=datasets[i],key=expectedKeys[i];
   const verify=async(type,mutate)=>{
-   const copy=new ExcelJS.Workbook();await copy.xlsx.load(baseline);
-   mutate(copy.getWorksheet(sheet.name));
-   const result=await reconcile(await copy.xlsx.writeBuffer());
+   const result=await reconcile(await mutatedBuffer(sheet.name,mutate));
    assert.strictEqual(result.success,false);
    assert.ok(result.findings.some(f=>f.dataset===dataset&&f.type===type),dataset+' '+type);
   };
