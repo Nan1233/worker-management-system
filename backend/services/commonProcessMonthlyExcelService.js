@@ -1,6 +1,7 @@
 'use strict';
 
 const ExcelJS = require('exceljs');
+const { calculateGiaCongMachineNetHours } = require('./giaCongMachineAccounting');
 const { resolveTemplatePath, normalizeLabel } = require('./excelTemplateContractService');
 const { saveCommonProcessMonthlyWorkbook } = require('./commonProcessExcelPersistence');
 const { dateKey, prepareCommonProcessExcelReports } = require('./commonProcessExcelReportPreparation');
@@ -154,7 +155,8 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
       || !Number.isFinite(Number(rawHours)) ? null : Math.max(0, Number(rawHours));
     // Already normalized event-level deduction; preserve unknown and zero.
     const machineDeductionHours = report._gcPhysicalDeductionHours ?? null;
-    machineEventSheet.addRow([eventId, machineHours, machineDeductionHours]);
+    const machineNetHours = calculateGiaCongMachineNetHours(machineHours, machineDeductionHours);
+    machineEventSheet.addRow([eventId, machineHours, machineDeductionHours, machineNetHours]);
   }
   for (const name of allSheetNames) {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth, identitySheet);
