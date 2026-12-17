@@ -74,7 +74,8 @@ function compareAggregate(findings,dataset,expectedRows,actualRows,fields,metric
     if(v.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_EXPECTED',key,identity:v.identity,expected:1,actual:v.count});
     const observed=right.get(key);
     if(observed?.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_ACTUAL',key,identity:observed.identity,expected:1,actual:observed.count});
-    compareMetric(findings,dataset,key,metric,v.value,observed?.value??null,v.identity);
+    if(!observed) findings.push({type:'MISSING',dataset,key,identity:v.identity,expected:v.count,actual:0});
+    else compareMetric(findings,dataset,key,metric,v.value,observed.value,v.identity);
   }
   for(const [key,v] of right) if(!left.has(key)) {
     if(v.count>1) findings.push({type:'DUPLICATE',dataset:dataset+'_ACTUAL',key,identity:v.identity,expected:1,actual:v.count});
