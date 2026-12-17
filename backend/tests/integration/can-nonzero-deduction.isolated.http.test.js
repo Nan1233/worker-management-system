@@ -53,8 +53,7 @@ test(
   'CAN pending quantity edit preserves non-zero deduction and historical timestamps after commit',
   opts,
   async () => {
-    const c = cases.find(item => item.code === 'CAN');
-    assert.ok(c, 'CAN fixture must exist');
+    assert.equal(c.code, 'CAN', 'CAN fixture must exist');
 
     const [masters] = await s.db.query(
       "SELECT id, deduction_code, deduction_name FROM deduction_types WHERE process_id=? AND status='active' ORDER BY sort_order,id LIMIT 1",
