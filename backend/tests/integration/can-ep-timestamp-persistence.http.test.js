@@ -94,3 +94,49 @@ for (const c of cases) {
     });
   }
 }
+
+async function approvedPersisted(tempId) {
+  const [parents] = await s.db.query('SELECT * FROM production_reports WHERE source_temp_id=?',[tempId]);
+  assert.equal(parents.length,1);
+  const [lines] = await s.db.query('SELECT *, CAST(participation_start_at AS CHAR) AS clock_start, CAST(participation_end_at AS CHAR) AS clock_end FROM production_report_machine_lines WHERE report_id=?',[parents[0].id]);
+  assert.equal(lines.length,1);
+  return {parent:parents[0],line:lines[0]};
+}
+function checkApproved(r,c,ok,clocks) {
+  assert.equal(r.parent.status,'approved');
+  assert.deepEqual(nums(r.parent,['total_time','actual_time','deduction_time','tt_ok','tt_ng','actual_output']),[2,2,0,ok,0,ok]);
+  assert.deepEqual(nums(r.line,['machine_time_hours','deduction_time_hours','ok_quantity','ng_quantity','counted_output']),[2,0,ok,0,ok]);
+  assert.equal(Number(r.line.machine_id),c.machineId);
+  assert.equal(r.line.product_code,c.product);
+  assert.deepEqual([r.line.clock_start,r.line.clock_end],clocks);
+}
+for (const c of cases) {
+  test(c.code+' approved quantity edit preserves historical timestamps',opts,async()=>{
+    const date=h.vnDate(-7);
+    const clocks=[date+' 23:00:00.123',h.vnDate(-6)+' 01:00:00.123'];
+    const line={machine_id:c.machineId,machine_code:c.machine,product_code:c.product,machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:c.ok,ng_quantity:0,defects:[],deductions:[]};
+    const body={process_id:c.pid,work_date:date,shift:'A',operation_mode:'MACHINE',machine_no:c.machine,product_name:c.product,total_time:2,actual_time:2,deduction_time:0,standard_output:100,tt_ok:0,tt_ng:0,actual_output:0,defects:[],deductions:[],machine_lines:[line],client_request_id:'clock-approved-'+c.code};
+    const created=await h.submitReport(c.token,body);
+    assert.equal(created.status,201,JSON.stringify(created.body));
+    const id=Number(created.body.id);
+    assert.ok(id>0);
+    check(await persisted(id),c,c.ok,[null,null]);
+    const [seed]=await s.db.query('UPDATE production_temp_machine_lines SET participation_start_at=?,participation_end_at=? WHERE temp_report_id=?',[...clocks,id]);
+    assert.equal(seed.affectedRows,1);
+    check(await persisted(id),c,c.ok,clocks);
+    const approval=await h.request('POST','/api/production-temp/approve-selected',{token:s.manager,body:{ids:[id]}});
+    assert.equal(approval.status,200,JSON.stringify(approval.body));
+    const before=await approvedPersisted(id);
+    checkApproved(before,c,c.ok,clocks);
+    const approvedId=Number(before.parent.id);
+    assert.ok(approvedId>0);
+    const detail=await h.request('GET','/api/production/'+approvedId,{token:s.manager});
+    assert.equal(detail.status,200,JSON.stringify(detail.body));
+    assert.ok(detail.body.data.updated_at);
+    const edit=await h.request('PUT','/api/production/'+approvedId,{token:s.manager,body:{...body,tt_ok:c.edited,actual_output:c.edited,machine_lines:[{...line,ok_quantity:c.edited}],reason:'Timestamp regression quantity edit',expected_updated_at:detail.body.data.updated_at}});
+    assert.equal(edit.status,200,JSON.stringify(edit.body));
+    const after=await approvedPersisted(id);
+    assert.equal(Number(after.parent.id),approvedId);
+    checkApproved(after,c,c.edited,clocks);
+  });
+}
