@@ -70,7 +70,7 @@ function writeEmptySheet(sheet, sheetName, yearMonth, styles) {
   setHeader(sheet, 3, styles.headerStyles, [], []);
 }
 
-function writeDailyReports(sheet, reports, styles) {
+function writeDailyReports(sheet, reports, styles, identitySheet) {
   const { processDeductions, processDefects } = getProcessDetailTypes(reports);
   let rowNumber = 1;
   let currentDate = null;
@@ -90,6 +90,11 @@ function writeDailyReports(sheet, reports, styles) {
 
     // STT is the production sequence within each date, not the physical worksheet row.
     writeReportRow(sheet, rowNumber, report, processDeductions, processDefects, styles.dataStyles, dailyIndex++);
+    identitySheet.addRow([
+      sheet.name, rowNumber,
+      report.id ?? null, report.worker_id ?? null, report.process_id ?? null,
+      report._gcMachineLineId ?? null, report._gcMachineEventId ?? null
+    ]);
     rowNumber += 1;
   }
 
@@ -103,7 +108,7 @@ function writeDailyReports(sheet, reports, styles) {
   };
 }
 
-function populateWorksheet(workbook, sheetName, reports, yearMonth) {
+function populateWorksheet(workbook, sheetName, reports, yearMonth, identitySheet) {
   let sheet = workbook.getWorksheet(sheetName);
   if (!sheet) sheet = workbook.addWorksheet(safeSheetName(sheetName));
 
@@ -112,7 +117,7 @@ function populateWorksheet(workbook, sheetName, reports, yearMonth) {
     writeEmptySheet(sheet, sheetName, yearMonth, styles);
     return;
   }
-  writeDailyReports(sheet, reports, styles);
+  writeDailyReports(sheet, reports, styles, identitySheet);
 }
 
 async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {}) {
@@ -130,8 +135,12 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   const grouped = groupReportsByProcessSheet(reportList);
   const allSheetNames = new Set([...TEMPLATE_SHEETS, ...grouped.keys()]);
 
+  // Separate read-only reconciliation contract; never repurpose _KTC_SYNC.
+  const identitySheet = workbook.addWorksheet('_KTC_RECONCILE_V1');
+  identitySheet.state = 'veryHidden';
+  identitySheet.addRow(['sheet', 'excel_row', 'report_id', 'worker_id', 'process_id', 'machine_line_id', 'machine_event_id']);
   for (const name of allSheetNames) {
-    populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth);
+    populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth, identitySheet);
   }
 
   // Linked events are already deduplicated by report preparation.
