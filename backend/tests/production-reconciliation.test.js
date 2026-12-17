@@ -86,3 +86,38 @@ test('workbook adapter reads serialized common-layout cells independently of sna
  row.getCell(29).value=null;
  assert.equal((await workbookRows(await book.xlsx.writeBuffer(),expected))[0].actual_output,null);
 });
+
+test('production exporter round-trip detects changed worker metrics and unexpected process rows',async(t)=>{
+ const fs=require('node:fs/promises');
+ const os=require('node:os');
+ const path=require('node:path');
+ const ExcelJS=require('exceljs');
+ const settings=require('../services/formulaSettingsService');
+ t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
+ const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
+ const {reconcileWorkbook}=require('../services/productionReconciliationAdapters');
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-'));
+ t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ const reports=[{id:10,worker_id:501,worker_code:'501',process_id:1,process_code:'GC',
+  process_name:'Gia công',work_date:'2026-12-16',shift:'A',machine_no:'5',product_name:'PX',
+  total_time:4,actual_time:4,deduction_time:0,actual_output:100,tt_ok:95,tt_ng:5,
+  standard_output:25,training_percent_snapshot:100,deductions:[],defects:[]}];
+ const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
+ await buildCommonProcessMonthlyWorkbook(structuredClone(reports),'2026-12',{persistence:{getMonthlyTarget:()=>target}});
+ const buffer=await fs.readFile(target.filePath);
+ const snapshot=fixture();
+ assert.deepEqual((await reconcileWorkbook({reports,snapshot,buffer})).findings,[]);
+ const book=new ExcelJS.Workbook();
+ await book.xlsx.load(buffer);
+ const sheet=book.getWorksheet('Cắt lồng');
+ sheet.getRow(3).getCell(7).value=3;
+ sheet.getRow(3).getCell(52).value=94;
+ const changed=await reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()});
+ for(const field of ['worker_hours','tt_ok'])
+  assert.ok(changed.findings.some(x=>x.dataset==='excel_worker_metrics'&&x.field===field&&x.type==='VALUE_MISMATCH'),field);
+ const other=book.getWorksheet('TT Mài');
+ const row=other.getRow(4);
+ for(const [col,value] of [[1,1],[2,'999'],[4,'9'],[5,'A'],[27,'PX'],[29,0],[31,new Date('2026-12-16T00:00:00Z')]])row.getCell(col).value=value;
+ const unexpected=await reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()});
+ assert.ok(unexpected.findings.some(x=>x.type==='UNEXPECTED'&&x.dataset==='excel_output'));
+});

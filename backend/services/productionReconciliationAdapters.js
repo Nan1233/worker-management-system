@@ -1,7 +1,7 @@
 'use strict';
 const ExcelJS = require('exceljs');
 const {dateKey,prepareCommonProcessExcelReports}=require('./commonProcessExcelReportPreparation');
-const {groupReportsByProcessSheet}=require('./commonProcessExcelGrouping');
+const {TEMPLATE_SHEETS,groupReportsByProcessSheet}=require('./commonProcessExcelGrouping');
 const {reconcileProductionSnapshot}=require('./productionReconciliationService');
 
 function snapshotRows(reports) {
@@ -30,7 +30,7 @@ async function workbookRows(buffer,expected) {
   identities.set(k,r);
  }
  const rows=[];
- for(const sheetName of new Set(expected.map(r=>r.sheet))){
+ for(const sheetName of new Set([...TEMPLATE_SHEETS,'SẢN XUẤT 3',...expected.map(r=>r.sheet)])){
   const sheet=book.getWorksheet(sheetName); if(!sheet) continue;
   sheet.eachRow(row=>{
    if(typeof row.getCell(1).value!=='number') return;
@@ -48,6 +48,6 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
  if(!snapshot||!Array.isArray(snapshot.monthlySummary)) throw new TypeError('Independent monthly snapshot required');
  const expected=snapshotRows(reports);
  const excelRows=await workbookRows(buffer,expected);
- return reconcileProductionSnapshot({...snapshot,excelRows});
+ return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected});
 }
 module.exports={snapshotRows,workbookRows,reconcileWorkbook};
