@@ -109,10 +109,12 @@ test('bulk approve of several fresh reports approves them all', opts, async () =
 test('bulk approve with expected_updated_at detects a report edited after the list was loaded', opts, async () => {
   const { id, body } = await pendingReport();
   const detail = await h.request('GET', `/api/production-temp/${id}`, { token: s.mgr });
+  assert.equal(detail.status, 200, JSON.stringify(detail.body));
   const staleStamp = detail.body.data.updated_at;
+  assert.ok(staleStamp, 'pending detail must expose its version');
   // worker edits inside the 10-minute window after the manager loaded the list
   await new Promise((resolve) => setTimeout(resolve, 1100));
-  const edit = await h.request('PUT', `/api/production-temp/${id}`, { token: s.t1, body: { ...body, tt_ok: 80, actual_output: 80 } });
+  const edit = await h.request('PUT', `/api/production-temp/${id}`, { token: s.t1, body: { ...body, tt_ok: 80, actual_output: 80, expected_updated_at: staleStamp } });
   assert.equal(edit.status, 200, JSON.stringify(edit.body));
   // The web app sends both ids and targets.
   const res = await h.request('POST', '/api/production-temp/approve-selected', { token: s.mgr, body: { ids: [id], targets: [{ id, expected_updated_at: staleStamp }] } });
@@ -164,7 +166,7 @@ test('approved edit uses optimistic concurrency: a stale expected_updated_at is 
   assert.equal((await approve([id])).status, 200);
   const approved = await approvedRow(id);
   const stale = '2020-01-01T00:00:00.000Z';
-  const res = await h.request('PUT', `/api/production/${approved.id}`, { token: s.mgr, body: { ...body, tt_ok: 60, actual_output: 60, expected_updated_at: stale } });
+  const res = await h.request('PUT', `/api/production/${approved.id}`, { token: s.mgr, body: { ...body, tt_ok: 60, actual_output: 60, reason: 'Kiểm thử xung đột phiên bản', expected_updated_at: stale } });
   assert.equal(res.status, 409, JSON.stringify(res.body));
   assert.equal(Number((await approvedRow(id)).tt_ok), 100, 'value unchanged');
 });
