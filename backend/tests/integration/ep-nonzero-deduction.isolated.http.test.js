@@ -49,8 +49,8 @@ test.before(async () => {
 });
 test.after(async () => { if (h.enabled) await h.stop(); });
 
-test(
-  'EP pending quantity edit preserves non-zero deduction and historical timestamps after commit',
+for (const historical of [true,false]) test(
+  'EP pending quantity edit preserves non-zero deduction and '+(historical?'historical timestamps':'NULL timestamps')+' after commit',
   opts,
   async () => {
     assert.equal(c.code, 'EP', 'EP fixture must exist');
@@ -67,8 +67,8 @@ test(
       hours: 0.5
     };
 
-    const date = h.vnDate(-11);
-    const clocks = [date + ' 23:00:00.123', h.vnDate(-10) + ' 01:00:00.123'];
+    const date = h.vnDate(historical?-11:-13);
+    const clocks = historical?[date + ' 23:00:00.123', h.vnDate(-10) + ' 01:00:00.123']:[null,null];
     const grossHours = 2;
     const workerDeductionHours = 0.5;
     const workerActualHours = 1.5;
@@ -105,7 +105,7 @@ test(
       defects: [],
       deductions: [{ ...deduction, hours: workerDeductionHours }],
       machine_lines: [line],
-      client_request_id: 'clock-ep-nonzero-deduction'
+      client_request_id: 'clock-ep-nonzero-deduction-'+historical
     };
 
     async function assertPersisted(expectedOk, expectedClocks) {
@@ -160,14 +160,17 @@ test(
     const id = Number(created.body.id);
     assert.ok(id > 0);
 
-    await assertPersisted(c.ok, [null, null]);
+    const initial=await assertPersisted(c.ok, [null, null]);
+    assert.ok(Number(initial.parent.worker_id)>0);
     // Seed only the historical clock columns in the disposable database;
     // the report itself is created and edited through the real HTTP API.
+    if(historical) {
     const [seed] = await s.db.query(
       'UPDATE production_temp_machine_lines SET participation_start_at=?,participation_end_at=? WHERE temp_report_id=?',
       [...clocks, id]
     );
     assert.equal(seed.affectedRows, 1);
+    }
     await assertPersisted(c.ok, clocks);
 
     const detail = await h.request('GET', '/api/production-temp/' + id, { token: c.token });
@@ -185,6 +188,10 @@ test(
       }
     });
     assert.equal(edit.status, 200, JSON.stringify(edit.body));
-    await assertPersisted(c.edited, clocks);
+    const after=await assertPersisted(c.edited, clocks);
+    assert.equal(after.parent.id,initial.parent.id);
+    assert.equal(after.parent.worker_id,initial.parent.worker_id);
+    assert.equal(after.line.machine_id,initial.line.machine_id);
+    assert.equal(after.line.product_code,initial.line.product_code);
   }
 );
