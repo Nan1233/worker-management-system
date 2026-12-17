@@ -765,6 +765,21 @@ test('production exporter round-trip preserves independent machine line details 
  const baseline=await book.xlsx.writeBuffer();
  const reconcile=(buffer=baseline,source=snapshot)=>reconcileWorkbook({reports,snapshot:source,buffer});
  assert.deepStrictEqual((await reconcile()).findings,[]);
+ // Mutate visible cells only; all hidden metadata remains unchanged.
+ for(const [row,col,value,dataset,type] of [
+  [3,12,99,'excel_visible_details','VALUE_MISMATCH'],
+  [3,36,99,'excel_visible_details','VALUE_MISMATCH'],
+  [3,12,null,'excel_visible_details','NULL_MISMATCH'],
+  [3,26,7,'excel_visible_details','NULL_MISMATCH'],
+  [2,12,'changed header','excel_visible_headers','VALUE_MISMATCH']
+ ]){
+  const copy=new ExcelJS.Workbook();await copy.xlsx.load(baseline);
+  copy.getWorksheet('Cắt lồng').getRow(row).getCell(col).value=value;
+  const result=await reconcile(await copy.xlsx.writeBuffer());
+  assert.strictEqual(result.success,false);
+  assert.ok(result.findings.some(f=>f.dataset===dataset&&f.type===type&&f.identity.column===String(col)),dataset+' '+col);
+  assert.ok(!result.findings.some(f=>['excel_report_details','excel_machine_line_details','excel_legacy_machine_deductions'].includes(f.dataset)));
+ }
  const datasets=['excel_report_details','excel_machine_line_details','excel_legacy_machine_deductions'];
  const expectedKeys=['expectedReportDetails','expectedMachineLineDetails','expectedLegacyMachineDeductions'];
  for(let i=0;i<contracts.length;i++){

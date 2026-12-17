@@ -123,6 +123,20 @@ function reconcileProductionSnapshot(snapshot={}) {
     for(const row of snapshot.excelRows||[]) if(row.event_id!=null&&(row.machine_line_id==null||Number(row.process_id)!==1))
       findings.push({type:'VALUE_MISMATCH',dataset:'excel_physical_machine_links',identity:{report_id:scalar(row.report_id),machine_event_id:scalar(row.event_id)},field:'event_link',expected:1,actual:0});
   }
+  if(Object.hasOwn(snapshot,'excelVisibleDetails')||Object.hasOwn(snapshot,'excelExpectedVisibleDetails')){
+    if(!Array.isArray(snapshot.excelVisibleDetails)||!Array.isArray(snapshot.excelExpectedVisibleDetails)){
+      const code='RECONCILIATION_VISIBLE_DETAIL_SNAPSHOT_REQUIRED';throw Object.assign(new Error(code),{code});
+    }
+    // Column identity is positional, never inferred from fuzzy header names.
+    const keys=['sheet','report_id','machine_line_id','event_id','column'];
+    compareRows(findings,'excel_visible_details',snapshot.excelExpectedVisibleDetails,snapshot.excelVisibleDetails,keys,['value']);
+    const actual=index(snapshot.excelVisibleDetails,keys,'excel_visible_headers_ACTUAL',[]);
+    for(const row of snapshot.excelExpectedVisibleDetails){
+      const key=keyOf(row,keys),observed=actual.get(key);
+      if(observed?.length===1&&row.header!==observed[0].header)
+        findings.push({type:'VALUE_MISMATCH',dataset:'excel_visible_headers',key,identity:identityOf(row,keys),field:'header',expected:row.header,actual:observed[0].header});
+    }
+  }
   const detailContracts=[
     ['excel_report_details','expectedReportDetails','excelReportDetails',['report_id','detail_kind','detail_type_id'],['value']],
     ['excel_machine_line_details','expectedMachineLineDetails','excelMachineLineDetails',['report_id','machine_line_id','machine_event_id','detail_kind','detail_type_id'],['value']],

@@ -1,7 +1,7 @@
 'use strict';
 const ExcelJS = require('exceljs');
 const {dateKey,prepareCommonProcessExcelReports}=require('./commonProcessExcelReportPreparation');
-const {TEMPLATE_SHEETS,groupReportsByProcessSheet}=require('./commonProcessExcelGrouping');
+const {TEMPLATE_SHEETS,groupReportsByProcessSheet,getProcessDetailTypes}=require('./commonProcessExcelGrouping');
 const {reconcileProductionSnapshot}=require('./productionReconciliationService');
 
 // Read only the actual workbook worksheet; never synthesize missing metadata.
@@ -75,6 +75,51 @@ function parseReportDetails(book,observedRows){return parseDetailedMetadata(book
 function parseMachineLineDetails(book,observedRows){return parseDetailedMetadata(book,'line',observedRows);}
 function parseLegacyMachineDeductions(book,observedRows){return parseDetailedMetadata(book,'legacy',observedRows);}
 
+const {buildCommonProcessExcelRowValues}=require('./commonProcessExcelRowValues');
+const {MAX_DEDUCTIONS,MAX_DEFECTS,PRODUCT_COLUMN,NG_RATE_COLUMN}=require('./commonProcessExcelColumns');
+const detailColumns=[
+ ...Array.from({length:MAX_DEDUCTIONS},(_,i)=>({column:PRODUCT_COLUMN-MAX_DEDUCTIONS+i,kind:'DEDUCTION',index:i})),
+ ...Array.from({length:MAX_DEFECTS},(_,i)=>({column:NG_RATE_COLUMN+1+i,kind:'DEFECT',index:i}))
+];
+function expectedVisibleDetails(reports){
+ const rows=[];
+ for(const [sheet,items] of groupReportsByProcessSheet(prepareCommonProcessExcelReports(structuredClone(reports)))){
+  const {processDeductions,processDefects}=getProcessDetailTypes(items);
+  for(const report of items){
+   const values=buildCommonProcessExcelRowValues(report,processDeductions,processDefects,0,report.calculationSettings||{});
+   for(const {column,kind,index} of detailColumns){
+    const type=(kind==='DEDUCTION'?processDeductions:processDefects)[index];
+    rows.push({sheet,report_id:report.id,machine_line_id:report._gcMachineLineId??null,event_id:report._gcMachineEventId??null,
+     column,header:type?.name||'',value:values[column-1]??null});
+   }
+  }
+ }
+ return rows;
+}
+function readVisibleDetails(book,excelRows){
+ const rows=[],headers=new Map();
+ for(const r of excelRows){
+  const sheet=book.getWorksheet(r.sheet);
+  let headerRow=r.excel_row-1;
+  while(headerRow>0&&typeof sheet.getRow(headerRow).getCell(1).value==='number')headerRow--;
+  const key=JSON.stringify([r.sheet,headerRow]);
+  if(!headers.has(key))headers.set(key,detailColumns.map(({column})=>sheet.getRow(headerRow).getCell(column).value));
+  for(const [i,{column}] of detailColumns.entries()){
+   const raw=sheet.getRow(r.excel_row).getCell(column).value;
+   const header=headers.get(key)[i];
+   if(raw!==null&&(typeof raw!=='number'||!Number.isFinite(raw))){
+    const code='RECONCILIATION_VISIBLE_DETAIL_INVALID';
+    throw Object.assign(new Error(code+': '+r.sheet+' row '+r.excel_row+' column '+column),{code});
+   }
+   if(header!==null&&typeof header!=='string'){
+    const code='RECONCILIATION_VISIBLE_HEADER_INVALID';throw Object.assign(new Error(code),{code});
+   }
+   rows.push({sheet:r.sheet,report_id:r.report_id,machine_line_id:r.machine_line_id,event_id:r.event_id,column,header:header??'',value:raw});
+  }
+ }
+ return rows;
+}
+
 function snapshotRows(reports) {
  if(!Array.isArray(reports)) throw new TypeError('Approved reports required');
  const prepared=prepareCommonProcessExcelReports(structuredClone(reports));
@@ -139,6 +184,7 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
  const excelRows=readWorkbookRows(book,expected);
  const excelPhysicalMachineRows=parsePhysicalMachineMetadata(book);
  return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected,excelPhysicalMachineRows,
+  excelExpectedVisibleDetails:expectedVisibleDetails(reports),excelVisibleDetails:readVisibleDetails(book,excelRows),
   excelReportDetails:parseReportDetails(book,excelRows),
   excelMachineLineDetails:parseMachineLineDetails(book,excelRows),
   excelLegacyMachineDeductions:parseLegacyMachineDeductions(book,excelRows)});
