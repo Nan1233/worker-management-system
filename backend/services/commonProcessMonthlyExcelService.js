@@ -146,6 +146,7 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   machineEventSheet.addRow(['machine_event_id', 'machine_hours', 'machine_deduction_hours', 'machine_net_hours']);
   // Use the same canonical event identity as the existing row metadata.
   // Historical rows without a linked event have no event metadata entry.
+  const physicalEventsById = new Map();
   for (const report of reportList) {
     const eventId = report._gcMachineEventId;
     if (eventId == null || !Number.isSafeInteger(Number(eventId)) || Number(eventId) <= 0) continue;
@@ -156,7 +157,17 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     // Already normalized event-level deduction; preserve unknown and zero.
     const machineDeductionHours = report._gcPhysicalDeductionHours ?? null;
     const machineNetHours = calculateGiaCongMachineNetHours(machineHours, machineDeductionHours);
-    machineEventSheet.addRow([eventId, machineHours, machineDeductionHours, machineNetHours]);
+    const eventKey = Number(eventId);
+    const previous = physicalEventsById.get(eventKey);
+    if (previous) {
+      if (previous.machineHours !== machineHours
+          || previous.machineDeductionHours !== machineDeductionHours) {
+        throw new Error(`Conflicting physical machine metadata for event ${eventKey}: hours ${previous.machineHours} vs ${machineHours}, deductions ${previous.machineDeductionHours} vs ${machineDeductionHours}`);
+      }
+      continue;
+    }
+    physicalEventsById.set(eventKey, { machineHours, machineDeductionHours });
+    machineEventSheet.addRow([eventKey, machineHours, machineDeductionHours, machineNetHours]);
   }
   for (const name of allSheetNames) {
     populateWorksheet(workbook, name, grouped.get(name) || [], yearMonth, identitySheet);
