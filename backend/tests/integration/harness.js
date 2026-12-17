@@ -13,6 +13,7 @@
 // Safety: KTC_IT_DB_NAME must start with "ktc_it_". Every table in it is DROPPED and
 // rebuilt on each run, so never point it at a real database.
 
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
