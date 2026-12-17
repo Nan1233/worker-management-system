@@ -158,6 +158,9 @@ function loadCanonicalSchema() {
   if (parsedExternal !== externalStatements.length || !Object.keys(tables).length) {
     throw new Error('Canonical SQL parse error: incomplete schema definitions');
   }
+  // Historical bootstrap includes aliases; migration 060 retires them.
+  // Current readiness describes the post-migration schema.
+  delete tables.product_aliases;
   return Object.freeze({ tables, version: CONTRACT_VERSION, source: schemaPath });
 }
 

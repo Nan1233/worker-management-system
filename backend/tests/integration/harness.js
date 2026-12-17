@@ -180,11 +180,9 @@ async function buildDatabase(connection) {
       'production_report_duplicate_locks', 'report_action_logs', 'report_edit_logs', 'report_versions',
       'report_edit_proposals', 'machine_production_events', 'machine_production_event_defects'
     ];
-    // Check every canonical table/column/index, except the intentional 060 alias removal,
-    // plus archived runtime structures before resetting or seeding accounts.
+    // Check the current post-migration contract plus archived runtime structures.
     const { getCanonicalSchema, compareIndex } = require('../../services/canonicalSchemaContractService');
-    const expected = { ...getCanonicalSchema().tables };
-    delete expected.product_aliases;
+    const expected = getCanonicalSchema().tables;
     const [columns] = await connection.query('SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.columns WHERE table_schema=?', [TEST_DB]);
     const [indexes] = await connection.query('SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.statistics WHERE table_schema=?', [TEST_DB]);
     const missing = [];
@@ -213,6 +211,10 @@ async function buildDatabase(connection) {
       if (compareIndex({unique:name === 'primary',columns:keys}, rows).length) missing.push(table + ':index:' + name);
     }
     if (missing.length) throw new Error('Disposable schema preflight failed: ' + missing.join(', '));
+    assert.equal(columns.some(r => r.TABLE_NAME === 'product_aliases'), false, 'migration 060 must remove aliases');
+    const { verifyDatabaseSchema } = require('../../services/databaseSchemaService');
+    const readiness = await verifyDatabaseSchema({executor:connection,startupOnly:true});
+    assert.equal(readiness.ready,true,JSON.stringify(readiness));
     console.log('Disposable schema preflight PASS');
     await verifyIdentity(connection, TEST_DB);
     for (const table of resetTables) {

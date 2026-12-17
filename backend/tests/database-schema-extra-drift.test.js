@@ -10,10 +10,10 @@ const {
   verifyDatabaseSchema,
 } = require('../services/databaseSchemaService');
 
-function mockExecutor() {
+function mockExecutor({ missingTable } = {}) {
   const canonical = getCanonicalSchema();
   const tableRows = [
-    ...Object.keys(canonical.tables).map((TABLE_NAME) => ({ TABLE_NAME })),
+    ...Object.keys(canonical.tables).filter(table => table !== missingTable).map((TABLE_NAME) => ({ TABLE_NAME })),
     { TABLE_NAME: 'legacy_migrations' },
   ];
 
@@ -126,4 +126,14 @@ test('legacy migration-era extras do not block canonical runtime readiness', asy
   assert.equal(result.invalidColumns.length, 0);
   assert.equal(result.missingIndexes.length, 0);
   assert.equal(result.invalidIndexes.length, 0);
+});
+
+test('post-060 readiness accepts retired alias absence but rejects missing required table', async () => {
+ const ready = await verifyDatabaseSchema({ executor: mockExecutor(), startupOnly: true });
+ assert.equal(ready.ready, true);
+ assert.deepEqual(ready.missingTables, []);
+ const broken = await verifyDatabaseSchema({ executor: mockExecutor({missingTable:'product_standards'}), startupOnly: true });
+ assert.equal(broken.ready, false);
+ assert.equal(broken.status, 'DATABASE_CONTRACT_INVALID');
+ assert.deepEqual(broken.missingTables, ['product_standards']);
 });

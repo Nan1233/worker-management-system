@@ -9,7 +9,8 @@ test('canonical schema contract parses the full production source', () => {
 
   assert.equal(schema.version, 28);
   assert.equal(CONTRACT_VERSION, 28);
-  assert.equal(Object.keys(schema.tables).length, 52);
+  assert.equal(Object.keys(schema.tables).length, 51);
+  assert.equal(Object.hasOwn(schema.tables, 'product_aliases'), false);
 
   for (const table of [
     'users',
