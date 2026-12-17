@@ -91,6 +91,43 @@ const captureCanonicalDetails = (reports, deductionRows, defectRows, machineLine
     physicalEventDefects: structuredClone(physicalEventDefects),
     machineLineDefects: structuredClone(machineLineDefects)
 });
+// Partial authoritative source projection. Missing independent datasets remain absent.
+const buildCanonicalSourceSnapshot = (raw) => {
+    const required=['reports','machineLines','deductions','defects','machineEvents','physicalEventDefects','machineLineDefects'];
+    for(const key of required)if(!Array.isArray(raw?.[key]))throw Object.assign(new Error('Missing canonical source: '+key),{code:'RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED',dataset:key});
+    const copy=structuredClone(raw);
+    const metric=(row,key)=>{
+        if(!Object.hasOwn(row,key)||row[key]===undefined)throw Object.assign(new Error('Missing canonical metric: '+key),{code:'RECONCILIATION_SOURCE_METRIC_REQUIRED'});
+        return row[key];
+    };
+    const detail=(row,kind,type,value)=>({report_id:row.report_id,detail_kind:kind,detail_type_id:row[type],value:metric(row,value)});
+    const reports=copy.reports.map(r=>({...r,report_id:r.id,worker_hours:metric(r,'total_time'),worker_deduction_hours:metric(r,'deduction_time')}));
+    const machineLines=copy.machineLines.map(l=>({...l,machine_line_id:l.id}));
+    const expectedReportDetails=[
+        ...copy.deductions.map(r=>detail(r,'DEDUCTION','deduction_type_id','hours')),
+        ...copy.defects.map(r=>detail(r,'DEFECT','defect_type_id','quantity'))
+    ];
+    const persistedByLine=new Map();
+    for(const d of copy.machineLineDefects){
+        const key=String(d.machine_line_id);
+        if(!persistedByLine.has(key))persistedByLine.set(key,[]);
+        persistedByLine.get(key).push(d);
+    }
+    const expectedMachineLineDetails=[];
+    for(const line of machineLines){
+        const identity={report_id:line.report_id,machine_line_id:line.id,machine_event_id:line.machine_event_id};
+        const deductions=strictDetailArray(line.deductions_json,'deductions_json');
+        const defects=strictDetailArray(line.defects_json,'defects_json');
+        for(const d of deductions??[])expectedMachineLineDetails.push({...detail({...d,report_id:line.report_id},'DEDUCTION','deduction_type_id','hours'),...identity});
+        const persisted=persistedByLine.get(String(line.id));
+        for(const d of persisted??defects??[])expectedMachineLineDetails.push({...detail({...d,report_id:line.report_id},'DEFECT','defect_type_id','quantity'),...identity});
+        persistedByLine.delete(String(line.id));
+    }
+    if(persistedByLine.size)throw Object.assign(new Error('Unlinked persisted machine defect'),{code:'RECONCILIATION_SOURCE_LINK_INVALID'});
+    return {mode:'production',reports,machineLines,deductions:copy.deductions,defects:copy.defects,
+        machineEvents:copy.machineEvents.map(e=>({...e,event_id:e.id})),
+        expectedReportDetails,expectedMachineLineDetails,expectedPhysicalEventDefects:copy.physicalEventDefects};
+};
 const loadMonthReports = async (yearMonth, {canonical=false}={}) => {
     const { start, next } = monthRange(yearMonth);
     const reports = await query(
@@ -319,5 +356,6 @@ module.exports = {
     scheduleMonthlyRebuild,
     getMonthlyFile,
     loadMonthReports,
+    buildCanonicalSourceSnapshot,
     __test: { loadPhysicalEventDefects, strictDetailArray, captureCanonicalDetails, strictReportExtra }
 };

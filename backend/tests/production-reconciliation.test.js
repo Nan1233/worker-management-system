@@ -965,3 +965,22 @@ test('canonical report extra JSON is validated before legacy accounting',()=>{
  assert.equal(strictReportExtra(null),null);
  for(const value of ['{','[]','null','1'])assert.throws(()=>strictReportExtra(value),{code:'RECONCILIATION_SOURCE_JSON_INVALID'});
 });
+
+test('canonical source projection preserves identities and null/zero without fabricating independent datasets',()=>{
+ const {buildCanonicalSourceSnapshot}=require('../services/monthlyExcelService');
+ const raw={reports:[{id:10,total_time:null,deduction_time:0}],machineLines:[{id:20,report_id:10,machine_event_id:700,deductions_json:[{deduction_type_id:56,hours:null}],defects_json:[]}],
+ deductions:[{report_id:10,deduction_type_id:56,hours:0}],defects:[],machineEvents:[{id:700,physical_ng_quantity:0}],physicalEventDefects:[],machineLineDefects:[{machine_line_id:20,defect_type_id:77,quantity:0}]};
+ const snapshot=buildCanonicalSourceSnapshot(raw);
+ assert.equal(snapshot.reports[0].report_id,10);
+ assert.equal(snapshot.reports[0].worker_hours,null);
+ assert.equal(snapshot.reports[0].worker_deduction_hours,0);
+ assert.equal(snapshot.machineEvents[0].event_id,700);
+ assert.deepStrictEqual(snapshot.expectedMachineLineDetails.map(r=>r.value),[null,0]);
+ assert.equal(snapshot.expectedMachineLineDetails[1].machine_event_id,700);
+ assert.equal(Object.hasOwn(snapshot,'approvedReports'),false);
+ assert.throws(()=>reconcileProductionSnapshot(snapshot),{code:'RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED'});
+ assert.throws(()=>buildCanonicalSourceSnapshot({...raw,physicalEventDefects:undefined}),{code:'RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED'});
+ assert.throws(()=>buildCanonicalSourceSnapshot({...raw,machineLineDefects:[{machine_line_id:999,quantity:0}]}),{code:'RECONCILIATION_SOURCE_LINK_INVALID'});
+ raw.machineLines[0].deductions_json[0].hours=4;
+ assert.equal(snapshot.expectedMachineLineDetails[0].value,null);
+});
