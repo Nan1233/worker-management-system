@@ -3,6 +3,22 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {reconcileProductionSnapshot}=require('../services/productionReconciliationService');
 
+// Styled empty cells can extend past the fixed business data contract.
+function assertGcBusinessRow(sheet,n,worker,ok,ng){
+ const {LAST_COLUMN,PRODUCT_COLUMN,DATE_COLUMN}=require('../services/commonProcessExcelColumns');
+ assert.strictEqual(LAST_COLUMN,53);
+ const row=sheet.getRow(n);
+ assert.strictEqual(typeof row.getCell(1).value,'number');
+ assert.strictEqual(String(row.getCell(2).value),worker);
+ assert.strictEqual(row.getCell(PRODUCT_COLUMN).value,'PX');
+ assert.ok(row.getCell(DATE_COLUMN).value instanceof Date);
+ assert.strictEqual(row.getCell(52).value,ok);
+ assert.strictEqual(row.getCell(53).value,ng);
+ row.eachCell({includeEmpty:false},(cell,col)=>{
+  assert.ok(col<=LAST_COLUMN||cell.value===null,'Unexpected business value at column '+col);
+ });
+}
+
 function fixture(){
  const dims={work_date:'2026-12-16',shift:'A',process_id:1,worker_id:501,machine_code:'5',product_code:'PX'};
  return {
@@ -628,8 +644,8 @@ test('production exporter round-trip preserves raw report details once before ma
  for(let i=0;i<expected.length;i++)for(let j=0;j<4;j++)
   assert.strictEqual(details.getRow(i+2).getCell(j+1).value,expected[i][j]);
  assert.strictEqual(book.getWorksheet('_KTC_RECONCILE_V1').actualRowCount,3);
- assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(3).cellCount,53);
- assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(4).cellCount,53);
+ assertGcBusinessRow(book.getWorksheet('Cắt lồng'),3,'501',95,5);
+ assertGcBusinessRow(book.getWorksheet('Cắt lồng'),4,'501',95,5);
 });
 
 
@@ -653,6 +669,7 @@ test('production exporter round-trip preserves independent machine line details 
    machine_time_hours:4,excel_machine_time_hours:4,deduction_time_hours:0,
    standard_output:25,ok_quantity:95,ng_quantity:5,deductions_json:'[]',defects_json:'[]'}],
   eventLines:[{id:101,machine_time_hours:4,physical_deduction_hours:1}]}];
+ reports[0].machineDeductions=JSON.stringify([{deduction_type_id:56,hours:1.5},{deduction_type_id:57,hours:null},{deduction_type_id:58,hours:0}]);
  reports[0].deductions=[{deduction_type_id:56,hours:2}];
  reports[0].defects=[{defect_type_id:77,quantity:5}];
  const first=reports[0].machineLines[0];
@@ -661,7 +678,7 @@ test('production exporter round-trip preserves independent machine line details 
  reports[0].machineLines.push({...first,id:21,machine_event_id:null,deductions_json:'[]',defects_json:'[]',
   deductions:[],defects:[{defect_type_id:77,quantity:2}]});
  const second=structuredClone(reports[0]);
- Object.assign(second,{id:11,worker_id:502,worker_code:'502',deductions:[],defects:[]});
+ Object.assign(second,{id:11,worker_id:502,worker_code:'502',deductions:[],defects:[],machineDeductions:[{deduction_type_id:56,hours:0.75}]});
  second.machineLines=[{...first,id:22,deductions_json:[{deduction_type_id:56,hours:0.25}],defects_json:[{defect_type_id:77,quantity:1}]}];
  reports.push(second,structuredClone(reports[0]));
  const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
@@ -682,9 +699,16 @@ test('production exporter round-trip preserves independent machine line details 
  assert.strictEqual(details.actualRowCount,expected.length+1);
  for(let i=0;i<expected.length;i++)for(let j=0;j<6;j++)
   assert.strictEqual(details.getRow(i+2).getCell(j+1).value,expected[i][j]);
+ const legacy=book.getWorksheet('_KTC_LEGACY_MACHINE_DEDUCT_V1');
+ assert.strictEqual(legacy.state,'veryHidden');
+ assert.deepStrictEqual(legacy.getRow(1).values.slice(1),['report_id','deduction_type_id','hours']);
+ const legacyExpected=[[10,56,1.5],[10,57,null],[10,58,0],[11,56,0.75]];
+ assert.strictEqual(legacy.actualRowCount,legacyExpected.length+1);
+ for(let i=0;i<legacyExpected.length;i++)for(let j=0;j<3;j++)
+  assert.strictEqual(legacy.getRow(i+2).getCell(j+1).value,legacyExpected[i][j]);
  const parent=book.getWorksheet('_KTC_REPORT_DETAILS_V1');
  assert.strictEqual(parent.actualRowCount,3);
  assert.deepStrictEqual(parent.getRow(2).values.slice(1),[10,'DEDUCTION',56,2]);
  assert.strictEqual(book.getWorksheet('_KTC_RECONCILE_V1').actualRowCount,4);
- for(const n of [3,4,5])assert.strictEqual(book.getWorksheet('Cắt lồng').getRow(n).cellCount,53);
+ for(const [n,worker] of [[3,'501'],[4,'501'],[5,'502']])assertGcBusinessRow(book.getWorksheet('Cắt lồng'),n,worker,95,5);
 });

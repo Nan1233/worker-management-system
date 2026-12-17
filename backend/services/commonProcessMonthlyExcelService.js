@@ -134,6 +134,10 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
   const lineDetails = workbook.addWorksheet('_KTC_MACHINE_LINE_DETAILS_V1');
   lineDetails.state = 'veryHidden';
   lineDetails.addRow(['report_id', 'machine_line_id', 'machine_event_id', 'detail_kind', 'detail_type_id', 'value']);
+  // Legacy report-level machine deductions are not physical event details.
+  const legacyMachineDetails = workbook.addWorksheet('_KTC_LEGACY_MACHINE_DEDUCT_V1');
+  legacyMachineDetails.state = 'veryHidden';
+  legacyMachineDetails.addRow(['report_id', 'deduction_type_id', 'hours']);
   const seenDetailReports = new Set();
   for (const report of reports || []) {
     if ((Number(report.process_id) === 9 || String(report.process_code || '').toUpperCase() === 'SX3')
@@ -141,6 +145,9 @@ async function buildCommonProcessMonthlyWorkbook(reports, yearMonth, options = {
     const id = Number(report.id);
     if (!Number.isSafeInteger(id) || id <= 0 || seenDetailReports.has(id)) continue;
     seenDetailReports.add(id);
+    for (const detail of parseJsonArray(report.machineDeductions)) {
+      legacyMachineDetails.addRow([report.id, detail?.deduction_type_id ?? detail?.id ?? null, detail?.hours ?? null]);
+    }
     // Participation details are report/line facts, never physical event facts.
     for (const line of Array.isArray(report.machineLines) ? report.machineLines : []) {
       for (const [kind, items, typeKey, valueKey] of [
