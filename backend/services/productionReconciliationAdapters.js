@@ -22,26 +22,40 @@ function snapshotRows(reports) {
 }
 async function workbookRows(buffer,expected) {
  const book=new ExcelJS.Workbook(); await book.xlsx.load(buffer);
- const identities=new Map();
- for(const r of expected){
-  const k=JSON.stringify([r.sheet,r.worker_code]);
-  const old=identities.get(k);
-  if(old&&(String(old.worker_id)!==String(r.worker_id)||String(old.process_id)!==String(r.process_id))) throw new Error('RECONCILIATION_AMBIGUOUS_WORKER');
-  identities.set(k,r);
- }
+ const metadata=book.getWorksheet('_KTC_RECONCILE_V1');
+ const fail=(code)=>{throw Object.assign(new Error(code),{code});};
+ if(!metadata) fail('RECONCILIATION_METADATA_REQUIRED');
+ const headers=['sheet','excel_row','report_id','worker_id','process_id','machine_line_id','machine_event_id'];
+ if(headers.some((name,i)=>metadata.getRow(1).getCell(i+1).value!==name)) fail('RECONCILIATION_METADATA_INVALID');
+ const identities=new Map(),used=new Set();
+ const validId=value=>typeof value==='number'?Number.isSafeInteger(value)&&value>0:typeof value==='string'&&/^[1-9][0-9]*$/.test(value);
+ metadata.eachRow((row,n)=>{
+  if(n===1)return;
+  const [sheet,excelRow,report_id,worker_id,process_id,machine_line_id,event_id]=headers.map((_,i)=>row.getCell(i+1).value);
+  if(typeof sheet!=='string'||!sheet||sheet===metadata.name||!Number.isSafeInteger(excelRow)||excelRow<1||
+    ![report_id,worker_id,process_id].every(validId)||![machine_line_id,event_id].every(v=>v===null||validId(v))) fail('RECONCILIATION_METADATA_INVALID');
+  const target=book.getWorksheet(sheet);
+  if(!target||excelRow>target.rowCount||typeof target.getRow(excelRow).getCell(1).value!=='number') fail('RECONCILIATION_METADATA_ORPHAN');
+  const key=JSON.stringify([sheet,excelRow]);
+  if(identities.has(key)) fail('RECONCILIATION_METADATA_DUPLICATE');
+  identities.set(key,{report_id,worker_id,process_id,machine_line_id,event_id});
+ });
  const rows=[];
- for(const sheetName of new Set([...TEMPLATE_SHEETS,'SẢN XUẤT 3',...expected.map(r=>r.sheet)])){
+ for(const sheetName of new Set([...TEMPLATE_SHEETS,'SẢN XUẤT 3',...expected.map(r=>r.sheet),...Array.from(identities.keys(),key=>JSON.parse(key)[0])])){
   const sheet=book.getWorksheet(sheetName); if(!sheet) continue;
   sheet.eachRow(row=>{
    if(typeof row.getCell(1).value!=='number') return;
    const worker=String(row.getCell(2).value??'');
-   const identity=identities.get(JSON.stringify([sheetName,worker]));
-   rows.push({sheet:sheetName,excel_row:row.number,worker_code:worker,worker_id:identity?.worker_id??('unknown:'+worker),
-    process_id:identity?.process_id??null,work_date:dateKey(row.getCell(31).value),shift:row.getCell(5).value,
+   const key=JSON.stringify([sheetName,row.number]);
+   const identity=identities.get(key);
+   if(!identity) fail('RECONCILIATION_METADATA_ROW_REQUIRED');
+   used.add(key);
+   rows.push({sheet:sheetName,excel_row:row.number,worker_code:worker,...identity,work_date:dateKey(row.getCell(31).value),shift:row.getCell(5).value,
     machine_code:row.getCell(4).value??'',product_code:row.getCell(27).value??'',actual_output:row.getCell(29).value,
     tt_ok:row.getCell(52).value,tt_ng:row.getCell(53).value,worker_hours:row.getCell(7).value,worker_deduction_hours:row.getCell(10).value});
   });
  }
+ if(used.size!==identities.size) fail('RECONCILIATION_METADATA_ORPHAN');
  return rows;
 }
 async function reconcileWorkbook({reports,snapshot,buffer}){

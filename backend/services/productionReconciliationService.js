@@ -99,7 +99,8 @@ function reconcileProductionSnapshot(snapshot={}) {
   compareAggregate(findings,'monthly_summary',snapshot.accountingSnapshots||[],snapshot.monthlySummary||[],DIMENSIONS,'actual_output');
   compareAggregate(findings,'excel_output',snapshot.monthlySummary||[],snapshot.excelRows||[],DIMENSIONS,'actual_output');
   if (Array.isArray(snapshot.excelExpectedRows)) {
-    compareRows(findings,'excel_worker_metrics',snapshot.excelExpectedRows,snapshot.excelRows||[],DIMENSIONS,[
+    compareRows(findings,'excel_worker_metrics',snapshot.excelExpectedRows,snapshot.excelRows||[],['sheet','report_id','machine_line_id','event_id','worker_code',...DIMENSIONS],[
+      'actual_output',
       'tt_ok','tt_ng','worker_hours','worker_deduction_hours'
     ]);
   }

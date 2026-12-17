@@ -80,11 +80,21 @@ test('workbook adapter reads serialized common-layout cells independently of sna
  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Cắt lồng');
  const row=sheet.getRow(3);
  for(const [col,value] of [[1,1],[2,'501'],[4,'5'],[5,'A'],[27,'PX'],[29,0],[31,new Date('2026-12-16T00:00:00Z')],[7,4],[10,0],[52,0],[53,0]])row.getCell(col).value=value;
- const expected=[{sheet:'Cắt lồng',worker_code:'501',worker_id:501,process_id:1,actual_output:100}];
+ const metadata=book.addWorksheet('_KTC_RECONCILE_V1');
+ metadata.addRow(['sheet','excel_row','report_id','worker_id','process_id','machine_line_id','machine_event_id']);
+ metadata.addRow(['Cắt lồng',3,10,501,1,null,null]);
+ const expected=[{sheet:'Cắt lồng',worker_code:'501',worker_id:999,process_id:9,actual_output:100}];
  const rows=await workbookRows(await book.xlsx.writeBuffer(),expected);
  assert.equal(rows.length,1);assert.equal(rows[0].actual_output,0);assert.equal(rows[0].worker_id,501);assert.equal(rows[0].worker_deduction_hours,0);
  row.getCell(29).value=null;
  assert.equal((await workbookRows(await book.xlsx.writeBuffer(),expected))[0].actual_output,null);
+ metadata.addRow(['Cắt lồng',3,10,501,1,null,null]);
+ await assert.rejects(workbookRows(await book.xlsx.writeBuffer(),expected),{code:'RECONCILIATION_METADATA_DUPLICATE'});
+ metadata.spliceRows(3,1);
+ metadata.getRow(2).getCell(2).value=99;
+ await assert.rejects(workbookRows(await book.xlsx.writeBuffer(),expected),{code:'RECONCILIATION_METADATA_ORPHAN'});
+ book.removeWorksheet(metadata.id);
+ await assert.rejects(workbookRows(await book.xlsx.writeBuffer(),expected),{code:'RECONCILIATION_METADATA_REQUIRED'});
 });
 
 test('production exporter round-trip detects changed worker metrics and unexpected process rows',async(t)=>{
@@ -93,13 +103,14 @@ test('production exporter round-trip detects changed worker metrics and unexpect
  const path=require('node:path');
  const ExcelJS=require('exceljs');
  const settings=require('../services/formulaSettingsService');
+ t.after(()=>require('../config/db').closePool());
  t.mock.method(settings,'getSettingsMapsForDates',async dates=>new Map(dates.map(date=>[date,{}])));
  const {buildCommonProcessMonthlyWorkbook}=require('../services/commonProcessMonthlyExcelService');
  const {reconcileWorkbook}=require('../services/productionReconciliationAdapters');
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'ktc-reconcile-'));
  t.after(()=>fs.rm(folder,{recursive:true,force:true}));
  const reports=[{id:10,worker_id:501,worker_code:'501',process_id:1,process_code:'GC',
-  process_name:'Gia công',work_date:'2026-12-16',shift:'A',machine_no:'5',product_name:'PX',
+  process_name:'Gia công',machineAccounting:{grossHours:4,netHours:4,deductionHours:0,deductions:[]},work_date:'2026-12-16',shift:'A',machine_no:'5',product_name:'PX',
   total_time:4,actual_time:4,deduction_time:0,actual_output:100,tt_ok:95,tt_ng:5,
   standard_output:25,training_percent_snapshot:100,deductions:[],defects:[]}];
  const target={folder,filePath:path.join(folder,'fixture.xlsx'),metadataPath:path.join(folder,'fixture.json'),fileName:'fixture.xlsx'};
@@ -125,6 +136,8 @@ test('production exporter round-trip detects changed worker metrics and unexpect
  const other=book.getWorksheet('TT Mài');
  const row=other.getRow(4);
  for(const [col,value] of [[1,1],[2,'999'],[4,'9'],[5,'A'],[27,'PX'],[29,0],[31,new Date('2026-12-16T00:00:00Z')]])row.getCell(col).value=value;
+ await assert.rejects(reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()}),{code:'RECONCILIATION_METADATA_ROW_REQUIRED'});
+ metadata.addRow(['TT Mài',4,99,999,2,null,null]);
  const unexpected=await reconcileWorkbook({reports,snapshot,buffer:await book.xlsx.writeBuffer()});
  assert.ok(unexpected.findings.some(x=>x.type==='UNEXPECTED'&&x.dataset==='excel_output'));
 });
