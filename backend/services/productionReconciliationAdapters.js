@@ -14,6 +14,28 @@ function readPhysicalMachineMetadata(workbook) {
  return metadata;
 }
 
+function parsePhysicalMachineMetadata(workbook) {
+ const metadata=readPhysicalMachineMetadata(workbook);
+ const fail=code=>{throw Object.assign(new Error(code),{code});};
+ const headers=['machine_event_id','machine_hours','machine_deduction_hours','machine_net_hours'];
+ const header=metadata.getRow(1);
+ if(header.cellCount!==headers.length||headers.some((name,i)=>header.getCell(i+1).value!==name))
+  fail('RECONCILIATION_MACHINE_METADATA_HEADER_INVALID');
+ const rows=[],seen=new Set();
+ const validHours=value=>value===null||(typeof value==='number'&&Number.isFinite(value)&&value>=0);
+ metadata.eachRow((row,n)=>{
+  if(n===1)return;
+  const [machine_event_id,machine_hours,machine_deduction_hours,machine_net_hours]=headers.map((_,i)=>row.getCell(i+1).value);
+  if(row.cellCount>headers.length||!Number.isSafeInteger(machine_event_id)||machine_event_id<=0||
+    ![machine_hours,machine_deduction_hours,machine_net_hours].every(validHours))
+   fail('RECONCILIATION_MACHINE_METADATA_INVALID');
+  if(seen.has(machine_event_id)) fail('RECONCILIATION_MACHINE_METADATA_DUPLICATE');
+  seen.add(machine_event_id);
+  rows.push({machine_event_id,machine_hours,machine_deduction_hours,machine_net_hours});
+ });
+ return rows;
+}
+
 function snapshotRows(reports) {
  if(!Array.isArray(reports)) throw new TypeError('Approved reports required');
  const prepared=prepareCommonProcessExcelReports(structuredClone(reports));
@@ -74,4 +96,4 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
  const excelRows=await workbookRows(buffer,expected);
  return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected});
 }
-module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata};
+module.exports={snapshotRows,workbookRows,reconcileWorkbook,readPhysicalMachineMetadata,parsePhysicalMachineMetadata};
