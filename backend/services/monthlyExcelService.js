@@ -91,6 +91,35 @@ const captureCanonicalDetails = (reports, deductionRows, defectRows, machineLine
     physicalEventDefects: structuredClone(physicalEventDefects),
     machineLineDefects: structuredClone(machineLineDefects)
 });
+// Independent persisted-side reads use the month scope, not expected-side IDs.
+const loadCanonicalPersistedRows = async (yearMonth, read = query) => {
+    const {start,next}=monthRange(yearMonth);
+    const scope = `LOWER(TRIM(COALESCE(pr.status,'')))='approved'
+        AND NOT EXISTS (SELECT 1 FROM production_reports split_child
+          WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data,'$.split_from_report_id'))=CAST(pr.id AS CHAR))
+        AND pr.work_date>=? AND pr.work_date<?`;
+    const queries = {
+        approvedReports: `SELECT pr.* FROM production_reports pr WHERE ${scope} ORDER BY pr.id`,
+        approvedMachineLines: `SELECT ml.* FROM production_report_machine_lines ml
+            INNER JOIN production_reports pr ON pr.id=ml.report_id WHERE ${scope} ORDER BY ml.id`,
+        persistedDefects: `SELECT d.* FROM production_report_defects d
+            INNER JOIN production_reports pr ON pr.id=d.report_id WHERE ${scope} ORDER BY d.id`,
+        persistedDeductions: `SELECT d.* FROM production_report_deductions d
+            INNER JOIN production_reports pr ON pr.id=d.report_id WHERE ${scope} ORDER BY d.id`,
+        linkedMachineEvents: `SELECT pe.* FROM machine_production_events pe WHERE pe.status='approved'
+            AND EXISTS (SELECT 1 FROM production_report_machine_lines ml
+              INNER JOIN production_reports pr ON pr.id=ml.report_id
+              WHERE ml.machine_event_id=pe.id AND ${scope}) ORDER BY pe.id`
+    };
+    const entries=await Promise.all(Object.entries(queries).map(async ([key,sql])=>{
+        const rows=await read(sql,[start,next]);
+        if(!Array.isArray(rows))throw Object.assign(new Error('Invalid canonical persisted source: '+key),
+            {code:'RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED',dataset:key});
+        return [key,rows];
+    }));
+    return Object.fromEntries(entries);
+};
+
 // Partial authoritative source projection. Missing independent datasets remain absent.
 const buildCanonicalSourceSnapshot = (raw) => {
     const required=['reports','machineLines','deductions','defects','machineEvents','physicalEventDefects','machineLineDefects'];
@@ -124,7 +153,15 @@ const buildCanonicalSourceSnapshot = (raw) => {
         persistedByLine.delete(String(line.id));
     }
     if(persistedByLine.size)throw Object.assign(new Error('Unlinked persisted machine defect'),{code:'RECONCILIATION_SOURCE_LINK_INVALID'});
-    return {mode:'production',reports,machineLines,deductions:copy.deductions,defects:copy.defects,
+    const observed={};
+    const projections={approvedReports:r=>({...r,report_id:r.id,worker_hours:metric(r,'total_time'),worker_deduction_hours:metric(r,'deduction_time')}),
+        approvedMachineLines:l=>({...l,machine_line_id:l.id}), persistedDefects:r=>({...r,quantity:metric(r,'quantity')}),
+        persistedDeductions:r=>({...r,hours:metric(r,'hours')}), linkedMachineEvents:e=>({...e,event_id:e.id})};
+    for(const [key,project] of Object.entries(projections))if(Object.hasOwn(copy,key)){
+        if(!Array.isArray(copy[key]))throw Object.assign(new Error('Invalid canonical source: '+key),{code:'RECONCILIATION_PRODUCTION_SNAPSHOT_REQUIRED',dataset:key});
+        observed[key]=copy[key].map(project);
+    }
+    return {...observed,mode:'production',reports,machineLines,deductions:copy.deductions,defects:copy.defects,
         machineEvents:copy.machineEvents.map(e=>({...e,event_id:e.id})),
         expectedReportDetails,expectedMachineLineDetails,expectedPhysicalEventDefects:copy.physicalEventDefects};
 };
@@ -184,7 +221,7 @@ const loadMonthReports = async (yearMonth, {canonical=false}={}) => {
     reports.defectTypes = defectTypes;
     reports.physicalEventDefects = [];
     if (!reportIds.length) {
-        if(canonical) reports.canonicalSource=captureCanonicalDetails(reports,[],[],[],[],[],[]);
+        if(canonical) reports.canonicalSource={...captureCanonicalDetails(reports,[],[],[],[],[],[],[]),...await loadCanonicalPersistedRows(yearMonth)};
         return reports;
     }
 
@@ -308,7 +345,7 @@ const loadMonthReports = async (yearMonth, {canonical=false}={}) => {
             if (persisted?.length) line.defects = persisted;
         }
     }
-    if(canonical) reports.canonicalSource=captureCanonicalDetails(rawReports,deductionRows,defectRows,machineLineRows,machineEventRows,reports.physicalEventDefects,rawLineDefects);
+    if(canonical) reports.canonicalSource={...captureCanonicalDetails(rawReports,deductionRows,defectRows,machineLineRows,machineEventRows,reports.physicalEventDefects,rawLineDefects),...await loadCanonicalPersistedRows(yearMonth)};
     reports.deductionTypes = deductionTypes;
     reports.defectTypes = defectTypes;
     return reports;
@@ -357,5 +394,5 @@ module.exports = {
     getMonthlyFile,
     loadMonthReports,
     buildCanonicalSourceSnapshot,
-    __test: { loadPhysicalEventDefects, strictDetailArray, captureCanonicalDetails, strictReportExtra }
+    __test: { loadCanonicalPersistedRows, loadPhysicalEventDefects, strictDetailArray, captureCanonicalDetails, strictReportExtra }
 };
