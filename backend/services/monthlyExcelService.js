@@ -63,7 +63,27 @@ const loadPhysicalEventDefects = async (eventIds, read = query) => {
     return rows;
 };
 
-const loadMonthReports = async (yearMonth) => {
+// Strict canonical decoding is separate from the legacy display parser.
+const strictDetailArray = (value, field) => {
+    if (value === null) return null;
+    let decoded;
+    try { decoded = typeof value === 'string' ? JSON.parse(value) : value; }
+    catch (cause) { throw Object.assign(new Error('Malformed production JSON: '+field,{cause}),{code:'RECONCILIATION_SOURCE_JSON_INVALID'}); }
+    if (!Array.isArray(decoded)) throw Object.assign(new Error('Invalid production detail array: '+field),{code:'RECONCILIATION_SOURCE_JSON_INVALID'});
+    return structuredClone(decoded);
+};
+const captureCanonicalDetails = (reports, deductionRows, defectRows, machineLineRows, machineEventRows, physicalEventDefects, machineLineDefects) => ({
+    reports: structuredClone(reports),
+    deductions: structuredClone(deductionRows),
+    defects: structuredClone(defectRows),
+    machineLines: machineLineRows.map(line=>({...structuredClone(line),
+        deductions_json: strictDetailArray(line.deductions_json,'deductions_json'),
+        defects_json: strictDetailArray(line.defects_json,'defects_json')})),
+    machineEvents: structuredClone(machineEventRows),
+    physicalEventDefects: structuredClone(physicalEventDefects),
+    machineLineDefects: structuredClone(machineLineDefects)
+});
+const loadMonthReports = async (yearMonth, {canonical=false}={}) => {
     const { start, next } = monthRange(yearMonth);
     const reports = await query(
         `SELECT
@@ -118,7 +138,10 @@ const loadMonthReports = async (yearMonth) => {
     reports.deductionTypes = deductionTypes;
     reports.defectTypes = defectTypes;
     reports.physicalEventDefects = [];
-    if (!reportIds.length) return reports;
+    if (!reportIds.length) {
+        if(canonical) reports.canonicalSource=captureCanonicalDetails(reports,[],[],[],[],[],[]);
+        return reports;
+    }
 
     const placeholders = reportIds.map(() => "?").join(",");
     const [deductionRows, defectRows, machineLineRows] = await Promise.all([
@@ -165,7 +188,7 @@ const loadMonthReports = async (yearMonth) => {
     if (machineEventIds.length) {
         const eventPlaceholders = machineEventIds.map(() => '?').join(',');
         machineEventRows = await query(
-            `SELECT id,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
+            `SELECT id,machine_time_hours,physical_deduction_hours,physical_ng_quantity,physical_ok_quantity,physical_total_output FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
             machineEventIds
         );
     }
@@ -174,6 +197,7 @@ const loadMonthReports = async (yearMonth) => {
     const gcEventIds = machineLineRows.filter(line => gcReportIds.has(Number(line.report_id)))
         .map(line => Number(line.machine_event_id)).filter(id => machineEventMap.has(id));
     reports.physicalEventDefects = await loadPhysicalEventDefects(gcEventIds);
+    const rawReports=canonical?structuredClone(reports):null;
     const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
     reports.forEach((report) => {
         const id = Number(report.id);
@@ -206,16 +230,20 @@ const loadMonthReports = async (yearMonth) => {
         .map((line) => Number(line.id))
         .filter((id) => Number.isInteger(id) && id > 0);
     const defectsByLineId = new Map();
+    const rawLineDefects=[];
     for (let offset = 0; offset < gcLineIds.length; offset += 400) {
         const ids = gcLineIds.slice(offset, offset + 400);
         const lineDefects = await query(
             `SELECT machine_line_id, defect_type_id, defect_code, defect_name, quantity
                FROM production_report_machine_defects
-              WHERE machine_line_id IN (${ids.map(() => '?').join(',')}) AND quantity > 0
+              WHERE machine_line_id IN (${ids.map(() => '?').join(',')}) 
               ORDER BY machine_line_id, id`,
             ids
         );
         for (const item of lineDefects) {
+            if(canonical) rawLineDefects.push(item);
+            // Preserve existing display behavior; canonical source retains zero rows.
+            if(!(Number(item.quantity)>0)) continue;
             const key = Number(item.machine_line_id);
             if (!defectsByLineId.has(key)) defectsByLineId.set(key, []);
             defectsByLineId.get(key).push({
@@ -233,6 +261,7 @@ const loadMonthReports = async (yearMonth) => {
             if (persisted?.length) line.defects = persisted;
         }
     }
+    if(canonical) reports.canonicalSource=captureCanonicalDetails(rawReports,deductionRows,defectRows,machineLineRows,machineEventRows,reports.physicalEventDefects,rawLineDefects);
     reports.deductionTypes = deductionTypes;
     reports.defectTypes = defectTypes;
     return reports;
@@ -280,5 +309,5 @@ module.exports = {
     scheduleMonthlyRebuild,
     getMonthlyFile,
     loadMonthReports,
-    __test: { loadPhysicalEventDefects }
+    __test: { loadPhysicalEventDefects, strictDetailArray, captureCanonicalDetails }
 };

@@ -173,6 +173,12 @@ function reconcileProductionSnapshot(snapshot={}) {
     const totals=aggregate(actual,['machine_event_id'],'quantity');
     const events=index(snapshot.machineEvents||[],['event_id'],'excel_physical_event_ng_EXPECTED',[]);
     if(snapshot.mode==='production'){
+      for(const row of [...expected,...actual]){
+        const validId=v=>v!==null&&v!==undefined&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>0;
+        if(!validId(row.machine_event_id)||!validId(row.defect_type_id)||!validId(row.responsible_worker_id)||
+          row.quantity===null||row.quantity===undefined||row.quantity===''||!Number.isSafeInteger(Number(row.quantity))||Number(row.quantity)<0)
+          findings.push({type:'VALUE_MISMATCH',dataset,key:keyOf(row,['machine_event_id','defect_type_id','responsible_worker_id']),identity:identityOf(row,['machine_event_id','defect_type_id','responsible_worker_id']),field:'production_schema',expected:1,actual:0});
+      }
       const linked=new Set(snapshot.machineLines.filter(row=>row.machine_event_id!=null).map(row=>scalar(row.machine_event_id)));
       for(const id of linked)if(!events.has(JSON.stringify([id])))findings.push({type:'MISSING',dataset:'excel_physical_event_ng',key:JSON.stringify([id]),identity:{machine_event_id:id},expected:1,actual:0});
       for(const [key,group] of events)if(!linked.has(scalar(group[0].event_id)))findings.push({type:'UNEXPECTED',dataset:'excel_physical_event_ng',key,identity:{machine_event_id:scalar(group[0].event_id)},expected:0,actual:1});
@@ -184,6 +190,9 @@ function reconcileProductionSnapshot(snapshot={}) {
       const event=group[0],identity={machine_event_id:scalar(event.event_id)};
       if(snapshot.mode==='production'&&(!Object.hasOwn(event,'physical_ng_quantity')||event.physical_ng_quantity===undefined)){
         findings.push({type:'MISSING',dataset:'excel_physical_event_ng',key,identity,field:'physical_ng_quantity',expected:1,actual:0});continue;
+      }
+      if(snapshot.mode==='production'&&(event.physical_ng_quantity===null||event.physical_ng_quantity===''||!Number.isSafeInteger(Number(event.physical_ng_quantity))||Number(event.physical_ng_quantity)<0)){
+        findings.push({type:'VALUE_MISMATCH',dataset:'excel_physical_event_ng',key,identity,field:'physical_ng_quantity',expected:1,actual:0});continue;
       }
       compareMetric(findings,'excel_physical_event_ng',key,'physical_ng_quantity',
         event.physical_ng_quantity,totals.has(key)?totals.get(key).value:0,identity);

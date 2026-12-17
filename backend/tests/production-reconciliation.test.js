@@ -712,7 +712,11 @@ test('production exporter round-trip preserves independent machine line details 
  eventDuplicate.getWorksheet(physical.name).addRow(physicalExpected[0]);
  assert.deepStrictEqual(parsePhysicalEventDefects(eventDuplicate),[...physicalEventDefects,physicalEventDefects[0]]);
  const eventEmpty=await eventCopy();
- eventEmpty.getWorksheet(physical.name).spliceRows(2,physicalExpected.length);
+ eventEmpty.removeWorksheet(eventEmpty.getWorksheet(physical.name).id);
+ const headerOnly=eventEmpty.addWorksheet(physical.name);
+ headerOnly.state='veryHidden';
+ headerOnly.addRow(physical.getRow(1).values.slice(1));
+ await eventEmpty.xlsx.load(await eventEmpty.xlsx.writeBuffer());
  assert.deepStrictEqual(parsePhysicalEventDefects(eventEmpty),[]);
  eventEmpty.removeWorksheet(eventEmpty.getWorksheet(physical.name).id);
  assert.throws(()=>parsePhysicalEventDefects(eventEmpty),{code:'RECONCILIATION_EVENT_DEFECT_REQUIRED'});
@@ -923,4 +927,34 @@ test('production physical NG detects missing, out-of-scope and incomplete event 
  assert.ok(findings.some(x=>x.type==='UNEXPECTED'&&x.identity.machine_event_id==='701'));
  assert.ok(findings.some(x=>x.type==='UNEXPECTED'&&x.identity.machine_event_id==='702'));
  assert.ok(findings.some(x=>x.type==='MISSING'&&x.field==='physical_ng_quantity'));
+});
+
+ test('canonical reader preserves raw null and zero and rejects malformed detail JSON',()=>{
+ const {captureCanonicalDetails,strictDetailArray}=require('../services/monthlyExcelService').__test;
+ const raw=[{id:10}];
+ const deductions=[{report_id:10,hours:null},{report_id:10,hours:0}];
+ const defects=[{report_id:10,quantity:null},{report_id:10,quantity:0}];
+ const lines=[{id:20,deductions_json:'[{"hours":null},{"hours":0}]',defects_json:null}];
+ const events=[{id:101,physical_ng_quantity:0}];
+ const lineDefects=[{machine_line_id:20,quantity:0}];
+ const source=captureCanonicalDetails(raw,deductions,defects,lines,events,[],lineDefects);
+ assert.deepStrictEqual(source.deductions,deductions);
+ assert.deepStrictEqual(source.defects,defects);
+ assert.deepStrictEqual(source.machineLines[0].deductions_json,[{hours:null},{hours:0}]);
+ assert.strictEqual(source.machineLines[0].defects_json,null);
+ assert.deepStrictEqual(source.machineLineDefects,lineDefects);
+ assert.deepStrictEqual(source.machineEvents,events);
+ raw[0].id=99;assert.equal(source.reports[0].id,10);
+ for(const value of ['{','{}','null',undefined,42])assert.throws(()=>strictDetailArray(value,'test'),{code:'RECONCILIATION_SOURCE_JSON_INVALID'});
+ assert.deepStrictEqual(strictDetailArray('[]','test'),[]);
+});
+test('production schema rejects unresolved physical defect identity and null mandatory quantity',()=>{
+ const {PRODUCTION_SOURCE_DATASETS,PRODUCTION_EXCEL_DATASETS}=require('../services/productionReconciliationService');
+ const f=Object.fromEntries([...PRODUCTION_SOURCE_DATASETS,...PRODUCTION_EXCEL_DATASETS].map(k=>[k,[]]));
+ f.mode='production';
+ for(const patch of [{defect_type_id:null},{responsible_worker_id:null},{quantity:null}]){
+  f.expectedPhysicalEventDefects=[{machine_event_id:101,defect_type_id:77,responsible_worker_id:501,quantity:0,...patch}];
+  f.excelPhysicalEventDefects=structuredClone(f.expectedPhysicalEventDefects);
+  assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.field==='production_schema'));
+ }
 });
