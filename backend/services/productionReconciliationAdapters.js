@@ -208,7 +208,9 @@ async function reconcileWorkbook({reports,snapshot,buffer}){
  const book=new ExcelJS.Workbook(); await book.xlsx.load(buffer);
  const excelRows=readWorkbookRows(book,expected);
  const excelPhysicalMachineRows=parsePhysicalMachineMetadata(book);
- return reconcileProductionSnapshot({...snapshot,excelRows,excelExpectedRows:expected,excelPhysicalMachineRows,
+ const physicalDefects=Object.hasOwn(snapshot,'expectedPhysicalEventDefects')||book.getWorksheet('_KTC_EVENT_DEFECTS_V1')
+  ? {excelPhysicalEventDefects:parsePhysicalEventDefects(book,excelRows,excelPhysicalMachineRows)} : {};
+ return reconcileProductionSnapshot({...snapshot,...physicalDefects,excelRows,excelExpectedRows:expected,excelPhysicalMachineRows,
   excelExpectedVisibleDetails:expectedVisibleDetails(reports),excelVisibleDetails:readVisibleDetails(book,excelRows),
   excelReportDetails:parseReportDetails(book,excelRows),
   excelMachineLineDetails:parseMachineLineDetails(book,excelRows),

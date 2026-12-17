@@ -781,8 +781,9 @@ test('production exporter round-trip preserves independent machine line details 
  // Expected detail rows are independent fixture facts, never parsed from Excel.
  const {reconcileWorkbook}=require('../services/productionReconciliationAdapters');
  const monthlySummary=[{worker_id:501,actual_output:200},{worker_id:502,actual_output:100}].map(r=>({...r,work_date:'2026-12-16',shift:'A',process_id:1,machine_code:'5',product_code:'PX'}));
- const machineEvents=[{event_id:101,machine_time_hours:4,physical_deduction_hours:1}];
+ const machineEvents=[{event_id:101,machine_time_hours:4,physical_deduction_hours:1,physical_ng_quantity:null}];
  const snapshot={monthlySummary,machineEvents,linkedMachineEvents:structuredClone(machineEvents),
+  expectedPhysicalEventDefects:structuredClone(physicalEventDefects),
   accountingSnapshots:monthlySummary.map((r,i)=>({...r,snapshot_id:800+i})),
   expectedReportDetails:[{report_id:10,detail_kind:'DEDUCTION',detail_type_id:56,value:2},{report_id:10,detail_kind:'DEFECT',detail_type_id:77,value:5}],
   expectedMachineLineDetails:expected.map(values=>Object.fromEntries(contracts[1][2].map((h,i)=>[h,values[i]]))),
@@ -791,6 +792,25 @@ test('production exporter round-trip preserves independent machine line details 
  const baseline=await book.xlsx.writeBuffer();
  const reconcile=(buffer=baseline,source=snapshot)=>reconcileWorkbook({reports,snapshot:source,buffer});
  assert.deepStrictEqual((await reconcile()).findings,[]);
+ const physicalDataset='excel_physical_event_defects';
+ for(const [type,mutate] of [
+  ['VALUE_MISMATCH',ws=>{ws.getRow(2).getCell(4).value=4;}],
+  ['NULL_MISMATCH',ws=>{ws.getRow(4).getCell(4).value=0;}],
+  ['MISSING',ws=>ws.spliceRows(2,1)],
+  ['DUPLICATE',ws=>ws.addRow(physicalExpected[0])],
+  ['UNEXPECTED',ws=>ws.addRow([101,999,null,0])]
+ ]){
+  const copy=await eventCopy();mutate(copy.getWorksheet(physical.name));
+  assert.ok((await reconcile(await copy.xlsx.writeBuffer())).findings.some(f=>f.dataset===physicalDataset&&f.type===type),type);
+ }
+ const missingExpected=structuredClone(snapshot);delete missingExpected.expectedPhysicalEventDefects;
+ await assert.rejects(reconcile(baseline,missingExpected),{code:'RECONCILIATION_EVENT_DEFECT_SNAPSHOT_REQUIRED'});
+ const emptyExpected=structuredClone(snapshot);emptyExpected.expectedPhysicalEventDefects=[];
+ assert.ok((await reconcile(baseline,emptyExpected)).findings.some(f=>f.dataset===physicalDataset&&f.type==='UNEXPECTED'));
+ const legacyBook=await eventCopy();legacyBook.removeWorksheet(legacyBook.getWorksheet(physical.name).id);
+ const legacyBuffer=await legacyBook.xlsx.writeBuffer();
+ await assert.rejects(reconcile(legacyBuffer),{code:'RECONCILIATION_EVENT_DEFECT_REQUIRED'});
+ assert.deepStrictEqual((await reconcile(legacyBuffer,missingExpected)).findings,[]);
  // Mutate visible cells only; all hidden metadata remains unchanged.
  for(const [row,col,value,dataset,type] of [
   [3,12,99,'excel_visible_details','VALUE_MISMATCH'],
@@ -850,4 +870,29 @@ test('monthly physical event reader batches shared and independent events withou
  assert.deepStrictEqual(await loadPhysicalEventDefects([102],async()=>[]),[]);
  await assert.rejects(loadPhysicalEventDefects([101],async()=>{throw Error('reader failed');}),/reader failed/);
  await assert.rejects(loadPhysicalEventDefects([101],async()=>undefined),/invalid rows/);
+});
+
+ test('physical event NG is independent of participant count and preserves unknown totals',()=>{
+ const f=fixture();
+ Object.assign(f.excelRows[0],{report_id:10,machine_line_id:20,event_id:700});
+ for(const key of ['accountingSnapshots','monthlyAccountingSnapshots'])
+  f[key].push({...f[key][0],snapshot_id:801,worker_id:502});
+ f.monthlySummary.push({...f.monthlySummary[0],worker_id:502});
+ f.excelRows.push({...f.excelRows[0],report_id:11,machine_line_id:21,worker_id:502});
+ f.expectedPhysicalEventDefects=[{machine_event_id:700,defect_type_id:77,responsible_worker_id:501,quantity:3},
+  {machine_event_id:700,defect_type_id:77,responsible_worker_id:502,quantity:2},
+  {machine_event_id:700,defect_type_id:78,responsible_worker_id:null,quantity:0}];
+ f.excelPhysicalEventDefects=structuredClone(f.expectedPhysicalEventDefects);
+ assert.deepStrictEqual(reconcileProductionSnapshot(f).findings,[]);
+ f.excelPhysicalEventDefects.push({...f.excelPhysicalEventDefects[0]});
+ assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_event_ng'&&x.actual===8&&x.expected===5));
+ f.excelPhysicalEventDefects=structuredClone(f.expectedPhysicalEventDefects);
+ f.excelPhysicalEventDefects[2].quantity=null;
+ assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_event_ng'&&x.type==='NULL_MISMATCH'));
+ f.expectedPhysicalEventDefects=[];f.excelPhysicalEventDefects=[];
+ assert.ok(reconcileProductionSnapshot(f).findings.some(x=>x.dataset==='excel_physical_event_ng'&&x.actual===0));
+ for(const key of ['machineEvents','linkedMachineEvents'])f[key][0].physical_ng_quantity=0;
+ assert.deepStrictEqual(reconcileProductionSnapshot(f).findings,[]);
+ delete f.expectedPhysicalEventDefects;
+ assert.throws(()=>reconcileProductionSnapshot(f),{code:'RECONCILIATION_EVENT_DEFECT_SNAPSHOT_REQUIRED'});
 });

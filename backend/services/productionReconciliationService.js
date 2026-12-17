@@ -151,6 +151,25 @@ function reconcileProductionSnapshot(snapshot={}) {
       compareRows(findings,dataset,snapshot[expected],snapshot[actual],keys,metrics);
     }
   }
+  if(Object.hasOwn(snapshot,'expectedPhysicalEventDefects')||Object.hasOwn(snapshot,'excelPhysicalEventDefects')){
+    const expected=snapshot.expectedPhysicalEventDefects,actual=snapshot.excelPhysicalEventDefects;
+    const dataset='excel_physical_event_defects';
+    if(!Array.isArray(expected)||!Array.isArray(actual)){
+      const code='RECONCILIATION_EVENT_DEFECT_SNAPSHOT_REQUIRED';
+      throw Object.assign(new Error(code),{code,dataset});
+    }
+    compareRows(findings,dataset,expected,actual,['machine_event_id','defect_type_id','responsible_worker_id'],['quantity']);
+    // Sum raw physical rows once per event, never through participant rows.
+    // An unknown quantity makes the event total unknown; no rows means zero.
+    const totals=aggregate(actual,['machine_event_id'],'quantity');
+    const events=index(snapshot.machineEvents||[],['event_id'],'excel_physical_event_ng_EXPECTED',[]);
+    for(const [key,group] of events){
+      if(group.length!==1)continue;
+      const event=group[0],identity={machine_event_id:scalar(event.event_id)};
+      compareMetric(findings,'excel_physical_event_ng',key,'physical_ng_quantity',
+        event.physical_ng_quantity,totals.has(key)?totals.get(key).value:0,identity);
+    }
+  }
   return {success:findings.length===0,read_only:true,finding_count:findings.length,findings};
 }
 
