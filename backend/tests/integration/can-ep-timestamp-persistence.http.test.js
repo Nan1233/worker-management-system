@@ -140,3 +140,28 @@ for (const c of cases) {
     checkApproved(after,c,c.edited,clocks);
   });
 }
+
+for (const c of cases) {
+  test(c.code+' pending changed machine identity does not inherit historical timestamps',opts,async()=>{
+    const date=h.vnDate(-9);
+    const clocks=[date+' 23:00:00.123',h.vnDate(-8)+' 01:00:00.123'];
+    const replacement=c.machine+'-NEW';
+    const [m]=await s.db.query("INSERT INTO machines (process_id,machine_code,machine_name,is_automatic,max_workers_per_machine,output_basis,status) VALUES (?,?,?,0,1,'PRODUCT','active')",[c.pid,replacement,replacement]);
+    const line={machine_id:c.machineId,machine_code:c.machine,product_code:c.product,machine_time_hours:2,actual_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:c.ok,ng_quantity:0,defects:[],deductions:[]};
+    const body={process_id:c.pid,work_date:date,shift:'A',operation_mode:'MACHINE',machine_no:c.machine,product_name:c.product,total_time:2,actual_time:2,deduction_time:0,standard_output:100,tt_ok:0,tt_ng:0,actual_output:0,defects:[],deductions:[],machine_lines:[line],client_request_id:'clock-identity-'+c.code};
+    const created=await h.submitReport(c.token,body);
+    assert.equal(created.status,201,JSON.stringify(created.body));
+    const id=Number(created.body.id);
+    assert.ok(id>0);
+    check(await persisted(id),c,c.ok,[null,null]);
+    const [seed]=await s.db.query('UPDATE production_temp_machine_lines SET participation_start_at=?,participation_end_at=? WHERE temp_report_id=?',[...clocks,id]);
+    assert.equal(seed.affectedRows,1);
+    check(await persisted(id),c,c.ok,clocks);
+    const detail=await h.request('GET','/api/production-temp/'+id,{token:c.token});
+    assert.equal(detail.status,200,JSON.stringify(detail.body));
+    assert.ok(detail.body.data.updated_at);
+    const edit=await h.request('PUT','/api/production-temp/'+id,{token:c.token,body:{...body,machine_no:replacement,machine_lines:[{...line,machine_id:m.insertId,machine_code:replacement}],expected_updated_at:detail.body.data.updated_at}});
+    assert.equal(edit.status,200,JSON.stringify(edit.body));
+    check(await persisted(id),{...c,machineId:m.insertId},c.ok,[null,null]);
+  });
+}
