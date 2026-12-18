@@ -1,0 +1,1300 @@
+diff --git a/desktop/package.json b/desktop/package.json
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,194 +1,194 @@
+-{
+-  "name": "ktc-production-control-desktop",
+-  "version": "1.9.26",
+-  "description": "KTC Production Control Desktop - remote FE + shared BE, native Excel/desktop functions",
+-  "main": "electron/launcher.cjs",
+-  "author": "KTC (HANOI) CO., LTD.",
+-  "license": "UNLICENSED",
+-  "private": true,
+-  "repository": {
+-    "type": "git",
+-    "url": "https://github.com/Nan1233/worker-management-system.git"
+-  },
+-  "scripts": {
+-    "start": "electron .",
+-    "dist:win": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --publish never",
+-    "dist:portable": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:setup:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win nsis --x64 --publish never",
+-    "dist:portable:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64",
+-    "check": "node --check electron/launcher.cjs && node --check electron/deploymentProfile.cjs && node --check tests/deployment-profile.test.cjs && node --check electron/main.cjs && node --check tests/renderer-auth-token-source.test.cjs && npm run test:renderer-auth && node --check electron/platformPaths.cjs && node --check scripts/preflight.cjs && node --check scripts/checkPlatformPaths.cjs && node --check electron/preload.cjs && node --check electron/desktopLog.cjs && node --check electron/excelPaths.cjs && node --check electron/authToken.cjs && node --check electron/companyExcelLocal.cjs && node --check electron/productionCalculationEngine.cjs && node --check electron/excelDualLayout.cjs && node --check electron/monthlyWorkbookLocal.cjs && node --check electron/workerReportTemplateLocal.v2.cjs && node --check electron/excelExportContractPatch.v6.cjs && node --check tests/cvk-product-code.test.cjs && node --check tests/workbook1-process-export.test.cjs && node --check scripts/smokeExcel.cjs && npm run check:excel-db-sync && npm run check:platform-paths && node --check scripts/fieldReadiness.cjs && node scripts/fieldReadiness.cjs && node scripts/checkPackagedSharedContract.cjs && node --check electron/autoUpdate.cjs && npm run test:deployment-profile && npm run test:startup-crash && npm run test:startup-performance && npm run test:portable-upgrade && npm run test:bundled-fe && npm run test:packaging-sync && npm run test:setup-auto-update",
+-    "test:machine-time": "node --test tests/export-machine-time.test.cjs",
+-    "test:cvk-export": "node --test tests/cvk-product-code.test.cjs",
+-    "smoke:excel": "npm run test:machine-time && npm run test:cvk-export && npm run test:backup-retention && npm run test:physical-event-metadata && node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs && node scripts/smokeExcel.cjs && npm run test:workbook1 && npm run test:export-parity && npm run test:excel-optimization",
+-    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64",
+-    "check:excel-db-sync": "node scripts/checkExcelDbSync.cjs",
+-    "validate:excel-folder": "node scripts/validateExcelFolder.cjs",
+-    "preflight": "node scripts/preflight.cjs",
+-    "check:platform-paths": "node scripts/checkPlatformPaths.cjs",
+-    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal",
+-    "field:readiness": "npm run preflight && node scripts/fieldReadiness.cjs",
+-    "audit:prod": "npm audit --omit=dev --audit-level=high",
+-    "check:packaged-shared-contract": "node scripts/checkPackagedSharedContract.cjs",
+-    "device:smoke": "node scripts/deviceSmoke.cjs",
+-    "release:signing-check": "node scripts/checkWindowsSigning.cjs",
+-    "dist:win:test": "npm run preflight && npm run smoke:excel && electron-builder --win portable nsis --x64 --publish never",
+-    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.json --win portable nsis --x64 --publish never",
+-    "test:deployment-profile": "node --test tests/deployment-profile.test.cjs",
+-    "test:backup-retention": "node --test tests/excel-backup-retention.test.cjs",
+-    "test:physical-event-metadata": "node --test tests/monthly-workbook-physical-event-metadata.test.cjs",
+-    "test:workbook1": "node --test tests/workbook1-process-export.test.cjs",
+-    "test:renderer-auth": "node --test tests/renderer-auth-token-source.test.cjs",
+-    "dist:portable:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:dir:quick": "electron-builder --win dir --x64 --publish never",
+-    "test:startup-crash": "node --test tests/startup-crash-diagnostics.test.cjs",
+-    "test:startup-performance": "node --test tests/startup-performance.test.cjs",
+-    "test:portable-upgrade": "node --test tests/portable-upgrade-safety.test.cjs",
+-    "test:export-parity": "node --test tests/desktop-web-export-parity.test.cjs",
+-    "dist:setup:quick": "electron-builder --win nsis --x64 --publish never",
+-    "dist:portable:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:portable:optimized:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:setup:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --publish never",
+-    "dist:dir:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --publish never",
+-    "dist:portable:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "dist:setup:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "test:bundled-fe": "node --test tests/bundled-frontend.test.cjs",
+-    "dist:folder:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "dist:folder:bundled-fe:quick": "node scripts/buildBundledFrontend.cjs && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "test:packaging-sync": "node --test tests/packaging-sync.test.cjs",
+-    "test:setup-auto-update": "node --test tests/setup-auto-update.test.cjs",
+-    "release:verify:windows": "node scripts/verifyWindowsRelease.cjs",
+-    "dist:win:verified": "npm run release:signing-check && npm run dist:win && npm run release:verify:windows",
+-    "test:release-signing": "node --test tests/release-signing.test.cjs",
+-    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs"
+-  },
+-  "devDependencies": {
+-    "electron": "45.6.0",
+-    "electron-builder": "26.18.0"
+-  },
+-  "build": {
+-    "appId": "vn.ktc.productioncontrol",
+-    "productName": "KTC Production Control",
+-    "asar": false,
+-    "directories": {
+-      "output": "release"
+-    },
+-    "files": [
+-      "electron/monthlyWorkbookLocal.cjs",
+-      "electron/**/*",
+-      "package.json",
+-      "frontend/dist/**/*"
+-    ],
+-    "win": {
+-      "target": [
+-        {
+-          "target": "nsis",
+-          "arch": [
+-            "x64"
+-          ]
+-        },
+-        {
+-          "target": "portable",
+-          "arch": [
+-            "x64"
+-          ]
+-        }
+-      ],
+-      "icon": "assets/icon.ico",
+-      "signAndEditExecutable": true,
+-      "signExecutable": true,
+-      "requestedExecutionLevel": "asInvoker"
+-    },
+-    "publish": [
+-      {
+-        "provider": "github",
+-        "owner": "Nan1233",
+-        "repo": "worker-management-system"
+-      }
+-    ],
+-    "nsis": {
+-      "oneClick": false,
+-      "allowToChangeInstallationDirectory": true,
+-      "createDesktopShortcut": true,
+-      "createStartMenuShortcut": true,
+-      "shortcutName": "KTC Production Control",
+-      "deleteAppDataOnUninstall": false,
+-      "artifactName": "KTC-Production-Control-Setup.exe",
+-      "perMachine": false
+-    },
+-    "portable": {
+-      "artifactName": "KTC-Production-Control.exe"
+-    },
+-    "compression": "maximum",
+-    "mac": {
+-      "target": [
+-        "dmg",
+-        "zip"
+-      ],
+-      "icon": "assets/icon.png",
+-      "category": "public.app-category.business"
+-    },
+-    "dmg": {
+-      "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
+-    },
+-    "extraResources": [
+-      {
+-        "from": "../backend/templates",
+-        "to": "templates",
+-        "filter": [
+-          "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
+-          "bao-cao-cat-long-export.xlsx",
+-          "bao-cao-mai-do-export.xlsx",
+-          "TT_MAI_TEMPLATE.xlsx",
+-          "TT_DO_TEMPLATE.xlsx",
+-          "01_MAU_MAI.xlsx",
+-          "02_MAU_DO.xlsx",
+-          "03_MAU_KIEM_1.xlsx",
+-          "04_MAU_KIEM_2.xlsx",
+-          "05_MAU_CAN.xlsx",
+-          "06_MAU_EP.xlsx",
+-          "07_MAU_XLBV.xlsx",
+-          "Workbook1.xlsx"
+-        ]
+-      },
+-      {
+-        "from": "../shared",
+-        "to": "shared",
+-        "filter": [
+-          "excelSyncContract.cjs",
+-          "productionOutput.cjs",
+-          "productionMetricPrimitives.cjs",
+-          "reportDetailNormalizer.cjs",
+-          "excelDateKey.cjs",
+-          "inspectionK2Workbook.cjs",
+-          "xlbvSavedSummary.cjs",
+-          "xlbvMappingCandidate.cjs",
+-          "xlbvWorkbookSheets.cjs",
+-          "xlbvWorkbookArithmetic.cjs"
+-        ]
+-      }
+-    ]
+-  },
+-  "dependencies": {
+-    "electron-updater": "6.8.11",
+-    "exceljs": "4.4.0",
+-    "jszip": "3.10.1",
+-    "readable-stream": "3.6.2"
+-  },
+-  "ktcDeploymentEnvironment": "test",
+-  "ktcDisplayVersion": "1.9.18",
+-  "overrides": {
+-    "cross-spawn": "7.1.2",
+-    "exceljs": {
+-      "uuid": "11.1.1"
+-    },
+-    "tar": "8.1.0",
+-    "app-builder-lib": {
+-      "minimatch": "11.0.10"
+-    },
+-    "@electron/universal": {
+-      "minimatch": "11.0.10"
+-    },
+-    "unzipper": "0.12.5"
+-  }
+-}
++{
++  "name": "ktc-production-control-desktop",
++  "version": "1.9.26",
++  "description": "KTC Production Control Desktop - remote FE + shared BE, native Excel/desktop functions",
++  "main": "electron/launcher.cjs",
++  "author": "KTC (HANOI) CO., LTD.",
++  "license": "UNLICENSED",
++  "private": true,
++  "repository": {
++    "type": "git",
++    "url": "https://github.com/Nan1233/worker-management-system.git"
++  },
++  "scripts": {
++    "start": "electron .",
++    "dist:win": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --publish never",
++    "dist:portable": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:setup:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win nsis --x64 --publish never",
++    "dist:portable:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64",
++    "check": "node --check electron/launcher.cjs && node --check electron/deploymentProfile.cjs && node --check tests/deployment-profile.test.cjs && node --check electron/main.cjs && node --check tests/renderer-auth-token-source.test.cjs && npm run test:renderer-auth && node --check electron/platformPaths.cjs && node --check scripts/preflight.cjs && node --check scripts/checkPlatformPaths.cjs && node --check electron/preload.cjs && node --check electron/desktopLog.cjs && node --check electron/excelPaths.cjs && node --check electron/authToken.cjs && node --check electron/companyExcelLocal.cjs && node --check electron/productionCalculationEngine.cjs && node --check electron/excelDualLayout.cjs && node --check electron/monthlyWorkbookLocal.cjs && node --check electron/workerReportTemplateLocal.v2.cjs && node --check electron/excelExportContractPatch.v6.cjs && node --check tests/cvk-product-code.test.cjs && node --check tests/workbook1-process-export.test.cjs && node --check scripts/smokeExcel.cjs && npm run check:excel-db-sync && npm run check:platform-paths && node --check scripts/fieldReadiness.cjs && node scripts/fieldReadiness.cjs && node scripts/checkPackagedSharedContract.cjs && node --check electron/autoUpdate.cjs && npm run test:deployment-profile && npm run test:startup-crash && npm run test:startup-performance && npm run test:portable-upgrade && npm run test:bundled-fe && npm run test:packaging-sync && npm run test:setup-auto-update",
++    "test:machine-time": "node --test tests/export-machine-time.test.cjs",
++    "test:cvk-export": "node --test tests/cvk-product-code.test.cjs",
++    "smoke:excel": "npm run test:machine-time && npm run test:cvk-export && npm run test:backup-retention && npm run test:physical-event-metadata && node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs && node scripts/smokeExcel.cjs && npm run test:workbook1 && npm run test:export-parity && npm run test:excel-optimization",
++    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64",
++    "check:excel-db-sync": "node scripts/checkExcelDbSync.cjs",
++    "validate:excel-folder": "node scripts/validateExcelFolder.cjs",
++    "preflight": "node scripts/preflight.cjs",
++    "check:platform-paths": "node scripts/checkPlatformPaths.cjs",
++    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal",
++    "field:readiness": "npm run preflight && node scripts/fieldReadiness.cjs",
++    "audit:prod": "npm audit --omit=dev --audit-level=high",
++    "check:packaged-shared-contract": "node scripts/checkPackagedSharedContract.cjs",
++    "device:smoke": "node scripts/deviceSmoke.cjs",
++    "release:signing-check": "node scripts/checkWindowsSigning.cjs",
++    "dist:win:test": "npm run preflight && npm run smoke:excel && electron-builder --win portable nsis --x64 --publish never",
++    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.json --win portable nsis --x64 --publish never",
++    "test:deployment-profile": "node --test tests/deployment-profile.test.cjs",
++    "test:backup-retention": "node --test tests/excel-backup-retention.test.cjs",
++    "test:physical-event-metadata": "node --test tests/monthly-workbook-physical-event-metadata.test.cjs",
++    "test:workbook1": "node --test tests/workbook1-process-export.test.cjs",
++    "test:renderer-auth": "node --test tests/renderer-auth-token-source.test.cjs",
++    "dist:portable:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:dir:quick": "electron-builder --win dir --x64 --publish never",
++    "test:startup-crash": "node --test tests/startup-crash-diagnostics.test.cjs",
++    "test:startup-performance": "node --test tests/startup-performance.test.cjs",
++    "test:portable-upgrade": "node --test tests/portable-upgrade-safety.test.cjs",
++    "test:export-parity": "node --test tests/desktop-web-export-parity.test.cjs",
++    "dist:setup:quick": "electron-builder --win nsis --x64 --publish never",
++    "dist:portable:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:portable:optimized:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:setup:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --publish never",
++    "dist:dir:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --publish never",
++    "dist:portable:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "dist:setup:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "test:bundled-fe": "node --test tests/bundled-frontend.test.cjs",
++    "dist:folder:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "dist:folder:bundled-fe:quick": "node scripts/buildBundledFrontend.cjs && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "test:packaging-sync": "node --test tests/packaging-sync.test.cjs",
++    "test:setup-auto-update": "node --test tests/setup-auto-update.test.cjs",
++    "release:verify:windows": "node scripts/verifyWindowsRelease.cjs",
++    "dist:win:verified": "npm run release:signing-check && npm run dist:win && npm run release:verify:windows",
++    "test:release-signing": "node --test tests/release-signing.test.cjs",
++    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs"
++  },
++  "devDependencies": {
++    "electron": "45.6.0",
++    "electron-builder": "26.18.0"
++  },
++  "build": {
++    "appId": "vn.ktc.productioncontrol.test",
++    "productName": "KTC Production Control TEST",
++    "asar": false,
++    "directories": {
++      "output": "release"
++    },
++    "files": [
++      "electron/monthlyWorkbookLocal.cjs",
++      "electron/**/*",
++      "package.json",
++      "frontend/dist/**/*"
++    ],
++    "win": {
++      "target": [
++        {
++          "target": "nsis",
++          "arch": [
++            "x64"
++          ]
++        },
++        {
++          "target": "portable",
++          "arch": [
++            "x64"
++          ]
++        }
++      ],
++      "icon": "assets/icon.ico",
++      "signAndEditExecutable": true,
++      "signExecutable": true,
++      "requestedExecutionLevel": "asInvoker"
++    },
++    "publish": [
++      {
++        "provider": "github",
++        "owner": "Nan1233",
++        "repo": "worker-management-system"
++      }
++    ],
++    "nsis": {
++      "oneClick": false,
++      "allowToChangeInstallationDirectory": true,
++      "createDesktopShortcut": true,
++      "createStartMenuShortcut": true,
++      "shortcutName": "KTC Production Control TEST",
++      "deleteAppDataOnUninstall": false,
++      "artifactName": "KTC-Production-Control-TEST-Setup.exe",
++      "perMachine": false
++    },
++    "portable": {
++      "artifactName": "KTC-Production-Control-TEST.exe"
++    },
++    "compression": "maximum",
++    "mac": {
++      "target": [
++        "dmg",
++        "zip"
++      ],
++      "icon": "assets/icon.png",
++      "category": "public.app-category.business"
++    },
++    "dmg": {
++      "artifactName": "KTC-Production-Control-TEST-${version}-${arch}.dmg"
++    },
++    "extraResources": [
++      {
++        "from": "../backend/templates",
++        "to": "templates",
++        "filter": [
++          "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
++          "bao-cao-cat-long-export.xlsx",
++          "bao-cao-mai-do-export.xlsx",
++          "TT_MAI_TEMPLATE.xlsx",
++          "TT_DO_TEMPLATE.xlsx",
++          "01_MAU_MAI.xlsx",
++          "02_MAU_DO.xlsx",
++          "03_MAU_KIEM_1.xlsx",
++          "04_MAU_KIEM_2.xlsx",
++          "05_MAU_CAN.xlsx",
++          "06_MAU_EP.xlsx",
++          "07_MAU_XLBV.xlsx",
++          "Workbook1.xlsx"
++        ]
++      },
++      {
++        "from": "../shared",
++        "to": "shared",
++        "filter": [
++          "excelSyncContract.cjs",
++          "productionOutput.cjs",
++          "productionMetricPrimitives.cjs",
++          "reportDetailNormalizer.cjs",
++          "excelDateKey.cjs",
++          "inspectionK2Workbook.cjs",
++          "xlbvSavedSummary.cjs",
++          "xlbvMappingCandidate.cjs",
++          "xlbvWorkbookSheets.cjs",
++          "xlbvWorkbookArithmetic.cjs"
++        ]
++      }
++    ]
++  },
++  "dependencies": {
++    "electron-updater": "6.8.11",
++    "exceljs": "4.4.0",
++    "jszip": "3.10.1",
++    "readable-stream": "3.6.2"
++  },
++  "ktcDeploymentEnvironment": "test",
++  "ktcDisplayVersion": "1.9.18",
++  "overrides": {
++    "cross-spawn": "7.1.2",
++    "exceljs": {
++      "uuid": "11.1.1"
++    },
++    "tar": "8.1.0",
++    "app-builder-lib": {
++      "minimatch": "11.0.10"
++    },
++    "@electron/universal": {
++      "minimatch": "11.0.10"
++    },
++    "unzipper": "0.12.5"
++  }
++}
+diff --git a/desktop/electron-builder.production.json b/desktop/electron-builder.production.json
+--- a/desktop/electron-builder.production.json
++++ b/desktop/electron-builder.production.json
+@@ -1,6 +1,106 @@
+-{
+-  "extends": "./package.json",
+-  "extraMetadata": {
+-    "ktcDeploymentEnvironment": "production"
+-  }
+-}
++{
++  "appId": "vn.ktc.productioncontrol",
++  "productName": "KTC Production Control",
++  "asar": false,
++  "directories": {
++    "output": "release"
++  },
++  "files": [
++    "electron/monthlyWorkbookLocal.cjs",
++    "electron/**/*",
++    "package.json",
++    "frontend/dist/**/*"
++  ],
++  "win": {
++    "target": [
++      {
++        "target": "nsis",
++        "arch": [
++          "x64"
++        ]
++      },
++      {
++        "target": "portable",
++        "arch": [
++          "x64"
++        ]
++      }
++    ],
++    "icon": "assets/icon.ico",
++    "signAndEditExecutable": true,
++    "signExecutable": true,
++    "requestedExecutionLevel": "asInvoker"
++  },
++  "publish": [
++    {
++      "provider": "github",
++      "owner": "Nan1233",
++      "repo": "worker-management-system"
++    }
++  ],
++  "nsis": {
++    "oneClick": false,
++    "allowToChangeInstallationDirectory": true,
++    "createDesktopShortcut": true,
++    "createStartMenuShortcut": true,
++    "shortcutName": "KTC Production Control",
++    "deleteAppDataOnUninstall": false,
++    "artifactName": "KTC-Production-Control-Setup.exe",
++    "perMachine": false
++  },
++  "portable": {
++    "artifactName": "KTC-Production-Control.exe"
++  },
++  "compression": "maximum",
++  "mac": {
++    "target": [
++      "dmg",
++      "zip"
++    ],
++    "icon": "assets/icon.png",
++    "category": "public.app-category.business"
++  },
++  "dmg": {
++    "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
++  },
++  "extraResources": [
++    {
++      "from": "../backend/templates",
++      "to": "templates",
++      "filter": [
++        "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
++        "bao-cao-cat-long-export.xlsx",
++        "bao-cao-mai-do-export.xlsx",
++        "TT_MAI_TEMPLATE.xlsx",
++        "TT_DO_TEMPLATE.xlsx",
++        "01_MAU_MAI.xlsx",
++        "02_MAU_DO.xlsx",
++        "03_MAU_KIEM_1.xlsx",
++        "04_MAU_KIEM_2.xlsx",
++        "05_MAU_CAN.xlsx",
++        "06_MAU_EP.xlsx",
++        "07_MAU_XLBV.xlsx",
++        "Workbook1.xlsx"
++      ]
++    },
++    {
++      "from": "../shared",
++      "to": "shared",
++      "filter": [
++        "excelSyncContract.cjs",
++        "productionOutput.cjs",
++        "productionMetricPrimitives.cjs",
++        "reportDetailNormalizer.cjs",
++        "excelDateKey.cjs",
++        "inspectionK2Workbook.cjs",
++        "xlbvSavedSummary.cjs",
++        "xlbvMappingCandidate.cjs",
++        "xlbvWorkbookSheets.cjs",
++        "xlbvWorkbookArithmetic.cjs"
++      ]
++    }
++  ],
++  "extraMetadata": {
++    "ktcDeploymentEnvironment": "production"
++  }
++}
+diff --git a/desktop/electron-builder.store.cjs b/desktop/electron-builder.store.cjs
+--- a/desktop/electron-builder.store.cjs
++++ b/desktop/electron-builder.store.cjs
+@@ -1,23 +1,28 @@
+-'use strict';
+-const { build } = require('./package.json');
+-const required = (key) => {
+-  const value = String(process.env[key] || '').trim();
+-  if (!value) throw new Error('Missing Partner Center setting: ' + key);
+-  return value;
+-};
+-module.exports = {
+-  ...build,
+-  directories: { ...build.directories, output: 'release-store' },
+-  asar: true,
+-  publish: null,
+-  extraMetadata: { ktcDeploymentEnvironment: 'test', ktcBundledFrontend: true, ktcStoreDistribution: true },
+-  win: { ...build.win, target: [{ target: 'appx', arch: ['x64'] }] },
+-  appx: {
+-    identityName: required('KTC_STORE_IDENTITY_NAME'),
+-    publisher: required('KTC_STORE_PUBLISHER'),
+-    publisherDisplayName: required('KTC_STORE_PUBLISHER_DISPLAY_NAME'),
+-    applicationId: required('KTC_STORE_APPLICATION_ID'),
+-    displayName: 'KTC Production Control',
+-    artifactName: 'KTC-Store-TEST-${version}-${arch}.${ext}'
+-  }
+-};
++'use strict';
++const { build } = require('./package.json');
++const required = (key) => {
++  const value = String(process.env[key] || '').trim();
++  if (!value) throw new Error('Missing Partner Center setting: ' + key);
++  return value;
++};
++module.exports = {
++  ...build,
++  appId: 'vn.ktc.productioncontrol',
++  productName: 'KTC Production Control',
++  nsis: { ...build.nsis, shortcutName: 'KTC Production Control', artifactName: 'KTC-Production-Control-Setup.exe' },
++  portable: { ...build.portable, artifactName: 'KTC-Production-Control.exe' },
++  dmg: { ...build.dmg, artifactName: 'KTC-Production-Control-${version}-${arch}.dmg' },
++  directories: { ...build.directories, output: 'release-store' },
++  asar: true,
++  publish: null,
++  extraMetadata: { ktcDeploymentEnvironment: 'test', ktcBundledFrontend: true, ktcStoreDistribution: true },
++  win: { ...build.win, target: [{ target: 'appx', arch: ['x64'] }] },
++  appx: {
++    identityName: required('KTC_STORE_IDENTITY_NAME'),
++    publisher: required('KTC_STORE_PUBLISHER'),
++    publisherDisplayName: required('KTC_STORE_PUBLISHER_DISPLAY_NAME'),
++    applicationId: required('KTC_STORE_APPLICATION_ID'),
++    displayName: 'KTC Production Control',
++    artifactName: 'KTC-Store-TEST-${version}-${arch}.${ext}'
++  }
++};
+diff --git a/desktop/scripts/ensureBetaUpdateManifest.cjs b/desktop/scripts/ensureBetaUpdateManifest.cjs
+--- a/desktop/scripts/ensureBetaUpdateManifest.cjs
++++ b/desktop/scripts/ensureBetaUpdateManifest.cjs
+@@ -1,98 +1,98 @@
+-'use strict';
+-
+-// The TEST release workflow builds with --publish never to prevent any asset
+-// from being uploaded before test/manifest checks. electron-builder v26 can
+-// leave out beta.yml in that mode, so generate it from the actual NSIS bytes.
+-// Never copy latest.yml from production or reuse hashes from another build.
+-const fs = require('node:fs');
+-const path = require('node:path');
+-const { createHash } = require('node:crypto');
+-
+-const INSTALLER = 'KTC-Production-Control-Setup.exe';
+-const BLOCKMAP = INSTALLER + '.blockmap';
+-const MANIFEST = 'beta.yml';
+-
+-async function hashFile(filepath) {
+-  const stream = fs.createReadStream(filepath);
+-  const hash = createHash('sha512');
+-  for await (const chunk of stream) hash.update(chunk);
+-  return hash.digest('base64');
+-}
+-
+-function ensurePresent(file) {
+-  const stat = fs.statSync(file, { throwIfNoEntry: false });
+-  if (!stat?.isFile() || stat.size <= 0) throw new Error('Missing or empty TEST release asset: ' + file);
+-  return stat.size;
+-}
+-
+-async function ensureBetaManifest({ directory, version, verifyPackaged = false }) {
+-  if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version || '')) {
+-    throw new Error('Invalid TEST beta version: ' + version);
+-  }
+-  const installerPath = path.join(directory, INSTALLER);
+-  const blockmapPath = path.join(directory, BLOCKMAP);
+-  const manifestPath = path.join(directory, MANIFEST);
+-  const size = ensurePresent(installerPath);
+-  ensurePresent(blockmapPath);
+-  const sha512 = await hashFile(installerPath);
+-  if (!/^[A-Za-z0-9+/]{86}==$/.test(sha512) && !/^[A-Za-z0-9+/]{86}=$/.test(sha512)) {
+-    throw new Error('Invalid base64 SHA-512 for installer');
+-  }
+-
+-  let manifest = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, 'utf8') : '';
+-  if (!manifest.trim()) {
+-    manifest = [
+-      'version: ' + version,
+-      'files:',
+-      '  - url: ' + INSTALLER,
+-      '    sha512: ' + sha512,
+-      '    size: ' + size,
+-      'path: ' + INSTALLER,
+-      'sha512: ' + sha512,
+-      "releaseDate: '" + new Date().toISOString() + "'",
+-      ''
+-    ].join('\n');
+-    fs.writeFileSync(manifestPath, manifest, { encoding: 'utf8', flag: 'wx' });
+-  }
+-
+-  const versionMatch = /^version:\s*['"]?([^\s'"]+)/m.exec(manifest);
+-  const hashes = [...manifest.matchAll(/^\s*sha512:\s*(\S+)\s*$/gm)].map(match => match[1]);
+-  const urlMatch = /^\s*-\s*url:\s*['"]?([^\s'"]+)/m.exec(manifest);
+-  const pathMatch = /^path:\s*['"]?([^\s'"]+)/m.exec(manifest);
+-  const sizeMatch = /^\s+size:\s*(\d+)\s*$/m.exec(manifest);
+-  if (versionMatch?.[1] !== version
+-    || urlMatch?.[1] !== INSTALLER
+-    || pathMatch?.[1] !== INSTALLER
+-    || sizeMatch?.[1] !== String(size)
+-    || hashes.length < 1
+-    || hashes.some(value => value !== sha512)) {
+-    throw new Error('TEST beta.yml does not match the actual NSIS Setup bytes/version; refusing release.');
+-  }
+-  if (verifyPackaged) {
+-    const embeddedConfig = path.join(directory, 'win-unpacked', 'resources', 'app-update.yml');
+-    ensurePresent(embeddedConfig);
+-    const config = fs.readFileSync(embeddedConfig, 'utf8');
+-    if (!/^provider:\s*github\s*$/m.test(config)
+-      || !/^owner:\s*Nan1233\s*$/m.test(config)
+-      || !/^repo:\s*worker-management-system\s*$/m.test(config)
+-      || (/^channel:\s*(\S+)/m.test(config) && !/^channel:\s*beta\s*$/m.test(config))) {
+-      throw new Error('The packaged Desktop does not use the expected GitHub beta update feed.');
+-    }
+-  }
+-  console.log('TEST beta update manifest verified:', { version, installer: INSTALLER, size, hashPrefix: sha512.slice(0, 12) });
+-  return { manifestPath, size, sha512 };
+-}
+-
+-function parseArgs(argv) {
+-  const value = (flag) => argv[argv.indexOf(flag) + 1];
+-  return { version: value('--version'), directory: path.resolve(value('--directory') || 'release'), verifyPackaged: argv.includes('--verify-packaged') };
+-}
+-
+-if (require.main === module) {
+-  ensureBetaManifest(parseArgs(process.argv.slice(2))).catch(error => {
+-    console.error(error.message);
+-    process.exitCode = 1;
+-  });
+-}
+-
+-module.exports = { ensureBetaManifest };
++'use strict';
++
++// The TEST release workflow builds with --publish never to prevent any asset
++// from being uploaded before test/manifest checks. electron-builder v26 can
++// leave out beta.yml in that mode, so generate it from the actual NSIS bytes.
++// Never copy latest.yml from production or reuse hashes from another build.
++const fs = require('node:fs');
++const path = require('node:path');
++const { createHash } = require('node:crypto');
++
++const INSTALLER = 'KTC-Production-Control-TEST-Setup.exe';
++const BLOCKMAP = INSTALLER + '.blockmap';
++const MANIFEST = 'beta.yml';
++
++async function hashFile(filepath) {
++  const stream = fs.createReadStream(filepath);
++  const hash = createHash('sha512');
++  for await (const chunk of stream) hash.update(chunk);
++  return hash.digest('base64');
++}
++
++function ensurePresent(file) {
++  const stat = fs.statSync(file, { throwIfNoEntry: false });
++  if (!stat?.isFile() || stat.size <= 0) throw new Error('Missing or empty TEST release asset: ' + file);
++  return stat.size;
++}
++
++async function ensureBetaManifest({ directory, version, verifyPackaged = false }) {
++  if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version || '')) {
++    throw new Error('Invalid TEST beta version: ' + version);
++  }
++  const installerPath = path.join(directory, INSTALLER);
++  const blockmapPath = path.join(directory, BLOCKMAP);
++  const manifestPath = path.join(directory, MANIFEST);
++  const size = ensurePresent(installerPath);
++  ensurePresent(blockmapPath);
++  const sha512 = await hashFile(installerPath);
++  if (!/^[A-Za-z0-9+/]{86}==$/.test(sha512) && !/^[A-Za-z0-9+/]{86}=$/.test(sha512)) {
++    throw new Error('Invalid base64 SHA-512 for installer');
++  }
++
++  let manifest = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, 'utf8') : '';
++  if (!manifest.trim()) {
++    manifest = [
++      'version: ' + version,
++      'files:',
++      '  - url: ' + INSTALLER,
++      '    sha512: ' + sha512,
++      '    size: ' + size,
++      'path: ' + INSTALLER,
++      'sha512: ' + sha512,
++      "releaseDate: '" + new Date().toISOString() + "'",
++      ''
++    ].join('\n');
++    fs.writeFileSync(manifestPath, manifest, { encoding: 'utf8', flag: 'wx' });
++  }
++
++  const versionMatch = /^version:\s*['"]?([^\s'"]+)/m.exec(manifest);
++  const hashes = [...manifest.matchAll(/^\s*sha512:\s*(\S+)\s*$/gm)].map(match => match[1]);
++  const urlMatch = /^\s*-\s*url:\s*['"]?([^\s'"]+)/m.exec(manifest);
++  const pathMatch = /^path:\s*['"]?([^\s'"]+)/m.exec(manifest);
++  const sizeMatch = /^\s+size:\s*(\d+)\s*$/m.exec(manifest);
++  if (versionMatch?.[1] !== version
++    || urlMatch?.[1] !== INSTALLER
++    || pathMatch?.[1] !== INSTALLER
++    || sizeMatch?.[1] !== String(size)
++    || hashes.length < 1
++    || hashes.some(value => value !== sha512)) {
++    throw new Error('TEST beta.yml does not match the actual NSIS Setup bytes/version; refusing release.');
++  }
++  if (verifyPackaged) {
++    const embeddedConfig = path.join(directory, 'win-unpacked', 'resources', 'app-update.yml');
++    ensurePresent(embeddedConfig);
++    const config = fs.readFileSync(embeddedConfig, 'utf8');
++    if (!/^provider:\s*github\s*$/m.test(config)
++      || !/^owner:\s*Nan1233\s*$/m.test(config)
++      || !/^repo:\s*worker-management-system\s*$/m.test(config)
++      || (/^channel:\s*(\S+)/m.test(config) && !/^channel:\s*beta\s*$/m.test(config))) {
++      throw new Error('The packaged Desktop does not use the expected GitHub beta update feed.');
++    }
++  }
++  console.log('TEST beta update manifest verified:', { version, installer: INSTALLER, size, hashPrefix: sha512.slice(0, 12) });
++  return { manifestPath, size, sha512 };
++}
++
++function parseArgs(argv) {
++  const value = (flag) => argv[argv.indexOf(flag) + 1];
++  return { version: value('--version'), directory: path.resolve(value('--directory') || 'release'), verifyPackaged: argv.includes('--verify-packaged') };
++}
++
++if (require.main === module) {
++  ensureBetaManifest(parseArgs(process.argv.slice(2))).catch(error => {
++    console.error(error.message);
++    process.exitCode = 1;
++  });
++}
++
++module.exports = { ensureBetaManifest };
+diff --git a/desktop/tests/test-beta-update-manifest.test.cjs b/desktop/tests/test-beta-update-manifest.test.cjs
+--- a/desktop/tests/test-beta-update-manifest.test.cjs
++++ b/desktop/tests/test-beta-update-manifest.test.cjs
+@@ -1,48 +1,48 @@
+-'use strict';
+-const test = require('node:test');
+-const assert = require('node:assert/strict');
+-const os = require('node:os');
+-const fs = require('node:fs');
+-const path = require('node:path');
+-const { ensureBetaManifest } = require('../scripts/ensureBetaUpdateManifest.cjs');
+-
+-function fixture() {
+-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-beta-update-'));
+-  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-Setup.exe'), Buffer.from('simulated NSIS setup bytes'));
+-  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-Setup.exe.blockmap'), Buffer.from('blockmap'));
+-  return directory;
+-}
+-
+-test('beta manifest is generated from installer bytes and checked on the second pass', async (t) => {
+-  const directory = fixture();
+-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+-  const a = await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
+-  assert.equal(a.size, Buffer.byteLength('simulated NSIS setup bytes'));
+-  const yml = fs.readFileSync(a.manifestPath, 'utf8');
+-  assert.match(yml, /^version: 1\.9\.18-beta\.1$/m);
+-  assert.match(yml, /^path: KTC-Production-Control-Setup\.exe$/m);
+-  assert.match(yml, /^\s+size: 26$/m);
+-  assert.equal((yml.match(/sha512:/g) || []).length, 2);
+-  const b = await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
+-  assert.equal(b.sha512, a.sha512);
+-});
+-
+-test('a stale beta manifest never authorizes a changed installer', async (t) => {
+-  const directory = fixture();
+-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+-  await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
+-  fs.appendFileSync(path.join(directory, 'KTC-Production-Control-Setup.exe'), 'changed');
+-  await assert.rejects(
+-    ensureBetaManifest({ directory, version: '1.9.18-beta.1' }),
+-    /does not match/
+-  );
+-});
+-
+-test('release refuses to generate metadata without blockmap or with invalid version', async (t) => {
+-  const directory = fixture();
+-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+-  await assert.rejects(ensureBetaManifest({ directory, version: 'e.g. 1.9.18-beta.1' }), /Invalid/);
+-  fs.rmSync(path.join(directory, 'KTC-Production-Control-Setup.exe.blockmap'));
+-  await assert.rejects(ensureBetaManifest({ directory, version: '1.9.18-beta.1' }), /Missing/);
+-  assert.equal(fs.existsSync(path.join(directory, 'beta.yml')), false);
+-});
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const os = require('node:os');
++const fs = require('node:fs');
++const path = require('node:path');
++const { ensureBetaManifest } = require('../scripts/ensureBetaUpdateManifest.cjs');
++
++function fixture() {
++  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-beta-update-'));
++  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe'), Buffer.from('simulated NSIS setup bytes'));
++  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe.blockmap'), Buffer.from('blockmap'));
++  return directory;
++}
++
++test('beta manifest is generated from installer bytes and checked on the second pass', async (t) => {
++  const directory = fixture();
++  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
++  const a = await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
++  assert.equal(a.size, Buffer.byteLength('simulated NSIS setup bytes'));
++  const yml = fs.readFileSync(a.manifestPath, 'utf8');
++  assert.match(yml, /^version: 1\.9\.18-beta\.1$/m);
++  assert.match(yml, /^path: KTC-Production-Control-TEST-Setup\.exe$/m);
++  assert.match(yml, /^\s+size: 26$/m);
++  assert.equal((yml.match(/sha512:/g) || []).length, 2);
++  const b = await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
++  assert.equal(b.sha512, a.sha512);
++});
++
++test('a stale beta manifest never authorizes a changed installer', async (t) => {
++  const directory = fixture();
++  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
++  await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
++  fs.appendFileSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe'), 'changed');
++  await assert.rejects(
++    ensureBetaManifest({ directory, version: '1.9.18-beta.1' }),
++    /does not match/
++  );
++});
++
++test('release refuses to generate metadata without blockmap or with invalid version', async (t) => {
++  const directory = fixture();
++  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
++  await assert.rejects(ensureBetaManifest({ directory, version: 'e.g. 1.9.18-beta.1' }), /Invalid/);
++  fs.rmSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe.blockmap'));
++  await assert.rejects(ensureBetaManifest({ directory, version: '1.9.18-beta.1' }), /Missing/);
++  assert.equal(fs.existsSync(path.join(directory, 'beta.yml')), false);
++});
+diff --git a/.github/workflows/build-desktop-exe.yml b/.github/workflows/build-desktop-exe.yml
+--- a/.github/workflows/build-desktop-exe.yml
++++ b/.github/workflows/build-desktop-exe.yml
+@@ -1,112 +1,112 @@
+-name: Build KTC Desktop (Bundled FE TEST)
+-
+-on:
+-  # Automatic TEST builds paused for architecture audit.
+-  workflow_dispatch:
+-
+-permissions:
+-  contents: write
+-
+-concurrency:
+-  group: ktc-desktop-test-${{ github.ref }}
+-  cancel-in-progress: true
+-
+-jobs:
+-  build-windows:
+-    if: github.ref == 'refs/heads/test'
+-    runs-on: windows-latest
+-    timeout-minutes: 75
+-    defaults:
+-      run:
+-        working-directory: desktop
+-    steps:
+-      - name: Checkout exact branch commit
+-        uses: actions/checkout@v4
+-
+-      - name: Setup Node.js
+-        uses: actions/setup-node@v4
+-        with:
+-          node-version: '22'
+-          cache: npm
+-          cache-dependency-path: desktop/package-lock.json
+-
+-      - name: Install Desktop dependencies
+-        run: npm ci --no-audit --no-fund
+-
+-      - name: Check desktop source and startup safeguards
+-        run: npm run check
+-
+-      - name: Compile latest TEST frontend (includes Approved 20/page)
+-        run: node scripts/buildBundledFrontend.cjs
+-
+-      - name: Verify bundled frontend exists
+-        shell: pwsh
+-        run: |
+-          if (-not (Test-Path 'frontend/dist/index.html')) { throw 'Bundled frontend missing' }
+-
+-      - name: Run Excel regression tests
+-        run: npm run smoke:excel
+-
+-      - name: Build both Setup and single-file Portable (bundled FE)
+-        run: npx electron-builder --win nsis portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never
+-
+-      - name: Check EXEs and SHA256
+-        shell: pwsh
+-        run: |
+-          foreach ($file in @('release/KTC-Production-Control-Setup.exe','release/KTC-Production-Control.exe')) {
+-            if (-not (Test-Path $file)) { throw "Missing EXE: $file" }
+-            Get-FileHash $file -Algorithm SHA256 | Format-List
+-          }
+-
+-      - name: Build unpacked portable folder (fastest repeat launches)
+-        run: npx electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
+-
+-      - name: Upload unpacked Portable folder
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-Portable-Unpacked-BundledFE-test
+-          path: desktop/release/win-unpacked/**
+-          if-no-files-found: error
+-          retention-days: 14
+-
+-      - name: Upload Setup EXE
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-Setup-BundledFE-test
+-          path: desktop/release/KTC-Production-Control-Setup.exe
+-          if-no-files-found: error
+-          retention-days: 14
+-
+-      - name: Upload Portable EXE
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-Portable-BundledFE-test
+-          path: desktop/release/KTC-Production-Control.exe
+-          if-no-files-found: error
+-          retention-days: 14
+-
+-      - name: Publish TEST installer to Beta channel
+-        if: github.ref == 'refs/heads/test'
+-        shell: pwsh
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: |
+-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+-          $tag = "v$version-beta"
+-          $setup = 'release/KTC-Production-Control-Setup.exe'
+-          $blockmap = "$setup.blockmap"
+-          $metadata = 'release/beta.yml'
+-          if (-not (Test-Path $metadata)) {
+-            if (-not (Test-Path 'release/latest.yml')) { throw 'Update metadata missing' }
+-            Copy-Item 'release/latest.yml' $metadata
+-          }
+-          foreach ($file in @($setup, $blockmap, $metadata)) {
+-            if (-not (Test-Path $file)) { throw "Missing update asset: $file" }
+-          }
+-          $existing = gh release view $tag --repo "${{ github.repository }}" --json tagName,isPrerelease 2>$null
+-          if ($LASTEXITCODE -eq 0) {
+-            Write-Host "Version $version already released; skipping publication. Bump version for a new update."
+-            exit 0
+-          }
+-          gh release create $tag $setup $blockmap $metadata --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "KTC Desktop TEST $version" --notes "TEST build from ${{ github.sha }}. Beta channel only." --prerelease --latest=false
+-          if ($LASTEXITCODE -ne 0) { throw 'Beta release failed' }
++name: Build KTC Desktop (Bundled FE TEST)
++
++on:
++  # Automatic TEST builds paused for architecture audit.
++  workflow_dispatch:
++
++permissions:
++  contents: write
++
++concurrency:
++  group: ktc-desktop-test-${{ github.ref }}
++  cancel-in-progress: true
++
++jobs:
++  build-windows:
++    if: github.ref == 'refs/heads/test'
++    runs-on: windows-latest
++    timeout-minutes: 75
++    defaults:
++      run:
++        working-directory: desktop
++    steps:
++      - name: Checkout exact branch commit
++        uses: actions/checkout@v4
++
++      - name: Setup Node.js
++        uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++          cache: npm
++          cache-dependency-path: desktop/package-lock.json
++
++      - name: Install Desktop dependencies
++        run: npm ci --no-audit --no-fund
++
++      - name: Check desktop source and startup safeguards
++        run: npm run check
++
++      - name: Compile latest TEST frontend (includes Approved 20/page)
++        run: node scripts/buildBundledFrontend.cjs
++
++      - name: Verify bundled frontend exists
++        shell: pwsh
++        run: |
++          if (-not (Test-Path 'frontend/dist/index.html')) { throw 'Bundled frontend missing' }
++
++      - name: Run Excel regression tests
++        run: npm run smoke:excel
++
++      - name: Build both Setup and single-file Portable (bundled FE)
++        run: npx electron-builder --win nsis portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never
++
++      - name: Check EXEs and SHA256
++        shell: pwsh
++        run: |
++          foreach ($file in @('release/KTC-Production-Control-TEST-Setup.exe','release/KTC-Production-Control-TEST.exe')) {
++            if (-not (Test-Path $file)) { throw "Missing EXE: $file" }
++            Get-FileHash $file -Algorithm SHA256 | Format-List
++          }
++
++      - name: Build unpacked portable folder (fastest repeat launches)
++        run: npx electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
++
++      - name: Upload unpacked Portable folder
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-Portable-Unpacked-BundledFE-test
++          path: desktop/release/win-unpacked/**
++          if-no-files-found: error
++          retention-days: 14
++
++      - name: Upload Setup EXE
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-Setup-BundledFE-test
++          path: desktop/release/KTC-Production-Control-TEST-Setup.exe
++          if-no-files-found: error
++          retention-days: 14
++
++      - name: Upload Portable EXE
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-Portable-BundledFE-test
++          path: desktop/release/KTC-Production-Control-TEST.exe
++          if-no-files-found: error
++          retention-days: 14
++
++      - name: Publish TEST installer to Beta channel
++        if: github.ref == 'refs/heads/test'
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: |
++          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
++          $tag = "v$version-beta"
++          $setup = 'release/KTC-Production-Control-TEST-Setup.exe'
++          $blockmap = "$setup.blockmap"
++          $metadata = 'release/beta.yml'
++          if (-not (Test-Path $metadata)) {
++            if (-not (Test-Path 'release/latest.yml')) { throw 'Update metadata missing' }
++            Copy-Item 'release/latest.yml' $metadata
++          }
++          foreach ($file in @($setup, $blockmap, $metadata)) {
++            if (-not (Test-Path $file)) { throw "Missing update asset: $file" }
++          }
++          $existing = gh release view $tag --repo "${{ github.repository }}" --json tagName,isPrerelease 2>$null
++          if ($LASTEXITCODE -eq 0) {
++            Write-Host "Version $version already released; skipping publication. Bump version for a new update."
++            exit 0
++          }
++          gh release create $tag $setup $blockmap $metadata --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "KTC Desktop TEST $version" --notes "TEST build from ${{ github.sha }}. Beta channel only." --prerelease --latest=false
++          if ($LASTEXITCODE -ne 0) { throw 'Beta release failed' }
+diff --git a/.github/workflows/publish-desktop-test-beta.yml b/.github/workflows/publish-desktop-test-beta.yml
+--- a/.github/workflows/publish-desktop-test-beta.yml
++++ b/.github/workflows/publish-desktop-test-beta.yml
+@@ -1,84 +1,84 @@
+-name: Publish KTC TEST Setup auto-update (beta)
+-
+-# A controlled release only. Normal push builds remain artifacts, not updates.
+-on:
+-  workflow_dispatch:
+-
+-permissions:
+-  contents: write
+-
+-concurrency:
+-  group: ktc-test-beta-release
+-  cancel-in-progress: false
+-
+-jobs:
+-  publish-test-setup:
+-    if: github.ref == 'refs/heads/test'
+-    runs-on: windows-latest
+-    timeout-minutes: 90
+-    defaults:
+-      run:
+-        working-directory: desktop
+-    steps:
+-      - uses: actions/checkout@v4
+-        with:
+-          persist-credentials: false
+-
+-      - uses: actions/setup-node@v4
+-        with:
+-          node-version: '22'
+-          cache: npm
+-          cache-dependency-path: desktop/package-lock.json
+-
+-      - name: Verify automatic beta version calculation
+-        run: node --test tests/test-beta-version-resolution.test.cjs
+-
+-      - name: Select next beta release version automatically
+-        shell: pwsh
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: node scripts/resolveTestBetaVersion.cjs
+-
+-      - name: Install dependencies
+-        run: npm ci --no-audit --no-fund
+-
+-      - name: Stamp release version in package metadata (no repository commit)
+-        shell: pwsh
+-        run: npm version $env:RELEASE_VERSION --no-git-tag-version
+-
+-      - name: Build bundled TEST frontend
+-        run: node scripts/buildBundledFrontend.cjs
+-
+-      - name: Validate app and Excel exports
+-        run: |
+-          npm run check
+-          npm run smoke:excel
+-          node --test tests/test-beta-update-manifest.test.cjs
+-
+-      - name: Build Setup and beta update metadata
+-        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
+-
+-      - name: Generate and verify TEST beta update manifest
+-        shell: pwsh
+-        run: node scripts/ensureBetaUpdateManifest.cjs --version $env:RELEASE_VERSION --directory release --verify-packaged
+-
+-      - name: Publish GitHub prerelease with beta.yml
+-        shell: pwsh
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: |
+-          gh release create "v$env:RELEASE_VERSION" `
+-            "release/KTC-Production-Control-Setup.exe" `
+-            "release/KTC-Production-Control-Setup.exe.blockmap" `
+-            "release/beta.yml" `
+-            --repo "${{ github.repository }}" `
+-            --prerelease --latest=false `
+-            --title "KTC TEST $env:RELEASE_VERSION" `
+-            --notes "TEST desktop installer auto-update. Does not target production clients."
+-
+-      - name: Archive installed-version Setup
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
+-          path: desktop/release/KTC-Production-Control-Setup.exe
+-          retention-days: 30
++name: Publish KTC TEST Setup auto-update (beta)
++
++# A controlled release only. Normal push builds remain artifacts, not updates.
++on:
++  workflow_dispatch:
++
++permissions:
++  contents: write
++
++concurrency:
++  group: ktc-test-beta-release
++  cancel-in-progress: false
++
++jobs:
++  publish-test-setup:
++    if: github.ref == 'refs/heads/test'
++    runs-on: windows-latest
++    timeout-minutes: 90
++    defaults:
++      run:
++        working-directory: desktop
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++          cache: npm
++          cache-dependency-path: desktop/package-lock.json
++
++      - name: Verify automatic beta version calculation
++        run: node --test tests/test-beta-version-resolution.test.cjs
++
++      - name: Select next beta release version automatically
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: node scripts/resolveTestBetaVersion.cjs
++
++      - name: Install dependencies
++        run: npm ci --no-audit --no-fund
++
++      - name: Stamp release version in package metadata (no repository commit)
++        shell: pwsh
++        run: npm version $env:RELEASE_VERSION --no-git-tag-version
++
++      - name: Build bundled TEST frontend
++        run: node scripts/buildBundledFrontend.cjs
++
++      - name: Validate app and Excel exports
++        run: |
++          npm run check
++          npm run smoke:excel
++          node --test tests/test-beta-update-manifest.test.cjs
++
++      - name: Build Setup and beta update metadata
++        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
++
++      - name: Generate and verify TEST beta update manifest
++        shell: pwsh
++        run: node scripts/ensureBetaUpdateManifest.cjs --version $env:RELEASE_VERSION --directory release --verify-packaged
++
++      - name: Publish GitHub prerelease with beta.yml
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: |
++          gh release create "v$env:RELEASE_VERSION" `
++            "release/KTC-Production-Control-TEST-Setup.exe" `
++            "release/KTC-Production-Control-TEST-Setup.exe.blockmap" `
++            "release/beta.yml" `
++            --repo "${{ github.repository }}" `
++            --prerelease --latest=false `
++            --title "KTC TEST $env:RELEASE_VERSION" `
++            --notes "TEST desktop installer auto-update. Does not target production clients."
++
++      - name: Archive installed-version Setup
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
++          path: desktop/release/KTC-Production-Control-TEST-Setup.exe
++          retention-days: 30
+diff --git a/desktop/tests/desktop-packaging-identity.test.cjs b/desktop/tests/desktop-packaging-identity.test.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/tests/desktop-packaging-identity.test.cjs
+@@ -0,0 +1,32 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const base = require('../package.json').build;
++const beta = require('../electron-builder.test-beta.cjs');
++const main = require('../electron-builder.production.json');
++const acceptance = require('../electron-builder.task18.json');
++test('TEST and beta use isolated packaging identity', () => {
++  for (const config of [base, beta]) {
++    assert.equal(config.appId, 'vn.ktc.productioncontrol.test');
++    assert.equal(config.productName, 'KTC Production Control TEST');
++    assert.equal(config.nsis.shortcutName, 'KTC Production Control TEST');
++    assert.equal(config.nsis.artifactName, 'KTC-Production-Control-TEST-Setup.exe');
++    assert.equal(config.portable.artifactName, 'KTC-Production-Control-TEST.exe');
++    assert.equal(config.nsis.deleteAppDataOnUninstall, false);
++  }
++});
++test('MAIN retains legacy identity and production metadata', () => {
++  assert.equal(main.appId, 'vn.ktc.productioncontrol');
++  assert.equal(main.productName, 'KTC Production Control');
++  assert.equal(main.nsis.shortcutName, 'KTC Production Control');
++  assert.equal(main.nsis.artifactName, 'KTC-Production-Control-Setup.exe');
++  assert.equal(main.portable.artifactName, 'KTC-Production-Control.exe');
++  assert.equal(main.extraMetadata.ktcDeploymentEnvironment, 'production');
++  for (const key of ['appId', 'productName']) assert.notEqual(main[key], base[key]);
++  assert.deepEqual(main.extraResources, base.extraResources);
++});
++test('Task18 retains independent acceptance identity', () => {
++  assert.equal(acceptance.appId, 'vn.ktc.productioncontrol.task18');
++  assert.equal(acceptance.nsis.artifactName, 'KTC-Task18-Setup.exe');
++  assert.equal(acceptance.publish, null);
++});
