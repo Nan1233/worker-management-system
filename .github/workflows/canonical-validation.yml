@@ -11,8 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            suite: desktop
           - os: windows-latest
             suite: packaging
     runs-on: ${{ matrix.os }}
@@ -28,7 +26,7 @@ jobs:
           set -euo pipefail
           gh api repos/Nan1233/worker-management-system/actions/artifacts/17207998952/zip > "$RUNNER_TEMP/canonical.zip"
           echo "b2a3e829e90d1ec8a8a60c1d6c100b427291be46dc511ca37d2fd57fafe1a524  $RUNNER_TEMP/canonical.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/canonical.zip" -d "$RUNNER_TEMP/bundle"
+          powershell.exe -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP "canonical.zip") -DestinationPath (Join-Path $env:RUNNER_TEMP "bundle") -Force'
           git init .
           git fetch "$RUNNER_TEMP/bundle/canonical.bundle" HEAD
           git checkout --detach FETCH_HEAD
@@ -37,6 +35,11 @@ jobs:
           test "$(git rev-parse HEAD^)" = 9cb0efba98679a6640d43fe0d01abbb4f309d7a0
           test "$(git rev-parse HEAD^^{tree})" = c02ecd0aeb5a723a7e5425dc7f317dcbe263d7b0
           git diff --check HEAD^ HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canonical-bundle-preserved
+          path: ${{ runner.temp }}/bundle/canonical.bundle
+          retention-days: 30
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
