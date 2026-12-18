@@ -1,0 +1,697 @@
+diff --git a/desktop/package.json b/desktop/package.json
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,194 +1,188 @@
+-{
+-  "name": "ktc-production-control-desktop",
+-  "version": "1.9.26",
+-  "description": "KTC Production Control Desktop - remote FE + shared BE, native Excel/desktop functions",
+-  "main": "electron/launcher.cjs",
+-  "author": "KTC (HANOI) CO., LTD.",
+-  "license": "UNLICENSED",
+-  "private": true,
+-  "repository": {
+-    "type": "git",
+-    "url": "https://github.com/Nan1233/worker-management-system.git"
+-  },
+-  "scripts": {
+-    "start": "electron .",
+-    "dist:win": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --publish never",
+-    "dist:portable": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:setup:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win nsis --x64 --publish never",
+-    "dist:portable:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64",
+-    "check": "node --check electron/launcher.cjs && node --check electron/deploymentProfile.cjs && node --check tests/deployment-profile.test.cjs && node --check electron/main.cjs && node --check tests/renderer-auth-token-source.test.cjs && npm run test:renderer-auth && node --check electron/platformPaths.cjs && node --check scripts/preflight.cjs && node --check scripts/checkPlatformPaths.cjs && node --check electron/preload.cjs && node --check electron/desktopLog.cjs && node --check electron/excelPaths.cjs && node --check electron/authToken.cjs && node --check electron/companyExcelLocal.cjs && node --check electron/productionCalculationEngine.cjs && node --check electron/excelDualLayout.cjs && node --check electron/monthlyWorkbookLocal.cjs && node --check electron/workerReportTemplateLocal.v2.cjs && node --check electron/excelExportContractPatch.v6.cjs && node --check tests/cvk-product-code.test.cjs && node --check tests/workbook1-process-export.test.cjs && node --check scripts/smokeExcel.cjs && npm run check:excel-db-sync && npm run check:platform-paths && node --check scripts/fieldReadiness.cjs && node scripts/fieldReadiness.cjs && node scripts/checkPackagedSharedContract.cjs && node --check electron/autoUpdate.cjs && npm run test:deployment-profile && npm run test:startup-crash && npm run test:startup-performance && npm run test:portable-upgrade && npm run test:bundled-fe && npm run test:packaging-sync && npm run test:setup-auto-update",
+-    "test:machine-time": "node --test tests/export-machine-time.test.cjs",
+-    "test:cvk-export": "node --test tests/cvk-product-code.test.cjs",
+-    "smoke:excel": "npm run test:machine-time && npm run test:cvk-export && npm run test:backup-retention && npm run test:physical-event-metadata && node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs && node scripts/smokeExcel.cjs && npm run test:workbook1 && npm run test:export-parity && npm run test:excel-optimization",
+-    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64",
+-    "check:excel-db-sync": "node scripts/checkExcelDbSync.cjs",
+-    "validate:excel-folder": "node scripts/validateExcelFolder.cjs",
+-    "preflight": "node scripts/preflight.cjs",
+-    "check:platform-paths": "node scripts/checkPlatformPaths.cjs",
+-    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal",
+-    "field:readiness": "npm run preflight && node scripts/fieldReadiness.cjs",
+-    "audit:prod": "npm audit --omit=dev --audit-level=high",
+-    "check:packaged-shared-contract": "node scripts/checkPackagedSharedContract.cjs",
+-    "device:smoke": "node scripts/deviceSmoke.cjs",
+-    "release:signing-check": "node scripts/checkWindowsSigning.cjs",
+-    "dist:win:test": "npm run preflight && npm run smoke:excel && electron-builder --win portable nsis --x64 --publish never",
+-    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.json --win portable nsis --x64 --publish never",
+-    "test:deployment-profile": "node --test tests/deployment-profile.test.cjs",
+-    "test:backup-retention": "node --test tests/excel-backup-retention.test.cjs",
+-    "test:physical-event-metadata": "node --test tests/monthly-workbook-physical-event-metadata.test.cjs",
+-    "test:workbook1": "node --test tests/workbook1-process-export.test.cjs",
+-    "test:renderer-auth": "node --test tests/renderer-auth-token-source.test.cjs",
+-    "dist:portable:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:dir:quick": "electron-builder --win dir --x64 --publish never",
+-    "test:startup-crash": "node --test tests/startup-crash-diagnostics.test.cjs",
+-    "test:startup-performance": "node --test tests/startup-performance.test.cjs",
+-    "test:portable-upgrade": "node --test tests/portable-upgrade-safety.test.cjs",
+-    "test:export-parity": "node --test tests/desktop-web-export-parity.test.cjs",
+-    "dist:setup:quick": "electron-builder --win nsis --x64 --publish never",
+-    "dist:portable:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:portable:optimized:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:setup:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --publish never",
+-    "dist:dir:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --publish never",
+-    "dist:portable:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "dist:setup:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "test:bundled-fe": "node --test tests/bundled-frontend.test.cjs",
+-    "dist:folder:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "dist:folder:bundled-fe:quick": "node scripts/buildBundledFrontend.cjs && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
+-    "test:packaging-sync": "node --test tests/packaging-sync.test.cjs",
+-    "test:setup-auto-update": "node --test tests/setup-auto-update.test.cjs",
+-    "release:verify:windows": "node scripts/verifyWindowsRelease.cjs",
+-    "dist:win:verified": "npm run release:signing-check && npm run dist:win && npm run release:verify:windows",
+-    "test:release-signing": "node --test tests/release-signing.test.cjs",
+-    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs"
+-  },
+-  "devDependencies": {
+-    "electron": "45.6.0",
+-    "electron-builder": "26.18.0"
+-  },
+-  "build": {
+-    "appId": "vn.ktc.productioncontrol.test",
+-    "productName": "KTC Production Control TEST",
+-    "asar": false,
+-    "directories": {
+-      "output": "release"
+-    },
+-    "files": [
+-      "electron/monthlyWorkbookLocal.cjs",
+-      "electron/**/*",
+-      "package.json",
+-      "frontend/dist/**/*"
+-    ],
+-    "win": {
+-      "target": [
+-        {
+-          "target": "nsis",
+-          "arch": [
+-            "x64"
+-          ]
+-        },
+-        {
+-          "target": "portable",
+-          "arch": [
+-            "x64"
+-          ]
+-        }
+-      ],
+-      "icon": "assets/icon.ico",
+-      "signAndEditExecutable": true,
+-      "signExecutable": true,
+-      "requestedExecutionLevel": "asInvoker"
+-    },
+-    "publish": [
+-      {
+-        "provider": "github",
+-        "owner": "Nan1233",
+-        "repo": "worker-management-system"
+-      }
+-    ],
+-    "nsis": {
+-      "oneClick": false,
+-      "allowToChangeInstallationDirectory": true,
+-      "createDesktopShortcut": true,
+-      "createStartMenuShortcut": true,
+-      "shortcutName": "KTC Production Control TEST",
+-      "deleteAppDataOnUninstall": false,
+-      "artifactName": "KTC-Production-Control-TEST-Setup.exe",
+-      "perMachine": false
+-    },
+-    "portable": {
+-      "artifactName": "KTC-Production-Control-TEST.exe"
+-    },
+-    "compression": "maximum",
+-    "mac": {
+-      "target": [
+-        "dmg",
+-        "zip"
+-      ],
+-      "icon": "assets/icon.png",
+-      "category": "public.app-category.business"
+-    },
+-    "dmg": {
+-      "artifactName": "KTC-Production-Control-TEST-${version}-${arch}.dmg"
+-    },
+-    "extraResources": [
+-      {
+-        "from": "../backend/templates",
+-        "to": "templates",
+-        "filter": [
+-          "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
+-          "bao-cao-cat-long-export.xlsx",
+-          "bao-cao-mai-do-export.xlsx",
+-          "TT_MAI_TEMPLATE.xlsx",
+-          "TT_DO_TEMPLATE.xlsx",
+-          "01_MAU_MAI.xlsx",
+-          "02_MAU_DO.xlsx",
+-          "03_MAU_KIEM_1.xlsx",
+-          "04_MAU_KIEM_2.xlsx",
+-          "05_MAU_CAN.xlsx",
+-          "06_MAU_EP.xlsx",
+-          "07_MAU_XLBV.xlsx",
+-          "Workbook1.xlsx"
+-        ]
+-      },
+-      {
+-        "from": "../shared",
+-        "to": "shared",
+-        "filter": [
+-          "excelSyncContract.cjs",
+-          "productionOutput.cjs",
+-          "productionMetricPrimitives.cjs",
+-          "reportDetailNormalizer.cjs",
+-          "excelDateKey.cjs",
+-          "inspectionK2Workbook.cjs",
+-          "xlbvSavedSummary.cjs",
+-          "xlbvMappingCandidate.cjs",
+-          "xlbvWorkbookSheets.cjs",
+-          "xlbvWorkbookArithmetic.cjs"
+-        ]
+-      }
+-    ]
+-  },
+-  "dependencies": {
+-    "electron-updater": "6.8.11",
+-    "exceljs": "4.4.0",
+-    "jszip": "3.10.1",
+-    "readable-stream": "3.6.2"
+-  },
+-  "ktcDeploymentEnvironment": "test",
+-  "ktcDisplayVersion": "1.9.18",
+-  "overrides": {
+-    "cross-spawn": "7.1.2",
+-    "exceljs": {
+-      "uuid": "11.1.1"
+-    },
+-    "tar": "8.1.0",
+-    "app-builder-lib": {
+-      "minimatch": "11.0.10"
+-    },
+-    "@electron/universal": {
+-      "minimatch": "11.0.10"
+-    },
+-    "unzipper": "0.12.5"
+-  }
+-}
++{
++  "name": "ktc-production-control-desktop",
++  "version": "1.9.26",
++  "description": "KTC Production Control Desktop - remote FE + shared BE, native Excel/desktop functions",
++  "main": "electron/launcher.cjs",
++  "author": "KTC (HANOI) CO., LTD.",
++  "license": "UNLICENSED",
++  "private": true,
++  "repository": {
++    "type": "git",
++    "url": "https://github.com/Nan1233/worker-management-system.git"
++  },
++  "scripts": {
++    "start": "electron .",
++    "dist:win": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --publish never",
++    "dist:portable": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:setup:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win nsis --x64 --publish never",
++    "dist:portable:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64",
++    "check": "node --check electron/launcher.cjs && node --check electron/deploymentProfile.cjs && node --check tests/deployment-profile.test.cjs && node --check electron/main.cjs && node --check tests/renderer-auth-token-source.test.cjs && npm run test:renderer-auth && node --check electron/platformPaths.cjs && node --check scripts/preflight.cjs && node --check scripts/checkPlatformPaths.cjs && node --check electron/preload.cjs && node --check electron/desktopLog.cjs && node --check electron/excelPaths.cjs && node --check electron/authToken.cjs && node --check electron/companyExcelLocal.cjs && node --check electron/productionCalculationEngine.cjs && node --check electron/excelDualLayout.cjs && node --check electron/monthlyWorkbookLocal.cjs && node --check electron/workerReportTemplateLocal.v2.cjs && node --check electron/excelExportContractPatch.v6.cjs && node --check tests/cvk-product-code.test.cjs && node --check tests/workbook1-process-export.test.cjs && node --check scripts/smokeExcel.cjs && npm run check:excel-db-sync && npm run check:platform-paths && node --check scripts/fieldReadiness.cjs && node scripts/fieldReadiness.cjs && node scripts/checkPackagedSharedContract.cjs && node --check electron/autoUpdate.cjs && npm run test:deployment-profile && npm run test:startup-crash && npm run test:startup-performance && npm run test:portable-upgrade && npm run test:bundled-fe && npm run test:packaging-sync && npm run test:setup-auto-update",
++    "test:machine-time": "node --test tests/export-machine-time.test.cjs",
++    "test:cvk-export": "node --test tests/cvk-product-code.test.cjs",
++    "smoke:excel": "npm run test:machine-time && npm run test:cvk-export && npm run test:backup-retention && npm run test:physical-event-metadata && node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs && node scripts/smokeExcel.cjs && npm run test:workbook1 && npm run test:export-parity && npm run test:excel-optimization",
++    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64",
++    "check:excel-db-sync": "node scripts/checkExcelDbSync.cjs",
++    "validate:excel-folder": "node scripts/validateExcelFolder.cjs",
++    "preflight": "node scripts/preflight.cjs",
++    "check:platform-paths": "node scripts/checkPlatformPaths.cjs",
++    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal",
++    "field:readiness": "npm run preflight && node scripts/fieldReadiness.cjs",
++    "audit:prod": "npm audit --omit=dev --audit-level=high",
++    "check:packaged-shared-contract": "node scripts/checkPackagedSharedContract.cjs",
++    "device:smoke": "node scripts/deviceSmoke.cjs",
++    "release:signing-check": "node scripts/checkWindowsSigning.cjs",
++    "dist:win:test": "npm run preflight && npm run smoke:excel && electron-builder --win portable nsis --x64 --publish never",
++    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.cjs --win portable nsis --x64 --publish never",
++    "test:deployment-profile": "node --test tests/deployment-profile.test.cjs",
++    "test:backup-retention": "node --test tests/excel-backup-retention.test.cjs",
++    "test:physical-event-metadata": "node --test tests/monthly-workbook-physical-event-metadata.test.cjs",
++    "test:workbook1": "node --test tests/workbook1-process-export.test.cjs",
++    "test:renderer-auth": "node --test tests/renderer-auth-token-source.test.cjs",
++    "dist:portable:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:dir:quick": "electron-builder --win dir --x64 --publish never",
++    "test:startup-crash": "node --test tests/startup-crash-diagnostics.test.cjs",
++    "test:startup-performance": "node --test tests/startup-performance.test.cjs",
++    "test:portable-upgrade": "node --test tests/portable-upgrade-safety.test.cjs",
++    "test:export-parity": "node --test tests/desktop-web-export-parity.test.cjs",
++    "dist:setup:quick": "electron-builder --win nsis --x64 --publish never",
++    "dist:portable:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:portable:optimized:quick": "electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
++    "dist:setup:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --publish never",
++    "dist:dir:optimized": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --publish never",
++    "dist:portable:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "dist:setup:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "test:bundled-fe": "node --test tests/bundled-frontend.test.cjs",
++    "dist:folder:bundled-fe": "node scripts/buildBundledFrontend.cjs && npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "dist:folder:bundled-fe:quick": "node scripts/buildBundledFrontend.cjs && electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never",
++    "test:packaging-sync": "node --test tests/packaging-sync.test.cjs",
++    "test:setup-auto-update": "node --test tests/setup-auto-update.test.cjs",
++    "release:verify:windows": "node scripts/verifyWindowsRelease.cjs",
++    "dist:win:verified": "npm run release:signing-check && npm run dist:win && npm run release:verify:windows",
++    "test:release-signing": "node --test tests/release-signing.test.cjs",
++    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs"
++  },
++  "devDependencies": {
++    "electron": "45.6.0",
++    "electron-builder": "26.18.0"
++  },
++  "build": {
++    "appId": "vn.ktc.productioncontrol.test",
++    "productName": "KTC Production Control TEST",
++    "asar": false,
++    "directories": {
++      "output": "release"
++    },
++    "files": [
++      "electron/monthlyWorkbookLocal.cjs",
++      "electron/**/*",
++      "package.json",
++      "frontend/dist/**/*"
++    ],
++    "win": {
++      "target": [
++        {
++          "target": "nsis",
++          "arch": [
++            "x64"
++          ]
++        },
++        {
++          "target": "portable",
++          "arch": [
++            "x64"
++          ]
++        }
++      ],
++      "icon": "assets/icon.ico",
++      "signAndEditExecutable": true,
++      "signExecutable": true,
++      "requestedExecutionLevel": "asInvoker"
++    },
++    "publish": null,
++    "nsis": {
++      "oneClick": false,
++      "allowToChangeInstallationDirectory": true,
++      "createDesktopShortcut": true,
++      "createStartMenuShortcut": true,
++      "shortcutName": "KTC Production Control TEST",
++      "deleteAppDataOnUninstall": false,
++      "artifactName": "KTC-Production-Control-TEST-Setup.exe",
++      "perMachine": false
++    },
++    "portable": {
++      "artifactName": "KTC-Production-Control-TEST.exe"
++    },
++    "compression": "maximum",
++    "mac": {
++      "target": [
++        "dmg",
++        "zip"
++      ],
++      "icon": "assets/icon.png",
++      "category": "public.app-category.business"
++    },
++    "dmg": {
++      "artifactName": "KTC-Production-Control-TEST-${version}-${arch}.dmg"
++    },
++    "extraResources": [
++      {
++        "from": "../backend/templates",
++        "to": "templates",
++        "filter": [
++          "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
++          "bao-cao-cat-long-export.xlsx",
++          "bao-cao-mai-do-export.xlsx",
++          "TT_MAI_TEMPLATE.xlsx",
++          "TT_DO_TEMPLATE.xlsx",
++          "01_MAU_MAI.xlsx",
++          "02_MAU_DO.xlsx",
++          "03_MAU_KIEM_1.xlsx",
++          "04_MAU_KIEM_2.xlsx",
++          "05_MAU_CAN.xlsx",
++          "06_MAU_EP.xlsx",
++          "07_MAU_XLBV.xlsx",
++          "Workbook1.xlsx"
++        ]
++      },
++      {
++        "from": "../shared",
++        "to": "shared",
++        "filter": [
++          "excelSyncContract.cjs",
++          "productionOutput.cjs",
++          "productionMetricPrimitives.cjs",
++          "reportDetailNormalizer.cjs",
++          "excelDateKey.cjs",
++          "inspectionK2Workbook.cjs",
++          "xlbvSavedSummary.cjs",
++          "xlbvMappingCandidate.cjs",
++          "xlbvWorkbookSheets.cjs",
++          "xlbvWorkbookArithmetic.cjs"
++        ]
++      }
++    ]
++  },
++  "dependencies": {
++    "electron-updater": "6.8.11",
++    "exceljs": "4.4.0",
++    "jszip": "3.10.1",
++    "readable-stream": "3.6.2"
++  },
++  "ktcDeploymentEnvironment": "test",
++  "ktcDisplayVersion": "1.9.18",
++  "overrides": {
++    "cross-spawn": "7.1.2",
++    "exceljs": {
++      "uuid": "11.1.1"
++    },
++    "tar": "8.1.0",
++    "app-builder-lib": {
++      "minimatch": "11.0.10"
++    },
++    "@electron/universal": {
++      "minimatch": "11.0.10"
++    },
++    "unzipper": "0.12.5"
++  }
++}
+diff --git a/desktop/electron-builder.production.json b/desktop/electron-builder.production.json
+--- a/desktop/electron-builder.production.json
++++ b/desktop/electron-builder.production.json
+@@ -1,106 +1,100 @@
+-{
+-  "appId": "vn.ktc.productioncontrol",
+-  "productName": "KTC Production Control",
+-  "asar": false,
+-  "directories": {
+-    "output": "release"
+-  },
+-  "files": [
+-    "electron/monthlyWorkbookLocal.cjs",
+-    "electron/**/*",
+-    "package.json",
+-    "frontend/dist/**/*"
+-  ],
+-  "win": {
+-    "target": [
+-      {
+-        "target": "nsis",
+-        "arch": [
+-          "x64"
+-        ]
+-      },
+-      {
+-        "target": "portable",
+-        "arch": [
+-          "x64"
+-        ]
+-      }
+-    ],
+-    "icon": "assets/icon.ico",
+-    "signAndEditExecutable": true,
+-    "signExecutable": true,
+-    "requestedExecutionLevel": "asInvoker"
+-  },
+-  "publish": [
+-    {
+-      "provider": "github",
+-      "owner": "Nan1233",
+-      "repo": "worker-management-system"
+-    }
+-  ],
+-  "nsis": {
+-    "oneClick": false,
+-    "allowToChangeInstallationDirectory": true,
+-    "createDesktopShortcut": true,
+-    "createStartMenuShortcut": true,
+-    "shortcutName": "KTC Production Control",
+-    "deleteAppDataOnUninstall": false,
+-    "artifactName": "KTC-Production-Control-Setup.exe",
+-    "perMachine": false
+-  },
+-  "portable": {
+-    "artifactName": "KTC-Production-Control.exe"
+-  },
+-  "compression": "maximum",
+-  "mac": {
+-    "target": [
+-      "dmg",
+-      "zip"
+-    ],
+-    "icon": "assets/icon.png",
+-    "category": "public.app-category.business"
+-  },
+-  "dmg": {
+-    "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
+-  },
+-  "extraResources": [
+-    {
+-      "from": "../backend/templates",
+-      "to": "templates",
+-      "filter": [
+-        "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
+-        "bao-cao-cat-long-export.xlsx",
+-        "bao-cao-mai-do-export.xlsx",
+-        "TT_MAI_TEMPLATE.xlsx",
+-        "TT_DO_TEMPLATE.xlsx",
+-        "01_MAU_MAI.xlsx",
+-        "02_MAU_DO.xlsx",
+-        "03_MAU_KIEM_1.xlsx",
+-        "04_MAU_KIEM_2.xlsx",
+-        "05_MAU_CAN.xlsx",
+-        "06_MAU_EP.xlsx",
+-        "07_MAU_XLBV.xlsx",
+-        "Workbook1.xlsx"
+-      ]
+-    },
+-    {
+-      "from": "../shared",
+-      "to": "shared",
+-      "filter": [
+-        "excelSyncContract.cjs",
+-        "productionOutput.cjs",
+-        "productionMetricPrimitives.cjs",
+-        "reportDetailNormalizer.cjs",
+-        "excelDateKey.cjs",
+-        "inspectionK2Workbook.cjs",
+-        "xlbvSavedSummary.cjs",
+-        "xlbvMappingCandidate.cjs",
+-        "xlbvWorkbookSheets.cjs",
+-        "xlbvWorkbookArithmetic.cjs"
+-      ]
+-    }
+-  ],
+-  "extraMetadata": {
+-    "ktcDeploymentEnvironment": "production"
+-  }
+-}
++{
++  "appId": "vn.ktc.productioncontrol",
++  "productName": "KTC Production Control",
++  "asar": false,
++  "directories": {
++    "output": "release"
++  },
++  "files": [
++    "electron/monthlyWorkbookLocal.cjs",
++    "electron/**/*",
++    "package.json",
++    "frontend/dist/**/*"
++  ],
++  "win": {
++    "target": [
++      {
++        "target": "nsis",
++        "arch": [
++          "x64"
++        ]
++      },
++      {
++        "target": "portable",
++        "arch": [
++          "x64"
++        ]
++      }
++    ],
++    "icon": "assets/icon.ico",
++    "signAndEditExecutable": true,
++    "signExecutable": true,
++    "requestedExecutionLevel": "asInvoker"
++  },
++  "publish": null,
++  "nsis": {
++    "oneClick": false,
++    "allowToChangeInstallationDirectory": true,
++    "createDesktopShortcut": true,
++    "createStartMenuShortcut": true,
++    "shortcutName": "KTC Production Control",
++    "deleteAppDataOnUninstall": false,
++    "artifactName": "KTC-Production-Control-Setup.exe",
++    "perMachine": false
++  },
++  "portable": {
++    "artifactName": "KTC-Production-Control.exe"
++  },
++  "compression": "maximum",
++  "mac": {
++    "target": [
++      "dmg",
++      "zip"
++    ],
++    "icon": "assets/icon.png",
++    "category": "public.app-category.business"
++  },
++  "dmg": {
++    "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
++  },
++  "extraResources": [
++    {
++      "from": "../backend/templates",
++      "to": "templates",
++      "filter": [
++        "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
++        "bao-cao-cat-long-export.xlsx",
++        "bao-cao-mai-do-export.xlsx",
++        "TT_MAI_TEMPLATE.xlsx",
++        "TT_DO_TEMPLATE.xlsx",
++        "01_MAU_MAI.xlsx",
++        "02_MAU_DO.xlsx",
++        "03_MAU_KIEM_1.xlsx",
++        "04_MAU_KIEM_2.xlsx",
++        "05_MAU_CAN.xlsx",
++        "06_MAU_EP.xlsx",
++        "07_MAU_XLBV.xlsx",
++        "Workbook1.xlsx"
++      ]
++    },
++    {
++      "from": "../shared",
++      "to": "shared",
++      "filter": [
++        "excelSyncContract.cjs",
++        "productionOutput.cjs",
++        "productionMetricPrimitives.cjs",
++        "reportDetailNormalizer.cjs",
++        "excelDateKey.cjs",
++        "inspectionK2Workbook.cjs",
++        "xlbvSavedSummary.cjs",
++        "xlbvMappingCandidate.cjs",
++        "xlbvWorkbookSheets.cjs",
++        "xlbvWorkbookArithmetic.cjs"
++      ]
++    }
++  ],
++  "extraMetadata": {
++    "ktcDeploymentEnvironment": "production"
++  }
++}
+diff --git a/desktop/electron-builder.test-beta.cjs b/desktop/electron-builder.test-beta.cjs
+--- a/desktop/electron-builder.test-beta.cjs
++++ b/desktop/electron-builder.test-beta.cjs
+@@ -1,16 +1,4 @@
+-'use strict';
+-
+-// electron-builder config files must contain ONLY build schema properties.
+-// Extending ./package.json directly incorrectly exposes name/version/main/etc
+-// as unknown electron-builder configuration keys.
+-const { build } = require('./package.json');
+-
+-module.exports = {
+-  ...build,
+-  publish: [{
+-    provider: 'github',
+-    owner: 'Nan1233',
+-    repo: 'worker-management-system',
+-    channel: 'beta'
+-  }]
+-};
++'use strict';
++const { build } = require('./package.json');
++const { resolvePublication } = require('./scripts/publicationConfig.cjs');
++module.exports = { ...build, ...resolvePublication('test') };
+diff --git a/desktop/electron-builder.production.cjs b/desktop/electron-builder.production.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/electron-builder.production.cjs
+@@ -0,0 +1,4 @@
++'use strict';
++const base = require('./electron-builder.production.json');
++const { resolvePublication } = require('./scripts/publicationConfig.cjs');
++module.exports = { ...base, ...resolvePublication('production'), forceCodeSigning: true };
+diff --git a/desktop/scripts/publicationConfig.cjs b/desktop/scripts/publicationConfig.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/scripts/publicationConfig.cjs
+@@ -0,0 +1,33 @@
++'use strict';
++
++function resolvePublication(environment, env = process.env, channel) {
++  const channels = { test: 'beta', production: 'latest' };
++  if (!Object.hasOwn(channels, environment)) throw new Error('Invalid publication environment');
++  const expected = channels[environment];
++  if (channel !== undefined && channel !== expected) throw new Error('Invalid publication channel');
++  const feeds = {
++    test: env.KTC_TEST_DISTRIBUTION_REPOSITORY,
++    production: env.KTC_MAIN_DISTRIBUTION_REPOSITORY
++  };
++  for (const value of Object.values(feeds)) {
++    if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/.test(value)
++        || value.split('/').some(part => part === '.' || part === '..')
++        || value.toLowerCase() === 'nan1233/worker-management-system') {
++      throw new Error('Missing or invalid distribution repository');
++    }
++  }
++  if (feeds.test.toLowerCase() === feeds.production.toLowerCase()) {
++    throw new Error('Distribution repositories must be distinct');
++  }
++  const [owner, repo] = feeds[environment].split('/');
++  return {
++    publish: [{ provider: 'github', owner, repo, channel: expected }],
++    extraMetadata: {
++      ktcDeploymentEnvironment: environment,
++      ktcUpdateChannel: expected,
++      ktcDistributionFeeds: feeds
++    }
++  };
++}
++
++module.exports = { resolvePublication };
+diff --git a/desktop/tests/publication-config.test.cjs b/desktop/tests/publication-config.test.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/tests/publication-config.test.cjs
+@@ -0,0 +1,25 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { resolvePublication } = require('../scripts/publicationConfig.cjs');
++const env = { KTC_TEST_DISTRIBUTION_REPOSITORY: 'example/test-feed', KTC_MAIN_DISTRIBUTION_REPOSITORY: 'example/main-feed' };
++test('TEST beta and MAIN latest resolve separate repositories', () => {
++  assert.deepEqual(resolvePublication('test', env).publish, [{provider:'github',owner:'example',repo:'test-feed',channel:'beta'}]);
++  assert.deepEqual(resolvePublication('production', env).publish, [{provider:'github',owner:'example',repo:'main-feed',channel:'latest'}]);
++  assert.deepEqual(resolvePublication('test', env).extraMetadata.ktcDistributionFeeds, {test:'example/test-feed',production:'example/main-feed'});
++});
++test('missing or malformed repository fails closed', () => {
++  for (const value of [undefined, '', 'https://github.com/example/feed', 'example/..']) {
++    assert.throws(() => resolvePublication('test', {...env,KTC_TEST_DISTRIBUTION_REPOSITORY:value}));
++    assert.throws(() => resolvePublication('production', {...env,KTC_MAIN_DISTRIBUTION_REPOSITORY:value}));
++  }
++});
++test('shared repository and legacy source repository are rejected', () => {
++  assert.throws(() => resolvePublication('test', {...env,KTC_MAIN_DISTRIBUTION_REPOSITORY:'EXAMPLE/TEST-FEED'}));
++  assert.throws(() => resolvePublication('production', {...env,KTC_TEST_DISTRIBUTION_REPOSITORY:'Nan1233/worker-management-system'}));
++});
++test('wrong channel and unknown environment are rejected', () => {
++  assert.throws(() => resolvePublication('test', env, 'latest'));
++  assert.throws(() => resolvePublication('production', env, 'beta'));
++  assert.throws(() => resolvePublication('acceptance', env));
++});
