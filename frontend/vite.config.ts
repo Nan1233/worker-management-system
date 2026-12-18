@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const desktopOnly = /(?:^|\/)(?:workerReportTemplateDesktop|originalProcessExcelTemplateDesktop|excelSyncDesktopContract|monthlyWorkbookDesktopStream|sharedDesktopResource)\.cjs$/;
+const desktopOnly = /^(?:.*\/)(?:workerReportTemplateDesktop|originalProcessExcelTemplateDesktop|excelSyncDesktopContract|monthlyWorkbookDesktopStream|sharedDesktopResource)\.cjs$/;
 const browserAliases = [
   { find: desktopOnly, replacement: here("./src/workers/desktopOnly.cjs") },
   { find: /^exceljs$/, replacement: here("./node_modules/exceljs/dist/exceljs.min.js") },

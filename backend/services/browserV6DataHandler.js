@@ -7,7 +7,7 @@ function createBrowserV6DataHandler({ query, assertAccess, buildData, codes }) {
       if (!req.user) return res.status(401).json({success:false,code:'AUTH_REQUIRED'});
       const month = req.body?.yearMonth;
       const id = req.body?.processId;
-      if (typeof month !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+      if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
           !Number.isSafeInteger(id) || id <= 0) {
         return res.status(400).json({success:false,code:'INVALID_EXPORT_REQUEST'});
       }
