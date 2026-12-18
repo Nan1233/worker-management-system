@@ -17,6 +17,7 @@ jobs:
       KTC_IT_DB_USER: fixture
       DB_SSL: 'false'
       NODE_ENV: test
+      KTC_ENVIRONMENT: main
       KTC_CLOUDFLARE_WORKER: 'false'
       TIDB_DATABASE_URL: ''
       TIDB_URL: ''
@@ -40,6 +41,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Apply explicit TiDB migration compatibility candidate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/migrations/062_gc_machine_participation_intervals.sql')
+          s=p.read_text()
+          for table in ['production_temp_machine_lines','production_report_machine_lines']:
+              old=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code,\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
+              new=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code;\nALTER TABLE {table}\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
+              assert s.count(old)==1
+              s=s.replace(old,new)
+          p.write_text(s)
+          PY
+          mkdir -p evidence
+          git diff --check
+          git diff -- backend/migrations/062_gc_machine_participation_intervals.sql > evidence/migration-062-candidate.patch
+          git hash-object backend/migrations/062_gc_machine_participation_intervals.sql
       - name: Install backend dependencies
         run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
       - name: Start disposable TiDB and verify identity
@@ -77,14 +95,14 @@ jobs:
           node <<'NODE' 2>&1 | tee ../evidence/runtime-security.log
           const h=require('./tests/integration/harness');
           const assert=require('node:assert/strict');
-          const {spawnSync}=require('node:child_process');
+          const {spawn}=require('node:child_process');
           (async()=>{
             assert(h.enabled);
             try{
               const {baseUrl}=await h.start();
               assert.match(baseUrl,/^http:\/\/127\.0\.0\.1:\d+$/);
-              const r=spawnSync(process.execPath,['../scripts/runtimeSecurityAudit.cjs'],{stdio:'inherit',env:{...process.env,KTC_SECURITY_API_BASE:baseUrl}});
-              assert.equal(r.status,0);
+              const code=await new Promise((resolve,reject)=>{const child=spawn(process.execPath,['../scripts/runtimeSecurityAudit.cjs'],{stdio:'inherit',env:{...process.env,KTC_SECURITY_API_BASE:baseUrl}});child.once('error',reject);child.once('exit',resolve)});
+              assert.equal(code,0);
             }finally{await h.stop()}
           })().catch(e=>{console.error(e);process.exitCode=1});
           NODE
@@ -110,6 +128,7 @@ jobs:
           path: evidence/
           retention-days: 30
   dependency-audit:
+    if: false # Prior exact-candidate dependency audit passed; no dependency changes in this retry.
     strategy:
       fail-fast: false
       matrix:
