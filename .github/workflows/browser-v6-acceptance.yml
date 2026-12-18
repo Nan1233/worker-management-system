@@ -36,5 +36,6 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/browser-v6-ci.html && break; sleep 1; done
           node scripts/browserV6Parity.cjs
       - name: Wrangler dry-run only
+        if: ${{ !cancelled() }}
         working-directory: backend
         run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/ktc-worker-dry-run

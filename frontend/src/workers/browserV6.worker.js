@@ -1,4 +1,5 @@
 import { Buffer } from 'buffer';
+globalThis.global = globalThis;
 globalThis.Buffer = Buffer;
 const allowed = new Set(['Workbook1.xlsx','03_MAU_KIEM_1.xlsx','04_MAU_KIEM_2.xlsx','Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx']);
 self.onmessage = async ({data}) => {
