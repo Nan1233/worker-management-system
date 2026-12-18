@@ -149,7 +149,12 @@ async function resolveTemplatePath(appPath) {
   }
   throw Object.assign(new Error(`Không tìm thấy template ${TEMPLATE_NAME}`), { code: 'KTC_WORKER_TEMPLATE_MISSING' });
 }
-async function getTemplateBuffer(appPath) {
+async function getTemplateBuffer(appPath, templateProvider) {
+  if (templateProvider) {
+    const bytes = await templateProvider.read(TEMPLATE_NAME);
+    if (!bytes?.byteLength) throw new Error('Missing worker Excel template: ' + TEMPLATE_NAME);
+    return { templatePath: TEMPLATE_NAME, buffer: Buffer.from(bytes) };
+  }
   const templatePath = await resolveTemplatePath(appPath);
   if (cachedTemplateBuffer && cachedTemplatePath === templatePath) return { templatePath, buffer: cachedTemplateBuffer };
   cachedTemplatePath = templatePath;
@@ -949,8 +954,8 @@ function normalizeGcDefectHeaders(sheet, headerRow) {
   return true;
 }
 
-async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {}, beforeSerialize }) {
-  const { templatePath, buffer: templateBuffer } = await getTemplateBuffer(appPath);
+async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {}, beforeSerialize, templateProvider }) {
+  const { templatePath, buffer: templateBuffer } = await getTemplateBuffer(appPath, templateProvider);
   const reports = Array.isArray(processData?.reports) ? [...processData.reports] : [];
   const [year, month] = String(date).slice(0, 7).split('-');
   const code = String(processCode || '').toUpperCase();
