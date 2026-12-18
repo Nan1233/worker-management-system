@@ -1,0 +1,344 @@
+diff --git a/.github/workflows/build-desktop-exe.yml b/.github/workflows/build-desktop-exe.yml
+--- a/.github/workflows/build-desktop-exe.yml
++++ b/.github/workflows/build-desktop-exe.yml
+@@ -1,112 +1,88 @@
+-name: Build KTC Desktop (Bundled FE TEST)
+-
+-on:
+-  # Automatic TEST builds paused for architecture audit.
+-  workflow_dispatch:
+-
+-permissions:
+-  contents: write
+-
+-concurrency:
+-  group: ktc-desktop-test-${{ github.ref }}
+-  cancel-in-progress: true
+-
+-jobs:
+-  build-windows:
+-    if: github.ref == 'refs/heads/test'
+-    runs-on: windows-latest
+-    timeout-minutes: 75
+-    defaults:
+-      run:
+-        working-directory: desktop
+-    steps:
+-      - name: Checkout exact branch commit
+-        uses: actions/checkout@v4
+-
+-      - name: Setup Node.js
+-        uses: actions/setup-node@v4
+-        with:
+-          node-version: '22'
+-          cache: npm
+-          cache-dependency-path: desktop/package-lock.json
+-
+-      - name: Install Desktop dependencies
+-        run: npm ci --no-audit --no-fund
+-
+-      - name: Check desktop source and startup safeguards
+-        run: npm run check
+-
+-      - name: Compile latest TEST frontend (includes Approved 20/page)
+-        run: node scripts/buildBundledFrontend.cjs
+-
+-      - name: Verify bundled frontend exists
+-        shell: pwsh
+-        run: |
+-          if (-not (Test-Path 'frontend/dist/index.html')) { throw 'Bundled frontend missing' }
+-
+-      - name: Run Excel regression tests
+-        run: npm run smoke:excel
+-
+-      - name: Build both Setup and single-file Portable (bundled FE)
+-        run: npx electron-builder --win nsis portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never
+-
+-      - name: Check EXEs and SHA256
+-        shell: pwsh
+-        run: |
+-          foreach ($file in @('release/KTC-Production-Control-TEST-Setup.exe','release/KTC-Production-Control-TEST.exe')) {
+-            if (-not (Test-Path $file)) { throw "Missing EXE: $file" }
+-            Get-FileHash $file -Algorithm SHA256 | Format-List
+-          }
+-
+-      - name: Build unpacked portable folder (fastest repeat launches)
+-        run: npx electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
+-
+-      - name: Upload unpacked Portable folder
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-Portable-Unpacked-BundledFE-test
+-          path: desktop/release/win-unpacked/**
+-          if-no-files-found: error
+-          retention-days: 14
+-
+-      - name: Upload Setup EXE
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-Setup-BundledFE-test
+-          path: desktop/release/KTC-Production-Control-TEST-Setup.exe
+-          if-no-files-found: error
+-          retention-days: 14
+-
+-      - name: Upload Portable EXE
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-Portable-BundledFE-test
+-          path: desktop/release/KTC-Production-Control-TEST.exe
+-          if-no-files-found: error
+-          retention-days: 14
+-
+-      - name: Publish TEST installer to Beta channel
+-        if: github.ref == 'refs/heads/test'
+-        shell: pwsh
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: |
+-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+-          $tag = "v$version-beta"
+-          $setup = 'release/KTC-Production-Control-TEST-Setup.exe'
+-          $blockmap = "$setup.blockmap"
+-          $metadata = 'release/beta.yml'
+-          if (-not (Test-Path $metadata)) {
+-            if (-not (Test-Path 'release/latest.yml')) { throw 'Update metadata missing' }
+-            Copy-Item 'release/latest.yml' $metadata
+-          }
+-          foreach ($file in @($setup, $blockmap, $metadata)) {
+-            if (-not (Test-Path $file)) { throw "Missing update asset: $file" }
+-          }
+-          $existing = gh release view $tag --repo "${{ github.repository }}" --json tagName,isPrerelease 2>$null
+-          if ($LASTEXITCODE -eq 0) {
+-            Write-Host "Version $version already released; skipping publication. Bump version for a new update."
+-            exit 0
+-          }
+-          gh release create $tag $setup $blockmap $metadata --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "KTC Desktop TEST $version" --notes "TEST build from ${{ github.sha }}. Beta channel only." --prerelease --latest=false
+-          if ($LASTEXITCODE -ne 0) { throw 'Beta release failed' }
++name: Build KTC Desktop (Bundled FE TEST)
++
++on:
++  # Automatic TEST builds paused for architecture audit.
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: ktc-desktop-test-${{ github.ref }}
++  cancel-in-progress: true
++
++jobs:
++  build-windows:
++    if: github.ref == 'refs/heads/test'
++    runs-on: windows-latest
++    timeout-minutes: 75
++    defaults:
++      run:
++        working-directory: desktop
++    steps:
++      - name: Checkout exact branch commit
++        uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++
++      - name: Setup Node.js
++        uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++          cache: npm
++          cache-dependency-path: desktop/package-lock.json
++
++      - name: Install Desktop dependencies
++        run: npm ci --no-audit --no-fund
++
++      - name: Check desktop source and startup safeguards
++        run: npm run check
++
++      - name: Compile latest TEST frontend (includes Approved 20/page)
++        run: node scripts/buildBundledFrontend.cjs
++
++      - name: Verify bundled frontend exists
++        shell: pwsh
++        run: |
++          if (-not (Test-Path 'frontend/dist/index.html')) { throw 'Bundled frontend missing' }
++
++      - name: Run Excel regression tests
++        run: npm run smoke:excel
++
++      - name: Build both Setup and single-file Portable (bundled FE)
++        run: npx electron-builder --win nsis portable --x64 --config.asar=true --config.compression=store --config.extraMetadata.ktcBundledFrontend=true --publish never
++
++      - name: Check EXEs and SHA256
++        shell: pwsh
++        run: |
++          foreach ($file in @('release/KTC-Production-Control-TEST-Setup.exe','release/KTC-Production-Control-TEST.exe')) {
++            if (-not (Test-Path $file)) { throw "Missing EXE: $file" }
++            Get-FileHash $file -Algorithm SHA256 | Format-List
++          }
++
++      - name: Build unpacked portable folder (fastest repeat launches)
++        run: npx electron-builder --win dir --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
++
++      - name: Upload unpacked Portable folder
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-Portable-Unpacked-BundledFE-test
++          path: desktop/release/win-unpacked/**
++          if-no-files-found: error
++          retention-days: 14
++
++      - name: Upload Setup EXE
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-Setup-BundledFE-test
++          path: desktop/release/KTC-Production-Control-TEST-Setup.exe
++          if-no-files-found: error
++          retention-days: 14
++
++      - name: Upload Portable EXE
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-Portable-BundledFE-test
++          path: desktop/release/KTC-Production-Control-TEST.exe
++          if-no-files-found: error
++          retention-days: 14
+diff --git a/.github/workflows/publish-desktop-main-stable.yml b/.github/workflows/publish-desktop-main-stable.yml
+new file mode 100644
+--- /dev/null
++++ b/.github/workflows/publish-desktop-main-stable.yml
+@@ -0,0 +1,70 @@
++name: Publish KTC MAIN Desktop (stable)
++on:
++  workflow_dispatch:
++permissions:
++  contents: read
++concurrency:
++  group: ktc-main-stable-release
++  cancel-in-progress: false
++jobs:
++  publish-main:
++    if: github.ref == 'refs/heads/main'
++    environment: desktop-main-distribution
++    runs-on: windows-latest
++    timeout-minutes: 90
++    env:
++      KTC_TEST_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_TEST_DISTRIBUTION_REPOSITORY }}
++      KTC_MAIN_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_MAIN_DISTRIBUTION_REPOSITORY }}
++      KTC_MAIN_SIGNER_THUMBPRINT: ${{ vars.KTC_MAIN_SIGNER_THUMBPRINT }}
++    defaults:
++      run:
++        working-directory: desktop
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++          cache: npm
++          cache-dependency-path: desktop/package-lock.json
++      - name: Validate publication configuration and credential
++        env:
++          GH_TOKEN: ${{ secrets.KTC_MAIN_DISTRIBUTION_TOKEN }}
++        run: node scripts/mainPublicationGate.cjs
++      - run: npm ci --no-audit --no-fund
++      - run: npm run check
++      - run: npm run smoke:excel
++      - run: node --test tests/main-publication-gate.test.cjs
++      - name: Build signed MAIN Setup and Portable
++        env:
++          CSC_LINK: ${{ secrets.KTC_MAIN_CSC_LINK }}
++          CSC_KEY_PASSWORD: ${{ secrets.KTC_MAIN_CSC_KEY_PASSWORD }}
++        run: npx electron-builder --config electron-builder.production.cjs --win nsis portable --x64 --publish never
++      - name: Verify stable manifest and trusted signatures
++        shell: pwsh
++        run: |
++          node scripts/mainPublicationGate.cjs --verify-assets
++          if ($LASTEXITCODE -ne 0) { throw 'MAIN asset validation failed' }
++          foreach ($file in @('release/KTC-Production-Control-Setup.exe','release/KTC-Production-Control.exe','release/win-unpacked/KTC Production Control.exe')) {
++            $sig = Get-AuthenticodeSignature -LiteralPath $file
++            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $env:KTC_MAIN_SIGNER_THUMBPRINT) { throw 'Untrusted MAIN signature' }
++          }
++      - name: Publish stable MAIN release
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ secrets.KTC_MAIN_DISTRIBUTION_TOKEN }}
++        run: |
++          node scripts/mainPublicationGate.cjs
++          if ($LASTEXITCODE -ne 0) { throw 'MAIN publication gate failed' }
++          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
++          gh release create "v$version" release/KTC-Production-Control-Setup.exe release/KTC-Production-Control-Setup.exe.blockmap release/KTC-Production-Control.exe release/latest.yml --repo "$env:KTC_MAIN_DISTRIBUTION_REPOSITORY" --latest --title "KTC MAIN $version"
++          if ($LASTEXITCODE -ne 0) { throw 'MAIN publication failed' }
++      - uses: actions/upload-artifact@v4
++        with:
++          name: KTC-MAIN-signed
++          path: |
++            desktop/release/KTC-Production-Control-Setup.exe
++            desktop/release/KTC-Production-Control.exe
++            desktop/release/latest.yml
++          if-no-files-found: error
+diff --git a/desktop/scripts/mainPublicationGate.cjs b/desktop/scripts/mainPublicationGate.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/scripts/mainPublicationGate.cjs
+@@ -0,0 +1,40 @@
++'use strict';
++const fs = require('node:fs');
++const path = require('node:path');
++const { createHash } = require('node:crypto');
++const { resolvePublication } = require('./publicationConfig.cjs');
++function validateMain(env, version, requireToken = true) {
++  if (env.GITHUB_REF !== 'refs/heads/main' || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_REPOSITORY?.toLowerCase() !== 'nan1233/worker-management-system') throw new Error('Invalid MAIN source');
++  const config = resolvePublication('production', env, 'latest');
++  if (requireToken && !env.GH_TOKEN?.trim()) throw new Error('Missing MAIN credential');
++  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Invalid stable version');
++  if (!/^[A-Fa-f0-9]{40}$/.test(env.KTC_MAIN_SIGNER_THUMBPRINT || '')) throw new Error('Missing MAIN signer pin');
++  return config.publish[0];
++}
++function verifyAssets(directory, version, feed) {
++  const installer = 'KTC-Production-Control-Setup.exe';
++  const read = name => { const data = fs.readFileSync(path.join(directory,name)); if (!data.length) throw new Error('Empty asset'); return data; };
++  const bytes = read(installer);
++  read(installer + '.blockmap');
++  read('KTC-Production-Control.exe');
++  const manifest = read('latest.yml').toString('utf8');
++  const hash = createHash('sha512').update(bytes).digest('base64');
++  const fields = (text, key) => text.split(/\r?\n/).map(line => line.trim().replace(/^- /,'')).filter(line => line.startsWith(key+':')).map(line => line.slice(key.length+1).trim().replace(/^['"]|['"]$/g,''));
++  const exact = (text,key,expected,count=1) => { const values=fields(text,key); if(values.length!==count || values.some(v=>v!==expected)) throw new Error('Invalid MAIN metadata: '+key); };
++  exact(manifest,'version',version);
++  exact(manifest,'url',installer);
++  exact(manifest,'path',installer);
++  exact(manifest,'sha512',hash,2);
++  exact(manifest,'size',String(bytes.length));
++  const embedded=read('win-unpacked/resources/app-update.yml').toString('utf8');
++  for(const key of ['provider','owner','repo','channel']) exact(embedded,key,feed[key]);
++}
++if(require.main===module) {
++  try {
++    const assets=process.argv.includes('--verify-assets');
++    const version=require('../package.json').version;
++    const feed=validateMain(process.env,version,!assets);
++    if(assets) verifyAssets(path.resolve(__dirname,'../release'),version,feed);
++  } catch(error) { console.error(error.message); process.exitCode=1; }
++}
++module.exports={validateMain,verifyAssets};
+diff --git a/desktop/tests/main-publication-gate.test.cjs b/desktop/tests/main-publication-gate.test.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/tests/main-publication-gate.test.cjs
+@@ -0,0 +1,15 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const {validateMain}=require('../scripts/mainPublicationGate.cjs');
++const env={GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REPOSITORY:'Nan1233/worker-management-system',GH_TOKEN:'synthetic',KTC_MAIN_SIGNER_THUMBPRINT:'A'.repeat(40),KTC_TEST_DISTRIBUTION_REPOSITORY:'example/test-feed',KTC_MAIN_DISTRIBUTION_REPOSITORY:'example/main-feed'};
++test('MAIN uses latest and its own repository',()=>assert.deepEqual(validateMain(env,'1.2.3'),{provider:'github',owner:'example',repo:'main-feed',channel:'latest'}));
++test('MAIN rejects beta and wrong branch',()=>{
++  assert.throws(()=>validateMain(env,'1.2.3-beta.1'),/stable version/);
++  assert.throws(()=>validateMain({...env,GITHUB_REF:'refs/heads/test'},'1.2.3'),/Invalid MAIN source/);
++});
++test('MAIN rejects missing token, signer pin and shared feed',()=>{
++  assert.throws(()=>validateMain({...env,GH_TOKEN:'',GITHUB_TOKEN:'source'},'1.2.3'),/credential/);
++  assert.throws(()=>validateMain({...env,KTC_MAIN_SIGNER_THUMBPRINT:''},'1.2.3'),/signer pin/);
++  assert.throws(()=>validateMain({...env,KTC_MAIN_DISTRIBUTION_REPOSITORY:'example/test-feed'},'1.2.3'),/distinct/);
++});
