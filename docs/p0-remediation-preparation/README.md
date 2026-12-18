@@ -23,3 +23,8 @@ Full recursive Git tree returned untruncated. Source reads establish shared repo
 6. Stop on wrong endpoint, missing config, signature/hash mismatch, unexpected auth reuse, workbook discrepancy, NAS corruption, or inability to restore. No rollout without signed pilot evidence and Owner approval.
 7. Rollback: stop app, preserve failed state and logs, uninstall only new identity without deleting data, install verified prior same-environment package offline; restore same-environment config/workbook backup after checksum verification, reauthenticate. Never restore shared tokens or use beta cross-migration. If no trusted prior package, stop and escalate.
 8. Evidence: device inventory, before/after identity and hashes, redacted logs, native Office/NAS results, update/rollback proof, backup/restore manifest, operator and independent reviewer signoff. All operational steps NOT_RUN.
+
+
+## Current B05 / G01 preparation (2026-12-18)
+
+The initial partial patch above is historical; use [integrated patch](B03-B04-integrated-trust.patch), not the individual patches. Latest integrated candidate has six static corrections UNVALIDATED; [validation evidence](B03-B04-validation-evidence.md) records audit and outstanding native gates. G01 [disabled ruleset draft](main-ruleset.DRAFT_NOT_APPLICABLE.json) contains historical MAIN PR check names and provisional standalone FAST names with GitHub Actions App ID; do not apply before exact candidate MAIN PR contexts, effective rules and Owner approval are verified. B05/G01 remain OPEN/BLOCKED. No release permission. DO_NOT_RELEASE = TRUE.

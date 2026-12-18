@@ -13,3 +13,8 @@ Reviewed base 9dbbb6c84aea31b2bf4bd96c71eaefa869dbf3c2; application baseline unc
 
 ## Remaining
 Full indirect publisher dependency audit, feed/identity/authenticated metadata implementation, complete regression source, isolated patch execution, MAIN PR trigger/context proof, effective admin ruleset access. No new CI, no application changes, no release actions. TECHNICAL_PREPARATION=0/6; DO_NOT_RELEASE.
+
+
+## B05 / G01 technical preparation register — current checkpoint (2026-12-18)
+
+Supersedes the initial partial checkpoint for these two areas only. See [integrated validation evidence](B03-B04-validation-evidence.md) for exact connector observations, findings, source baseline and candidate blob. B05 static audit performed; six in-patch corrections UNVALIDATED. Dependency install BLOCKED; desktop check/Excel smoke/packaging/ASAR and Windows native NOT_RUN. G01 historical MAIN PR contexts and GitHub Actions identity verified; candidate MAIN PR FAST contexts and effective admin/organization rules remain unverified. [Ruleset](main-ruleset.DRAFT_NOT_APPLICABLE.json) disabled, DRAFT_NOT_APPLICABLE; Owner approval and exact candidate check proof required. B05 and G01 OPEN/BLOCKED, no validated closure increment. TECHNICAL_PREPARATION=0/6 (validated closure; historical integration evidence retained). DO_NOT_RELEASE = TRUE.

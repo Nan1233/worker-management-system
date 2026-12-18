@@ -149,69 +149,76 @@ index 0000000000000000000000000000000000000000..0f9abab8789ef850744f91bc59d51e02
 +            desktop/release/ktc-update-trust.json
 +          if-no-files-found: error
 diff --git a/.github/workflows/publish-desktop-test-beta.yml b/.github/workflows/publish-desktop-test-beta.yml
-index 4c6b50b618cd33698ca66bed8ae6becbda1a9b95..239fb9d52a49d867a54b7783aecec04c2a26cf92 100644
 --- a/.github/workflows/publish-desktop-test-beta.yml
 +++ b/.github/workflows/publish-desktop-test-beta.yml
-@@ -5,7 +5,7 @@ on:
-   workflow_dispatch:
- 
- permissions:
+@@ -1,84 +1,95 @@
+-name: Publish KTC TEST Setup auto-update (beta)
+-
+-# A controlled release only. Normal push builds remain artifacts, not updates.
+-on:
+-  workflow_dispatch:
+-
+-permissions:
 -  contents: write
-+  contents: read
- 
- concurrency:
-   group: ktc-test-beta-release
-@@ -14,6 +14,14 @@ concurrency:
- jobs:
-   publish-test-setup:
-     if: github.ref == 'refs/heads/test'
-+    environment: desktop-test-distribution
-+    env:
-+      KTC_TEST_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_TEST_DISTRIBUTION_REPOSITORY }}
-+      KTC_TEST_UPDATE_PUBLIC_KEY: ${{ vars.KTC_TEST_UPDATE_PUBLIC_KEY }}
-+      KTC_MAIN_UPDATE_PUBLIC_KEY: ${{ vars.KTC_MAIN_UPDATE_PUBLIC_KEY }}
-+      KTC_TEST_SIGNER_THUMBPRINT: ${{ vars.KTC_TEST_SIGNER_THUMBPRINT }}
-+      KTC_MAIN_SIGNER_THUMBPRINT: ${{ vars.KTC_MAIN_SIGNER_THUMBPRINT }}
-+      KTC_MAIN_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_MAIN_DISTRIBUTION_REPOSITORY }}
-     runs-on: windows-latest
-     timeout-minutes: 90
-     defaults:
-@@ -31,13 +39,16 @@ jobs:
-           cache-dependency-path: desktop/package-lock.json
- 
-       - name: Verify automatic beta version calculation
+-
+-concurrency:
+-  group: ktc-test-beta-release
+-  cancel-in-progress: false
+-
+-jobs:
+-  publish-test-setup:
+-    if: github.ref == 'refs/heads/test'
+-    runs-on: windows-latest
+-    timeout-minutes: 90
+-    defaults:
+-      run:
+-        working-directory: desktop
+-    steps:
+-      - uses: actions/checkout@v4
+-        with:
+-          persist-credentials: false
+-
+-      - uses: actions/setup-node@v4
+-        with:
+-          node-version: '22'
+-          cache: npm
+-          cache-dependency-path: desktop/package-lock.json
+-
+-      - name: Verify automatic beta version calculation
 -        run: node --test tests/test-beta-version-resolution.test.cjs
-+        run: npm run test:recovery-trust
- 
-       - name: Select next beta release version automatically
-         shell: pwsh
-         env:
+-
+-      - name: Select next beta release version automatically
+-        shell: pwsh
+-        env:
 -          GH_TOKEN: ${{ github.token }}
 -        run: node scripts/resolveTestBetaVersion.cjs
-+          GH_TOKEN: ${{ secrets.KTC_TEST_DISTRIBUTION_TOKEN }}
-+        run: |
-+          node scripts/testPublicationGate.cjs
-+          if ($LASTEXITCODE -ne 0) { throw 'TEST publication gate failed' }
-+          node scripts/resolveTestBetaVersion.cjs
- 
-       - name: Install dependencies
-         run: npm ci --no-audit --no-fund
-@@ -56,7 +67,10 @@ jobs:
-           node --test tests/test-beta-update-manifest.test.cjs
- 
-       - name: Build Setup and beta update metadata
+-
+-      - name: Install dependencies
+-        run: npm ci --no-audit --no-fund
+-
+-      - name: Stamp release version in package metadata (no repository commit)
+-        shell: pwsh
+-        run: npm version $env:RELEASE_VERSION --no-git-tag-version
+-
+-      - name: Build bundled TEST frontend
+-        run: node scripts/buildBundledFrontend.cjs
+-
+-      - name: Validate app and Excel exports
+-        run: |
+-          npm run check
+-          npm run smoke:excel
+-          node --test tests/test-beta-update-manifest.test.cjs
+-
+-      - name: Build Setup and beta update metadata
 -        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
-+        env:
-+          CSC_LINK: ${{ secrets.KTC_TEST_CSC_LINK }}
-+          CSC_KEY_PASSWORD: ${{ secrets.KTC_TEST_CSC_KEY_PASSWORD }}
-+        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.forceCodeSigning=true --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
- 
-       - name: Generate and verify TEST beta update manifest
-         shell: pwsh
-@@ -65,20 +79,17 @@ jobs:
-       - name: Publish GitHub prerelease with beta.yml
-         shell: pwsh
-         env:
+-
+-      - name: Generate and verify TEST beta update manifest
+-        shell: pwsh
+-        run: node scripts/ensureBetaUpdateManifest.cjs --version $env:RELEASE_VERSION --directory release --verify-packaged
+-
+-      - name: Publish GitHub prerelease with beta.yml
+-        shell: pwsh
+-        env:
 -          GH_TOKEN: ${{ github.token }}
 -        run: |
 -          gh release create "v$env:RELEASE_VERSION" `
@@ -222,21 +229,108 @@ index 4c6b50b618cd33698ca66bed8ae6becbda1a9b95..239fb9d52a49d867a54b7783aecec04c
 -            --prerelease --latest=false `
 -            --title "KTC TEST $env:RELEASE_VERSION" `
 -            --notes "TEST desktop installer auto-update. Does not target production clients."
+-
+-      - name: Archive installed-version Setup
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
+-          path: desktop/release/KTC-Production-Control-Setup.exe
+-          retention-days: 30
++name: Publish KTC TEST Setup auto-update (beta)
++
++# A controlled release only. Normal push builds remain artifacts, not updates.
++on:
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: ktc-test-beta-release
++  cancel-in-progress: false
++
++jobs:
++  publish-test-setup:
++    if: github.ref == 'refs/heads/test'
++    environment: desktop-test-distribution
++    env:
++      KTC_TEST_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_TEST_DISTRIBUTION_REPOSITORY }}
++      KTC_TEST_UPDATE_PUBLIC_KEY: ${{ vars.KTC_TEST_UPDATE_PUBLIC_KEY }}
++      KTC_MAIN_UPDATE_PUBLIC_KEY: ${{ vars.KTC_MAIN_UPDATE_PUBLIC_KEY }}
++      KTC_TEST_SIGNER_THUMBPRINT: ${{ vars.KTC_TEST_SIGNER_THUMBPRINT }}
++      KTC_MAIN_SIGNER_THUMBPRINT: ${{ vars.KTC_MAIN_SIGNER_THUMBPRINT }}
++      KTC_MAIN_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_MAIN_DISTRIBUTION_REPOSITORY }}
++    runs-on: windows-latest
++    timeout-minutes: 90
++    defaults:
++      run:
++        working-directory: desktop
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++          cache: npm
++          cache-dependency-path: desktop/package-lock.json
++
++      - name: Select next beta release version automatically
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ secrets.KTC_TEST_DISTRIBUTION_TOKEN }}
++        run: |
++          node scripts/testPublicationGate.cjs
++          if ($LASTEXITCODE -ne 0) { throw 'TEST publication gate failed' }
++          node scripts/resolveTestBetaVersion.cjs
++
++      - name: Install dependencies
++        run: npm ci --no-audit --no-fund
++
++      - name: Verify automatic beta version calculation and recovery trust
++        run: npm run test:recovery-trust
++
++      - name: Stamp release version in package metadata (no repository commit)
++        shell: pwsh
++        run: npm version $env:RELEASE_VERSION --no-git-tag-version
++
++      - name: Build bundled TEST frontend
++        run: node scripts/buildBundledFrontend.cjs
++
++      - name: Validate app and Excel exports
++        run: |
++          npm run check
++          npm run smoke:excel
++          node --test tests/test-beta-update-manifest.test.cjs
++
++      - name: Build Setup and beta update metadata
++        env:
++          CSC_LINK: ${{ secrets.KTC_TEST_CSC_LINK }}
++          CSC_KEY_PASSWORD: ${{ secrets.KTC_TEST_CSC_KEY_PASSWORD }}
++        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.forceCodeSigning=true --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
++
++      - name: Generate and verify TEST beta update manifest
++        shell: pwsh
++        run: node scripts/ensureBetaUpdateManifest.cjs --version $env:RELEASE_VERSION --directory release --verify-packaged
++
++      - name: Publish GitHub prerelease with beta.yml
++        shell: pwsh
++        env:
 +          GH_TOKEN: ${{ secrets.KTC_TEST_DISTRIBUTION_TOKEN }}
 +          KTC_TEST_UPDATE_PRIVATE_KEY: ${{ secrets.KTC_TEST_UPDATE_PRIVATE_KEY }}
 +        run: node scripts/officialPublicationGate.cjs test
- 
-       - name: Archive installed-version Setup
-         uses: actions/upload-artifact@v4
-         with:
-           name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
--          path: desktop/release/KTC-Production-Control-Setup.exe
++
++      - name: Archive installed-version Setup
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
 +          path: |
 +            desktop/release/KTC-Production-Control-TEST-Setup.exe
 +            desktop/release/beta.yml
 +            desktop/release/ktc-update-trust.json
 +          if-no-files-found: error
-           retention-days: 30
++          retention-days: 30
 diff --git a/.github/workflows/rc-fast-ci.yml b/.github/workflows/rc-fast-ci.yml
 index 52dc46830e6c3679ef77dd80e4592a1552d38697..dd902c67626d60688165577168a9699119528bc8 100644
 --- a/.github/workflows/rc-fast-ci.yml
@@ -902,13 +996,13 @@ index 0000000000000000000000000000000000000000..bda24038c5302a306eae31a6612c6177
 +module.exports={verifyUpdateMetadata,fetchSignedMetadata,requireTrustKey};
 diff --git a/desktop/electron/windowsSignature.cjs b/desktop/electron/windowsSignature.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bb4186ace38044e2d10284347710497c5f5ef56a
 --- /dev/null
 +++ b/desktop/electron/windowsSignature.cjs
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,63 @@
 +'use strict';
 +const fs = require('node:fs');
 +const crypto = require('node:crypto');
++const path = require('node:path');
 +const { spawnSync } = require('node:child_process');
 +function readAuthenticode(file) {
 +  const script = [
@@ -925,12 +1019,16 @@ index 0000000000000000000000000000000000000000..bb4186ace38044e2d10284347710497c
 +  const encoded = Buffer.from(script, 'utf16le').toString('base64');
 +  const env = { ...process.env, KTC_VERIFY_FILE: file };
 +  for (const key of ['KTC_TEST_UPDATE_PRIVATE_KEY','KTC_MAIN_UPDATE_PRIVATE_KEY','GH_TOKEN','GITHUB_TOKEN','CSC_LINK','CSC_KEY_PASSWORD']) delete env[key];
-+  const result = spawnSync('powershell.exe', [
++  const systemRoot = process.env.SystemRoot;
++  if (process.platform !== 'win32' || !systemRoot || !/^[A-Za-z]:\\/.test(systemRoot)) throw new Error('Missing trusted Windows system root');
++  const powershell = path.win32.join(systemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
++  const result = spawnSync(powershell, [
 +    '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded
 +  ], {
 +    encoding: 'utf8',
 +    env,
-+    windowsHide: true
++    windowsHide: true,
++    timeout: 30000
 +  });
 +  if (result.error || result.status !== 0) {
 +    throw new Error('Cannot read Authenticode signature: ' + (result.stderr || result.error?.message || 'PowerShell failed'));
@@ -1254,10 +1352,9 @@ index 0000000000000000000000000000000000000000..eae215c57a73905f2db63a72f4eb7b65
 +module.exports={validateMain,verifyAssets,ensureMainManifest};
 diff --git a/desktop/scripts/officialPublicationGate.cjs b/desktop/scripts/officialPublicationGate.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..adf54f0a81909893f299242876199e0905f81d2e
 --- /dev/null
 +++ b/desktop/scripts/officialPublicationGate.cjs
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,90 @@
 +'use strict';
 +const fs = require('node:fs');
 +const { createSignedMetadata } = require('./createSignedUpdateMetadata.cjs');
@@ -1286,6 +1383,14 @@ index 0000000000000000000000000000000000000000..adf54f0a81909893f299242876199e09
 +    }
 +  }
 +}
++const runtimeEntries = ['electron/launcher.cjs','electron/autoUpdate.cjs','electron/updateChannel.cjs','electron/updateMetadataTrust.cjs','electron/installerTrust.cjs','electron/windowsSignature.cjs','node_modules/electron-updater/package.json'];
++function assertPackagedRuntime(readEntry) {
++  for (const name of runtimeEntries) {
++    const bytes = readEntry(name);
++    if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new Error('Missing packaged runtime: '+name);
++    if (name.endsWith('/electron-updater/package.json') && JSON.parse(bytes.toString('utf8')).name !== 'electron-updater') throw new Error('Invalid packaged updater dependency');
++  }
++}
 +async function publishOfficial(environment) {
 +  const env = process.env;
 +  const root = path.resolve(__dirname,'..');
@@ -1310,7 +1415,14 @@ index 0000000000000000000000000000000000000000..adf54f0a81909893f299242876199e09
 +  const app = path.join(directory,'win-unpacked',isTest?'KTC Production Control TEST.exe':'KTC Production Control.exe');
 +  const resources = path.join(directory,'win-unpacked','resources');
 +  const asar = path.join(resources,'app.asar');
-+  const pkg = fs.existsSync(asar) ? JSON.parse(require('@electron/asar').extractFile(asar,'package.json').toString('utf8')) : JSON.parse(fs.readFileSync(path.join(resources,'app','package.json'),'utf8'));
++  if (!fs.statSync(asar,{throwIfNoEntry:false})?.isFile()) throw new Error('Official publication requires app.asar');
++  const readEntry = name => require('@electron/asar').extractFile(asar,path.join(...name.split('/')));
++  const pkg = JSON.parse(readEntry('package.json').toString('utf8'));
++  assertPackagedRuntime(readEntry);
++  const expectedFeeds = resolvePublication(environment,env).extraMetadata.ktcDistributionFeeds;
++  for (const profile of ['test','production']) {
++    if (pkg.ktcDistributionFeeds?.[profile] !== expectedFeeds[profile]) throw new Error('Wrong packaged distribution feeds');
++  }
 +  assertPackage(pkg,environment,version,feed);
 +  assertPackagedTrust(pkg,env);
 +  const names = [setup,setup+'.blockmap',isTest?'beta.yml':'latest.yml'];
@@ -1332,10 +1444,9 @@ index 0000000000000000000000000000000000000000..adf54f0a81909893f299242876199e09
 +  execFileSync('gh',['release','create','v'+version,...files,'--repo',feed.owner+'/'+feed.repo,...(isTest?['--prerelease','--latest=false']:['--latest']),'--title','KTC '+environment+' '+version],{stdio:'inherit',env:childEnv});
 +}
 +if(require.main===module) publishOfficial(process.argv[2]).catch(error=>{console.error(error.message);process.exitCode=1;});
-+module.exports={assertPackage,assertPackagedTrust};
++module.exports={assertPackage,assertPackagedTrust,assertPackagedRuntime};
 diff --git a/desktop/scripts/publicationConfig.cjs b/desktop/scripts/publicationConfig.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..93ffc434b2adefa321a52a6e5f19c49dda633645
 --- /dev/null
 +++ b/desktop/scripts/publicationConfig.cjs
 @@ -0,0 +1,59 @@
@@ -1394,7 +1505,7 @@ index 0000000000000000000000000000000000000000..93ffc434b2adefa321a52a6e5f19c49d
 +}
 +function resolveOfficialPublication(environment, env = process.env) {
 +  const config = resolvePublication(environment, env);
-+  return { ...config, forceCodeSigning: true,
++  return { ...config, asar: true, forceCodeSigning: true,
 +    extraMetadata: { ...config.extraMetadata, ktcOfficialAppId: environment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol', ...resolveTrustConfiguration(env) } };
 +}
 +module.exports = { resolvePublication, resolveTrustConfiguration, resolveOfficialPublication };
@@ -1735,15 +1846,14 @@ index 0000000000000000000000000000000000000000..f1270c790714b19b96d86ccee92eebc0
 +});
 diff --git a/desktop/tests/official-publication-gate.test.cjs b/desktop/tests/official-publication-gate.test.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..39725943ad5a5b553307b4b1276d54c399922af6
 --- /dev/null
 +++ b/desktop/tests/official-publication-gate.test.cjs
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,39 @@
 +'use strict';
 +const test=require('node:test');
 +const assert=require('node:assert/strict');
 +const {assertTrustedSignature}=require('../scripts/verifyWindowsRelease.cjs');
-+const {assertPackage,assertPackagedTrust}=require('../scripts/officialPublicationGate.cjs');
++const {assertPackage,assertPackagedTrust,assertPackagedRuntime}=require('../scripts/officialPublicationGate.cjs');
 +const pin='A'.repeat(40);
 +const sig={status:'Valid',thumbprint:pin,expires:'2099-01-01T00:00:00Z'};
 +test('trusted signature policy accepts matching valid evidence',()=>assert.doesNotThrow(()=>assertTrustedSignature(sig,pin)));
@@ -1768,6 +1878,15 @@ index 0000000000000000000000000000000000000000..39725943ad5a5b553307b4b1276d54c3
 +  assert.throws(()=>assertPackagedTrust({},env));
 +  assert.throws(()=>assertPackagedTrust({...expected,ktcUpdateTrustKeys:{...expected.ktcUpdateTrustKeys,test:expected.ktcUpdateTrustKeys.production}},env));
 +  assert.throws(()=>assertPackagedTrust({...expected,ktcUpdateSignerPins:{...expected.ktcUpdateSignerPins,test:'C'.repeat(40)}},env));
++});
++
++test('official archive runtime rejects missing verifier and updater dependency',()=>{
++  const reader = name => Buffer.from(name.endsWith('/package.json') ? '{"name":"electron-updater"}' : 'module');
++  assert.doesNotThrow(()=>assertPackagedRuntime(reader));
++  for(const missing of ['electron/updateMetadataTrust.cjs','electron/installerTrust.cjs','electron/windowsSignature.cjs','node_modules/electron-updater/package.json']) {
++    assert.throws(()=>assertPackagedRuntime(name=>name===missing?Buffer.alloc(0):reader(name)));
++  }
++  assert.throws(()=>assertPackagedRuntime(name=>name.endsWith('/package.json')?Buffer.from('{}'):reader(name)));
 +});
 diff --git a/desktop/tests/portable-upgrade-safety.test.cjs b/desktop/tests/portable-upgrade-safety.test.cjs
 index 222929522fe3aeff2666ce88d1865e657b0cb44b..74d5d091c470fbc494fb090148fe340f89c0e5c3 100644
@@ -1832,10 +1951,9 @@ index 222929522fe3aeff2666ce88d1865e657b0cb44b..74d5d091c470fbc494fb090148fe340f
  
 diff --git a/desktop/tests/publication-config.test.cjs b/desktop/tests/publication-config.test.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d94a3f6500219eb01edd313ae88fa9ed9443e0a
 --- /dev/null
 +++ b/desktop/tests/publication-config.test.cjs
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,43 @@
 +'use strict';
 +const test = require('node:test');
 +const assert = require('node:assert/strict');
@@ -1866,6 +1984,8 @@ index 0000000000000000000000000000000000000000..3d94a3f6500219eb01edd313ae88fa9e
 +  const {env: fixture}=require('./recovery-publication-fixture.cjs');
 +  const config=resolveOfficialPublication('test',fixture);
 +  assert.equal(config.forceCodeSigning,true);
++  assert.equal(config.asar,true);
++  assert.equal(resolveOfficialPublication('production',fixture).asar,true);
 +  assert.match(config.extraMetadata.ktcUpdateTrustKeys.test,/BEGIN PUBLIC KEY/);
 +  assert.equal(config.extraMetadata.ktcUpdateSignerPins.test,'A'.repeat(40));
 +  assert.notEqual(config.extraMetadata.ktcUpdateTrustKeys.test,config.extraMetadata.ktcUpdateTrustKeys.production);
