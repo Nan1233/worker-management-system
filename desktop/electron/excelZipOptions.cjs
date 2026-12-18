@@ -2,7 +2,7 @@
 // ExcelJS 4.4 document writer uses JSZip; streaming writer uses Archiver.
 // Opt-in only until speed, size and workbook parity are measured.
 function compressionLevel() {
-  const raw = process.env.KTC_EXCEL_ZIP_LEVEL;
+  const raw = typeof process === 'undefined' ? undefined : process.env?.KTC_EXCEL_ZIP_LEVEL;
   if (typeof raw !== 'string' || !/^[1-9]$/.test(raw)) return null;
   return Number(raw);
 }

@@ -17,7 +17,7 @@ function getIdentity(req) {
 
 function getRequestKey(req) {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const date = String(body.date || req.query?.date || '').trim();
+  const date = String(body.date || body.yearMonth || req.query?.date || '').trim();
   const processId = String(
     body.processId ?? req.query?.processId ?? ''
   ).trim();

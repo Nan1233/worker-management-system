@@ -1,13 +1,14 @@
 "use strict";
 // KTC process-specific original workbook adapter. Never substitute a GC layout for another process.
-const fs = require("fs");
-const path = require("path");
 // Reuse identical Intl options for each cell instead of allocating a formatter per value.
 const widthDecimalFormatter = new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 const widthIntegerFormatter = new Intl.NumberFormat("en-US",{maximumFractionDigits:0});
-const TEMPLATE_ROOT = process.resourcesPath && fs.existsSync(path.join(process.resourcesPath, "templates"))
-  ? path.join(process.resourcesPath, "templates")
-  : path.resolve(__dirname, "../../backend/templates");
+function desktopTemplateAdapter() {
+  if (typeof process === 'undefined' || !process.versions?.node) {
+    throw new Error('Browser Excel template provider is required');
+  }
+  return require('./originalProcessExcelTemplateDesktop.cjs');
+}
 const FORMS = Object.freeze({
   MAI: { file:"01_MAU_MAI.xlsx", sheet:"MÀI", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",H:"training",I:"workingTime",J:"actualTime",K:"deductionTime",AF:"product",AG:"standard",AH:"output",AI:"achievement",AK:"outputPerHour",AL:"ok",AM:"ng"}, deductions:["L","AE"], defects:["AN","AT"] },
   DO: { file:"02_MAU_DO.xlsx", sheet:"ĐO", header:2, first:3, fields:{A:"stt",B:"workerCode",C:"workerName",D:"shift",E:"machine",G:"training",H:"workingTime",I:"actualTime",J:"deductionTime",AB:"product",AC:"standard",AD:"output",AE:"achievement",AG:"outputPerHour",AH:"ok",AI:"ngRate",AJ:"ng"}, deductions:["K","AA"], defects:["AK","AO"] },
@@ -39,7 +40,7 @@ const templateCellText = (cell) => {
 const toNumber = (column) => column.split("").reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
 const templatePath = (code) => {
   const form = WORKBOOK1_FORMS[code] || FORMS[code];
-  return form ? path.join(TEMPLATE_ROOT,form.file) : null;
+  return form ? desktopTemplateAdapter().templatePath(form.file) : null;
 };
 // Apply the source workbook's conditional color rules only to actual
 // report rows. Date separators and trailing blank template rows have no CF.
@@ -169,7 +170,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const config = WORKBOOK1_FORMS[code] || FORMS[code];
   const workbook1 = Boolean(WORKBOOK1_FORMS[code]);
   if (!config) return null;
-  const filename = templateProvider ? config.file : path.join(TEMPLATE_ROOT, config.file);
+  const filename = templateProvider ? config.file : desktopTemplateAdapter().templatePath(config.file);
   const workbook = new ExcelJS.Workbook();
   if (templateProvider) {
     const bytes = await templateProvider.read(config.file);
@@ -180,12 +181,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     await workbook.xlsx.load(bytes);
   } else {
-    if (!fs.existsSync(filename)) {
-      const error = new Error("Chưa cài mẫu Excel gốc cho "+code+": "+filename+". Chạy scripts/installProcessTemplates.cjs trước khi xuất.");
-      error.code = "KTC_ORIGINAL_EXCEL_TEMPLATE_MISSING";
-      throw error;
-    }
-    await workbook.xlsx.readFile(filename);
+    await desktopTemplateAdapter().loadTemplate(workbook, filename, code);
   }
   const sheet = workbook.getWorksheet(config.sheet);
   if (!sheet) throw new Error("Mẫu "+code+" thiếu sheet "+config.sheet);
@@ -1042,4 +1038,4 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   workbook.modified=new Date();
   return {workbook,sheet,result:{processCode:code,reportCount:reports.length,templateKind:"original-company",templatePath:filename},mapping,maiOriginalFormulas};
 }
-module.exports={FORMS,WORKBOOK1_FORMS,TEMPLATE_ROOT,templatePath,renderOriginalProcessTemplate};
+module.exports={FORMS,WORKBOOK1_FORMS,get TEMPLATE_ROOT(){ return desktopTemplateAdapter().TEMPLATE_ROOT; },templatePath,renderOriginalProcessTemplate};

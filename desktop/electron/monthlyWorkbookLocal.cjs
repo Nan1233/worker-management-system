@@ -2,7 +2,8 @@ const ExcelJS = require('exceljs');
 const { createPhysicalMachineMetadata } = require('./monthlyWorkbookPhysicalEvents.cjs');
 const { FORMS: ORIGINAL_KTC_FORMS, WORKBOOK1_FORMS, renderOriginalProcessTemplate } = require('./originalProcessExcelTemplate.cjs');
 const { calculateProductionMetrics, DEFAULT_SETTINGS, trainingFactor, calculateNg } = require('./productionCalculationEngine.cjs');
-const { EXCEL_SYNC_CONTRACT_VERSION } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'excelSyncContract.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'excelSyncContract.cjs') : '../../shared/excelSyncContract.cjs');
+const { EXCEL_SYNC_CONTRACT_VERSION } = require('./excelSyncRuntimeContract.cjs');
+const { currentByKey, normalizeEditable, normalizeOperationMode } = require('./excelSyncEditable.cjs');
 
 const PROCESS_SHEETS = Object.freeze({
   CAN: { sheet: 'CÁN', title: 'CÁN', deductionGroup: 'CHI TIẾT THỜI GIAN TRỪ', defectGroup: 'CHI TIẾT NG' },
@@ -1373,7 +1374,6 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
     if (column.key.startsWith('defect:')) entry.typeId = typeIdFromSyncKey(column.key.slice('defect:'.length));
     return entry;
   });
-  const { currentByKey, normalizeEditable, normalizeOperationMode } = require('./excelDbSync.cjs')._private;
   const dataSheet = workbook.getWorksheet(processConfig.sheet);
   const idColumn = editable.find(column => column.key === 'id');
   const exportedRows = new Map();
@@ -1522,16 +1522,8 @@ async function buildMonthlySummaryWorkbookLocal({ date, payload, streaming = fal
   assertApprovedDatabasePayload(payload);
   const yearMonth = String(payload.yearMonth || date || '').slice(0, 7);
   if (streaming) {
-    const { PassThrough } = require('node:stream');
-    const stream = new PassThrough();
-    const chunks = [];
-    stream.on('data', chunk => chunks.push(chunk));
-    const writer = new ExcelJS.stream.xlsx.WorkbookWriter({ ...require('./excelZipOptions.cjs').streamingZipOptions(), stream, useStyles: true, useSharedStrings: false, creator: 'KTC Production Control' });
-    addCover(writer, yearMonth, payload.diagnostics).commit();
-    addSummary(writer, payload, yearMonth).commit();
-    addReconciliationSheet(writer, payload, { streaming: true }).commit();
-    await writer.commit();
-    return { buffer: Buffer.concat(chunks), fileName: summaryWorkbookFileName(date, payload), formulaReplacementCount: 0 };
+    if (typeof process === 'undefined' || !process.versions?.node) throw new Error('Streaming summary requires Desktop runtime');
+    return require('./monthlyWorkbookDesktopStream.cjs').buildStreamingSummary({ExcelJS,date,payload,yearMonth,addCover,addSummary,addReconciliationSheet,summaryWorkbookFileName});
   }
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KTC Production Control';

@@ -503,7 +503,7 @@ async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}, lo
 }
 
 async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onStageTiming, templateProvider }) {
-  const clock = () => require('node:perf_hooks').performance.now();
+  const clock = () => globalThis.performance?.now?.() ?? Date.now();
   const emit = async (stage, start, details) => { if (onStageTiming) await onStageTiming({stage, elapsedMs: Math.round(clock()-start), ...details}); };
   if (!payload || payload.dataSource !== 'tidb.production_reports.approved') {
     throw new Error('Excel chỉ được xuất từ production_reports đã duyệt trong TiDB.');
@@ -597,10 +597,12 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
     await emit('finalize',finalizeStarted,{processCode:item.processCode,reportCount:reports.length,bytes:built.buffer.length});
     // Experimental bounded-heap mode: collect unreachable workbook objects
     // between processes, never mutate the exported buffers or source reports.
-    if (process.env.KTC_EXCEL_GC_BETWEEN === 'true' && typeof global.gc === 'function') {
+    if (typeof process !== 'undefined' && process.versions?.node &&
+        process.env?.KTC_EXCEL_GC_BETWEEN === 'true' &&
+        typeof process.memoryUsage === 'function' && typeof globalThis.gc === 'function') {
       const gcStarted = clock();
       const before = process.memoryUsage();
-      global.gc();
+      globalThis.gc();
       const after = process.memoryUsage();
       await emit('gc',gcStarted,{processCode:item.processCode,heapBefore:before.heapUsed,heapAfter:after.heapUsed,rssBefore:before.rss,rssAfter:after.rss});
     }

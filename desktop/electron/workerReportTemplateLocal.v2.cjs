@@ -2,8 +2,6 @@
 
 const ExcelJS = require('exceljs');
 const { resolveWorkerParticipationTimes } = require('./exportMachineTime.cjs');
-const fs = require('node:fs/promises');
-const path = require('node:path');
 
 const TEMPLATE_NAME = 'Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx';
 const PROCESS_FILE_PREFIXES = Object.freeze({
@@ -11,8 +9,6 @@ const PROCESS_FILE_PREFIXES = Object.freeze({
   MAI: '05_MAI', DO: '06_DO', K1: '07_KIEM_1', K2: '08_KIEM_2', SX3: '09_SAN_XUAT_3', CVK: '10_CONG_VIEC_KHAC'
 });
 
-let cachedTemplatePath = '';
-let cachedTemplateBuffer = null;
 
 const normalize = (value) => String(value ?? '')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -133,33 +129,16 @@ function canonicalDetailKey(value) {
   return normalize(DETAIL_ALIASES[normalize(value)] || normalize(value));
 }
 
-function templateCandidates(appPath) {
-  const candidates = [
-    path.resolve(appPath || process.cwd(), '..', 'backend', 'templates', TEMPLATE_NAME),
-    path.resolve(appPath || process.cwd(), 'backend', 'templates', TEMPLATE_NAME),
-    path.resolve(__dirname, '..', '..', 'backend', 'templates', TEMPLATE_NAME),
-    path.resolve(process.cwd(), 'backend', 'templates', TEMPLATE_NAME)
-  ];
-  if (process.resourcesPath) candidates.unshift(path.join(process.resourcesPath, 'templates', TEMPLATE_NAME));
-  return [...new Set(candidates)];
-}
-async function resolveTemplatePath(appPath) {
-  for (const candidate of templateCandidates(appPath)) {
-    try { await fs.access(candidate); return candidate; } catch (_) {}
-  }
-  throw Object.assign(new Error(`Không tìm thấy template ${TEMPLATE_NAME}`), { code: 'KTC_WORKER_TEMPLATE_MISSING' });
-}
 async function getTemplateBuffer(appPath, templateProvider) {
   if (templateProvider) {
     const bytes = await templateProvider.read(TEMPLATE_NAME);
     if (!bytes?.byteLength) throw new Error('Missing worker Excel template: ' + TEMPLATE_NAME);
     return { templatePath: TEMPLATE_NAME, buffer: Buffer.from(bytes) };
   }
-  const templatePath = await resolveTemplatePath(appPath);
-  if (cachedTemplateBuffer && cachedTemplatePath === templatePath) return { templatePath, buffer: cachedTemplateBuffer };
-  cachedTemplatePath = templatePath;
-  cachedTemplateBuffer = await fs.readFile(templatePath);
-  return { templatePath, buffer: cachedTemplateBuffer };
+  if (typeof process === 'undefined' || !process.versions?.node) {
+    throw new Error('Browser Excel template provider is required');
+  }
+  return require('./workerReportTemplateDesktop.cjs').readDesktopWorkerTemplate(appPath, TEMPLATE_NAME);
 }
 
 function cellText(cell) {

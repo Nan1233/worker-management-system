@@ -11,7 +11,7 @@ const {
   resolveSettings,
   parseJsonArray: parseArray,
   calculateAdjustedOutput: calculateSharedAdjustedOutput
-} = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
+} = (typeof process !== 'undefined' && process.versions?.node && typeof process.resourcesPath === 'string' ? require('./sharedDesktopResource.cjs').loadSharedResource('productionMetricPrimitives.cjs') : require('../../shared/productionMetricPrimitives.cjs'));
 
 // Process/operation codes are compared case-insensitively (e.g. 'gc' / 'GC',
 // 'machine' / 'MACHINE'). Restored after 7d2fe072 removed it while

@@ -43,7 +43,9 @@
     "lucide-react": "^0.468.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
-    "react-router-dom": "7.18.5"
+    "react-router-dom": "7.18.5",
+    "exceljs": "4.4.0",
+    "buffer": "5.7.1"
   },
   "devDependencies": {
     "@capacitor/cli": "8.5.3",

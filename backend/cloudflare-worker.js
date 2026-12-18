@@ -1,7 +1,17 @@
+import v6Template0 from "./templates/Workbook1.xlsx";
+import v6Template1 from "./templates/03_MAU_KIEM_1.xlsx";
+import v6Template2 from "./templates/04_MAU_KIEM_2.xlsx";
+import v6Template3 from "./templates/Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx";
 import { httpServerHandler } from "cloudflare:node";
 import { env } from "cloudflare:workers";
 import { connect as connectTiDB } from "@tidbcloud/serverless";
 
+globalThis.__KTC_PRIVATE_V6_TEMPLATES = Object.freeze({
+  "Workbook1.xlsx": v6Template0,
+  "03_MAU_KIEM_1.xlsx": v6Template1,
+  "04_MAU_KIEM_2.xlsx": v6Template2,
+  "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx": v6Template3
+});
 globalThis.__KTC_CLOUDFLARE_ENV = env;
 globalThis.__KTC_CLOUDFLARE_WORKER = true;
 globalThis.__KTC_TIDB_CONNECT = connectTiDB;

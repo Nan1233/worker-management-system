@@ -1,0 +1,39 @@
+name: Browser V6 acceptance (no deploy)
+on:
+  pull_request:
+    branches: [test, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-v6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix backend
+      - run: npm ci --prefix frontend
+      - run: npm run typecheck --prefix frontend
+      - run: npm test --prefix frontend
+      - run: node --test backend/tests/browserV6*.test.js backend/tests/webV6WorkbookParity.test.js
+        env:
+          NODE_PATH: ${{ github.workspace }}/backend/node_modules
+      - run: npm run build --prefix frontend
+        env:
+          KTC_BROWSER_V6_CI: 'true'
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Real Chromium worker parity
+        working-directory: frontend
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/ktc-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/browser-v6-ci.html && break; sleep 1; done
+          node scripts/browserV6Parity.cjs
+      - name: Wrangler dry-run only
+        working-directory: backend
+        run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/ktc-worker-dry-run
