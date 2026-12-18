@@ -1,0 +1,61 @@
+name: Isolated release validation
+on:
+  push:
+    branches: [technical/frozen-v1-canonical-20261218]
+    paths: ['.github/workflows/isolated-release-validation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-validation:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Restore exact canonical candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nan1233/worker-management-system/actions/artifacts/17208333339/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "9fae2df114ef5baa06c9f0b688944455c84f9580f4a45b4b889e9272ae7e8181  $RUNNER_TEMP/canonical.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/canonical.zip" -d "$RUNNER_TEMP/bundle"
+          git init .
+          git fetch "$RUNNER_TEMP/bundle/canonical.bundle" HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = c1e3b0f7e83bf1cb0c57915338d51c57b9aeb0e9
+          test "$(git rev-parse HEAD^{tree})" = 6f53f0a9531b8318410b0e794cd870c0bce624e6
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --prefix ${{ matrix.scope }} --ignore-scripts
+      - name: R04 backend syntax and production audit
+        if: matrix.scope == 'backend'
+        run: |
+          mkdir -p evidence
+          npm --prefix backend run check
+          cd backend
+          npm audit --omit=dev --json > ../evidence/backend-production-audit.json || test -s ../evidence/backend-production-audit.json
+          node -e 'const a=require("../evidence/backend-production-audit.json");if(a.error||!a.metadata)process.exit(1);console.log(a.metadata.vulnerabilities);if(a.metadata.vulnerabilities.high||a.metadata.vulnerabilities.critical)process.exit(1)'
+      - name: R05 frontend TEST and production build
+        if: matrix.scope == 'frontend'
+        run: |
+          mkdir -p evidence
+          npm --prefix frontend run build:cloudflare:test
+          cp -a frontend/dist evidence/test-dist
+          npm --prefix frontend run build:cloudflare:production
+          cp -a frontend/dist evidence/production-dist
+          git ls-files 'frontend/*env*' 'frontend/src/*config*' > evidence/mapping-source-paths.txt
+          find evidence/test-dist evidence/production-dist -type f -exec sha256sum {} + > evidence/build-sha256.txt
+          echo 'Build evidence only; runtime mapping and deployed E2E acceptance remain separate.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-${{ matrix.scope }}-evidence
+          path: evidence/
+          retention-days: 30
