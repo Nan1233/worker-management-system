@@ -46,10 +46,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api 'repos/Nan1233/worker-management-system/contents/docs/technical/tidb-candidate-overlay.py?ref=4d34bbb319e949c0df9d5460261b3af70722e887' --jq .content | base64 -d > "$RUNNER_TEMP/tidb-overlay.py"
-          test "$(git hash-object "$RUNNER_TEMP/tidb-overlay.py")" = dca10831d94c65ac77820a45e0ecf2d5e0b5561d
+          gh api 'repos/Nan1233/worker-management-system/contents/docs/technical/tidb-candidate-overlay.py?ref=d04bbf3c349a6b6038e08f837f0d2128781591ce' --jq .content | base64 -d > "$RUNNER_TEMP/tidb-overlay.py"
+          test "$(git hash-object "$RUNNER_TEMP/tidb-overlay.py")" = c1620c0a04f93f0263eccb58d65bd23ead20d38f
           mkdir -p evidence
           python3 "$RUNNER_TEMP/tidb-overlay.py" | tee evidence/migration-inventory.log
+          git add -N backend/tests/integration/sqlFaultInjection.cjs
           git diff --check
           git diff --binary > evidence/tidb-candidate.patch
           git apply --reverse --check evidence/tidb-candidate.patch
