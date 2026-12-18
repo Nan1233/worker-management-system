@@ -11,7 +11,7 @@ const { buildWorkerSplit } = require('../../desktop/electron/excelExportContract
 const { createWebV6TemplateProvider } = require('../services/webV6TemplateProvider');
 const adapterPath = require.resolve('../services/webV6ExcelExportAdapter');
 const actor = { id: 42, role: 'manager' };
-const defectCodes = { GC: 'CAT01', MAI: 'MAI_NG_01', DO: 'DO_NG_01' };
+const defectCodes = { GC: 'CAT01', MAI: 'MAI_NG_01', DO: 'DO_NG_01', CAN: 'CAN01', EP: 'EP01', XLBV: 'XLBV01', K1: null, K2: null, SX3: null, CVK: null };
 function payload(code) {
   return { yearMonth: '2026-11', dataSource: 'tidb.production_reports.approved',
     partialProcessData: true, selectedProcessCodes: [code],
@@ -24,7 +24,7 @@ function payload(code) {
         actualTime: 10, deductionTime: 2, ok: 99, allNg: 1, countedNg: 1,
         enteredOutput: 100, adjustedOutput: 100, outputPerHour: 10,
         achievement: 0.2, ngRate: 0.01 },
-      defects: [{ defect_type_code: defectCodes[code], defect_type_name: defectCodes[code], defect_quantity: 1 }],
+      defects: defectCodes[code] ? [{ defect_type_code: defectCodes[code], defect_type_name: defectCodes[code], defect_quantity: 1 }] : [],
       deductions: []
     }] } } };
 }
@@ -80,8 +80,14 @@ for (const code of Object.keys(defectCodes)) {
     const b = await read(web.buffer);
     compare(a,b);
     const sync = b.getWorksheet('_KTC_SYNC');
-    assert.equal(sync.state, 'veryHidden');
-    assert.equal(sync.getCell('A3').value, 101);
-    assert.equal(JSON.parse(String(sync.getCell('A1').value)).processCode, code);
+    if (!['SX3', 'CVK'].includes(code)) {
+      assert.equal(sync.state, 'veryHidden');
+      assert.equal(sync.getCell('A3').value, 101);
+      assert.equal(JSON.parse(String(sync.getCell('A1').value)).processCode, code);
+    } else {
+      // Worker templates have a distinct layout; compare all cells above.
+      assert.equal(!!sync, !!a.getWorksheet('_KTC_SYNC'));
+      assert.ok(b.worksheets.some(sheet => sheet.state === 'visible' && sheet.rowCount > 0));
+    }
   });
 }
