@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   browser-v6:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +21,7 @@ jobs:
       - run: node --test backend/tests/browserV6*.test.js backend/tests/webV6WorkbookParity.test.js
         env:
           NODE_PATH: ${{ github.workspace }}/backend/node_modules
+      - run: node desktop/scripts/checkPackagedSharedContract.cjs
       - run: npm run build --prefix frontend
         env:
           KTC_BROWSER_V6_CI: 'true'
