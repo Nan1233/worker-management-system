@@ -26,6 +26,7 @@ function payload(code) {
         enteredOutput: 100, adjustedOutput: 100, outputPerHour: 10,
         achievement: 0.2, ngRate: 0.01 },
       defects: defectCodes[code] ? [{ defect_type_code: defectCodes[code], defect_type_name: defectCodes[code], defect_quantity: 1 }] : [],
+      work_type: code === 'CVK' ? 'TAIPP' : undefined,
       submitted_at: '2026-11-10T10:30:00',
       standard_output: 500, training_percent_snapshot: 100,
       extra_data: code === 'K1' ? { press_date: '2026-11-09', press_box_shift: 'BOX-A', deduction_work: 0, late_early_hours: 0, xlbv_deduction_worker: 0 } : {},
@@ -135,7 +136,7 @@ for (const code of Object.keys(defectCodes)) {
       const values = [];
       b.worksheets.filter(sheet => sheet.state === 'visible').forEach(sheet => sheet.eachRow(row => row.eachCell(cell => values.push(cell.value))));
       assert.ok(values.includes('49-001'), 'worker identity must survive export');
-      assert.ok(values.includes('P01'), 'product identity must survive export');
+      assert.ok(values.includes(code === 'CVK' ? 'TPP' : 'P01'), 'product or canonical work-type identity must survive export');
       assert.ok(values.includes(101), 'numeric report ID must survive export');
       const sheet = b.getWorksheet(web.templateSheet);
       assert.ok(sheet);
