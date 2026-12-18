@@ -24,8 +24,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nan1233/worker-management-system/actions/artifacts/17207998952/zip > "$RUNNER_TEMP/canonical.zip"
-          echo "b2a3e829e90d1ec8a8a60c1d6c100b427291be46dc511ca37d2fd57fafe1a524  $RUNNER_TEMP/canonical.zip" | sha256sum -c -
+          gh api repos/Nan1233/worker-management-system/actions/artifacts/17208333339/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "9fae2df114ef5baa06c9f0b688944455c84f9580f4a45b4b889e9272ae7e8181  $RUNNER_TEMP/canonical.zip" | sha256sum -c -
           powershell.exe -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP "canonical.zip") -DestinationPath (Join-Path $env:RUNNER_TEMP "bundle") -Force'
           git init .
           git fetch "$RUNNER_TEMP/bundle/canonical.bundle" HEAD
@@ -59,9 +59,26 @@ jobs:
           cd desktop
           npx --no-install electron-builder --win nsis portable --x64 --config.asar=true --publish never
       - name: Inspect actual ASAR and unsigned native evidence
-        if: matrix.suite == 'packaging'
         run: |
           cd desktop
-          node -e "const fs=require('fs'),p=require('path'),a=require('@electron/asar');const f=p.resolve('dist/win-unpacked/resources/app.asar');const entries=a.listPackage(f);for(const n of ['electron/launcher.cjs','electron/autoUpdate.cjs','electron/windowsSignature.cjs','electron/installerTrust.cjs','electron/updateMetadataTrust.cjs','node_modules/electron-updater/package.json']){if(!entries.includes('/'+n)&&!entries.includes(n))throw Error('Missing '+n)};console.log('ASAR runtime entries verified')"
-          powershell.exe -NoProfile -NonInteractive -Command 'Get-ChildItem dist -Filter *.exe | Get-AuthenticodeSignature | Select-Object Path,Status | Format-List'
+          mkdir -p validation-evidence
+          node -e "const fs=require('fs'),p=require('path'),a=require('@electron/asar'),b=require('./package.json').build;const out=p.resolve(b.directories?.output||'dist');const f=p.join(out,'win-unpacked/resources/app.asar');const entries=a.listPackage(f);for(const n of ['electron/launcher.cjs','electron/autoUpdate.cjs','electron/windowsSignature.cjs','electron/installerTrust.cjs','electron/updateMetadataTrust.cjs','node_modules/electron-updater/package.json']){if(!entries.includes('/'+n)&&!entries.includes(n))throw Error('Missing '+n)};const names=['KTC-Production-Control-TEST-Setup.exe','KTC-Production-Control-TEST.exe'];for(const n of names){if(!fs.statSync(p.join(out,n)).size)throw Error('Empty '+n)};fs.writeFileSync('validation-evidence/identity.json',JSON.stringify({output:out,appId:b.appId,productName:b.productName,entries,names},null,2));console.log('ASAR runtime entries verified')"
+          powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; $e=Get-Content validation-evidence/identity.json | ConvertFrom-Json; $files=@($e.names | ForEach-Object { Get-Item -LiteralPath (Join-Path $e.output $_) }); $files | ForEach-Object { $sig=Get-AuthenticodeSignature -LiteralPath $_.FullName; [pscustomobject]@{Name=$_.Name; SHA256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash; Status=$sig.Status.ToString(); ProductName=$_.VersionInfo.ProductName; FileVersion=$_.VersionInfo.FileVersion} } | ConvertTo-Json | Set-Content validation-evidence/packages.json; $files | Copy-Item -Destination validation-evidence'
           echo 'Unsigned isolated packaging is not official signing or native lifecycle acceptance.'
+      - name: Dependency audit evidence
+        if: always()
+        run: |
+          cd desktop
+          mkdir -p validation-evidence
+          set +e
+          npm audit --json > validation-evidence/npm-audit.json
+          code=$?
+          echo "$code" > validation-evidence/npm-audit-exit.txt
+          echo "Audit exit: $code (requires security admission review)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-validation-evidence
+          path: desktop/validation-evidence/
+          if-no-files-found: error
+          retention-days: 30
