@@ -3,6 +3,7 @@
 // Resolve a new, strictly increasing TEST prerelease version without asking
 // operators to type semver into GitHub Actions. Pure calculation is unit-tested.
 const fs = require('node:fs');
+const { resolvePublication } = require('./publicationConfig.cjs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -40,17 +41,17 @@ function nextBetaVersion(packageVersion, gitTagRefs) {
   return latestBase.join('.') + '-beta.' + (maxBeta + 1);
 }
 
-function resolveFromGitHub({ repository, packageVersion, envFile }) {
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository || '')) {
-    throw new Error('Missing or invalid GITHUB_REPOSITORY');
-  }
+function resolveFromGitHub({ repository, packageVersion, envFile, env = process.env, run = execFileSync }) {
+  const expected = resolvePublication('test', env).extraMetadata.ktcDistributionFeeds.test;
+  if (repository !== undefined && repository !== expected) throw new Error('Wrong TEST distribution repository');
+  repository = expected;
   if (!envFile) throw new Error('Missing GITHUB_ENV');
   const stableCore = parseCore(packageVersion);
   const base = [stableCore[0], stableCore[1], stableCore[2] + 1].join('.');
   // Git refs, unlike the release list, include prerelease tags even if
   // older stable releases swamp the first 100 list entries.
   const apiPath = 'repos/' + repository + '/git/matching-refs/tags/v';
-  const text = execFileSync('gh', ['api', apiPath, '--paginate'], {
+  const text = run('gh', ['api', apiPath, '--paginate'], {
     encoding: 'utf8', maxBuffer: 12 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']
   });
   // --paginate emits one JSON array per page, not one combined JSON document.
@@ -73,8 +74,7 @@ if (require.main === module) {
   try {
     const packageVersion = require(path.join(__dirname, '..', 'package.json')).version;
     resolveFromGitHub({
-      repository: process.env.GITHUB_REPOSITORY,
-      packageVersion,
+        packageVersion,
       envFile: process.env.GITHUB_ENV
     });
   } catch (error) {

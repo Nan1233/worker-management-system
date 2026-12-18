@@ -14,7 +14,10 @@ test('Desktop defaults to TEST and has an explicit production packaging profile'
   const productionBuilder = readJson('electron-builder.production.json');
   assert.equal(pkg.ktcDeploymentEnvironment, 'test');
   assert.equal(productionBuilder.extraMetadata.ktcDeploymentEnvironment, 'production');
-  assert.equal(productionBuilder.extends, './package.json');
+  assert.equal(productionBuilder.appId, 'vn.ktc.productioncontrol');
+  assert.notEqual(productionBuilder.appId, pkg.build.appId);
+  assert.equal(productionBuilder.publish, null);
+  assert.deepEqual(productionBuilder.extraResources, pkg.build.extraResources);
   const launcher = fs.readFileSync(path.join(desktopRoot, 'electron/launcher.cjs'), 'utf8');
   assert.match(launcher, /desktopPackage\.ktcDeploymentEnvironment/);
   assert.match(launcher, /resolveDesktopDeploymentProfile/);

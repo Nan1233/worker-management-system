@@ -1,8 +1,12 @@
+const { verifyUpdateMetadata, fetchSignedMetadata, requireTrustKey } = require('./updateMetadataTrust.cjs');
+const { assertOfficialProfile, verifyInstaller, guardInstall, requireSignerPin } = require('./installerTrust.cjs');
+const path = require('node:path');
+const packageMetadata = require('../package.json');
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { createDesktopLogger } = require('./desktopLog.cjs');
-const { resolveUpdateChannel } = require('./updateChannel.cjs');
-const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
+const { resolveDistributionFeed } = require('./updateChannel.cjs');
+const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel, ktcDistributionFeeds, ktcUpdateTrustKeys } = require('../package.json');
 // Update notifications identify the incoming release, not the installed build's display label.
 
 // electron-builder portable executables are replaced manually; the installer
@@ -14,6 +18,8 @@ function isPortableBuild(env = process.env) {
 const UPDATE_CHECK_DELAY_MS = 8000;
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
+let pendingTrust = null;
+let downloaded = null;
 let checking = false;
 let updateDialogOpen = false;
 let installDialogOpen = false;
@@ -30,7 +36,7 @@ function logUpdate(event, payload = {}) {
 }
 
 async function checkForUpdates() {
-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
+  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || pendingTrust || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
   checking = true;
   try {
     logUpdate('CHECK', { currentVersion: app.getVersion(), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
@@ -44,24 +50,51 @@ async function checkForUpdates() {
 
 // TEST installers are updated only from beta.yml / prerelease GitHub assets.
 // Never let an experimental TEST build receive production latest.yml releases.
-const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment, ktcUpdateChannel);
-autoUpdater.channel = updateSettings.channel;
+let updateSettings = null;
+try {
+  assertOfficialProfile(packageMetadata);
+  if (!app.isPackaged || process.windowsStore === true || isPortableBuild()) throw new Error('Non-installer profile');
+  if(packageMetadata.ktcOfficialAppId !== (ktcDeploymentEnvironment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol')) throw new Error('Missing official app identity');
+  requireTrustKey(ktcUpdateTrustKeys,ktcDeploymentEnvironment);
+  requireSignerPin(packageMetadata.ktcUpdateSignerPins,ktcDeploymentEnvironment);
+  const settings = resolveDistributionFeed(ktcDeploymentEnvironment, ktcUpdateChannel, ktcDistributionFeeds);
+  autoUpdater.setFeedURL({ provider: settings.provider, owner: settings.owner, repo: settings.repo, channel: settings.channel });
+  updateSettings = settings;
+  autoUpdater.channel = updateSettings.channel;
+} catch (error) {
+  updateSettings = null;
+  logUpdate('CONFIG_FAILED', { message: error.message });
+}
 // Do not switch channels automatically when resolving a newer release.
 autoUpdater.allowDowngrade = false;
-autoUpdater.allowPrerelease = updateSettings.allowPrerelease;
+autoUpdater.allowPrerelease = updateSettings?.allowPrerelease === true;
 autoUpdater.autoDownload = false;
 // An explicit 'Later' must not silently install when the worker closes KTC.
 autoUpdater.autoInstallOnAppQuit = false;
+const installApproved = guardInstall(autoUpdater, () => {
+  assertOfficialProfile(packageMetadata);
+  if (!downloaded || !pendingTrust || shuttingDown) throw new Error('No authorized installer');
+  // Electron-updater's actual NSIS installation target must be the file verified
+  // for this user-approved download. Missing or changed target fails closed.
+  const target = autoUpdater.installerPath;
+  if (typeof target !== 'string' || !path.isAbsolute(target) ||
+      path.resolve(target).toLowerCase() !== path.resolve(downloaded).toLowerCase()) throw new Error('Installer target changed');
+  verifyInstaller(downloaded, pendingTrust, ktcDeploymentEnvironment, pendingTrust.version, packageMetadata.ktcUpdateSignerPins);
+});
 
 autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
 autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { version: info?.version }));
 autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
 
 autoUpdater.on('update-available', async (info) => {
-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
+  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
   updateDialogOpen = true;
+  pendingTrust = null;
+  downloaded = null;
 
   try {
+    const envelope = await fetchSignedMetadata(updateSettings, info.version);
+    verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
     const result = await dialog.showMessageBox({
       type: 'info',
       title: 'KTC Production Control - Có bản cập nhật',
@@ -75,8 +108,11 @@ autoUpdater.on('update-available', async (info) => {
 
     if (result.response !== 0 || shuttingDown) return;
 
+    pendingTrust = verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
     await autoUpdater.downloadUpdate();
   } catch (error) {
+    pendingTrust = null;
+    downloaded = null;
     logUpdate('DOWNLOAD_FAILED', { message: error?.message || String(error) });
     await dialog.showMessageBox({
       type: 'warning',
@@ -91,9 +127,11 @@ autoUpdater.on('update-available', async (info) => {
 });
 
 autoUpdater.on('update-downloaded', async (info) => {
-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
+  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
   installDialogOpen = true;
   try {
+  if (!pendingTrust || info.version !== pendingTrust.version || typeof info.downloadedFile !== 'string') throw new Error('Unsolicited installer');
+  downloaded = verifyInstaller(info.downloadedFile, pendingTrust, ktcDeploymentEnvironment, info.version, packageMetadata.ktcUpdateSignerPins);
   logUpdate('DOWNLOADED', { version: info?.version });
   const result = await dialog.showMessageBox({
     type: 'info',
@@ -107,17 +145,19 @@ autoUpdater.on('update-downloaded', async (info) => {
   }).catch(() => ({ response: 1 }));
 
   if (result.response === 0 && !shuttingDown) {
-    autoUpdater.quitAndInstall(false, true);
+    installApproved();
   }
   } catch (error) {
     logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
   } finally {
+    pendingTrust = null;
+    downloaded = null;
     installDialogOpen = false;
   }
 });
 
 app.whenReady().then(() => {
-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
+  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
   const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
   const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
   firstCheck.unref?.();

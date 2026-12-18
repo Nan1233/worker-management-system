@@ -49,11 +49,19 @@ const { getDesktopDataRoot } = require('./platformPaths.cjs');
 const persistentUserData = path.join(getDesktopDataRoot(), 'UserData');
 fs.mkdirSync(persistentUserData, { recursive: true });
 app.setPath('userData', persistentUserData);
+if (!acceptance) {
+  app.setPath('sessionData', persistentUserData);
+  const cacheRoot = path.join(getDesktopDataRoot(), 'Cache');
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  app.setPath('cache', cacheRoot);
+}
 const CONFIG_FILE = path.join(app.getPath('userData'), 'excel-export-config.json');
 const DESKTOP_ICON = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 if (process.platform === 'win32') {
-  app.setAppUserModelId(acceptance ? 'vn.ktc.productioncontrol.task18' : 'vn.ktc.productioncontrol');
+  app.setAppUserModelId(acceptance ? 'vn.ktc.productioncontrol.task18' :
+    packageMetadata.ktcDeploymentEnvironment === 'test' && !packageMetadata.ktcStoreDistribution
+      ? 'vn.ktc.productioncontrol.test' : 'vn.ktc.productioncontrol');
 }
 
 // The packaged metadata selects the environment. The default package metadata

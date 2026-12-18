@@ -5,10 +5,11 @@
 // leave out beta.yml in that mode, so generate it from the actual NSIS bytes.
 // Never copy latest.yml from production or reuse hashes from another build.
 const fs = require('node:fs');
+const { resolvePublication } = require('./publicationConfig.cjs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 
-const INSTALLER = 'KTC-Production-Control-Setup.exe';
+const INSTALLER = 'KTC-Production-Control-TEST-Setup.exe';
 const BLOCKMAP = INSTALLER + '.blockmap';
 const MANIFEST = 'beta.yml';
 
@@ -25,10 +26,11 @@ function ensurePresent(file) {
   return stat.size;
 }
 
-async function ensureBetaManifest({ directory, version, verifyPackaged = false }) {
+async function ensureBetaManifest({ directory, version, verifyPackaged = false, env = process.env }) {
   if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version || '')) {
     throw new Error('Invalid TEST beta version: ' + version);
   }
+  const feed = resolvePublication('test', env).publish[0];
   const installerPath = path.join(directory, INSTALLER);
   const blockmapPath = path.join(directory, BLOCKMAP);
   const manifestPath = path.join(directory, MANIFEST);
@@ -61,10 +63,11 @@ async function ensureBetaManifest({ directory, version, verifyPackaged = false }
   const pathMatch = /^path:\s*['"]?([^\s'"]+)/m.exec(manifest);
   const sizeMatch = /^\s+size:\s*(\d+)\s*$/m.exec(manifest);
   if (versionMatch?.[1] !== version
+    || [...manifest.matchAll(/^\s*-\s*url:/gm)].length !== 1
     || urlMatch?.[1] !== INSTALLER
     || pathMatch?.[1] !== INSTALLER
     || sizeMatch?.[1] !== String(size)
-    || hashes.length < 1
+    || hashes.length !== 2
     || hashes.some(value => value !== sha512)) {
     throw new Error('TEST beta.yml does not match the actual NSIS Setup bytes/version; refusing release.');
   }
@@ -72,10 +75,12 @@ async function ensureBetaManifest({ directory, version, verifyPackaged = false }
     const embeddedConfig = path.join(directory, 'win-unpacked', 'resources', 'app-update.yml');
     ensurePresent(embeddedConfig);
     const config = fs.readFileSync(embeddedConfig, 'utf8');
-    if (!/^provider:\s*github\s*$/m.test(config)
-      || !/^owner:\s*Nan1233\s*$/m.test(config)
-      || !/^repo:\s*worker-management-system\s*$/m.test(config)
-      || (/^channel:\s*(\S+)/m.test(config) && !/^channel:\s*beta\s*$/m.test(config))) {
+    const field = (key) => {
+      const values = config.split(/\r?\n/).filter(line => line.startsWith(key + ':')).map(line => line.slice(key.length + 1).trim());
+      return values.length === 1 ? values[0] : null;
+    };
+    if (field('provider') !== 'github' || field('owner') !== feed.owner
+      || field('repo') !== feed.repo || field('channel') !== 'beta') {
       throw new Error('The packaged Desktop does not use the expected GitHub beta update feed.');
     }
   }

@@ -16,24 +16,24 @@
     "dist:portable": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
     "dist:setup:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win nsis --x64 --publish never",
     "dist:portable:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
-    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64",
+    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --publish never",
     "check": "node --check electron/launcher.cjs && node --check electron/deploymentProfile.cjs && node --check tests/deployment-profile.test.cjs && node --check electron/main.cjs && node --check tests/renderer-auth-token-source.test.cjs && npm run test:renderer-auth && node --check electron/platformPaths.cjs && node --check scripts/preflight.cjs && node --check scripts/checkPlatformPaths.cjs && node --check electron/preload.cjs && node --check electron/desktopLog.cjs && node --check electron/excelPaths.cjs && node --check electron/authToken.cjs && node --check electron/companyExcelLocal.cjs && node --check electron/productionCalculationEngine.cjs && node --check electron/excelDualLayout.cjs && node --check electron/monthlyWorkbookLocal.cjs && node --check electron/workerReportTemplateLocal.v2.cjs && node --check electron/excelExportContractPatch.v6.cjs && node --check tests/cvk-product-code.test.cjs && node --check tests/workbook1-process-export.test.cjs && node --check scripts/smokeExcel.cjs && npm run check:excel-db-sync && npm run check:platform-paths && node --check scripts/fieldReadiness.cjs && node scripts/fieldReadiness.cjs && node scripts/checkPackagedSharedContract.cjs && node --check electron/autoUpdate.cjs && npm run test:deployment-profile && npm run test:startup-crash && npm run test:startup-performance && npm run test:portable-upgrade && npm run test:bundled-fe && npm run test:packaging-sync && npm run test:setup-auto-update",
     "test:machine-time": "node --test tests/export-machine-time.test.cjs",
     "test:cvk-export": "node --test tests/cvk-product-code.test.cjs",
     "smoke:excel": "npm run test:machine-time && npm run test:cvk-export && npm run test:backup-retention && npm run test:physical-event-metadata && node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs && node scripts/smokeExcel.cjs && npm run test:workbook1 && npm run test:export-parity && npm run test:excel-optimization",
-    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64",
+    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --publish never",
     "check:excel-db-sync": "node scripts/checkExcelDbSync.cjs",
     "validate:excel-folder": "node scripts/validateExcelFolder.cjs",
     "preflight": "node scripts/preflight.cjs",
     "check:platform-paths": "node scripts/checkPlatformPaths.cjs",
-    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal",
+    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal --publish never",
     "field:readiness": "npm run preflight && node scripts/fieldReadiness.cjs",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
     "check:packaged-shared-contract": "node scripts/checkPackagedSharedContract.cjs",
     "device:smoke": "node scripts/deviceSmoke.cjs",
     "release:signing-check": "node scripts/checkWindowsSigning.cjs",
     "dist:win:test": "npm run preflight && npm run smoke:excel && electron-builder --win portable nsis --x64 --publish never",
-    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.json --win portable nsis --x64 --publish never",
+    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.cjs --win portable nsis --x64 --publish never",
     "test:deployment-profile": "node --test tests/deployment-profile.test.cjs",
     "test:backup-retention": "node --test tests/excel-backup-retention.test.cjs",
     "test:physical-event-metadata": "node --test tests/monthly-workbook-physical-event-metadata.test.cjs",
@@ -60,15 +60,16 @@
     "release:verify:windows": "node scripts/verifyWindowsRelease.cjs",
     "dist:win:verified": "npm run release:signing-check && npm run dist:win && npm run release:verify:windows",
     "test:release-signing": "node --test tests/release-signing.test.cjs",
-    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs"
+    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs",
+    "test:recovery-trust": "node --test tests/recovery-feed.test.cjs tests/desktop-data-root-isolation.test.cjs tests/desktop-packaging-identity.test.cjs tests/publication-config.test.cjs tests/publication-version-isolation.test.cjs tests/test-beta-version-resolution.test.cjs tests/test-beta-update-manifest.test.cjs tests/main-publication-gate.test.cjs tests/test-publication-gate.test.cjs tests/official-publication-gate.test.cjs tests/update-metadata-trust.test.cjs tests/installer-trust.test.cjs tests/publisher-signed-metadata.test.cjs tests/setup-auto-update.test.cjs tests/updater-integration.test.cjs tests/portable-upgrade-safety.test.cjs"
   },
   "devDependencies": {
     "electron": "45.6.0",
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "vn.ktc.productioncontrol",
-    "productName": "KTC Production Control",
+    "appId": "vn.ktc.productioncontrol.test",
+    "productName": "KTC Production Control TEST",
     "asar": false,
     "directories": {
       "output": "release"
@@ -99,25 +100,19 @@
       "signExecutable": true,
       "requestedExecutionLevel": "asInvoker"
     },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "Nan1233",
-        "repo": "worker-management-system"
-      }
-    ],
+    "publish": null,
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "KTC Production Control",
+      "shortcutName": "KTC Production Control TEST",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "KTC-Production-Control-Setup.exe",
+      "artifactName": "KTC-Production-Control-TEST-Setup.exe",
       "perMachine": false
     },
     "portable": {
-      "artifactName": "KTC-Production-Control.exe"
+      "artifactName": "KTC-Production-Control-TEST.exe"
     },
     "compression": "maximum",
     "mac": {
@@ -129,7 +124,7 @@
       "category": "public.app-category.business"
     },
     "dmg": {
-      "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
+      "artifactName": "KTC-Production-Control-TEST-${version}-${arch}.dmg"
     },
     "extraResources": [
       {

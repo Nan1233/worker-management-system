@@ -4,7 +4,14 @@ const os = require('node:os');
 
 const NAS_EXPORT_ROOT = '\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh';
 const acceptance = require('./task18Acceptance.cjs').getAcceptance();
-const LOCAL_FALLBACK_EXPORT_ROOT = acceptance ? acceptance.dirs.exports : path.join(os.homedir(), 'Documents', require('../package.json').ktcStoreDistribution === true ? 'KTC-Store-Test' : 'KTC', 'Bao cao san xuat');
+const pkg = require('../package.json');
+function defaultExportFolder(metadata) {
+  if (metadata.ktcStoreDistribution === true && metadata.ktcDeploymentEnvironment === 'test') return 'KTC-Store-Test';
+  if (metadata.ktcDeploymentEnvironment === 'test' && !metadata.ktcStoreDistribution) return 'KTC-Test';
+  if (metadata.ktcDeploymentEnvironment === 'production' && !metadata.ktcStoreDistribution) return 'KTC';
+  throw new Error('Invalid Excel fallback deployment environment');
+}
+const LOCAL_FALLBACK_EXPORT_ROOT = acceptance ? acceptance.dirs.exports : path.join(os.homedir(), 'Documents', defaultExportFolder(pkg), 'Bao cao san xuat');
 
 function resolveExportRoot(configured) {
   if (acceptance) {
@@ -64,4 +71,4 @@ function resolveExportRoot(configured) {
   }
 }
 
-module.exports = { NAS_EXPORT_ROOT, LOCAL_FALLBACK_EXPORT_ROOT, resolveExportRoot };
+module.exports = { NAS_EXPORT_ROOT, LOCAL_FALLBACK_EXPORT_ROOT, resolveExportRoot, defaultExportFolder };

@@ -1,0 +1,135 @@
+name: KTC B05 isolated validation (never publish)
+on:
+  push:
+    branches: [validation/ktc-b05-20261218]
+permissions:
+  contents: read
+concurrency:
+  group: ktc-b05-isolated-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  functional:
+    name: A - Linux functional regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: git rev-parse HEAD
+      - id: install
+        run: npm ci --no-audit --no-fund
+      - name: Recovery trust regression
+        if: always() && steps.install.outcome == 'success'
+        run: npm run test:recovery-trust
+      - name: Supporting historical regression
+        if: always() && steps.install.outcome == 'success'
+        run: node --test tests/bundled-frontend.test.cjs tests/packaging-sync.test.cjs tests/release-signing.test.cjs tests/deployment-profile.test.cjs tests/startup-crash-diagnostics.test.cjs tests/startup-performance.test.cjs tests/task18-updater-exit.test.cjs
+      - name: Full desktop check
+        if: always() && steps.install.outcome == 'success'
+        run: npm run check
+      - name: Excel smoke
+        if: always() && steps.install.outcome == 'success'
+        run: npm run smoke:excel
+      - name: Syntax all desktop CJS
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          git ls-files -z '*.cjs' | xargs -0 -r -n1 node --check
+      - name: Production dependency audit
+        if: always() && steps.install.outcome == 'success'
+        run: npm audit --omit=dev --audit-level=high
+  security:
+    name: C - Linux security and signing contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Security regressions (generated fixture keys only)
+        run: node --test tests/official-publication-gate.test.cjs tests/publication-config.test.cjs tests/main-publication-gate.test.cjs tests/test-publication-gate.test.cjs tests/publisher-signed-metadata.test.cjs tests/update-metadata-trust.test.cjs tests/installer-trust.test.cjs tests/setup-auto-update.test.cjs tests/updater-integration.test.cjs tests/task18-updater-exit.test.cjs
+      - name: Platform and release gate syntax
+        run: |
+          node scripts/checkPlatformPaths.cjs
+          node --check electron/windowsSignature.cjs
+          node --check scripts/officialPublicationGate.cjs
+      - name: Reject committed real PEM private key material in candidate paths
+        run: node scripts/b05-validation.cjs scan
+  windows:
+    name: B - Windows synthetic package (${{ matrix.profile }})
+    runs-on: windows-latest
+    timeout-minutes: 42
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [test, production]
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      B05_PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Windows functional identity tests
+        run: node --test tests/desktop-data-root-isolation.test.cjs tests/desktop-packaging-identity.test.cjs tests/portable-upgrade-safety.test.cjs tests/official-publication-gate.test.cjs tests/setup-auto-update.test.cjs tests/updater-integration.test.cjs
+      - name: Excel smoke (Windows fixture, not Office 2016)
+        run: npm run smoke:excel
+      - name: Create synthetic code signing trust, build only, inspect
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $certs = @()
+          try {
+            foreach ($p in @('TEST','MAIN')) {
+              $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=KTC B05 CI ONLY $p $env:GITHUB_RUN_ID" -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable -NotAfter (Get-Date).AddDays(2)
+              $certs += $cert
+              $cer = Join-Path $env:RUNNER_TEMP "ktc-b05-$p.cer"
+              Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+              Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+              Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\TrustedPublisher | Out-Null
+              [Environment]::SetEnvironmentVariable("KTC_${p}_SIGNER_THUMBPRINT", $cert.Thumbprint, 'Process')
+            }
+            $selected = if ($env:B05_PROFILE -eq 'test') { $certs[0] } else { $certs[1] }
+            $pfx = Join-Path $env:RUNNER_TEMP 'ktc-b05-synthetic.pfx'
+            $password = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
+            $secure = ConvertTo-SecureString $password -AsPlainText -Force
+            Export-PfxCertificate -Cert $selected -FilePath $pfx -Password $secure | Out-Null
+            $env:CSC_LINK = $pfx
+            $env:CSC_KEY_PASSWORD = $password
+            node scripts/b05-validation.cjs package $env:B05_PROFILE
+            if ($LASTEXITCODE -ne 0) { throw 'Synthetic-only packaging/inspection failed' }
+          } finally {
+            Remove-Item env:CSC_LINK,env:CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $env:RUNNER_TEMP 'ktc-b05-synthetic.pfx') -Force -ErrorAction SilentlyContinue
+            foreach ($cert in $certs) {
+              foreach ($store in @('My','Root','TrustedPublisher')) {
+                Remove-Item "Cert:\CurrentUser\$store\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue
+              }
+            }
+          }
+      # Intentionally no installer upload, release, deployment, or external feed write.

@@ -7,6 +7,11 @@ const required = (key) => {
 };
 module.exports = {
   ...build,
+  appId: 'vn.ktc.productioncontrol',
+  productName: 'KTC Production Control',
+  nsis: { ...build.nsis, shortcutName: 'KTC Production Control', artifactName: 'KTC-Production-Control-Setup.exe' },
+  portable: { ...build.portable, artifactName: 'KTC-Production-Control.exe' },
+  dmg: { ...build.dmg, artifactName: 'KTC-Production-Control-${version}-${arch}.dmg' },
   directories: { ...build.directories, output: 'release-store' },
   asar: true,
   publish: null,

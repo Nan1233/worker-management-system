@@ -1,0 +1,43 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {createSignedMetadata}=require('../scripts/createSignedUpdateMetadata.cjs');
+const {verifyUpdateMetadata}=require('../electron/updateMetadataTrust.cjs');
+for(const environment of ['test','production']) test('publisher/updater contract '+environment,()=>{
+  const a=crypto.generateKeyPairSync('ed25519'),b=crypto.generateKeyPairSync('ed25519');
+  const pub=k=>k.publicKey.export({type:'spki',format:'pem'});
+  const priv=k=>k.privateKey.export({type:'pkcs8',format:'pem'});
+  const keys={test:pub(a),production:pub(b)};
+  const isTest=environment==='test', channel=isTest?'beta':'latest';
+  const secret=isTest?'KTC_TEST_UPDATE_PRIVATE_KEY':'KTC_MAIN_UPDATE_PRIVATE_KEY';
+  const env={[secret]:priv(isTest?a:b)};
+  const feeds={test:'example/test-feed',production:'example/main-feed'};
+  const feed={owner:'example',repo:isTest?'test-feed':'main-feed',channel};
+  const version=isTest?'1.2.3-beta.2':'1.2.3';
+  const artifact=isTest?'KTC-Production-Control-TEST-Setup.exe':'KTC-Production-Control-Setup.exe';
+  const pkg={version,ktcOfficialAppId:isTest?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol',ktcDeploymentEnvironment:environment,ktcUpdateChannel:channel,ktcDistributionFeeds:feeds,ktcUpdateTrustKeys:keys};
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-metadata-'));
+  try {
+    const file=path.join(dir,artifact);
+    fs.writeFileSync(file,'synthetic fixture bytes');
+    const sha512=crypto.createHash('sha512').update(fs.readFileSync(file)).digest('base64');
+    const info={version,path:artifact,sha512,files:[{url:artifact,sha512,size:fs.statSync(file).size}]};
+    const args={file,pkg,environment,feed,info,env,now:1000};
+    const envelope=createSignedMetadata(args);
+    const verify={envelope,info,settings:feed,environment,currentVersion:'1.2.2',keys,feeds,now:1000};
+    const result=verifyUpdateMetadata(verify);
+    assert.equal(result.sha512,sha512);
+    assert.equal(result.appId,isTest?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol');
+    assert.equal(result.acceptance,false);
+    assert.throws(()=>verifyUpdateMetadata({...verify,envelope:{...envelope,payload:Buffer.from(JSON.stringify({...result,appId:'tampered'})).toString('base64')}}));
+    assert.throws(()=>createSignedMetadata({...args,env:{[secret]:priv(isTest?b:a)}}));
+    assert.throws(()=>createSignedMetadata({...args,env:{}}));
+    assert.throws(()=>createSignedMetadata({...args,pkg:{...pkg,ktcStoreDistribution:true}}));
+    assert.throws(()=>verifyUpdateMetadata({...verify,now:1000+8*86400000}));
+    fs.writeFileSync(file,'changed');assert.throws(()=>createSignedMetadata(args));
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
