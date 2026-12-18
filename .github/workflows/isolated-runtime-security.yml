@@ -41,23 +41,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Apply explicit TiDB migration compatibility candidate
+      - name: Apply pinned shared TiDB candidate overlay
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('backend/migrations/062_gc_machine_participation_intervals.sql')
-          s=p.read_text()
-          for table in ['production_temp_machine_lines','production_report_machine_lines']:
-              old=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code,\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
-              new=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code;\nALTER TABLE {table}\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
-              assert s.count(old)==1
-              s=s.replace(old,new)
-          p.write_text(s)
-          PY
+          set -euo pipefail
+          gh api 'repos/Nan1233/worker-management-system/contents/docs/technical/tidb-candidate-overlay.py?ref=4d34bbb319e949c0df9d5460261b3af70722e887' --jq .content | base64 -d > "$RUNNER_TEMP/tidb-overlay.py"
+          test "$(git hash-object "$RUNNER_TEMP/tidb-overlay.py")" = dca10831d94c65ac77820a45e0ecf2d5e0b5561d
           mkdir -p evidence
+          python3 "$RUNNER_TEMP/tidb-overlay.py" | tee evidence/migration-inventory.log
           git diff --check
-          git diff -- backend/migrations/062_gc_machine_participation_intervals.sql > evidence/migration-062-candidate.patch
-          git hash-object backend/migrations/062_gc_machine_participation_intervals.sql
+          git diff --binary > evidence/tidb-candidate.patch
+          git apply --reverse --check evidence/tidb-candidate.patch
+          sha256sum evidence/tidb-candidate.patch > evidence/tidb-candidate.sha256
+          git add backend
+          git write-tree > evidence/tidb-candidate-tree.txt
       - name: Install backend dependencies
         run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
       - name: Start disposable TiDB and verify identity
