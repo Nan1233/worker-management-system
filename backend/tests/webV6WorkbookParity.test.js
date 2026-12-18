@@ -46,7 +46,18 @@ function compare(a, b) {
     for (let r = 1; r <= left.rowCount; r++) {
       for (let c = 1; c <= left.columnCount; c++) {
         const x = left.getCell(r,c), y = right.getCell(r,c);
-        assert.deepEqual(x.value, y.value, left.name + '!' + x.address);
+        if (left.name === '_KTC_SYNC' && x.address === 'A1') {
+          const { generatedAt: tx, ...mx } = JSON.parse(String(x.value));
+          const { generatedAt: ty, ...my } = JSON.parse(String(y.value));
+          for (const timestamp of [tx, ty]) {
+            assert.equal(typeof timestamp, 'string');
+            assert.equal(new Date(timestamp).toISOString(), timestamp);
+            assert.ok(Math.abs(Date.now() - Date.parse(timestamp)) < 60000);
+          }
+          assert.deepEqual(mx, my, left.name + '!' + x.address);
+        } else {
+          assert.deepEqual(x.value, y.value, left.name + '!' + x.address);
+        }
         assert.equal(x.numFmt, y.numFmt, left.name + '!' + x.address);
       }
     }
