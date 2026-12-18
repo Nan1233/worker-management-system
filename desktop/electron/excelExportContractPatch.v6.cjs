@@ -502,7 +502,7 @@ async function enforceFinalQuantityNumberFormats(buffer, columnContract = {}, lo
   return { buffer: changed && !loadedWorkbook ? Buffer.from(await workbook.xlsx.writeBuffer(require('./excelZipOptions.cjs').documentZipOptions())) : buffer, changed };
 }
 
-async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onStageTiming }) {
+async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onStageTiming, templateProvider }) {
   const clock = () => require('node:perf_hooks').performance.now();
   const emit = async (stage, start, details) => { if (onStageTiming) await onStageTiming({stage, elapsedMs: Math.round(clock()-start), ...details}); };
   if (!payload || payload.dataSource !== 'tidb.production_reports.approved') {
@@ -546,7 +546,7 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
     await emit('prepare',processStarted,{processCode:item.processCode,reportCount:reports.length});
     const built = ORIGINAL_COMPANY_CODES.has(item.processCode)
       ? await buildOriginalProcessWorkbookLocal({
-          date, payload, processCode: item.processCode, onTemplateLoaded,
+          date, payload, processCode: item.processCode, onTemplateLoaded, templateProvider,
           beforeSerialize: async (workbook, contract, templateFormulas) => {
             const reconciled = item.processCode === 'MAI'
               ? await reconcileMaiWorkbookDeductions(null, { templateFormulas, loadedWorkbook: workbook })
