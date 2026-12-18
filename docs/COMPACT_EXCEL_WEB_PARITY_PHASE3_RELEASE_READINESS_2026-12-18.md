@@ -15,7 +15,7 @@ No merge, deploy, publish, MAIN changes or feature flag activation authorized.
 | R04 Private template provisioning | OWNER_ACTION_REQUIRED |
 | R05 Rollout and rollback procedure | PREPARED — not executed |
 | R06 TEST live endpoint smoke and access control | NOT_RUN |
-| R07 Repeated/concurrent export and archive lifecycle | NOT_RUN |
+| R07 Repeated/concurrent export and archive lifecycle | PASS — no-deploy technical gate; live TEST separate |
 | R08 Owner authorization | OWNER_ACTION_REQUIRED |
 
 ## Runtime contract
@@ -44,9 +44,19 @@ Static archive lifecycle finding (source verified, runtime reproduction NOT_RUN)
 - templateDrivenProcessExcelExportService.buildV6ProcessWorkbook writes that path with wx.
 - desktopExcelExportController.sendWorkbook streams the result without cleanup.
 - excelExportJobManager.run rejects overlapping active heavy jobs with HTTP 429 EXCEL_JOB_BUSY; this is not proof of archive isolation throughout response streaming.
-- A retained archive causes a subsequent identical path write to fail EEXIST. R07 = BLOCKED_PENDING_REGRESSION_AND_FIX. Do not enable V6 until resolved.
+- A retained archive causes a subsequent identical path write to fail EEXIST. R07 was BLOCKED_PENDING_REGRESSION_AND_FIX at this checkpoint; superseded by final acceptance below.
 - Proposed fix: unique private per-request archive directory, preserve download filename and exclusive write, cleanup owned artifacts on success, stream failure and build failure. Preserve legacy archive behavior. Verify sequential repeated exports, overlapping streams, cleanup and failure isolation in no-deploy regression. Do not replace wx with overwrite.
 
 Feature flag static contract: KTC_WEB_V6_EXCEL_ENABLED must equal exact string true to activate V6; unset or false selects legacy. Separate ENABLE_PROCESS_EXCEL_EXPORT must be true for the process endpoint to be available at all (otherwise HTTP 503 PROCESS_EXCEL_DISABLED). Do not change either live setting without authorization. Rollback to V6 false preserves the legacy branch but does not enable a disabled endpoint.
 
-Owner checklist: confirm target TEST service and revision, disable automatic deployment as appropriate, record known-good revision, verify repository-root build and backend cwd, set absolute private template root with four verified files, confirm writable private EXCEL_PROCESS_TEMP_ROOT (or backend/exports-process default), confirm both flags and existing authorization settings, record restart/redeploy requirements and monitoring thresholds. Actual environment and live rollback remain unverified. R03/R04/R06/R08 require Owner involvement; R07 no-deploy regression/fix can proceed without deployment. No application source changed in this follow-up.
+Owner checklist: confirm target TEST service and revision, disable automatic deployment as appropriate, record known-good revision, verify repository-root build and backend cwd, set absolute private template root with four verified files, confirm writable private EXCEL_PROCESS_TEMP_ROOT (or backend/exports-process default), confirm both flags and existing authorization settings, record restart/redeploy requirements and monitoring thresholds. Actual environment and live rollback remain unverified. R03/R04/R06/R08 require Owner involvement; R07 no-deploy regression/fix is now complete; see final acceptance below. No application source changed in this follow-up.
+
+## R07 final technical acceptance
+Validated source: ef4fe1d29ef967297a1a1c4e151596ce48f5dd30.
+Backend run 50262233188 job 155023476568: 1552 pass, 0 fail. Test 1476 V6 archive repeat, overlap, exclusive write and response cleanup PASS. P0 run 50262233196 SUCCESS; Frontend run 50262233195 SUCCESS.
+Unique per-request directories, exclusive write, stable download filename, successful/failed stream cleanup, injected write failure cleanup and legacy fixture isolation passed. Regression uses mocked workbook builder and response streams, not live HTTP or abrupt worker termination. Live TEST verification remains R06 NOT_RUN; include repeated/concurrent HTTP export and archive cleanup in that gate.
+R07_TECHNICAL_GATE = CLOSED_PASS.
+PHASE_2_CLOSED = TRUE.
+PHASE_3_CLOSED = FALSE.
+RELEASE_AUTHORIZED = FALSE.
+DO_NOT_RELEASE = TRUE. Keep PR Draft and feature flag OFF. No deployment or MAIN changes.
