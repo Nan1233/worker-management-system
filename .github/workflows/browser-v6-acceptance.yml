@@ -9,6 +9,19 @@ jobs:
   browser-v6:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: c08_root_fixture_only
+          MYSQL_DATABASE: c08_disposable
+          MYSQL_USER: c08
+          MYSQL_PASSWORD: c08_fixture_only
+        ports:
+          - 33306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s --health-timeout=5s --health-retries=12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +34,7 @@ jobs:
       - run: node --test backend/tests/browserV6*.test.js backend/tests/webV6WorkbookParity.test.js
         env:
           NODE_PATH: ${{ github.workspace }}/backend/node_modules
+      - run: node --test backend/integration/browserV6ProductionRouterMysql.test.cjs
       - run: node desktop/scripts/checkPackagedSharedContract.cjs
       - run: npm run build --prefix frontend
         env:
