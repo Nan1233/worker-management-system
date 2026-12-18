@@ -653,7 +653,11 @@ function applyReportRow(row, report, contract, processData, index) {
   if (contract.cols.standard) {
     const cell = row.getCell(contract.cols.standard);
     const hoursColumn = contract.cols.time || contract.cols.actualTime;
-    if (perHour !== null && hoursColumn) {
+    if (perHour === 0) {
+      // ExcelJS may omit a zero cached formula result during serialization.
+      // Preserve an explicitly zero historical standard as a numeric zero.
+      cell.value = 0;
+    } else if (perHour !== null && hoursColumn) {
       const hoursRef = columnLetter(hoursColumn) + row.number;
       cell.value = { formula: 'IFERROR(' + String(perHour) + '*' + hoursRef + ',"")',
         result: planned ?? '' };
