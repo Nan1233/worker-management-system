@@ -37,3 +37,16 @@ PHASE_3_PREPARATION = COMPLETE.
 PHASE_3_CLOSED = FALSE.
 RELEASE_AUTHORIZED = FALSE.
 DO_NOT_RELEASE = TRUE.
+
+## Technical preparation follow-up
+Static archive lifecycle finding (source verified, runtime reproduction NOT_RUN):
+- processExcelExportService.buildProcessWorkbook passes a deterministic monthly filename and shared tempRoot.
+- templateDrivenProcessExcelExportService.buildV6ProcessWorkbook writes that path with wx.
+- desktopExcelExportController.sendWorkbook streams the result without cleanup.
+- excelExportJobManager.run rejects overlapping active heavy jobs with HTTP 429 EXCEL_JOB_BUSY; this is not proof of archive isolation throughout response streaming.
+- A retained archive causes a subsequent identical path write to fail EEXIST. R07 = BLOCKED_PENDING_REGRESSION_AND_FIX. Do not enable V6 until resolved.
+- Proposed fix: unique private per-request archive directory, preserve download filename and exclusive write, cleanup owned artifacts on success, stream failure and build failure. Preserve legacy archive behavior. Verify sequential repeated exports, overlapping streams, cleanup and failure isolation in no-deploy regression. Do not replace wx with overwrite.
+
+Feature flag static contract: KTC_WEB_V6_EXCEL_ENABLED must equal exact string true to activate V6; unset or false selects legacy. Separate ENABLE_PROCESS_EXCEL_EXPORT must be true for the process endpoint to be available at all (otherwise HTTP 503 PROCESS_EXCEL_DISABLED). Do not change either live setting without authorization. Rollback to V6 false preserves the legacy branch but does not enable a disabled endpoint.
+
+Owner checklist: confirm target TEST service and revision, disable automatic deployment as appropriate, record known-good revision, verify repository-root build and backend cwd, set absolute private template root with four verified files, confirm writable private EXCEL_PROCESS_TEMP_ROOT (or backend/exports-process default), confirm both flags and existing authorization settings, record restart/redeploy requirements and monitoring thresholds. Actual environment and live rollback remain unverified. R03/R04/R06/R08 require Owner involvement; R07 no-deploy regression/fix can proceed without deployment. No application source changed in this follow-up.
