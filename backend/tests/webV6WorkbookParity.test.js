@@ -65,6 +65,7 @@ function compare(a, b) {
 }
 for (const code of Object.keys(defectCodes)) {
   test(code + ' real workbook Desktop/Web parity', async t => {
+    let sourceStatus = 'approved';
     const original = Module._load;
     Module._load = function(request, parent, ...rest) {
       if (parent?.filename === adapterPath && request === '../controllers/companyExcelDataController') {
@@ -72,7 +73,13 @@ for (const code of Object.keys(defectCodes)) {
           assert.equal(month, '2026-11');
           assert.equal(user, actor);
           assert.deepEqual(codes, [code]);
-          return payload(code);
+          const data = payload(code);
+          if (sourceStatus !== 'approved') {
+            const report = data.processes[code].reports[0];
+            report.status = sourceStatus;
+            report.isApprovedDatabaseRecord = false;
+          }
+          return data;
         } };
       }
       return original.call(this, request, parent, ...rest);
@@ -80,6 +87,12 @@ for (const code of Object.keys(defectCodes)) {
     delete require.cache[adapterPath];
     t.after(() => { Module._load = original; delete require.cache[adapterPath]; });
     const { buildWebV6Workbook } = require(adapterPath);
+    for (const status of ['pending', 'rejected']) {
+      sourceStatus = status;
+      await assert.rejects(buildWebV6Workbook({ yearMonth: '2026-11', actor, processCode: code,
+        templateProvider: createWebV6TemplateProvider(path.join(root,'backend/templates')) }));
+    }
+    sourceStatus = 'approved';
     const desktop = await buildWorkerSplit({ appPath: path.join(root,'desktop'),
       date: '2026-11-01', payload: payload(code) });
     const web = await buildWebV6Workbook({ yearMonth: '2026-11', actor, processCode: code,
@@ -99,6 +112,10 @@ for (const code of Object.keys(defectCodes)) {
       // Worker templates have a distinct layout; compare all cells above.
       assert.equal(!!sync, !!a.getWorksheet('_KTC_SYNC'));
       assert.ok(b.worksheets.some(sheet => sheet.state === 'visible' && sheet.rowCount > 0));
+      const values = [];
+      b.worksheets.filter(sheet => sheet.state === 'visible').forEach(sheet => sheet.eachRow(row => row.eachCell(cell => values.push(cell.value))));
+      assert.ok(values.includes('49-001'), 'worker identity must survive export');
+      assert.ok(values.includes('P01'), 'product identity must survive export');
     }
   });
 }
