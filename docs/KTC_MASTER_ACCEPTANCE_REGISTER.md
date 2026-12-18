@@ -759,3 +759,54 @@ Windows run 50258348642 job 155010481092 verified restore, artifact upload, Node
 
 ## Independent R04/R05 source validation evidence — 2026-12-18
 Run 50260619996, workflow commit 3316c082d0ef5a863b69cc39f49af1c43c5000d6: both jobs SUCCESS verified via GitHub API. Backend job 155018084963: exact candidate restore, locked dependencies, 292 JavaScript syntax checks and production High/Critical audit gate PASS; seven moderate full-audit findings remain unclassified. Artifact 17210217288. Frontend job 155018084495: exact candidate restore, locked dependencies, TEST and production builds and evidence upload SUCCESS. Artifact 17210606340, digest sha256:9b390b83a57862f1bb280271ac88b317ea039bc616eacf25c222882959b86c35, expires 2027-01-17T08:52:34Z; metadata verified, archive contents not independently inspected. R04/R05 partial evidence only; runtime mapping, security, performance and E2E obligations remain. Windows run 50260580579 job 155017951678 packaging IN_PROGRESS, ASAR pending at observation. No acceptance promotion; 226 prior regression PASS retained, four skips remain. TOTAL_ACCEPTANCE = 20/36; MASTER_PLAN_FROZEN = TRUE; DO_NOT_RELEASE = TRUE.
+
+
+## FINAL OWNER CLOSURE — 2026-12-18 (authoritative current disposition)
+
+Owner directs immediate termination of this development and acceptance phase. Historical entries above remain intact; this closure supersedes earlier progress instructions, not the frozen acceptance contract. No further code changes, CI, audit, candidate creation or task expansion are authorized in this phase.
+
+- PROJECT_PHASE = CLOSED_WITH_OPEN_ITEMS
+- HISTORICAL_SOURCE_ACCEPTANCE = 20/20
+- TOTAL_ACCEPTANCE = 20/36
+- MASTER_PLAN_FROZEN = TRUE
+- RELEASE_DECISION = NO_GO
+- DO_NOT_RELEASE = TRUE
+- CAN/EP = OFF; SX3 = NULL; EXCEL_COLUMNS = 53
+- Keep currently operating version, application source, databases and PR #396 Draft unchanged. No merge, deploy or publish.
+
+### Frozen ID disposition (no acceptance promotion)
+
+| Existing IDs | Closure disposition | Preserved evidence / open obligation |
+|---|---|---|
+| Task 01–20 | PASS (historical source acceptance only, each of 20 IDs) | Original acceptance evidence retained; not a claim of final candidate runtime acceptance. |
+| B01 | OPEN | Publication routing/admission not fully accepted. |
+| B02 | OPEN | Desktop identity/native admission incomplete. |
+| B03 | OPEN | Trust and native installer verification incomplete. |
+| B04 | OPEN | Controlled publication/signing admission incomplete. |
+| B05 | OPEN | Integrated final candidate/native validation incomplete. |
+| R01 | OPEN | MAIN divergence and effective protection unresolved. |
+| R02 | FAIL | Integration job 155030080930: 9 of 17 files failed. Workbook success reported by Owner; no full R02 acceptance. |
+| R03 | NOT_RUN | Authorized runtime identity/grant/cross-denial evidence incomplete. |
+| R04 | OPEN | Runtime success reported by Owner; backend source and production high/critical audit gate passed; remaining admission obligations not closed. |
+| R05 | OPEN | TEST/production build PASS; deployed runtime mapping and role E2E not accepted. |
+| R06 | OPEN | Signed distribution/native lifecycle admission incomplete. |
+| R07 | OPEN | Native Office/NAS operational acceptance incomplete. |
+| R08 | NOT_RUN | Authorized isolated TEST deployment and end-to-end acceptance incomplete. |
+| R09 | FAIL | Recovery run 50264809761 job 155032072266: backup integrity PASS, restore/comparison FAIL, corrupted backup rejection NOT_RUN; operational rollback/RPO/RTO not accepted. |
+| R10 | OPEN | Release admission not satisfied; NO_GO. |
+| G01 | OWNER_ACTION_REQUIRED | Effective MAIN protection and Owner approval not established. |
+
+OPEN denotes an unaccepted existing ID with partial or missing evidence, not a new acceptance category or requirement. No new ID is added. Sixteen IDs remain unaccepted at phase closure.
+
+### Preserved technical checkpoint
+
+- Original canonical bundle artifact 17208333339; candidate commit c1e3b0f7e83bf1cb0c57915338d51c57b9aeb0e9; tree 6f53f0a9531b8318410b0e794cd870c0bce624e6; archive SHA256 9fae2df114ef5baa06c9f0b688944455c84f9580f4a45b4b889e9272ae7e8181 (previously verified evidence; artifact retention expiry recorded above).
+- Technical branch technical/frozen-v1-canonical-20261218; shared overlay docs/technical/tidb-candidate-overlay.py commit 7d499689d92d71cc5c21ed4d2fdca615c385d168; recovery workflow commit 76266b7de0345ca58e67e49585f26b5fcf30d3ff. Overlay not admitted as final canonical source.
+- R02 run 50264214295 integration evidence artifact 17213015334; R04 run 50264224189 runtime and R02 workbook success as reported by Owner, retained as scoped evidence only.
+- R02 unresolved: GC approval event contract, daily-hours concurrency (six accepted versus three), GC-B deduction total, GC Task02 fresh database fixture, MAI/DO and XLBV/SX3 trigger compatibility, missing ExcelJS fixture dependency, rejected-resubmit report version, SEC-06 fixture limit and GAP01 concurrent edit. Unknown machines.gc_work_type query error remains unresolved.
+- R09 prior run 50264233824 artifact 17212735083: encrypted backup succeeded, restore ER_INVALID_JSON_TEXT. Metadata-aware JSON/generated-column overlay committed; retry 50264809761 still failed at restore/comparison with RESTORE_PHASE_FAILED; precise subsequent low-level cause unresolved. No final restore, accounting preservation or operational recovery acceptance claimed.
+- Historical portable 101/101 and Linux 125/129 (four skips at that checkpoint), Windows packaging/ASAR success reported by Owner, backend/frontend build evidence retained. No blanket reruns or acceptance promotion.
+- No final canonical candidate created; final candidate commit/tree/artifact SHA256 therefore NOT_RUN. Original candidate and existing evidence remain unmodified by this closure.
+- Owner closure is not release approval, not a waiver of remaining requirements, and not authorization for further execution.
+
+END OF PHASE — CLOSED_WITH_OPEN_ITEMS.
