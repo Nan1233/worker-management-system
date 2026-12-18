@@ -1,0 +1,29 @@
+diff --git a/desktop/electron/updateChannel.cjs b/desktop/electron/updateChannel.cjs
+--- a/desktop/electron/updateChannel.cjs
++++ b/desktop/electron/updateChannel.cjs
+@@ -1,11 +1,11 @@
+ 'use strict';
+ 
+-// Separate TEST prereleases from production stable releases on the shared GitHub repo.
++// STRICT_SEPARATION: production cannot opt into beta.
+ function resolveUpdateChannel(environment = 'test', channelOverride = null) {
+   const value = String(environment || '').toLowerCase();
+   const override = String(channelOverride || '').trim().toLowerCase();
+   if (override && !['beta', 'latest'].includes(override)) throw new Error('Unknown desktop update channel');
+   if (value === 'test' && override === 'latest') throw new Error('TEST cannot subscribe to stable updates');
+-  if (value === 'production' && override === 'beta') return { channel: 'beta', allowPrerelease: true };
++  if (value === 'production' && override === 'beta') throw new Error('Production cannot subscribe to beta updates');
+   if (value === 'test') return { channel: 'beta', allowPrerelease: true };
+   if (value === 'production') return { channel: 'latest', allowPrerelease: false };
+   throw new Error('Unknown desktop update environment');
+diff --git a/desktop/tests/setup-auto-update.test.cjs b/desktop/tests/setup-auto-update.test.cjs
+--- a/desktop/tests/setup-auto-update.test.cjs
++++ b/desktop/tests/setup-auto-update.test.cjs
+@@ -57,5 +57,5 @@
+-test('explicit channel overrides retain existing distribution policy', () => {
++test('explicit channel overrides enforce strict separation', () => {
+   assert.throws(() => resolveUpdateChannel('test', 'latest'));
+   assert.throws(() => resolveUpdateChannel('production', 'unknown'));
+-  assert.deepEqual(resolveUpdateChannel('production', 'beta'), {channel:'beta', allowPrerelease:true});
++  assert.throws(() => resolveUpdateChannel('production', 'beta'));
+ });
