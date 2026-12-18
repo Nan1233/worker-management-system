@@ -32,13 +32,13 @@ function armSqlFault(table, verb, predicate = () => true) {
   const proto = mysql.Connection.prototype;
   const original = proto.query;
   let hits = 0;
-  const pattern = new RegExp('^\\\\s*' + verb + '\\\\s+' + (verb === 'INSERT' ? 'INTO\\\\s+' : '') + '`?' + table + '`?\\\\b', 'i');
+  const pattern = new RegExp('^\\s*' + verb + '\\s+' + (verb === 'INSERT' ? 'INTO\\s+' : '') + '`?' + table + '`?\\b', 'i');
   function wrapped(sql, values, cb) {
     const raw = typeof sql === 'string' ? sql : sql?.sql;
     const formatted = typeof raw === 'string' ? mysql.format(raw, Array.isArray(values) ? values : sql?.values) : '';
     if (pattern.test(formatted) && predicate(formatted)) {
       hits++;
-      const broken = raw.replace(new RegExp('\\\\b' + table + '\\\\b', 'i'), 'ktc_test_injected_missing_table');
+      const broken = raw.replace(new RegExp('\\b' + table + '\\b', 'i'), 'ktc_test_injected_missing_table');
       return original.call(this, typeof sql === 'string' ? broken : {...sql, sql:broken}, values, cb);
     }
     return original.apply(this, arguments);
@@ -70,3 +70,20 @@ for file in ['manual-process-lifecycle.http.test.js','task15-security.http.test.
             s=s.replace(old,f"restore_{name}();")
     assert 'CREATE TRIGGER' not in s
     p.write_text(s)
+
+# TRACE must reach the actual HTTP server, not Fetch's forbidden-method guard.
+p='scripts/runtimeSecurityAudit.cjs'
+replace(p,"  const response = await fetch(`\${BASE}\${path}`, {".replace('\\$','$'),"""  if (init.method === 'TRACE') {
+    const url = new URL(BASE + path);
+    const transport = require(url.protocol === 'https:' ? 'node:https' : 'node:http');
+    return new Promise((resolve,reject) => {
+      const request = transport.request(url,{method:'TRACE',timeout:7000},response => {
+        response.resume();
+        resolve({status:response.statusCode});
+      });
+      request.on('error',reject);
+      request.on('timeout',()=>request.destroy(new Error('TRACE timeout')));
+      request.end();
+    });
+  }
+  const response = await fetch(`\${BASE}\${path}`, {""".replace('\\$','$'))
