@@ -1,0 +1,389 @@
+diff --git a/desktop/electron/autoUpdate.cjs b/desktop/electron/autoUpdate.cjs
+--- a/desktop/electron/autoUpdate.cjs
++++ b/desktop/electron/autoUpdate.cjs
+@@ -1,143 +1,161 @@
+-const { verifyUpdateMetadata, fetchSignedMetadata } = require('./updateMetadataTrust.cjs');
+-const { app, dialog } = require('electron');
+-const { autoUpdater } = require('electron-updater');
+-const { createDesktopLogger } = require('./desktopLog.cjs');
+-const { resolveDistributionFeed } = require('./updateChannel.cjs');
+-const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel, ktcDistributionFeeds, ktcUpdateTrustKeys } = require('../package.json');
+-// Update notifications identify the incoming release, not the installed build's display label.
+-
+-// electron-builder portable executables are replaced manually; the installer
+-// updater must not attempt to install over a portable running executable.
+-function isPortableBuild(env = process.env) {
+-  return Boolean(String(env.PORTABLE_EXECUTABLE_FILE || '').trim());
+-}
+-
+-const UPDATE_CHECK_DELAY_MS = 8000;
+-const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+-
+-let checking = false;
+-let updateDialogOpen = false;
+-let installDialogOpen = false;
+-let shuttingDown = false;
+-app.once('before-quit', () => { shuttingDown = true; });
+-
+-const writeUpdateLog = createDesktopLogger(() => app.getPath('userData'));
+-function logUpdate(event, payload = {}) {
+-  try {
+-    void writeUpdateLog(event.includes('FAILED') || event === 'ERROR' ? 'WARN' : 'INFO', `KTC_AUTO_UPDATE_${event}`, payload);
+-  } catch {
+-    // Never let update diagnostics affect the production app.
+-  }
+-}
+-
+-async function checkForUpdates() {
+-  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
+-  checking = true;
+-  try {
+-    logUpdate('CHECK', { currentVersion: app.getVersion(), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
+-    await autoUpdater.checkForUpdates();
+-  } catch (error) {
+-    logUpdate('CHECK_FAILED', { message: error?.message || String(error) });
+-  } finally {
+-    checking = false;
+-  }
+-}
+-
+-// TEST installers are updated only from beta.yml / prerelease GitHub assets.
+-// Never let an experimental TEST build receive production latest.yml releases.
+-let updateSettings = null;
+-try {
+-  const settings = resolveDistributionFeed(ktcDeploymentEnvironment, ktcUpdateChannel, ktcDistributionFeeds);
+-  autoUpdater.setFeedURL({ provider: settings.provider, owner: settings.owner, repo: settings.repo, channel: settings.channel });
+-  updateSettings = settings;
+-  autoUpdater.channel = updateSettings.channel;
+-} catch (error) {
+-  updateSettings = null;
+-  logUpdate('CONFIG_FAILED', { message: error.message });
+-}
+-// Do not switch channels automatically when resolving a newer release.
+-autoUpdater.allowDowngrade = false;
+-autoUpdater.allowPrerelease = updateSettings?.allowPrerelease === true;
+-autoUpdater.autoDownload = false;
+-// An explicit 'Later' must not silently install when the worker closes KTC.
+-autoUpdater.autoInstallOnAppQuit = false;
+-
+-autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
+-autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { version: info?.version }));
+-autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
+-
+-autoUpdater.on('update-available', async (info) => {
+-  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
+-  updateDialogOpen = true;
+-
+-  try {
+-    const envelope = await fetchSignedMetadata(updateSettings, info.version);
+-    verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
+-    const result = await dialog.showMessageBox({
+-      type: 'info',
+-      title: 'KTC Production Control - Có bản cập nhật',
+-      message: `Đã có bản cập nhật mới cho KTC ${info.version}.`,
+-      detail: 'Ứng dụng sẽ tải bản cập nhật từ GitHub và cài đặt khi bạn xác nhận. Dữ liệu Excel và cấu hình trên máy được giữ nguyên.',
+-      buttons: ['Cập nhật ngay', 'Để sau'],
+-      defaultId: 0,
+-      cancelId: 1,
+-      noLink: true
+-    });
+-
+-    if (result.response !== 0 || shuttingDown) return;
+-
+-    verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
+-    await autoUpdater.downloadUpdate();
+-  } catch (error) {
+-    logUpdate('DOWNLOAD_FAILED', { message: error?.message || String(error) });
+-    await dialog.showMessageBox({
+-      type: 'warning',
+-      title: 'Không thể cập nhật KTC',
+-      message: 'Không tải được bản cập nhật lúc này.',
+-      detail: 'Bạn có thể tiếp tục sử dụng phiên bản hiện tại và thử lại sau.',
+-      buttons: ['Đóng']
+-    }).catch(() => {});
+-  } finally {
+-    updateDialogOpen = false;
+-  }
+-});
+-
+-autoUpdater.on('update-downloaded', async (info) => {
+-  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
+-  installDialogOpen = true;
+-  try {
+-  logUpdate('DOWNLOADED', { version: info?.version });
+-  const result = await dialog.showMessageBox({
+-    type: 'info',
+-    title: 'KTC Production Control - Sẵn sàng cập nhật',
+-    message: `Bản cập nhật KTC ${info.version} đã tải xong.`,
+-    detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
+-    buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
+-    defaultId: 0,
+-    cancelId: 1,
+-    noLink: true
+-  }).catch(() => ({ response: 1 }));
+-
+-  if (result.response === 0 && !shuttingDown) {
+-    autoUpdater.quitAndInstall(false, true);
+-  }
+-  } catch (error) {
+-    logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
+-  } finally {
+-    installDialogOpen = false;
+-  }
+-});
+-
+-app.whenReady().then(() => {
+-  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
+-  const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
+-  const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
+-  firstCheck.unref?.();
+-  periodicCheck.unref?.();
+-  app.once('will-quit', () => {
+-    clearTimeout(firstCheck);
+-    clearInterval(periodicCheck);
+-  });
+-});
+-
+-module.exports = { checkForUpdates, isPortableBuild };
++const { verifyUpdateMetadata, fetchSignedMetadata } = require('./updateMetadataTrust.cjs');
++const { assertOfficialProfile, verifyInstaller, guardInstall } = require('./installerTrust.cjs');
++const packageMetadata = require('../package.json');
++const { app, dialog } = require('electron');
++const { autoUpdater } = require('electron-updater');
++const { createDesktopLogger } = require('./desktopLog.cjs');
++const { resolveDistributionFeed } = require('./updateChannel.cjs');
++const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel, ktcDistributionFeeds, ktcUpdateTrustKeys } = require('../package.json');
++// Update notifications identify the incoming release, not the installed build's display label.
++
++// electron-builder portable executables are replaced manually; the installer
++// updater must not attempt to install over a portable running executable.
++function isPortableBuild(env = process.env) {
++  return Boolean(String(env.PORTABLE_EXECUTABLE_FILE || '').trim());
++}
++
++const UPDATE_CHECK_DELAY_MS = 8000;
++const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
++
++let pendingTrust = null;
++let downloaded = null;
++let checking = false;
++let updateDialogOpen = false;
++let installDialogOpen = false;
++let shuttingDown = false;
++app.once('before-quit', () => { shuttingDown = true; });
++
++const writeUpdateLog = createDesktopLogger(() => app.getPath('userData'));
++function logUpdate(event, payload = {}) {
++  try {
++    void writeUpdateLog(event.includes('FAILED') || event === 'ERROR' ? 'WARN' : 'INFO', `KTC_AUTO_UPDATE_${event}`, payload);
++  } catch {
++    // Never let update diagnostics affect the production app.
++  }
++}
++
++async function checkForUpdates() {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || pendingTrust || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
++  checking = true;
++  try {
++    logUpdate('CHECK', { currentVersion: app.getVersion(), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
++    await autoUpdater.checkForUpdates();
++  } catch (error) {
++    logUpdate('CHECK_FAILED', { message: error?.message || String(error) });
++  } finally {
++    checking = false;
++  }
++}
++
++// TEST installers are updated only from beta.yml / prerelease GitHub assets.
++// Never let an experimental TEST build receive production latest.yml releases.
++let updateSettings = null;
++try {
++  assertOfficialProfile(packageMetadata);
++  const settings = resolveDistributionFeed(ktcDeploymentEnvironment, ktcUpdateChannel, ktcDistributionFeeds);
++  autoUpdater.setFeedURL({ provider: settings.provider, owner: settings.owner, repo: settings.repo, channel: settings.channel });
++  updateSettings = settings;
++  autoUpdater.channel = updateSettings.channel;
++} catch (error) {
++  updateSettings = null;
++  logUpdate('CONFIG_FAILED', { message: error.message });
++}
++// Do not switch channels automatically when resolving a newer release.
++autoUpdater.allowDowngrade = false;
++autoUpdater.allowPrerelease = updateSettings?.allowPrerelease === true;
++autoUpdater.autoDownload = false;
++// An explicit 'Later' must not silently install when the worker closes KTC.
++autoUpdater.autoInstallOnAppQuit = false;
++const installApproved = guardInstall(autoUpdater, () => {
++  assertOfficialProfile(packageMetadata);
++  if (!downloaded || !pendingTrust) throw new Error('No authorized installer');
++  verifyInstaller(downloaded, pendingTrust, ktcDeploymentEnvironment, pendingTrust.version, packageMetadata.ktcUpdateSignerPins);
++});
++
++autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
++autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { version: info?.version }));
++autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
++
++autoUpdater.on('update-available', async (info) => {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
++  updateDialogOpen = true;
++  pendingTrust = null;
++  downloaded = null;
++
++  try {
++    const envelope = await fetchSignedMetadata(updateSettings, info.version);
++    verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
++    const result = await dialog.showMessageBox({
++      type: 'info',
++      title: 'KTC Production Control - Có bản cập nhật',
++      message: `Đã có bản cập nhật mới cho KTC ${info.version}.`,
++      detail: 'Ứng dụng sẽ tải bản cập nhật từ GitHub và cài đặt khi bạn xác nhận. Dữ liệu Excel và cấu hình trên máy được giữ nguyên.',
++      buttons: ['Cập nhật ngay', 'Để sau'],
++      defaultId: 0,
++      cancelId: 1,
++      noLink: true
++    });
++
++    if (result.response !== 0 || shuttingDown) return;
++
++    pendingTrust = verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
++    await autoUpdater.downloadUpdate();
++  } catch (error) {
++    pendingTrust = null;
++    downloaded = null;
++    logUpdate('DOWNLOAD_FAILED', { message: error?.message || String(error) });
++    await dialog.showMessageBox({
++      type: 'warning',
++      title: 'Không thể cập nhật KTC',
++      message: 'Không tải được bản cập nhật lúc này.',
++      detail: 'Bạn có thể tiếp tục sử dụng phiên bản hiện tại và thử lại sau.',
++      buttons: ['Đóng']
++    }).catch(() => {});
++  } finally {
++    updateDialogOpen = false;
++  }
++});
++
++autoUpdater.on('update-downloaded', async (info) => {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
++  installDialogOpen = true;
++  try {
++  if (!pendingTrust || info.version !== pendingTrust.version) throw new Error('Unsolicited installer');
++  downloaded = verifyInstaller(info.downloadedFile, pendingTrust, ktcDeploymentEnvironment, info.version, packageMetadata.ktcUpdateSignerPins);
++  logUpdate('DOWNLOADED', { version: info?.version });
++  const result = await dialog.showMessageBox({
++    type: 'info',
++    title: 'KTC Production Control - Sẵn sàng cập nhật',
++    message: `Bản cập nhật KTC ${info.version} đã tải xong.`,
++    detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
++    buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
++    defaultId: 0,
++    cancelId: 1,
++    noLink: true
++  }).catch(() => ({ response: 1 }));
++
++  if (result.response === 0 && !shuttingDown) {
++    installApproved();
++  }
++  } catch (error) {
++    logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
++  } finally {
++    pendingTrust = null;
++    downloaded = null;
++    installDialogOpen = false;
++  }
++});
++
++app.whenReady().then(() => {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
++  const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
++  const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
++  firstCheck.unref?.();
++  periodicCheck.unref?.();
++  app.once('will-quit', () => {
++    clearTimeout(firstCheck);
++    clearInterval(periodicCheck);
++  });
++});
++
++module.exports = { checkForUpdates, isPortableBuild };
+diff --git a/desktop/electron/installerTrust.cjs b/desktop/electron/installerTrust.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/electron/installerTrust.cjs
+@@ -0,0 +1,42 @@
++'use strict';
++const fs=require('node:fs');
++const path=require('node:path');
++const crypto=require('node:crypto');
++const {verifyOfficial}=require('../scripts/verifyWindowsRelease.cjs');
++function assertOfficialProfile(pkg,env=process.env) {
++  if(!['test','production'].includes(pkg.ktcDeploymentEnvironment)||pkg.ktcAcceptanceProfile!==undefined||pkg.ktcTask18Package!==undefined||pkg.ktcStoreDistribution||Object.keys(env).some(k=>k.startsWith('KTC_TASK18_'))) throw new Error('Unofficial updater profile');
++}
++function assertIdentity(metadata,environment,version,pins,now=Date.now()) {
++  const appId=environment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol';
++  if(!['test','production'].includes(environment)||metadata.environment!==environment||metadata.appId!==appId||metadata.version!==version||metadata.acceptance!==false||metadata.expiresAt<=now) throw new Error('Invalid installer identity');
++  const pin=pins?.[environment],other=pins?.[environment==='test'?'production':'test'];
++  if(!/^[a-f0-9]{40}$/i.test(pin||'')||! /^[a-f0-9]{40}$/i.test(other||'')||pin.toUpperCase()===other.toUpperCase()) throw new Error('Missing independent signer pins');
++  return pin;
++}
++function hashFile(file) {
++  const fd=fs.openSync(file,'r'),hash=crypto.createHash('sha512'),buffer=Buffer.alloc(1024*1024);
++  try {let n;while((n=fs.readSync(fd,buffer,0,buffer.length,null))>0)hash.update(buffer.subarray(0,n));return hash.digest('base64');} finally {fs.closeSync(fd);}
++}
++function verifyInstaller(file,metadata,environment,version,pins) {
++  const pin=assertIdentity(metadata,environment,version,pins);
++  if(typeof file!=='string'||!path.isAbsolute(file)||path.extname(file).toLowerCase()!=='.exe')throw new Error('Invalid installer path');
++  const stat=fs.lstatSync(file);
++  if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||fs.realpathSync(file).toLowerCase()!==path.resolve(file).toLowerCase()||stat.size!==metadata.size||hashFile(file)!==metadata.sha512)throw new Error('Installer hash or path mismatch');
++  verifyOfficial(file,pin);
++  if(hashFile(file)!==metadata.sha512)throw new Error('Installer replaced during verification');
++  return file;
++}
++// Only a synchronous, one-shot user-approved invocation may reach the native installer.
++function guardInstall(updater,verify) {
++  const original=updater.quitAndInstall.bind(updater);
++  let permitted=false;
++  updater.quitAndInstall=(...args)=>{
++    if(!permitted)throw new Error('Installer authorization required');
++    permitted=false;
++    verify();
++    return original(...args);
++  };
++  updater.autoInstallOnAppQuit=false;
++  return ()=>{permitted=true;try{return updater.quitAndInstall(false,true);}finally{permitted=false;}};
++}
++module.exports={assertOfficialProfile,assertIdentity,verifyInstaller,guardInstall,hashFile};
+diff --git a/desktop/tests/installer-trust.test.cjs b/desktop/tests/installer-trust.test.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/tests/installer-trust.test.cjs
+@@ -0,0 +1,29 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const {assertOfficialProfile,assertIdentity,guardInstall,hashFile}=require('../electron/installerTrust.cjs');
++const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
++const pins={test:'A'.repeat(40),production:'B'.repeat(40)};
++const metadata={environment:'test',appId:'vn.ktc.productioncontrol.test',version:'1.2.3-beta.1',acceptance:false,expiresAt:Date.now()+60000};
++test('installer identity and independent pin',()=>assert.equal(assertIdentity(metadata,'test',metadata.version,pins),pins.test));
++test('wrong environment, app ID, version, acceptance and missing pins reject',()=>{
++ for(const change of [{environment:'production'},{appId:'vn.ktc.productioncontrol'},{version:'1.2.4'},{acceptance:true},{expiresAt:0}])assert.throws(()=>assertIdentity({...metadata,...change},'test',metadata.version,pins));
++ assert.throws(()=>assertIdentity(metadata,'test',metadata.version,{}));
++});
++test('Task18 flags and runtime variables block official updater',()=>{
++ for(const pkg of [{ktcDeploymentEnvironment:'acceptance'},{ktcDeploymentEnvironment:'test',ktcAcceptanceProfile:true},{ktcDeploymentEnvironment:'test',ktcTask18Package:true}])assert.throws(()=>assertOfficialProfile(pkg,{}));
++ assert.throws(()=>assertOfficialProfile({ktcDeploymentEnvironment:'test'},{KTC_TASK18_ACCEPTANCE:'1'}));
++});
++test('direct install blocked and failed recheck never invokes native install',()=>{
++ let calls=0,valid=true;
++ const updater={quitAndInstall(){calls++;},autoInstallOnAppQuit:true};
++ const approve=guardInstall(updater,()=>{if(!valid)throw new Error('changed artifact');});
++ assert.equal(updater.autoInstallOnAppQuit,false);
++ assert.throws(()=>updater.quitAndInstall());
++ valid=false;assert.throws(approve);assert.equal(calls,0);
++ valid=true;approve();assert.equal(calls,1);assert.throws(()=>updater.quitAndInstall());
++});
++test('SHA512 hashes actual bytes and detects replacement',()=>{
++ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-hash-'));
++ try{const file=path.join(dir,'fixture');fs.writeFileSync(file,'original');assert.equal(hashFile(file),crypto.createHash('sha512').update('original').digest('base64'));const first=hashFile(file);fs.writeFileSync(file,'replaced');assert.notEqual(hashFile(file),first);}finally{fs.rmSync(dir,{recursive:true,force:true});}
++});
