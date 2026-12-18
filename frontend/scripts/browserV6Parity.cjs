@@ -119,5 +119,19 @@ function compare(a, b) {
  const actualEmpty=await page.evaluate(async ({data,name,bytes})=>Array.from(new Uint8Array((await window.runV6(data,{[name]:Uint8Array.from(bytes).buffer})).bytes)),{data:empty,name:emptyName,bytes:emptyBytes});
  compare(await read(expectedEmpty.processes[0].buffer),await read(Buffer.from(actualEmpty)));
  console.log('C08 empty month parity PASS');
+
+ const lifecycle=await page.evaluate(async ({data,name,bytes})=>{
+   const Original=window.Worker;let created=0,terminated=0;
+   window.Worker=class extends Original{constructor(...args){super(...args);created++;}terminate(){terminated++;return super.terminate();}};
+   try{
+     const run=(signal)=>window.runV6(data,{[name]:Uint8Array.from(bytes).buffer},signal);
+     await run();
+     const c=new AbortController();const p=run(c.signal);c.abort();await p.catch(()=>{});
+     const pre=new AbortController();pre.abort();await run(pre.signal).catch(()=>{});
+     return {created,terminated};
+   }finally{window.Worker=Original;}
+ },{data,name,bytes});
+ assert.deepEqual(lifecycle,{created:2,terminated:2});
+ console.log('C08 worker termination and pre-abort PASS');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
