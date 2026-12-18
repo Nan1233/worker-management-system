@@ -80,5 +80,44 @@ function compare(a, b) {
   compare(await read(desktop.processes[0].buffer),await read(Buffer.from(actual)));
   console.log(code+' browser worker parity PASS');
  }
+
+ const code='SX3', name='Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx';
+ const bytes=Array.from(fs.readFileSync(path.join(root,'backend/templates',name)));
+ const data=payload(code), base=data.processes.SX3.reports[0];
+ data.processes.SX3.reports=[null,0,500].map((standard,i)=>({...base,id:201+i,standard_output:standard,training_percent_snapshot:0,training_percent:100,total_time:12,actual_time:10,submitted_at:'2026-11-10T18:30:45Z'}));
+ const desktop=(await buildWorkerSplit({appPath:path.join(root,'desktop'),date:'2026-11-01',payload:data})).processes[0];
+ const result=await page.evaluate(async ({data,name,bytes})=>{
+   const run=async()=>{const start=performance.now();const out=await window.runV6(data,{[name]:Uint8Array.from(bytes).buffer});return {bytes:Array.from(new Uint8Array(out.bytes)),ms:performance.now()-start};};
+   return Promise.all([run(),run()]);
+ },{data,name,bytes});
+ for(const item of result){
+   const workbook=await read(Buffer.from(item.bytes));
+   compare(await read(desktop.buffer),workbook);
+   const sheet=workbook.getWorksheet(desktop.templateSheet),cols=desktop.columnContract.cols;
+   for(const [i,expected] of [null,0,6000].entries()){
+     let row;sheet.eachRow(r=>{if(r.getCell(cols.id).value===201+i)row=r;});
+     assert.ok(row);assert.equal(row.getCell(cols.training).value,0);
+     assert.equal(row.getCell(cols.submittedAt).value.toISOString(),'2026-11-11T01:30:45.000Z');
+     const value=row.getCell(cols.standard).value;
+     assert.equal(value&&typeof value==='object'?value.result:value,expected);
+   }
+ }
+ console.log('C08 historical NULL/0 overnight concurrent parity PASS; observed milliseconds (no acceptance threshold):',result.map(x=>x.ms));
+ const cancellation=await page.evaluate(async ({data,name,bytes})=>{
+   const controller=new AbortController();
+   const pending=window.runV6(data,{[name]:Uint8Array.from(bytes).buffer},controller.signal);
+   controller.abort();
+   try{await pending;return false;}catch(e){return e.message==='Excel export cancelled';}
+ },{data,name,bytes});
+ assert.equal(cancellation,true);
+ console.log('C08 active cancellation PASS');
+
+ const empty=payload('GC');empty.processes.GC.reports=[];
+ const emptyName='Workbook1.xlsx';
+ const emptyBytes=Array.from(fs.readFileSync(path.join(root,'backend/templates',emptyName)));
+ const expectedEmpty=await buildWorkerSplit({appPath:path.join(root,'desktop'),date:'2026-11-01',payload:empty});
+ const actualEmpty=await page.evaluate(async ({data,name,bytes})=>Array.from(new Uint8Array((await window.runV6(data,{[name]:Uint8Array.from(bytes).buffer})).bytes)),{data:empty,name:emptyName,bytes:emptyBytes});
+ compare(await read(expectedEmpty.processes[0].buffer),await read(Buffer.from(actualEmpty)));
+ console.log('C08 empty month parity PASS');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
