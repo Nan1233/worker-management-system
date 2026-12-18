@@ -147,6 +147,11 @@ for (const code of Object.keys(defectCodes)) {
       let matched = false;
       sheet.eachRow(row => { if (row.number > web.headerRow && row.getCell(idColumn).value === 101) matched = true; });
       assert.ok(matched, 'report ID in mapped ID column');
+      const cols = web.columnContract.cols;
+      const reportRow = sheet.getRows(web.headerRow + 1, sheet.rowCount - web.headerRow)
+        .find(row => row.getCell(idColumn).value === 101);
+      assert.equal(reportRow.getCell(cols.submittedAt).value.toISOString(), '2026-11-10T10:30:00.000Z');
+      assert.equal(reportRow.getCell(cols.training).value, 1);
     }
   });
 }
@@ -160,5 +165,30 @@ test('Render repository-root packaging and approved-only SQL contract', () => {
   assert.ok(source.includes("WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'"));
   for (const name of ['Workbook1.xlsx','03_MAU_KIEM_1.xlsx','04_MAU_KIEM_2.xlsx','Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx']) {
     assert.ok(fs.statSync(path.join(root, 'backend/templates', name)).size > 0);
+  }
+});
+
+test('worker historical snapshot, missing versus zero standard, and overnight timestamp roundtrip', async () => {
+  const provider = createWebV6TemplateProvider(path.join(root, 'backend/templates'));
+  const data = payload('SX3');
+  const base = data.processes.SX3.reports[0];
+  data.processes.SX3.reports = [null, 0, 500].map((standard, i) => ({
+    ...base, id: 201 + i, standard_output: standard, training_percent_snapshot: 0,
+    training_percent: 100, total_time: 12, actual_time: 10,
+    submitted_at: '2026-11-10T18:30:45Z'
+  }));
+  const result = await buildWorkerSplit({ date: '2026-11-01', payload: data, templateProvider: provider });
+  const built = result.processes[0];
+  const workbook = await read(built.buffer);
+  const sheet = workbook.getWorksheet(built.templateSheet);
+  const cols = built.columnContract.cols;
+  for (const [i, expected] of [null, 0, 6000].entries()) {
+    let row;
+    sheet.eachRow(r => { if (r.getCell(cols.id).value === 201 + i) row = r; });
+    assert.ok(row);
+    assert.equal(row.getCell(cols.training).value, 0);
+    assert.equal(row.getCell(cols.submittedAt).value.toISOString(), '2026-11-11T01:30:45.000Z');
+    const value = row.getCell(cols.standard).value;
+    assert.equal(value && typeof value === 'object' ? value.result : value, expected);
   }
 });
