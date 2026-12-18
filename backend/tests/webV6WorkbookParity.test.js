@@ -26,6 +26,9 @@ function payload(code) {
         enteredOutput: 100, adjustedOutput: 100, outputPerHour: 10,
         achievement: 0.2, ngRate: 0.01 },
       defects: defectCodes[code] ? [{ defect_type_code: defectCodes[code], defect_type_name: defectCodes[code], defect_quantity: 1 }] : [],
+      submitted_at: '2026-11-10T10:30:00',
+      standard_output: 500, training_percent_snapshot: 100,
+      extra_data: code === 'K1' ? { press_date: '2026-11-09', press_box_shift: 'BOX-A', deduction_work: 0, late_early_hours: 0, xlbv_deduction_worker: 0 } : {},
       deductions: []
     }] } } };
 }
@@ -108,7 +111,23 @@ for (const code of Object.keys(defectCodes)) {
     if (!['SX3', 'CVK'].includes(code)) {
       assert.equal(sync.state, 'veryHidden');
       assert.equal(sync.getCell('A3').value, 101);
-      assert.equal(JSON.parse(String(sync.getCell('A1').value)).processCode, code);
+      const meta = JSON.parse(String(sync.getCell('A1').value));
+      assert.equal(meta.processCode, code);
+      assert.equal(meta.yearMonth, '2026-11');
+      if (code === 'K1' || code === 'K2') {
+        const sheet = b.getWorksheet(code === 'K1' ? 'KIỂM 1' : 'KIỂM 2');
+        let row;
+        sheet.eachRow(r => { if (r.getCell(2).value === '49-001') row = r; });
+        assert.ok(row, 'inspection worker row');
+        assert.equal(row.getCell(code === 'K1' ? 'D' : 'X').value, 'P01');
+        const standard = row.getCell(code === 'K1' ? 'O' : 'Y').value;
+        assert.equal(standard.result, code === 'K1' ? 5000 : 6000);
+        if (code === 'K1') {
+          assert.equal(row.getCell('H').value, 'BOX-A');
+          assert.equal(row.getCell('J').value, 0);
+          assert.equal(row.getCell('K').value, 0);
+        }
+      }
     } else {
       // Worker templates have a distinct layout; compare all cells above.
       assert.equal(!!sync, !!a.getWorksheet('_KTC_SYNC'));
@@ -118,6 +137,15 @@ for (const code of Object.keys(defectCodes)) {
       assert.ok(values.includes('49-001'), 'worker identity must survive export');
       assert.ok(values.includes('P01'), 'product identity must survive export');
       assert.ok(values.includes(101), 'numeric report ID must survive export');
+      const sheet = b.getWorksheet(web.templateSheet);
+      assert.ok(sheet);
+      const header = sheet.getRow(web.headerRow);
+      let idColumn;
+      header.eachCell(cell => { if (String(cell.value).trim().toUpperCase() === 'ID') idColumn = cell.col; });
+      assert.ok(idColumn, 'worker template ID header');
+      let matched = false;
+      sheet.eachRow(row => { if (row.number > web.headerRow && row.getCell(idColumn).value === 101) matched = true; });
+      assert.ok(matched, 'report ID in mapped ID column');
     }
   });
 }
