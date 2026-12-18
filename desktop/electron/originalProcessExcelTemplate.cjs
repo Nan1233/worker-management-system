@@ -165,18 +165,28 @@ function masterAliases(item) {
   }
   return [...new Set(keys)];
 }
-async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded}) {
+async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMonth, settings, helpers, onTemplateLoaded, templateProvider}) {
   const config = WORKBOOK1_FORMS[code] || FORMS[code];
   const workbook1 = Boolean(WORKBOOK1_FORMS[code]);
   if (!config) return null;
-  const filename = path.join(TEMPLATE_ROOT, config.file);
-  if (!fs.existsSync(filename)) {
-    const error = new Error("Chưa cài mẫu Excel gốc cho "+code+": "+filename+". Chạy scripts/installProcessTemplates.cjs trước khi xuất.");
-    error.code = "KTC_ORIGINAL_EXCEL_TEMPLATE_MISSING";
-    throw error;
-  }
+  const filename = templateProvider ? config.file : path.join(TEMPLATE_ROOT, config.file);
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(filename);
+  if (templateProvider) {
+    const bytes = await templateProvider.read(config.file);
+    if (!bytes || !bytes.byteLength) {
+      const error = new Error("Missing Excel template for "+code);
+      error.code = "KTC_ORIGINAL_EXCEL_TEMPLATE_MISSING";
+      throw error;
+    }
+    await workbook.xlsx.load(bytes);
+  } else {
+    if (!fs.existsSync(filename)) {
+      const error = new Error("Chưa cài mẫu Excel gốc cho "+code+": "+filename+". Chạy scripts/installProcessTemplates.cjs trước khi xuất.");
+      error.code = "KTC_ORIGINAL_EXCEL_TEMPLATE_MISSING";
+      throw error;
+    }
+    await workbook.xlsx.readFile(filename);
+  }
   const sheet = workbook.getWorksheet(config.sheet);
   if (!sheet) throw new Error("Mẫu "+code+" thiếu sheet "+config.sheet);
   // Each exported process file contains only its own source worksheet.
