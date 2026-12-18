@@ -203,8 +203,9 @@ test('Render-like clean Node subprocess loads private templates and exports real
     const script = `
       const assert = require('node:assert/strict');
       const ExcelJS = require('exceljs');
-      const { createWebV6TemplateProvider } = require('./services/webV6TemplateProvider');
-      const { buildWorkerSplit } = require('../desktop/electron/excelExportContractPatch.v6.cjs');
+      const path = require('node:path');
+      const { createWebV6TemplateProvider } = require(path.resolve(process.cwd(), 'services/webV6TemplateProvider'));
+      const { buildWorkerSplit } = require(path.resolve(process.cwd(), '../desktop/electron/excelExportContractPatch.v6.cjs'));
       (async () => {
         const provider = createWebV6TemplateProvider();
         for (const name of JSON.parse(process.env.KTC_TEST_TEMPLATE_NAMES)) {
