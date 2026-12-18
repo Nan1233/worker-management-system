@@ -1,0 +1,231 @@
+diff --git a/.github/workflows/publish-desktop-test-beta.yml b/.github/workflows/publish-desktop-test-beta.yml
+--- a/.github/workflows/publish-desktop-test-beta.yml
++++ b/.github/workflows/publish-desktop-test-beta.yml
+@@ -1,84 +1,96 @@
+-name: Publish KTC TEST Setup auto-update (beta)
+-
+-# A controlled release only. Normal push builds remain artifacts, not updates.
+-on:
+-  workflow_dispatch:
+-
+-permissions:
+-  contents: write
+-
+-concurrency:
+-  group: ktc-test-beta-release
+-  cancel-in-progress: false
+-
+-jobs:
+-  publish-test-setup:
+-    if: github.ref == 'refs/heads/test'
+-    runs-on: windows-latest
+-    timeout-minutes: 90
+-    defaults:
+-      run:
+-        working-directory: desktop
+-    steps:
+-      - uses: actions/checkout@v4
+-        with:
+-          persist-credentials: false
+-
+-      - uses: actions/setup-node@v4
+-        with:
+-          node-version: '22'
+-          cache: npm
+-          cache-dependency-path: desktop/package-lock.json
+-
+-      - name: Verify automatic beta version calculation
+-        run: node --test tests/test-beta-version-resolution.test.cjs
+-
+-      - name: Select next beta release version automatically
+-        shell: pwsh
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: node scripts/resolveTestBetaVersion.cjs
+-
+-      - name: Install dependencies
+-        run: npm ci --no-audit --no-fund
+-
+-      - name: Stamp release version in package metadata (no repository commit)
+-        shell: pwsh
+-        run: npm version $env:RELEASE_VERSION --no-git-tag-version
+-
+-      - name: Build bundled TEST frontend
+-        run: node scripts/buildBundledFrontend.cjs
+-
+-      - name: Validate app and Excel exports
+-        run: |
+-          npm run check
+-          npm run smoke:excel
+-          node --test tests/test-beta-update-manifest.test.cjs
+-
+-      - name: Build Setup and beta update metadata
+-        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
+-
+-      - name: Generate and verify TEST beta update manifest
+-        shell: pwsh
+-        run: node scripts/ensureBetaUpdateManifest.cjs --version $env:RELEASE_VERSION --directory release --verify-packaged
+-
+-      - name: Publish GitHub prerelease with beta.yml
+-        shell: pwsh
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: |
+-          gh release create "v$env:RELEASE_VERSION" `
+-            "release/KTC-Production-Control-TEST-Setup.exe" `
+-            "release/KTC-Production-Control-TEST-Setup.exe.blockmap" `
+-            "release/beta.yml" `
+-            --repo "${{ github.repository }}" `
+-            --prerelease --latest=false `
+-            --title "KTC TEST $env:RELEASE_VERSION" `
+-            --notes "TEST desktop installer auto-update. Does not target production clients."
+-
+-      - name: Archive installed-version Setup
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
+-          path: desktop/release/KTC-Production-Control-TEST-Setup.exe
+-          retention-days: 30
++name: Publish KTC TEST Setup auto-update (beta)
++
++# A controlled release only. Normal push builds remain artifacts, not updates.
++on:
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: ktc-test-beta-release
++  cancel-in-progress: false
++
++jobs:
++  publish-test-setup:
++    if: github.ref == 'refs/heads/test'
++    environment: desktop-test-distribution
++    env:
++      KTC_TEST_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_TEST_DISTRIBUTION_REPOSITORY }}
++      KTC_MAIN_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_MAIN_DISTRIBUTION_REPOSITORY }}
++    runs-on: windows-latest
++    timeout-minutes: 90
++    defaults:
++      run:
++        working-directory: desktop
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++          cache: npm
++          cache-dependency-path: desktop/package-lock.json
++
++      - name: Verify automatic beta version calculation
++        run: node --test tests/test-beta-version-resolution.test.cjs tests/publication-version-isolation.test.cjs tests/test-publication-gate.test.cjs
++
++      - name: Select next beta release version automatically
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ secrets.KTC_TEST_DISTRIBUTION_TOKEN }}
++        run: |
++          node scripts/testPublicationGate.cjs
++          if ($LASTEXITCODE -ne 0) { throw 'TEST publication gate failed' }
++          node scripts/resolveTestBetaVersion.cjs
++
++      - name: Install dependencies
++        run: npm ci --no-audit --no-fund
++
++      - name: Stamp release version in package metadata (no repository commit)
++        shell: pwsh
++        run: npm version $env:RELEASE_VERSION --no-git-tag-version
++
++      - name: Build bundled TEST frontend
++        run: node scripts/buildBundledFrontend.cjs
++
++      - name: Validate app and Excel exports
++        run: |
++          npm run check
++          npm run smoke:excel
++          node --test tests/test-beta-update-manifest.test.cjs
++
++      - name: Build Setup and beta update metadata
++        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
++
++      - name: Generate and verify TEST beta update manifest
++        shell: pwsh
++        run: node scripts/ensureBetaUpdateManifest.cjs --version $env:RELEASE_VERSION --directory release --verify-packaged
++
++      - name: Publish GitHub prerelease with beta.yml
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ secrets.KTC_TEST_DISTRIBUTION_TOKEN }}
++        run: |
++          node scripts/testPublicationGate.cjs
++          if ($LASTEXITCODE -ne 0) { throw 'TEST publication gate failed' }
++          node scripts/ensureBetaUpdateManifest.cjs --version $env:RELEASE_VERSION --directory release --verify-packaged
++          if ($LASTEXITCODE -ne 0) { throw 'TEST manifest verification failed' }
++          gh release create "v$env:RELEASE_VERSION" `
++            "release/KTC-Production-Control-TEST-Setup.exe" `
++            "release/KTC-Production-Control-TEST-Setup.exe.blockmap" `
++            "release/beta.yml" `
++            --repo "$env:KTC_TEST_DISTRIBUTION_REPOSITORY" `
++            --prerelease --latest=false `
++            --title "KTC TEST $env:RELEASE_VERSION" `
++            --notes "TEST desktop installer auto-update. Does not target production clients."
++          if ($LASTEXITCODE -ne 0) { throw 'TEST release failed' }
++
++      - name: Archive installed-version Setup
++        uses: actions/upload-artifact@v4
++        with:
++          name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
++          path: desktop/release/KTC-Production-Control-TEST-Setup.exe
++          retention-days: 30
+diff --git a/desktop/scripts/testPublicationGate.cjs b/desktop/scripts/testPublicationGate.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/scripts/testPublicationGate.cjs
+@@ -0,0 +1,16 @@
++'use strict';
++const { resolvePublication } = require('./publicationConfig.cjs');
++function validateTestPublication(env = process.env) {
++  if (env.GITHUB_REF !== 'refs/heads/test' || env.GITHUB_EVENT_NAME !== 'workflow_dispatch'
++      || env.GITHUB_REPOSITORY?.toLowerCase() !== 'nan1233/worker-management-system') {
++    throw new Error('Invalid TEST publication source');
++  }
++  const config = resolvePublication('test', env, 'beta');
++  if (!env.GH_TOKEN || !env.GH_TOKEN.trim()) throw new Error('Missing TEST distribution credential');
++  return config.extraMetadata.ktcDistributionFeeds.test;
++}
++if (require.main === module) {
++  try { validateTestPublication(); }
++  catch (error) { console.error(error.message); process.exitCode = 1; }
++}
++module.exports = { validateTestPublication };
+diff --git a/desktop/tests/test-publication-gate.test.cjs b/desktop/tests/test-publication-gate.test.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/tests/test-publication-gate.test.cjs
+@@ -0,0 +1,21 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { validateTestPublication } = require('../scripts/testPublicationGate.cjs');
++const env = { GITHUB_REF:'refs/heads/test', GITHUB_EVENT_NAME:'workflow_dispatch', GITHUB_REPOSITORY:'Nan1233/worker-management-system', GH_TOKEN:'synthetic-test-only', KTC_TEST_DISTRIBUTION_REPOSITORY:'example/test-feed', KTC_MAIN_DISTRIBUTION_REPOSITORY:'example/main-feed' };
++test('valid TEST publication resolves only TEST feed', () => {
++  assert.equal(validateTestPublication(env), 'example/test-feed');
++});
++test('wrong branch, event and source are rejected', () => {
++  for (const overrides of [{GITHUB_REF:'refs/heads/main'}, {GITHUB_EVENT_NAME:'push'}, {GITHUB_REPOSITORY:'example/fork'}]) {
++    assert.throws(() => validateTestPublication({...env,...overrides}), /Invalid TEST publication source/);
++  }
++});
++test('missing dedicated token never falls back to GITHUB_TOKEN', () => {
++  assert.throws(() => validateTestPublication({...env,GH_TOKEN:'',GITHUB_TOKEN:'synthetic-source-only'}), /Missing TEST distribution credential/);
++});
++test('missing, shared and legacy feeds are rejected', () => {
++  for (const overrides of [{KTC_TEST_DISTRIBUTION_REPOSITORY:''},{KTC_MAIN_DISTRIBUTION_REPOSITORY:'EXAMPLE/TEST-FEED'},{KTC_TEST_DISTRIBUTION_REPOSITORY:'Nan1233/worker-management-system'}]) {
++    assert.throws(() => validateTestPublication({...env,...overrides}), /distribution repositor/i);
++  }
++});
