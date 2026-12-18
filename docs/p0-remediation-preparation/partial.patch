@@ -19,7 +19,7 @@ diff --git a/desktop/electron/updateChannel.cjs b/desktop/electron/updateChannel
 diff --git a/desktop/tests/setup-auto-update.test.cjs b/desktop/tests/setup-auto-update.test.cjs
 --- a/desktop/tests/setup-auto-update.test.cjs
 +++ b/desktop/tests/setup-auto-update.test.cjs
-@@ -57,5 +57,5 @@
+@@ -62,5 +62,5 @@
 -test('explicit channel overrides retain existing distribution policy', () => {
 +test('explicit channel overrides enforce strict separation', () => {
    assert.throws(() => resolveUpdateChannel('test', 'latest'));
