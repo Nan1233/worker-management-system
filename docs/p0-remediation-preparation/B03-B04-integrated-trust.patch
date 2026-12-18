@@ -41,3 +41,95 @@ index 0000000..fb8abd2
 +test('cross channel',()=>{assert.throws(()=>r('test','latest',f));assert.throws(()=>r('production','beta',f));});
 +test('legacy and shared',()=>{assert.throws(()=>r('test','beta',{...f,test:'Nan1233/worker-management-system'}));assert.throws(()=>r('test','beta',{...f,test:f.production}));});
 +test('missing and malformed',()=>{assert.throws(()=>r('test','beta',{}));assert.throws(()=>r('test','beta',{...f,test:'example/..'}));});
+diff --git a/desktop/electron/platformPaths.cjs b/desktop/electron/platformPaths.cjs
+--- a/desktop/electron/platformPaths.cjs
++++ b/desktop/electron/platformPaths.cjs
+@@ -4,12 +4,21 @@
+ function getDesktopDataRoot({ platform = process.platform, home = os.homedir() } = {}) {
+   const acceptance = require('./task18Acceptance.cjs').getAcceptance();
+   if (acceptance) return acceptance.root;
+-  if (platform === 'win32') {
+-    const store = require('../package.json').ktcStoreDistribution === true;
+-    return path.join(home, 'AppData', 'Local', store ? 'KTC-Worker-Management-Store-Test' : 'KTC-Worker-Management');
+-  }
+-  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'KTC-Worker-Management');
+-  return path.join(home, '.config', 'KTC-Worker-Management');
++  const pkg = require('../package.json');
++  const environment = pkg.ktcDeploymentEnvironment;
++  if (!['test', 'production'].includes(environment)) {
++    throw new Error('Invalid desktop data environment');
++  }
++  const store = pkg.ktcStoreDistribution === true;
++  if (store && (environment !== 'test' || platform !== 'win32')) {
++    throw new Error('Invalid Store desktop data environment');
++  }
++  const directory = store ? 'KTC-Worker-Management-Store-Test'
++    : environment === 'test' ? 'KTC-Worker-Management-Test'
++      : 'KTC-Worker-Management';
++  if (platform === 'win32') return path.join(home, 'AppData', 'Local', directory);
++  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', directory);
++  return path.join(home, '.config', directory);
+ }
+ 
+ function getDocumentsRoot({ home = os.homedir() } = {}) {
+diff --git a/desktop/tests/desktop-data-root-isolation.test.cjs b/desktop/tests/desktop-data-root-isolation.test.cjs
+new file mode 100644
+--- /dev/null
++++ b/desktop/tests/desktop-data-root-isolation.test.cjs
+@@ -0,0 +1,56 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const path = require('node:path');
++const fs = require('node:fs');
++const vm = require('node:vm');
++const source = fs.readFileSync(path.join(__dirname, '../electron/platformPaths.cjs'), 'utf8');
++function load(pkg, acceptance = null) {
++  const module = { exports: {} };
++  vm.runInNewContext(source, { module, process, require(id) {
++    if (id === '../package.json') return pkg;
++    if (id === './task18Acceptance.cjs') return { getAcceptance: () => acceptance };
++    return require(id);
++  } });
++  return module.exports;
++}
++const home = path.resolve('synthetic-home');
++for (const [platform, prefix] of [
++  ['win32', ['AppData', 'Local']],
++  ['darwin', ['Library', 'Application Support']],
++  ['linux', ['.config']]
++]) {
++  test(platform + ': MAIN legacy root preserved and TEST isolated', () => {
++    const main = load({ktcDeploymentEnvironment:'production'}).getDesktopDataRoot({platform, home});
++    const testing = load({ktcDeploymentEnvironment:'test'}).getDesktopDataRoot({platform, home});
++    assert.equal(main, path.join(home, ...prefix, 'KTC-Worker-Management'));
++    assert.equal(testing, path.join(home, ...prefix, 'KTC-Worker-Management-Test'));
++    assert.notEqual(main, testing);
++  });
++}
++test('Windows Store TEST root preserved', () => {
++  const root = load({ktcDeploymentEnvironment:'test', ktcStoreDistribution:true})
++    .getDesktopDataRoot({platform:'win32', home});
++  assert.equal(root, path.join(home,'AppData','Local','KTC-Worker-Management-Store-Test'));
++});
++test('Task18 active acceptance overrides ordinary metadata and documents', () => {
++  const root = path.join(home,'acceptance');
++  const docs = path.join(root,'Documents');
++  const api = load({ktcDeploymentEnvironment:'acceptance'}, {root, dirs:{Documents:docs}});
++  assert.equal(api.getDesktopDataRoot({platform:'win32',home}), root);
++  assert.equal(api.getDocumentsRoot({home}), docs);
++});
++test('unknown, missing or inactive acceptance environment fails closed', () => {
++  for (const environment of [undefined, 'staging', 'acceptance']) {
++    assert.throws(() => load({ktcDeploymentEnvironment:environment}).getDesktopDataRoot({home}), /Invalid desktop data environment/);
++  }
++});
++test('Store cannot use MAIN or non-Windows root', () => {
++  assert.throws(() => load({ktcDeploymentEnvironment:'production',ktcStoreDistribution:true}).getDesktopDataRoot({platform:'win32',home}), /Invalid Store/);
++  assert.throws(() => load({ktcDeploymentEnvironment:'test',ktcStoreDistribution:true}).getDesktopDataRoot({platform:'linux',home}), /Invalid Store/);
++});
++test('ordinary Documents root is unchanged', () => {
++  for (const environment of ['test','production']) {
++    assert.equal(load({ktcDeploymentEnvironment:environment}).getDocumentsRoot({home}), path.join(home,'Documents'));
++  }
++});
