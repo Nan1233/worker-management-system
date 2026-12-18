@@ -97,3 +97,8 @@ PHASE_3_OWNER_HANDOFF = COMPLETE.
 PHASE_3_CLOSED = FALSE.
 RELEASE_AUTHORIZED = FALSE.
 DO_NOT_RELEASE = TRUE.
+
+
+## Cloudflare Browser V6 — C07 CI acceptance (supersedes Render rollout assumptions for Browser V6)
+Validated source: 42fad56ec62d39cfd2499de4df1577eaf65e471f. Browser V6 acceptance run 50267942320, job 155042631608 SUCCESS. npm ci, TypeScript, Vite build, scoped HTTP fixture regression, private template regression, Desktop workbook regression and packaging contract, real Chromium workbook parity (GC, MAI, DO, CAN, EP, XLBV, K1, K2, SX3, CVK), Wrangler dry-run all PASS within CI scope (8/8). Wrangler 4.176.0 upload 37309.18 KiB, gzip 2306.12 KiB; dry-run exited without deployment. TEST configuration flag KTC_BROWSER_V6_EXCEL_ENABLED=false. Browser V6 uses scoped approved payload and authenticated bundled private templates, not Render or server-side workbook generation. Earlier Render provisioning instructions are historical Node-path evidence only, not the Browser V6 deployment plan.
+HTTP tests use fixture authentication and database executor, not full live production middleware; Desktop packaging contract is not a packaged Electron execution. Live TEST identity, actual flag state, full HTTP authorization, historical/empty/concurrent browser cases, performance and rollback remain unverified. C07_CI_GATE = CLOSED_PASS; C08/T01–T07 = NOT_RUN. Adapt live lifecycle checks to browser worker termination and private template delivery rather than Node archive creation. No deployment or activation authorized here. PR #409 verified Draft and unmerged. PHASE_3_CLOSED = FALSE. RELEASE_AUTHORIZED = FALSE. DO_NOT_RELEASE = TRUE.
