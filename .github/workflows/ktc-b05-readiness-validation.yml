@@ -1,0 +1,216 @@
+name: KTC B05 readiness evidence (disposable only)
+on:
+  push:
+    branches: [validation/ktc-b05-20261218]
+    paths:
+      - '.github/workflows/ktc-b05-readiness-validation.yml'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'scripts/zero-cost/**'
+permissions:
+  contents: read
+concurrency:
+  group: ktc-b05-readiness-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  backend:
+    name: E - R02/R04 backend source and business regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: No production DB configuration
+        run: |
+          set -euo pipefail
+          test -z "${TIDB_DATABASE_URL:-}"
+          test -z "${DATABASE_URL:-}"
+          test -z "${DB_HOST:-}"
+          test -z "${DB_PASSWORD:-}"
+          echo DATABASE_CONNECTION_SECRETS_ABSENT
+      - run: npm run check
+      - name: Full prior R02 source regression
+        run: |
+          node --test tests/database-first-no-migrations.test.js tests/static-migration-safety.test.js tests/t05-access-session-contract.test.js tests/t05-approved-edit-lock.test.js tests/full-authorization-audit.test.cjs tests/database-free-recovery.test.js tests/f16-disaster-restore-cutover.test.js tests/runtime-initialization-gate.test.js tests/runtime-startup-isolated.test.js tests/gc-monthly-score-summary.test.js tests/gc-event-concurrency.test.js tests/gc-accounting-lifecycle.test.js tests/approved-edit-concurrency.test.js tests/logical-duplicate-transaction.test.js tests/submission-request-fingerprint.test.js tests/production-submission-lock.contract.test.js tests/can-ep-machine-policy.test.js tests/can-capacity-transaction.test.js tests/can-ep-new-submission-duration.test.js tests/ep-report-write-validation.test.js tests/authorization-process-scope.test.js tests/permission-matrix.test.cjs tests/deep-review-excel-roundtrip.test.js tests/report-data-roundtrip-contract.test.js tests/excel-template-contract.test.js tests/excel-process-template-schema.test.js tests/excel-column-mapping.test.js tests/excel-monthly-business-rules.test.js tests/excel-number-format.test.js tests/excel-template-layout.test.js tests/excel-create-from-approved-workbook.test.js tests/six-process-workbook-formula-sanitizer.test.js tests/production-reconciliation.test.js tests/canonical-schema-contract.test.js
+      - run: npm audit --omit=dev --audit-level=high
+  frontend:
+    name: E - R05 frontend verification (no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - name: Production environment compile only
+        run: npm run build:cloudflare:production
+  timestamp:
+    name: E - disposable CAN/EP contract (activation remains OFF)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: ktc_it_timestamp
+          MYSQL_USER: timestamp_fixture
+          MYSQL_PASSWORD: disposable-timestamp-fixture
+          MYSQL_ROOT_PASSWORD: disposable-timestamp-root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NODE_ENV: test
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: 3306
+      KTC_IT_DB_NAME: ktc_it_timestamp
+      KTC_IT_DB_USER: timestamp_fixture
+      KTC_IT_DB_PASSWORD: disposable-timestamp-fixture
+      KTC_DEPLOYMENT_AUDIENCE: test
+      KTC_ENVIRONMENT: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - name: Execute nine timestamp regressions without skips
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$JWT_REFRESH_SECRET"
+          node --test --test-reporter=tap backend/tests/integration/can-ep-timestamp-persistence.http.test.js | tee "$RUNNER_TEMP/timestamp.tap"
+          grep -Ex '# tests 9' "$RUNNER_TEMP/timestamp.tap"
+          grep -Ex '# pass 9' "$RUNNER_TEMP/timestamp.tap"
+          grep -Ex '# fail 0' "$RUNNER_TEMP/timestamp.tap"
+          grep -Ex '# skipped 0' "$RUNNER_TEMP/timestamp.tap"
+          grep -Ex '# cancelled 0' "$RUNNER_TEMP/timestamp.tap"
+  backup:
+    name: E - R02/R09 disposable schema replay and encrypted backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: worker_management_staging_local
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: b05-disposable-ci-fixture
+          MYSQL_ROOT_PASSWORD: b05-disposable-ci-root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: worker_management_staging_local
+      DB_USER: fixture
+      DB_PASSWORD: b05-disposable-ci-fixture
+      DB_SSL: 'false'
+      KTC_RUNTIME_ENV_CLASS: STAGING
+      KTC_ENVIRONMENT: test
+      NODE_ENV: test
+      KTC_RESTORE_DB_HOST: 127.0.0.1
+      KTC_RESTORE_DB_PORT: 3306
+      KTC_RESTORE_DB_USER: root
+      KTC_RESTORE_DB_PASSWORD: b05-disposable-ci-root
+      KTC_RESTORE_DB_SSL: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - name: Extract schema only, replay twice on disposable MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_NAME" = worker_management_staging_local
+          test -z "${TIDB_DATABASE_URL:-}${DATABASE_URL:-}"
+          mkdir -m 700 "$RUNNER_TEMP/b05-db"
+          node scripts/zero-cost/extract-synthetic-schema.cjs "$RUNNER_TEMP/b05-db/schema.sql"
+          export MYSQL_PWD="$DB_PASSWORD"
+          mysql --protocol=TCP -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" < "$RUNNER_TEMP/b05-db/schema.sql"
+          fingerprint() {
+            mysql --protocol=TCP -h "$DB_HOST" -u "$DB_USER" -N -B "$DB_NAME" -e "SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COALESCE(COLUMN_DEFAULT,'<NULL>'),EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION; SELECT TABLE_NAME,INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX"
+          }
+          fingerprint > "$RUNNER_TEMP/b05-db/schema-before.txt"
+          mysql --protocol=TCP -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" < "$RUNNER_TEMP/b05-db/schema.sql"
+          fingerprint > "$RUNNER_TEMP/b05-db/schema-after.txt"
+          cmp "$RUNNER_TEMP/b05-db/schema-before.txt" "$RUNNER_TEMP/b05-db/schema-after.txt"
+          sha256sum "$RUNNER_TEMP/b05-db/schema-after.txt"
+          mysql --protocol=TCP -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" -e "CREATE TABLE ktc_integration_marker (id INT PRIMARY KEY,purpose VARCHAR(64), fixture_value DECIMAL(18,6) NULL); INSERT INTO ktc_integration_marker VALUES (1,'DISPOSABLE_SYNTHETIC_TEST_ONLY',NULL),(2,'DISPOSABLE_ZERO_FIXTURE',0);"
+          echo 'PASS disposable fixture DDL replay metadata unchanged; not live TiDB schema admission'
+      - name: Seed synthetic fixture and verify encrypted project backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/zero-cost/seed-load-fixture.cjs "$RUNNER_TEMP/b05-db/fixture.json"
+          export KTC_BACKUP_DIR="$RUNNER_TEMP/b05-db/backup"
+          export KTC_BACKUP_ENCRYPTION_KEY="$(openssl rand -hex 48)"
+          echo "::add-mask::$KTC_BACKUP_ENCRYPTION_KEY"
+          echo "KTC_BACKUP_ENCRYPTION_KEY=$KTC_BACKUP_ENCRYPTION_KEY" >> "$GITHUB_ENV"
+          node backend/scripts/createDatabaseBackup.js
+          file=$(find "$KTC_BACKUP_DIR" -maxdepth 1 -name '*.jsonl.gz.enc' -type f -print)
+          test -n "$file" && test -f "$file"
+          echo "B05_BACKUP_FILE=$file" >> "$GITHUB_ENV"
+          node backend/scripts/verifyDatabaseBackup.js "$file"
+          echo 'PASS encrypted synthetic backup checksum and internal rows'
+      - name: Project restore dry-run then low-level staged restore and compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KTC_RESTORE_STATE_DIR="$RUNNER_TEMP/b05-db/state"
+          node backend/scripts/disasterRestoreDatabase.js --file "$B05_BACKUP_FILE" --target-db worker_management_restore_b05 --env-class STAGING --dry-run
+          export MYSQL_PWD="$KTC_RESTORE_DB_PASSWORD"
+          mysql --protocol=TCP -h 127.0.0.1 -u root -e 'CREATE DATABASE worker_management_restore_b05 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+          DB_USER=root DB_PASSWORD="$KTC_RESTORE_DB_PASSWORD" DB_NAME=worker_management_restore_b05 KTC_RUNTIME_ENV_CLASS=DISPOSABLE KTC_RESTORE_LOW_LEVEL=YES node backend/scripts/restoreDatabaseBackupIntoTarget.js --file "$B05_BACKUP_FILE"
+          # Full row-count check and fixture accounting totals from both isolated databases.
+          fp() {
+            for t in $(mysql --protocol=TCP -h127.0.0.1 -uroot -N -B "$1" -e "SHOW TABLES"); do
+              [[ "$t" =~ ^[A-Za-z0-9_]+$ ]]
+              printf '%s\t' "$t"
+              mysql --protocol=TCP -h127.0.0.1 -uroot -N -B "$1" -e "SELECT COUNT(*) FROM \`$t\`"
+            done
+            mysql --protocol=TCP -h127.0.0.1 -uroot -N -B "$1" -e "SELECT COUNT(*),SUM(actual_output),SUM(tt_ok),SUM(tt_ng),SUM(training_percent_snapshot IS NULL),SUM(training_percent_snapshot=0) FROM production_reports; SELECT id,purpose,fixture_value IS NULL,COALESCE(fixture_value,-1) FROM ktc_integration_marker ORDER BY id"
+          }
+          fp worker_management_staging_local > "$RUNNER_TEMP/b05-db/rows-source.txt"
+          fp worker_management_restore_b05 > "$RUNNER_TEMP/b05-db/rows-target.txt"
+          diff -u "$RUNNER_TEMP/b05-db/rows-source.txt" "$RUNNER_TEMP/b05-db/rows-target.txt"
+          sha256sum "$RUNNER_TEMP/b05-db/rows-target.txt"
+          echo 'PASS synthetic low-level restore counts/accounting; no cutover or live TiDB restore claim'
+      - name: Clean all synthetic backups and secrets
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/b05-db"

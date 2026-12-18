@@ -2,10 +2,15 @@ name: KTC B05 isolated validation (never publish)
 on:
   push:
     branches: [validation/ktc-b05-20261218]
+    paths:
+      - desktop/**
+      - .github/workflows/build-desktop-exe.yml
+      - .github/workflows/publish-desktop-*.yml
+      - .github/workflows/rc-fast-ci.yml
 permissions:
   contents: read
 concurrency:
-  group: ktc-b05-isolated-${{ github.ref }}
+  group: ktc-b05-isolated-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   functional:
