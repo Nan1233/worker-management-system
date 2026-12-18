@@ -21,6 +21,7 @@ jobs:
       KTC_IT_DB_USER: fixture
       DB_SSL: 'false'
       NODE_ENV: test
+      KTC_ENVIRONMENT: main
       KTC_CLOUDFLARE_WORKER: 'false'
       TIDB_DATABASE_URL: ''
       TIDB_URL: ''
@@ -44,6 +45,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Apply explicit TiDB migration compatibility candidate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/migrations/062_gc_machine_participation_intervals.sql')
+          s=p.read_text()
+          for table in ['production_temp_machine_lines','production_report_machine_lines']:
+              old=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code,\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
+              new=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code;\nALTER TABLE {table}\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
+              assert s.count(old)==1
+              s=s.replace(old,new)
+          p.write_text(s)
+          PY
+          mkdir -p evidence
+          git diff --check
+          git diff -- backend/migrations/062_gc_machine_participation_intervals.sql > evidence/migration-062-candidate.patch
+          git hash-object backend/migrations/062_gc_machine_participation_intervals.sql
       - name: Install backend dependencies
         run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
       - name: Start disposable TiDB and verify identity
