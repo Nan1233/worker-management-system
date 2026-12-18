@@ -1,0 +1,87 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const Module = require('node:module');
+const ExcelJS = require('exceljs');
+const root = path.resolve(__dirname, '../..');
+process.env.NODE_PATH = [path.join(root, 'backend/node_modules'), process.env.NODE_PATH].filter(Boolean).join(path.delimiter);
+Module._initPaths();
+const { buildWorkerSplit } = require('../../desktop/electron/excelExportContractPatch.v6.cjs');
+const { createWebV6TemplateProvider } = require('../services/webV6TemplateProvider');
+const adapterPath = require.resolve('../services/webV6ExcelExportAdapter');
+const actor = { id: 42, role: 'manager' };
+const defectCodes = { GC: 'CAT01', MAI: 'MAI_NG_01', DO: 'DO_NG_01' };
+function payload(code) {
+  return { yearMonth: '2026-11', dataSource: 'tidb.production_reports.approved',
+    partialProcessData: true, selectedProcessCodes: [code],
+    processes: { [code]: { reports: [{
+      id: 101, work_date: '2026-11-10', created_at: '2026-11-10T10:30:00',
+      worker_code: '49-001', full_name: 'Test employee', shift: 'A',
+      machine_no: 'TEST-01', product_code: 'P01', status: 'approved',
+      dataSource: 'production_reports', isApprovedDatabaseRecord: true,
+      calculationSnapshot: { trainingFactor: 1, standard: 500, workingTime: 12,
+        actualTime: 10, deductionTime: 2, ok: 99, allNg: 1, countedNg: 1,
+        enteredOutput: 100, adjustedOutput: 100, outputPerHour: 10,
+        achievement: 0.2, ngRate: 0.01 },
+      defects: [{ defect_type_code: defectCodes[code], defect_type_name: defectCodes[code], defect_quantity: 1 }],
+      deductions: []
+    }] } } };
+}
+async function read(buffer) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  return workbook;
+}
+function compare(a, b) {
+  assert.deepEqual(a.worksheets.map(s => [s.name,s.state]), b.worksheets.map(s => [s.name,s.state]));
+  for (const left of a.worksheets) {
+    const right = b.getWorksheet(left.name);
+    assert.equal(left.rowCount, right.rowCount, left.name);
+    assert.equal(left.columnCount, right.columnCount, left.name);
+    for (let c = 1; c <= left.columnCount; c++) {
+      assert.equal(!!left.getColumn(c).hidden, !!right.getColumn(c).hidden);
+      assert.equal(left.getColumn(c).width, right.getColumn(c).width);
+    }
+    for (let r = 1; r <= left.rowCount; r++) {
+      for (let c = 1; c <= left.columnCount; c++) {
+        const x = left.getCell(r,c), y = right.getCell(r,c);
+        assert.deepEqual(x.value, y.value, left.name + '!' + x.address);
+        assert.equal(x.numFmt, y.numFmt, left.name + '!' + x.address);
+      }
+    }
+  }
+}
+for (const code of Object.keys(defectCodes)) {
+  test(code + ' real workbook Desktop/Web parity', async t => {
+    const original = Module._load;
+    Module._load = function(request, parent, ...rest) {
+      if (parent?.filename === adapterPath && request === '../controllers/companyExcelDataController') {
+        return { _buildCompanyData: async (month, user, codes) => {
+          assert.equal(month, '2026-11');
+          assert.equal(user, actor);
+          assert.deepEqual(codes, [code]);
+          return payload(code);
+        } };
+      }
+      return original.call(this, request, parent, ...rest);
+    };
+    delete require.cache[adapterPath];
+    t.after(() => { Module._load = original; delete require.cache[adapterPath]; });
+    const { buildWebV6Workbook } = require(adapterPath);
+    const desktop = await buildWorkerSplit({ appPath: path.join(root,'desktop'),
+      date: '2026-11-01', payload: payload(code) });
+    const web = await buildWebV6Workbook({ yearMonth: '2026-11', actor, processCode: code,
+      templateProvider: createWebV6TemplateProvider(path.join(root,'backend/templates')) });
+    assert.equal(desktop.processes.length, 1);
+    assert.equal(web.processCode, code);
+    assert.equal(web.reportCount, 1);
+    const a = await read(desktop.processes[0].buffer);
+    const b = await read(web.buffer);
+    compare(a,b);
+    const sync = b.getWorksheet('_KTC_SYNC');
+    assert.equal(sync.state, 'veryHidden');
+    assert.equal(sync.getCell('A3').value, 101);
+    assert.equal(JSON.parse(String(sync.getCell('A1').value)).processCode, code);
+  });
+}
