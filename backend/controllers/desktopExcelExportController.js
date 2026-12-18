@@ -18,6 +18,7 @@ async function allCanonicalProcessIds(){
 async function assertCompanyScope(actor){ await assertProcessesScope(actor,await allCanonicalProcessIds(),{action:'COMPANY_EXPORT'}); }
 
 async function sendWorkbook(res, result, extraHeader, getHeaderValue) {
+  try {
   const stat=await fs.stat(result.path);
   res.status(200);
   res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -27,6 +28,9 @@ async function sendWorkbook(res, result, extraHeader, getHeaderValue) {
   res.setHeader('Access-Control-Expose-Headers',`Content-Disposition, ${extraHeader}`);
   res.setHeader(extraHeader,encodeURIComponent(getHeaderValue()));
   await pipeline(fsSync.createReadStream(result.path),res);
+  } finally {
+    if (result.archiveDirectory) await fs.rm(result.archiveDirectory, { recursive: true, force: true });
+  }
 }
 
 function sendJobError(res, error, fallback) {

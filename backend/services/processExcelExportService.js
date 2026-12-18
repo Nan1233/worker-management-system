@@ -259,6 +259,7 @@ async function buildProcessWorkbook(value, processId, options = {}) {
   });
   return {
     path: result.archivePath,
+    ...(useV6 ? { archiveDirectory: result.archiveDirectory } : {}),
     fileName: result.fileName,
     processId: Number(processId),
     processName,

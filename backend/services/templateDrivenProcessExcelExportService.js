@@ -175,10 +175,16 @@ async function buildV6ProcessWorkbook(yearMonth, options) {
     throw new Error('Invalid workbook filename');
   }
   await fs.mkdir(exportRoot, { recursive: true });
-  const archivePath = path.join(exportRoot, fileName);
-  await fs.writeFile(archivePath, built.buffer, { flag: 'wx' });
+  const archiveDirectory = await fs.mkdtemp(path.join(exportRoot, 'v6-'));
+  const archivePath = path.join(archiveDirectory, fileName);
+  try {
+    await fs.writeFile(archivePath, built.buffer, { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    await fs.rm(archiveDirectory, { recursive: true, force: true });
+    throw error;
+  }
   return {
-    archivePath, fileName, processCode: code,
+    archivePath, archiveDirectory, fileName, processCode: code,
     templateFile: built.templateFile,
     templateSheet: built.templateSheet,
     templateHeaderRow: built.templateHeaderRow ?? built.headerRow ?? null,
