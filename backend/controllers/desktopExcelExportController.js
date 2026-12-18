@@ -56,7 +56,7 @@ exports.exportProcess = async (req,res) => {
     const yearMonth=selectedDate.slice(0,7);
     // Luôn tạo workbook cho công đoạn đang hoạt động, kể cả tháng chưa có
     // báo cáo đã duyệt. Service sẽ dựng file mẫu rỗng đúng kỳ.
-    const result=await excelJobManager.run('process',{yearMonth,processId});
+    const result=await excelJobManager.run('process',{yearMonth,processId,actor:req.user});
     await sendWorkbook(res,result,'X-KTC-Process-Name',()=>result.processName);
   } catch(error){console.error('EXPORT DESKTOP PROCESS EXCEL ERROR:',error);return sendJobError(res,error,'Không thể tạo file Excel công đoạn');}
 };
