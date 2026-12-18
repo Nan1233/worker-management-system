@@ -192,3 +192,40 @@ test('worker historical snapshot, missing versus zero standard, and overnight ti
     assert.equal(value && typeof value === 'object' ? value.result : value, expected);
   }
 });
+
+test('Render-like clean Node subprocess loads private templates and exports real workbook', async () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const privateRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-v6-private-'));
+  const names = ['Workbook1.xlsx','03_MAU_KIEM_1.xlsx','04_MAU_KIEM_2.xlsx','Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx'];
+  try {
+    for (const name of names) fs.copyFileSync(path.join(root, 'backend/templates', name), path.join(privateRoot, name));
+    const script = `
+      const assert = require('node:assert/strict');
+      const ExcelJS = require('exceljs');
+      const { createWebV6TemplateProvider } = require('./services/webV6TemplateProvider');
+      const { buildWorkerSplit } = require('../desktop/electron/excelExportContractPatch.v6.cjs');
+      (async () => {
+        const provider = createWebV6TemplateProvider();
+        for (const name of JSON.parse(process.env.KTC_TEST_TEMPLATE_NAMES)) {
+          const workbook = new ExcelJS.Workbook();
+          await workbook.xlsx.load(await provider.read(name));
+          assert.ok(workbook.worksheets.length);
+        }
+        const result = await buildWorkerSplit({ date: '2026-11-01', payload: JSON.parse(process.env.KTC_TEST_PAYLOAD), templateProvider: provider });
+        assert.equal(result.processes.length, 1);
+        assert.equal(result.processes[0].processCode, 'GC');
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(result.processes[0].buffer);
+        assert.equal(workbook.getWorksheet('_KTC_SYNC').getCell('A3').value, 101);
+      })().catch(error => { console.error(error); process.exitCode = 1; });
+    `;
+    execFileSync(process.execPath, ['-e', script], {
+      cwd: path.join(root, 'backend'),
+      env: { ...process.env, NODE_PATH: path.join(root, 'backend/node_modules'),
+        KTC_V6_TEMPLATE_ROOT: privateRoot, KTC_WEB_V6_EXCEL_ENABLED: 'false',
+        KTC_TEST_TEMPLATE_NAMES: JSON.stringify(names), KTC_TEST_PAYLOAD: JSON.stringify(payload('GC')) },
+      timeout: 60000, stdio: 'pipe'
+    });
+  } finally { fs.rmSync(privateRoot, { recursive: true, force: true }); }
+});
