@@ -558,6 +558,7 @@ async function buildWorkerSplit({ appPath, date, payload, onTemplateLoaded, onSt
         })
       : await buildWorkerProcessWorkbook({
           appPath,
+          templateProvider,
           processCode: item.processCode,
           processName: processData.processName || processData.process_name || item.processCode,
           date,
