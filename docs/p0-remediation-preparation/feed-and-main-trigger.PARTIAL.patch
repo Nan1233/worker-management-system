@@ -1,0 +1,837 @@
+diff --git a/desktop/electron/updateChannel.cjs b/desktop/electron/updateChannel.cjs
+--- a/desktop/electron/updateChannel.cjs
++++ b/desktop/electron/updateChannel.cjs
+@@ -1,15 +1,26 @@
+-'use strict';
+-
+-// Separate TEST prereleases from production stable releases on the shared GitHub repo.
+-function resolveUpdateChannel(environment = 'test', channelOverride = null) {
+-  const value = String(environment || '').toLowerCase();
+-  const override = String(channelOverride || '').trim().toLowerCase();
+-  if (override && !['beta', 'latest'].includes(override)) throw new Error('Unknown desktop update channel');
+-  if (value === 'test' && override === 'latest') throw new Error('TEST cannot subscribe to stable updates');
+-  if (value === 'production' && override === 'beta') return { channel: 'beta', allowPrerelease: true };
+-  if (value === 'test') return { channel: 'beta', allowPrerelease: true };
+-  if (value === 'production') return { channel: 'latest', allowPrerelease: false };
+-  throw new Error('Unknown desktop update environment');
+-}
+-
+-module.exports = { resolveUpdateChannel };
++'use strict';
++
++// Separate TEST prereleases from production stable releases on the shared GitHub repo.
++function resolveUpdateChannel(environment = 'test', channelOverride = null) {
++  const value = String(environment || '').toLowerCase();
++  const override = String(channelOverride || '').trim().toLowerCase();
++  if (override && !['beta', 'latest'].includes(override)) throw new Error('Unknown desktop update channel');
++  if (value === 'test' && override === 'latest') throw new Error('TEST cannot subscribe to stable updates');
++  if (value === 'production' && override === 'beta') throw new Error('Production cannot subscribe to beta updates');
++  if (value === 'test') return { channel: 'beta', allowPrerelease: true };
++  if (value === 'production') return { channel: 'latest', allowPrerelease: false };
++  throw new Error('Unknown desktop update environment');
++}
++
++function resolveDistributionFeed(environment, channelOverride, feeds) {
++  const settings = resolveUpdateChannel(environment, channelOverride);
++  const valid = value => typeof value === 'string' && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value);
++  if (!feeds || !valid(feeds.test) || !valid(feeds.production) ||
++      feeds.test.toLowerCase() === feeds.production.toLowerCase() ||
++      [feeds.test, feeds.production].some(value => value.toLowerCase() === 'nan1233/worker-management-system')) {
++    throw new Error('Isolated distribution repositories required');
++  }
++  const [owner, repo] = feeds[environment].split('/');
++  return { ...settings, provider: 'github', owner, repo };
++}
++module.exports = { resolveUpdateChannel, resolveDistributionFeed };
+diff --git a/desktop/electron/autoUpdate.cjs b/desktop/electron/autoUpdate.cjs
+--- a/desktop/electron/autoUpdate.cjs
++++ b/desktop/electron/autoUpdate.cjs
+@@ -1,131 +1,139 @@
+-const { app, dialog } = require('electron');
+-const { autoUpdater } = require('electron-updater');
+-const { createDesktopLogger } = require('./desktopLog.cjs');
+-const { resolveUpdateChannel } = require('./updateChannel.cjs');
+-const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
+-// Update notifications identify the incoming release, not the installed build's display label.
+-
+-// electron-builder portable executables are replaced manually; the installer
+-// updater must not attempt to install over a portable running executable.
+-function isPortableBuild(env = process.env) {
+-  return Boolean(String(env.PORTABLE_EXECUTABLE_FILE || '').trim());
+-}
+-
+-const UPDATE_CHECK_DELAY_MS = 8000;
+-const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+-
+-let checking = false;
+-let updateDialogOpen = false;
+-let installDialogOpen = false;
+-let shuttingDown = false;
+-app.once('before-quit', () => { shuttingDown = true; });
+-
+-const writeUpdateLog = createDesktopLogger(() => app.getPath('userData'));
+-function logUpdate(event, payload = {}) {
+-  try {
+-    void writeUpdateLog(event.includes('FAILED') || event === 'ERROR' ? 'WARN' : 'INFO', `KTC_AUTO_UPDATE_${event}`, payload);
+-  } catch {
+-    // Never let update diagnostics affect the production app.
+-  }
+-}
+-
+-async function checkForUpdates() {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
+-  checking = true;
+-  try {
+-    logUpdate('CHECK', { currentVersion: app.getVersion(), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
+-    await autoUpdater.checkForUpdates();
+-  } catch (error) {
+-    logUpdate('CHECK_FAILED', { message: error?.message || String(error) });
+-  } finally {
+-    checking = false;
+-  }
+-}
+-
+-// TEST installers are updated only from beta.yml / prerelease GitHub assets.
+-// Never let an experimental TEST build receive production latest.yml releases.
+-const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment, ktcUpdateChannel);
+-autoUpdater.channel = updateSettings.channel;
+-// Do not switch channels automatically when resolving a newer release.
+-autoUpdater.allowDowngrade = false;
+-autoUpdater.allowPrerelease = updateSettings.allowPrerelease;
+-autoUpdater.autoDownload = false;
+-// An explicit 'Later' must not silently install when the worker closes KTC.
+-autoUpdater.autoInstallOnAppQuit = false;
+-
+-autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
+-autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { version: info?.version }));
+-autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
+-
+-autoUpdater.on('update-available', async (info) => {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
+-  updateDialogOpen = true;
+-
+-  try {
+-    const result = await dialog.showMessageBox({
+-      type: 'info',
+-      title: 'KTC Production Control - Có bản cập nhật',
+-      message: `Đã có bản cập nhật mới cho KTC ${info.version}.`,
+-      detail: 'Ứng dụng sẽ tải bản cập nhật từ GitHub và cài đặt khi bạn xác nhận. Dữ liệu Excel và cấu hình trên máy được giữ nguyên.',
+-      buttons: ['Cập nhật ngay', 'Để sau'],
+-      defaultId: 0,
+-      cancelId: 1,
+-      noLink: true
+-    });
+-
+-    if (result.response !== 0 || shuttingDown) return;
+-
+-    await autoUpdater.downloadUpdate();
+-  } catch (error) {
+-    logUpdate('DOWNLOAD_FAILED', { message: error?.message || String(error) });
+-    await dialog.showMessageBox({
+-      type: 'warning',
+-      title: 'Không thể cập nhật KTC',
+-      message: 'Không tải được bản cập nhật lúc này.',
+-      detail: 'Bạn có thể tiếp tục sử dụng phiên bản hiện tại và thử lại sau.',
+-      buttons: ['Đóng']
+-    }).catch(() => {});
+-  } finally {
+-    updateDialogOpen = false;
+-  }
+-});
+-
+-autoUpdater.on('update-downloaded', async (info) => {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
+-  installDialogOpen = true;
+-  try {
+-  logUpdate('DOWNLOADED', { version: info?.version });
+-  const result = await dialog.showMessageBox({
+-    type: 'info',
+-    title: 'KTC Production Control - Sẵn sàng cập nhật',
+-    message: `Bản cập nhật KTC ${info.version} đã tải xong.`,
+-    detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
+-    buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
+-    defaultId: 0,
+-    cancelId: 1,
+-    noLink: true
+-  }).catch(() => ({ response: 1 }));
+-
+-  if (result.response === 0 && !shuttingDown) {
+-    autoUpdater.quitAndInstall(false, true);
+-  }
+-  } catch (error) {
+-    logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
+-  } finally {
+-    installDialogOpen = false;
+-  }
+-});
+-
+-app.whenReady().then(() => {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
+-  const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
+-  const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
+-  firstCheck.unref?.();
+-  periodicCheck.unref?.();
+-  app.once('will-quit', () => {
+-    clearTimeout(firstCheck);
+-    clearInterval(periodicCheck);
+-  });
+-});
+-
+-module.exports = { checkForUpdates, isPortableBuild };
++const { app, dialog } = require('electron');
++const { autoUpdater } = require('electron-updater');
++const { createDesktopLogger } = require('./desktopLog.cjs');
++const { resolveDistributionFeed } = require('./updateChannel.cjs');
++const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel, ktcDistributionFeeds } = require('../package.json');
++// Update notifications identify the incoming release, not the installed build's display label.
++
++// electron-builder portable executables are replaced manually; the installer
++// updater must not attempt to install over a portable running executable.
++function isPortableBuild(env = process.env) {
++  return Boolean(String(env.PORTABLE_EXECUTABLE_FILE || '').trim());
++}
++
++const UPDATE_CHECK_DELAY_MS = 8000;
++const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
++
++let checking = false;
++let updateDialogOpen = false;
++let installDialogOpen = false;
++let shuttingDown = false;
++app.once('before-quit', () => { shuttingDown = true; });
++
++const writeUpdateLog = createDesktopLogger(() => app.getPath('userData'));
++function logUpdate(event, payload = {}) {
++  try {
++    void writeUpdateLog(event.includes('FAILED') || event === 'ERROR' ? 'WARN' : 'INFO', `KTC_AUTO_UPDATE_${event}`, payload);
++  } catch {
++    // Never let update diagnostics affect the production app.
++  }
++}
++
++async function checkForUpdates() {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
++  checking = true;
++  try {
++    logUpdate('CHECK', { currentVersion: app.getVersion(), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
++    await autoUpdater.checkForUpdates();
++  } catch (error) {
++    logUpdate('CHECK_FAILED', { message: error?.message || String(error) });
++  } finally {
++    checking = false;
++  }
++}
++
++// TEST installers are updated only from beta.yml / prerelease GitHub assets.
++// Never let an experimental TEST build receive production latest.yml releases.
++let updateSettings = null;
++try {
++  const settings = resolveDistributionFeed(ktcDeploymentEnvironment, ktcUpdateChannel, ktcDistributionFeeds);
++  autoUpdater.setFeedURL({ provider: settings.provider, owner: settings.owner, repo: settings.repo, channel: settings.channel });
++  updateSettings = settings;
++  autoUpdater.channel = updateSettings.channel;
++} catch (error) {
++  updateSettings = null;
++  logUpdate('CONFIG_FAILED', { message: error.message });
++}
++// Do not switch channels automatically when resolving a newer release.
++autoUpdater.allowDowngrade = false;
++autoUpdater.allowPrerelease = updateSettings?.allowPrerelease === true;
++autoUpdater.autoDownload = false;
++// An explicit 'Later' must not silently install when the worker closes KTC.
++autoUpdater.autoInstallOnAppQuit = false;
++
++autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
++autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { version: info?.version }));
++autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
++
++autoUpdater.on('update-available', async (info) => {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
++  updateDialogOpen = true;
++
++  try {
++    const result = await dialog.showMessageBox({
++      type: 'info',
++      title: 'KTC Production Control - Có bản cập nhật',
++      message: `Đã có bản cập nhật mới cho KTC ${info.version}.`,
++      detail: 'Ứng dụng sẽ tải bản cập nhật từ GitHub và cài đặt khi bạn xác nhận. Dữ liệu Excel và cấu hình trên máy được giữ nguyên.',
++      buttons: ['Cập nhật ngay', 'Để sau'],
++      defaultId: 0,
++      cancelId: 1,
++      noLink: true
++    });
++
++    if (result.response !== 0 || shuttingDown) return;
++
++    await autoUpdater.downloadUpdate();
++  } catch (error) {
++    logUpdate('DOWNLOAD_FAILED', { message: error?.message || String(error) });
++    await dialog.showMessageBox({
++      type: 'warning',
++      title: 'Không thể cập nhật KTC',
++      message: 'Không tải được bản cập nhật lúc này.',
++      detail: 'Bạn có thể tiếp tục sử dụng phiên bản hiện tại và thử lại sau.',
++      buttons: ['Đóng']
++    }).catch(() => {});
++  } finally {
++    updateDialogOpen = false;
++  }
++});
++
++autoUpdater.on('update-downloaded', async (info) => {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
++  installDialogOpen = true;
++  try {
++  logUpdate('DOWNLOADED', { version: info?.version });
++  const result = await dialog.showMessageBox({
++    type: 'info',
++    title: 'KTC Production Control - Sẵn sàng cập nhật',
++    message: `Bản cập nhật KTC ${info.version} đã tải xong.`,
++    detail: 'Ứng dụng sẽ đóng và cài bản mới. Sau đó bạn mở KTC Production Control như bình thường.',
++    buttons: ['Cài đặt và khởi động lại', 'Để lần sau'],
++    defaultId: 0,
++    cancelId: 1,
++    noLink: true
++  }).catch(() => ({ response: 1 }));
++
++  if (result.response === 0 && !shuttingDown) {
++    autoUpdater.quitAndInstall(false, true);
++  }
++  } catch (error) {
++    logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
++  } finally {
++    installDialogOpen = false;
++  }
++});
++
++app.whenReady().then(() => {
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
++  const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
++  const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
++  firstCheck.unref?.();
++  periodicCheck.unref?.();
++  app.once('will-quit', () => {
++    clearTimeout(firstCheck);
++    clearInterval(periodicCheck);
++  });
++});
++
++module.exports = { checkForUpdates, isPortableBuild };
+diff --git a/desktop/tests/setup-auto-update.test.cjs b/desktop/tests/setup-auto-update.test.cjs
+--- a/desktop/tests/setup-auto-update.test.cjs
++++ b/desktop/tests/setup-auto-update.test.cjs
+@@ -1,66 +1,76 @@
+-'use strict';
+-const test = require('node:test');
+-const assert = require('node:assert/strict');
+-const fs = require('node:fs');
+-const path = require('node:path');
+-const { resolveUpdateChannel } = require('../electron/updateChannel.cjs');
+-
+-test('TEST installers subscribe only to beta updates', () => {
+-  assert.deepEqual(resolveUpdateChannel('test'), { channel: 'beta', allowPrerelease: true });
+-});
+-test('production installers subscribe only to stable updates', () => {
+-  assert.deepEqual(resolveUpdateChannel('production'), { channel: 'latest', allowPrerelease: false });
+-});
+-test('unknown deployment profile fails closed', () => {
+-  assert.throws(() => resolveUpdateChannel('staging'));
+-});
+-test('updater starts after launch and does not silently install on quit', () => {
+-  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
+-  const launcher = fs.readFileSync(path.resolve(__dirname, '../electron/launcher.cjs'), 'utf8');
+-  assert.match(source, /autoUpdater\.channel = updateSettings\.channel/);
+-  assert.match(source, /autoUpdater\.autoInstallOnAppQuit = false/);
+-  assert.match(source, /isPortableBuild\(\)/);
+-  assert.match(launcher, /AUTO_UPDATER_LOADED_AFTER_STARTUP/);
+-});
+-
+-test('TEST Setup release workflow pins GitHub beta channel and requires beta manifest', () => {
+-  const profile = require('../electron-builder.test-beta.cjs');
+-  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-test-beta.yml'), 'utf8');
+-  const baseBuild = require('../package.json').build;
+-  assert.equal(profile.appId, baseBuild.appId);
+-  assert.deepEqual(profile.nsis, baseBuild.nsis);
+-  assert.deepEqual(profile.extraResources, baseBuild.extraResources);
+-  assert.equal(profile.publish[0].provider, 'github');
+-  assert.equal(profile.publish[0].channel, 'beta');
+-  assert.match(workflow, /--config electron-builder\.test-beta\.cjs/);
+-  assert.match(workflow, /release\/beta\.yml/);
+-  assert.match(workflow, /--prerelease --latest=false/);
+-});
+-
+-test('TEST beta release auto-selects versions without manual semver input', () => {
+-  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-test-beta.yml'), 'utf8');
+-  const dispatch = workflow.slice(workflow.indexOf('on:'), workflow.indexOf('permissions:'));
+-  assert.doesNotMatch(dispatch, /version:/, 'manual version field must stay disabled');
+-  assert.match(workflow, /node scripts\/resolveTestBetaVersion\.cjs/);
+-  assert.match(workflow, /npm version \$env:RELEASE_VERSION/);
+-});
+-
+-
+-test('update dialogs identify the incoming release rather than the installed display label', () => {
+-  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
+-  assert.match(source, /update-available[\s\S]*?message: `[^`]*\$\{info\.version\}/);
+-  assert.match(source, /update-downloaded[\s\S]*?message: `[^`]*\$\{info\.version\}/);
+-  assert.doesNotMatch(source, /ktcDisplayVersion|visibleVersion/);
+-});
+-
+-test('updater diagnostics persist through the redacting desktop logger', () => {
+-  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
+-  assert.match(source, /createDesktopLogger\(\(\) => app.getPath\('userData'\)\)/);
+-  assert.match(source, /writeUpdateLog\(/);
+-  assert.match(source, /currentVersion: app.getVersion\(\), channel: updateSettings.channel/);
+-});
+-test('explicit channel overrides retain existing distribution policy', () => {
+-  assert.throws(() => resolveUpdateChannel('test', 'latest'));
+-  assert.throws(() => resolveUpdateChannel('production', 'unknown'));
+-  assert.deepEqual(resolveUpdateChannel('production', 'beta'), {channel:'beta', allowPrerelease:true});
+-});
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const { resolveUpdateChannel, resolveDistributionFeed } = require('../electron/updateChannel.cjs');
++
++test('TEST installers subscribe only to beta updates', () => {
++  assert.deepEqual(resolveUpdateChannel('test'), { channel: 'beta', allowPrerelease: true });
++});
++test('production installers subscribe only to stable updates', () => {
++  assert.deepEqual(resolveUpdateChannel('production'), { channel: 'latest', allowPrerelease: false });
++});
++test('unknown deployment profile fails closed', () => {
++  assert.throws(() => resolveUpdateChannel('staging'));
++});
++test('updater starts after launch and does not silently install on quit', () => {
++  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
++  const launcher = fs.readFileSync(path.resolve(__dirname, '../electron/launcher.cjs'), 'utf8');
++  assert.match(source, /autoUpdater\.channel = updateSettings\.channel/);
++  assert.match(source, /autoUpdater\.autoInstallOnAppQuit = false/);
++  assert.match(source, /isPortableBuild\(\)/);
++  assert.match(launcher, /AUTO_UPDATER_LOADED_AFTER_STARTUP/);
++});
++
++test('TEST Setup release workflow pins GitHub beta channel and requires beta manifest', () => {
++  const profile = require('../electron-builder.test-beta.cjs');
++  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-test-beta.yml'), 'utf8');
++  const baseBuild = require('../package.json').build;
++  assert.equal(profile.appId, baseBuild.appId);
++  assert.deepEqual(profile.nsis, baseBuild.nsis);
++  assert.deepEqual(profile.extraResources, baseBuild.extraResources);
++  assert.equal(profile.publish[0].provider, 'github');
++  assert.equal(profile.publish[0].channel, 'beta');
++  assert.match(workflow, /--config electron-builder\.test-beta\.cjs/);
++  assert.match(workflow, /release\/beta\.yml/);
++  assert.match(workflow, /--prerelease --latest=false/);
++});
++
++test('TEST beta release auto-selects versions without manual semver input', () => {
++  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-test-beta.yml'), 'utf8');
++  const dispatch = workflow.slice(workflow.indexOf('on:'), workflow.indexOf('permissions:'));
++  assert.doesNotMatch(dispatch, /version:/, 'manual version field must stay disabled');
++  assert.match(workflow, /node scripts\/resolveTestBetaVersion\.cjs/);
++  assert.match(workflow, /npm version \$env:RELEASE_VERSION/);
++});
++
++
++test('update dialogs identify the incoming release rather than the installed display label', () => {
++  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
++  assert.match(source, /update-available[\s\S]*?message: `[^`]*\$\{info\.version\}/);
++  assert.match(source, /update-downloaded[\s\S]*?message: `[^`]*\$\{info\.version\}/);
++  assert.doesNotMatch(source, /ktcDisplayVersion|visibleVersion/);
++});
++
++test('updater diagnostics persist through the redacting desktop logger', () => {
++  const source = fs.readFileSync(path.resolve(__dirname, '../electron/autoUpdate.cjs'), 'utf8');
++  assert.match(source, /createDesktopLogger\(\(\) => app.getPath\('userData'\)\)/);
++  assert.match(source, /writeUpdateLog\(/);
++  assert.match(source, /currentVersion: app.getVersion\(\), channel: updateSettings.channel/);
++});
++test('explicit channel overrides retain existing distribution policy', () => {
++  assert.throws(() => resolveUpdateChannel('test', 'latest'));
++  assert.throws(() => resolveUpdateChannel('production', 'unknown'));
++  assert.throws(() => resolveUpdateChannel('production', 'beta'));
++});
++
++test('distribution repositories must be distinct and never use the legacy source feed', () => {
++  const feeds = {test:'example/test-dist', production:'example/main-dist'};
++  assert.equal(resolveDistributionFeed('test', null, feeds).repo, 'test-dist');
++  assert.equal(resolveDistributionFeed('production', null, feeds).repo, 'main-dist');
++  assert.throws(() => resolveDistributionFeed('production', 'beta', feeds));
++  assert.throws(() => resolveDistributionFeed('test', null, {}));
++  assert.throws(() => resolveDistributionFeed('test', null, {test:'example/dist', production:'EXAMPLE/DIST'}));
++  assert.throws(() => resolveDistributionFeed('test', null, {...feeds,test:'Nan1233/worker-management-system'}));
++});
+diff --git a/.github/workflows/rc-fast-ci.yml b/.github/workflows/rc-fast-ci.yml
+--- a/.github/workflows/rc-fast-ci.yml
++++ b/.github/workflows/rc-fast-ci.yml
+@@ -1,183 +1,185 @@
+-name: RC FAST CI (development feedback only)
+-on:
+-  workflow_call:
+-  push:
+-    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', fix/gc-accounting-completion, validation/task16-fast-lint-cache, release/integration-2026-12-16]
+-  workflow_dispatch:
+-permissions:
+-  contents: read
+-concurrency:
+-  group: rc-fast-${{ github.workflow }}-${{ github.ref }}
+-  cancel-in-progress: true
+-jobs:
+-  feedback:
+-    # Read docs/FAST_OPTIMIZATION_REGISTER.md before changing this architecture.
+-    strategy:
+-      fail-fast: false
+-      matrix:
+-        lane: [core, lint]
+-    runs-on: ubuntu-latest
+-    steps:
+-      - name: Minimal exact-SHA checkout
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: |
+-          set -euo pipefail
+-          git init -q
+-          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+-          echo "::add-mask::$auth"
+-          git -c "http.extraHeader=AUTHORIZATION: basic $auth" -c protocol.version=2 fetch --no-tags --depth=2 --no-recurse-submodules origin "$GITHUB_SHA"
+-          git checkout --quiet --detach FETCH_HEAD
+-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+-          test -z "$(git config --local --get-regexp 'http\..*extraheader' || true)"
+-          echo TASK16A_CHECKOUT_SHA_AND_NO_PERSISTED_AUTH_PASS
+-          echo "FAST_TIMING_METADATA_URL=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+-          echo "FAST_TIMING_JOBS_URL=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs"
+-      - id: scope
+-        env:
+-          BEFORE: ${{ github.event.before }}
+-          EVENT: ${{ github.event_name }}
+-        run: |
+-          start=$EPOCHREALTIME
+-          ready=false
+-          best=0
+-          bin=
+-          if [[ "${RUNNER_ARCH:-}" == X64 && -n "${RUNNER_TOOL_CACHE:-}" ]]; then
+-            for candidate in "$RUNNER_TOOL_CACHE"/node/22.*; do
+-              version=${candidate##*/}
+-              [[ "$version" =~ ^22\.([0-9]+)\.([0-9]+)$ ]] || continue
+-              rank=$((10#${BASH_REMATCH[1]}*100000+10#${BASH_REMATCH[2]}))
+-              if [[ -f "$candidate/x64.complete" && -x "$candidate/x64/bin/node" && -x "$candidate/x64/bin/npm" ]] && ((rank>best)); then
+-                best=$rank; bin="$candidate/x64/bin"; selected=$version
+-              fi
+-            done
+-            if [[ -n "$bin" ]]; then
+-              ready=true
+-              echo "$bin" >> "$GITHUB_PATH"
+-            fi
+-          fi
+-          echo "FAST_RUNTIME_DISCOVERY start=$start end=$EPOCHREALTIME"
+-          echo "node_ready=$ready" >> "$GITHUB_OUTPUT"
+-          if [[ "$ready" == true ]]; then
+-            export PATH="$bin:$PATH"
+-            # npm's installed CLI resolves to its own package; the manifest is
+-            # the version source used by npm --version. Fall back on an unknown layout.
+-            node - "$bin/npm" "$selected" <<'NODE'
+-            const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+-            const begin=process.hrtime.bigint();
+-            if(process.version!=='v'+process.argv[3])throw Error('Tool-cache Node identity mismatch');
+-            require('./scripts/ci/rc-fast-scope.cjs').main();
+-            const scoped=process.hrtime.bigint();
+-            const cli=fs.realpathSync(process.argv[2]);
+-            const root=path.resolve(path.dirname(cli),'..');
+-            let npm;
+-            try {
+-              const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
+-              if(pkg.name==='npm' && path.basename(cli)==='npm-cli.js' && /^\d+\.\d+\.\d+(?:[-+].*)?$/.test(pkg.version)) npm=pkg.version;
+-            } catch {}
+-            if(!npm) npm=require('node:child_process').execFileSync(process.argv[2],['--version'],{encoding:'utf8'}).trim();
+-            fs.appendFileSync(process.env.GITHUB_OUTPUT,'node='+process.version+'\nnpm='+npm+'\n');
+-            console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}));
+-            console.log('FAST_RUNTIME_SCOPE_MS '+JSON.stringify({scope:Number(scoped-begin)/1e6,identity:Number(process.hrtime.bigint()-scoped)/1e6}));
+-          NODE
+-          else
+-            node scripts/ci/rc-fast-scope.cjs
+-          fi
+-          echo "FAST_RUNTIME_SCOPE_TOTAL start=$start end=$EPOCHREALTIME"
+-      - uses: actions/setup-node@v4
+-        if: steps.scope.outputs.node_ready != 'true' && (steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true')
+-        with:
+-          node-version: '22'
+-      - name: Identify fallback runtime and runner resources
+-        id: runtime
+-        if: steps.scope.outputs.node_ready != 'true'
+-        run: |
+-          echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
+-          echo "npm=$(npm --version)" >> "$GITHUB_OUTPUT"
+-          node -e 'const os=require("node:os");console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}))'
+-      # Full scope uses one exact archive; partial scopes and cold full misses
+-      # retain existing per-area archives and npm ci fallback.
+-      - uses: actions/cache/restore@v4
+-        id: installed-full
+-        if: matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true'
+-        with:
+-          path: |
+-            backend/node_modules
+-            frontend/node_modules
+-            desktop/node_modules
+-          key: installed-full-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', 'frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', 'desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
+-      - uses: actions/cache/restore@v4
+-        id: installed-backend
+-        if: matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+-        with:
+-          path: backend/node_modules
+-          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-backend-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', '.npmrc') }}
+-      - uses: actions/cache/restore@v4
+-        id: installed-frontend
+-        if: matrix.lane == 'core' && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+-        with:
+-          path: frontend/node_modules
+-          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc') }}
+-      - uses: actions/cache/restore@v4
+-        id: installed-desktop
+-        if: matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+-        with:
+-          path: desktop/node_modules
+-          key: installed-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-desktop-${{ hashFiles('desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
+-      - uses: actions/cache/restore@v4
+-        id: installed-lint
+-        if: matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true'
+-        with:
+-          path: frontend/node_modules
+-          key: installed-lint-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc', 'frontend/eslint.config.js', 'frontend/tsconfig*.json', 'scripts/ci/fast-lint-dependencies.cjs', 'scripts/ci/fast-eslint-profile.cjs', 'scripts/ci/rc-fast-feedback.sh') }}
+-      - name: Run assigned FAST lane (all matrix jobs required)
+-        env:
+-          FAST_LANE: ${{ matrix.lane }}
+-          CACHE_LINT: ${{ steps.installed-lint.outputs.cache-hit }}
+-          CACHE_BACKEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-backend.outputs.cache-hit == 'true' }}
+-          CACHE_FRONTEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-frontend.outputs.cache-hit == 'true' }}
+-          CACHE_DESKTOP: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-desktop.outputs.cache-hit == 'true' }}
+-          SCOPE_BACKEND: ${{ steps.scope.outputs.backend }}
+-          SCOPE_FRONTEND: ${{ steps.scope.outputs.frontend }}
+-          SCOPE_DESKTOP: ${{ steps.scope.outputs.desktop }}
+-        run: bash scripts/ci/rc-fast-feedback.sh
+-      # Full-scope misses save only the combined archive; partial scopes still
+-      # restore/save their exact per-area keys and retain clean-install fallback.
+-      - uses: actions/cache/save@v4
+-        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-backend.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
+-        with:
+-          path: backend/node_modules
+-          key: ${{ steps.installed-backend.outputs.cache-primary-key }}
+-      - uses: actions/cache/save@v4
+-        if: success() && matrix.lane == 'core' && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-frontend.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
+-        with:
+-          path: frontend/node_modules
+-          key: ${{ steps.installed-frontend.outputs.cache-primary-key }}
+-      - uses: actions/cache/save@v4
+-        if: success() && matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-desktop.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
+-        with:
+-          path: desktop/node_modules
+-          key: ${{ steps.installed-desktop.outputs.cache-primary-key }}
+-      - uses: actions/cache/save@v4
+-        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
+-        with:
+-          path: |
+-            backend/node_modules
+-            frontend/node_modules
+-            desktop/node_modules
+-          key: ${{ steps.installed-full.outputs.cache-primary-key }}
+-      - uses: actions/cache/save@v4
+-        if: success() && matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true' && steps.installed-lint.outputs.cache-hit != 'true'
+-        with:
+-          path: frontend/node_modules
+-          key: ${{ steps.installed-lint.outputs.cache-primary-key }}
+-      - uses: actions/upload-artifact@v4
+-        if: matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true' && steps.installed-lint.outputs.cache-hit != 'true'
+-        with:
+-          name: fast-lint-closure-audit
+-          path: |
+-            ${{ runner.temp }}/fast-lint-closure-audit.json
+-            ${{ runner.temp }}/fast-lint-full.json
+-            ${{ runner.temp }}/fast-lint-only.json
+-          if-no-files-found: error
++name: RC FAST CI (development feedback only)
++on:
++  workflow_call:
++  pull_request:
++    branches: [main]
++  push:
++    branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', fix/gc-accounting-completion, validation/task16-fast-lint-cache, release/integration-2026-12-16]
++  workflow_dispatch:
++permissions:
++  contents: read
++concurrency:
++  group: rc-fast-${{ github.workflow }}-${{ github.ref }}
++  cancel-in-progress: true
++jobs:
++  feedback:
++    # Read docs/FAST_OPTIMIZATION_REGISTER.md before changing this architecture.
++    strategy:
++      fail-fast: false
++      matrix:
++        lane: [core, lint]
++    runs-on: ubuntu-latest
++    steps:
++      - name: Minimal exact-SHA checkout
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: |
++          set -euo pipefail
++          git init -q
++          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
++          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
++          echo "::add-mask::$auth"
++          git -c "http.extraHeader=AUTHORIZATION: basic $auth" -c protocol.version=2 fetch --no-tags --depth=2 --no-recurse-submodules origin "$GITHUB_SHA"
++          git checkout --quiet --detach FETCH_HEAD
++          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
++          test -z "$(git config --local --get-regexp 'http\..*extraheader' || true)"
++          echo TASK16A_CHECKOUT_SHA_AND_NO_PERSISTED_AUTH_PASS
++          echo "FAST_TIMING_METADATA_URL=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
++          echo "FAST_TIMING_JOBS_URL=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs"
++      - id: scope
++        env:
++          BEFORE: ${{ github.event.before }}
++          EVENT: ${{ github.event_name }}
++        run: |
++          start=$EPOCHREALTIME
++          ready=false
++          best=0
++          bin=
++          if [[ "${RUNNER_ARCH:-}" == X64 && -n "${RUNNER_TOOL_CACHE:-}" ]]; then
++            for candidate in "$RUNNER_TOOL_CACHE"/node/22.*; do
++              version=${candidate##*/}
++              [[ "$version" =~ ^22\.([0-9]+)\.([0-9]+)$ ]] || continue
++              rank=$((10#${BASH_REMATCH[1]}*100000+10#${BASH_REMATCH[2]}))
++              if [[ -f "$candidate/x64.complete" && -x "$candidate/x64/bin/node" && -x "$candidate/x64/bin/npm" ]] && ((rank>best)); then
++                best=$rank; bin="$candidate/x64/bin"; selected=$version
++              fi
++            done
++            if [[ -n "$bin" ]]; then
++              ready=true
++              echo "$bin" >> "$GITHUB_PATH"
++            fi
++          fi
++          echo "FAST_RUNTIME_DISCOVERY start=$start end=$EPOCHREALTIME"
++          echo "node_ready=$ready" >> "$GITHUB_OUTPUT"
++          if [[ "$ready" == true ]]; then
++            export PATH="$bin:$PATH"
++            # npm's installed CLI resolves to its own package; the manifest is
++            # the version source used by npm --version. Fall back on an unknown layout.
++            node - "$bin/npm" "$selected" <<'NODE'
++            const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
++            const begin=process.hrtime.bigint();
++            if(process.version!=='v'+process.argv[3])throw Error('Tool-cache Node identity mismatch');
++            require('./scripts/ci/rc-fast-scope.cjs').main();
++            const scoped=process.hrtime.bigint();
++            const cli=fs.realpathSync(process.argv[2]);
++            const root=path.resolve(path.dirname(cli),'..');
++            let npm;
++            try {
++              const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
++              if(pkg.name==='npm' && path.basename(cli)==='npm-cli.js' && /^\d+\.\d+\.\d+(?:[-+].*)?$/.test(pkg.version)) npm=pkg.version;
++            } catch {}
++            if(!npm) npm=require('node:child_process').execFileSync(process.argv[2],['--version'],{encoding:'utf8'}).trim();
++            fs.appendFileSync(process.env.GITHUB_OUTPUT,'node='+process.version+'\nnpm='+npm+'\n');
++            console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}));
++            console.log('FAST_RUNTIME_SCOPE_MS '+JSON.stringify({scope:Number(scoped-begin)/1e6,identity:Number(process.hrtime.bigint()-scoped)/1e6}));
++          NODE
++          else
++            node scripts/ci/rc-fast-scope.cjs
++          fi
++          echo "FAST_RUNTIME_SCOPE_TOTAL start=$start end=$EPOCHREALTIME"
++      - uses: actions/setup-node@v4
++        if: steps.scope.outputs.node_ready != 'true' && (steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' || steps.scope.outputs.desktop == 'true')
++        with:
++          node-version: '22'
++      - name: Identify fallback runtime and runner resources
++        id: runtime
++        if: steps.scope.outputs.node_ready != 'true'
++        run: |
++          echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
++          echo "npm=$(npm --version)" >> "$GITHUB_OUTPUT"
++          node -e 'const os=require("node:os");console.log(JSON.stringify({cpus:os.availableParallelism(),memoryMiB:Math.round(os.totalmem()/1048576),arch:process.arch,node:process.version}))'
++      # Full scope uses one exact archive; partial scopes and cold full misses
++      # retain existing per-area archives and npm ci fallback.
++      - uses: actions/cache/restore@v4
++        id: installed-full
++        if: matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true'
++        with:
++          path: |
++            backend/node_modules
++            frontend/node_modules
++            desktop/node_modules
++          key: installed-full-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', 'frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', 'desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
++      - uses: actions/cache/restore@v4
++        id: installed-backend
++        if: matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
++        with:
++          path: backend/node_modules
++          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-backend-${{ hashFiles('backend/package-lock.json', 'backend/package.json', 'backend/.npmrc', '.npmrc') }}
++      - uses: actions/cache/restore@v4
++        id: installed-frontend
++        if: matrix.lane == 'core' && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true'
++        with:
++          path: frontend/node_modules
++          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc') }}
++      - uses: actions/cache/restore@v4
++        id: installed-desktop
++        if: matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
++        with:
++          path: desktop/node_modules
++          key: installed-v2-desktop-prod-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-desktop-${{ hashFiles('desktop/package-lock.json', 'desktop/package.json', 'desktop/.npmrc', '.npmrc') }}
++      - uses: actions/cache/restore@v4
++        id: installed-lint
++        if: matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true'
++        with:
++          path: frontend/node_modules
++          key: installed-lint-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.scope.outputs.node || steps.runtime.outputs.node }}-${{ steps.scope.outputs.npm || steps.runtime.outputs.npm }}-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json', 'frontend/.npmrc', '.npmrc', 'frontend/eslint.config.js', 'frontend/tsconfig*.json', 'scripts/ci/fast-lint-dependencies.cjs', 'scripts/ci/fast-eslint-profile.cjs', 'scripts/ci/rc-fast-feedback.sh') }}
++      - name: Run assigned FAST lane (all matrix jobs required)
++        env:
++          FAST_LANE: ${{ matrix.lane }}
++          CACHE_LINT: ${{ steps.installed-lint.outputs.cache-hit }}
++          CACHE_BACKEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-backend.outputs.cache-hit == 'true' }}
++          CACHE_FRONTEND: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-frontend.outputs.cache-hit == 'true' }}
++          CACHE_DESKTOP: ${{ steps.installed-full.outputs.cache-hit == 'true' || steps.installed-desktop.outputs.cache-hit == 'true' }}
++          SCOPE_BACKEND: ${{ steps.scope.outputs.backend }}
++          SCOPE_FRONTEND: ${{ steps.scope.outputs.frontend }}
++          SCOPE_DESKTOP: ${{ steps.scope.outputs.desktop }}
++        run: bash scripts/ci/rc-fast-feedback.sh
++      # Full-scope misses save only the combined archive; partial scopes still
++      # restore/save their exact per-area keys and retain clean-install fallback.
++      - uses: actions/cache/save@v4
++        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-backend.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
++        with:
++          path: backend/node_modules
++          key: ${{ steps.installed-backend.outputs.cache-primary-key }}
++      - uses: actions/cache/save@v4
++        if: success() && matrix.lane == 'core' && steps.scope.outputs.frontend == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-frontend.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
++        with:
++          path: frontend/node_modules
++          key: ${{ steps.installed-frontend.outputs.cache-primary-key }}
++      - uses: actions/cache/save@v4
++        if: success() && matrix.lane == 'core' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true' && steps.installed-desktop.outputs.cache-hit != 'true' && (steps.scope.outputs.backend != 'true' || steps.scope.outputs.frontend != 'true' || steps.scope.outputs.desktop != 'true')
++        with:
++          path: desktop/node_modules
++          key: ${{ steps.installed-desktop.outputs.cache-primary-key }}
++      - uses: actions/cache/save@v4
++        if: success() && matrix.lane == 'core' && steps.scope.outputs.backend == 'true' && steps.scope.outputs.frontend == 'true' && steps.scope.outputs.desktop == 'true' && steps.installed-full.outputs.cache-hit != 'true'
++        with:
++          path: |
++            backend/node_modules
++            frontend/node_modules
++            desktop/node_modules
++          key: ${{ steps.installed-full.outputs.cache-primary-key }}
++      - uses: actions/cache/save@v4
++        if: success() && matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true' && steps.installed-lint.outputs.cache-hit != 'true'
++        with:
++          path: frontend/node_modules
++          key: ${{ steps.installed-lint.outputs.cache-primary-key }}
++      - uses: actions/upload-artifact@v4
++        if: matrix.lane == 'lint' && steps.scope.outputs.frontend == 'true' && steps.installed-lint.outputs.cache-hit != 'true'
++        with:
++          name: fast-lint-closure-audit
++          path: |
++            ${{ runner.temp }}/fast-lint-closure-audit.json
++            ${{ runner.temp }}/fast-lint-full.json
++            ${{ runner.temp }}/fast-lint-only.json
++          if-no-files-found: error
