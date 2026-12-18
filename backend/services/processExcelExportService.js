@@ -226,7 +226,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
   return reports;
 }
 
-async function buildProcessWorkbook(value, processId) {
+async function buildProcessWorkbook(value, processId, options = {}) {
   const yearMonth = normalizeYearMonth(value);
   const processRows = await query(
     'SELECT id, process_code, process_name FROM processes WHERE id = ? LIMIT 1',
@@ -240,7 +240,8 @@ async function buildProcessWorkbook(value, processId) {
   }
 
   await assertReportVolume({ yearMonth, processIds: [Number(processId)] });
-  const reports = await loadProcessMonthReports(yearMonth, processId);
+  const useV6 = process.env.KTC_WEB_V6_EXCEL_ENABLED === 'true';
+  const reports = useV6 ? [] : await loadProcessMonthReports(yearMonth, processId);
   const processName = reports[0]?.process_name || selectedProcess.process_name || `Cong doan ${processId}`;
   const tempRoot = process.env.EXCEL_PROCESS_TEMP_ROOT || path.join(process.cwd(), 'exports-process');
   const [year, month] = yearMonth.split('-');
@@ -249,6 +250,8 @@ async function buildProcessWorkbook(value, processId) {
   await fs.mkdir(folder, { recursive: true });
 
   const result = await buildTemplateDrivenProcessWorkbook(reports, yearMonth, {
+    actor: options.actor,
+    processId: Number(processId),
     processCode: selectedProcess.process_code,
     processName: processFolder,
     exportRoot: tempRoot,
@@ -265,7 +268,7 @@ async function buildProcessWorkbook(value, processId) {
     templateHeaderRow: result.templateHeaderRow,
     dataStartRow: result.dataStartRow,
     removedBrokenFormulas: result.removedBrokenFormulas,
-    reportCount: reports.length,
+    reportCount: useV6 ? result.reportCount : reports.length,
     yearMonth
   };
 }
