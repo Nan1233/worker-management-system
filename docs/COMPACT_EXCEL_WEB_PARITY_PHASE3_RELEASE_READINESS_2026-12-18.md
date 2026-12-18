@@ -1,0 +1,39 @@
+# Phase 3 release readiness — PR #409
+
+Baseline: 864bb58cec0f5dfcb4cc6a449e9d290b8f5d7fe3.
+Technical source accepted: 61e837404283c30cfb90199f5611a91e414f9962.
+PHASE_2_CLOSED = TRUE. DO_NOT_RELEASE = TRUE.
+No merge, deploy, publish, MAIN changes or feature flag activation authorized.
+
+## Readiness register
+
+| Gate | Status |
+|---|---|
+| R01 Phase 2 evidence | PASS — existing acceptance register |
+| R02 Repository runtime configuration | PASS — render.yaml rootDir ., npm ci --prefix backend, NODE_PATH, backend cwd, /api/health/ready |
+| R03 Actual Render environment and feature flag OFF | OWNER_ACTION_REQUIRED — not inspected |
+| R04 Private template provisioning | OWNER_ACTION_REQUIRED |
+| R05 Rollout and rollback procedure | PREPARED — not executed |
+| R06 TEST live endpoint smoke and access control | NOT_RUN |
+| R07 Repeated/concurrent export and archive lifecycle | NOT_RUN |
+| R08 Owner authorization | OWNER_ACTION_REQUIRED |
+
+## Runtime contract
+Set KTC_WEB_V6_EXCEL_ENABLED=false explicitly in the target service; only exact true activates V6. KTC_V6_TEMPLATE_ROOT must be an absolute deployment-owned private directory, not publicly served or request-writable. Provision the four canonical templates from backend/templates: Workbook1.xlsx, 03_MAU_KIEM_1.xlsx, 04_MAU_KIEM_2.xlsx, Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx. Verify hashes against accepted source, readability, regular nonempty files, no file symlinks. Do not expose secrets. Verify actual Render root, build/start commands and Node version; repository settings alone are not live evidence.
+
+## Proposed rollout (requires separate Owner approval)
+1. Record current deployed revision, environment settings (redacted), legacy export baseline and known-good rollback revision. Confirm target TEST service and no automatic MAIN deployment.
+2. Deploy accepted candidate to isolated TEST only with flag false; check readiness and legacy export.
+3. With explicit authorization enable flag in TEST only; verify authenticated scoped export for all ten processes, denied out-of-scope requests, approved-only data, historical values, empty months, repeat/concurrent exports, cleanup, and latency/error/memory against agreed baseline. The flag is service-wide, not a per-user canary; isolate the TEST service.
+4. Disable flag after testing. Record actual evidence and obtain separate production authorization before any merge or production deployment. Production rollout is not authorized by this document.
+
+## Rollback
+On authorization/data leak, wrong report identity, workbook corruption, repeated export collision, readiness failure or unacceptable latency/error/memory: stop rollout, set flag false on affected service and apply required restart/redeploy only with authorization. Verify legacy export and readiness; if not restored, redeploy recorded known-good revision under Owner control. Preserve logs and evidence, do not modify production records. No rollback executed here.
+
+## Owner approval
+Owner must identify target service, accepted revision, private template root, actual flag state, rollback revision, monitoring thresholds, change window and authorized operators. Explicit TEST approval is separate from production release approval. No credentials in register. R06/R07 require live TEST evidence; simulated packaging PASS is not live acceptance.
+
+PHASE_3_PREPARATION = COMPLETE.
+PHASE_3_CLOSED = FALSE.
+RELEASE_AUTHORIZED = FALSE.
+DO_NOT_RELEASE = TRUE.
