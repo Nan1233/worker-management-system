@@ -60,3 +60,40 @@ PHASE_2_CLOSED = TRUE.
 PHASE_3_CLOSED = FALSE.
 RELEASE_AUTHORIZED = FALSE.
 DO_NOT_RELEASE = TRUE. Keep PR Draft and feature flag OFF. No deployment or MAIN changes.
+
+## Final Owner handoff — 2026-12-18
+Handoff baseline 39eebbd984dbd14c3102d7a45cf9434fcf5c0659; validated application source ef4fe1d29ef967297a1a1c4e151596ce48f5dd30. PR #409 verified Draft, unmerged. No source changes or CI reruns.
+
+### TEST configuration worksheet
+Use isolated TEST service and TEST database only; verify service ID, database identity, deployment branch and auto-deploy disabled before authorization. Repository root ".", build npm ci --prefix backend, start export NODE_PATH="$PWD/backend/node_modules" && cd backend && npm start, readiness /api/health/ready. Verify actual Node version against accepted CI. Explicit KTC_WEB_V6_EXCEL_ENABLED=false; retain current ENABLE_PROCESS_EXCEL_EXPORT until Owner authorizes endpoint testing (must be true for endpoint availability). KTC_V6_TEMPLATE_ROOT absolute private deployment-owned directory, readable by runtime, not public or request-writable. EXCEL_PROCESS_TEMP_ROOT private writable directory; default backend/exports-process. No credentials in this worksheet. Actual service ID, absolute paths, current revision and environment values require Owner confirmation.
+
+### Canonical private template manifest
+Verified all four Git blobs at handoff baseline, with ZIP signature. These are Git blob SHA-1, not raw file SHA-256. Compare deployed file using git hash-object or equivalent Git blob hashing.
+| Source under backend/templates/ | Git blob SHA |
+|---|---|
+| Workbook1.xlsx | 894f814a99b87536be218dbaca431881a769e2ba |
+| 03_MAU_KIEM_1.xlsx | c227d96c5475c21f06d75c74984b44a0e32054a9 |
+| 04_MAU_KIEM_2.xlsx | c905ee03dda3dc055f574a0e2ab4481fe780f8cc |
+| Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx | 3135469e6f9ab356d4a1d8a5d3487e29123956df |
+Manifest PASS; live provisioning NOT_RUN. Verify regular nonempty files, no file symlinks, private access, exact hashes.
+
+### Live TEST acceptance (all NOT_RUN; separate authorization required)
+- T01 verify isolated TEST identity, accepted revision, readiness, legacy export with V6 false.
+- T02 authorized TEST-only flag activation and scoped exports for GC, MAI, DO, CAN, EP, XLBV, K1, K2, SX3, CVK; open workbook and compare against accepted Desktop contract, approved-only reports, identity, historical snapshots, NULL/0 and overnight timestamps.
+- T03 unauthenticated and out-of-scope requests denied; no cross-process or pending/rejected data leakage.
+- T04 empty month, repeated same month/process, overlapping downloads; busy response 429 acceptable per existing contract, retry must succeed; no EEXIST or cross-request file deletion.
+- T05 successful and aborted stream cleanup, injected write failure where safe, worker termination/orphan handling observed; no production fault injection.
+- T06 record latency, memory, error rate, disk usage against Owner-approved baseline and thresholds; no invented thresholds.
+- T07 restore V6 false, verify readiness and legacy export; record rollback evidence.
+Each case records timestamp, revision, TEST service, actor role (no credentials), request ID, expected/actual, PASS/FAIL and redacted evidence. No production data mutation.
+
+### Owner authorization checklist
+Owner supplies TEST service ID, TEST DB confirmation, accepted source revision, actual flag values, private template root and manifest verification, archive root, known-good revision, maintenance window, authorized operator, monitoring thresholds and explicit TEST deployment/activation authorization. Record prior environment values and rollback procedure. On wrong data, access leak, workbook corruption, EEXIST, readiness or threshold failure stop, restore flag false with authorized restart, verify legacy/readiness; if unsuccessful restore known-good revision with Owner authorization. Preserve logs. Production release requires separate explicit approval after live TEST PASS. Do not infer authorization from technical PASS.
+
+### Final gate disposition
+R01 PASS; R02 PASS (repository only); R03 OWNER_ACTION_REQUIRED; R04 MANIFEST_PASS / LIVE_PROVISIONING_OWNER_ACTION_REQUIRED; R05 PREPARED; R06 NOT_RUN; R07 CLOSED_PASS (no-deploy); R08 OWNER_ACTION_REQUIRED.
+All no-deploy handoff documentation prepared. No live environment verified, no deployment, no flag changes, no MAIN modifications.
+PHASE_3_OWNER_HANDOFF = COMPLETE.
+PHASE_3_CLOSED = FALSE.
+RELEASE_AUTHORIZED = FALSE.
+DO_NOT_RELEASE = TRUE.
