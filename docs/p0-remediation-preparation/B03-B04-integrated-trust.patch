@@ -1,8 +1,814 @@
+diff --git a/.github/workflows/build-desktop-exe.yml b/.github/workflows/build-desktop-exe.yml
+index 44c5e392e9068e06d2212debfe402b5e4585c584..f3025d18b364062d234e0b3be88d5ae53cbe861f 100644
+--- a/.github/workflows/build-desktop-exe.yml
++++ b/.github/workflows/build-desktop-exe.yml
+@@ -5,7 +5,7 @@ on:
+   workflow_dispatch:
+ 
+ permissions:
+-  contents: write
++  contents: read
+ 
+ concurrency:
+   group: ktc-desktop-test-${{ github.ref }}
+@@ -22,6 +22,8 @@ jobs:
+     steps:
+       - name: Checkout exact branch commit
+         uses: actions/checkout@v4
++        with:
++          persist-credentials: false
+ 
+       - name: Setup Node.js
+         uses: actions/setup-node@v4
+@@ -53,7 +55,7 @@ jobs:
+       - name: Check EXEs and SHA256
+         shell: pwsh
+         run: |
+-          foreach ($file in @('release/KTC-Production-Control-Setup.exe','release/KTC-Production-Control.exe')) {
++          foreach ($file in @('release/KTC-Production-Control-TEST-Setup.exe','release/KTC-Production-Control-TEST.exe')) {
+             if (-not (Test-Path $file)) { throw "Missing EXE: $file" }
+             Get-FileHash $file -Algorithm SHA256 | Format-List
+           }
+@@ -73,7 +75,7 @@ jobs:
+         uses: actions/upload-artifact@v4
+         with:
+           name: KTC-Setup-BundledFE-test
+-          path: desktop/release/KTC-Production-Control-Setup.exe
++          path: desktop/release/KTC-Production-Control-TEST-Setup.exe
+           if-no-files-found: error
+           retention-days: 14
+ 
+@@ -81,32 +83,6 @@ jobs:
+         uses: actions/upload-artifact@v4
+         with:
+           name: KTC-Portable-BundledFE-test
+-          path: desktop/release/KTC-Production-Control.exe
++          path: desktop/release/KTC-Production-Control-TEST.exe
+           if-no-files-found: error
+           retention-days: 14
+-
+-      - name: Publish TEST installer to Beta channel
+-        if: github.ref == 'refs/heads/test'
+-        shell: pwsh
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: |
+-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+-          $tag = "v$version-beta"
+-          $setup = 'release/KTC-Production-Control-Setup.exe'
+-          $blockmap = "$setup.blockmap"
+-          $metadata = 'release/beta.yml'
+-          if (-not (Test-Path $metadata)) {
+-            if (-not (Test-Path 'release/latest.yml')) { throw 'Update metadata missing' }
+-            Copy-Item 'release/latest.yml' $metadata
+-          }
+-          foreach ($file in @($setup, $blockmap, $metadata)) {
+-            if (-not (Test-Path $file)) { throw "Missing update asset: $file" }
+-          }
+-          $existing = gh release view $tag --repo "${{ github.repository }}" --json tagName,isPrerelease 2>$null
+-          if ($LASTEXITCODE -eq 0) {
+-            Write-Host "Version $version already released; skipping publication. Bump version for a new update."
+-            exit 0
+-          }
+-          gh release create $tag $setup $blockmap $metadata --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "KTC Desktop TEST $version" --notes "TEST build from ${{ github.sha }}. Beta channel only." --prerelease --latest=false
+-          if ($LASTEXITCODE -ne 0) { throw 'Beta release failed' }
+diff --git a/.github/workflows/publish-desktop-main-stable.yml b/.github/workflows/publish-desktop-main-stable.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f9abab8789ef850744f91bc59d51e020958105e
+--- /dev/null
++++ b/.github/workflows/publish-desktop-main-stable.yml
+@@ -0,0 +1,70 @@
++name: Publish KTC MAIN Desktop (stable)
++on:
++  workflow_dispatch:
++permissions:
++  contents: read
++concurrency:
++  group: ktc-main-stable-release
++  cancel-in-progress: false
++jobs:
++  publish-main:
++    if: github.ref == 'refs/heads/main'
++    environment: desktop-main-distribution
++    runs-on: windows-latest
++    timeout-minutes: 90
++    env:
++      KTC_TEST_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_TEST_DISTRIBUTION_REPOSITORY }}
++      KTC_MAIN_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_MAIN_DISTRIBUTION_REPOSITORY }}
++      KTC_TEST_UPDATE_PUBLIC_KEY: ${{ vars.KTC_TEST_UPDATE_PUBLIC_KEY }}
++      KTC_MAIN_UPDATE_PUBLIC_KEY: ${{ vars.KTC_MAIN_UPDATE_PUBLIC_KEY }}
++      KTC_TEST_SIGNER_THUMBPRINT: ${{ vars.KTC_TEST_SIGNER_THUMBPRINT }}
++      KTC_MAIN_SIGNER_THUMBPRINT: ${{ vars.KTC_MAIN_SIGNER_THUMBPRINT }}
++    defaults:
++      run:
++        working-directory: desktop
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++          cache: npm
++          cache-dependency-path: desktop/package-lock.json
++      - name: Validate publication configuration and credential
++        env:
++          GH_TOKEN: ${{ secrets.KTC_MAIN_DISTRIBUTION_TOKEN }}
++        run: node scripts/mainPublicationGate.cjs
++      - run: npm ci --no-audit --no-fund
++      - run: npm run check
++      - run: npm run smoke:excel
++      - run: npm run test:recovery-trust
++      - name: Build signed MAIN Setup and Portable
++        env:
++          CSC_LINK: ${{ secrets.KTC_MAIN_CSC_LINK }}
++          CSC_KEY_PASSWORD: ${{ secrets.KTC_MAIN_CSC_KEY_PASSWORD }}
++        run: npx electron-builder --config electron-builder.production.cjs --win nsis portable --x64 --publish never
++      - name: Verify stable manifest and trusted signatures
++        shell: pwsh
++        run: |
++          node scripts/mainPublicationGate.cjs --verify-assets
++          if ($LASTEXITCODE -ne 0) { throw 'MAIN asset validation failed' }
++          foreach ($file in @('release/KTC-Production-Control-Setup.exe','release/KTC-Production-Control.exe','release/win-unpacked/KTC Production Control.exe')) {
++            $sig = Get-AuthenticodeSignature -LiteralPath $file
++            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $env:KTC_MAIN_SIGNER_THUMBPRINT) { throw 'Untrusted MAIN signature' }
++          }
++      - name: Publish stable MAIN release
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ secrets.KTC_MAIN_DISTRIBUTION_TOKEN }}
++          KTC_MAIN_UPDATE_PRIVATE_KEY: ${{ secrets.KTC_MAIN_UPDATE_PRIVATE_KEY }}
++        run: node scripts/officialPublicationGate.cjs production
++      - uses: actions/upload-artifact@v4
++        with:
++          name: KTC-MAIN-signed
++          path: |
++            desktop/release/KTC-Production-Control-Setup.exe
++            desktop/release/KTC-Production-Control.exe
++            desktop/release/latest.yml
++            desktop/release/ktc-update-trust.json
++          if-no-files-found: error
+diff --git a/.github/workflows/publish-desktop-test-beta.yml b/.github/workflows/publish-desktop-test-beta.yml
+index 4c6b50b618cd33698ca66bed8ae6becbda1a9b95..239fb9d52a49d867a54b7783aecec04c2a26cf92 100644
+--- a/.github/workflows/publish-desktop-test-beta.yml
++++ b/.github/workflows/publish-desktop-test-beta.yml
+@@ -5,7 +5,7 @@ on:
+   workflow_dispatch:
+ 
+ permissions:
+-  contents: write
++  contents: read
+ 
+ concurrency:
+   group: ktc-test-beta-release
+@@ -14,6 +14,14 @@ concurrency:
+ jobs:
+   publish-test-setup:
+     if: github.ref == 'refs/heads/test'
++    environment: desktop-test-distribution
++    env:
++      KTC_TEST_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_TEST_DISTRIBUTION_REPOSITORY }}
++      KTC_TEST_UPDATE_PUBLIC_KEY: ${{ vars.KTC_TEST_UPDATE_PUBLIC_KEY }}
++      KTC_MAIN_UPDATE_PUBLIC_KEY: ${{ vars.KTC_MAIN_UPDATE_PUBLIC_KEY }}
++      KTC_TEST_SIGNER_THUMBPRINT: ${{ vars.KTC_TEST_SIGNER_THUMBPRINT }}
++      KTC_MAIN_SIGNER_THUMBPRINT: ${{ vars.KTC_MAIN_SIGNER_THUMBPRINT }}
++      KTC_MAIN_DISTRIBUTION_REPOSITORY: ${{ vars.KTC_MAIN_DISTRIBUTION_REPOSITORY }}
+     runs-on: windows-latest
+     timeout-minutes: 90
+     defaults:
+@@ -31,13 +39,16 @@ jobs:
+           cache-dependency-path: desktop/package-lock.json
+ 
+       - name: Verify automatic beta version calculation
+-        run: node --test tests/test-beta-version-resolution.test.cjs
++        run: npm run test:recovery-trust
+ 
+       - name: Select next beta release version automatically
+         shell: pwsh
+         env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: node scripts/resolveTestBetaVersion.cjs
++          GH_TOKEN: ${{ secrets.KTC_TEST_DISTRIBUTION_TOKEN }}
++        run: |
++          node scripts/testPublicationGate.cjs
++          if ($LASTEXITCODE -ne 0) { throw 'TEST publication gate failed' }
++          node scripts/resolveTestBetaVersion.cjs
+ 
+       - name: Install dependencies
+         run: npm ci --no-audit --no-fund
+@@ -56,7 +67,10 @@ jobs:
+           node --test tests/test-beta-update-manifest.test.cjs
+ 
+       - name: Build Setup and beta update metadata
+-        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
++        env:
++          CSC_LINK: ${{ secrets.KTC_TEST_CSC_LINK }}
++          CSC_KEY_PASSWORD: ${{ secrets.KTC_TEST_CSC_KEY_PASSWORD }}
++        run: npx electron-builder --config electron-builder.test-beta.cjs --win nsis --x64 --config.forceCodeSigning=true --config.asar=true --config.extraMetadata.ktcBundledFrontend=true --publish never
+ 
+       - name: Generate and verify TEST beta update manifest
+         shell: pwsh
+@@ -65,20 +79,17 @@ jobs:
+       - name: Publish GitHub prerelease with beta.yml
+         shell: pwsh
+         env:
+-          GH_TOKEN: ${{ github.token }}
+-        run: |
+-          gh release create "v$env:RELEASE_VERSION" `
+-            "release/KTC-Production-Control-Setup.exe" `
+-            "release/KTC-Production-Control-Setup.exe.blockmap" `
+-            "release/beta.yml" `
+-            --repo "${{ github.repository }}" `
+-            --prerelease --latest=false `
+-            --title "KTC TEST $env:RELEASE_VERSION" `
+-            --notes "TEST desktop installer auto-update. Does not target production clients."
++          GH_TOKEN: ${{ secrets.KTC_TEST_DISTRIBUTION_TOKEN }}
++          KTC_TEST_UPDATE_PRIVATE_KEY: ${{ secrets.KTC_TEST_UPDATE_PRIVATE_KEY }}
++        run: node scripts/officialPublicationGate.cjs test
+ 
+       - name: Archive installed-version Setup
+         uses: actions/upload-artifact@v4
+         with:
+           name: KTC-TEST-Setup-${{ env.RELEASE_VERSION }}
+-          path: desktop/release/KTC-Production-Control-Setup.exe
++          path: |
++            desktop/release/KTC-Production-Control-TEST-Setup.exe
++            desktop/release/beta.yml
++            desktop/release/ktc-update-trust.json
++          if-no-files-found: error
+           retention-days: 30
+diff --git a/.github/workflows/rc-fast-ci.yml b/.github/workflows/rc-fast-ci.yml
+index 52dc46830e6c3679ef77dd80e4592a1552d38697..dd902c67626d60688165577168a9699119528bc8 100644
+--- a/.github/workflows/rc-fast-ci.yml
++++ b/.github/workflows/rc-fast-ci.yml
+@@ -1,6 +1,8 @@
+ name: RC FAST CI (development feedback only)
+ on:
+   workflow_call:
++  pull_request:
++    branches: [main]
+   push:
+     branches: [fix/release-candidate-2026-12-09, 'parallel/task09-versioned-mapping', fix/gc-accounting-completion, validation/task16-fast-lint-cache, release/integration-2026-12-16]
+   workflow_dispatch:
+diff --git a/desktop/electron-builder.production-beta.disabled.cjs b/desktop/electron-builder.production-beta.disabled.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..37139b6151e5a50eddc2576bf5470c660e4edf47
+--- /dev/null
++++ b/desktop/electron-builder.production-beta.disabled.cjs
+@@ -0,0 +1,2 @@
++'use strict';
++throw new Error('Production beta packaging is disabled; use production latest configuration');
+diff --git a/desktop/electron-builder.production-beta.json b/desktop/electron-builder.production-beta.json
+index f9e0d271650c1ecbd1d42c85c87f2a11982d0371..12176c1e048db5f8866ab72067ef18ceae3e6a5a 100644
+--- a/desktop/electron-builder.production-beta.json
++++ b/desktop/electron-builder.production-beta.json
+@@ -1,105 +1,3 @@
+ {
+-  "appId": "vn.ktc.productioncontrol",
+-  "productName": "KTC Production Control",
+-  "asar": false,
+-  "directories": {
+-    "output": "release"
+-  },
+-  "files": [
+-    "electron/monthlyWorkbookLocal.cjs",
+-    "electron/**/*",
+-    "package.json",
+-    "frontend/dist/**/*"
+-  ],
+-  "win": {
+-    "target": [
+-      {
+-        "target": "nsis",
+-        "arch": [
+-          "x64"
+-        ]
+-      },
+-      {
+-        "target": "portable",
+-        "arch": [
+-          "x64"
+-        ]
+-      }
+-    ],
+-    "icon": "assets/icon.ico",
+-    "signAndEditExecutable": true,
+-    "signExecutable": true,
+-    "requestedExecutionLevel": "asInvoker"
+-  },
+-  "publish": [
+-    {
+-      "provider": "github",
+-      "owner": "Nan1233",
+-      "repo": "worker-management-system",
+-      "channel": "beta"
+-    }
+-  ],
+-  "nsis": {
+-    "oneClick": false,
+-    "allowToChangeInstallationDirectory": true,
+-    "createDesktopShortcut": true,
+-    "createStartMenuShortcut": true,
+-    "shortcutName": "KTC Production Control",
+-    "deleteAppDataOnUninstall": false,
+-    "artifactName": "KTC-Production-Control-Setup.exe",
+-    "perMachine": false
+-  },
+-  "portable": {
+-    "artifactName": "KTC-Production-Control.exe"
+-  },
+-  "compression": "maximum",
+-  "mac": {
+-    "target": [
+-      "dmg",
+-      "zip"
+-    ],
+-    "icon": "assets/icon.png",
+-    "category": "public.app-category.business"
+-  },
+-  "dmg": {
+-    "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
+-  },
+-  "extraResources": [
+-    {
+-      "from": "../backend/templates",
+-      "to": "templates",
+-      "filter": [
+-        "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
+-        "bao-cao-cat-long-export.xlsx",
+-        "bao-cao-mai-do-export.xlsx",
+-        "TT_MAI_TEMPLATE.xlsx",
+-        "TT_DO_TEMPLATE.xlsx",
+-        "01_MAU_MAI.xlsx",
+-        "02_MAU_DO.xlsx",
+-        "03_MAU_KIEM_1.xlsx",
+-        "04_MAU_KIEM_2.xlsx",
+-        "05_MAU_CAN.xlsx",
+-        "06_MAU_EP.xlsx",
+-        "07_MAU_XLBV.xlsx",
+-        "Workbook1.xlsx"
+-      ]
+-    },
+-    {
+-      "from": "../shared",
+-      "to": "shared",
+-      "filter": [
+-        "excelSyncContract.cjs",
+-        "productionOutput.cjs",
+-        "productionMetricPrimitives.cjs",
+-        "reportDetailNormalizer.cjs",
+-        "excelDateKey.cjs",
+-        "inspectionK2Workbook.cjs"
+-      ]
+-    }
+-  ],
+-  "extraMetadata": {
+-    "ktcDeploymentEnvironment": "production",
+-    "ktcUpdateChannel": "beta"
+-  },
+-  "forceCodeSigning": true
++  "extends": "./electron-builder.production-beta.disabled.cjs"
+ }
+diff --git a/desktop/electron-builder.production.cjs b/desktop/electron-builder.production.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2b067d6679eb1f35f8924f1a933607cb35547f3
+--- /dev/null
++++ b/desktop/electron-builder.production.cjs
+@@ -0,0 +1,4 @@
++'use strict';
++const base = require('./electron-builder.production.json');
++const { resolveOfficialPublication } = require('./scripts/publicationConfig.cjs');
++module.exports = { ...base, ...resolveOfficialPublication('production'), forceCodeSigning: true };
+diff --git a/desktop/electron-builder.production.json b/desktop/electron-builder.production.json
+index 377453e385f984cca57fa87ff4b7750ae841e6af..0b2df3ff7c4c5147c1eeb992b41ef2cfe398620e 100644
+--- a/desktop/electron-builder.production.json
++++ b/desktop/electron-builder.production.json
+@@ -1,5 +1,99 @@
+ {
+-  "extends": "./package.json",
++  "appId": "vn.ktc.productioncontrol",
++  "productName": "KTC Production Control",
++  "asar": false,
++  "directories": {
++    "output": "release"
++  },
++  "files": [
++    "electron/monthlyWorkbookLocal.cjs",
++    "electron/**/*",
++    "package.json",
++    "frontend/dist/**/*"
++  ],
++  "win": {
++    "target": [
++      {
++        "target": "nsis",
++        "arch": [
++          "x64"
++        ]
++      },
++      {
++        "target": "portable",
++        "arch": [
++          "x64"
++        ]
++      }
++    ],
++    "icon": "assets/icon.ico",
++    "signAndEditExecutable": true,
++    "signExecutable": true,
++    "requestedExecutionLevel": "asInvoker"
++  },
++  "publish": null,
++  "nsis": {
++    "oneClick": false,
++    "allowToChangeInstallationDirectory": true,
++    "createDesktopShortcut": true,
++    "createStartMenuShortcut": true,
++    "shortcutName": "KTC Production Control",
++    "deleteAppDataOnUninstall": false,
++    "artifactName": "KTC-Production-Control-Setup.exe",
++    "perMachine": false
++  },
++  "portable": {
++    "artifactName": "KTC-Production-Control.exe"
++  },
++  "compression": "maximum",
++  "mac": {
++    "target": [
++      "dmg",
++      "zip"
++    ],
++    "icon": "assets/icon.png",
++    "category": "public.app-category.business"
++  },
++  "dmg": {
++    "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
++  },
++  "extraResources": [
++    {
++      "from": "../backend/templates",
++      "to": "templates",
++      "filter": [
++        "Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx",
++        "bao-cao-cat-long-export.xlsx",
++        "bao-cao-mai-do-export.xlsx",
++        "TT_MAI_TEMPLATE.xlsx",
++        "TT_DO_TEMPLATE.xlsx",
++        "01_MAU_MAI.xlsx",
++        "02_MAU_DO.xlsx",
++        "03_MAU_KIEM_1.xlsx",
++        "04_MAU_KIEM_2.xlsx",
++        "05_MAU_CAN.xlsx",
++        "06_MAU_EP.xlsx",
++        "07_MAU_XLBV.xlsx",
++        "Workbook1.xlsx"
++      ]
++    },
++    {
++      "from": "../shared",
++      "to": "shared",
++      "filter": [
++        "excelSyncContract.cjs",
++        "productionOutput.cjs",
++        "productionMetricPrimitives.cjs",
++        "reportDetailNormalizer.cjs",
++        "excelDateKey.cjs",
++        "inspectionK2Workbook.cjs",
++        "xlbvSavedSummary.cjs",
++        "xlbvMappingCandidate.cjs",
++        "xlbvWorkbookSheets.cjs",
++        "xlbvWorkbookArithmetic.cjs"
++      ]
++    }
++  ],
+   "extraMetadata": {
+     "ktcDeploymentEnvironment": "production"
+   }
+diff --git a/desktop/electron-builder.store.cjs b/desktop/electron-builder.store.cjs
+index c72d74d5e6bc06da777f3780403adf41cc054512..e73ac04a66a23c03f7c2575e4eeea2cf5e70be1a 100644
+--- a/desktop/electron-builder.store.cjs
++++ b/desktop/electron-builder.store.cjs
+@@ -7,6 +7,11 @@ const required = (key) => {
+ };
+ module.exports = {
+   ...build,
++  appId: 'vn.ktc.productioncontrol',
++  productName: 'KTC Production Control',
++  nsis: { ...build.nsis, shortcutName: 'KTC Production Control', artifactName: 'KTC-Production-Control-Setup.exe' },
++  portable: { ...build.portable, artifactName: 'KTC-Production-Control.exe' },
++  dmg: { ...build.dmg, artifactName: 'KTC-Production-Control-${version}-${arch}.dmg' },
+   directories: { ...build.directories, output: 'release-store' },
+   asar: true,
+   publish: null,
+diff --git a/desktop/electron-builder.test-beta.cjs b/desktop/electron-builder.test-beta.cjs
+index 5258edfb9d2193cea67c204031fbdd93050c691e..6f4fa9c3a289ef0727a62b431ea89d5047dbd71a 100644
+--- a/desktop/electron-builder.test-beta.cjs
++++ b/desktop/electron-builder.test-beta.cjs
+@@ -1,16 +1,4 @@
+ 'use strict';
+-
+-// electron-builder config files must contain ONLY build schema properties.
+-// Extending ./package.json directly incorrectly exposes name/version/main/etc
+-// as unknown electron-builder configuration keys.
+ const { build } = require('./package.json');
+-
+-module.exports = {
+-  ...build,
+-  publish: [{
+-    provider: 'github',
+-    owner: 'Nan1233',
+-    repo: 'worker-management-system',
+-    channel: 'beta'
+-  }]
+-};
++const { resolveOfficialPublication } = require('./scripts/publicationConfig.cjs');
++module.exports = { ...build, ...resolveOfficialPublication('test') };
+diff --git a/desktop/electron/autoUpdate.cjs b/desktop/electron/autoUpdate.cjs
+index 2177acec9b8d1563e08d373d3317ac9887a0c1de..729087c4a1f7bf889bdcb3ad4851b1e8dfffcd0b 100644
+--- a/desktop/electron/autoUpdate.cjs
++++ b/desktop/electron/autoUpdate.cjs
+@@ -1,8 +1,12 @@
++const { verifyUpdateMetadata, fetchSignedMetadata, requireTrustKey } = require('./updateMetadataTrust.cjs');
++const { assertOfficialProfile, verifyInstaller, guardInstall, requireSignerPin } = require('./installerTrust.cjs');
++const path = require('node:path');
++const packageMetadata = require('../package.json');
+ const { app, dialog } = require('electron');
+ const { autoUpdater } = require('electron-updater');
+ const { createDesktopLogger } = require('./desktopLog.cjs');
+-const { resolveUpdateChannel } = require('./updateChannel.cjs');
+-const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel } = require('../package.json');
++const { resolveDistributionFeed } = require('./updateChannel.cjs');
++const { ktcDeploymentEnvironment, ktcStoreDistribution, ktcUpdateChannel, ktcDistributionFeeds, ktcUpdateTrustKeys } = require('../package.json');
+ // Update notifications identify the incoming release, not the installed build's display label.
+ 
+ // electron-builder portable executables are replaced manually; the installer
+@@ -14,6 +18,8 @@ function isPortableBuild(env = process.env) {
+ const UPDATE_CHECK_DELAY_MS = 8000;
+ const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+ 
++let pendingTrust = null;
++let downloaded = null;
+ let checking = false;
+ let updateDialogOpen = false;
+ let installDialogOpen = false;
+@@ -30,7 +36,7 @@ function logUpdate(event, payload = {}) {
+ }
+ 
+ async function checkForUpdates() {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || pendingTrust || checking || updateDialogOpen || installDialogOpen || shuttingDown) return;
+   checking = true;
+   try {
+     logUpdate('CHECK', { currentVersion: app.getVersion(), channel: updateSettings.channel, allowPrerelease: updateSettings.allowPrerelease });
+@@ -44,24 +50,51 @@ async function checkForUpdates() {
+ 
+ // TEST installers are updated only from beta.yml / prerelease GitHub assets.
+ // Never let an experimental TEST build receive production latest.yml releases.
+-const updateSettings = resolveUpdateChannel(ktcDeploymentEnvironment, ktcUpdateChannel);
+-autoUpdater.channel = updateSettings.channel;
++let updateSettings = null;
++try {
++  assertOfficialProfile(packageMetadata);
++  if (!app.isPackaged || process.windowsStore === true || isPortableBuild()) throw new Error('Non-installer profile');
++  if(packageMetadata.ktcOfficialAppId !== (ktcDeploymentEnvironment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol')) throw new Error('Missing official app identity');
++  requireTrustKey(ktcUpdateTrustKeys,ktcDeploymentEnvironment);
++  requireSignerPin(packageMetadata.ktcUpdateSignerPins,ktcDeploymentEnvironment);
++  const settings = resolveDistributionFeed(ktcDeploymentEnvironment, ktcUpdateChannel, ktcDistributionFeeds);
++  autoUpdater.setFeedURL({ provider: settings.provider, owner: settings.owner, repo: settings.repo, channel: settings.channel });
++  updateSettings = settings;
++  autoUpdater.channel = updateSettings.channel;
++} catch (error) {
++  updateSettings = null;
++  logUpdate('CONFIG_FAILED', { message: error.message });
++}
+ // Do not switch channels automatically when resolving a newer release.
+ autoUpdater.allowDowngrade = false;
+-autoUpdater.allowPrerelease = updateSettings.allowPrerelease;
++autoUpdater.allowPrerelease = updateSettings?.allowPrerelease === true;
+ autoUpdater.autoDownload = false;
+ // An explicit 'Later' must not silently install when the worker closes KTC.
+ autoUpdater.autoInstallOnAppQuit = false;
++const installApproved = guardInstall(autoUpdater, () => {
++  assertOfficialProfile(packageMetadata);
++  if (!downloaded || !pendingTrust || shuttingDown) throw new Error('No authorized installer');
++  // Electron-updater's actual NSIS installation target must be the file verified
++  // for this user-approved download. Missing or changed target fails closed.
++  const target = autoUpdater.installerPath;
++  if (typeof target !== 'string' || !path.isAbsolute(target) ||
++      path.resolve(target).toLowerCase() !== path.resolve(downloaded).toLowerCase()) throw new Error('Installer target changed');
++  verifyInstaller(downloaded, pendingTrust, ktcDeploymentEnvironment, pendingTrust.version, packageMetadata.ktcUpdateSignerPins);
++});
+ 
+ autoUpdater.on('checking-for-update', () => logUpdate('CHECKING'));
+ autoUpdater.on('update-not-available', (info) => logUpdate('NO_UPDATE', { version: info?.version }));
+ autoUpdater.on('error', (error) => logUpdate('ERROR', { message: error?.message || String(error) }));
+ 
+ autoUpdater.on('update-available', async (info) => {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || updateDialogOpen || installDialogOpen || shuttingDown) return;
+   updateDialogOpen = true;
++  pendingTrust = null;
++  downloaded = null;
+ 
+   try {
++    const envelope = await fetchSignedMetadata(updateSettings, info.version);
++    verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
+     const result = await dialog.showMessageBox({
+       type: 'info',
+       title: 'KTC Production Control - Có bản cập nhật',
+@@ -75,8 +108,11 @@ autoUpdater.on('update-available', async (info) => {
+ 
+     if (result.response !== 0 || shuttingDown) return;
+ 
++    pendingTrust = verifyUpdateMetadata({ envelope, info, settings: updateSettings, environment: ktcDeploymentEnvironment, currentVersion: app.getVersion(), keys: ktcUpdateTrustKeys, feeds: ktcDistributionFeeds });
+     await autoUpdater.downloadUpdate();
+   } catch (error) {
++    pendingTrust = null;
++    downloaded = null;
+     logUpdate('DOWNLOAD_FAILED', { message: error?.message || String(error) });
+     await dialog.showMessageBox({
+       type: 'warning',
+@@ -91,9 +127,11 @@ autoUpdater.on('update-available', async (info) => {
+ });
+ 
+ autoUpdater.on('update-downloaded', async (info) => {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild() || installDialogOpen || shuttingDown) return;
+   installDialogOpen = true;
+   try {
++  if (!pendingTrust || info.version !== pendingTrust.version || typeof info.downloadedFile !== 'string') throw new Error('Unsolicited installer');
++  downloaded = verifyInstaller(info.downloadedFile, pendingTrust, ktcDeploymentEnvironment, info.version, packageMetadata.ktcUpdateSignerPins);
+   logUpdate('DOWNLOADED', { version: info?.version });
+   const result = await dialog.showMessageBox({
+     type: 'info',
+@@ -107,17 +145,19 @@ autoUpdater.on('update-downloaded', async (info) => {
+   }).catch(() => ({ response: 1 }));
+ 
+   if (result.response === 0 && !shuttingDown) {
+-    autoUpdater.quitAndInstall(false, true);
++    installApproved();
+   }
+   } catch (error) {
+     logUpdate('INSTALL_FAILED', { message: error?.message || String(error) });
+   } finally {
++    pendingTrust = null;
++    downloaded = null;
+     installDialogOpen = false;
+   }
+ });
+ 
+ app.whenReady().then(() => {
+-  if (!app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
++  if (!updateSettings || !app.isPackaged || ktcStoreDistribution === true || process.windowsStore === true || isPortableBuild()) return;
+   const firstCheck = setTimeout(() => void checkForUpdates(), UPDATE_CHECK_DELAY_MS);
+   const periodicCheck = setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
+   firstCheck.unref?.();
+diff --git a/desktop/electron/excelExportRoot.cjs b/desktop/electron/excelExportRoot.cjs
+index c3e9d0b6273d5ef16b1deb167c642ad758485e1c..c27ad77b9be3486cad933973cb62242c0c49ca6a 100644
+--- a/desktop/electron/excelExportRoot.cjs
++++ b/desktop/electron/excelExportRoot.cjs
+@@ -4,7 +4,14 @@ const os = require('node:os');
+ 
+ const NAS_EXPORT_ROOT = '\\\\KTCNAS\\Public\\3. SẢN XUẤT-製造\\Linh tinh';
+ const acceptance = require('./task18Acceptance.cjs').getAcceptance();
+-const LOCAL_FALLBACK_EXPORT_ROOT = acceptance ? acceptance.dirs.exports : path.join(os.homedir(), 'Documents', require('../package.json').ktcStoreDistribution === true ? 'KTC-Store-Test' : 'KTC', 'Bao cao san xuat');
++const pkg = require('../package.json');
++function defaultExportFolder(metadata) {
++  if (metadata.ktcStoreDistribution === true && metadata.ktcDeploymentEnvironment === 'test') return 'KTC-Store-Test';
++  if (metadata.ktcDeploymentEnvironment === 'test' && !metadata.ktcStoreDistribution) return 'KTC-Test';
++  if (metadata.ktcDeploymentEnvironment === 'production' && !metadata.ktcStoreDistribution) return 'KTC';
++  throw new Error('Invalid Excel fallback deployment environment');
++}
++const LOCAL_FALLBACK_EXPORT_ROOT = acceptance ? acceptance.dirs.exports : path.join(os.homedir(), 'Documents', defaultExportFolder(pkg), 'Bao cao san xuat');
+ 
+ function resolveExportRoot(configured) {
+   if (acceptance) {
+@@ -64,4 +71,4 @@ function resolveExportRoot(configured) {
+   }
+ }
+ 
+-module.exports = { NAS_EXPORT_ROOT, LOCAL_FALLBACK_EXPORT_ROOT, resolveExportRoot };
++module.exports = { NAS_EXPORT_ROOT, LOCAL_FALLBACK_EXPORT_ROOT, resolveExportRoot, defaultExportFolder };
+diff --git a/desktop/electron/installerTrust.cjs b/desktop/electron/installerTrust.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..858aff9068c866f1237760d17669b8dc9833dab2
+--- /dev/null
++++ b/desktop/electron/installerTrust.cjs
+@@ -0,0 +1,47 @@
++'use strict';
++const fs=require('node:fs');
++const path=require('node:path');
++const crypto=require('node:crypto');
++const {verifyOfficial}=require('./windowsSignature.cjs');
++function assertOfficialProfile(pkg,env=process.env) {
++  if(!['test','production'].includes(pkg.ktcDeploymentEnvironment)||pkg.ktcAcceptanceProfile!==undefined||pkg.ktcTask18Package!==undefined||pkg.ktcTask18Acceptance!==undefined||pkg.ktcStoreDistribution||Object.keys(env).some(k=>k.startsWith('KTC_TASK18_'))) throw new Error('Unofficial updater profile');
++}
++function assertIdentity(metadata,environment,version,pins,now=Date.now()) {
++  const appId=environment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol';
++  if(!['test','production'].includes(environment)||metadata.environment!==environment||metadata.appId!==appId||metadata.version!==version||metadata.acceptance!==false||!Number.isSafeInteger(metadata.expiresAt)||metadata.expiresAt<=now) throw new Error('Invalid installer identity');
++  return requireSignerPin(pins,environment);
++}
++function requireSignerPin(pins,environment) {
++  if(!['test','production'].includes(environment)) throw new Error('Invalid signer environment');
++  const pin=pins?.[environment],other=pins?.[environment==='test'?'production':'test'];
++  if(!/^[a-f0-9]{40}$/i.test(pin||'')||! /^[a-f0-9]{40}$/i.test(other||'')||pin.toUpperCase()===other.toUpperCase()) throw new Error('Missing independent signer pins');
++  return pin;
++}
++function hashFile(file) {
++  const fd=fs.openSync(file,'r'),hash=crypto.createHash('sha512'),buffer=Buffer.alloc(1024*1024);
++  try {let n;while((n=fs.readSync(fd,buffer,0,buffer.length,null))>0)hash.update(buffer.subarray(0,n));return hash.digest('base64');} finally {fs.closeSync(fd);}
++}
++function verifyInstaller(file,metadata,environment,version,pins) {
++  const pin=assertIdentity(metadata,environment,version,pins);
++  if(typeof file!=='string'||!path.isAbsolute(file)||path.extname(file).toLowerCase()!=='.exe')throw new Error('Invalid installer path');
++  const stat=fs.lstatSync(file);
++  if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||(process.platform==='win32'?fs.realpathSync(file).toLowerCase()!==path.resolve(file).toLowerCase():fs.realpathSync(file)!==path.resolve(file))||stat.size!==metadata.size||hashFile(file)!==metadata.sha512)throw new Error('Installer hash or path mismatch');
++  verifyOfficial(file,pin);
++  const after=fs.lstatSync(file);
++  if(!after.isFile()||after.isSymbolicLink()||after.nlink!==1||after.dev!==stat.dev||after.ino!==stat.ino||after.size!==stat.size||after.mtimeMs!==stat.mtimeMs||hashFile(file)!==metadata.sha512)throw new Error('Installer replaced during verification');
++  return file;
++}
++// Only a synchronous, one-shot user-approved invocation may reach the native installer.
++function guardInstall(updater,verify) {
++  const original=updater.quitAndInstall.bind(updater);
++  let permitted=false;
++  updater.quitAndInstall=(...args)=>{
++    if(!permitted)throw new Error('Installer authorization required');
++    permitted=false;
++    verify();
++    return original(...args);
++  };
++  updater.autoInstallOnAppQuit=false;
++  return ()=>{permitted=true;try{return updater.quitAndInstall(false,true);}finally{permitted=false;}};
++}
++module.exports={assertOfficialProfile,assertIdentity,verifyInstaller,guardInstall,hashFile,requireSignerPin};
+diff --git a/desktop/electron/launcher.cjs b/desktop/electron/launcher.cjs
+index 9e7af36518d35a5ecbb813f9e14c0fb4b8976e84..04e29ea0faf34bd66d61b6e0f35ea407231b456a 100644
+--- a/desktop/electron/launcher.cjs
++++ b/desktop/electron/launcher.cjs
+@@ -49,11 +49,19 @@ const { getDesktopDataRoot } = require('./platformPaths.cjs');
+ const persistentUserData = path.join(getDesktopDataRoot(), 'UserData');
+ fs.mkdirSync(persistentUserData, { recursive: true });
+ app.setPath('userData', persistentUserData);
++if (!acceptance) {
++  app.setPath('sessionData', persistentUserData);
++  const cacheRoot = path.join(getDesktopDataRoot(), 'Cache');
++  fs.mkdirSync(cacheRoot, { recursive: true });
++  app.setPath('cache', cacheRoot);
++}
+ const CONFIG_FILE = path.join(app.getPath('userData'), 'excel-export-config.json');
+ const DESKTOP_ICON = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+ 
+ if (process.platform === 'win32') {
+-  app.setAppUserModelId(acceptance ? 'vn.ktc.productioncontrol.task18' : 'vn.ktc.productioncontrol');
++  app.setAppUserModelId(acceptance ? 'vn.ktc.productioncontrol.task18' :
++    packageMetadata.ktcDeploymentEnvironment === 'test' && !packageMetadata.ktcStoreDistribution
++      ? 'vn.ktc.productioncontrol.test' : 'vn.ktc.productioncontrol');
+ }
+ 
+ // The packaged metadata selects the environment. The default package metadata
+diff --git a/desktop/electron/platformPaths.cjs b/desktop/electron/platformPaths.cjs
+index d221d391da7bd2eecec92865548eafa36461b087..db903eb8dd45d6b5b8e1a7234d8f6bd8ac490a13 100644
+--- a/desktop/electron/platformPaths.cjs
++++ b/desktop/electron/platformPaths.cjs
+@@ -4,12 +4,21 @@ const path = require('node:path');
+ function getDesktopDataRoot({ platform = process.platform, home = os.homedir() } = {}) {
+   const acceptance = require('./task18Acceptance.cjs').getAcceptance();
+   if (acceptance) return acceptance.root;
+-  if (platform === 'win32') {
+-    const store = require('../package.json').ktcStoreDistribution === true;
+-    return path.join(home, 'AppData', 'Local', store ? 'KTC-Worker-Management-Store-Test' : 'KTC-Worker-Management');
++  const pkg = require('../package.json');
++  const environment = pkg.ktcDeploymentEnvironment;
++  if (!['test', 'production'].includes(environment)) {
++    throw new Error('Invalid desktop data environment');
+   }
+-  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'KTC-Worker-Management');
+-  return path.join(home, '.config', 'KTC-Worker-Management');
++  const store = pkg.ktcStoreDistribution === true;
++  if (store && (environment !== 'test' || platform !== 'win32')) {
++    throw new Error('Invalid Store desktop data environment');
++  }
++  const directory = store ? 'KTC-Worker-Management-Store-Test'
++    : environment === 'test' ? 'KTC-Worker-Management-Test'
++      : 'KTC-Worker-Management';
++  if (platform === 'win32') return path.join(home, 'AppData', 'Local', directory);
++  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', directory);
++  return path.join(home, '.config', directory);
+ }
+ 
+ function getDocumentsRoot({ home = os.homedir() } = {}) {
 diff --git a/desktop/electron/updateChannel.cjs b/desktop/electron/updateChannel.cjs
-index 164619b..a44ab9b 100644
+index 164619bbc8b4c413d57bf287978ef961b98db545..84109e690a208cd41d228fa531bed87191de09fb 100644
 --- a/desktop/electron/updateChannel.cjs
 +++ b/desktop/electron/updateChannel.cjs
-@@ -6,10 +6,21 @@ function resolveUpdateChannel(environment = 'test', channelOverride = null) {
+@@ -1,15 +1,26 @@
+ 'use strict';
+ 
+-// Separate TEST prereleases from production stable releases on the shared GitHub repo.
++// Separate TEST prereleases and MAIN stable releases across distinct distribution repositories.
+ function resolveUpdateChannel(environment = 'test', channelOverride = null) {
+   const value = String(environment || '').toLowerCase();
    const override = String(channelOverride || '').trim().toLowerCase();
    if (override && !['beta', 'latest'].includes(override)) throw new Error('Unknown desktop update channel');
    if (value === 'test' && override === 'latest') throw new Error('TEST cannot subscribe to stable updates');
@@ -26,54 +832,717 @@ index 164619b..a44ab9b 100644
 +  return { ...settings, provider: 'github', owner, repo };
 +}
 +module.exports = { resolveUpdateChannel, resolveDistributionFeed };
-diff --git a/desktop/tests/recovery-feed.test.cjs b/desktop/tests/recovery-feed.test.cjs
+diff --git a/desktop/electron/updateMetadataTrust.cjs b/desktop/electron/updateMetadataTrust.cjs
 new file mode 100644
-index 0000000..fb8abd2
+index 0000000000000000000000000000000000000000..bda24038c5302a306eae31a6612c6177b4d11e6e
 --- /dev/null
-+++ b/desktop/tests/recovery-feed.test.cjs
-@@ -0,0 +1,9 @@
-+const test=require('node:test');
-+const assert=require('node:assert/strict');
-+const {resolveDistributionFeed:r}=require('../electron/updateChannel.cjs');
-+const f={test:'example/test-feed',production:'example/main-feed'};
-+test('TEST beta',()=>assert.equal(r('test','beta',f).repo,'test-feed'));
-+test('MAIN latest',()=>assert.equal(r('production','latest',f).repo,'main-feed'));
-+test('cross channel',()=>{assert.throws(()=>r('test','latest',f));assert.throws(()=>r('production','beta',f));});
-+test('legacy and shared',()=>{assert.throws(()=>r('test','beta',{...f,test:'Nan1233/worker-management-system'}));assert.throws(()=>r('test','beta',{...f,test:f.production}));});
-+test('missing and malformed',()=>{assert.throws(()=>r('test','beta',{}));assert.throws(()=>r('test','beta',{...f,test:'example/..'}));});
-diff --git a/desktop/electron/platformPaths.cjs b/desktop/electron/platformPaths.cjs
---- a/desktop/electron/platformPaths.cjs
-+++ b/desktop/electron/platformPaths.cjs
-@@ -4,12 +4,21 @@
- function getDesktopDataRoot({ platform = process.platform, home = os.homedir() } = {}) {
-   const acceptance = require('./task18Acceptance.cjs').getAcceptance();
-   if (acceptance) return acceptance.root;
--  if (platform === 'win32') {
--    const store = require('../package.json').ktcStoreDistribution === true;
--    return path.join(home, 'AppData', 'Local', store ? 'KTC-Worker-Management-Store-Test' : 'KTC-Worker-Management');
--  }
--  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'KTC-Worker-Management');
--  return path.join(home, '.config', 'KTC-Worker-Management');
-+  const pkg = require('../package.json');
-+  const environment = pkg.ktcDeploymentEnvironment;
-+  if (!['test', 'production'].includes(environment)) {
-+    throw new Error('Invalid desktop data environment');
++++ b/desktop/electron/updateMetadataTrust.cjs
+@@ -0,0 +1,62 @@
++'use strict';
++const crypto = require('node:crypto');
++const https = require('node:https');
++const { resolveDistributionFeed } = require('./updateChannel.cjs');
++function versionParts(version, environment) {
++  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.(0|[1-9]\d*))?$/.exec(version);
++  if (!match || (environment === 'test') !== (match[4] !== undefined)) throw new Error('Invalid update version');
++  return match.slice(1).map(v => v === undefined ? 0n : BigInt(v));
++}
++function newer(candidate,current,environment) {
++  const a=versionParts(candidate,environment);
++  // A TEST installation may have an older stable-numbered local build.
++  const b=versionParts(current,current.includes('-beta.')?'test':'production');
++  for(let i=0;i<3;i++) if(a[i]!==b[i]) return a[i]>b[i];
++  // SemVer: a prerelease of an already-installed stable core is older.
++  if(environment==='test'&&!current.includes('-beta.')) return false;
++  if(environment==='production'&&current.includes('-beta.')) return true;
++  if(a[3]!==b[3]) return a[3]>b[3];
++  return false;
++}
++function requireTrustKey(keys,environment) {
++  if (!['test','production'].includes(environment) || !keys?.[environment]) throw new Error('Missing independent update trust anchor');
++  const key=crypto.createPublicKey(keys[environment]);
++  const other=crypto.createPublicKey(keys[environment==='test'?'production':'test']);
++  if(key.asymmetricKeyType!=='ed25519'||other.asymmetricKeyType!=='ed25519'||key.equals(other)) throw new Error('Invalid isolated trust anchors');
++  return key;
++}
++function verifyUpdateMetadata({envelope,info,settings,environment,currentVersion,keys,feeds,now=Date.now()}) {
++  const key=requireTrustKey(keys,environment);
++  const feed=resolveDistributionFeed(environment,settings.channel,feeds);
++  if(feed.owner!==settings.owner||feed.repo!==settings.repo) throw new Error('Invalid feed');
++  if(!envelope || typeof envelope.payload!=='string'||typeof envelope.signature!=='string'||envelope.payload.length>65536) throw new Error('Missing signed metadata');
++  const bytes=Buffer.from(envelope.payload,'base64');
++  if(!crypto.verify(null,bytes,key,Buffer.from(envelope.signature,'base64'))) throw new Error('Invalid metadata signature');
++  const data=JSON.parse(bytes.toString('utf8'));
++  const installer=environment==='test'?'KTC-Production-Control-TEST-Setup.exe':'KTC-Production-Control-Setup.exe';
++  if(data.schema!==1||data.appId!==(environment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol')||data.acceptance!==false||data.environment!==environment||data.repository!==settings.owner+'/'+settings.repo||data.channel!==settings.channel||data.version!==info.version||!newer(data.version,currentVersion,environment)||!Number.isSafeInteger(data.expiresAt)||data.expiresAt<=now||data.expiresAt>now+30*86400000) throw new Error('Invalid signed update identity');
++  if(!Array.isArray(info.files)||info.files.length!==1||data.artifact!==installer||info.files[0].url!==installer||info.path!==installer||data.sha512!==info.files[0].sha512||data.sha512!==info.sha512||! /^[A-Za-z0-9+/]{86}==$/.test(data.sha512)||!Number.isSafeInteger(data.size)||data.size<=0||data.size!==info.files[0].size) throw new Error('Invalid signed artifact metadata');
++  return Object.freeze(data);
++}
++function fetchSignedMetadata(settings,version) {
++  versionParts(version,settings.channel==='beta'?'test':'production');
++  const url='https://github.com/'+settings.owner+'/'+settings.repo+'/releases/download/v'+version+'/ktc-update-trust.json';
++  function request(target,remaining) {
++    return new Promise((resolve,reject)=>{
++      const parsed=new URL(target);
++      if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.port||!['github.com','release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(parsed.hostname)) return reject(new Error('Untrusted metadata endpoint'));
++      const req=https.get(parsed,{timeout:10000},res=>{
++        if([301,302,303,307,308].includes(res.statusCode)&&remaining>0&&res.headers.location){res.resume();return resolve(request(new URL(res.headers.location,parsed).href,remaining-1));}
++        if(res.statusCode!==200){res.resume();return reject(new Error('Signed metadata unavailable'));}
++        let size=0;const chunks=[];
++        res.on('data',chunk=>{size+=chunk.length;if(size>131072)res.destroy(new Error('Metadata too large'));else chunks.push(chunk);});
++        res.on('error',reject);
++        res.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));}catch(error){reject(error);}});
++      });
++      req.on('timeout',()=>req.destroy(new Error('Metadata timeout')));
++      req.on('error',reject);
++    });
 +  }
-+  const store = pkg.ktcStoreDistribution === true;
-+  if (store && (environment !== 'test' || platform !== 'win32')) {
-+    throw new Error('Invalid Store desktop data environment');
++  return request(url,3);
++}
++module.exports={verifyUpdateMetadata,fetchSignedMetadata,requireTrustKey};
+diff --git a/desktop/electron/windowsSignature.cjs b/desktop/electron/windowsSignature.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb4186ace38044e2d10284347710497c5f5ef56a
+--- /dev/null
++++ b/desktop/electron/windowsSignature.cjs
+@@ -0,0 +1,58 @@
++'use strict';
++const fs = require('node:fs');
++const crypto = require('node:crypto');
++const { spawnSync } = require('node:child_process');
++function readAuthenticode(file) {
++  const script = [
++    "$ErrorActionPreference = 'Stop'",
++    "$s = Get-AuthenticodeSignature -LiteralPath $env:KTC_VERIFY_FILE",
++    "[pscustomobject]@{",
++    "  status = [string]$s.Status",
++    "  message = [string]$s.StatusMessage",
++    "  thumbprint = if ($s.SignerCertificate) { [string]$s.SignerCertificate.Thumbprint } else { '' }",
++    "  subject = if ($s.SignerCertificate) { [string]$s.SignerCertificate.Subject } else { '' }",
++    "  expires = if ($s.SignerCertificate) { $s.SignerCertificate.NotAfter.ToString('o') } else { '' }",
++    "} | ConvertTo-Json -Compress"
++  ].join('\n');
++  const encoded = Buffer.from(script, 'utf16le').toString('base64');
++  const env = { ...process.env, KTC_VERIFY_FILE: file };
++  for (const key of ['KTC_TEST_UPDATE_PRIVATE_KEY','KTC_MAIN_UPDATE_PRIVATE_KEY','GH_TOKEN','GITHUB_TOKEN','CSC_LINK','CSC_KEY_PASSWORD']) delete env[key];
++  const result = spawnSync('powershell.exe', [
++    '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded
++  ], {
++    encoding: 'utf8',
++    env,
++    windowsHide: true
++  });
++  if (result.error || result.status !== 0) {
++    throw new Error('Cannot read Authenticode signature: ' + (result.stderr || result.error?.message || 'PowerShell failed'));
 +  }
-+  const directory = store ? 'KTC-Worker-Management-Store-Test'
-+    : environment === 'test' ? 'KTC-Worker-Management-Test'
-+      : 'KTC-Worker-Management';
-+  if (platform === 'win32') return path.join(home, 'AppData', 'Local', directory);
-+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', directory);
-+  return path.join(home, '.config', directory);
++  return JSON.parse(result.stdout.replace(/^\uFEFF/, '').trim());
++}
++
++function sha256(file) {
++  const hash = crypto.createHash('sha256');
++  const fd = fs.openSync(file, 'r');
++  const buffer = Buffer.alloc(1024 * 1024);
++  try {
++    let n;
++    while ((n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, n));
++  } finally {
++    fs.closeSync(fd);
++  }
++  return hash.digest('hex');
++}
++
++function assertTrustedSignature(signature, pin, now = Date.now()) {
++  if (!/^[a-f0-9]{40}$/i.test(pin || '') || signature.status !== 'Valid'
++      || signature.thumbprint?.toUpperCase() !== pin.toUpperCase()
++      || !Number.isFinite(Date.parse(signature.expires)) || Date.parse(signature.expires) <= now) {
++    throw new Error('Untrusted official release signature');
++  }
++}
++function verifyOfficial(file, pin) {
++  if (process.platform !== 'win32') throw new Error('Official signature verification requires Windows');
++  assertTrustedSignature(readAuthenticode(file), pin);
++  return sha256(file);
++}
++module.exports = { readAuthenticode, sha256, verifyOfficial, assertTrustedSignature };
+diff --git a/desktop/package.json b/desktop/package.json
+index 851924851f23d91b65460dc865b8c98cf8910181..4e03c3125e44f3eff4ac8a166aac85a3c081189d 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -16,24 +16,24 @@
+     "dist:portable": "npm run preflight && npm run smoke:excel && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+     "dist:setup:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win nsis --x64 --publish never",
+     "dist:portable:fast": "npm run preflight && npm run test:machine-time && npm run test:cvk-export && electron-builder --win portable --x64 --config.asar=true --config.compression=store --publish never",
+-    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64",
++    "dist:nsis": "npm run preflight && npm run smoke:excel && electron-builder --win nsis --x64 --publish never",
+     "check": "node --check electron/launcher.cjs && node --check electron/deploymentProfile.cjs && node --check tests/deployment-profile.test.cjs && node --check electron/main.cjs && node --check tests/renderer-auth-token-source.test.cjs && npm run test:renderer-auth && node --check electron/platformPaths.cjs && node --check scripts/preflight.cjs && node --check scripts/checkPlatformPaths.cjs && node --check electron/preload.cjs && node --check electron/desktopLog.cjs && node --check electron/excelPaths.cjs && node --check electron/authToken.cjs && node --check electron/companyExcelLocal.cjs && node --check electron/productionCalculationEngine.cjs && node --check electron/excelDualLayout.cjs && node --check electron/monthlyWorkbookLocal.cjs && node --check electron/workerReportTemplateLocal.v2.cjs && node --check electron/excelExportContractPatch.v6.cjs && node --check tests/cvk-product-code.test.cjs && node --check tests/workbook1-process-export.test.cjs && node --check scripts/smokeExcel.cjs && npm run check:excel-db-sync && npm run check:platform-paths && node --check scripts/fieldReadiness.cjs && node scripts/fieldReadiness.cjs && node scripts/checkPackagedSharedContract.cjs && node --check electron/autoUpdate.cjs && npm run test:deployment-profile && npm run test:startup-crash && npm run test:startup-performance && npm run test:portable-upgrade && npm run test:bundled-fe && npm run test:packaging-sync && npm run test:setup-auto-update",
+     "test:machine-time": "node --test tests/export-machine-time.test.cjs",
+     "test:cvk-export": "node --test tests/cvk-product-code.test.cjs",
+     "smoke:excel": "npm run test:machine-time && npm run test:cvk-export && npm run test:backup-retention && npm run test:physical-event-metadata && node --test tests/mai-do-export-parity.test.cjs tests/mai-deduction-total-regression.test.cjs tests/mai-final-deduction-reconcile.test.cjs && node scripts/smokeExcel.cjs && npm run test:workbook1 && npm run test:export-parity && npm run test:excel-optimization",
+-    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64",
++    "dist:dir": "npm run preflight && npm run smoke:excel && electron-builder --win dir --x64 --publish never",
+     "check:excel-db-sync": "node scripts/checkExcelDbSync.cjs",
+     "validate:excel-folder": "node scripts/validateExcelFolder.cjs",
+     "preflight": "node scripts/preflight.cjs",
+     "check:platform-paths": "node scripts/checkPlatformPaths.cjs",
+-    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal",
++    "dist:mac": "npm run preflight && npm run smoke:excel && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal --publish never",
+     "field:readiness": "npm run preflight && node scripts/fieldReadiness.cjs",
+     "audit:prod": "npm audit --omit=dev --audit-level=high",
+     "check:packaged-shared-contract": "node scripts/checkPackagedSharedContract.cjs",
+     "device:smoke": "node scripts/deviceSmoke.cjs",
+     "release:signing-check": "node scripts/checkWindowsSigning.cjs",
+     "dist:win:test": "npm run preflight && npm run smoke:excel && electron-builder --win portable nsis --x64 --publish never",
+-    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.json --win portable nsis --x64 --publish never",
++    "dist:win:production": "npm run preflight && npm run smoke:excel && electron-builder --config electron-builder.production.cjs --win portable nsis --x64 --publish never",
+     "test:deployment-profile": "node --test tests/deployment-profile.test.cjs",
+     "test:backup-retention": "node --test tests/excel-backup-retention.test.cjs",
+     "test:physical-event-metadata": "node --test tests/monthly-workbook-physical-event-metadata.test.cjs",
+@@ -60,15 +60,16 @@
+     "release:verify:windows": "node scripts/verifyWindowsRelease.cjs",
+     "dist:win:verified": "npm run release:signing-check && npm run dist:win && npm run release:verify:windows",
+     "test:release-signing": "node --test tests/release-signing.test.cjs",
+-    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs"
++    "test:excel-optimization": "node --test tests/excel-snapshot-cache.test.cjs tests/excel-export-worker.test.cjs tests/yearly-excel-retry.test.cjs",
++    "test:recovery-trust": "node --test tests/recovery-feed.test.cjs tests/desktop-data-root-isolation.test.cjs tests/desktop-packaging-identity.test.cjs tests/publication-config.test.cjs tests/publication-version-isolation.test.cjs tests/test-beta-version-resolution.test.cjs tests/test-beta-update-manifest.test.cjs tests/main-publication-gate.test.cjs tests/test-publication-gate.test.cjs tests/official-publication-gate.test.cjs tests/update-metadata-trust.test.cjs tests/installer-trust.test.cjs tests/publisher-signed-metadata.test.cjs tests/setup-auto-update.test.cjs tests/updater-integration.test.cjs tests/portable-upgrade-safety.test.cjs"
+   },
+   "devDependencies": {
+     "electron": "45.6.0",
+     "electron-builder": "26.18.0"
+   },
+   "build": {
+-    "appId": "vn.ktc.productioncontrol",
+-    "productName": "KTC Production Control",
++    "appId": "vn.ktc.productioncontrol.test",
++    "productName": "KTC Production Control TEST",
+     "asar": false,
+     "directories": {
+       "output": "release"
+@@ -99,25 +100,19 @@
+       "signExecutable": true,
+       "requestedExecutionLevel": "asInvoker"
+     },
+-    "publish": [
+-      {
+-        "provider": "github",
+-        "owner": "Nan1233",
+-        "repo": "worker-management-system"
+-      }
+-    ],
++    "publish": null,
+     "nsis": {
+       "oneClick": false,
+       "allowToChangeInstallationDirectory": true,
+       "createDesktopShortcut": true,
+       "createStartMenuShortcut": true,
+-      "shortcutName": "KTC Production Control",
++      "shortcutName": "KTC Production Control TEST",
+       "deleteAppDataOnUninstall": false,
+-      "artifactName": "KTC-Production-Control-Setup.exe",
++      "artifactName": "KTC-Production-Control-TEST-Setup.exe",
+       "perMachine": false
+     },
+     "portable": {
+-      "artifactName": "KTC-Production-Control.exe"
++      "artifactName": "KTC-Production-Control-TEST.exe"
+     },
+     "compression": "maximum",
+     "mac": {
+@@ -129,7 +124,7 @@
+       "category": "public.app-category.business"
+     },
+     "dmg": {
+-      "artifactName": "KTC-Production-Control-${version}-${arch}.dmg"
++      "artifactName": "KTC-Production-Control-TEST-${version}-${arch}.dmg"
+     },
+     "extraResources": [
+       {
+diff --git a/desktop/scripts/checkPlatformPaths.cjs b/desktop/scripts/checkPlatformPaths.cjs
+index dbd277240f8eddac63953482ff8222c579999296..b7d7263090fee3dd9be86447f46d78d446fbb8dd 100644
+--- a/desktop/scripts/checkPlatformPaths.cjs
++++ b/desktop/scripts/checkPlatformPaths.cjs
+@@ -3,8 +3,8 @@ const path = require('node:path');
+ const { getDesktopDataRoot, getDocumentsRoot } = require('../electron/platformPaths.cjs');
+ 
+ const home = path.resolve('/Users/ktc-test');
+-assert.equal(getDesktopDataRoot({ platform: 'darwin', home }), path.join(home, 'Library', 'Application Support', 'KTC-Worker-Management'));
+-assert.equal(getDesktopDataRoot({ platform: 'linux', home }), path.join(home, '.config', 'KTC-Worker-Management'));
+-assert.equal(getDesktopDataRoot({ platform: 'win32', home }), path.join(home, 'AppData', 'Local', 'KTC-Worker-Management'));
++assert.equal(getDesktopDataRoot({ platform: 'darwin', home }), path.join(home, 'Library', 'Application Support', 'KTC-Worker-Management-Test'));
++assert.equal(getDesktopDataRoot({ platform: 'linux', home }), path.join(home, '.config', 'KTC-Worker-Management-Test'));
++assert.equal(getDesktopDataRoot({ platform: 'win32', home }), path.join(home, 'AppData', 'Local', 'KTC-Worker-Management-Test'));
+ assert.equal(getDocumentsRoot({ home }), path.join(home, 'Documents'));
+ console.log('Desktop platform paths OK');
+diff --git a/desktop/scripts/createSignedUpdateMetadata.cjs b/desktop/scripts/createSignedUpdateMetadata.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..91794f852724120b0ef07060b13077cf82297cab
+--- /dev/null
++++ b/desktop/scripts/createSignedUpdateMetadata.cjs
+@@ -0,0 +1,50 @@
++'use strict';
++const fs = require('node:fs');
++const path = require('node:path');
++const crypto = require('node:crypto');
++const { verifyUpdateMetadata } = require('../electron/updateMetadataTrust.cjs');
++
++function createSignedMetadata({file, pkg, environment, feed, info, env = process.env, now = Date.now()}) {
++  if (!['test', 'production'].includes(environment)) throw new Error('Invalid environment');
++  const test = environment === 'test';
++  const appId = test ? 'vn.ktc.productioncontrol.test' : 'vn.ktc.productioncontrol';
++  if (pkg.ktcOfficialAppId !== appId || pkg.ktcDeploymentEnvironment !== environment || pkg.ktcUpdateChannel !== feed.channel ||
++      pkg.ktcStoreDistribution || pkg.ktcAcceptanceProfile !== undefined || pkg.ktcTask18Package !== undefined ||
++      pkg.ktcTask18Acceptance !== undefined || pkg.ktcDistributionFeeds?.[environment] !== feed.owner + '/' + feed.repo) {
++    throw new Error('Invalid official package identity');
++  }
++  const keys = pkg.ktcUpdateTrustKeys;
++  let key;
++  try {
++    key = crypto.createPrivateKey(env[test ? 'KTC_TEST_UPDATE_PRIVATE_KEY' : 'KTC_MAIN_UPDATE_PRIVATE_KEY']);
++    if (key.asymmetricKeyType !== 'ed25519' || !crypto.createPublicKey(key).equals(crypto.createPublicKey(keys[environment]))) throw new Error();
++  } catch {
++    throw new Error('Missing or incorrect publisher signing key');
++  }
++  const fd = fs.openSync(file, 'r');
++  let size, sha512;
++  try {
++    const before = fs.fstatSync(fd);
++    if (!before.isFile()) throw new Error('Invalid installer');
++    const hash = crypto.createHash('sha512');
++    const buffer = Buffer.alloc(1024 * 1024);
++    size = 0;
++    let n;
++    while ((n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
++      hash.update(buffer.subarray(0, n));
++      size += n;
++    }
++    const after = fs.fstatSync(fd);
++    if (size !== before.size || size !== after.size || before.mtimeMs !== after.mtimeMs) throw new Error('Installer changed');
++    sha512 = hash.digest('base64');
++  } finally { fs.closeSync(fd); }
++  const metadata = {schema:1, environment, repository:feed.owner+'/'+feed.repo,
++    channel:feed.channel, version:pkg.version, artifact:path.basename(file),
++    appId, acceptance:false, sha512, size, expiresAt:now+7*86400000};
++  const bytes = Buffer.from(JSON.stringify(metadata), 'utf8');
++  const envelope = {payload:bytes.toString('base64'), signature:crypto.sign(null,bytes,key).toString('base64')};
++  verifyUpdateMetadata({envelope, info, settings:feed, environment, currentVersion:'0.0.0',
++    keys, feeds:pkg.ktcDistributionFeeds, now});
++  return envelope;
++}
++module.exports = { createSignedMetadata };
+diff --git a/desktop/scripts/ensureBetaUpdateManifest.cjs b/desktop/scripts/ensureBetaUpdateManifest.cjs
+index 0386d04097bc8bd39899ba6bf692aff7613cdc5a..c4bbcc14e99379257c0ca233caaecb72ea3990db 100644
+--- a/desktop/scripts/ensureBetaUpdateManifest.cjs
++++ b/desktop/scripts/ensureBetaUpdateManifest.cjs
+@@ -5,10 +5,11 @@
+ // leave out beta.yml in that mode, so generate it from the actual NSIS bytes.
+ // Never copy latest.yml from production or reuse hashes from another build.
+ const fs = require('node:fs');
++const { resolvePublication } = require('./publicationConfig.cjs');
+ const path = require('node:path');
+ const { createHash } = require('node:crypto');
+ 
+-const INSTALLER = 'KTC-Production-Control-Setup.exe';
++const INSTALLER = 'KTC-Production-Control-TEST-Setup.exe';
+ const BLOCKMAP = INSTALLER + '.blockmap';
+ const MANIFEST = 'beta.yml';
+ 
+@@ -25,10 +26,11 @@ function ensurePresent(file) {
+   return stat.size;
  }
  
- function getDocumentsRoot({ home = os.homedir() } = {}) {
+-async function ensureBetaManifest({ directory, version, verifyPackaged = false }) {
++async function ensureBetaManifest({ directory, version, verifyPackaged = false, env = process.env }) {
+   if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version || '')) {
+     throw new Error('Invalid TEST beta version: ' + version);
+   }
++  const feed = resolvePublication('test', env).publish[0];
+   const installerPath = path.join(directory, INSTALLER);
+   const blockmapPath = path.join(directory, BLOCKMAP);
+   const manifestPath = path.join(directory, MANIFEST);
+@@ -61,10 +63,11 @@ async function ensureBetaManifest({ directory, version, verifyPackaged = false }
+   const pathMatch = /^path:\s*['"]?([^\s'"]+)/m.exec(manifest);
+   const sizeMatch = /^\s+size:\s*(\d+)\s*$/m.exec(manifest);
+   if (versionMatch?.[1] !== version
++    || [...manifest.matchAll(/^\s*-\s*url:/gm)].length !== 1
+     || urlMatch?.[1] !== INSTALLER
+     || pathMatch?.[1] !== INSTALLER
+     || sizeMatch?.[1] !== String(size)
+-    || hashes.length < 1
++    || hashes.length !== 2
+     || hashes.some(value => value !== sha512)) {
+     throw new Error('TEST beta.yml does not match the actual NSIS Setup bytes/version; refusing release.');
+   }
+@@ -72,10 +75,12 @@ async function ensureBetaManifest({ directory, version, verifyPackaged = false }
+     const embeddedConfig = path.join(directory, 'win-unpacked', 'resources', 'app-update.yml');
+     ensurePresent(embeddedConfig);
+     const config = fs.readFileSync(embeddedConfig, 'utf8');
+-    if (!/^provider:\s*github\s*$/m.test(config)
+-      || !/^owner:\s*Nan1233\s*$/m.test(config)
+-      || !/^repo:\s*worker-management-system\s*$/m.test(config)
+-      || (/^channel:\s*(\S+)/m.test(config) && !/^channel:\s*beta\s*$/m.test(config))) {
++    const field = (key) => {
++      const values = config.split(/\r?\n/).filter(line => line.startsWith(key + ':')).map(line => line.slice(key.length + 1).trim());
++      return values.length === 1 ? values[0] : null;
++    };
++    if (field('provider') !== 'github' || field('owner') !== feed.owner
++      || field('repo') !== feed.repo || field('channel') !== 'beta') {
+       throw new Error('The packaged Desktop does not use the expected GitHub beta update feed.');
+     }
+   }
+diff --git a/desktop/scripts/mainPublicationGate.cjs b/desktop/scripts/mainPublicationGate.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eae215c57a73905f2db63a72f4eb7b6552352458
+--- /dev/null
++++ b/desktop/scripts/mainPublicationGate.cjs
+@@ -0,0 +1,58 @@
++'use strict';
++const fs = require('node:fs');
++const path = require('node:path');
++const { createHash } = require('node:crypto');
++const { resolvePublication } = require('./publicationConfig.cjs');
++function validateMain(env, version, requireToken = true) {
++  if (env.GITHUB_REF !== 'refs/heads/main' || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_REPOSITORY?.toLowerCase() !== 'nan1233/worker-management-system') throw new Error('Invalid MAIN source');
++  const config = resolvePublication('production', env, 'latest');
++  if (requireToken && !env.GH_TOKEN?.trim()) throw new Error('Missing MAIN credential');
++  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Invalid stable version');
++  if (!/^[A-Fa-f0-9]{40}$/.test(env.KTC_MAIN_SIGNER_THUMBPRINT || '')) throw new Error('Missing MAIN signer pin');
++  return config.publish[0];
++}
++// With --publish never, electron-builder may omit latest.yml. Generate only
++// from the exact MAIN Setup bytes, never from a TEST or stale manifest.
++function ensureMainManifest(directory, version, feed) {
++  const installer='KTC-Production-Control-Setup.exe';
++  const manifest=path.join(directory,'latest.yml');
++  if (!fs.existsSync(manifest)) {
++    const file=path.join(directory,installer);
++    const stat=fs.statSync(file);
++    if(!stat.isFile()||stat.size<=0) throw new Error('Missing MAIN installer');
++    const hash=createHash('sha512').update(fs.readFileSync(file)).digest('base64');
++    fs.writeFileSync(manifest,[
++      'version: '+version,'files:','  - url: '+installer,'    sha512: '+hash,
++      '    size: '+stat.size,'path: '+installer,'sha512: '+hash,
++      "releaseDate: '"+new Date().toISOString()+"'",''
++    ].join('\n'),{flag:'wx'});
++  }
++  verifyAssets(directory,version,feed);
++}
++function verifyAssets(directory, version, feed) {
++  const installer = 'KTC-Production-Control-Setup.exe';
++  const read = name => { const data = fs.readFileSync(path.join(directory,name)); if (!data.length) throw new Error('Empty asset'); return data; };
++  const bytes = read(installer);
++  read(installer + '.blockmap');
++  read('KTC-Production-Control.exe');
++  const manifest = read('latest.yml').toString('utf8');
++  const hash = createHash('sha512').update(bytes).digest('base64');
++  const fields = (text, key) => text.split(/\r?\n/).map(line => line.trim().replace(/^- /,'')).filter(line => line.startsWith(key+':')).map(line => line.slice(key.length+1).trim().replace(/^['"]|['"]$/g,''));
++  const exact = (text,key,expected,count=1) => { const values=fields(text,key); if(values.length!==count || values.some(v=>v!==expected)) throw new Error('Invalid MAIN metadata: '+key); };
++  exact(manifest,'version',version);
++  exact(manifest,'url',installer);
++  exact(manifest,'path',installer);
++  exact(manifest,'sha512',hash,2);
++  exact(manifest,'size',String(bytes.length));
++  const embedded=read('win-unpacked/resources/app-update.yml').toString('utf8');
++  for(const key of ['provider','owner','repo','channel']) exact(embedded,key,feed[key]);
++}
++if(require.main===module) {
++  try {
++    const assets=process.argv.includes('--verify-assets');
++    const version=require('../package.json').version;
++    const feed=validateMain(process.env,version,!assets);
++    if(assets) ensureMainManifest(path.resolve(__dirname,'../release'),version,feed);
++  } catch(error) { console.error(error.message); process.exitCode=1; }
++}
++module.exports={validateMain,verifyAssets,ensureMainManifest};
+diff --git a/desktop/scripts/officialPublicationGate.cjs b/desktop/scripts/officialPublicationGate.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..adf54f0a81909893f299242876199e0905f81d2e
+--- /dev/null
++++ b/desktop/scripts/officialPublicationGate.cjs
+@@ -0,0 +1,75 @@
++'use strict';
++const fs = require('node:fs');
++const { createSignedMetadata } = require('./createSignedUpdateMetadata.cjs');
++const path = require('node:path');
++const { execFileSync } = require('node:child_process');
++const { validateMain, verifyAssets } = require('./mainPublicationGate.cjs');
++const { validateTestPublication } = require('./testPublicationGate.cjs');
++const { resolvePublication, resolveTrustConfiguration } = require('./publicationConfig.cjs');
++const { ensureBetaManifest } = require('./ensureBetaUpdateManifest.cjs');
++const { verifyOfficial, sha256 } = require('./verifyWindowsRelease.cjs');
++function assertPackage(pkg, environment, version, feed) {
++  if (pkg.version !== version || pkg.ktcDeploymentEnvironment !== environment
++      || pkg.ktcOfficialAppId !== (environment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol')
++      || pkg.ktcUpdateChannel !== feed.channel || pkg.ktcStoreDistribution
++      || pkg.ktcAcceptanceProfile !== undefined || pkg.ktcTask18Acceptance !== undefined || pkg.ktcTask18Package !== undefined
++      || pkg.ktcDistributionFeeds?.[environment] !== feed.owner+'/'+feed.repo) {
++    throw new Error('Wrong packaged environment/version/feed or acceptance package');
++  }
++}
++function assertPackagedTrust(pkg, env) {
++  const expected = resolveTrustConfiguration(env);
++  for (const environment of ['test','production']) {
++    if (pkg.ktcUpdateTrustKeys?.[environment] !== expected.ktcUpdateTrustKeys[environment] ||
++        pkg.ktcUpdateSignerPins?.[environment] !== expected.ktcUpdateSignerPins[environment]) {
++      throw new Error('Packaged trust anchors do not match controlled publication configuration');
++    }
++  }
++}
++async function publishOfficial(environment) {
++  const env = process.env;
++  const root = path.resolve(__dirname,'..');
++  const directory = path.join(root,'release');
++  const version = require('../package.json').version;
++  if (!['test','production'].includes(environment)) throw new Error('Invalid official environment');
++  const isTest = environment === 'test';
++  const feed = resolvePublication(environment,env).publish[0];
++  if (isTest) {
++    validateTestPublication(env);
++    if (env.RELEASE_VERSION !== version) throw new Error('Wrong TEST version');
++    await ensureBetaManifest({directory,version,verifyPackaged:true,env});
++  } else {
++    validateMain(env,version);
++    verifyAssets(directory,version,feed);
++  }
++  const pin = env[isTest?'KTC_TEST_SIGNER_THUMBPRINT':'KTC_MAIN_SIGNER_THUMBPRINT'];
++  const other = env[isTest?'KTC_MAIN_SIGNER_THUMBPRINT':'KTC_TEST_SIGNER_THUMBPRINT'];
++  if (!/^[a-f0-9]{40}$/i.test(pin || '') || !/^[a-f0-9]{40}$/i.test(other || '') || pin.toUpperCase()===other.toUpperCase()) throw new Error('Independent environment signer pins required');
++  const prefix = isTest?'KTC-Production-Control-TEST':'KTC-Production-Control';
++  const setup = prefix+'-Setup.exe';
++  const app = path.join(directory,'win-unpacked',isTest?'KTC Production Control TEST.exe':'KTC Production Control.exe');
++  const resources = path.join(directory,'win-unpacked','resources');
++  const asar = path.join(resources,'app.asar');
++  const pkg = fs.existsSync(asar) ? JSON.parse(require('@electron/asar').extractFile(asar,'package.json').toString('utf8')) : JSON.parse(fs.readFileSync(path.join(resources,'app','package.json'),'utf8'));
++  assertPackage(pkg,environment,version,feed);
++  assertPackagedTrust(pkg,env);
++  const names = [setup,setup+'.blockmap',isTest?'beta.yml':'latest.yml'];
++  if (!isTest) names.push(prefix+'.exe');
++  const files = names.map(name=>path.join(directory,name));
++  const hashes = files.map(sha256);
++  for (const file of [...files.filter(f=>f.endsWith('.exe')),app]) verifyOfficial(file,pin);
++  if (files.some((file,i)=>sha256(file)!==hashes[i])) throw new Error('Artifact changed during verification');
++  const info = require('js-yaml').load(fs.readFileSync(path.join(directory,isTest?'beta.yml':'latest.yml'),'utf8'));
++  const envelope = createSignedMetadata({file:path.join(directory,setup),pkg,environment,feed,info,env});
++  const metadataFile = path.join(directory,'ktc-update-trust.json');
++  fs.writeFileSync(metadataFile,JSON.stringify(envelope)+'\n',{flag:'wx'});
++  if (files.some((file,i)=>sha256(file)!==hashes[i])) throw new Error('Artifact changed after metadata signing');
++  files.push(metadataFile);
++  const childEnv = {...env};
++  delete childEnv.KTC_TEST_UPDATE_PRIVATE_KEY;
++  delete childEnv.KTC_MAIN_UPDATE_PRIVATE_KEY;
++  // The only official release command is downstream of every check.
++  execFileSync('gh',['release','create','v'+version,...files,'--repo',feed.owner+'/'+feed.repo,...(isTest?['--prerelease','--latest=false']:['--latest']),'--title','KTC '+environment+' '+version],{stdio:'inherit',env:childEnv});
++}
++if(require.main===module) publishOfficial(process.argv[2]).catch(error=>{console.error(error.message);process.exitCode=1;});
++module.exports={assertPackage,assertPackagedTrust};
+diff --git a/desktop/scripts/publicationConfig.cjs b/desktop/scripts/publicationConfig.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..93ffc434b2adefa321a52a6e5f19c49dda633645
+--- /dev/null
++++ b/desktop/scripts/publicationConfig.cjs
+@@ -0,0 +1,59 @@
++'use strict';
++const crypto = require('node:crypto');
++
++function resolvePublication(environment, env = process.env, channel) {
++  const channels = { test: 'beta', production: 'latest' };
++  if (!Object.hasOwn(channels, environment)) throw new Error('Invalid publication environment');
++  const expected = channels[environment];
++  if (channel !== undefined && channel !== expected) throw new Error('Invalid publication channel');
++  const feeds = {
++    test: env.KTC_TEST_DISTRIBUTION_REPOSITORY,
++    production: env.KTC_MAIN_DISTRIBUTION_REPOSITORY
++  };
++  for (const value of Object.values(feeds)) {
++    if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/.test(value)
++        || value.split('/').some(part => part === '.' || part === '..')
++        || value.toLowerCase() === 'nan1233/worker-management-system') {
++      throw new Error('Missing or invalid distribution repository');
++    }
++  }
++  if (feeds.test.toLowerCase() === feeds.production.toLowerCase()) {
++    throw new Error('Distribution repositories must be distinct');
++  }
++  const [owner, repo] = feeds[environment].split('/');
++  return {
++    publish: [{ provider: 'github', owner, repo, channel: expected }],
++    extraMetadata: {
++      ktcDeploymentEnvironment: environment,
++      ktcUpdateChannel: expected,
++      ktcDistributionFeeds: feeds
++    }
++  };
++}
++
++// Only official builder profiles require independent trust configuration.
++function resolveTrustConfiguration(env = process.env) {
++  const keys = {}, pins = {};
++  for (const [environment, prefix] of [['test', 'TEST'], ['production', 'MAIN']]) {
++    const value = env['KTC_' + prefix + '_UPDATE_PUBLIC_KEY'];
++    let key;
++    try {
++      // Public SPKI PEM only; never package a private key.
++      if (typeof value !== 'string' || !value.trim().startsWith('-----BEGIN PUBLIC KEY-----')) throw new Error();
++      key = crypto.createPublicKey(value);
++      if (key.asymmetricKeyType !== 'ed25519') throw new Error();
++    } catch { throw new Error('Missing or invalid ' + prefix + ' update public key'); }
++    keys[environment] = key.export({ type: 'spki', format: 'pem' });
++    const pin = env['KTC_' + prefix + '_SIGNER_THUMBPRINT'];
++    if (!/^[a-f0-9]{40}$/i.test(pin || '')) throw new Error('Missing or invalid ' + prefix + ' signer pin');
++    pins[environment] = pin.toUpperCase();
++  }
++  if (keys.test === keys.production || pins.test === pins.production) throw new Error('Independent trust keys and signer pins required');
++  return { ktcUpdateTrustKeys: keys, ktcUpdateSignerPins: pins };
++}
++function resolveOfficialPublication(environment, env = process.env) {
++  const config = resolvePublication(environment, env);
++  return { ...config, forceCodeSigning: true,
++    extraMetadata: { ...config.extraMetadata, ktcOfficialAppId: environment==='test'?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol', ...resolveTrustConfiguration(env) } };
++}
++module.exports = { resolvePublication, resolveTrustConfiguration, resolveOfficialPublication };
+diff --git a/desktop/scripts/resolveTestBetaVersion.cjs b/desktop/scripts/resolveTestBetaVersion.cjs
+index 783938e0c7b2f75e5297f7857a1e936e8da4bd14..63a77f2643f3593cd85e19609e36c35dde7b6fe9 100644
+--- a/desktop/scripts/resolveTestBetaVersion.cjs
++++ b/desktop/scripts/resolveTestBetaVersion.cjs
+@@ -3,6 +3,7 @@
+ // Resolve a new, strictly increasing TEST prerelease version without asking
+ // operators to type semver into GitHub Actions. Pure calculation is unit-tested.
+ const fs = require('node:fs');
++const { resolvePublication } = require('./publicationConfig.cjs');
+ const path = require('node:path');
+ const { execFileSync } = require('node:child_process');
+ 
+@@ -40,17 +41,17 @@ function nextBetaVersion(packageVersion, gitTagRefs) {
+   return latestBase.join('.') + '-beta.' + (maxBeta + 1);
+ }
+ 
+-function resolveFromGitHub({ repository, packageVersion, envFile }) {
+-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository || '')) {
+-    throw new Error('Missing or invalid GITHUB_REPOSITORY');
+-  }
++function resolveFromGitHub({ repository, packageVersion, envFile, env = process.env, run = execFileSync }) {
++  const expected = resolvePublication('test', env).extraMetadata.ktcDistributionFeeds.test;
++  if (repository !== undefined && repository !== expected) throw new Error('Wrong TEST distribution repository');
++  repository = expected;
+   if (!envFile) throw new Error('Missing GITHUB_ENV');
+   const stableCore = parseCore(packageVersion);
+   const base = [stableCore[0], stableCore[1], stableCore[2] + 1].join('.');
+   // Git refs, unlike the release list, include prerelease tags even if
+   // older stable releases swamp the first 100 list entries.
+   const apiPath = 'repos/' + repository + '/git/matching-refs/tags/v';
+-  const text = execFileSync('gh', ['api', apiPath, '--paginate'], {
++  const text = run('gh', ['api', apiPath, '--paginate'], {
+     encoding: 'utf8', maxBuffer: 12 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']
+   });
+   // --paginate emits one JSON array per page, not one combined JSON document.
+@@ -73,8 +74,7 @@ if (require.main === module) {
+   try {
+     const packageVersion = require(path.join(__dirname, '..', 'package.json')).version;
+     resolveFromGitHub({
+-      repository: process.env.GITHUB_REPOSITORY,
+-      packageVersion,
++        packageVersion,
+       envFile: process.env.GITHUB_ENV
+     });
+   } catch (error) {
+diff --git a/desktop/scripts/testPublicationGate.cjs b/desktop/scripts/testPublicationGate.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4874b0d3820d35f8a7af7e1a5f08d271632225b6
+--- /dev/null
++++ b/desktop/scripts/testPublicationGate.cjs
+@@ -0,0 +1,16 @@
++'use strict';
++const { resolvePublication } = require('./publicationConfig.cjs');
++function validateTestPublication(env = process.env) {
++  if (env.GITHUB_REF !== 'refs/heads/test' || env.GITHUB_EVENT_NAME !== 'workflow_dispatch'
++      || env.GITHUB_REPOSITORY?.toLowerCase() !== 'nan1233/worker-management-system') {
++    throw new Error('Invalid TEST publication source');
++  }
++  const config = resolvePublication('test', env, 'beta');
++  if (!env.GH_TOKEN || !env.GH_TOKEN.trim()) throw new Error('Missing TEST distribution credential');
++  return config.extraMetadata.ktcDistributionFeeds.test;
++}
++if (require.main === module) {
++  try { validateTestPublication(); }
++  catch (error) { console.error(error.message); process.exitCode = 1; }
++}
++module.exports = { validateTestPublication };
+diff --git a/desktop/scripts/verifyWindowsRelease.cjs b/desktop/scripts/verifyWindowsRelease.cjs
+index 7d021b34727c3975511bd9f6f3fc846b37c345cc..90ab6ce8d1cbe70305ff687f290afc3f4aab3ec2 100644
+--- a/desktop/scripts/verifyWindowsRelease.cjs
++++ b/desktop/scripts/verifyWindowsRelease.cjs
+@@ -4,47 +4,8 @@
+ const fs = require('node:fs');
+ const path = require('node:path');
+ const os = require('node:os');
+-const crypto = require('node:crypto');
+-const { spawnSync } = require('node:child_process');
+ 
+-function readAuthenticode(file) {
+-  const script = [
+-    "$ErrorActionPreference = 'Stop'",
+-    "$s = Get-AuthenticodeSignature -LiteralPath $env:KTC_VERIFY_FILE",
+-    "[pscustomobject]@{",
+-    "  status = [string]$s.Status",
+-    "  message = [string]$s.StatusMessage",
+-    "  thumbprint = if ($s.SignerCertificate) { [string]$s.SignerCertificate.Thumbprint } else { '' }",
+-    "  subject = if ($s.SignerCertificate) { [string]$s.SignerCertificate.Subject } else { '' }",
+-    "  expires = if ($s.SignerCertificate) { $s.SignerCertificate.NotAfter.ToString('o') } else { '' }",
+-    "} | ConvertTo-Json -Compress"
+-  ].join('\n');
+-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+-  const result = spawnSync('powershell.exe', [
+-    '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded
+-  ], {
+-    encoding: 'utf8',
+-    env: { ...process.env, KTC_VERIFY_FILE: file },
+-    windowsHide: true
+-  });
+-  if (result.error || result.status !== 0) {
+-    throw new Error('Cannot read Authenticode signature: ' + (result.stderr || result.error?.message || 'PowerShell failed'));
+-  }
+-  return JSON.parse(result.stdout.replace(/^\uFEFF/, '').trim());
+-}
+-
+-function sha256(file) {
+-  const hash = crypto.createHash('sha256');
+-  const fd = fs.openSync(file, 'r');
+-  const buffer = Buffer.alloc(1024 * 1024);
+-  try {
+-    let n;
+-    while ((n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, n));
+-  } finally {
+-    fs.closeSync(fd);
+-  }
+-  return hash.digest('hex');
+-}
++const { readAuthenticode, sha256, verifyOfficial, assertTrustedSignature } = require('../electron/windowsSignature.cjs');
+ 
+ function verify(file) {
+   if (!fs.existsSync(file)) throw new Error('Missing build artifact: ' + file);
+@@ -101,4 +62,4 @@ if (require.main === module) {
+   }
+ }
+ 
+-module.exports = { sha256, verify };
++module.exports = { sha256, verify, verifyOfficial, assertTrustedSignature };
+diff --git a/desktop/tests/deployment-profile.test.cjs b/desktop/tests/deployment-profile.test.cjs
+index 153bcb58aa9db5327db42550d6f776ea178916c6..8ad4f27dc6f5ac08671401a5639cfc43d849bb92 100644
+--- a/desktop/tests/deployment-profile.test.cjs
++++ b/desktop/tests/deployment-profile.test.cjs
+@@ -14,7 +14,10 @@ test('Desktop defaults to TEST and has an explicit production packaging profile'
+   const productionBuilder = readJson('electron-builder.production.json');
+   assert.equal(pkg.ktcDeploymentEnvironment, 'test');
+   assert.equal(productionBuilder.extraMetadata.ktcDeploymentEnvironment, 'production');
+-  assert.equal(productionBuilder.extends, './package.json');
++  assert.equal(productionBuilder.appId, 'vn.ktc.productioncontrol');
++  assert.notEqual(productionBuilder.appId, pkg.build.appId);
++  assert.equal(productionBuilder.publish, null);
++  assert.deepEqual(productionBuilder.extraResources, pkg.build.extraResources);
+   const launcher = fs.readFileSync(path.join(desktopRoot, 'electron/launcher.cjs'), 'utf8');
+   assert.match(launcher, /desktopPackage\.ktcDeploymentEnvironment/);
+   assert.match(launcher, /resolveDesktopDeploymentProfile/);
 diff --git a/desktop/tests/desktop-data-root-isolation.test.cjs b/desktop/tests/desktop-data-root-isolation.test.cjs
 new file mode 100644
+index 0000000000000000000000000000000000000000..d1a5680dff4887fbd91a434b4760761ee0ab5237
 --- /dev/null
 +++ b/desktop/tests/desktop-data-root-isolation.test.cjs
 @@ -0,0 +1,56 @@
@@ -132,4 +1601,766 @@ new file mode 100644
 +  for (const environment of ['test','production']) {
 +    assert.equal(load({ktcDeploymentEnvironment:environment}).getDocumentsRoot({home}), path.join(home,'Documents'));
 +  }
++});
+diff --git a/desktop/tests/desktop-packaging-identity.test.cjs b/desktop/tests/desktop-packaging-identity.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..03abf337ac46ebd7e578124ef6d72cd6a8a61b8f
+--- /dev/null
++++ b/desktop/tests/desktop-packaging-identity.test.cjs
+@@ -0,0 +1,52 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const base = require('../package.json').build;
++const {loadBuilder}=require('./recovery-publication-fixture.cjs');
++const beta = loadBuilder('electron-builder.test-beta.cjs');
++const officialMain = loadBuilder('electron-builder.production.cjs');
++const main = require('../electron-builder.production.json');
++const acceptance = require('../electron-builder.task18.json');
++test('TEST and beta use isolated packaging identity', () => {
++  for (const config of [base, beta]) {
++    assert.equal(config.appId, 'vn.ktc.productioncontrol.test');
++    assert.equal(config.productName, 'KTC Production Control TEST');
++    assert.equal(config.nsis.shortcutName, 'KTC Production Control TEST');
++    assert.equal(config.nsis.artifactName, 'KTC-Production-Control-TEST-Setup.exe');
++    assert.equal(config.portable.artifactName, 'KTC-Production-Control-TEST.exe');
++    assert.equal(config.nsis.deleteAppDataOnUninstall, false);
++  }
++});
++test('MAIN retains legacy identity and production metadata', () => {
++  assert.equal(main.appId, 'vn.ktc.productioncontrol');
++  assert.equal(main.productName, 'KTC Production Control');
++  assert.equal(main.nsis.shortcutName, 'KTC Production Control');
++  assert.equal(main.nsis.artifactName, 'KTC-Production-Control-Setup.exe');
++  assert.equal(main.portable.artifactName, 'KTC-Production-Control.exe');
++  assert.equal(main.extraMetadata.ktcDeploymentEnvironment, 'production');
++  for (const key of ['appId', 'productName']) assert.notEqual(main[key], base[key]);
++  assert.deepEqual(main.extraResources, base.extraResources);
++  assert.equal(officialMain.appId, main.appId);
++  assert.equal(officialMain.publish[0].channel,'latest');
++  assert.equal(officialMain.extraMetadata.ktcUpdateSignerPins.production,'B'.repeat(40));
++});
++test('Task18 retains independent acceptance identity', () => {
++  assert.equal(acceptance.appId, 'vn.ktc.productioncontrol.task18');
++  assert.equal(acceptance.nsis.artifactName, 'KTC-Task18-Setup.exe');
++  assert.equal(acceptance.publish, null);
++});
++test('Store remains independent of official updater publication profiles',()=>{
++  const values={KTC_STORE_IDENTITY_NAME:'Synthetic.Store',KTC_STORE_PUBLISHER:'CN=Synthetic',KTC_STORE_PUBLISHER_DISPLAY_NAME:'Synthetic',KTC_STORE_APPLICATION_ID:'SyntheticApp'};
++  const old=Object.fromEntries(Object.keys(values).map(k=>[k,process.env[k]]));
++  try {
++    Object.assign(process.env,values);
++    const store=require('../electron-builder.store.cjs');
++    assert.equal(store.appId,'vn.ktc.productioncontrol');
++    assert.equal(store.appx.identityName,values.KTC_STORE_IDENTITY_NAME);
++    assert.equal(store.appx.applicationId,values.KTC_STORE_APPLICATION_ID);
++    assert.equal(store.extraMetadata.ktcStoreDistribution,true);
++    assert.equal(store.extraMetadata.ktcDeploymentEnvironment,'test');
++    assert.equal(store.publish,null);
++    assert.deepEqual(store.win.target,[{target:'appx',arch:['x64']}]);
++  } finally { for(const [key,value] of Object.entries(old)) { if(value===undefined) delete process.env[key]; else process.env[key]=value; } }
++});
+diff --git a/desktop/tests/installer-trust.test.cjs b/desktop/tests/installer-trust.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0274974c95d0bccf3af899bf1fde7571a5736863
+--- /dev/null
++++ b/desktop/tests/installer-trust.test.cjs
+@@ -0,0 +1,29 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const {assertOfficialProfile,assertIdentity,guardInstall,hashFile}=require('../electron/installerTrust.cjs');
++const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
++const pins={test:'A'.repeat(40),production:'B'.repeat(40)};
++const metadata={environment:'test',appId:'vn.ktc.productioncontrol.test',version:'1.2.3-beta.1',acceptance:false,expiresAt:Date.now()+60000};
++test('installer identity and independent pin',()=>assert.equal(assertIdentity(metadata,'test',metadata.version,pins),pins.test));
++test('wrong environment, app ID, version, acceptance and missing pins reject',()=>{
++ for(const change of [{environment:'production'},{appId:'vn.ktc.productioncontrol'},{version:'1.2.4'},{acceptance:true},{expiresAt:0}])assert.throws(()=>assertIdentity({...metadata,...change},'test',metadata.version,pins));
++ assert.throws(()=>assertIdentity(metadata,'test',metadata.version,{}));
++});
++test('Task18 flags and runtime variables block official updater',()=>{
++ for(const pkg of [{ktcDeploymentEnvironment:'acceptance'},{ktcDeploymentEnvironment:'test',ktcAcceptanceProfile:true},{ktcDeploymentEnvironment:'test',ktcTask18Package:true}])assert.throws(()=>assertOfficialProfile(pkg,{}));
++ assert.throws(()=>assertOfficialProfile({ktcDeploymentEnvironment:'test'},{KTC_TASK18_ACCEPTANCE:'1'}));
++});
++test('direct install blocked and failed recheck never invokes native install',()=>{
++ let calls=0,valid=true;
++ const updater={quitAndInstall(){calls++;},autoInstallOnAppQuit:true};
++ const approve=guardInstall(updater,()=>{if(!valid)throw new Error('changed artifact');});
++ assert.equal(updater.autoInstallOnAppQuit,false);
++ assert.throws(()=>updater.quitAndInstall());
++ valid=false;assert.throws(approve);assert.equal(calls,0);
++ valid=true;approve();assert.equal(calls,1);assert.throws(()=>updater.quitAndInstall());
++});
++test('SHA512 hashes actual bytes and detects replacement',()=>{
++ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-hash-'));
++ try{const file=path.join(dir,'fixture');fs.writeFileSync(file,'original');assert.equal(hashFile(file),crypto.createHash('sha512').update('original').digest('base64'));const first=hashFile(file);fs.writeFileSync(file,'replaced');assert.notEqual(hashFile(file),first);}finally{fs.rmSync(dir,{recursive:true,force:true});}
++});
+diff --git a/desktop/tests/main-publication-gate.test.cjs b/desktop/tests/main-publication-gate.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1270c790714b19b96d86ccee92eebc0e03880a3
+--- /dev/null
++++ b/desktop/tests/main-publication-gate.test.cjs
+@@ -0,0 +1,32 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const {validateMain,ensureMainManifest,verifyAssets}=require('../scripts/mainPublicationGate.cjs');
++const env={GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REPOSITORY:'Nan1233/worker-management-system',GH_TOKEN:'synthetic',KTC_MAIN_SIGNER_THUMBPRINT:'A'.repeat(40),KTC_TEST_DISTRIBUTION_REPOSITORY:'example/test-feed',KTC_MAIN_DISTRIBUTION_REPOSITORY:'example/main-feed'};
++test('MAIN uses latest and its own repository',()=>assert.deepEqual(validateMain(env,'1.2.3'),{provider:'github',owner:'example',repo:'main-feed',channel:'latest'}));
++test('MAIN rejects beta and wrong branch',()=>{
++  assert.throws(()=>validateMain(env,'1.2.3-beta.1'),/stable version/);
++  assert.throws(()=>validateMain({...env,GITHUB_REF:'refs/heads/test'},'1.2.3'),/Invalid MAIN source/);
++});
++test('MAIN rejects missing token, signer pin and shared feed',()=>{
++  assert.throws(()=>validateMain({...env,GH_TOKEN:'',GITHUB_TOKEN:'source'},'1.2.3'),/credential/);
++  assert.throws(()=>validateMain({...env,KTC_MAIN_SIGNER_THUMBPRINT:''},'1.2.3'),/signer pin/);
++  assert.throws(()=>validateMain({...env,KTC_MAIN_DISTRIBUTION_REPOSITORY:'example/test-feed'},'1.2.3'),/distinct/);
++});
++
++test('MAIN manifest derives only from MAIN bytes and rejects stale bytes or TEST feed',t=>{
++  const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
++  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-main-manifest-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
++  const setup=path.join(dir,'KTC-Production-Control-Setup.exe');
++  fs.writeFileSync(setup,'synthetic MAIN installer');
++  fs.writeFileSync(setup+'.blockmap','synthetic block map');
++  fs.writeFileSync(path.join(dir,'KTC-Production-Control.exe'),'synthetic portable');
++  const resources=path.join(dir,'win-unpacked','resources');fs.mkdirSync(resources,{recursive:true});
++  fs.writeFileSync(path.join(resources,'app-update.yml'),'provider: github\nowner: example\nrepo: main-feed\nchannel: latest\n');
++  const feed=validateMain(env,'1.2.3');
++  assert.doesNotThrow(()=>ensureMainManifest(dir,'1.2.3',feed));
++  assert.doesNotThrow(()=>verifyAssets(dir,'1.2.3',feed));
++  assert.throws(()=>verifyAssets(dir,'1.2.3',{...feed,repo:'test-feed',channel:'beta'}));
++  fs.writeFileSync(setup,'different bytes');
++  assert.throws(()=>ensureMainManifest(dir,'1.2.3',feed));
++});
+diff --git a/desktop/tests/official-publication-gate.test.cjs b/desktop/tests/official-publication-gate.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..39725943ad5a5b553307b4b1276d54c399922af6
+--- /dev/null
++++ b/desktop/tests/official-publication-gate.test.cjs
+@@ -0,0 +1,30 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const {assertTrustedSignature}=require('../scripts/verifyWindowsRelease.cjs');
++const {assertPackage,assertPackagedTrust}=require('../scripts/officialPublicationGate.cjs');
++const pin='A'.repeat(40);
++const sig={status:'Valid',thumbprint:pin,expires:'2099-01-01T00:00:00Z'};
++test('trusted signature policy accepts matching valid evidence',()=>assert.doesNotThrow(()=>assertTrustedSignature(sig,pin)));
++test('unsigned, untrusted, wrong signer and expired evidence fail',()=>{
++ for(const status of ['NotSigned','UntrustedRoot','NotTrusted','HashMismatch']) assert.throws(()=>assertTrustedSignature({...sig,status},pin));
++ assert.throws(()=>assertTrustedSignature(sig,'B'.repeat(40)));
++ assert.throws(()=>assertTrustedSignature(sig,''));
++ assert.throws(()=>assertTrustedSignature({...sig,expires:'2000-01-01'},pin));
++});
++test('official package metadata rejects cross environment, version, feed and acceptance',()=>{
++ const feed={owner:'example',repo:'test-feed',channel:'beta'};
++ const pkg={version:'1.2.3-beta.1',ktcOfficialAppId:'vn.ktc.productioncontrol.test',ktcDeploymentEnvironment:'test',ktcUpdateChannel:'beta',ktcDistributionFeeds:{test:'example/test-feed'}};
++ assert.doesNotThrow(()=>assertPackage(pkg,'test',pkg.version,feed));
++ for(const override of [{version:'1.2.4'},{ktcOfficialAppId:'vn.ktc.productioncontrol'},{ktcDeploymentEnvironment:'acceptance'},{ktcDeploymentEnvironment:'production'},{ktcUpdateChannel:'latest'},{ktcDistributionFeeds:{test:'example/main-feed'}},{ktcTask18Package:true},{ktcTask18Acceptance:true},{ktcStoreDistribution:true}]) assert.throws(()=>assertPackage({...pkg,...override},'test',pkg.version,feed));
++});
++
++test('publisher checks both packaged anchors and signer pins against controlled configuration',()=>{
++  const {env}=require('./recovery-publication-fixture.cjs');
++  const {resolveTrustConfiguration}=require('../scripts/publicationConfig.cjs');
++  const expected=resolveTrustConfiguration(env);
++  assert.doesNotThrow(()=>assertPackagedTrust(expected,env));
++  assert.throws(()=>assertPackagedTrust({},env));
++  assert.throws(()=>assertPackagedTrust({...expected,ktcUpdateTrustKeys:{...expected.ktcUpdateTrustKeys,test:expected.ktcUpdateTrustKeys.production}},env));
++  assert.throws(()=>assertPackagedTrust({...expected,ktcUpdateSignerPins:{...expected.ktcUpdateSignerPins,test:'C'.repeat(40)}},env));
++});
+diff --git a/desktop/tests/portable-upgrade-safety.test.cjs b/desktop/tests/portable-upgrade-safety.test.cjs
+index 222929522fe3aeff2666ce88d1865e657b0cb44b..74d5d091c470fbc494fb090148fe340f89c0e5c3 100644
+--- a/desktop/tests/portable-upgrade-safety.test.cjs
++++ b/desktop/tests/portable-upgrade-safety.test.cjs
+@@ -6,44 +6,19 @@ const path = require('node:path');
+ const root = path.join(__dirname, '..');
+ const read = (name) => fs.readFileSync(path.join(root, 'electron', name), 'utf8');
+ 
+-test('portable exe never invokes the installer auto-update flow', async () => {
+-  const vm = require('node:vm');
+-  const { EventEmitter } = require('node:events');
+-  for (const mode of ['portable', 'store', 'windows-store', 'unpackaged', 'installer']) {
+-    const app = Object.assign(new EventEmitter(), { isPackaged: mode !== 'unpackaged', getVersion: () => '1.0.0', whenReady: () => Promise.resolve() });
+-    const calls = { check: 0, download: 0, install: 0, dialog: 0, timers: 0 };
+-    const updater = Object.assign(new EventEmitter(), {
+-      checkForUpdates: async () => { calls.check++; },
+-      downloadUpdate: async () => { calls.download++; },
+-      quitAndInstall: () => { calls.install++; }
+-    });
+-    const timer = () => { calls.timers++; return { unref() {} }; };
+-    const module = { exports: {} };
+-    vm.runInNewContext(read('autoUpdate.cjs'), {
+-      module, console: { info() {} },
+-      process: { env: mode === 'portable' ? { PORTABLE_EXECUTABLE_FILE: 'synthetic.exe' } : {}, windowsStore: mode === 'windows-store' },
+-      setTimeout: timer, setInterval: timer, clearTimeout() {}, clearInterval() {},
+-      require(name) {
+-        if (name === 'electron') return { app, dialog: { showMessageBox: async () => { calls.dialog++; return { response: 0 }; } } };
+-        if (name === 'electron-updater') return { autoUpdater: updater };
+-        if (name === './updateChannel.cjs') return { resolveUpdateChannel: () => ({ channel: 'beta', allowPrerelease: true }) };
+-        if (name === '../package.json') return { ktcDeploymentEnvironment: 'test', ktcStoreDistribution: mode === 'store' };
+-        throw new Error('Unexpected import: ' + name);
+-      }
+-    });
++test('portable exe never invokes the installer auto-update flow', async t => {
++  const {createUpdaterFixture}=require('./recovery-updater-fixture.cjs');
++  for(const mode of ['portable','store','windows-store','unpackaged','acceptance','installer']){
++    const f=createUpdaterFixture(t,{mode});
+     await Promise.resolve();
+-    await module.exports.checkForUpdates();
+-    for (const event of ['update-available','update-downloaded']) {
+-      for (const listener of updater.listeners(event)) await listener({ version: '2.0.0' });
+-    }
+-    assert.deepEqual(calls, mode === 'installer'
+-      ? { check: 1, download: 1, install: 1, dialog: 2, timers: 2 }
+-      : { check: 0, download: 0, install: 0, dialog: 0, timers: 0 }, mode);
+-    assert.equal(updater.autoDownload, false);
+-    assert.equal(updater.autoInstallOnAppQuit, false);
+-    app.emit('before-quit');
+-    await module.exports.checkForUpdates();
+-    assert.equal(calls.check, mode === 'installer' ? 1 : 0);
++    await f.check();await f.available();await f.downloaded();
++    assert.deepEqual(Object.fromEntries(['check','download','install','dialog','timers'].map(key=>[key,f.calls[key]])), mode==='installer'
++      ? {check:1,download:1,install:1,dialog:2,timers:2}
++      : {check:0,download:0,install:0,dialog:0,timers:0}, mode);
++    assert.equal(f.updater.autoDownload,false);
++    assert.equal(f.updater.autoInstallOnAppQuit,false);
++    f.app.emit('before-quit');await f.check();
++    assert.equal(f.calls.check,mode==='installer'?1:0);
+   }
+ });
+ 
+diff --git a/desktop/tests/publication-config.test.cjs b/desktop/tests/publication-config.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d94a3f6500219eb01edd313ae88fa9ed9443e0a
+--- /dev/null
++++ b/desktop/tests/publication-config.test.cjs
+@@ -0,0 +1,41 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { resolvePublication,resolveOfficialPublication } = require('../scripts/publicationConfig.cjs');
++const env = { KTC_TEST_DISTRIBUTION_REPOSITORY: 'example/test-feed', KTC_MAIN_DISTRIBUTION_REPOSITORY: 'example/main-feed' };
++test('TEST beta and MAIN latest resolve separate repositories', () => {
++  assert.deepEqual(resolvePublication('test', env).publish, [{provider:'github',owner:'example',repo:'test-feed',channel:'beta'}]);
++  assert.deepEqual(resolvePublication('production', env).publish, [{provider:'github',owner:'example',repo:'main-feed',channel:'latest'}]);
++  assert.deepEqual(resolvePublication('test', env).extraMetadata.ktcDistributionFeeds, {test:'example/test-feed',production:'example/main-feed'});
++});
++test('missing or malformed repository fails closed', () => {
++  for (const value of [undefined, '', 'https://github.com/example/feed', 'example/..']) {
++    assert.throws(() => resolvePublication('test', {...env,KTC_TEST_DISTRIBUTION_REPOSITORY:value}));
++    assert.throws(() => resolvePublication('production', {...env,KTC_MAIN_DISTRIBUTION_REPOSITORY:value}));
++  }
++});
++test('shared repository and legacy source repository are rejected', () => {
++  assert.throws(() => resolvePublication('test', {...env,KTC_MAIN_DISTRIBUTION_REPOSITORY:'EXAMPLE/TEST-FEED'}));
++  assert.throws(() => resolvePublication('production', {...env,KTC_TEST_DISTRIBUTION_REPOSITORY:'Nan1233/worker-management-system'}));
++});
++test('wrong channel and unknown environment are rejected', () => {
++  assert.throws(() => resolvePublication('test', env, 'latest'));
++  assert.throws(() => resolvePublication('production', env, 'beta'));
++  assert.throws(() => resolvePublication('acceptance', env));
++});
++
++test('official profiles embed only distinct public verification keys and pins', () => {
++  const {env: fixture}=require('./recovery-publication-fixture.cjs');
++  const config=resolveOfficialPublication('test',fixture);
++  assert.equal(config.forceCodeSigning,true);
++  assert.match(config.extraMetadata.ktcUpdateTrustKeys.test,/BEGIN PUBLIC KEY/);
++  assert.equal(config.extraMetadata.ktcUpdateSignerPins.test,'A'.repeat(40));
++  assert.notEqual(config.extraMetadata.ktcUpdateTrustKeys.test,config.extraMetadata.ktcUpdateTrustKeys.production);
++  for(const change of [
++    {KTC_TEST_UPDATE_PUBLIC_KEY:undefined},
++    {KTC_MAIN_UPDATE_PUBLIC_KEY:fixture.KTC_TEST_UPDATE_PUBLIC_KEY},
++    {KTC_TEST_UPDATE_PUBLIC_KEY:'-----BEGIN PRIVATE KEY-----'},
++    {KTC_TEST_SIGNER_THUMBPRINT:undefined},
++    {KTC_MAIN_SIGNER_THUMBPRINT:fixture.KTC_TEST_SIGNER_THUMBPRINT},
++  ]) assert.throws(()=>resolveOfficialPublication('test',{...fixture,...change}));
++});
+diff --git a/desktop/tests/publication-version-isolation.test.cjs b/desktop/tests/publication-version-isolation.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..14e5b08eb34046b3a34b7a7d25426f9f296c7b81
+--- /dev/null
++++ b/desktop/tests/publication-version-isolation.test.cjs
+@@ -0,0 +1,27 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++const { resolveFromGitHub } = require('../scripts/resolveTestBetaVersion.cjs');
++const env = { KTC_TEST_DISTRIBUTION_REPOSITORY: 'example/test-feed', KTC_MAIN_DISTRIBUTION_REPOSITORY: 'example/main-feed' };
++test('resolver queries only TEST distribution tags', t => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-version-'));
++  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
++  const envFile = path.join(dir, 'env');
++  const version = resolveFromGitHub({ env, envFile, packageVersion: '1.9.17', run: (cmd, args) => {
++    assert.equal(cmd, 'gh');
++    assert.equal(args[1], 'repos/example/test-feed/git/matching-refs/tags/v');
++    return '[{"ref":"refs/tags/v1.9.18-beta.2"}]';
++  }});
++  assert.equal(version, '1.9.18-beta.3');
++  assert.equal(fs.readFileSync(envFile, 'utf8'), 'RELEASE_VERSION=1.9.18-beta.3\n');
++});
++test('resolver rejects MAIN, legacy and missing config before calling GitHub', () => {
++  const run = () => assert.fail('unexpected GitHub call');
++  for (const repository of ['example/main-feed', 'Nan1233/worker-management-system']) {
++    assert.throws(() => resolveFromGitHub({ repository, env, run }), /Wrong TEST/);
++  }
++  assert.throws(() => resolveFromGitHub({ env: {}, run }), /distribution repository/);
++});
+diff --git a/desktop/tests/publisher-signed-metadata.test.cjs b/desktop/tests/publisher-signed-metadata.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba499f7203e0dc23d98886f75f8b262e8d1e66ce
+--- /dev/null
++++ b/desktop/tests/publisher-signed-metadata.test.cjs
+@@ -0,0 +1,43 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const crypto=require('node:crypto');
++const fs=require('node:fs');
++const os=require('node:os');
++const path=require('node:path');
++const {createSignedMetadata}=require('../scripts/createSignedUpdateMetadata.cjs');
++const {verifyUpdateMetadata}=require('../electron/updateMetadataTrust.cjs');
++for(const environment of ['test','production']) test('publisher/updater contract '+environment,()=>{
++  const a=crypto.generateKeyPairSync('ed25519'),b=crypto.generateKeyPairSync('ed25519');
++  const pub=k=>k.publicKey.export({type:'spki',format:'pem'});
++  const priv=k=>k.privateKey.export({type:'pkcs8',format:'pem'});
++  const keys={test:pub(a),production:pub(b)};
++  const isTest=environment==='test', channel=isTest?'beta':'latest';
++  const secret=isTest?'KTC_TEST_UPDATE_PRIVATE_KEY':'KTC_MAIN_UPDATE_PRIVATE_KEY';
++  const env={[secret]:priv(isTest?a:b)};
++  const feeds={test:'example/test-feed',production:'example/main-feed'};
++  const feed={owner:'example',repo:isTest?'test-feed':'main-feed',channel};
++  const version=isTest?'1.2.3-beta.2':'1.2.3';
++  const artifact=isTest?'KTC-Production-Control-TEST-Setup.exe':'KTC-Production-Control-Setup.exe';
++  const pkg={version,ktcOfficialAppId:isTest?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol',ktcDeploymentEnvironment:environment,ktcUpdateChannel:channel,ktcDistributionFeeds:feeds,ktcUpdateTrustKeys:keys};
++  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-metadata-'));
++  try {
++    const file=path.join(dir,artifact);
++    fs.writeFileSync(file,'synthetic fixture bytes');
++    const sha512=crypto.createHash('sha512').update(fs.readFileSync(file)).digest('base64');
++    const info={version,path:artifact,sha512,files:[{url:artifact,sha512,size:fs.statSync(file).size}]};
++    const args={file,pkg,environment,feed,info,env,now:1000};
++    const envelope=createSignedMetadata(args);
++    const verify={envelope,info,settings:feed,environment,currentVersion:'1.2.2',keys,feeds,now:1000};
++    const result=verifyUpdateMetadata(verify);
++    assert.equal(result.sha512,sha512);
++    assert.equal(result.appId,isTest?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol');
++    assert.equal(result.acceptance,false);
++    assert.throws(()=>verifyUpdateMetadata({...verify,envelope:{...envelope,payload:Buffer.from(JSON.stringify({...result,appId:'tampered'})).toString('base64')}}));
++    assert.throws(()=>createSignedMetadata({...args,env:{[secret]:priv(isTest?b:a)}}));
++    assert.throws(()=>createSignedMetadata({...args,env:{}}));
++    assert.throws(()=>createSignedMetadata({...args,pkg:{...pkg,ktcStoreDistribution:true}}));
++    assert.throws(()=>verifyUpdateMetadata({...verify,now:1000+8*86400000}));
++    fs.writeFileSync(file,'changed');assert.throws(()=>createSignedMetadata(args));
++  } finally {fs.rmSync(dir,{recursive:true,force:true});}
++});
+diff --git a/desktop/tests/recovery-feed.test.cjs b/desktop/tests/recovery-feed.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb8abd25822d0f2f1759ff87b8a02b1c55526569
+--- /dev/null
++++ b/desktop/tests/recovery-feed.test.cjs
+@@ -0,0 +1,9 @@
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const {resolveDistributionFeed:r}=require('../electron/updateChannel.cjs');
++const f={test:'example/test-feed',production:'example/main-feed'};
++test('TEST beta',()=>assert.equal(r('test','beta',f).repo,'test-feed'));
++test('MAIN latest',()=>assert.equal(r('production','latest',f).repo,'main-feed'));
++test('cross channel',()=>{assert.throws(()=>r('test','latest',f));assert.throws(()=>r('production','beta',f));});
++test('legacy and shared',()=>{assert.throws(()=>r('test','beta',{...f,test:'Nan1233/worker-management-system'}));assert.throws(()=>r('test','beta',{...f,test:f.production}));});
++test('missing and malformed',()=>{assert.throws(()=>r('test','beta',{}));assert.throws(()=>r('test','beta',{...f,test:'example/..'}));});
+diff --git a/desktop/tests/recovery-publication-fixture.cjs b/desktop/tests/recovery-publication-fixture.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..df05e3ef4fff6e189289b316669ed279a0cd54ef
+--- /dev/null
++++ b/desktop/tests/recovery-publication-fixture.cjs
+@@ -0,0 +1,27 @@
++'use strict';
++const crypto = require('node:crypto');
++const testPair = crypto.generateKeyPairSync('ed25519');
++const mainPair = crypto.generateKeyPairSync('ed25519');
++const publicKey = pair => pair.publicKey.export({type:'spki',format:'pem'});
++const env = {
++  KTC_TEST_DISTRIBUTION_REPOSITORY:'example/test-feed',
++  KTC_MAIN_DISTRIBUTION_REPOSITORY:'example/main-feed',
++  KTC_TEST_UPDATE_PUBLIC_KEY:publicKey(testPair),
++  KTC_MAIN_UPDATE_PUBLIC_KEY:publicKey(mainPair),
++  KTC_TEST_SIGNER_THUMBPRINT:'A'.repeat(40),
++  KTC_MAIN_SIGNER_THUMBPRINT:'B'.repeat(40),
++};
++function loadBuilder(name) {
++  const old = Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));
++  try {
++    Object.assign(process.env,env);
++    const file=require.resolve('../'+name);
++    delete require.cache[file];
++    return require(file);
++  } finally {
++    for(const [k,v] of Object.entries(old)) {
++      if(v===undefined) delete process.env[k]; else process.env[k]=v;
++    }
++  }
++}
++module.exports={env,loadBuilder};
+diff --git a/desktop/tests/recovery-updater-fixture.cjs b/desktop/tests/recovery-updater-fixture.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c85e9048466220c22b76318f005a91c72a454a3c
+--- /dev/null
++++ b/desktop/tests/recovery-updater-fixture.cjs
+@@ -0,0 +1,82 @@
++'use strict';
++// Node-only event harness. The native Electron/Windows boundary is deliberately
++// simulated here; Authenticode, NSIS and native TOCTOU are separate NOT_RUN gates.
++const vm=require('node:vm');
++const {EventEmitter}=require('node:events');
++const crypto=require('node:crypto');
++const fs=require('node:fs');
++const os=require('node:os');
++const path=require('node:path');
++const {verifyUpdateMetadata,requireTrustKey}=require('../electron/updateMetadataTrust.cjs');
++const installer=require('../electron/installerTrust.cjs');
++const {createSignedMetadata}=require('../scripts/createSignedUpdateMetadata.cjs');
++const {resolveDistributionFeed}=require('../electron/updateChannel.cjs');
++const source=fs.readFileSync(path.join(__dirname,'../electron/autoUpdate.cjs'),'utf8');
++
++function createUpdaterFixture(t,{mode='installer',responses=[0,0],environment='test',badConfig=false,badEnvelope=false,replaceOnInstall=false,targetSwap=false}={}) {
++  const isTest=environment==='test';
++  const pair=crypto.generateKeyPairSync('ed25519'),other=crypto.generateKeyPairSync('ed25519');
++  const publicKey=k=>k.publicKey.export({type:'spki',format:'pem'});
++  const keys=isTest?{test:publicKey(pair),production:publicKey(other)}:{test:publicKey(other),production:publicKey(pair)};
++  const feeds={test:'example/test-feed',production:'example/main-feed'};
++  const channel=isTest?'beta':'latest';
++  const version=isTest?'1.2.3-beta.2':'1.2.3';
++  const artifact=isTest?'KTC-Production-Control-TEST-Setup.exe':'KTC-Production-Control-Setup.exe';
++  const pkg={version,ktcOfficialAppId:isTest?'vn.ktc.productioncontrol.test':'vn.ktc.productioncontrol',ktcDeploymentEnvironment:environment,ktcUpdateChannel:channel,ktcDistributionFeeds:feeds,ktcUpdateTrustKeys:keys,ktcUpdateSignerPins:{test:'A'.repeat(40),production:'B'.repeat(40)}};
++  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ktc-updater-contract-'));
++  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
++  const file=path.join(dir,artifact);
++  fs.writeFileSync(file,'synthetic installer payload');
++  const sha512=installer.hashFile(file);
++  const info={version,path:artifact,sha512,files:[{url:artifact,sha512,size:fs.statSync(file).size}]};
++  const feed=resolveDistributionFeed(environment,channel,feeds);
++  let envelope=createSignedMetadata({file,pkg,environment,feed,info,env:{[isTest?'KTC_TEST_UPDATE_PRIVATE_KEY':'KTC_MAIN_UPDATE_PRIVATE_KEY']:pair.privateKey.export({type:'pkcs8',format:'pem'})}});
++  if(badEnvelope) envelope={...envelope,signature:Buffer.alloc(64).toString('base64')};
++  const installedPkg={...pkg};
++  if(mode==='store') installedPkg.ktcStoreDistribution=true;
++  if(mode==='acceptance') installedPkg.ktcAcceptanceProfile=true;
++  if(badConfig) delete installedPkg.ktcUpdateTrustKeys;
++  const calls={check:0,download:0,install:0,dialog:0,timers:0,feed:0,fetch:0,verify:0};
++  const app=Object.assign(new EventEmitter(),{isPackaged:mode!=='unpackaged',getVersion:()=>isTest?'1.2.3-beta.1':'1.2.2',whenReady:()=>Promise.resolve(),getPath:()=>dir});
++  const updater=Object.assign(new EventEmitter(),{
++    installerPath:file,
++    setFeedURL(value){calls.feed++;require('node:assert/strict').deepStrictEqual(JSON.parse(JSON.stringify(value)),{provider:'github',owner:feed.owner,repo:feed.repo,channel});},
++    async checkForUpdates(){calls.check++;},
++    async downloadUpdate(){calls.download++;},
++    quitAndInstall(){calls.install++;}
++  });
++  const timers=()=>{calls.timers++;return{unref(){}};};
++  const module={exports:{}};
++  const logs=[];
++  vm.runInNewContext(source,{
++    module,process:{env:mode==='portable'?{PORTABLE_EXECUTABLE_FILE:'fixture.exe'}:{},windowsStore:mode==='windows-store'},
++    setTimeout:timers,setInterval:timers,clearTimeout(){},clearInterval(){},
++    require(name){
++      if(name==='node:path')return path;
++      if(name==='electron')return{app,dialog:{async showMessageBox(options){
++        // Warning dialogs are not affirmative install/update requests.
++        if(options.type==='warning') return {response:0};
++        calls.dialog++;
++        if(calls.dialog===2&&replaceOnInstall)fs.writeFileSync(file,'changed');
++        if(calls.dialog===2&&targetSwap)updater.installerPath=path.join(dir,'other.exe');
++        return{response:responses[calls.dialog-1]??1};
++      }}};
++      if(name==='electron-updater')return{autoUpdater:updater};
++      if(name==='../package.json')return installedPkg;
++      if(name==='./desktopLog.cjs')return{createDesktopLogger:()=>async(_level,event)=>logs.push(event)};
++      if(name==='./updateChannel.cjs')return{resolveDistributionFeed};
++      if(name==='./updateMetadataTrust.cjs')return{verifyUpdateMetadata,requireTrustKey,fetchSignedMetadata:async()=>{calls.fetch++;return envelope;}};
++      if(name==='./installerTrust.cjs')return{...installer,verifyInstaller(fileName,metadata,env,ver,pins){
++        // Real signed metadata identity + file digest checks, simulated native signature boundary.
++        calls.verify++;installer.assertIdentity(metadata,env,ver,pins);
++        if(fileName!==file||installer.hashFile(fileName)!==metadata.sha512||fs.statSync(fileName).size!==metadata.size)throw new Error('Fixture file changed');
++        return fileName;
++      }};
++      throw new Error('Unexpected import '+name);
++    }
++  });
++  async function emit(event,value){for(const listener of updater.listeners(event))await listener(value);}
++  return {calls,updater,app,logs,info,file,check:()=>module.exports.checkForUpdates(),
++    available:()=>emit('update-available',info),downloaded:()=>emit('update-downloaded',{version,downloadedFile:file})};
++}
++module.exports={createUpdaterFixture};
+diff --git a/desktop/tests/setup-auto-update.test.cjs b/desktop/tests/setup-auto-update.test.cjs
+index 2e565baac7482e28392e51d9d009b2ed4014a11a..612fea5ca404280307da1cc2cc25bac993374d94 100644
+--- a/desktop/tests/setup-auto-update.test.cjs
++++ b/desktop/tests/setup-auto-update.test.cjs
+@@ -3,7 +3,7 @@ const test = require('node:test');
+ const assert = require('node:assert/strict');
+ const fs = require('node:fs');
+ const path = require('node:path');
+-const { resolveUpdateChannel } = require('../electron/updateChannel.cjs');
++const { resolveUpdateChannel, resolveDistributionFeed } = require('../electron/updateChannel.cjs');
+ 
+ test('TEST installers subscribe only to beta updates', () => {
+   assert.deepEqual(resolveUpdateChannel('test'), { channel: 'beta', allowPrerelease: true });
+@@ -24,7 +24,8 @@ test('updater starts after launch and does not silently install on quit', () =>
+ });
+ 
+ test('TEST Setup release workflow pins GitHub beta channel and requires beta manifest', () => {
+-  const profile = require('../electron-builder.test-beta.cjs');
++  const {loadBuilder}=require('./recovery-publication-fixture.cjs');
++  const profile = loadBuilder('electron-builder.test-beta.cjs');
+   const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/publish-desktop-test-beta.yml'), 'utf8');
+   const baseBuild = require('../package.json').build;
+   assert.equal(profile.appId, baseBuild.appId);
+@@ -33,8 +34,15 @@ test('TEST Setup release workflow pins GitHub beta channel and requires beta man
+   assert.equal(profile.publish[0].provider, 'github');
+   assert.equal(profile.publish[0].channel, 'beta');
+   assert.match(workflow, /--config electron-builder\.test-beta\.cjs/);
+-  assert.match(workflow, /release\/beta\.yml/);
+-  assert.match(workflow, /--prerelease --latest=false/);
++  assert.match(workflow, /scripts\/ensureBetaUpdateManifest\.cjs.*--verify-packaged/);
++  assert.match(workflow, /scripts\/officialPublicationGate\.cjs test/);
++  assert.match(workflow, /--publish never/);
++  assert.doesNotMatch(workflow, /gh release create/);
++  const publisher=fs.readFileSync(path.resolve(__dirname,'../scripts/officialPublicationGate.cjs'),'utf8');
++  assert.match(publisher, /'beta\.yml'/);
++  assert.match(publisher, /'--prerelease','--latest=false'/);
++  assert.equal(profile.publish[0].owner,'example');
++  assert.equal(profile.publish[0].repo,'test-feed');
+ });
+ 
+ test('TEST beta release auto-selects versions without manual semver input', () => {
+@@ -62,5 +70,15 @@ test('updater diagnostics persist through the redacting desktop logger', () => {
+ test('explicit channel overrides retain existing distribution policy', () => {
+   assert.throws(() => resolveUpdateChannel('test', 'latest'));
+   assert.throws(() => resolveUpdateChannel('production', 'unknown'));
+-  assert.deepEqual(resolveUpdateChannel('production', 'beta'), {channel:'beta', allowPrerelease:true});
++  assert.throws(() => resolveUpdateChannel('production', 'beta'));
++});
++
++test('distribution repositories must be distinct and never use the legacy source feed', () => {
++  const feeds = {test:'example/test-dist', production:'example/main-dist'};
++  assert.equal(resolveDistributionFeed('test', null, feeds).repo, 'test-dist');
++  assert.equal(resolveDistributionFeed('production', null, feeds).repo, 'main-dist');
++  assert.throws(() => resolveDistributionFeed('production', 'beta', feeds));
++  assert.throws(() => resolveDistributionFeed('test', null, {}));
++  assert.throws(() => resolveDistributionFeed('test', null, {test:'example/dist', production:'EXAMPLE/DIST'}));
++  assert.throws(() => resolveDistributionFeed('test', null, {...feeds,test:'Nan1233/worker-management-system'}));
+ });
+diff --git a/desktop/tests/startup-performance.test.cjs b/desktop/tests/startup-performance.test.cjs
+index 7024b172dc43dbf58dccadc99dd97f2081fa15e0..eee955247e2f733c8c6280db41ed2d25ef1074ae 100644
+--- a/desktop/tests/startup-performance.test.cjs
++++ b/desktop/tests/startup-performance.test.cjs
+@@ -39,7 +39,7 @@ test('startup diagnostics identify each Electron launch and preserve auth timing
+ });
+ 
+ test('auto-updater never blocks the portable first window', () => {
+-  assert.match(launcher, /if \(!process\.env\.PORTABLE_EXECUTABLE_FILE && app\.isPackaged\)/);
++  assert.match(launcher, /if \(!acceptance && !process\.env\.PORTABLE_EXECUTABLE_FILE && app\.isPackaged\)/);
+   assert.match(launcher, /setTimeout\(\(\) => \{/);
+   assert.match(launcher, /AUTO_UPDATER_LOADED_AFTER_STARTUP/);
+ });
+diff --git a/desktop/tests/test-beta-update-manifest.test.cjs b/desktop/tests/test-beta-update-manifest.test.cjs
+index 90346390f872e0b42c1fb7da7d93065eb54f1b0f..0c0f2d04cc5e773e5145dedc2bfbd0e2384555ae 100644
+--- a/desktop/tests/test-beta-update-manifest.test.cjs
++++ b/desktop/tests/test-beta-update-manifest.test.cjs
+@@ -6,34 +6,36 @@ const fs = require('node:fs');
+ const path = require('node:path');
+ const { ensureBetaManifest } = require('../scripts/ensureBetaUpdateManifest.cjs');
+ 
++const env = { KTC_TEST_DISTRIBUTION_REPOSITORY: 'example/test-feed', KTC_MAIN_DISTRIBUTION_REPOSITORY: 'example/main-feed' };
++
+ function fixture() {
+   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ktc-beta-update-'));
+-  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-Setup.exe'), Buffer.from('simulated NSIS setup bytes'));
+-  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-Setup.exe.blockmap'), Buffer.from('blockmap'));
++  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe'), Buffer.from('simulated NSIS setup bytes'));
++  fs.writeFileSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe.blockmap'), Buffer.from('blockmap'));
+   return directory;
+ }
+ 
+ test('beta manifest is generated from installer bytes and checked on the second pass', async (t) => {
+   const directory = fixture();
+   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+-  const a = await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
++  const a = await ensureBetaManifest({ directory, env, version: '1.9.18-beta.1' });
+   assert.equal(a.size, Buffer.byteLength('simulated NSIS setup bytes'));
+   const yml = fs.readFileSync(a.manifestPath, 'utf8');
+   assert.match(yml, /^version: 1\.9\.18-beta\.1$/m);
+-  assert.match(yml, /^path: KTC-Production-Control-Setup\.exe$/m);
++  assert.match(yml, /^path: KTC-Production-Control-TEST-Setup\.exe$/m);
+   assert.match(yml, /^\s+size: 26$/m);
+   assert.equal((yml.match(/sha512:/g) || []).length, 2);
+-  const b = await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
++  const b = await ensureBetaManifest({ directory, env, version: '1.9.18-beta.1' });
+   assert.equal(b.sha512, a.sha512);
+ });
+ 
+ test('a stale beta manifest never authorizes a changed installer', async (t) => {
+   const directory = fixture();
+   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+-  await ensureBetaManifest({ directory, version: '1.9.18-beta.1' });
+-  fs.appendFileSync(path.join(directory, 'KTC-Production-Control-Setup.exe'), 'changed');
++  await ensureBetaManifest({ directory, env, version: '1.9.18-beta.1' });
++  fs.appendFileSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe'), 'changed');
+   await assert.rejects(
+-    ensureBetaManifest({ directory, version: '1.9.18-beta.1' }),
++    ensureBetaManifest({ directory, env, version: '1.9.18-beta.1' }),
+     /does not match/
+   );
+ });
+@@ -41,8 +43,28 @@ test('a stale beta manifest never authorizes a changed installer', async (t) =>
+ test('release refuses to generate metadata without blockmap or with invalid version', async (t) => {
+   const directory = fixture();
+   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+-  await assert.rejects(ensureBetaManifest({ directory, version: 'e.g. 1.9.18-beta.1' }), /Invalid/);
+-  fs.rmSync(path.join(directory, 'KTC-Production-Control-Setup.exe.blockmap'));
+-  await assert.rejects(ensureBetaManifest({ directory, version: '1.9.18-beta.1' }), /Missing/);
++  await assert.rejects(ensureBetaManifest({ directory, env, version: 'e.g. 1.9.18-beta.1' }), /Invalid/);
++  fs.rmSync(path.join(directory, 'KTC-Production-Control-TEST-Setup.exe.blockmap'));
++  await assert.rejects(ensureBetaManifest({ directory, env, version: '1.9.18-beta.1' }), /Missing/);
+   assert.equal(fs.existsSync(path.join(directory, 'beta.yml')), false);
+ });
++
++test('packaged feed must match the configured TEST repository and explicit beta channel', async (t) => {
++  const directory = fixture();
++  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
++  const resources = path.join(directory, 'win-unpacked', 'resources');
++  fs.mkdirSync(resources, { recursive: true });
++  const config = path.join(resources, 'app-update.yml');
++  const args = { directory, env, version: '1.9.18-beta.1', verifyPackaged: true };
++  fs.writeFileSync(config, 'provider: github\nowner: example\nrepo: test-feed\nchannel: beta\n');
++  await ensureBetaManifest(args);
++  for (const body of ['repo: main-feed\nchannel: beta', 'repo: test-feed\nchannel: latest', 'repo: test-feed']) {
++    fs.writeFileSync(config, 'provider: github\nowner: example\n' + body + '\n');
++    await assert.rejects(ensureBetaManifest(args), /expected GitHub beta/);
++  }
++});
++test('missing distribution configuration refuses manifest generation', async (t) => {
++  const directory = fixture();
++  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
++  await assert.rejects(ensureBetaManifest({ directory, env: {}, version: '1.9.18-beta.1' }), /distribution repository/);
++});
+diff --git a/desktop/tests/test-publication-gate.test.cjs b/desktop/tests/test-publication-gate.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f4bb1257103dba1ea2469d56382210a8f0f2b2e
+--- /dev/null
++++ b/desktop/tests/test-publication-gate.test.cjs
+@@ -0,0 +1,21 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { validateTestPublication } = require('../scripts/testPublicationGate.cjs');
++const env = { GITHUB_REF:'refs/heads/test', GITHUB_EVENT_NAME:'workflow_dispatch', GITHUB_REPOSITORY:'Nan1233/worker-management-system', GH_TOKEN:'synthetic-test-only', KTC_TEST_DISTRIBUTION_REPOSITORY:'example/test-feed', KTC_MAIN_DISTRIBUTION_REPOSITORY:'example/main-feed' };
++test('valid TEST publication resolves only TEST feed', () => {
++  assert.equal(validateTestPublication(env), 'example/test-feed');
++});
++test('wrong branch, event and source are rejected', () => {
++  for (const overrides of [{GITHUB_REF:'refs/heads/main'}, {GITHUB_EVENT_NAME:'push'}, {GITHUB_REPOSITORY:'example/fork'}]) {
++    assert.throws(() => validateTestPublication({...env,...overrides}), /Invalid TEST publication source/);
++  }
++});
++test('missing dedicated token never falls back to GITHUB_TOKEN', () => {
++  assert.throws(() => validateTestPublication({...env,GH_TOKEN:'',GITHUB_TOKEN:'synthetic-source-only'}), /Missing TEST distribution credential/);
++});
++test('missing, shared and legacy feeds are rejected', () => {
++  for (const overrides of [{KTC_TEST_DISTRIBUTION_REPOSITORY:''},{KTC_MAIN_DISTRIBUTION_REPOSITORY:'EXAMPLE/TEST-FEED'},{KTC_TEST_DISTRIBUTION_REPOSITORY:'Nan1233/worker-management-system'}]) {
++    assert.throws(() => validateTestPublication({...env,...overrides}), /distribution repositor/i);
++  }
++});
+diff --git a/desktop/tests/update-metadata-trust.test.cjs b/desktop/tests/update-metadata-trust.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ea5e17f32ea3195ad2120533c43b1a942b5d1c9
+--- /dev/null
++++ b/desktop/tests/update-metadata-trust.test.cjs
+@@ -0,0 +1,23 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const crypto=require('node:crypto');
++const {verifyUpdateMetadata}=require('../electron/updateMetadataTrust.cjs');
++const pair=crypto.generateKeyPairSync('ed25519'), other=crypto.generateKeyPairSync('ed25519');
++const keys={test:pair.publicKey.export({type:'spki',format:'pem'}),production:other.publicKey.export({type:'spki',format:'pem'})};
++const feeds={test:'example/test-feed',production:'example/main-feed'};
++const artifact='KTC-Production-Control-TEST-Setup.exe',sha512=Buffer.alloc(64,1).toString('base64');
++const data={schema:1,appId:'vn.ktc.productioncontrol.test',acceptance:false,environment:'test',repository:feeds.test,channel:'beta',version:'1.2.3-beta.2',artifact,sha512,size:123,expiresAt:2000};
++const info={version:data.version,path:artifact,sha512,files:[{url:artifact,sha512,size:123}]};
++function envelope(d,key=pair.privateKey){const bytes=Buffer.from(JSON.stringify(d));return {payload:bytes.toString('base64'),signature:crypto.sign(null,bytes,key).toString('base64')};}
++const args={info,settings:{owner:'example',repo:'test-feed',channel:'beta'},environment:'test',currentVersion:'1.2.3-beta.1',keys,feeds,now:1000};
++test('valid independently signed metadata',()=>assert.equal(verifyUpdateMetadata({...args,envelope:envelope(data)}).version,data.version));
++test('wrong signature, missing anchor and tampering fail closed',()=>{
++ for(const override of [{envelope:envelope(data,other.privateKey)},{keys:{}},{envelope:{...envelope(data),payload:Buffer.from('{}').toString('base64')}}]) assert.throws(()=>verifyUpdateMetadata({...args,envelope:envelope(data),...override}));
++});
++test('signed wrong identity, expiry and hash are rejected',()=>{
++ for(const change of [{appId:'vn.ktc.productioncontrol'},{acceptance:true},{environment:'production'},{repository:feeds.production},{channel:'latest'},{version:'1.2.4-beta.1'},{expiresAt:999},{sha512:'wrong'},{size:124}]) assert.throws(()=>verifyUpdateMetadata({...args,envelope:envelope({...data,...change})}));
++});
++test('downgrade, equal version and legacy feed fail',()=>{
++ for(const override of [{currentVersion:'1.2.3'},{currentVersion:'1.2.3-beta.3'},{currentVersion:data.version},{feeds:{...feeds,test:'Nan1233/worker-management-system'}}]) assert.throws(()=>verifyUpdateMetadata({...args,envelope:envelope(data),...override}));
++});
+diff --git a/desktop/tests/updater-integration.test.cjs b/desktop/tests/updater-integration.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5fb08981c199e45c565ce48e1e061a7186ac3a9a
+--- /dev/null
++++ b/desktop/tests/updater-integration.test.cjs
+@@ -0,0 +1,55 @@
++'use strict';
++const test=require('node:test');
++const assert=require('node:assert/strict');
++const {createUpdaterFixture}=require('./recovery-updater-fixture.cjs');
++for(const environment of ['test','production'])test('signed publisher-to-updater event contract: '+environment,async t=>{
++  const f=createUpdaterFixture(t,{environment});
++  await Promise.resolve();await f.check();await f.available();await f.downloaded();
++  assert.deepEqual(f.calls,{check:1,download:1,install:1,dialog:2,timers:2,feed:1,fetch:1,verify:2});
++  assert.throws(()=>f.updater.quitAndInstall());
++  assert.equal(f.updater.autoInstallOnAppQuit,false);
++});
++test('missing trust configuration blocks feed setup, checks and dialogs',async t=>{
++  const f=createUpdaterFixture(t,{badConfig:true});
++  await Promise.resolve();await f.check();await f.available();await f.downloaded();
++  assert.deepEqual(f.calls,{check:0,download:0,install:0,dialog:0,timers:0,feed:0,fetch:0,verify:0});
++});
++test('invalid metadata signature blocks download before consent dialog',async t=>{
++  const f=createUpdaterFixture(t,{badEnvelope:true});
++  await f.available();await f.downloaded();
++  assert.equal(f.calls.dialog,0);assert.equal(f.calls.download,0);assert.equal(f.calls.install,0);
++});
++test('Later at download consent never authorizes download or unsolicited install',async t=>{
++  const f=createUpdaterFixture(t,{responses:[1]});
++  await f.available();await f.downloaded();
++  assert.equal(f.calls.download,0);assert.equal(f.calls.install,0);assert.equal(f.calls.verify,0);
++});
++test('Later at installer consent never installs on quit',async t=>{
++  const f=createUpdaterFixture(t,{responses:[0,1]});
++  await f.available();await f.downloaded();f.app.emit('before-quit');
++  assert.equal(f.calls.download,1);assert.equal(f.calls.verify,1);assert.equal(f.calls.install,0);
++  assert.equal(f.updater.autoInstallOnAppQuit,false);assert.throws(()=>f.updater.quitAndInstall());
++});
++test('replacement after download consent blocks second hash verification',async t=>{
++  const f=createUpdaterFixture(t,{replaceOnInstall:true});
++  await f.available();await f.downloaded();
++  assert.equal(f.calls.verify,2);assert.equal(f.calls.install,0);
++  assert.ok(f.logs.includes('KTC_AUTO_UPDATE_INSTALL_FAILED'));
++});
++test('changed native updater target blocks installation',async t=>{
++  const f=createUpdaterFixture(t,{targetSwap:true});
++  await f.available();await f.downloaded();
++  assert.equal(f.calls.verify,1);assert.equal(f.calls.install,0);
++  assert.ok(f.logs.includes('KTC_AUTO_UPDATE_INSTALL_FAILED'));
++});
++test('unsolicited downloaded event never reaches verifier or install',async t=>{
++  const f=createUpdaterFixture(t);
++  await f.downloaded();assert.equal(f.calls.verify,0);assert.equal(f.calls.install,0);
++});
++test('TEST local Excel fallback distinct from MAIN and Store, explicit Documents unchanged',()=>{
++ const {defaultExportFolder}=require('../electron/excelExportRoot.cjs');
++ assert.equal(defaultExportFolder({ktcDeploymentEnvironment:'test'}),'KTC-Test');
++ assert.equal(defaultExportFolder({ktcDeploymentEnvironment:'production'}),'KTC');
++ assert.equal(defaultExportFolder({ktcDeploymentEnvironment:'test',ktcStoreDistribution:true}),'KTC-Store-Test');
++ assert.throws(()=>defaultExportFolder({ktcDeploymentEnvironment:'production',ktcStoreDistribution:true}));
 +});
