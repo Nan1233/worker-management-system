@@ -1,7 +1,6 @@
 # Final 20-task source acceptance dossier — 2026-12-17
 
-Status: SOURCE_CLOSURE_PENDING / DO_NOT_RELEASE. Candidate reviewed: 9a85978fb9cee474806d7d5771f401221a0b3089.
-Historical authoritative acceptance: 20/20, per final Task19 equivalent closure in RC_2026_12_09_RELEASE_NOTES.md. This supersedes the opening table's stale statuses, not historical evidence. Current candidate acceptance is not yet established.
+**Current status: SOURCE_CLOSED / DO_NOT_RELEASE; IMPLEMENTATION_TASKS = 20/20; ACCEPTED_TASKS = 20/20.** Final reviewed source HEAD: `dd7d4aca3abb44ce1f82222d7159399db12f6422`. The authoritative final candidate evidence binding at the end of this document supersedes the historical pending checkpoints below. Task18/19 remain ACCEPTED_EQUIVALENT; release readiness stays 0/10.
 
 ## Locked task evidence index
 The original criteria and owner-approved dispositions remain in RC_2026_12_09_RELEASE_NOTES.md and its referenced task registers; this index does not replace or relax them. SHA prefixes below are historical identifiers as recorded in the source register, not new tested SHA claims.
@@ -83,3 +82,65 @@ Reviewed HEAD `9c7a2e5c66b9b4db0a19c7db82ee6f3347ecc812`. GitHub API independent
 | EP approved rejection | 50073765688 | 73a5b3cde620ca9270fdb164f9956ea47e75a19a | PASS; Owner HTTP 422 contract |
 | FAST | 50050604419 | 56e0bf047255c9c1855aa04d4411216bbd5a6a08 | 31s <=35s |
 FAST-to-reviewed delta: 24 commits, 0 application files, 2 regression, 4 workflow, 5 documentation files. R02-to-reviewed delta 11 commits, only regression/workflow/docs. Last EP tested SHA to reviewed HEAD: two workflow label-only changes. No reruns required for these deltas. EP_CONTRACT_RESOLVED; timestamp and deduction regression gates PASS; FAST_PERFORMANCE_CLOSED; R02 source regression SUCCESS (not live R02 release readiness). Historical IMPLEMENTATION_TASKS=20/20 and ACCEPTED_TASKS=20/20 retained, Task18/19 ACCEPTED_EQUIVALENT. Candidate criterion-level binding remains incomplete for changes since historical integrated SHA 8aa572d8024cdf124ed04111dc7a89df3925056f (176 commits, includes frontend/E2E, updater and backend changes); candidate frontend/E2E/updater/performance official evidence exact SHA mapping not independently recovered in this checkpoint. Workflow listing endpoint rejected by connector. Do not assert new candidate 20/20 or SOURCE_CLOSED solely from seven runs. SOURCE_CLOSURE_PENDING / DO_NOT_RELEASE. No alternative EP correction workflow specified. CAN/EP OFF, SX3 NULL, Excel 53 columns, PR Draft; all live/native/deployment/signing and release readiness gates unchanged. Documentation follow-up commits are not tested SHAs.
+
+## Final candidate evidence binding — authoritative source sign-off — 2026-12-18
+
+**Reviewed HEAD (before documentation-only sign-off): `dd7d4aca3abb44ce1f82222d7159399db12f6422`** on `release/integration-2026-12-16`. This checkpoint supersedes prior candidate SOURCE_CLOSURE_PENDING statements, stale task-disposition tables and historical open implementation blockers, not the evidence or independent operational release blockers. Source acceptance is impact-based under the Owner's existing locked 20-task policy; no new task, contract, waived mandatory test or new runtime execution is claimed.
+
+### Candidate evidence provenance (exact tested SHA; not the documentation HEAD)
+
+| Evidence key / scope | Exact tested SHA | Run / job and independently verified result |
+|---|---|---|
+| C — desktop updater | `5e34f363af0494ff203b57d7507e857a8b9b2b13` | 49995037592 / 154107537848 SUCCESS; syntax and 19/19 TAP PASS, 0 fail/skip/cancel; updater, beta version resolution, beta manifest, bundled frontend |
+| C — mobile E2E | `5e34f363af0494ff203b57d7507e857a8b9b2b13` | 49995037592 / 154107538074 SUCCESS; discovery and actual execution 56/56 (38 base, 1 GC lifecycle, 2 MAI/DO, 3 GC parity, 3 inspection, 3 XLBV/SX3, 2 CAN/EP, 3 access, 1 touch), all 9 result gates expected count, unexpected=flaky=skipped=0 |
+| C — targeted workbook E2E | `5e34f363af0494ff203b57d7507e857a8b9b2b13` | 49995037592 / 154107538126 GC 3/3, 154107537973 inspection 3/3 plus affected manager cache/pagination 20/20, 154107537502 XLBV/SX3 3/3 SUCCESS |
+| C — official performance 1 | `5e34f363af0494ff203b57d7507e857a8b9b2b13` | 49995037592 / 154107537911 SUCCESS; p95 1744, p99 1768, max 1790 ms |
+| C — official performance 2 | `5e34f363af0494ff203b57d7507e857a8b9b2b13` | 49995037592 / 154107538079 SUCCESS; p95 2139, p99 2177, max 2188 ms |
+| C — official performance 3 | `5e34f363af0494ff203b57d7507e857a8b9b2b13` | 49995037592 / 154107538104 SUCCESS; p95 2220, p99 2234, max 2295 ms |
+| F — frontend verification | `e176fbe8553b4eb63adc9a7854d58469652d079c` | 49996161722 / 154111216263 SUCCESS; version integrity 2/2 + frontend 507/507, zero fail/skip/cancel, lint, typecheck, theme, production build and bundle validation |
+| S — security HTTP | `9a85978fb9cee474806d7d5771f401221a0b3089` | 49991396300 / 154095720685 SUCCESS; 20/20, zero fail/skip/cancel; task19-specific non-selected jobs not claimed as PASS in this run |
+| P — FAST | `56e0bf047255c9c1855aa04d4411216bbd5a6a08` | 50050604419 / 154295740248 core, 154295740776 lint SUCCESS, official 31s <=35s; 314 pass, 0 fail, four historical Desktop skips only, no new skip; warm measurement, not cold/stable SLA |
+| R — R02 backend and T08 | `3f6cee1219c54ce44ab44b828e87274a5d19afae` | 50073740947 / 154375778302 SUCCESS; static, database-first, migrations, access/session, edit/authorization, recovery/startup, GC accounting/snapshot, retry/fingerprint, CAN/EP, Excel round-trip; reconciliation 42/42, schema 7/7, final DB configuration guard SUCCESS |
+| TS-P — timestamp persistence | `d242f3dc0a54d56d57ac07c0f0ab48e9754781d6` | 50075119007 SUCCESS, 9/9 |
+| TS-R — timestamp regression | `36be8048d250afcc07700bd598f38a0e7d626b69` | 50075131229 SUCCESS, 9/9 |
+| CAN-D — CAN independent deduction | `f1c8d03ca4ad0ebfba0d84c76c712e0060a50b36` | 50031350172 SUCCESS |
+| EP-D — EP independent deduction | `d57065f5e48ab6a9674cfc5dbc0a1444dea7d480` | 50075174003 SUCCESS, 2/2; NULL and overnight, independent worker/machine deductions and identity |
+| EP-422 — EP approved rejection | `73a5b3cde620ca9270fdb164f9956ea47e75a19a` | 50073765688 SUCCESS; HTTP 422 MACHINE_LINES_EDIT_NOT_SUPPORTED, persisted immutability, Owner-approved contract |
+
+The overall conclusion of run **49995037592 remains FAILURE** (historical FAST core job 154107537986 and frontend job 154107538014 failed). Only the individually successful jobs above are inherited; these two failed criteria are superseded by standalone P and F at their own exact tested SHAs. The checkout SHA for all C jobs was verified from actual logs, not the runner-image commit. All three official performance measurements used 400 authenticated concurrent workers, pool 20, 400 HTTP 201 and 400 persisted each, 0 failures/timeouts/missing/duplicates/unexpected/mismatches; max gate 3000 ms unchanged. Conditional Excel/ramp/profile steps not selected in the official write-burst lane are not counted as skipped required tests or as performance PASS for those other modes.
+
+### Impact binding
+- Historical integrated acceptance `8aa572d8024cdf124ed04111dc7a89df3925056f` (49784577137 / 153376364043, aggregate 153377259923) is retained. Compare to C: 122 commits ahead, 0 behind, 57 changed paths. Application changes all predate C: CAN capacity transaction; startup/schema; static migration safety and disaster recovery; GC accounting; common monthly and monthly Excel; reconciliation adapters/service; desktop autoUpdate; frontend version integrity script and WorkerStatistics. The other changes were regressions, workflow and documentation. Original unaffected criteria inherit historical results, affected paths use the scoped evidence above.
+- Compare C -> F: 5 commits, 9 regression files only (8 frontend, 1 backend dashboard contract). No source, E2E spec, updater or load-workflow changes. Reviewed assertion deltas: duration-only CAN/EP frontend with activation OFF intentionally omits hidden clocks without overwriting stored intervals; explicit interval helper validates overnight and malformed inputs; actual timestamp persistence under enabled/test context is verified by TS-P/TS-R. Version, validation focus, GC label and save guard tests match the existing source; dashboard cache freshness is asserted behaviorally. No new relaxation by this sign-off.
+- Compare F -> reviewed HEAD: 52 ahead, 0 behind; 15 files (6 workflows, 4 backend regression, 5 docs), **zero frontend or application source files**. Compare C -> reviewed HEAD: 57 ahead, 0 behind; 23 files (6 workflows, 12 regression, 5 documentation), **zero application source, unchanged E2E specs, desktop updater, performance harness and official gate**. Thus C's five specifically requested successful jobs and targeted parity jobs remain applicable. New/different regression contracts have F/R/TS-P/TS-R/CAN-D/EP-D/EP-422 coverage. Compare S -> reviewed HEAD: 62 ahead, 0 behind, no application source; task15 security job retained, R revalidates session, authorization, startup. Compare P -> reviewed HEAD: 27 ahead, 0 behind; 11 files (4 workflows, 2 regression, 5 docs), 0 application source.
+- No broad CI rerun is required; no claim of one aggregate SUCCESS at the reviewed documentation SHA. All historical failures, skips and Owner decisions remain visible in preceding evidence checkpoints.
+
+### Locked 20-task acceptance impact matrix
+Original requirements and historical tested SHAs remain in the Master Task Register, individual task acceptance records and the dossier's locked task index. Evidence keys above bind affected criteria to exact tested source and CI/job; all other criteria inherit their accepted historical evidence.
+
+| Original task | Affected requirement / candidate evidence binding | Final source acceptance |
+|---|---|---|
+| 01 | Source/build/structure: R static/schema/startup, F full production build, C updater syntax/bundle, P full core/lint; historical full RC source | CLOSED |
+| 02 | GC lifecycle/shared event, accounting/UI/export: R GC monthly, snapshot, edits/concurrency/retry and round-trip; C GC lifecycle/parity, F/P | CLOSED |
+| 03 | MAI multi-machine, shared export/entry lifecycle: C MAI/DO workbook and browser flows, R export/reconciliation/duplicate and edit guards, F | CLOSED |
+| 04 | DO single-machine/historical rates, shared export: C MAI/DO parity and official DO write burst; R export/reconciliation; F | CLOSED |
+| 05 | K1 inspection lifecycle and workbook: C inspection parity/cache/pagination plus mobile flows, R round-trip/reconciliation and access/edit; F | CLOSED |
+| 06 | K2 inspection lifecycle and workbook: C inspection parity/cache/pagination plus mobile flows, R round-trip/reconciliation and access/edit; F | CLOSED |
+| 07 | CAN capacity, timestamps/NULL/overnight, independent deductions, decimal accounting/export: R concurrency/validation/authorization and Excel/T08, TS-P/TS-R/CAN-D, C CAN/EP parity, F; activation OFF | CLOSED |
+| 08 | EP integer/lifecycle and capacity, independent deductions/NULL/overnight, approved note edit/restore and rejection of unsupported approved quantity edit: R, TS-P/TS-R/EP-D/EP-422, C CAN/EP parity, F; activation OFF | CLOSED |
+| 09 | XLBV authorized mapping/export: C XLBV/SX3 parity, R round-trip/reconciliation, F | CLOSED |
+| 10 | SX3 operations/export only: C XLBV/SX3 parity, R round-trip/reconciliation; score NULL per Owner | CLOSED |
+| 11 | GC monthly independent machine/worker hours, deductions and snapshots: R accounting/snapshot/T08, C mixed GC KPI workbook parity, F/P | CLOSED |
+| 12 | Approved-only dashboard/plan parity and cache: R GC/accounting/reconciliation, C mixed dashboard and inspection manager cache/pagination, F/P including revised contract | CLOSED |
+| 13 | Six workbooks, 53 columns, formulas/STT/reports/identity and round-trip: R Excel and T08 42/42, C all process workbook parities, historical six-workbook acceptance | CLOSED |
+| 14 | UI/UX/recovery, WorkerStatistics and mobile: F lint/typecheck/full 507/507/theme/build, C full 56/56 browser scenarios/touch, R recovery | CLOSED |
+| 15 | Authorization/scope/session/revocation: S 20/20 HTTP, R authorization audit, access/session, approved-edit queue/concurrency, C roles/access | CLOSED |
+| 16 | 400-worker max <=3000ms, pool20, official 3/3 and FAST <=35s: C three official jobs; P 31s core/lint; no production SLA inferred | CLOSED |
+| 17 | E2E lifecycle/mobile and 56 scenarios: C single candidate mobile job 56/56, all groups zero skip/flaky/unexpected; C scoped parity and F | CLOSED |
+| 18 | Historical equivalent OF01–10 remains accepted; affected updater/bundled frontend C 19/19, workbook R/C; exact new native installer/Office/NAS NOT certified | CLOSED / ACCEPTED_EQUIVALENT |
+| 19 | Historical EQ19 10/10 retained; startup/schema/security/recovery impact R and S; six actual TiDB checks remain NOT_EXECUTED | CLOSED / ACCEPTED_EQUIVALENT |
+| 20 | Historical integrated gate and aggregate PASS retained; affected scopes revalidated by the independent C/F/S/P/R/TS-P/TS-R/CAN-D/EP-D/EP-422 results, not by the failed overall 49995037592 conclusion | CLOSED |
+
+**FINAL SOURCE ACCEPTANCE: IMPLEMENTATION_TASKS = 20/20; ACCEPTED_TASKS = 20/20; SOURCE_CLOSED; FAST_PERFORMANCE_CLOSED; DO_NOT_RELEASE.** No remaining mandatory original source-acceptance criterion requires a new run. Final reviewed source is the SHA above; subsequent sign-off commits modify documentation only and are not new tested SHAs.
+
+**Release readiness remains 0/10 / PRODUCTION_RELEASE_READY BLOCKED.** R02 source regression acceptance is not live canonical/deployed schema or operator-selected DDL/recovery verification. Task18/19 equivalents do not promote release/native/live states. Preserve actual TiDB TEST/MAIN identity, grants, cross-database denial NOT_EXECUTED; native Office2016/NAS/installer and update/rollback, signing, distribution, authorized TEST, MAIN approval, operational recovery and R01–R10 release gates unchanged. No new activation, release artifact, merge, deployment, publication, force push, MAIN or real database access. **CAN/EP OFF · SX3 NULL · Excel 53 columns · PR396 Draft · DO_NOT_RELEASE.** Development in the original 20-task scope stops at SOURCE_CLOSED.
