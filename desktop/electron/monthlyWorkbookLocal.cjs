@@ -1114,6 +1114,17 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     }
     excelCol.width=Math.min(70,Math.ceil(needed));
   }
+  const compactFields = Object.fromEntries(columns.map((column,index)=>[index+1,column.key]));
+  const compactRows = [];
+  for (let r=dataStartRow;r<totalRowNumber;r++) {
+    const cell=sheet.getRow(r).getCell(1);
+    if (typeof cell.value === 'number' && !cell.isMerged) compactRows.push(r);
+  }
+  require('./compactWorksheetLayout.cjs').compactWorksheetLayout(sheet,{
+    headerRows:[5],dataRows:[...compactRows,totalRowNumber],lastColumn,fields:compactFields,
+    dateColumns:columns.flatMap((c,i)=>c.key==='entryDate'?[i+1]:[]),
+    timeColumns:columns.flatMap((c,i)=>c.group==='deduction'||/(?:time|hours|minutes|duration)/i.test(c.key)?[i+1]:[])
+  });
   sheet.getRow(totalRowNumber).height = 24;
   sheet.autoFilter = { from: { row: 5, column: 1 }, to: { row: Math.max(5, totalRowNumber - 1), column: lastColumn } };
   sheet.pageSetup = {

@@ -97,17 +97,18 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
     await original.xlsx.readFile(source);
     const originalSheet = original.getWorksheet(form.sheet);
     const originalPink = originalSheet.getCell('B'+(form.first-1)).fill;
-    // H onward should not widen merely due to long headers/sample formatting.
-    // An empty data column (e.g. H on MÀI) retains its source width.
+    // Compact mode deliberately shrinks unused wide template columns.
+    // Header remains readable and no existing hidden column is unhidden.
     for (let col=8;col<=Math.min(sheet.columnCount,20);col++) {
       const hasReportValue = sheet.getRow(dataRow).getCell(col).value !== null &&
         sheet.getRow(dataRow).getCell(col).value !== undefined;
       if (hasReportValue)continue;
       const before=Number(originalSheet.getColumn(col).width)||0;
       const after=Number(sheet.getColumn(col).width)||0;
-      assert.ok(after >= Math.min(before,80),
-        code+' unused column '+col+' remains legible or is safely width-capped');
-      assert.ok(after <= 80,code+' column '+col+' must not be excessively wide');
+      if (!sheet.getColumn(col).hidden && after !== 0) {
+        assert.ok(after >= 8 && after <= 22, code+' unused column '+col+' stays within compact readable widths: '+after);
+        if (before > 22) assert.ok(after < before, code+' oversized source column shrinks');
+      }
     }
     assert.deepEqual(sheet.getCell('B'+(form.first-1)).fill,originalPink,code+' pink date row keeps source fill');
     assert.equal(sheet.getCell('C'+dataRow).value,'49-001',code+' employee');
@@ -223,12 +224,13 @@ test('Workbook1 maps approved report rows and each process-specific coded NG col
       assert.equal(header.alignment?.vertical,'middle',code+' header centered vertically');
       assert.equal(header.alignment?.wrapText,true,code+' header wraps');
     }
-    assert.ok(sheet.getColumn(4).width >= 'Nhân viên kiểm thử'.length+4,
+    assert.ok(sheet.getColumn(4).width >= 20 && sheet.getColumn(4).width <= 28,
       code+' worker name fits without clipping');
     for (const position of [[form.header,1],[form.first-1,1],[dataRow,3],[dataRow,Math.max(...Object.keys(form.fields).map(c=>c.split('').reduce((n,v)=>n*26+v.charCodeAt(0)-64,0)))]]) {
       const cell=sheet.getRow(position[0]).getCell(position[1]);
       assert.equal(cell.font?.name,'Times New Roman',code+' font name '+position);
-      assert.equal(cell.font?.size,12,code+' font size '+position);
+      const expected = position[0] === dataRow ? 10 : position[0] === form.header && !cell.isMerged ? 11 : 12;
+      assert.equal(cell.font?.size,expected,code+' font size '+position);
     }
   }
 });

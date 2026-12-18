@@ -1016,6 +1016,18 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   // Freeze through the employee name column in the actual template layout.
   const workerNameColumn = mapping.find(field => field.key === "workerName")?.index;
   sheet.views=[{state:"frozen",ySplit:config.header,xSplit:Number.isSafeInteger(workerNameColumn) && workerNameColumn > 0 ? workerNameColumn : 3,showGridLines:false}];
+  const compactFields = Object.fromEntries(mapping.map(field => [field.index, field.key]));
+  const compactDates = [1, ...Object.entries(config.fields)
+    .filter(([,field]) => field === "date" || field === "entryDate").map(([letter]) => toNumber(letter))];
+  const compactTimes = Object.entries(config.fields)
+    .filter(([,field]) => /(?:time|hours|minutes|duration)/i.test(field)).map(([letter]) => toNumber(letter));
+  if (config.deductions) for (let col=toNumber(config.deductions[0]);col<=toNumber(config.deductions[1]);col++) compactTimes.push(col);
+  require('./compactWorksheetLayout.cjs').compactWorksheetLayout(sheet, {
+    headerRows: Array.from({length:config.header},(_,i)=>i+1),
+    dataRows: syncReportRows.map(entry=>entry.row),
+    lastColumn: syncIdColumn-1, fields: compactFields,
+    dateColumns: compactDates, timeColumns: compactTimes
+  });
   workbook.creator="KTC Production Control";
   workbook.modified=new Date();
   return {workbook,sheet,result:{processCode:code,reportCount:reports.length,templateKind:"original-company",templatePath:filename},mapping,maiOriginalFormulas};

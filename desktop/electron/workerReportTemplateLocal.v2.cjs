@@ -1058,6 +1058,17 @@ contract.cols.workTime = workTimeColumn;
     }
     column.width=Math.min(80,Math.ceil(required));
   }
+  const compactFields = Object.fromEntries(Object.entries(contract.cols).filter(([,col])=>Number.isInteger(col) && col>0).map(([key,col])=>[col,key]));
+  const compactRows = [];
+  for (let r=dataStartRow;r<=finalRowCount;r++) {
+    const stt = sheet.getRow(r).getCell(contract.cols.stt || 1).value;
+    if (typeof stt === 'number' && Number.isInteger(stt) && stt > 0) compactRows.push(r);
+  }
+  require('./compactWorksheetLayout.cjs').compactWorksheetLayout(sheet, {
+    headerRows:[headerRow], dataRows:compactRows, lastColumn:finalColumnCount,
+    fields:compactFields, dateColumns:[contract.cols.date,contract.cols.entryDate].filter(Boolean),
+    timeColumns:[...timeCols]
+  });
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   const preSerialized = typeof beforeSerialize === 'function'
     ? await beforeSerialize(workbook, {cols:contract.cols}) : undefined;
