@@ -87,3 +87,34 @@ replace(p,"  const response = await fetch(`\${BASE}\${path}`, {".replace('\\$','
     });
   }
   const response = await fetch(`\${BASE}\${path}`, {""".replace('\\$','$'))
+
+# Restore uses target metadata: JSON objects need JSON serialization, generated
+# columns must be recomputed by the engine rather than inserted.
+p='backend/scripts/restoreDatabaseBackupIntoTarget.js'
+replace(p,"    const columns=Object.keys(buffer[0]);\n    if(buffer.some((row)=>Object.keys(row).join('\\0')!==columns.join('\\0'))) throw new Error(`BACKUP_ROW_SHAPE_MISMATCH:${currentTable}`);","""    const originalColumns=Object.keys(buffer[0]);
+    if(buffer.some((row)=>Object.keys(row).join('\\0')!==originalColumns.join('\\0'))) throw new Error(`BACKUP_ROW_SHAPE_MISMATCH:${currentTable}`);
+    const [metadata]=await connection.query('SELECT COLUMN_NAME, DATA_TYPE, GENERATION_EXPRESSION FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=?',[currentTable]);
+    const byName=new Map(metadata.map(c=>[c.COLUMN_NAME,c]));
+    if(originalColumns.some(c=>!byName.has(c))) throw new Error('BACKUP_UNKNOWN_COLUMN:'+currentTable);
+    const columns=originalColumns.filter(c=>!byName.get(c).GENERATION_EXPRESSION);
+""")
+replace(p,"    const values=buffer.flatMap((row)=>columns.map((c)=>row[c]));","""    const values=buffer.flatMap(row=>columns.map(c=>{
+      const value=row[c];
+      if(value===null) return null;
+      if(byName.get(c).DATA_TYPE==='json') return JSON.stringify(value);
+      if(value && value.type==='Buffer' && Array.isArray(value.data)) return Buffer.from(value.data);
+      return value;
+    }));""")
+# Preserve JSON scalar vs SQL NULL and avoid driver-specific JSON parsing.
+p='backend/scripts/createDatabaseBackup.js'
+replace(p,"      let offset=0,count=0;","""      const [metadata]=await connection.query('SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? ORDER BY ORDINAL_POSITION',[table]);
+      const quote=c=>'`'+c.replace(/`/g,'``')+'`';
+      const projection=metadata.map(c=>c.DATA_TYPE==='json'?'CAST('+quote(c.COLUMN_NAME)+' AS CHAR) AS '+quote(c.COLUMN_NAME):quote(c.COLUMN_NAME)).join(',');
+      let offset=0,count=0;""")
+replace(p,"SELECT * FROM \`${table.replace(/`/g,'``')}\` LIMIT ? OFFSET ?","SELECT ${projection} FROM \`${table.replace(/`/g,'``')}\` LIMIT ? OFFSET ?")
+# New backups explicitly identify JSON text encoding; old V1 backups remain readable.
+replace(p,"format:'KTC_DB_JSONL_GZIP_V1',created_at","format:'KTC_DB_JSONL_GZIP_V1',json_encoding:'sql-text',created_at")
+p='backend/scripts/restoreDatabaseBackupIntoTarget.js'
+replace(p,"let currentTable=null, buffer=[];","let currentTable=null, buffer=[], jsonEncoding=null;")
+replace(p,"if(byName.get(c).DATA_TYPE==='json') return JSON.stringify(value);","if(byName.get(c).DATA_TYPE==='json') return jsonEncoding==='sql-text' ? value : JSON.stringify(value);")
+replace(p,"if(item.type==='schema') schemas.set(item.table,item.create_sql);","if(item.type==='meta') jsonEncoding=item.json_encoding;\n      if(item.type==='schema') schemas.set(item.table,item.create_sql);")
