@@ -1,0 +1,125 @@
+name: Isolated TiDB validation
+on:
+  push:
+    branches: [technical/frozen-v1-canonical-20261218]
+    paths: ['.github/workflows/isolated-tidb-validation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  tidb:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, workbook]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: '4000'
+      KTC_IT_DB_NAME: ktc_it_r02
+      KTC_IT_DB_USER: fixture
+      DB_SSL: 'false'
+      NODE_ENV: test
+      KTC_CLOUDFLARE_WORKER: 'false'
+      TIDB_DATABASE_URL: ''
+      TIDB_URL: ''
+      DATABASE_URL: ''
+      DB_URL: ''
+    steps:
+      - name: Restore exact canonical candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nan1233/worker-management-system/actions/artifacts/17208333339/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "9fae2df114ef5baa06c9f0b688944455c84f9580f4a45b4b889e9272ae7e8181  $RUNNER_TEMP/canonical.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/canonical.zip" -d "$RUNNER_TEMP/bundle"
+          git init .
+          git fetch "$RUNNER_TEMP/bundle/canonical.bundle" HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = c1e3b0f7e83bf1cb0c57915338d51c57b9aeb0e9
+          test "$(git rev-parse HEAD^{tree})" = 6f53f0a9531b8318410b0e794cd870c0bce624e6
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install backend dependencies
+        run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - name: Start disposable TiDB and verify identity
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          docker run -d --name ktc-tidb -p 127.0.0.1:4000:4000 pingcap/tidb:v8.5.3 --store=unistore --path=/tmp/ktc-tidb
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "KTC_IT_DB_PASSWORD=$KTC_IT_DB_PASSWORD" >> "$GITHUB_ENV"
+          cd backend
+          node <<'NODE'
+          const mysql=require('mysql2/promise');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            let c;
+            for(let i=0;i<90;i++){
+              try{c=await mysql.createConnection({host:'127.0.0.1',port:4000,user:'root',connectTimeout:2000});break}catch(e){await new Promise(r=>setTimeout(r,1000))}
+            }
+            assert(c,'TiDB unavailable');
+            try{
+              const [[v]]=await c.query('SELECT VERSION() AS version');
+              assert.match(v.version,/TiDB/i);
+              console.log(v.version);
+              await c.query('CREATE DATABASE ktc_it_r02 CHARACTER SET utf8mb4');
+              await c.query("CREATE USER 'fixture'@'%' IDENTIFIED BY '"+process.env.KTC_IT_DB_PASSWORD+"'");
+              await c.query("GRANT ALL ON ktc_it_r02.* TO 'fixture'@'%'");
+            }finally{await c.end()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Install workbook dependencies and real calculation engine
+        if: matrix.suite == 'workbook'
+        run: |
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc
+          libreoffice --version
+      - name: Integration and guarded schema migration replay
+        if: matrix.suite == 'integration'
+        working-directory: backend
+        run: |
+          set -o pipefail
+          node tests/integration/run-all.js 2>&1 | tee ../evidence/integration.log
+      - name: Verify canonical schema
+        if: matrix.suite == 'integration'
+        working-directory: backend
+        run: |
+          set -o pipefail
+          DB_HOST=127.0.0.1 DB_PORT=4000 DB_NAME=ktc_it_r02 DB_USER=fixture DB_PASSWORD="$KTC_IT_DB_PASSWORD" node scripts/verifyDatabaseSchema.js 2>&1 | tee ../evidence/schema.log
+      - name: Generate CAN and EP approved accounting fixtures
+        if: matrix.suite == 'workbook'
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          export KTC_TEST_CAN_PARTICIPATION=1 KTC_TEST_EP_PARTICIPATION=1
+          export KTC_CAN_WORKBOOK_FIXTURE="$RUNNER_TEMP/can.json" KTC_EP_WORKBOOK_FIXTURE="$RUNNER_TEMP/ep.json" KTC_EP_ACTIVE_WORKBOOK_FIXTURE="$RUNNER_TEMP/ep-active.json"
+          printf '%s\n' "KTC_CAN_WORKBOOK_FIXTURE=$KTC_CAN_WORKBOOK_FIXTURE" "KTC_EP_WORKBOOK_FIXTURE=$KTC_EP_WORKBOOK_FIXTURE" "KTC_EP_ACTIVE_WORKBOOK_FIXTURE=$KTC_EP_ACTIVE_WORKBOOK_FIXTURE" >> "$GITHUB_ENV"
+          node --test --test-name-pattern='^Active CAN|^Active EP|^EP|^quantity precision boundary' tests/integration/manual-process-lifecycle.http.test.js 2>&1 | tee ../evidence/fixtures.log
+          test -s "$KTC_CAN_WORKBOOK_FIXTURE"
+          test -s "$KTC_EP_WORKBOOK_FIXTURE"
+          test -s "$KTC_EP_ACTIVE_WORKBOOK_FIXTURE"
+      - name: Execute four previously skipped workbook regressions
+        if: matrix.suite == 'workbook'
+        working-directory: desktop
+        run: |
+          set -o pipefail
+          node --test --test-name-pattern='^(CAN|EP) (disposable database workbook|actual spreadsheet recalculation)' tests/workbook1-process-export.test.cjs 2>&1 | tee ../evidence/workbook.log
+      - name: Collect disposable TiDB logs and cleanup
+        if: always()
+        run: |
+          mkdir -p evidence
+          docker logs ktc-tidb > evidence/tidb.log 2>&1 || true
+          docker rm -f ktc-tidb || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tidb-${{ matrix.suite }}-evidence
+          path: evidence/
+          retention-days: 30
