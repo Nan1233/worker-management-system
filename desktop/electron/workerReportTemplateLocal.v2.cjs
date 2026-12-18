@@ -979,6 +979,10 @@ async function buildWorkerProcessWorkbook({ appPath, processCode, processName, d
   reports.sort((a, b) => String(a?.work_date || '').localeCompare(String(b?.work_date || '')) || number(a?.id) - number(b?.id));
   appendColumnsForUnmatchedTypes(sheet, headerRow, contract, reports, processData, code);
 
+  // Preserve report identity when the worker template has no mapped ID.
+  if (['SX3', 'CVK'].includes(code) && !contract.cols.id) {
+    contract.cols.id = insertContractColumn(sheet, headerRow, contract, sheet.columnCount, 'ID', { hidden: true });
+  }
   addDerivedColumns(sheet, headerRow, contract);
   const workTimeColumn = insertContractColumn(sheet, headerRow, contract, contract.cols.shift, 'Thời gian làm việc', { width: 14, hidden: true });
 contract.cols.workTime = workTimeColumn;
