@@ -7,6 +7,7 @@
     "nodejs_compat",
     "nodejs_compat_populate_process_env"
   ],
+  "rules": [{ "type": "Data", "globs": ["**/*.xlsx"], "fallthrough": true }],
   "workers_dev": true,
   "previews": {},
   "keep_vars": true,
@@ -36,6 +37,7 @@
     "KTC_RUN_MASTER_DATA_BOOTSTRAP": "false",
     "KTC_RUN_BUILD_DB_MIGRATIONS": "false",
     "KTC_RUN_KQD_REPAIR": "false",
+    "KTC_BROWSER_V6_EXCEL_ENABLED": "false",
     "ENABLE_PROCESS_EXCEL_EXPORT": "true",
     "ENABLE_SERVER_COMPANY_EXCEL": "false",
     "ENABLE_SERVER_HEAVY_EXCEL": "false",

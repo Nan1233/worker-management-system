@@ -33,8 +33,11 @@ if (!fs.existsSync(excelDateSource) || !entries.some(entry => entry?.from === '.
   throw new Error('[KTC] Missing packaged shared Excel date key.');
 }
 
+const monthlySource = fs.readFileSync(path.resolve(__dirname,'../electron/monthlyWorkbookLocal.cjs'),'utf8');
+if (!monthlySource.includes("require('./excelSyncRuntimeContract.cjs')")) throw new Error('Monthly workbook missing shared runtime contract');
 const runtimeConsumers = [
-  path.resolve(__dirname, '../electron/monthlyWorkbookLocal.cjs'),
+  path.resolve(__dirname, '../electron/excelSyncRuntimeContract.cjs'),
+  path.resolve(__dirname, '../electron/excelSyncDesktopContract.cjs'),
   path.resolve(__dirname, '../electron/excelDbSync.cjs')
 ];
 for (const file of runtimeConsumers) {

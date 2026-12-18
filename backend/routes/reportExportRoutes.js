@@ -117,6 +117,36 @@ function exportProcessExcelController(req, res, next) {
   return callNodeExport(req, res, next, desktopController, 'exportProcess');
 }
 
+const { createBrowserV6DataHandler } = require('../services/browserV6DataHandler');
+const { PROCESS_CODES } = require('../services/bulkCompanyExcelDataService');
+const browserV6Data = createBrowserV6DataHandler({
+  query: (sql, params) => db.promise().query(sql, params).then(([rows]) => rows),
+  assertAccess: assertActorProcessAccess,
+  buildData: companyExcelDataController._buildCompanyData,
+  codes: PROCESS_CODES
+});
+router.get('/export-excel/browser-v6/status', authMiddleware, roles, canExport, (req,res) => {
+  res.setHeader('Cache-Control','private, no-store');
+  return res.json({success:true,enabled:process.env.KTC_BROWSER_V6_EXCEL_ENABLED === 'true'});
+});
+router.post('/export-excel/browser-v6/data', authMiddleware, roles, canExport,
+  exportRequestGuard, expensiveUserLimiter, (req, res, next) => {
+    if (process.env.KTC_BROWSER_V6_EXCEL_ENABLED !== 'true') return disabled(req, res);
+    return browserV6Data(req, res, next);
+  });
+
+const { createBrowserV6TemplateHandler } = require('../services/browserV6TemplateHandler');
+const browserV6Template = createBrowserV6TemplateHandler({
+  query: (sql, params) => db.promise().query(sql, params).then(([rows]) => rows),
+  assertAccess: assertActorProcessAccess,
+  readTemplate: async name => globalThis.__KTC_PRIVATE_V6_TEMPLATES?.[name]
+});
+router.post('/export-excel/browser-v6/template', authMiddleware, roles, canExport,
+  expensiveUserLimiter, (req,res,next) => {
+    if (process.env.KTC_BROWSER_V6_EXCEL_ENABLED !== 'true') return disabled(req,res);
+    return browserV6Template(req,res,next);
+  });
+
 router.get('/export-excel/company-status', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, (req, res) => res.json({
   success: true,
   version: 'desktop-monthly-excel',

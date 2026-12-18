@@ -18,6 +18,7 @@ async function allCanonicalProcessIds(){
 async function assertCompanyScope(actor){ await assertProcessesScope(actor,await allCanonicalProcessIds(),{action:'COMPANY_EXPORT'}); }
 
 async function sendWorkbook(res, result, extraHeader, getHeaderValue) {
+  try {
   const stat=await fs.stat(result.path);
   res.status(200);
   res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -27,6 +28,9 @@ async function sendWorkbook(res, result, extraHeader, getHeaderValue) {
   res.setHeader('Access-Control-Expose-Headers',`Content-Disposition, ${extraHeader}`);
   res.setHeader(extraHeader,encodeURIComponent(getHeaderValue()));
   await pipeline(fsSync.createReadStream(result.path),res);
+  } finally {
+    if (result.archiveDirectory) await fs.rm(result.archiveDirectory, { recursive: true, force: true });
+  }
 }
 
 function sendJobError(res, error, fallback) {
@@ -56,7 +60,7 @@ exports.exportProcess = async (req,res) => {
     const yearMonth=selectedDate.slice(0,7);
     // Luôn tạo workbook cho công đoạn đang hoạt động, kể cả tháng chưa có
     // báo cáo đã duyệt. Service sẽ dựng file mẫu rỗng đúng kỳ.
-    const result=await excelJobManager.run('process',{yearMonth,processId});
+    const result=await excelJobManager.run('process',{yearMonth,processId,actor:req.user});
     await sendWorkbook(res,result,'X-KTC-Process-Name',()=>result.processName);
   } catch(error){console.error('EXPORT DESKTOP PROCESS EXCEL ERROR:',error);return sendJobError(res,error,'Không thể tạo file Excel công đoạn');}
 };

@@ -6,7 +6,7 @@ const number = (value) => {
   return Number.isFinite(result) ? result : 0;
 };
 
-const { parseJsonArray: parseArray, hasMachineReference: hasMachineOf, appendDeductionEntry } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
+const { parseJsonArray: parseArray, hasMachineReference: hasMachineOf, appendDeductionEntry } = (typeof process !== 'undefined' && process.versions?.node && typeof process.resourcesPath === 'string' ? require('./sharedDesktopResource.cjs').loadSharedResource('productionMetricPrimitives.cjs') : require('../../shared/productionMetricPrimitives.cjs'));
 
 const machineLinesOf = (report) => {
   if (Array.isArray(report?.machineLines)) return report.machineLines;

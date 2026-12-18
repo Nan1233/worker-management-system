@@ -152,7 +152,53 @@ async function applyCurrentDbMasterData(reports) {
   return reports;
 }
 
+async function buildV6ProcessWorkbook(yearMonth, options) {
+  const processId = Number(options.processId);
+  if (!options.actor || !Number.isSafeInteger(processId) || processId <= 0) {
+    throw Object.assign(new Error('Authenticated actor and process ID required'), { statusCode: 403 });
+  }
+  const code = String(options.processCode || '').trim().toUpperCase();
+  // Resolve the requested identity on the server; reject ambiguous codes.
+  const matches = await query('SELECT id FROM processes WHERE UPPER(TRIM(process_code)) = ?', [code]);
+  if (matches.length !== 1 || Number(matches[0].id) !== processId) {
+    throw Object.assign(new Error('Export process identity mismatch'), { statusCode: 403 });
+  }
+  const { buildWebV6Workbook } = require('./webV6ExcelExportAdapter');
+  const { createWebV6TemplateProvider } = require('./webV6TemplateProvider');
+  const built = await buildWebV6Workbook({
+    yearMonth, actor: options.actor, processCode: code,
+    templateProvider: createWebV6TemplateProvider()
+  });
+  const exportRoot = options.exportRoot || path.join(process.cwd(), 'exports-process');
+  const fileName = options.fileName || built.fileName;
+  if (!fileName || path.basename(fileName) !== fileName || !fileName.endsWith('.xlsx')) {
+    throw new Error('Invalid workbook filename');
+  }
+  await fs.mkdir(exportRoot, { recursive: true });
+  const archiveDirectory = await fs.mkdtemp(path.join(exportRoot, 'v6-'));
+  const archivePath = path.join(archiveDirectory, fileName);
+  try {
+    await fs.writeFile(archivePath, built.buffer, { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    await fs.rm(archiveDirectory, { recursive: true, force: true });
+    throw error;
+  }
+  return {
+    archivePath, archiveDirectory, fileName, processCode: code,
+    templateFile: built.templateFile,
+    templateSheet: built.templateSheet,
+    templateHeaderRow: built.templateHeaderRow ?? built.headerRow ?? null,
+    dataStartRow: built.dataStartRow ?? null,
+    reportCount: built.reportCount,
+    rowCount: built.rowCount ?? null,
+    removedBrokenFormulas: built.removedBrokenFormulas ?? 0
+  };
+}
+
 async function buildTemplateDrivenProcessWorkbook(reports, yearMonth, options = {}) {
+  if (process.env.KTC_WEB_V6_EXCEL_ENABLED === 'true') {
+    return buildV6ProcessWorkbook(yearMonth, options);
+  }
   const processCode = String(reports?.[0]?.process_code || options.processCode || '').toUpperCase();
   if (['GC','MAI','DO','XLBV','EP','CAN'].includes(processCode)) {
     await hydrateExportDetailFallbacks(reports);
