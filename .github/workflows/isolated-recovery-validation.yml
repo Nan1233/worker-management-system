@@ -1,0 +1,189 @@
+name: Isolated recovery validation
+on:
+  push:
+    branches: [technical/frozen-v1-canonical-20261218]
+    paths: ['.github/workflows/isolated-recovery-validation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KTC_IT_DB_HOST: 127.0.0.1
+      KTC_IT_DB_PORT: '4000'
+      KTC_IT_DB_NAME: ktc_it_recovery
+      KTC_IT_DB_USER: fixture
+      DB_SSL: 'false'
+      NODE_ENV: test
+      KTC_ENVIRONMENT: main
+      KTC_CLOUDFLARE_WORKER: 'false'
+      TIDB_DATABASE_URL: ''
+      TIDB_URL: ''
+      DATABASE_URL: ''
+      DB_URL: ''
+    steps:
+      - name: Restore exact canonical candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nan1233/worker-management-system/actions/artifacts/17208333339/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "9fae2df114ef5baa06c9f0b688944455c84f9580f4a45b4b889e9272ae7e8181  $RUNNER_TEMP/canonical.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/canonical.zip" -d "$RUNNER_TEMP/bundle"
+          git init .
+          git fetch "$RUNNER_TEMP/bundle/canonical.bundle" HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = c1e3b0f7e83bf1cb0c57915338d51c57b9aeb0e9
+          test "$(git rev-parse HEAD^{tree})" = 6f53f0a9531b8318410b0e794cd870c0bce624e6
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply explicit TiDB migration compatibility candidate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/migrations/062_gc_machine_participation_intervals.sql')
+          s=p.read_text()
+          for table in ['production_temp_machine_lines','production_report_machine_lines']:
+              old=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code,\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
+              new=f"ALTER TABLE {table}\n  ADD COLUMN participation_start_at DATETIME(3) NULL AFTER machine_code;\nALTER TABLE {table}\n  ADD COLUMN participation_end_at DATETIME(3) NULL AFTER participation_start_at;"
+              assert s.count(old)==1
+              s=s.replace(old,new)
+          p.write_text(s)
+          PY
+          mkdir -p evidence
+          git diff --check
+          git diff -- backend/migrations/062_gc_machine_participation_intervals.sql > evidence/migration-062-candidate.patch
+          git hash-object backend/migrations/062_gc_machine_participation_intervals.sql
+      - name: Install backend dependencies
+        run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - name: Start disposable TiDB and verify identity
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          docker run -d --name ktc-tidb -p 127.0.0.1:4000:4000 pingcap/tidb:v8.5.3 --store=unistore --path=/tmp/ktc-tidb
+          export KTC_IT_DB_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$KTC_IT_DB_PASSWORD"
+          echo "KTC_IT_DB_PASSWORD=$KTC_IT_DB_PASSWORD" >> "$GITHUB_ENV"
+          cd backend
+          node <<'NODE'
+          const mysql=require('mysql2/promise');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            let c;
+            for(let i=0;i<90;i++){
+              try{c=await mysql.createConnection({host:'127.0.0.1',port:4000,user:'root',connectTimeout:2000});break}catch(e){await new Promise(r=>setTimeout(r,1000))}
+            }
+            assert(c,'TiDB unavailable');
+            try{
+              const [[v]]=await c.query('SELECT VERSION() AS version');
+              assert.match(v.version,/TiDB/i);
+              console.log(v.version);
+              await c.query('CREATE DATABASE ktc_it_recovery CHARACTER SET utf8mb4');
+              await c.query("CREATE USER 'fixture'@'%' IDENTIFIED BY '"+process.env.KTC_IT_DB_PASSWORD+"'");
+              await c.query("GRANT ALL ON ktc_it_recovery.* TO 'fixture'@'%'");
+            }finally{await c.end()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Start independent restore instance and seed synthetic accounting
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          docker run -d --name ktc-restore -p 127.0.0.1:4001:4000 pingcap/tidb:v8.5.3 --store=unistore --path=/tmp/ktc-restore
+          export KTC_RESTORE_DB_PASSWORD="$(openssl rand -hex 24)"
+          export KTC_BACKUP_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          for key in KTC_RESTORE_DB_PASSWORD KTC_BACKUP_ENCRYPTION_KEY; do
+            echo "::add-mask::${!key}"
+            echo "$key=${!key}" >> "$GITHUB_ENV"
+          done
+          node <<'NODE'
+          const mysql=require('mysql2/promise'),assert=require('node:assert/strict');
+          (async()=>{let c;for(let i=0;i<90;i++){try{c=await mysql.createConnection({host:'127.0.0.1',port:4001,user:'root',connectTimeout:2000});break}catch{await new Promise(r=>setTimeout(r,1000))}}
+          assert(c);try{const [[v]]=await c.query('SELECT VERSION() AS version');assert.match(v.version,/TiDB/i);await c.query("CREATE USER 'restore_fixture'@'%' IDENTIFIED BY '"+process.env.KTC_RESTORE_DB_PASSWORD+"'");await c.query("GRANT ALL ON *.* TO 'restore_fixture'@'%'");}finally{await c.end()}})().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+          export KTC_TEST_CAN_PARTICIPATION=1 KTC_TEST_EP_PARTICIPATION=1
+          node --test --test-name-pattern='^Active CAN|^Active EP|^EP: review transitions' tests/integration/manual-process-lifecycle.http.test.js 2>&1 | tee ../evidence/seed.log
+          {
+            echo "DB_HOST=127.0.0.1"
+            echo "DB_PORT=4000"
+            echo "DB_NAME=ktc_it_recovery"
+            echo "DB_USER=fixture"
+            echo "DB_PASSWORD=$KTC_IT_DB_PASSWORD"
+            echo "KTC_RESTORE_DB_HOST=127.0.0.1"
+            echo "KTC_RESTORE_DB_PORT=4001"
+            echo "KTC_RESTORE_DB_USER=restore_fixture"
+            echo "KTC_RESTORE_DB_NAME=ktc_recovery_rehearsal"
+            echo "KTC_RESTORE_DB_SSL=false"
+            echo "KTC_BACKUP_DIR=$RUNNER_TEMP/recovery-backup"
+            echo "KTC_RESTORE_STATE_DIR=$RUNNER_TEMP/recovery-state"
+          } >> "$GITHUB_ENV"
+      - name: Encrypted backup integrity and staged restore
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          node scripts/createDatabaseBackup.js | tee ../evidence/backup.log
+          file="$(find "$KTC_BACKUP_DIR" -name '*.jsonl.gz.enc' -type f)"
+          test -f "$file"
+          (cd "$KTC_BACKUP_DIR"; sha256sum -c "$(basename "$file").sha256")
+          node scripts/drillDatabaseBackup.js "$file" | tee ../evidence/drill.log
+          echo "RECOVERY_FILE=$file" >> "$GITHUB_ENV"
+          echo "KTC_INCIDENT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - name: Restore and compare independent database
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          node scripts/rehearseDatabaseRestore.js --file "$RECOVERY_FILE" | tee ../evidence/restore.log
+          node <<'NODE'
+          const mysql=require('mysql2/promise'),fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+          const e=process.env;
+          (async()=>{
+          const states=fs.readdirSync(e.KTC_RESTORE_STATE_DIR).filter(n=>n.endsWith('.json'));assert.equal(states.length,1);
+          const state=JSON.parse(fs.readFileSync(e.KTC_RESTORE_STATE_DIR+'/'+states[0]));
+          assert.equal(state.finalState,'VERIFIED_NOT_ACTIVATED');assert.equal(state.cutoverPerformed,false);
+          const src=await mysql.createConnection({host:'127.0.0.1',port:4000,user:e.DB_USER,password:e.DB_PASSWORD,database:e.DB_NAME});
+          const dst=await mysql.createConnection({host:'127.0.0.1',port:4001,user:e.KTC_RESTORE_DB_USER,password:e.KTC_RESTORE_DB_PASSWORD,database:state.targetDb});
+          try{
+          const tables=async c=>(await c.query('SHOW TABLES'))[0].map(r=>Object.values(r)[0]).sort();
+          const names=await tables(src);assert.deepEqual(await tables(dst),names);
+          const result={tables:{},state,metrics:require('./services/disasterRestoreLifecycleService').calculateRecoveryMetrics(state)};
+          for(const t of names){
+            assert.match(t,/^[A-Za-z0-9_]+$/);
+            const shape=async c=>{const [cols]=await c.query('SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,EXTRA,GENERATION_EXPRESSION FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? ORDER BY ORDINAL_POSITION',[t]);const [idx]=await c.query('SELECT INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name=? ORDER BY INDEX_NAME,SEQ_IN_INDEX',[t]);return {cols,idx}};
+            assert.deepEqual(await shape(dst),await shape(src),t+' schema');
+            const rows=async c=>(await c.query('SELECT * FROM '+t))[0].map(r=>JSON.stringify(r)).sort();
+            const a=await rows(src),b=await rows(dst);assert.equal(a.length,b.length,t+' count');
+            if(t!=='user_sessions')assert.deepEqual(b,a,t+' data');
+            result.tables[t]={rows:a.length,sha256:crypto.createHash('sha256').update(JSON.stringify(a)).digest('hex'),comparison:t==='user_sessions'?'count; sessions intentionally invalidated':'exact'};
+          }
+          for(const t of ['production_reports','production_report_machine_lines','production_report_defects','production_report_deductions','production_report_snapshots'])assert(result.tables[t]?.rows>0,t+' must contain synthetic witnesses');
+          fs.writeFileSync('../evidence/comparison.json',JSON.stringify(result,null,2));
+          }finally{await src.end();await dst.end()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Reject corrupted backup and same-target restore
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/corrupt"
+          cp "$RECOVERY_FILE"* "$RUNNER_TEMP/corrupt/"
+          bad="$RUNNER_TEMP/corrupt/$(basename "$RECOVERY_FILE")"
+          printf 'corrupt' >> "$bad"
+          if node scripts/rehearseDatabaseRestore.js --file "$bad" > ../evidence/corrupt-rejection.log 2>&1; then exit 1; fi
+          if KTC_RESTORE_DB_PORT=4000 KTC_RESTORE_DB_NAME="$DB_NAME" node scripts/rehearseDatabaseRestore.js --file "$RECOVERY_FILE" > ../evidence/same-target-rejection.log 2>&1; then exit 1; fi
+          echo 'Staged failure rejection only; operational rollback and service RTO remain NOT_RUN.'
+      - name: Cleanup
+        if: always()
+        run: |
+          mkdir -p evidence
+          docker logs ktc-tidb > evidence/source-tidb.log 2>&1 || true
+          docker logs ktc-restore > evidence/target-tidb.log 2>&1 || true
+          docker rm -f ktc-tidb ktc-restore || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-recovery-evidence
+          path: evidence/
+          retention-days: 30
