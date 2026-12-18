@@ -1,54 +1,64 @@
-name: Frozen canonical validation
+name: Frozen canonical remaining gates
 on:
   push:
     branches: [technical/frozen-v1-canonical-20261218]
 permissions:
   contents: read
+  actions: read
 jobs:
-  canonical:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 9cb0efba98679a6640d43fe0d01abbb4f309d7a0
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: a56d1c90a1f71e8af44668be67311ea46e2cef8d
-          path: frozen-docs
-          persist-credentials: false
-      - name: Verify and integrate
+  remaining:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            suite: desktop
+          - os: windows-latest
+            suite: packaging
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
         shell: bash
+    steps:
+      - name: Download exact artifact and verify digest
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mv frozen-docs/docs/p0-remediation-preparation/B03-B04-integrated-trust.patch "$RUNNER_TEMP/integrated.patch"
-          rm -rf frozen-docs
-          test "$(git rev-parse HEAD)" = 9cb0efba98679a6640d43fe0d01abbb4f309d7a0
-          test "$(git rev-parse HEAD^{tree})" = c02ecd0aeb5a723a7e5425dc7f317dcbe263d7b0
-          test "$(git hash-object "$RUNNER_TEMP/integrated.patch")" = 0309b1f1937dcd264b28abf9e0e1a5802b675e95
-          test "$(grep -c '^diff --git ' "$RUNNER_TEMP/integrated.patch")" = 47
-          git apply --check "$RUNNER_TEMP/integrated.patch"
-          git apply --index "$RUNNER_TEMP/integrated.patch"
-          git diff --cached --check
-          test "$(git diff --cached --name-only --diff-filter=A | wc -l)" = 25
-          test "$(git diff --cached --name-only --diff-filter=M | wc -l)" = 22
-          git -c user.name=KTC-validation -c user.email=validation@example.invalid commit -m "Local canonical candidate"
-          git rev-parse HEAD HEAD^{tree}
-          git bundle create "$RUNNER_TEMP/canonical.bundle" HEAD
+          gh api repos/Nan1233/worker-management-system/actions/artifacts/17207998952/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "b2a3e829e90d1ec8a8a60c1d6c100b427291be46dc511ca37d2fd57fafe1a524  $RUNNER_TEMP/canonical.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/canonical.zip" -d "$RUNNER_TEMP/bundle"
+          git init .
+          git fetch "$RUNNER_TEMP/bundle/canonical.bundle" HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = c1e3b0f7e83bf1cb0c57915338d51c57b9aeb0e9
+          test "$(git rev-parse HEAD^{tree})" = 6f53f0a9531b8318410b0e794cd870c0bce624e6
+          test "$(git rev-parse HEAD^)" = 9cb0efba98679a6640d43fe0d01abbb4f309d7a0
+          test "$(git rev-parse HEAD^^{tree})" = c02ecd0aeb5a723a7e5425dc7f317dcbe263d7b0
+          git diff --check HEAD^ HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Portable regression
+      - name: Install dependencies
+        run: npm ci --prefix desktop
+      - name: Full desktop check
+        if: matrix.suite == 'desktop'
+        run: npm --prefix desktop run check
+      - name: Excel smoke
+        if: matrix.suite == 'desktop' && !cancelled()
+        run: npm --prefix desktop run smoke:excel
+      - name: Windows package without publication
+        if: matrix.suite == 'packaging'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
-          npm --prefix desktop run test:recovery-trust
-          node --test desktop/tests/{bundled-frontend,packaging-sync,release-signing,deployment-profile,startup-crash-diagnostics,startup-performance,task18-updater-exit}.test.cjs
-          node desktop/scripts/checkPlatformPaths.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: canonical-bundle
-          path: ${{ runner.temp }}/canonical.bundle
-          if-no-files-found: warn
-          retention-days: 3
+          cd desktop
+          npx --no-install electron-builder --win nsis portable --x64 --config.asar=true --publish never
+      - name: Inspect actual ASAR and unsigned native evidence
+        if: matrix.suite == 'packaging'
+        run: |
+          cd desktop
+          node -e "const fs=require('fs'),p=require('path'),a=require('@electron/asar');const f=p.resolve('dist/win-unpacked/resources/app.asar');const entries=a.listPackage(f);for(const n of ['electron/launcher.cjs','electron/autoUpdate.cjs','electron/windowsSignature.cjs','electron/installerTrust.cjs','electron/updateMetadataTrust.cjs','node_modules/electron-updater/package.json']){if(!entries.includes('/'+n)&&!entries.includes(n))throw Error('Missing '+n)};console.log('ASAR runtime entries verified')"
+          powershell.exe -NoProfile -NonInteractive -Command 'Get-ChildItem dist -Filter *.exe | Get-AuthenticodeSignature | Select-Object Path,Status | Format-List'
+          echo 'Unsigned isolated packaging is not official signing or native lifecycle acceptance.'
