@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const Module = require('node:module');
 const ExcelJS = require('exceljs');
+const fs = require('node:fs');
 const root = path.resolve(__dirname, '../..');
 process.env.NODE_PATH = [path.join(root, 'backend/node_modules'), process.env.NODE_PATH].filter(Boolean).join(path.delimiter);
 Module._initPaths();
@@ -116,6 +117,19 @@ for (const code of Object.keys(defectCodes)) {
       b.worksheets.filter(sheet => sheet.state === 'visible').forEach(sheet => sheet.eachRow(row => row.eachCell(cell => values.push(cell.value))));
       assert.ok(values.includes('49-001'), 'worker identity must survive export');
       assert.ok(values.includes('P01'), 'product identity must survive export');
+      assert.ok(values.includes(101), 'numeric report ID must survive export');
     }
   });
 }
+
+test('Render repository-root packaging and approved-only SQL contract', () => {
+  const render = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  assert.match(render, /rootDir: \./);
+  assert.match(render, /npm ci --prefix backend/);
+  assert.match(render, /NODE_PATH=.*backend\/node_modules/);
+  const source = fs.readFileSync(path.join(root, 'backend/services/bulkCompanyExcelDataService.js'), 'utf8');
+  assert.ok(source.includes("WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'"));
+  for (const name of ['Workbook1.xlsx','03_MAU_KIEM_1.xlsx','04_MAU_KIEM_2.xlsx','Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx']) {
+    assert.ok(fs.statSync(path.join(root, 'backend/templates', name)).size > 0);
+  }
+});
