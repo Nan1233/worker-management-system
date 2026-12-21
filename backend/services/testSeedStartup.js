@@ -56,8 +56,28 @@ async function initializeTestSeed(pool, env = process.env) {
   } finally {
     await connection.release();
   }
-  // Master and report batching require a durable, bounded scheduler.
-  // Fail closed rather than start an unbounded Worker invocation.
-  throw new Error('TEST_SEED_BATCH_SCHEDULER_REQUIRED');
+  const firstDate = await loadFixedSeedWindow(pool,env);
+  const stages = [
+    ['ktc-test-workers-v1',require('./testSeedWorkers').seedTestWorkers],
+    ['ktc-test-management-v1',require('./testSeedManagement').seedTestManagement],
+    ['ktc-test-worker-processes-v1',require('./testSeedWorkerProcesses').seedTestWorkerProcesses],
+    ['ktc-test-production-masters-v1',require('./testSeedProductionMasters').seedTestProductionMasters]
+  ];
+  for (const [key,seed] of stages) {
+    const lease = await pool.getConnection();
+    let done;
+    try {
+      await assertTestSeedIdentity(lease,env);
+      const [rows] = await lease.query('SELECT completed_at FROM ktc_test_seed_runs WHERE seed_key=?',[key]);
+      done = rows.length === 1 && rows[0].completed_at != null;
+    } finally { await lease.release(); }
+    if (!done) {
+      await seed(pool,env);
+      return {status:'partial',stage:key,firstDate};
+    }
+  }
+  // Do not build an unbounded plan inside a Worker invocation.
+  // The durable scheduler must materialize bounded plan slices first.
+  return {status:'blocked',reason:'BOUNDED_PLAN_SCHEDULER_REQUIRED',firstDate};
 }
 module.exports = { initializeTestSeed, runProductionBatch, loadFixedSeedWindow };
