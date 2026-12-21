@@ -10,6 +10,8 @@ function fixture({name=env.KTC_TEST_SEED_DATABASE, completed=null, conflict=fals
   const connection={
     async query(sql, params) {
       calls.push(sql);
+      if(sql.startsWith('SELECT COLUMN_NAME')) return [[{COLUMN_NAME:'write_seq'}]];
+      if(sql.startsWith('SELECT COLUMN_TYPE')) return [[{COLUMN_TYPE:'bigint unsigned',IS_NULLABLE:'NO',COLUMN_DEFAULT:'0'}]];
       if(sql.startsWith('SELECT DATABASE')) return [[{db_name:name}]];
       if(sql.includes('ktc_test_seed_leases') && sql.startsWith('SELECT')) return [stale?[]:[{seed_key:'ktc-test-v1'}]];
       if(sql.startsWith('UPDATE ktc_test_seed_leases')) return [{affectedRows:1}];
