@@ -12,6 +12,18 @@ async function provisionTestSeedLedger(pool, env = process.env) {
     await connection.query(
       'CREATE TABLE IF NOT EXISTS ktc_test_seed_leases (seed_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, owner_token VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, fence BIGINT UNSIGNED NOT NULL, write_seq BIGINT UNSIGNED NOT NULL DEFAULT 0, expires_at DATETIME(6) NOT NULL) ENGINE=InnoDB'
     );
+    await assertTestSeedIdentity(connection, env);
+    const [columns] = await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ktc_test_seed_leases' AND COLUMN_NAME='write_seq'");
+    if (columns.length===0) {
+      await assertTestSeedIdentity(connection, env);
+      try {
+        await connection.query('ALTER TABLE ktc_test_seed_leases ADD COLUMN write_seq BIGINT UNSIGNED NOT NULL DEFAULT 0');
+      } catch (error) {
+        if (error?.code !== 'ER_DUP_FIELDNAME' && Number(error?.errno)!==1060) throw error;
+      }
+    }
+    const [verified] = await connection.query("SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ktc_test_seed_leases' AND COLUMN_NAME='write_seq'");
+    if (verified.length!==1 || !/^bigint(?:\\(\\d+\\))? unsigned$/i.test(verified[0].COLUMN_TYPE) || verified[0].IS_NULLABLE!=='NO' || String(verified[0].COLUMN_DEFAULT)!=='0') throw new Error('TEST_SEED_LEASE_SCHEMA_INVALID');
   } finally {
     await connection.release();
   }
