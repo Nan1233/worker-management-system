@@ -1,10 +1,10 @@
 const { query, getConnection, beginTransaction, commit } = require("../models/productionTempModelShared");
 
-function createSubmissionAuditWriter(rollbackOrThrow) {
+function createSubmissionAuditWriter(rollbackOrThrow, { acquireConnection = getConnection } = {}) {
 const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey }) => {
     const ids = [...new Set((tempIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
     if (!ids.length) return;
-    const connection = await getConnection();
+    const connection = await acquireConnection();
     try {
         await beginTransaction(connection);
         const marks = ids.map(() => "?").join(",");
