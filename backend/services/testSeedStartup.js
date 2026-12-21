@@ -104,7 +104,7 @@ async function advanceTestSeed(pool, env, seedLease) {
       done = rows.length === 1 && rows[0].completed_at != null;
     } finally { await lease.release(); }
     if (!done) {
-      await seed(pool,env,seedLease);
+      await seed(pool,env,seedLease,firstDate);
       return {status:'partial',stage:key,firstDate};
     }
   }
