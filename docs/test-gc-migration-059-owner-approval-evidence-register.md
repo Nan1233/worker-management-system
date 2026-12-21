@@ -2,7 +2,8 @@
 
 **Form status:** DRAFT / UNVERIFIED — this template is not an approval.  
 **PR / branch:** #415 (Draft) / `fix/test-seed-outside-worker-20261221`  
-**Documentation baseline:** `7487e788d7a5b07e033111f3235b91e6860aa072`  
+**Acceptance dossier baseline:** `7487e788d7a5b07e033111f3235b91e6860aa072`  
+**Source baseline (mock evidence):** `ca00677ac9c49a2a7300afb3f1485886553db16c`  
 **Target database (proposed only):** `worker_management_test`  
 **Safety:** `DO_NOT_RELEASE = TRUE`. No SQL, migration, seed, tests, workflow, DB connection, deployment, merge, publication or MAIN change is authorized here.
 
@@ -13,7 +14,7 @@ See [migration 059 acceptance dossier](./test-gc-migration-059-acceptance-dossie
 - Enter only independently verified facts with an evidence reference, verifier identity, observation timestamp and scope. `PENDING` is not evidence.
 - Do not store DB passwords, tokens, private keys, raw connection strings or personal secrets in Git. Store restricted evidence securely; record only a redacted locator and checksum if permitted.
 - The reviewer must ensure evidence refers to the **same** TEST cluster, DB, schema, mapping and intended execution commit; stale or MAIN evidence is not acceptable.
-- An Owner signature/approval is separate from `KTC_TEST_GC_MAPPING_APPROVED=true`; environment flags alone cannot prove approval.
+- An Owner signature/approval is separate from `KTC_TEST_GC_MAPPING_APPROVED=true`; environment flags alone cannot prove approval. The manual helper also refuses execution if `KTC_CLOUDFLARE_WORKER=true` or `globalThis.__KTC_CLOUDFLARE_WORKER` is truthy.
 - A backup is not proof of successful restore. DDL and DML are not one atomic rollback unit. No automatic drop, restore or retry.
 - Each field defaults to `PENDING` or `UNVERIFIED`. Gate closure requires a separate explicit decision with supporting evidence.
 
@@ -29,8 +30,9 @@ See [migration 059 acceptance dossier](./test-gc-migration-059-acceptance-dossie
 | `KTC_TEST_SEED_ENABLED=true` configuration evidence | **UNVERIFIED** |
 | `KTC_TEST_SEED_DATABASE` and `DB_NAME` configuration evidence | **UNVERIFIED** |
 | TEST-only grants / proof of MAIN denial | **UNVERIFIED** |
-| Worker auto-invocation exclusion evidence | **UNVERIFIED** |
-| Tables, required columns and existing `gc_work_type` schema evidence | **UNVERIFIED** |
+| Worker auto-invocation exclusion evidence and both Worker guards | **UNVERIFIED** |
+| Tables `machines`/`processes`, required columns and `gc_work_type` column type/null/default | **UNVERIFIED** |
+| Column ambiguity, invalid existing values and GC process-code/collation review | **UNVERIFIED** |
 | Source commit intended for manual invocation | **PENDING** |
 | Evidence URI / checksum / verified by / UTC timestamp | **PENDING** |
 
@@ -62,6 +64,7 @@ See [migration 059 acceptance dossier](./test-gc-migration-059-acceptance-dossie
 **Inventory file or restricted evidence URI:** **PENDING**  
 **Inventory SHA-256:** **PENDING**  
 **Approved mapping JSON SHA-256 (UTF-8 exact bytes):** **PENDING**  
+**Mapping JSON byte encoding, ordering, source inventory revision:** **PENDING**  
 **Mapping approval owner / signature reference / UTC time:** **PENDING**
 
 Required approved JSON shape (illustrative schema only; **not actual machines or approval**):
@@ -91,7 +94,7 @@ Replace illustrative placeholders with verified TEST inventory before any approv
 | Concurrent writes/DDL freeze evidence | **UNVERIFIED** |
 | Before-state evidence URI/checksum | **PENDING** |
 
-No actual mapping, machine ID or row count has been verified in this document.
+No actual mapping, machine ID or row count has been verified in this document. The JSON above is intentionally **non-executable placeholder data**; do not set approval flags or supply it to the helper. Review candidate sorting, exact Unicode bytes and database collation independently.
 
 ## 5. Operator, window and explicit Owner decision — G01 / G07 / G08
 
@@ -107,13 +110,14 @@ No actual mapping, machine ID or row count has been verified in this document.
 | Preflight freeze and abort thresholds | **PENDING** |
 | On-call recovery and rollback decision maker | **PENDING** |
 | Backup / mapping / identity evidence reviewed by Owner | **UNVERIFIED** |
-| Owner decision: APPROVE / REJECT / DEFER | **DEFER — NO AUTHORIZATION RECORDED** |
+| Owner decision: APPROVE / REJECT / DEFER | **NOT RECORDED — NO AUTHORIZATION** |
 | Owner sign-off reference, UTC timestamp and scope | **PENDING** |
+| Independent evidence verification timestamp, verifier and evidence digest | **PENDING** |
 
 **Approval statement to complete only after evidence review:**  
 “I authorize a one-time, manual, TEST-only migration 059 preparation for the explicitly identified TEST cluster/database, exact source commit, exact approved GC mapping checksum, operator and maintenance window above. I acknowledge that DDL may persist if DML rolls back and that ambiguous commits require independent inspection before any retry.”
 
-**Current decision:** **NOT APPROVED / OWNER_ACTION_REQUIRED**. This is a template, not an executed or signed authorization.
+**Current decision:** **NO OWNER DECISION RECORDED / OWNER_ACTION_REQUIRED**. This is a template, not an executed or signed authorization.
 
 ## 6. Gate decision register
 
@@ -128,9 +132,9 @@ No actual mapping, machine ID or row count has been verified in this document.
 | G07 TiDB compatibility | Before | **UNVERIFIED** | Disposable TiDB integration evidence |
 | G08 Operator readiness | Before | **PENDING** | Harness, observer, stop/rollback authority |
 | G09 Post-change acceptance | After only | **NOT_RUN** | Real post-change evidence; not a preflight gate |
-| G10 Release isolation | Throughout | **RESTRICTION ACTIVE** | PR Draft, no merge/deploy/publish, DO_NOT_RELEASE |
+| G10 Release isolation | Throughout | **RESTRICTION REQUIRED; PR DRAFT OBSERVED** | No merge/deploy/publish; DO_NOT_RELEASE remains mandatory, not a PASS |
 
-Do not promote any row to PASS based only on this document. The previous offline mock result (22 PASS / 0 FAIL) is source-test evidence, not evidence of TEST TiDB migration or restore.
+Do not promote any row to PASS based only on this document. **G10 is a continuously enforced restriction, not a completed release-readiness gate.** The previous offline mock result (22 PASS / 0 FAIL) is source-test evidence, not evidence of TEST TiDB migration or restore.
 
 ## 7. Recovery decision record (complete only if separately authorized)
 
