@@ -13,6 +13,11 @@ self.onmessage = async ({data}) => {
     const reports = payload.processes[code].reports;
     if (!Array.isArray(reports) || reports.some(report => !report ||
         String(report.status || '').trim().toLowerCase() !== 'approved')) throw new Error('Unapproved workbook report');
+    // Bound browser memory before loading ExcelJS and expanding XLSX templates.
+    if (reports.length > 20000 || !templates || typeof templates !== 'object' ||
+        Object.keys(templates).length !== 1 ||
+        Object.values(templates).some(bytes => !(bytes instanceof ArrayBuffer) || bytes.byteLength > 20 * 1024 * 1024))
+      throw new Error('Excel export exceeds browser resource limits');
     const { default: builder } = await import('../../../desktop/electron/excelExportContractPatch.v6.cjs');
     const result = await builder.buildWorkerSplit({date:payload.yearMonth+'-01',payload,templateProvider:{async read(name){
       if (!allowed.has(name) || !Object.hasOwn(templates,name) || !templates[name]?.byteLength) throw new Error('Missing private template');
