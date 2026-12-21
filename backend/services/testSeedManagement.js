@@ -11,7 +11,7 @@ function safeId(value) {
 }
 
 // No startup side effects. Pass db.promise() or compatible promise pool.
-async function seedTestManagement(pool, env = process.env) {
+async function seedTestManagement(pool, env = process.env, lease = null) {
   return runTestSeedTransaction(pool, SEED_KEY, async (connection) => {
     const password = env.KTC_TEST_SEED_MANAGEMENT_PASSWORD;
     if (typeof password !== 'string' || password.trim() !== password ||
@@ -64,7 +64,7 @@ async function seedTestManagement(pool, env = process.env) {
       }
     }
     if (assignments !== 20) throw new Error('TEST_SEED_MANAGEMENT_ASSIGNMENT_COUNT');
-  }, env);
+  }, env, lease);
 }
 
 module.exports = { seedTestManagement, SEED_KEY };
