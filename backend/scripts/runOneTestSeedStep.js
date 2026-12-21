@@ -29,7 +29,7 @@ if (require.main === module) {
       remainingInSlice: result.remainingInSlice ?? null }));
   }).catch(error => {
     console.error(JSON.stringify({ type: 'test_seed_manual_failure',
-      code: error.code || 'TEST_SEED_STEP_FAILED' }));
+      code: /^TEST_SEED_[A-Z0-9_]+$/.test(error.message || '') ? error.message : (error.code && /^TEST_SEED_[A-Z0-9_]+$/.test(error.code) ? error.code : 'TEST_SEED_STEP_FAILED') }));
     process.exitCode = 1;
   }).finally(() => db.closePool());
 }
