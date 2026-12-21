@@ -43,7 +43,7 @@ process.env.PORT = process.env.PORT || "3000";
 process.env.KTC_CLOUDFLARE_WORKER = "true";
 
 const { app, initializeRuntime, runtimeReadiness } = require("./server.js");
-const db = require("./config/db");
+const db = require("./config/db");\nconst { ensureTestWebSeed } = require("./services/testWebAutoSeedService.cjs");\n\nlet testSeedPromise = null;\nasync function ensureConfiguredTestSeed() {\n  if (process.env.KTC_TEST_AUTO_SEED !== "true") return;\n  if (!testSeedPromise) {\n    testSeedPromise = ensureTestWebSeed(db, process.env).then((result) => {\n      console.log("[KTC][TEST-SEED]", JSON.stringify(result));\n      return result;\n    });\n  }\n  try {\n    await testSeedPromise;\n  } catch (error) {\n    testSeedPromise = null;\n    console.error("[KTC][TEST-SEED] failed", { name: error?.name, code: error?.code, message: String(error?.message || error).slice(0, 300) });\n  }\n}
 
 // The Worker never applies schema changes. Migrations are a manual, backed-up operator action
 // (see scripts/ and the runbook); nothing in this file may start one.
@@ -110,7 +110,7 @@ const wrappedServer = { async fetch(request, envArg, ctx) {
   if (request.headers.has("Origin") && !getAllowedOrigin(request)) {
     return new Response(JSON.stringify({ success: false, code: "CORS_ORIGIN_DENIED", message: "Nguồn truy cập không được phép bởi CORS" }), { status: 403, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Vary": "Origin" } });
   }
-  const pathname = new URL(request.url).pathname;
+  const pathname = new URL(request.url).pathname;\n  await ensureConfiguredTestSeed();
   if (pathname === "/api/health" || pathname === "/api/health/ready") {
     if (!runtimeReadiness.ready) await initializeRuntime();
   }
