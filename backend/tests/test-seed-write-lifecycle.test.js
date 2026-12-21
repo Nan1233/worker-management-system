@@ -29,3 +29,10 @@ test('failed rollback without destroy never returns connection to pool',async()=
  await assert.rejects(c.release(),/QUARANTINED_NO_DESTROY/);
  assert.deepEqual(calls,['begin','rollback']);
 });
+
+test('explicit failed rollback quarantines connection without retry',async()=>{
+ const {calls,executor}=fixture({failRollback:true});const c=await executor.acquireConnection();
+ await c.beginTransaction();await assert.rejects(c.rollback(),/rollback failed/);
+ await assert.rejects(c.release(),/QUARANTINED_NO_DESTROY/);
+ assert.deepEqual(calls,['begin','rollback']);
+});
