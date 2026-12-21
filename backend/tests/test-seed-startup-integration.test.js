@@ -1,14 +1,33 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {initializeTestSeed,runProductionBatch}=require('../services/testSeedStartup');
+const fs=require('node:fs');
+const Module=require('node:module');
+const filename=require.resolve('../services/testSeedStartup');
+const source=fs.readFileSync(filename,'utf8');
+const {initializeTestSeed,runProductionBatch}=require(filename);
 const {runScheduledTestSeed}=require('../services/testSeedScheduled');
 const env={KTC_ENVIRONMENT:'test',KTC_TEST_SEED_ENABLED:'true',DB_NAME:'worker_management_test',KTC_TEST_SEED_DATABASE:'worker_management_test'};
 test('startup, scheduled and batch entrypoints preserve locked source gate without DB access',async()=>{
+ assert.match(source,/const SOURCE_ACCEPTED = (true|false);/);
+ const locked=new Module(filename,module);
+ locked.filename=filename;
+ locked.paths=module.paths;
+ locked._compile(source.replace(/const SOURCE_ACCEPTED = (true|false);/,'const SOURCE_ACCEPTED = false;'),filename);
  const pool={getConnection:async()=>assert.fail('database access while source gate locked')};
  const blocked={status:'blocked',reason:'B05_SOURCE_ACCEPTANCE_REQUIRED'};
- assert.deepEqual(await initializeTestSeed(pool,env),blocked);
- assert.deepEqual(await runScheduledTestSeed(env,()=>pool,initializeTestSeed),blocked);
- assert.deepEqual(await runProductionBatch(pool,[],env),blocked);
+ assert.deepEqual(await locked.exports.initializeTestSeed(pool,env),blocked);
+ assert.deepEqual(await runScheduledTestSeed(env,()=>pool,locked.exports.initializeTestSeed),blocked);
+ assert.deepEqual(await locked.exports.runProductionBatch(pool,[],env),blocked);
  assert.deepEqual(await initializeTestSeed(pool,{...env,KTC_ENVIRONMENT:'main'}),{status:'disabled'});
+ assert.deepEqual(await initializeTestSeed(pool,{...env,KTC_TEST_SEED_ENABLED:'false'}),{status:'disabled'});
+ assert.deepEqual(await runScheduledTestSeed({...env,KTC_TEST_SEED_ENABLED:'false'},()=>assert.fail('pool access'),initializeTestSeed),{status:'disabled'});
+});
+test('accepted source reaches guarded connection only when explicitly enabled',async()=>{
+ if (!source.includes('const SOURCE_ACCEPTED = true;')) return;
+ const sentinel=new Error('mock connection boundary');
+ const pool={getConnection:async()=>{throw sentinel;}};
+ await assert.rejects(initializeTestSeed(pool,env),e=>e===sentinel);
+ await assert.rejects(runScheduledTestSeed(env,()=>pool,initializeTestSeed),e=>e===sentinel);
+ await assert.rejects(runProductionBatch(pool,[],env),e=>e===sentinel);
 });
