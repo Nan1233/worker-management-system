@@ -79,7 +79,7 @@ exports.getApprovedReports = async (req, res) => {
       params.push(...scoped.params);
     }
 
-    const whereSql = where.join(' AND ');
+    // TEST production_reports does not persist tt_dinh_muc. Derive the output\n    // from persisted standard/time snapshots or machine lines without schema writes.\n    const whereSql = where.join(' AND ');
 
     if (String(req.query?.monthly_worker_summary ?? '') === '1') {
       const start = Date.parse(dateFrom + 'T00:00:00Z');
@@ -101,14 +101,14 @@ exports.getApprovedReports = async (req, res) => {
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.tt_dinh_muc,0),(
+                THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),(
                   SELECT SUM(
                     GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
                     * GREATEST(0,COALESCE(ml.standard_output,0))
                   )
                     FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
                 ),0)
-                ELSE pr.tt_dinh_muc
+                ELSE GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))
               END AS tt_dinh_muc,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
@@ -195,14 +195,14 @@ exports.getApprovedReports = async (req, res) => {
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.tt_dinh_muc,0),(
+                THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),(
                   SELECT SUM(
                     GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
                     * GREATEST(0,COALESCE(ml.standard_output,0))
                   )
                     FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
                 ),0)
-                ELSE pr.tt_dinh_muc
+                ELSE GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))
               END AS tt_dinh_muc,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
