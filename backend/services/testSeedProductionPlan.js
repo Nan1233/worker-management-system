@@ -15,7 +15,7 @@ function id(value) {
 }
 const norm = value => String(value ?? '').trim().toUpperCase();
 const key = (...parts) => JSON.stringify(parts);
-async function buildTestSeedProductionPlan(connection, env = process.env) {
+async function buildTestSeedProductionPlan(connection, env = process.env, firstDate = null) {
   await assertTestSeedIdentity(connection, env);
   const query = async (sql, params = []) => (await connection.query(sql, params))[0];
   const resolver = createStandardResolver({ query, cacheResults: false });
@@ -24,7 +24,7 @@ async function buildTestSeedProductionPlan(connection, env = process.env) {
   if (workers.length !== 30 || new Set(workers.map(w=>id(w.id))).size !== 30) fail('WORKER_SCOPE');
   for (const code of PROCESS_CODES) if (workers.filter(w=>w.process_code===code).length !== 3) fail('PROCESS_SCOPE');
   const dates = await query("SELECT DATE_FORMAT(DATE_SUB(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), INTERVAL 6 DAY),'%Y-%m-%d') AS first_date");
-  const first = dates[0]?.first_date;
+  const first = firstDate ?? dates[0]?.first_date;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(first || '')) fail('DATE');
   const days = Array.from({length:7},(_,i)=>{
     const d = new Date(first+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+i); return d.toISOString().slice(0,10);
