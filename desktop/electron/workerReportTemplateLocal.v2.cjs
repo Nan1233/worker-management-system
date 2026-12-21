@@ -577,7 +577,7 @@ function applyReportRow(row, report, contract, processData, index) {
   set(contract.cols.stt, index + 1);
   // Keep the visible submission column populated for approved legacy rows with no temp source.
   // Prefer the original submission timestamp; never substitute approval time.
-  set(contract.cols.entryDate, asSubmissionDateTime(report.submitted_at ?? report.created_at ?? report.entry_date));
+  set(contract.cols.entryDate, asSubmissionDateTime(report.submitted_at ?? report.created_at_local ?? report.created_at ?? report.entry_date));
   if (contract.cols.entryDate) row.getCell(contract.cols.entryDate).numFmt = 'dd/mm/yyyy hh:mm:ss';
   set(contract.cols.date, asDate(report.work_date));
   set(contract.cols.workerCode, report.worker_code);
@@ -609,7 +609,7 @@ function applyReportRow(row, report, contract, processData, index) {
   set(contract.cols.product, directProduct || [...new Set(lineProducts)].join(', '));
   if (contract.cols.submittedAt) {
     const cell = row.getCell(contract.cols.submittedAt);
-    cell.value = asDateTime(report.submitted_at || report.created_at || report.entry_date);
+    cell.value = asDateTime(report.submitted_at ?? report.created_at_local ?? report.created_at ?? report.entry_date);
     cell.numFmt = 'dd/mm/yyyy hh:mm';
   }
   const { planned, trainingPercent, perHour } = plannedOutputFor(report);

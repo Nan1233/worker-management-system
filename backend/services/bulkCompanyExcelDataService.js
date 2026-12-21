@@ -142,6 +142,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
         pr.loi_cao_su, pr.ng_kich_thuoc, pr.cat_lem,
         pr.note, ${extraDataSelect}, pr.status, pr.review_note,
         pr.reviewed_by, pr.approved_at, pr.created_at, pr.updated_at,
+        DATE_FORMAT(pr.created_at, '%Y-%m-%d %H:%i:%s') AS created_at_local,
         w.worker_code, w.training_percent AS worker_training_percent,
         pr.training_percent_snapshot,
         COALESCE(pr.training_percent_snapshot, w.training_percent, 100) AS training_percent,

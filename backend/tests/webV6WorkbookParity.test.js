@@ -254,16 +254,16 @@ test('approved legacy training fallback distinguishes missing master from explic
 
 test('V6 submission timestamp source falls back to creation, never approval time', () => {
   const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
-  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at \?\? report\.entry_date\)\)/);
+  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)\)/);
   assert.doesNotMatch(source, /asSubmissionDateTime\(report\.approved_at\)/);
-  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \|\| report\.created_at \|\| report\.entry_date\)/);
+  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)/);
 });
 
 test('V6 visible and hidden submission timestamps share the Vietnam wall-clock conversion', () => {
   const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
   assert.match(source, /function asSubmissionDateTime\(value\) \{[\s\S]*?return asDateTime\(value\);/);
-  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at \?\? report\.entry_date\)\)/);
-  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \|\| report\.created_at \|\| report\.entry_date\)/);
+  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)\)/);
+  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)/);
 });
 
 test('V6 timezone-less MySQL fractional seconds remain local wall-clock source', () => {
@@ -272,4 +272,13 @@ test('V6 timezone-less MySQL fractional seconds remain local wall-clock source',
   assert.ok(source.includes(String.raw`(?:\.\d{1,6})?`));
   assert.match(source, /if \(plain\) return new Date\(Date\.UTC\(/);
   assert.match(source, /return new Date\(date\.getTime\(\) \+ 7 \* 3600 \* 1000\)/);
+});
+
+test('approved legacy creation timestamp has DB-local string alias without overwriting raw created_at', () => {
+  const source = fs.readFileSync(path.join(root, 'backend/services/bulkCompanyExcelDataService.js'), 'utf8');
+  assert.ok(source.includes("DATE_FORMAT(pr.created_at, '%Y-%m-%d %H:%i:%s') AS created_at_local"));
+  assert.ok(source.includes('pr.approved_at, pr.created_at, pr.updated_at'));
+  const template = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.ok(template.includes('report.submitted_at ?? report.created_at_local ?? report.created_at ?? report.entry_date'));
+  assert.doesNotMatch(template, /asDateTime\(report\.approved_at\)/);
 });
