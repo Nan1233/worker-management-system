@@ -22,28 +22,28 @@ The regression uses a mock connection, not TiDB. It does not establish live pess
 
 ## 2. Exact proposed change and risk boundaries
 
-The manual helper adds `machines.gc_work_type VARCHAR(10) NULL` if absent, checks its schema, then assigns `CUT` or `LONG` only to matching GC machines with NULL type. Classification is based on exact names `^Máy cắt số [0-9]+$` and `^Máy lồng số [0-9]+$`; other names remain unclassified. It requires explicit approved mapping JSON, rechecks database identity, locks candidate GC rows using `SELECT ... FOR UPDATE`, refuses conflicts and verifies affected-row counts. It does **not** automatically run from Worker startup.
+The manual helper adds `machines.gc_work_type VARCHAR(10) NULL` if absent, checks its schema, then assigns `CUT` or `LONG` only to matching GC machines with NULL type. Classification is based on exact names `^Máy cắt số [0-9]+$` and `^Máy lồng số [0-9]+$`; other names remain unclassified. It requires explicit approved mapping JSON, rechecks database identity, locks candidate GC rows using `SELECT ... FOR UPDATE`, refuses conflicts and verifies affected-row counts. It does **not** automatically run from Worker startup. The code is a manually invoked exported function, not an executable CLI. Its TEST-only protection is conditional on correct runtime configuration and DB privileges; there is no independently verified runtime isolation evidence yet.
 
 **Partial DDL:** In TiDB/MySQL, DDL and DML do not form one atomic rollback unit. A failure after successful ADD COLUMN may leave the column present and NULL; rolling back the subsequent DML transaction does not remove that column. A duplicate-column race is handled by re-reading schema; this is not proof of successful backfill. Do not automatically drop the column during recovery.
 
-**Concurrent changes:** The helper checks a locked GC candidate snapshot but does not establish that no new GC machines can be inserted concurrently; DB transaction mode, `SELECT ... FOR UPDATE` semantics, process-code changes, deadlocks and schema-change races require separate TiDB validation. No blind retry after ambiguous commit.
+**Concurrent changes:** The helper checks a locked GC candidate snapshot but does not establish that no new GC machines can be inserted concurrently; DB transaction mode, `SELECT ... FOR UPDATE` semantics, process-code changes, deadlocks and schema-change races require separate TiDB validation. No blind retry after ambiguous commit. SQL comparisons such as `UPPER(TRIM(p.process_code))='GC'` and `gc_work_type NOT IN ('CUT','LONG')` depend on the database collation; case-sensitive value validation and whitespace/Unicode name matching require independent TEST verification. The exact-name regex in JavaScript is stricter than the historical prefix regex; unmapped machines must be explicitly reviewed.
 
-**Identity:** The guard requires `KTC_ENVIRONMENT=test`, `KTC_TEST_SEED_ENABLED=true`, `KTC_TEST_SEED_DATABASE=worker_management_test`, `DB_NAME=worker_management_test`, and `SELECT DATABASE() = worker_management_test`. Cloudflare Worker execution is prohibited. Connection credentials must be restricted to TEST; configuration checks alone do not replace DB grants.
+**Identity:** The guard requires `KTC_ENVIRONMENT=test`, `KTC_TEST_SEED_ENABLED=true`, `KTC_TEST_SEED_DATABASE=worker_management_test`, `DB_NAME=worker_management_test`, and `SELECT DATABASE() = worker_management_test`. Cloudflare Worker execution is prohibited. Connection credentials must be restricted to TEST; configuration checks alone do not replace DB grants. The source checks `SELECT DATABASE()` repeatedly but cannot prove the credential lacks privileges on MAIN. Because the SQL uses unqualified table names, a separately verified TEST-only connection and permissions are mandatory.
 
-## 3. Execution gates — all must be explicitly closed by Owner
+## 3. Acceptance gates — G01–G08 must close before execution; G09 after execution; G10 remains enforced
 
 - [ ] **G01 Owner authorization:** written approval for *this* branch/commit, manual TEST-only schema preparation, named operator, execution window, and exact target TiDB cluster/account.
 - [ ] **G02 Isolation:** independent evidence that credentials and endpoint can access only `worker_management_test`; MAIN access denied; Worker/startup has no auto-invocation path.
 - [ ] **G03 Backup:** completed TEST backup or export with immutable identifier, timestamp, retention beyond the change window, scope covering affected tables, and confirmed restore access. Backup status alone is insufficient; document a tested recovery procedure or Owner-accepted recovery risk.
 - [ ] **G04 Preflight schema:** read-only evidence of `DATABASE()`, `machines`/`processes` base tables, required columns, existing `gc_work_type` type/null/default, schema-change activity, and exact GC machine inventory.
-- [ ] **G05 Mapping approval:** Owner reviews all candidate `id`, *untrimmed* `machine_name`, expected `CUT`/`LONG`, pre-existing values, and unmapped GC machines; signs the exact JSON and records its checksum. Empty, ambiguous, duplicate, renamed or conflicting mappings require review, not automatic inference.
+- [ ] **G05 Mapping approval:** Owner reviews all candidate `id`, *untrimmed* `machine_name`, expected `CUT`/`LONG`, pre-existing values, and unmapped GC machines; signs the exact JSON and records its checksum. Empty, ambiguous, duplicate, renamed or conflicting mappings require review, not automatic inference. Approval must bind to the actual preflight inventory and intended execution commit; environment flags and JSON alone are not cryptographic proof of Owner sign-off.
 - [ ] **G06 Data safety:** verify no invalid existing types, no conflicting mappings, and no concurrent GC edits/DDL for the window; capture before-state and expected affected-row counts.
 - [ ] **G07 TiDB compatibility:** independently validate transactional/locking behavior on disposable TEST-like TiDB, including `FOR UPDATE`, transaction mode, DDL and deadlock failure handling. Mock PASS does not close this gate.
 - [ ] **G08 Operator readiness:** separate human approval for the one-time manual invocation, explicit abort thresholds, observation owner, and rollback decision-maker.
-- [ ] **G09 Post-change acceptance:** capture schema, mapped/unmapped counts, exact changed IDs, NULL preservation, no MAIN change, application smoke evidence, and backup/recovery status.
+- [ ] **G09 Post-change acceptance (AFTER execution only):** capture schema, mapped/unmapped counts, exact changed IDs, NULL preservation, no MAIN change, application smoke evidence, and backup/recovery status. This gate is intentionally PENDING before the migration; it is not a pre-execution blocker.
 - [ ] **G10 Release isolation:** PR stays Draft; no merge, deploy, publish, Worker seed startup, or release authorization from this dossier.
 
-**Current disposition: G01–G10 not closed by this document. STOP / OWNER_ACTION_REQUIRED.**
+**Current disposition:** G01–G08 are **pre-execution BLOCKED**; G09 is **POST-EXECUTION PENDING**; G10 is an **ongoing release prohibition** (not an authorization to release). **STOP / OWNER_ACTION_REQUIRED.** No migration execution is permitted.
 
 ## 4. Preflight procedure (planning only; do not execute from this dossier)
 
@@ -53,7 +53,7 @@ The manual helper adds `machines.gc_work_type VARCHAR(10) NULL` if absent, check
 4. Verify successful TEST backup, restore permissions, snapshot retention and recovery point; retain original machine records and schema snapshot.
 5. Confirm no unexpected machine names, duplicate IDs, conflicting values, pending DDL, concurrent updates or incomplete prior migration.
 6. Review source baseline, configuration guard and operator invocation mechanism. This helper exports a function; it has no automatic CLI execution entrypoint. An invocation requires a separately reviewed manual harness.
-7. If any gate lacks evidence, **do not run** migration or seed.
+7. If any **pre-execution gate G01–G08** lacks evidence, or G10 isolation is not maintained, **do not run** migration or seed. G09 is assessed only after a separately authorized execution.
 
 ## 5. Authorized-window change and verification plan (not executed)
 
@@ -83,4 +83,4 @@ Restore is a separate, potentially destructive operation; choose the correct TES
 - Disposable TiDB compatibility evidence: **PENDING**
 - Decision: **NOT AUTHORIZED — DO_NOT_RELEASE TRUE**
 
-**Next single task:** obtain Owner review of the proposed exact GC mapping and preflight/backup evidence *without* executing migration. Do not close a gate without evidence.
+**Next single task:** request the Owner's TEST-only backup/restore evidence and mapping-inventory approval prerequisites, without assuming an actual mapping exists or executing migration. Do not close a gate without evidence.
