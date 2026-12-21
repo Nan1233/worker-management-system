@@ -3,8 +3,8 @@ const { calculateProductionOutput } = require('../../shared/productionOutput.cjs
 const { normalizeMachineGcWorkType } = require('../utils/gcMachineWorkType');
 
 // Synthetic observations only; standards always come from the plan resolver.
-// Zero NG and zero deductions deliberately avoid inventing category identities.
-function buildTestSeedProductionFixture(plan) {
+// Optional nonzero observations require active, process-scoped catalogue rows.
+function buildTestSeedProductionFixture(plan, catalogue = {}) {
   if (!plan?.enabled || ['CAN','EP'].includes(plan.process_code)) throw new Error('TEST_SEED_PROCESS_OFF');
   const code = plan.process_code;
   if (!['GC','MAI','DO','K1','K2','XLBV','SX3','CVK'].includes(code)) throw new Error('TEST_SEED_FIXTURE_PROCESS');
@@ -16,18 +16,30 @@ function buildTestSeedProductionFixture(plan) {
   const gcMachine = code === 'GC' && machine;
   const workType = code === 'GC' ? normalizeMachineGcWorkType(plan.work_type) : null;
   if (code === 'GC' && !workType) throw new Error('TEST_SEED_GC_WORK_TYPE_REQUIRED');
-  const defects = [];
-  const ttOk = cvk ? 0 : 1;
+  const variant = Number(String(plan.worker_code).slice(-2)) + Number(String(plan.work_date).slice(-2));
+  if (!Number.isSafeInteger(variant)) throw new Error('TEST_SEED_FIXTURE_VARIANT');
+  function select(rows, kind) {
+    const row = (rows || []).find(r => Number(r.process_id) === Number(plan.process_id) && r.status === 'active' && Number.isSafeInteger(Number(r.id)) && Number(r.id) > 0 && String(r[kind+'_code'] || '').trim() && String(r[kind+'_name'] || '').trim());
+    if (!row) throw new Error('TEST_SEED_FIXTURE_CATEGORY_REQUIRED:'+kind);
+    return { [kind+'_type_id']:Number(row.id), [kind+'_code']:row[kind+'_code'], [kind+'_name']:row[kind+'_name'] };
+  }
+  // GC category eligibility also depends on Cắt/Lồng; leave it to a later
+  // work-type-specific catalogue adapter rather than selecting arbitrary NG.
+  const diverse = !cvk && code !== 'GC' && variant % 3 === 0;
+  const defects = diverse ? [{...select(catalogue.defects,'defect'),quantity:1}] : [];
+  const deductions = diverse ? [{...select(catalogue.deductions,'deduction'),hours:0.25}] : [];
+  const deductionHours = deductions.reduce((sum,row)=>sum+row.hours,0);
+  const ttOk = cvk ? 0 : 2 + variant % 5;
   const output = calculateProductionOutput({ok:ttOk,defects});
   return {
     operation_type: workType,
     work_type: workType,
-    total_time: gcMachine ? 0 : 1,
+    total_time: gcMachine ? 0 : 1 + deductionHours,
     actual_time: gcMachine ? 0 : 1,
-    deduction_time: 0,
-    machine_time_hours: machine ? 1 : null,
-    tt_ok: ttOk, tt_ng: 0, actual_output: Number(output.actualOutput),
-    defects, deductions: [], machine_deductions: [],
+    deduction_time: gcMachine ? 0 : deductionHours,
+    machine_time_hours: machine ? 1 + deductionHours : null,
+    tt_ok: ttOk, tt_ng: output.totalNg, actual_output: Number(output.actualOutput),
+    defects, deductions, machine_deductions: machine ? deductions.map(row=>({...row})) : [],
     extra_data: cvk ? {non_product_work:true} : {}
   };
 }
