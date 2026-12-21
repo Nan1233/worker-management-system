@@ -24,14 +24,14 @@ function safeId(value) {
   if (!Number.isSafeInteger(id) || id <= 0) fail('TEST_SEED_INVALID_ID', value);
   return id;
 }
-async function seedTestProductionMasters(pool, env = process.env, lease = null) {
+async function seedTestProductionMasters(pool, env = process.env, lease = null, firstDate = null) {
   return runTestSeedTransaction(pool, SEED_KEY, async connection => {
     const query = async (sql, params = []) => (await connection.query(sql, params))[0];
     const resolver = createStandardResolver({ query, cacheResults: false });
     const processes = await query('SELECT id, process_code FROM processes WHERE status=? AND process_code IN (' + PROCESS_CODES.map(() => '?').join(',') + ')', ['active', ...PROCESS_CODES]);
     if (processes.length !== PROCESS_CODES.length || new Set(processes.map(p => p.process_code)).size !== PROCESS_CODES.length || new Set(processes.map(p => safeId(p.id))).size !== PROCESS_CODES.length) fail('TEST_SEED_PROCESS_MISSING', 'masters');
     const dates = await query("SELECT DATE_FORMAT(DATE_SUB(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), INTERVAL 6 DAY), '%Y-%m-%d') AS first_date");
-    const first = dates[0]?.first_date;
+    const first = firstDate ?? dates[0]?.first_date;
     if (typeof first !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(first)) fail('TEST_SEED_DATE_INVALID', 'masters');
     for (const code of PROCESS_CODES) {
       const pid = safeId(processes.find(p => p.process_code === code)?.id);
@@ -47,7 +47,7 @@ async function seedTestProductionMasters(pool, env = process.env, lease = null) 
           }
         }
       }
-      if (['SX3','CVK','CAN','EP'].includes(code)) continue;
+      if (['CVK','CAN','EP'].includes(code)) continue;
       let machines = [];
       if (['GC','MAI','DO','K1','K2'].includes(code)) {
         machines = await query('SELECT id,machine_code,is_automatic' + (code === 'GC' ? ',gc_work_type' : '') + ' FROM machines WHERE process_id=? AND status=? ORDER BY id', [pid,'active']);
@@ -60,9 +60,10 @@ async function seedTestProductionMasters(pool, env = process.env, lease = null) 
         if (!machines.length) fail('TEST_SEED_MACHINE_MISSING', code);
       }
       const fallback = PRODUCTS[code];
-      if (!fallback) fail('TEST_SEED_PRODUCT_MISSING', code);
+      if (!fallback && code !== 'SX3') fail('TEST_SEED_PRODUCT_MISSING', code);
       let products = await query('SELECT id,product_code,work_type FROM product_standards WHERE process_id=? AND status=? ORDER BY id', [pid,'active']);
       if (!products.length) {
+        if (!fallback) fail('TEST_SEED_PRODUCT_MISSING', code);
         const result = await query('INSERT INTO product_standards (process_id,work_type,product_code,standard_output,exclude_kqd_from_tt,status) VALUES (?,?,?,?,?,?)', [pid,...fallback,0,'active']);
         if (result.affectedRows !== 1) fail('TEST_SEED_PRODUCT_INSERT_FAILED', code);
         products = await query('SELECT id,product_code,work_type FROM product_standards WHERE process_id=? AND status=? ORDER BY id', [pid,'active']);
@@ -89,7 +90,7 @@ async function seedTestProductionMasters(pool, env = process.env, lease = null) 
                 processId: pid, productCode: product.product_code,
                 machineId, workDate,
                 workType: code === 'GC' ? product.work_type : null,
-                operationMode: machine && Number(machine.is_automatic) === 1 ? 'AUTO' : 'MANUAL'
+                operationMode: machine ? 'MACHINE' : 'MANUAL'
               });
             } catch (error) {
               if (error.status !== 422 || !['HISTORICAL_STANDARD_NOT_FOUND','STANDARD_EFFECTIVE_RANGE_CONFLICT','STANDARD_WORK_TYPE_MISMATCH','GC_WORK_TYPE_MISMATCH','INVALID_STANDARD_VALUE'].includes(error.code)) throw error;
