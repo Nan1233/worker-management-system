@@ -76,8 +76,37 @@ async function initializeTestSeed(pool, env = process.env) {
       return {status:'partial',stage:key,firstDate};
     }
   }
-  // Do not build an unbounded plan inside a Worker invocation.
-  // The durable scheduler must materialize bounded plan slices first.
-  return {status:'blocked',reason:'BOUNDED_PLAN_SCHEDULER_REQUIRED',firstDate};
+  const { PROCESS_CODES } = require('./testSeedManagementFixture');
+  const { buildTestSeedProductionPlan } = require('./testSeedProductionPlan');
+  const slices = [];
+  for (let offset=0;offset<7;offset++) {
+    const date = new Date(firstDate+'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate()+offset);
+    const workDate = date.toISOString().slice(0,10);
+    for (const processCode of PROCESS_CODES) {
+      if (['CAN','EP'].includes(processCode)) continue;
+      slices.push({processCode,workDate,key:'slice:ktc-test-v1:'+processCode+':'+workDate});
+    }
+  }
+  const planner = await pool.getConnection();
+  let selected, plan;
+  try {
+    await assertTestSeedIdentity(planner,env);
+    const keys = slices.map(slice=>slice.key);
+    const [rows] = await planner.query('SELECT seed_key FROM ktc_test_seed_runs WHERE completed_at IS NOT NULL AND seed_key IN ('+keys.map(()=>'?').join(',')+')',keys);
+    const done = new Set(rows.map(row=>row.seed_key));
+    selected = slices.find(slice=>!done.has(slice.key));
+    if (!selected) return {status:'completed',firstDate};
+    plan = await buildTestSeedProductionPlan(planner,env,firstDate,selected);
+  } finally { await planner.release(); }
+  const result = await runProductionBatch(pool,plan,env);
+  if (result.status === 'completed') {
+    const checkpoint = await pool.getConnection();
+    try {
+      await assertTestSeedIdentity(checkpoint,env);
+      await checkpoint.query('INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES (?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP)',[selected.key]);
+    } finally { await checkpoint.release(); }
+  } else if (result.status !== 'partial') throw new Error('TEST_SEED_SLICE_BLOCKED');
+  return {status:'partial',firstDate,slice:selected.key,remainingInSlice:result.remaining};
 }
 module.exports = { initializeTestSeed, runProductionBatch, loadFixedSeedWindow };
