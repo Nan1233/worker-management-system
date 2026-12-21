@@ -36,7 +36,7 @@ test("update and approval models must not commit or release a caller-owned trans
   assert.match(approval, /const ownsTransaction = !options\.connection/);
   assert.match(approval, /if \(ownsTransaction\) await beginTransaction\(connection\)/);
   assert.match(approval, /if \(ownsTransaction\) await rollbackReviewTransaction\(connection, error\)/);
-  assert.match(approval, /if \(ownsTransaction\) connection\.release\(\)/);
+  assert.match(approval, /if \(ownsTransaction\) await connection\.release\(\)/);
   assert.match(approval, /options\.postCommitCallbacks\.push\(/);
 });
 
