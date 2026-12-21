@@ -79,7 +79,9 @@ exports.getApprovedReports = async (req, res) => {
       params.push(...scoped.params);
     }
 
-    // TEST production_reports does not persist tt_dinh_muc. Derive the output\n    // from persisted standard/time snapshots or machine lines without schema writes.\n    const whereSql = where.join(' AND ');
+    // TEST production_reports does not persist tt_dinh_muc. Derive the output
+    // from persisted standard/time snapshots or machine lines without schema writes.
+    const whereSql = where.join(' AND ');
 
     if (String(req.query?.monthly_worker_summary ?? '') === '1') {
       const start = Date.parse(dateFrom + 'T00:00:00Z');
