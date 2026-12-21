@@ -108,7 +108,7 @@ async function runTestSeedProductionEntry(connection, plan, env = process.env, l
   const recover=createSubmissionAuditWriter(async(connection,error)=>{
     try {await rollback(connection);} catch(cause){throw new AggregateError([error,cause],'TEST_SEED_AUDIT_ROLLBACK_FAILED');}
   },options);
-  for(const row of existing.filter(r=>r.status==='pending')){
+  for(const row of existing.filter(r=>r.status==='pending' && plan.process_code!=='CVK')){
     await recover({tempIds:[positiveId(row.id)],audit:{userId:actors.workerId,note:'Khôi phục audit Auto Seed TEST'},seedRecovery:plan});
   }
   await verifyCreateAudit(executor,existing,actors.workerId);
