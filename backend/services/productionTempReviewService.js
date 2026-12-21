@@ -1,10 +1,10 @@
 const defaultReviewModel = require("../models/productionTempReviewModel");
 const AuditService = require("./auditService");
 const { createReviewNotificationDelivery } = require("./reviewNotificationService");
-function createReviewService({ executor, acquireConnection } = {}) {
+function createReviewService({ executor, acquireConnection, deliverNotifications } = {}) {
   if (Boolean(executor) !== Boolean(acquireConnection)) throw new Error("REVIEW_EXECUTOR_INCOMPLETE");
   const ReviewModel = executor ? defaultReviewModel.createReviewModel(executor) : defaultReviewModel;
-  const options = executor ? { acquireConnection, deliverNotifications: createReviewNotificationDelivery({notifyBatch: entries => AuditService.notifyBatch(entries, executor)}).deliverApprovedPostCommitNotifications } : {};
+  const options = executor ? { acquireConnection, deliverNotifications: deliverNotifications || createReviewNotificationDelivery({notifyBatch: entries => AuditService.notifyBatch(entries, executor)}).deliverApprovedPostCommitNotifications } : {};
 const approvalModel = require("../models/productionTempApprovalModel");
 const { createStandardResolver } = require("./standardResolutionService");
 
