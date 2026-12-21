@@ -29,7 +29,10 @@ if (require.main === module) {
       remainingInSlice: result.remainingInSlice ?? null }));
   }).catch(error => {
     console.error(JSON.stringify({ type: 'test_seed_manual_failure',
-      code: /^TEST_SEED_[A-Z0-9_]+$/.test(error.message || '') ? error.message : (error.code && /^TEST_SEED_[A-Z0-9_]+$/.test(error.code) ? error.code : 'TEST_SEED_STEP_FAILED') }));
+      code: /^TEST_SEED_[A-Z0-9_]+$/.test(error.message || '') ? error.message : (error.code && /^[A-Z][A-Z0-9_]{2,80}$/.test(error.code) ? error.code : 'TEST_SEED_STEP_FAILED'),
+      errno: Number.isInteger(error.errno) ? error.errno : null,
+      sqlState: /^[A-Z0-9]{5}$/.test(error.sqlState || '') ? error.sqlState : null,
+      causeCode: error.cause && /^[A-Z][A-Z0-9_]{2,80}$/.test(error.cause.code || '') ? error.cause.code : null }));
     process.exitCode = 1;
   }).finally(() => db.closePool());
 }
