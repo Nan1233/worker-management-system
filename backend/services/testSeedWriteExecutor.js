@@ -1,9 +1,11 @@
 'use strict';
 const { assertTestSeedIdentity } = require('./testSeedGuard');
+const { assertTestSeedFence } = require('./testSeedLease');
 
 // Preserve the driver's native callback transaction API, including isolation
 // options and transaction markers. Guard the same acquired connection.
-function createTestSeedWriteExecutor(db, env = process.env) {
+function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
+  if (!lease) throw new Error('TEST_SEED_LEASE_REQUIRED');
   function assertSql(sql) {
     if (typeof sql !== 'string' || !/^\s*(?:SELECT\b|INSERT\b|UPDATE\b|DELETE\b|SET\s+TRANSACTION\s+ISOLATION\s+LEVEL\s+READ\s+COMMITTED\s*$)/i.test(sql)) {
       throw new Error('TEST_SEED_SQL_NOT_ALLOWED');
@@ -20,13 +22,40 @@ function createTestSeedWriteExecutor(db, env = process.env) {
             error ? reject(error) : resolve([rows,fields])))
       },env);
       // Wrap each lease, never mutate a pooled physical connection.
+      let fenced = false;
+      const rawQuery = (sql,params=[]) => new Promise((resolve,reject) =>
+        connection.query(sql,params,(error,rows,fields)=>error?reject(error):resolve([rows,fields])));
+      function native(method,args=[]) {
+        return new Promise((resolve,reject)=>connection[method](...args,error=>error?reject(error):resolve()));
+      }
+      function finish(task,callback) {
+        if (typeof callback==='function') { task.then(()=>callback(null),callback); return; }
+        return task;
+      }
+      function checkWrite(sql) {
+        assertSql(sql);
+        if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql) && !fenced) throw new Error('TEST_SEED_UNFENCED_WRITE');
+      }
       const guarded = {
         supportsBeginIsolation: connection.supportsBeginIsolation,
-        query(sql,...args) { assertSql(sql); return connection.query(sql,...args); },
-        execute(sql,...args) { assertSql(sql); return connection.execute(sql,...args); },
-        beginTransaction(...args) { return connection.beginTransaction(...args); },
-        commit(...args) { return connection.commit(...args); },
-        rollback(...args) { return connection.rollback(...args); },
+        query(sql,...args) { checkWrite(sql); return connection.query(sql,...args); },
+        execute(sql,...args) { checkWrite(sql); return connection.execute(sql,...args); },
+        beginTransaction(...args) {
+          const callback = typeof args[args.length-1]==='function'?args.pop():null;
+          const task = (async()=>{
+            if (fenced) throw new Error('TEST_SEED_NESTED_TRANSACTION');
+            await native('beginTransaction',args);
+            try { await assertTestSeedFence({query:rawQuery},lease,env); fenced=true; }
+            catch(error) { await native('rollback'); throw error; }
+          })();
+          return finish(task,callback);
+        },
+        commit(callback) {
+          return finish((async()=>{ if (!fenced) throw new Error('TEST_SEED_UNFENCED_COMMIT'); try { await native('commit'); } finally { fenced=false; } })(),callback);
+        },
+        rollback(callback) {
+          return finish((async()=>{try { await native('rollback'); } finally { fenced=false; }})(),callback);
+        },
         release() { return connection.release(); }
       };
       guarded.promise = () => ({
