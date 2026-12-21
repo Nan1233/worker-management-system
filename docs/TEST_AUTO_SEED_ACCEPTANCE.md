@@ -14,7 +14,7 @@ Seed default = OFF
 | B06 mandatory lease and checkpoint fencing | SOURCE_IMPLEMENTED | 98dd031, f865d34 |
 | B06 optimistic conflict fence | SOURCE_IMPLEMENTED | ef406c8 |
 | B06 legacy schema compatibility | SOURCE_IMPLEMENTED | 9713397 |
-| B06 callback lifecycle | NEED_REVIEW | Driver semantics not fully verified |
+| B06 callback lifecycle | NEED_REVIEW | Rollback failure pool reuse prevented; awaited release in audit/CVK/approval (61ec99a, 6c235cf, 6ca2fd7, 6fbd7e6); concurrency and regression remain unverified |
 | B06 TEST scheduled handler | SOURCE_IMPLEMENTED | 65b4e8e, d05d79d, 0747850 |
 | Scheduler regression source | NOT_RUN | e10427f |
 
