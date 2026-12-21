@@ -631,7 +631,7 @@ module.exports = {
       if (ownsTransaction) await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      if (ownsTransaction) connection.release();
+      if (ownsTransaction) await connection.release();
     }
   },
 
@@ -665,7 +665,7 @@ module.exports = {
       await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      connection.release();
+      await connection.release();
     }
   },
 };
