@@ -22,7 +22,7 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
             error ? reject(error) : resolve([rows,fields])))
       },env);
       // Wrap each lease, never mutate a pooled physical connection.
-      let fenced = false;
+      let fenced = false, active = false, released = false;
       const rawQuery = (sql,params=[]) => new Promise((resolve,reject) =>
         connection.query(sql,params,(error,rows,fields)=>error?reject(error):resolve([rows,fields])));
       function native(method,args=[]) {
@@ -33,6 +33,7 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
         return task;
       }
       function checkWrite(sql) {
+        if (released) throw new Error('TEST_SEED_CONNECTION_RELEASED');
         assertSql(sql);
         if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql) && !fenced) throw new Error('TEST_SEED_UNFENCED_WRITE');
       }
@@ -43,20 +44,26 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
         beginTransaction(...args) {
           const callback = typeof args[args.length-1]==='function'?args.pop():null;
           const task = (async()=>{
-            if (fenced) throw new Error('TEST_SEED_NESTED_TRANSACTION');
-            await native('beginTransaction',args);
+            if (released || active) throw new Error('TEST_SEED_TRANSACTION_STATE');
+            active=true;
+            try { await native('beginTransaction',args); } catch(error) { active=false; throw error; }
             try { await assertTestSeedFence({query:rawQuery},lease,env); fenced=true; }
-            catch(error) { await native('rollback'); throw error; }
+            catch(error) { try { await native('rollback'); active=false; } catch(rollbackError) { throw new AggregateError([error,rollbackError],'TEST_SEED_ROLLBACK_FAILED'); } throw error; }
           })();
           return finish(task,callback);
         },
         commit(callback) {
-          return finish((async()=>{ if (!fenced) throw new Error('TEST_SEED_UNFENCED_COMMIT'); try { await native('commit'); } finally { fenced=false; } })(),callback);
+          return finish((async()=>{ if (!fenced) throw new Error('TEST_SEED_UNFENCED_COMMIT'); try { await native('commit'); active=false; } finally { fenced=false; } })(),callback);
         },
         rollback(callback) {
-          return finish((async()=>{try { await native('rollback'); } finally { fenced=false; }})(),callback);
+          return finish((async()=>{try { if (active) await native('rollback'); active=false; } finally { fenced=false; }})(),callback);
         },
-        release() { return connection.release(); }
+        async release() {
+          if (released) return;
+          released=true;
+          try { if (active) await native('rollback'); }
+          finally { active=false; fenced=false; await connection.release(); }
+        }
       };
       guarded.promise = () => ({
         query(sql,params=[]) {
