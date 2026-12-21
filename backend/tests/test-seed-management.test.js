@@ -9,6 +9,7 @@ const env = { KTC_ENVIRONMENT:'test', KTC_TEST_SEED_ENABLED:'true',
   KTC_TEST_SEED_DATABASE:'worker-management-test',
   KTC_TEST_SEED_MANAGEMENT_PASSWORD:'synthetic-test-only-password' };
 
+const lease = {owner:'synthetic-owner',fence:'1'};
 function fixture(options = {}) {
   const processes = codes.map((process_code,i) => ({process_code,id:String(100+i*7)}));
   const calls = [], users = [], assignments = [];
@@ -18,6 +19,7 @@ function fixture(options = {}) {
     async query(sql, params = []) {
       calls.push({sql,params});
       if (sql.startsWith('SELECT DATABASE')) return [[{db_name:options.database || env.KTC_TEST_SEED_DATABASE}]];
+      if (sql.startsWith('SELECT seed_key FROM ktc_test_seed_leases')) return [[{seed_key:'ktc-test-v1'}]];
       if (sql.startsWith('INSERT INTO ktc_test_seed_runs')) {
         assert.deepEqual(params,[SEED_KEY]); return [{affectedRows:1}];
       }
@@ -59,7 +61,7 @@ function assertRollback(f) {
 }
 test('13 accounts, 20 assignments, resolved IDs, bcrypt and repeat skip',async()=>{
   const f=fixture();
-  assert.deepEqual(await seedTestManagement(f.pool,env),{status:'completed'});
+  assert.deepEqual(await seedTestManagement(f.pool,env,lease),{status:'completed'});
   assert.equal(f.users.length,13); assert.equal(f.assignments.length,20);
   assert.equal(new Set(f.users.map(u=>u.params[0])).size,13);
   const leads=f.users.filter(u=>u.params[3]==='lead');
@@ -84,7 +86,7 @@ test('13 accounts, 20 assignments, resolved IDs, bcrypt and repeat skip',async()
   assert.equal(new Set(f.assignments.map(a=>a.join(':'))).size,20);
   assert.ok(f.calls.findIndex(c=>c.sql.startsWith('UPDATE ktc_test_seed_runs')) < f.calls.findIndex(c=>c.sql==='commit'));
   const before=f.calls.length;
-  assert.deepEqual(await seedTestManagement(f.pool,env),{status:'already_completed'});
+  assert.deepEqual(await seedTestManagement(f.pool,env,lease),{status:'already_completed'});
   assert.equal(f.users.length,13); assert.equal(f.assignments.length,20);
   assert.ok(!f.calls.slice(before).some(c=>/INSERT INTO (users|manager_processes)/.test(c.sql)));
 });
@@ -99,20 +101,20 @@ for (const [name,options,error] of [
   ['partial assignment failure',{failAssignment:2},/synthetic write failure/]
 ]) test(name+' rolls back',async()=>{
   const f=fixture(options);
-  await assert.rejects(seedTestManagement(f.pool,env),error);
+  await assert.rejects(seedTestManagement(f.pool,env,lease),error);
   assertRollback(f);
   if (!options.badUserId && !options.failAssignment) assert.ok(!f.calls.some(c=>c.sql.startsWith('INSERT INTO users')));
 });
 test('invalid passwords rejected before account writes',async()=>{
   for(const password of [undefined,'','short',' leading-space-password','x'.repeat(73),'é'.repeat(37),'valid-length\0password']){
     const f=fixture();
-    await assert.rejects(seedTestManagement(f.pool,{...env,KTC_TEST_SEED_MANAGEMENT_PASSWORD:password}),/PASSWORD_INVALID/);
+    await assert.rejects(seedTestManagement(f.pool,{...env,KTC_TEST_SEED_MANAGEMENT_PASSWORD:password},lease),/PASSWORD_INVALID/);
     assertRollback(f);
     assert.ok(!f.calls.some(c=>c.sql.startsWith('INSERT INTO users')));
   }
 });
 test('MAIN rejected before transaction',async()=>{
   const f=fixture({database:'worker_management'});
-  await assert.rejects(seedTestManagement(f.pool,env),/TEST_SEED_DATABASE_MISMATCH/);
+  await assert.rejects(seedTestManagement(f.pool,env,lease),/TEST_SEED_DATABASE_MISMATCH/);
   assert.deepEqual(f.calls.map(c=>c.sql),['SELECT DATABASE() AS db_name','release']);
 });
