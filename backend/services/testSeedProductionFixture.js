@@ -1,4 +1,5 @@
 'use strict';
+const { assertTestSeedIdentity } = require('./testSeedGuard');
 const { calculateProductionOutput } = require('../../shared/productionOutput.cjs');
 const { normalizeMachineGcWorkType } = require('../utils/gcMachineWorkType');
 
@@ -43,4 +44,15 @@ function buildTestSeedProductionFixture(plan, catalogue = {}) {
     extra_data: cvk ? {non_product_work:true} : {}
   };
 }
-module.exports = { buildTestSeedProductionFixture };
+async function loadTestSeedProductionFixture(connection, plan, env = process.env) {
+  await assertTestSeedIdentity(connection, env);
+  if (!plan?.enabled || ['CAN','EP'].includes(plan.process_code)) throw new Error('TEST_SEED_PROCESS_OFF');
+  const pid = Number(plan.process_id);
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('TEST_SEED_FIXTURE_PROCESS_ID');
+  const [processes] = await connection.query('SELECT process_code FROM processes WHERE id=? AND status=?',[pid,'active']);
+  if (processes.length !== 1 || processes[0].process_code !== plan.process_code) throw new Error('TEST_SEED_FIXTURE_PROCESS_MISMATCH');
+  const [defects] = await connection.query('SELECT id,process_id,defect_code,defect_name,status FROM defect_types WHERE process_id=? AND status=? ORDER BY sort_order,id',[pid,'active']);
+  const [deductions] = await connection.query('SELECT id,process_id,deduction_code,deduction_name,status FROM deduction_types WHERE process_id=? AND status=? ORDER BY sort_order,id',[pid,'active']);
+  return buildTestSeedProductionFixture(plan,{defects,deductions});
+}
+module.exports = { buildTestSeedProductionFixture, loadTestSeedProductionFixture };
