@@ -1,9 +1,9 @@
-const db = require("../config/db");
 const { validateEncodedGcMachineProduct } = require("../utils/productMachineEligibility");
 const { gcWorkTypeLabel, gcWorkTypeFromOperationType, queryWithOptionalGcWorkType } = require("../utils/gcMachineWorkType");
 const { resolveStandard } = require("./standardResolutionService");
 
-const query = (sql, params = []) => new Promise((resolve, reject) => {
+const defaultQuery = (sql, params = []) => new Promise((resolve, reject) => {
+    const db = require("../config/db");
     db.query(sql, params, (error, rows) => error ? reject(error) : resolve(rows));
 });
 
@@ -11,7 +11,7 @@ const normalizeText = (value) => String(value ?? "").trim();
 const uniquePositiveIds = (items, key) => [...new Set((Array.isArray(items) ? items : []).map((item) => Number(item?.[key])).filter((id) => Number.isInteger(id) && id > 0))];
 const ZERO_STANDARD_GC_LONG_MANUAL_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
-const validateMasterData = async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false}) => {
+const createMasterDataValidator = ({ query = defaultQuery, standardResolver = { resolveStandard } } = {}) => async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false}) => {
     const errors = {};
     const normalizedMachineNo = normalizeText(machineNo);
     const normalizedProductName = normalizeText(productName);
@@ -103,7 +103,7 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
         const isMaiManualMultiProduct = isMaiProcess && !normalizedMachineNo && requestedProductCodes.length > 1;
 
         if (isMaiManualMultiProduct) {
-            const resolvedProducts = await Promise.all(requestedProductCodes.map((code) => resolveStandard({
+            const resolvedProducts = await Promise.all(requestedProductCodes.map((code) => standardResolver.resolveStandard({
                 processId,
                 productCode: code,
                 machineId: null,
@@ -135,7 +135,7 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
                 ? gcWorkTypeLabel(machines[0]?.gc_work_type)
                 : null;
             const normalizedGcWorkType = explicitGcWorkType || machineGcWorkType;
-            const resolvedStandard = await resolveStandard({
+            const resolvedStandard = await standardResolver.resolveStandard({
                 processId,
                 productCode: normalizedProductName,
                 machineId: normalizedOperationMode === "MACHINE" ? (machines[0]?.id || null) : null,
@@ -168,4 +168,5 @@ const validateMasterData = async ({ workerId, processId, machineNo, productName,
     return { valid: Object.keys(errors).length === 0, errors, machineCode, productCode, standardOutput, standardVersionId, machineStandardId, productStandardId, authoritativeDefects, isNonProductWork };
 };
 
-module.exports = { validateMasterData };
+const validateMasterData = createMasterDataValidator();
+module.exports = { validateMasterData, createMasterDataValidator };
