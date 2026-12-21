@@ -23,7 +23,12 @@ async function provisionTestSeedLedger(pool, env = process.env) {
       }
     }
     const [verified] = await connection.query("SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ktc_test_seed_leases' AND COLUMN_NAME='write_seq'");
-    if (verified.length!==1 || !/^bigint(?:\\(\\d+\\))? unsigned$/i.test(verified[0].COLUMN_TYPE) || verified[0].IS_NULLABLE!=='NO' || String(verified[0].COLUMN_DEFAULT)!=='0') throw new Error('TEST_SEED_LEASE_SCHEMA_INVALID');
+    if (verified.length!==1 || !/^bigint(?:\(\d+\))? unsigned$/i.test(verified[0].COLUMN_TYPE) || verified[0].IS_NULLABLE!=='NO' || String(verified[0].COLUMN_DEFAULT)!=='0') throw new Error('TEST_SEED_LEASE_SCHEMA_INVALID');
+    const [keys] = await connection.query("SELECT TABLE_NAME,COLUMN_NAME,SEQ_IN_INDEX FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('ktc_test_seed_runs','ktc_test_seed_leases') AND INDEX_NAME='PRIMARY'");
+    for (const table of ['ktc_test_seed_runs','ktc_test_seed_leases']) {
+      const primary=keys.filter(row=>row.TABLE_NAME===table);
+      if(primary.length!==1||primary[0].COLUMN_NAME!=='seed_key'||Number(primary[0].SEQ_IN_INDEX)!==1) throw new Error('TEST_SEED_PRIMARY_KEY_INVALID:'+table);
+    }
   } finally {
     await connection.release();
   }
