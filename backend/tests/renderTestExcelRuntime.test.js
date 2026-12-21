@@ -21,3 +21,9 @@ test('Render TEST runtime fails closed on invalid DB URL and absent hostname',()
  assert.throws(()=>validateRenderTestExcelRuntime({...base,RENDER_EXTERNAL_HOSTNAME:''}),{code:'RENDER_TEST_EXCEL_IDENTITY_INVALID'});
  assert.throws(()=>validateRenderTestExcelRuntime({...base,KTC_EXCEL_REPLAY_REDIS_REST_URL:''}),{code:'RENDER_TEST_EXCEL_IDENTITY_INVALID'});
 });
+
+test('Render TEST rejects all database URL override aliases even when DB_NAME is correct',()=>{
+ for(const key of ['TIDB_DATABASE_URL','TIDB_URL','DATABASE_URL','DB_URL']){
+  assert.throws(()=>validateRenderTestExcelRuntime({...base,[key]:'mysql://u:p@main-db/worker_management_test'}),{code:'RENDER_TEST_EXCEL_IDENTITY_INVALID'});
+ }
+});

@@ -39,10 +39,16 @@ services:
         sync: false
       - key: DB_USER
         sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: MYSQL_SSL
+        value: "true"
       - key: KTC_EXCEL_PROXY_SHARED_SECRET
         sync: false
       # Owner must pin the actual Render service ID and public hostname after creation.
-      # RENDER_SERVICE_ID and RENDER_EXTERNAL_HOSTNAME are checked at startup;
+      # RENDER_SERVICE_ID and RENDER_EXTERNAL_HOSTNAME must be verified in Render's
+      # actual runtime environment; if unavailable, startup deliberately fails.
+      # They are checked at startup;
       # never substitute an unverified hostname or the MAIN service identity.
       - key: KTC_RENDER_EXCEL_TEST_SERVICE_ID
         sync: false

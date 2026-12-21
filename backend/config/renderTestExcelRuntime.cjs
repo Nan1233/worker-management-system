@@ -6,6 +6,9 @@ function validateRenderTestExcelRuntime(env = process.env) {
  if (env.KTC_ENVIRONMENT !== 'test' || env.NODE_ENV !== 'test' ||
      env.KTC_CLOUDFLARE_WORKER === 'true' || env.DB_NAME !== 'worker_management_test' ||
      env.KTC_EXCEL_PROXY_ENABLED !== 'true') throw fail();
+ // Render TEST uses split TiDB bindings exclusively; reject URL overrides that may
+ // take precedence over DB_HOST/DB_USER/DB_NAME in the database driver.
+ if (['TIDB_DATABASE_URL','TIDB_URL','DATABASE_URL','DB_URL'].some(key => String(env[key]||'').trim())) throw fail();
  try { identity(env); } catch { throw fail(); }
  const hostname=String(env.KTC_EXCEL_TEST_RENDER_HOST||'').trim().toLowerCase();
  if (!hostname || !hostname.endsWith('.onrender.com') ||
