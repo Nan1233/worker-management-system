@@ -50,5 +50,5 @@ test("deduction guard and split-child validation remain unchanged",()=>{
     assert.doesNotThrow(()=>validate({tt_ng:0,deduction_time:1.17},[],[{hours:70/60}]));
     assert.match(source,/validateChildTotals\(childData, resolved.defects, resolved.deductions\)/);
     assert.match(source,/selectReportDefects\(machineLines, defectsInput\)/);
-    assert.match(source,/resolveMasterDetails\(data.process_id, reportDefects, deductionsInput, db\)/);
+    assert.match(source,/resolveMasterDetails\(data.process_id, reportDefects, deductionsInput, executor\)/);
 });
