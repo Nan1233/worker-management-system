@@ -89,3 +89,16 @@ test('Render public export routes require signed proxy endpoint (source contract
  assert.match(source,/router\.post\('\/export-excel\/process', rejectDirectRenderExcel,/);
  assert.match(source,/router\.post\('\/export-excel\/render-proxy', requireTrustedExcelProxy/);
 });
+
+test('Render direct heavy Excel routes and job downloads are gated in source',()=>{
+ const fs=require('node:fs');
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../routes/reportExportRoutes.js'),'utf8');
+ const paths=['/export-excel','/export-excel/process','/export-excel/company-build-all',
+ '/export-excel/company-file','/export-excel/jobs','/export-excel/jobs/:jobId',
+ '/export-excel/jobs/:jobId/download','/export-excel/company-files','/export-excel/processes'];
+ for(const route of paths){
+  const matching=source.split('\\n').filter(line=>line.includes("('"+route+"',"));
+  assert.ok(matching.length,route+' missing');
+  for(const line of matching) assert.match(line,/rejectDirectRenderExcel, authMiddleware/,route+' bypass');
+ }
+});
