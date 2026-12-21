@@ -47,6 +47,22 @@ async function loadFixedSeedWindow(pool, env = process.env) {
 async function initializeTestSeed(pool, env = process.env) {
   if (env.KTC_ENVIRONMENT !== 'test' || env.KTC_TEST_SEED_ENABLED !== 'true') return {status:'disabled'};
   if (!SOURCE_ACCEPTED) return {status:'blocked',reason:'B05_SOURCE_ACCEPTANCE_REQUIRED'};
+  const {acquireTestSeedLease,releaseTestSeedLease} = require('./testSeedLease');
+  const connection = await pool.getConnection();
+  let lease;
+  try { lease = await acquireTestSeedLease(connection,env); }
+  finally { await connection.release(); }
+  if (!lease) return {status:'busy'};
+  try { return await advanceTestSeed(pool,env,lease); }
+  finally {
+    const releaseConnection = await pool.getConnection();
+    try { await releaseTestSeedLease(releaseConnection,lease,env); }
+    finally { await releaseConnection.release(); }
+  }
+}
+async function advanceTestSeed(pool, env, seedLease) {
+  if (env.KTC_ENVIRONMENT !== 'test' || env.KTC_TEST_SEED_ENABLED !== 'true') return {status:'disabled'};
+  if (!SOURCE_ACCEPTED) return {status:'blocked',reason:'B05_SOURCE_ACCEPTANCE_REQUIRED'};
   if (env.KTC_RUNTIME_SCHEMA_REPAIR === '1' || process.env.KTC_RUNTIME_SCHEMA_REPAIR === '1') throw new Error('TEST_SEED_RUNTIME_SCHEMA_REPAIR_FORBIDDEN');
   const connection = await pool.getConnection();
   try {
@@ -72,7 +88,7 @@ async function initializeTestSeed(pool, env = process.env) {
       done = rows.length === 1 && rows[0].completed_at != null;
     } finally { await lease.release(); }
     if (!done) {
-      await seed(pool,env);
+      await seed(pool,env,seedLease);
       return {status:'partial',stage:key,firstDate};
     }
   }
