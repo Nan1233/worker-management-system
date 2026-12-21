@@ -12,3 +12,10 @@ test('browser worker uses canonical builder and transfers workbook bytes',()=>{
  assert.match(client,/worker\.terminate\(\)/);
  assert.doesNotMatch(worker,/fetch\(|localStorage|node:fs/);
 });
+
+test('browser worker abort after listener registration terminates before posting templates',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const client=fs.readFileSync(path.join(__dirname,'../src/workers/browserV6Client.js'),'utf8');
+ assert.match(client,/addEventListener\('abort',abort,\{once:true\}\);\s*\/\/[^\n]*\n\s*if\(signal\?\.aborted\)\{abort\(\);return;\}/);
+ assert.match(client,/if\(done\)return;\s*try\{worker\.postMessage/);
+});
