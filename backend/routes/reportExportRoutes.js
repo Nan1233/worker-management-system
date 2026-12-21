@@ -103,6 +103,15 @@ function requireTrustedExcelProxy(path) {
   };
 }
 
+function rejectDirectRenderExcel(req,res,next) {
+  // Render accepts Excel only through the signed, replay-protected private routes.
+  if (!isCloudflareWorker() && (process.env.RENDER || process.env.RENDER_SERVICE_ID ||
+      ['test','production'].includes(String(process.env.KTC_ENVIRONMENT || '')))) {
+    return res.status(403).json({success:false,code:'EXCEL_PROXY_REQUIRED'});
+  }
+  return next();
+}
+
 function callNodeExport(req, res, next, loadController, method) {
   res.setHeader('X-KTC-Excel-Backend', 'node-render');
   return loadController()[method](req, res, next);
@@ -167,11 +176,11 @@ router.get('/export-excel/processes', authMiddleware, roles, canExport, nodeHand
 // Cloudflare Workers do not render XLSX locally. They proxy the authenticated
 // export request to the Node/Render backend, where ExcelJS and the template
 // filesystem are available.
-router.post('/export-excel', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, exportExcelController);
-router.post('/export-excel/process', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, exportProcessExcelController);
+router.post('/export-excel', rejectDirectRenderExcel, authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, exportExcelController);
+router.post('/export-excel/process', rejectDirectRenderExcel, authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, exportProcessExcelController);
 
 // Kept as explicit Node/Render targets for compatibility with older clients.
-// The same proxy marker is accepted by the main endpoints above.
+// Only signed private endpoints are accepted on Render; marker alone is ignored.
 router.post('/export-excel/render-proxy', requireTrustedExcelProxy('/reports/export-excel/render-proxy'), authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, (req, res, next) => {
   try {
     return callNodeExport(req, res, next, legacyController, 'exportGiaCongExcel');

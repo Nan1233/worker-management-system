@@ -76,7 +76,7 @@ function verifySignature(req, path, env = process.env, now = Date.now()) {
   const stamp = String(req.get('X-KTC-Excel-Timestamp') || '');
   const nonce = String(req.get('X-KTC-Excel-Nonce') || '');
   const supplied = String(req.get('X-KTC-Excel-Signature') || '');
-  if (!/^\\d{13}$/.test(stamp) || Math.abs(now - Number(stamp)) > REPLAY_WINDOW_MS ||
+  if (!/^\d{13}$/.test(stamp) || Math.abs(now - Number(stamp)) > REPLAY_WINDOW_MS ||
       !/^[a-f0-9-]{36}$/.test(nonce) || !/^[a-f0-9]{64}$/.test(supplied)) throw fail(ERROR_CODES.AUTH);
   const expected = createHmac('sha256', proxySecret(env))
     .update(payload('POST', path, JSON.stringify(req.body || {}), stamp, nonce, environment)).digest('hex');
@@ -94,7 +94,7 @@ function replayStoreConfig(env = process.env) {
   let url;
   try { url = new URL(raw); } catch { throw fail(ERROR_CODES.CONFIG); }
   if (url.protocol !== 'https:' || url.username || url.password || url.port ||
-      url.search || url.hash || url.pathname !== '/' || url.origin !== raw.replace(/\\/$/, '')) throw fail(ERROR_CODES.CONFIG);
+      url.search || url.hash || url.pathname !== '/' || url.origin !== raw.replace(/\/$/, '')) throw fail(ERROR_CODES.CONFIG);
   const expectedHost = String(env.KTC_EXCEL_REPLAY_REDIS_HOST || '').trim().toLowerCase();
   if (!expectedHost || url.hostname.toLowerCase() !== expectedHost || !expectedHost.endsWith('.upstash.io')) throw fail(ERROR_CODES.CONFIG);
   return { origin: url.origin, token };

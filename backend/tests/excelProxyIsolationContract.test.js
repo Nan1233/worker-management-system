@@ -69,3 +69,23 @@ test('proxy marker cannot authenticate',async()=>{
  const req={method:'POST',body:{},get:k=>k==='X-KTC-Excel-Proxy'?'1':''};
  await assert.rejects(()=>verify(req,path,env));
 });
+
+test('timestamp accepts a valid signed request and rejects non-digits',()=>{
+ const stamp=String(Date.now()), nonce=newNonce(), body={processId:2};
+ const signature=sign('POST',path,JSON.stringify(body),stamp,nonce,env);
+ const req={method:'POST',body,get(k){return {'X-KTC-Excel-Timestamp':stamp,'X-KTC-Excel-Nonce':nonce,'X-KTC-Excel-Signature':signature}[k]}};
+ assert.deepEqual(verifySignature(req,path,env,Number(stamp)),{environment:'test',nonce});
+ const invalid={...req,get(k){return k==='X-KTC-Excel-Timestamp'?'x'.repeat(13):req.get(k)}};
+ assert.throws(()=>verifySignature(invalid,path,env,Number(stamp)));
+});
+test('Redis REST origin accepts canonical URL and rejects unexpected paths',()=>{
+ assert.equal(replayStoreConfig(env).origin,'https://ktc-test.upstash.io');
+ assert.throws(()=>replayStoreConfig({...env,KTC_EXCEL_REPLAY_REDIS_REST_URL:'https://ktc-test.upstash.io/untrusted'}));
+});
+test('Render public export routes require signed proxy endpoint (source contract)',()=>{
+ const fs=require('node:fs');
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../routes/reportExportRoutes.js'),'utf8');
+ assert.match(source,/router\.post\('\/export-excel', rejectDirectRenderExcel,/);
+ assert.match(source,/router\.post\('\/export-excel\/process', rejectDirectRenderExcel,/);
+ assert.match(source,/router\.post\('\/export-excel\/render-proxy', requireTrustedExcelProxy/);
+});
