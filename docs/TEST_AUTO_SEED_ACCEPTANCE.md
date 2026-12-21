@@ -37,3 +37,9 @@ SX3 final scoped consumer review: monthlyWorkbookLocal.reportSnapshot now bypass
 Seed fixture review: 30 workers, 13 management accounts, 10 process scopes, 7 fixed days, 168 enabled report slots and 42 CAN/EP disabled slots. CVK KHO fixture (36af4cb); master validation includes SX3 existing standard and matches planner machine mode (1952f24); fixed window passed to master stage (0bd075f); grouped duplicate validation independent of row order (444fa03). Existing GC/K1/K2 machines and SX3 historical standard remain required; actual TEST catalogue unverified. No runtime acceptance or test execution. SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE.
 
 Provisioning source: 4fcb49c fixes legacy bigint display-width validation and checks both primary keys. de7eada adds manually authorized GitHub Actions TEST-only provisioning (test branch, TEST environment, serialized, source acceptance gate, explicit TEST DB credentials, runtime database identity guard). No manual TiDB SQL needed once authorized. Requires TEST_DB_HOST/USER/PASSWORD environment secrets and workflow availability on default branch; not verified or dispatched. Existing provision mocks may need primary-key metadata fixtures. Migration runtime NOT_RUN. SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE.
+
+Overall source acceptance checkpoint:
+- SOURCE_PASS (scoped): notification builder signature/entity mapping; fixture account counts; migration primary-key mock alignment (4725fe5).
+- SOURCE_FAIL corrected: CVK pending reports use their atomic CREATE audit path rather than regular version recovery (b6f8b2d).
+- NEED_REVIEW: full SQL/schema compatibility, all regression source assertions, transaction driver behavior, workflow availability and actual TEST master catalogue; no runtime evidence.
+- B05 remains OPEN; SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE. No tests, database writes or deployment performed.
