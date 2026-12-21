@@ -1,4 +1,10 @@
-const ReviewModel = require("../models/productionTempReviewModel");
+const defaultReviewModel = require("../models/productionTempReviewModel");
+const AuditService = require("./auditService");
+const { createReviewNotificationDelivery } = require("./reviewNotificationService");
+function createReviewService({ executor, acquireConnection } = {}) {
+  if (Boolean(executor) !== Boolean(acquireConnection)) throw new Error("REVIEW_EXECUTOR_INCOMPLETE");
+  const ReviewModel = executor ? defaultReviewModel.createReviewModel(executor) : defaultReviewModel;
+  const options = executor ? { acquireConnection, deliverNotifications: createReviewNotificationDelivery({notifyBatch: entries => AuditService.notifyBatch(entries, executor)}).deliverApprovedPostCommitNotifications } : {};
 const approvalModel = require("../models/productionTempApprovalModel");
 const { createStandardResolver } = require("./standardResolutionService");
 
@@ -80,7 +86,7 @@ async function ensureLegacyMachineLines(targets) {
     // The resolver also rejects a CUT/NEST operation that conflicts with machines.gc_work_type.
     let resolved;
     try {
-      const resolver = createStandardResolver();
+      const resolver = executor ? createStandardResolver({query: async (sql, params = []) => (await executor.query(sql, params))[0], cacheResults:false}) : createStandardResolver();
       resolved = await resolver.resolveStandard({
         processId: Number(report.process_id),
         productCode,
@@ -247,7 +253,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
     for (const delay of [0, 250, 750]) {
       if (delay) await sleep(delay);
       try {
-        return await approvalModel.approveSelected(targets, reviewerId, isAdmin);
+        return await approvalModel.approveSelected(targets, reviewerId, isAdmin, options);
       } catch (error) {
         if (!isLockWaitTimeout(error)) throw error;
         const recovered = await loadAlreadyApproved(reportIds);
@@ -265,7 +271,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
   }
 }
 
-module.exports = {
+return {
   ...approvalModel,
   async approveSelected(targets, reviewerId, isAdmin = false) {
     await approvalStage("ensureLegacyMachineLines", () => ensureLegacyMachineLines(targets));
@@ -274,3 +280,5 @@ module.exports = {
     return approvalStage("approveSelectedSerialized", () => approveSelectedSerialized(targets, reviewerId, isAdmin));
   },
 };
+}
+module.exports = { ...createReviewService(), createReviewService };
