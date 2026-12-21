@@ -33,7 +33,7 @@ function buildTestSeedProductionFixture(plan, catalogue = {}) {
   const ttOk = cvk ? 0 : 2 + variant % 5;
   const output = calculateProductionOutput({ok:ttOk,defects});
   return {
-    operation_type: workType,
+    operation_type: code === 'GC' ? workType : null,
     work_type: workType,
     total_time: gcMachine ? 0 : 1 + deductionHours,
     actual_time: gcMachine ? 0 : 1,
