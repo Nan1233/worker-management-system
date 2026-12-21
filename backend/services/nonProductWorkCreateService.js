@@ -106,7 +106,7 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
     await commit(connection);
     return { id: Number(tempId), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: logicalDuplicateKey };
   } catch (error) { try { await rollback(connection); } catch {} throw error; }
-  finally { connection.release(); }
+  finally { await connection.release(); }
 }
 
 module.exports = { PROCESS_CODE, PROCESS_ID, ALLOWED_WORK_TYPES, normalizeWorkType, getWorkType, findExisting, createCompleteReport };
