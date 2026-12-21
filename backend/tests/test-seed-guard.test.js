@@ -1,0 +1,12 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { assertTestSeedIdentity } = require('../services/testSeedGuard');
+const env = { KTC_ENVIRONMENT: 'test', KTC_TEST_SEED_ENABLED: 'true', KTC_TEST_SEED_DATABASE: 'worker-management-test' };
+const conn = name => ({ query: async sql => { assert.equal(sql, 'SELECT DATABASE() AS db_name'); return [[{ db_name: name }]]; } });
+test('accepts matching dedicated TEST database', async () => assert.equal(await assertTestSeedIdentity(conn('worker-management-test'), env), env.KTC_TEST_SEED_DATABASE));
+test('rejects MAIN environment before querying', async () => assert.rejects(assertTestSeedIdentity({}, {...env,KTC_ENVIRONMENT:'main'}), /TEST_SEED_DISABLED/));
+test('rejects disabled seed', async () => assert.rejects(assertTestSeedIdentity({}, {...env,KTC_TEST_SEED_ENABLED:'false'}), /TEST_SEED_DISABLED/));
+test('rejects configured MAIN database', async () => assert.rejects(assertTestSeedIdentity({}, {...env,KTC_TEST_SEED_DATABASE:'worker_management'}), /TEST_SEED_DATABASE_NOT_ALLOWED/));
+test('rejects actual MAIN database', async () => assert.rejects(assertTestSeedIdentity(conn('worker_management'), env), /TEST_SEED_DATABASE_MISMATCH/));
+test('rejects missing explicit identity', async () => assert.rejects(assertTestSeedIdentity({}, {...env,KTC_TEST_SEED_DATABASE:''}), /TEST_SEED_DATABASE_NOT_ALLOWED/));

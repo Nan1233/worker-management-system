@@ -289,7 +289,9 @@ function excelOperationModeLabel(value) {
 }
 
 function reportSnapshot(report, settings = {}) {
-  const metrics = report.calculationSnapshot || calculateProductionMetrics(report, settings);
+  const sx3 = normalize(report.process_code) === 'SX3' || Number(report.process_id) === 9;
+  // SX3 must use saved report fields, not a legacy derived calculation snapshot.
+  const metrics = sx3 ? calculateProductionMetrics(report, settings) : report.calculationSnapshot || calculateProductionMetrics(report, settings);
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
   // unchanged, but make the exported total agree with those detail columns.

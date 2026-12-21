@@ -28,7 +28,7 @@ test('production temp create serializes submissions and retries TiDB lock wait t
   assert.match(serviceSource, /createModel\.createDeductions\(tempId, data\.process_id, deductions, parentConnection\)/);
   assert.match(serviceSource, /createModel\.replaceMachineLines\(tempId, machineLines, parentConnection, \{ isNewReport: true \}\)/);
   assert.doesNotMatch(serviceSource, /UPDATE production_reports_temp SET status='need_fix'/);
-  assert.match(serviceSource, /findExistingClientRequest\(data\)/);
+  assert.match(serviceSource, /findExistingClientRequest\(data, executor\)/);
   assert.match(serviceSource, /for \(const delay of \[0, 150, 500, 1000\]\)/);
   assert.match(createSource, /client_request_id, logical_duplicate_key, status/);
 });

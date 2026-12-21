@@ -42,7 +42,7 @@ async function findExisting({ workerId, workDate, shift, workType }, executor) {
   return NonProductWorkModel.findExisting({ workerId, workDate, shift, workType, processId: PROCESS_ID }, executor);
 }
 
-async function createCompleteReport(payload = {}) {
+async function createCompleteReport(payload = {}, { acquireConnection = getConnection } = {}) {
   const data = payload?.data && typeof payload.data === "object" ? payload.data : payload;
   const defects = Array.isArray(payload?.defects) ? payload.defects : [];
   const deductions = Array.isArray(payload?.deductions) ? payload.deductions : [];
@@ -72,7 +72,7 @@ async function createCompleteReport(payload = {}) {
 
   const logicalDuplicateKey = buildLogicalDuplicateKey({ workerId, processId: PROCESS_ID, processCode: PROCESS_CODE, workDate: data.work_date, shift: data.shift, operationMode: "MANUAL", machineNo: null, productName: null, workType, machineLines: [] });
   data.logical_duplicate_key = logicalDuplicateKey;
-  const connection = await getConnection();
+  const connection = await acquireConnection();
   try {
     await beginReadCommittedTransaction(connection);
     const clientRequestId = String(data.client_request_id || "").trim();
@@ -106,7 +106,7 @@ async function createCompleteReport(payload = {}) {
     await commit(connection);
     return { id: Number(tempId), duplicate: false, duplicate_reason: null, existing_report: null, logical_duplicate_key: logicalDuplicateKey };
   } catch (error) { try { await rollback(connection); } catch {} throw error; }
-  finally { connection.release(); }
+  finally { await connection.release(); }
 }
 
 module.exports = { PROCESS_CODE, PROCESS_ID, ALLOWED_WORK_TYPES, normalizeWorkType, getWorkType, findExisting, createCompleteReport };

@@ -550,7 +550,7 @@ module.exports = {
   async approveSelected(targets, reviewerId, isAdmin = false, options = {}) {
     assertReviewBatchSize(targets);
     const { reportIds, expectedById } = buildApprovalSelection(targets);
-    const connection = options.connection || await getConnection();
+    const connection = options.connection || await (options.acquireConnection || getConnection)();
     const ownsTransaction = !options.connection;
     const postCommitNotifications = [];
     const postCommitActivities = [];
@@ -620,9 +620,9 @@ module.exports = {
       await AuditService.logActivities(postCommitActivities, connection);
       if (ownsTransaction) {
         await commit(connection);
-        await deliverApprovedPostCommitNotifications(postCommitNotifications);
+        await (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications);
       } else if (Array.isArray(options.postCommitCallbacks)) {
-        options.postCommitCallbacks.push(() => deliverApprovedPostCommitNotifications(postCommitNotifications));
+        options.postCommitCallbacks.push(() => (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications));
       } else {
         throw new Error('Shared approval transaction requires postCommitCallbacks');
       }
@@ -631,7 +631,7 @@ module.exports = {
       if (ownsTransaction) await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      if (ownsTransaction) connection.release();
+      if (ownsTransaction) await connection.release();
     }
   },
 
@@ -665,7 +665,7 @@ module.exports = {
       await rollbackReviewTransaction(connection, error);
       throw error;
     } finally {
-      connection.release();
+      await connection.release();
     }
   },
 };

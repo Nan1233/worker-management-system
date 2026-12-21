@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../config/db');
+const { buildSx3MonthlySummaries } = require('../services/sx3MonthlySummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 
 const clampInt = (value, fallback, min, max) => {
@@ -90,7 +91,7 @@ exports.getApprovedReports = async (req, res) => {
         return res.status(400).json({ success: false, code: 'INVALID_DATE_RANGE', message: 'Chỉ tổng hợp tối đa 31 ngày' });
       }
       const [rows] = await db.promise().query(
-        `SELECT pr.*, w.worker_code,
+        `SELECT pr.*, w.worker_code, p.process_code, pr.actual_time AS sx3_saved_actual_time, pr.standard_output AS sx3_saved_standard_output,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
@@ -149,7 +150,7 @@ exports.getApprovedReports = async (req, res) => {
         total.hours += hours;
         totals.set(code, total);
       }
-      return res.json({ success: true, data: Array.from(totals, ([worker_code, total]) => ({
+      return res.json({ success: true, common_process_monthly_summary: buildSx3MonthlySummaries(rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }))), data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, percent: total.weighted / total.hours, hours: total.hours
       })) });
     }

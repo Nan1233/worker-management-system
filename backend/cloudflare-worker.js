@@ -104,7 +104,14 @@ function heavyReadBusy(request) {
   }), { status: 503, headers });
 }
 
-const wrappedServer = { async fetch(request, envArg, ctx) {
+const wrappedServer = {
+  async scheduled(controller, envArg) {
+    const {runScheduledTestSeed} = require("./services/testSeedScheduled");
+    const {initializeTestSeed} = require("./services/testSeedStartup");
+    const result = await runScheduledTestSeed(envArg,()=>db.promise(),initializeTestSeed);
+    console.log(JSON.stringify({type:"test_seed_scheduled",status:result.status}));
+  },
+  async fetch(request, envArg, ctx) {
   const preflight = handleCorsPreflight(request); if (preflight) return preflight;
   // Reject disallowed browser origins before executing any state-changing handler.
   if (request.headers.has("Origin") && !getAllowedOrigin(request)) {

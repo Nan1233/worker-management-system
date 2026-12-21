@@ -1,16 +1,33 @@
 const { query, getConnection, beginTransaction, commit } = require("../models/productionTempModelShared");
 
-function createSubmissionAuditWriter(rollbackOrThrow) {
-const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey }) => {
+function createSubmissionAuditWriter(rollbackOrThrow, { acquireConnection = getConnection } = {}) {
+const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds, logicalDuplicateKey, seedRecovery = null }) => {
     const ids = [...new Set((tempIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
     if (!ids.length) return;
-    const connection = await getConnection();
+    const connection = await acquireConnection();
     try {
         await beginTransaction(connection);
         const marks = ids.map(() => "?").join(",");
         // Read all snapshot components in a fixed number of TiDB HTTP requests,
         // rather than opening a transaction and issuing 5+ statements per report.
         const reports = await query(connection, `SELECT * FROM production_reports_temp WHERE id IN (${marks}) ORDER BY id`, ids);
+        if (seedRecovery) {
+            if (ids.length !== 1 || reports.length !== 1) throw new Error('TEST_SEED_AUDIT_IDENTITY');
+            const r=reports[0], actor=Number(audit?.userId);
+            const date=r.work_date instanceof Date?r.work_date.toISOString().slice(0,10):String(r.work_date).slice(0,10);
+            if (r.status!=='pending' || Number(r.worker_id)!==Number(seedRecovery.worker_id) || Number(r.process_id)!==Number(seedRecovery.process_id) || date!==seedRecovery.work_date) throw new Error('TEST_SEED_AUDIT_IDENTITY');
+            const extra=typeof r.extra_data==='string'?JSON.parse(r.extra_data):r.extra_data||{};
+            if (![r.client_request_id,extra.machine_group_request_id,extra.gc_group_request_id].includes(seedRecovery.client_request_id)) throw new Error('TEST_SEED_AUDIT_IDENTITY');
+            const actions=await query(connection,"SELECT user_id FROM report_action_logs WHERE report_type='temp' AND report_id=? AND action='CREATE'",ids);
+            const versions=await query(connection,"SELECT version_no FROM report_versions WHERE report_type='temp' AND report_id=?",ids);
+            const activities=await query(connection,"SELECT user_id FROM activity_logs WHERE action='CREATE_REPORT' AND entity_type='temp_report' AND entity_id=?",[String(ids[0])]);
+            if(actions.length===1 && Number(actions[0].user_id)===actor && versions.length===1 && Number(versions[0].version_no)===1 && activities.length===1 && Number(activities[0].user_id)===actor) {
+                await query(connection,"UPDATE production_reports_temp SET review_note=NULL WHERE id=? AND review_note LIKE 'Audit chưa hoàn tất:%'",ids);
+                await commit(connection); return;
+            }
+            if(actions.length||versions.length||activities.length) throw new Error('TEST_SEED_AUDIT_PARTIAL_CONFLICT');
+            data=r; requestIds=[r.client_request_id]; logicalDuplicateKey=r.logical_duplicate_key;
+        }
         const defects = await query(connection,
             `SELECT d.temp_report_id,d.id,d.defect_type_id,dt.defect_code,dt.defect_name,d.quantity
                FROM production_temp_defects d LEFT JOIN defect_types dt ON dt.id=d.defect_type_id
@@ -75,12 +92,13 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
                 `INSERT INTO activity_logs (user_id,action,entity_type,entity_id,description,metadata_json,ip_address,user_agent) VALUES ${activityValues.map(() => "(?,?,?,?,?,?,?,?)").join(",")}`,
                 activityValues.flat());
         }
+        if(seedRecovery) await query(connection,"UPDATE production_reports_temp SET review_note=NULL WHERE id=? AND review_note LIKE 'Audit chưa hoàn tất:%'",ids);
         await commit(connection);
     } catch (error) {
         await rollbackOrThrow(connection, error);
         throw error;
     } finally {
-        connection.release();
+        await connection.release();
     }
 };
 

@@ -54,7 +54,7 @@ const rollbackOrThrow = async (connection, originalError) => {
 };
 
 
-const createAuditAfterChildrenBatch = createSubmissionAuditWriter(rollbackOrThrow);
+
 
 const findExistingClientRequest = async (data, executor = db) => {
     const workerId = Number(data?.worker_id);
@@ -126,10 +126,10 @@ const assertNoLogicalDuplicate = async (data, executor = db) => {
 };
 const is1205 = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
 
-const recoverAfter1205 = async (data) => {
+const recoverAfter1205 = async (data, executor = db) => {
     for (const delay of [0, 150, 500, 1000]) {
         if (delay) await sleep(delay);
-        const existing = await findExistingClientRequest(data);
+        const existing = await findExistingClientRequest(data, executor);
         if (existing) return idempotent(existing);
     }
     const error = new Error("Yêu cầu gửi báo cáo đang bị một yêu cầu khác xử lý. Vui lòng bấm gửi lại.");
@@ -139,6 +139,8 @@ const recoverAfter1205 = async (data) => {
 
 
 
+const createSubmissionService = ({ executor = db, acquireConnection = getConnection } = {}) => {
+const createAuditAfterChildrenBatch = createSubmissionAuditWriter(rollbackOrThrow, { acquireConnection });
 const createCompleteReport = async (payload = {}, legacyDefects, legacyDeductions, legacyMachineLines, legacyAudit) => {
     const wrapped = payload && typeof payload === "object" && payload.data && typeof payload.data === "object";
     const raw = wrapped ? payload.data : payload;
@@ -152,23 +154,23 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const requestId = String(data.client_request_id || "").trim();
     if (!requestId) { const e = new Error("Thiếu mã yêu cầu gửi báo cáo"); e.status = 400; e.code = "CLIENT_REQUEST_ID_REQUIRED"; e.isPublic = true; throw e; }
 
-    const existingRequest = await findExistingClientRequest(data);
+    const existingRequest = await findExistingClientRequest(data, executor);
     if (existingRequest) return idempotent(existingRequest);
 
     const processCode = String(data.process_code || data.extra_data?.process_code || "").trim().toUpperCase();
     if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || processCode === "CVK") {
         data.process_id = 30002; data.process_code = "CVK";
-        await enforceDailyWorkerHours(data);
-        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit });
+        await enforceDailyWorkerHours(data, executor);
+        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, { acquireConnection });
     }
 
-    await enforceDailyWorkerHours(data, db, machineLines);
+    await enforceDailyWorkerHours(data, executor, machineLines);
     data._daily_hours_machine_lines = machineLines;
     // Resolve process BEFORE deciding whether to split. The daily-hours guard can
     // be disabled, and clients commonly send process_id without process_code.
     // Resolving only later in the transaction silently saved all MAI lines under
     // one parent. Reuse this lookup in the existing transaction preflight.
-    const authoritativeProcess = await query(db,
+    const authoritativeProcess = await query(executor,
         `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
     const authoritativeCode = String(authoritativeProcess?.[0]?.process_code || "").trim().toUpperCase();
     if (!authoritativeCode) {
@@ -197,11 +199,11 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         const resolvedProcessCode = String(data._resolved_process_code || "").trim().toUpperCase();
         const processRows = resolvedProcessCode
             ? [{ process_code: resolvedProcessCode }]
-            : await query(db, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
+            : await query(executor, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
         data.process_code = processRows[0]?.process_code || data.process_code || null;
         if (processRows[0]?.process_code) data._resolved_process_code = String(processRows[0].process_code).trim().toUpperCase();
 
-        const training = await resolveInitialTrainingSnapshot({ executor: db, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
+        const training = await resolveInitialTrainingSnapshot({ executor, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
         data.training_percent_snapshot = Number(training);
         data.standard_version_id = data.standard_version_id || null;
         data.machine_standard_id = data.machine_standard_id || null;
@@ -222,7 +224,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         if (splitMachines) {
             for (const [index, line] of reportMachineLines.entries()) {
                 const childData = splitMachineLinePayload(data, line._source_machine_lines || [line], requestId, index, reportMachineLines.length);
-                const resolved = await resolveMasterDetails(data.process_id, childData.defects, childData.deductions, db);
+                const resolved = await resolveMasterDetails(data.process_id, childData.defects, childData.deductions, executor);
                 validateChildTotals(childData, resolved.defects, resolved.deductions);
                 preResolvedChildren.push(resolved);
             }
@@ -233,7 +235,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             // there is only one line and no split. Resolve the matching line
             // breakdown instead of the possibly empty/stale legacy parent array.
             const reportDefects = selectReportDefects(machineLines, defectsInput);
-            const resolved = await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, db);
+            const resolved = await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, executor);
             defects = resolved.defects;
             deductions = resolved.deductions;
             validateChildTotals(data, defects, deductions);
@@ -241,7 +243,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
 
         let tempId;
         const createdIds = [];
-        const parentConnection = await getConnection();
+        const parentConnection = await acquireConnection();
         try {
             // Keep the report parent and every child row in ONE transaction.
             // Committing the parent first allowed a detail-write failure to leave
@@ -319,8 +321,8 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 await commit(parentConnection);
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
-                if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data); if (existing) return idempotent(existing); }
-                if (is1205(error)) return recoverAfter1205(data);
+                if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data, executor); if (existing) return idempotent(existing); }
+                if (is1205(error)) return recoverAfter1205(data, executor);
                 const e = new Error(`Không thể lưu báo cáo: ${String(error?.message || error)}`);
                 e.status = Number(error?.status) >= 400 ? Number(error.status) : 422;
                 e.code = error?.code || "REPORT_PERSIST_FAILED";
@@ -340,7 +342,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             auditWarning = String(error?.message || error).slice(0,450);
             try {
                 const marks = createdIds.map(() => "?").join(",");
-                await query(db, `UPDATE production_reports_temp SET review_note=? WHERE id IN (${marks})`,
+                await query(executor, `UPDATE production_reports_temp SET review_note=? WHERE id IN (${marks})`,
                     [`Audit chưa hoàn tất: ${auditWarning}`, ...createdIds]);
             } catch {}
         }
@@ -350,4 +352,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
 };
 
 
-module.exports = { createCompleteReport, enforceDailyWorkerHours };
+return { createCompleteReport };
+};
+const { createCompleteReport } = createSubmissionService();
+module.exports = { createCompleteReport, enforceDailyWorkerHours, createSubmissionService };

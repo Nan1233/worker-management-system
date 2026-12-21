@@ -11,7 +11,7 @@ const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 test('create path declares AuditService before using it', () => {
   const service = read('services/productionTempSubmissionService.js');
   const auditWriter = read('services/productionTempSubmissionAuditService.js');
-  assert.match(service, /createSubmissionAuditWriter\(rollbackOrThrow\)/);
+  assert.match(service, /createSubmissionAuditWriter\(rollbackOrThrow, \{ acquireConnection \}\)/);
   // Creation writes immutable snapshots via the batched audit transaction.
   assert.match(auditWriter, /const createAuditAfterChildrenBatch = async/);
   assert.match(auditWriter, /INSERT INTO report_versions \(report_type,report_id,version_no,snapshot_json,change_reason,created_by\)/);

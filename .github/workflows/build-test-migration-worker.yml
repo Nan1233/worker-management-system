@@ -1,0 +1,47 @@
+name: Build isolated TEST migration Worker
+on:
+  push:
+    branches: [fix/test-auto-seed]
+    paths: [.github/workflows/build-test-migration-worker.yml]
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+        working-directory: backend
+      - name: Build isolated scheduled migration
+        working-directory: backend
+        run: |
+          cat > migration-entry.mjs <<'EOF'
+          import { connect } from '@tidbcloud/serverless';
+          import migration from './scripts/provisionTestSeedLedger.js';
+          export default {
+            async scheduled(event, env) {
+              try {
+                if (env.KTC_ENVIRONMENT !== 'test' || env.DB_NAME !== 'worker_management_test' || env.KTC_TEST_SEED_ENABLED !== 'false') throw Error('TEST_ONLY');
+                const url = new URL(env.TIDB_DATABASE_URL);
+                if (url.pathname !== '/worker_management_test') throw Error('TEST_URL_MISMATCH');
+                const db = connect({url:url.toString()});
+                const connection = {query:async(sql,args=[])=>[await db.execute(sql,args)],release:async()=>{}};
+                await migration.provisionTestSeedLedger({getConnection:async()=>connection},{KTC_ENVIRONMENT:'test',KTC_TEST_SEED_ENABLED:'true',KTC_TEST_SEED_DATABASE:'worker_management_test'});
+                console.log('TEST_MIGRATION_PASS');
+              } catch(e) { console.error('TEST_MIGRATION_FAILED'); throw Error('TEST_MIGRATION_FAILED'); }
+            },
+            fetch(){return new Response(null,{status:404});}
+          };
+          EOF
+          npx --yes esbuild@0.25.12 migration-entry.mjs --bundle --platform=browser --format=esm --outfile=migration-worker.mjs
+          sha256sum migration-worker.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-migration-worker
+          path: backend/migration-worker.mjs
+          retention-days: 1
