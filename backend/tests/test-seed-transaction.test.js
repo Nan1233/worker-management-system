@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runTestSeedTransaction } = require('../services/testSeedTransaction');
 const { provisionTestSeedLedger } = require('../scripts/provisionTestSeedLedger');
-const env = { KTC_ENVIRONMENT:'test', KTC_TEST_SEED_ENABLED:'true', KTC_TEST_SEED_DATABASE:'worker-management-test' };
+const env = { KTC_ENVIRONMENT:'test', KTC_TEST_SEED_ENABLED:'true', KTC_TEST_SEED_DATABASE:'worker_management_test', DB_NAME:'worker_management_test' };
 const lease = {owner:'synthetic-owner',fence:'1'};
 function fixture({name=env.KTC_TEST_SEED_DATABASE, completed=null, conflict=false, stale=false,invalidNotification=false}={}) {
   const calls=[];
