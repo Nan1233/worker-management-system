@@ -19,6 +19,9 @@ async function assertTestSeedFence(connection, lease, env = process.env) {
   if (!lease || !/^[0-9]+$/.test(lease.fence)) throw new Error('TEST_SEED_LEASE_INVALID');
   const [rows] = await connection.query('SELECT seed_key FROM ktc_test_seed_leases WHERE seed_key=? AND owner_token=? AND fence=? AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE',[KEY,lease.owner,lease.fence]);
   if (rows.length!==1) throw new Error('TEST_SEED_LEASE_LOST');
+  // Force a write conflict with lease takeover even in optimistic transactions.
+  const [result] = await connection.query('UPDATE ktc_test_seed_leases SET write_seq=write_seq+1 WHERE seed_key=? AND owner_token=? AND fence=? AND expires_at>UTC_TIMESTAMP(6)',[KEY,lease.owner,lease.fence]);
+  if (Number(result?.affectedRows)!==1) throw new Error('TEST_SEED_LEASE_LOST');
 }
 async function releaseTestSeedLease(connection, lease, env = process.env) {
   await assertTestSeedIdentity(connection,env);
