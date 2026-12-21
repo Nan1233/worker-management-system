@@ -5,13 +5,13 @@ const { runTestSeedTransaction } = require('../services/testSeedTransaction');
 const { provisionTestSeedLedger } = require('../scripts/provisionTestSeedLedger');
 const env = { KTC_ENVIRONMENT:'test', KTC_TEST_SEED_ENABLED:'true', KTC_TEST_SEED_DATABASE:'worker-management-test' };
 const lease = {owner:'synthetic-owner',fence:'1'};
-function fixture({name=env.KTC_TEST_SEED_DATABASE, completed=null, conflict=false, stale=false}={}) {
+function fixture({name=env.KTC_TEST_SEED_DATABASE, completed=null, conflict=false, stale=false,invalidNotification=false}={}) {
   const calls=[];
   const connection={
     async query(sql, params) {
       calls.push(sql);
       if(sql.includes('information_schema.STATISTICS')) return [[...['ktc_test_seed_runs','ktc_test_seed_leases'].map(TABLE_NAME=>({TABLE_NAME,COLUMN_NAME:'seed_key',SEQ_IN_INDEX:1}))]];
-      if(sql.includes("TABLE_NAME='notifications'")) return [[{COLUMN_NAME:params[0],COLUMN_TYPE:{link_url:'varchar(1000)',entity_type:'varchar(80)',entity_id:'bigint'}[params[0]],IS_NULLABLE:'YES'}]];
+      if(sql.includes("TABLE_NAME='notifications'")) return [[{COLUMN_NAME:params[0],COLUMN_TYPE:{link_url:invalidNotification?'varchar(20)':'varchar(1000)',entity_type:'varchar(80)',entity_id:'bigint'}[params[0]],IS_NULLABLE:'YES'}]];
       if(sql.startsWith('SELECT COLUMN_NAME')) return [[{COLUMN_NAME:'write_seq'}]];
       if(sql.startsWith('SELECT COLUMN_TYPE')) return [[{COLUMN_TYPE:'bigint unsigned',IS_NULLABLE:'NO',COLUMN_DEFAULT:'0'}]];
       if(sql.startsWith('SELECT DATABASE')) return [[{db_name:name}]];
@@ -81,4 +81,10 @@ test('stale lease rolls back before seed writes',async()=>{
   await assert.rejects(runTestSeedTransaction(f.pool,'v1',()=>assert.fail(),env,lease),/TEST_SEED_LEASE_LOST/);
   assert.deepEqual(f.calls.slice(-2),['rollback','release']);
   assert.ok(!f.calls.some(s=>s.startsWith('INSERT')));
+});
+
+test('incompatible notification schema fails closed',async()=>{
+ const f=fixture({invalidNotification:true});
+ await assert.rejects(provisionTestSeedLedger(f.pool,env),/TEST_SEED_NOTIFICATION_SCHEMA_INVALID:link_url/);
+ assert.equal(f.calls.at(-1),'release');
 });
