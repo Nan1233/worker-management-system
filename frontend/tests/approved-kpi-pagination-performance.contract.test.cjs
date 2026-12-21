@@ -24,3 +24,10 @@ test('KPI count effect excludes page dependency and guards stale results', () =>
   assert.match(block, /return \(\) => \{ cancelled = true; \}/);
   assert.match(block, /\}, \[date, process, shift, searchQuery\]\);/);
 });
+
+test('KPI requests use count-only mode without changing paginated list', () => {
+  assert.match(source, /page: 1, pageSize: 1, includeMeta: false, countOnly: true/);
+  const service = fs.readFileSync(path.join(__dirname, '../src/services/productionService.ts'), 'utf8');
+  assert.match(service, /count_only:approved&&filters\.countOnly===true\?1:undefined/);
+  assert.match(service, /filters\.countOnly===true\?1:0/);
+});

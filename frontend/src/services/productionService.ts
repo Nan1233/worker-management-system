@@ -17,7 +17,7 @@ export interface DailyWorkingHours{work_date:string;counted_hours:number;limit_h
 export const getMyDailyWorkingHours=async(date:string):Promise<DailyWorkingHours>=>{const res=await api.get("/production-temp/daily-hours",{params:{date}});return res.data?.data||res.data;};
 export interface ManagerReportPagination{page:number;page_size:number;total:number;total_pages:number;}
 export interface ManagerReportPage{data:ProductionReport[];pagination:ManagerReportPagination;processes?:Array<{id:number;process_code?:string;process_name:string}>;previous_count?:number;}
-export interface PendingReportFilters{dateFrom?:string;dateTo?:string;shift?:string;processId?:number|string;processName?:string;search?:string;page?:number;pageSize?:number;signal?:AbortSignal;includeMeta?:boolean;}
+export interface PendingReportFilters{dateFrom?:string;dateTo?:string;shift?:string;processId?:number|string;processName?:string;search?:string;page?:number;pageSize?:number;signal?:AbortSignal;includeMeta?:boolean;countOnly?:boolean;}
 const normalizeManagerReportPage=(payload:any):ManagerReportPage=>({data:Array.isArray(payload?.data)?payload.data:Array.isArray(payload)?payload:[],pagination:{page:Number(payload?.pagination?.page||1),page_size:Number(payload?.pagination?.page_size||20),total:Number(payload?.pagination?.total ?? (Array.isArray(payload?.data)?payload.data.length:0)),total_pages:Math.max(1,Number(payload?.pagination?.total_pages||1))},processes:Array.isArray(payload?.processes)?payload.processes:undefined,previous_count:Number(payload?.previous_count||0)});
 const managerReportParams=(filters:PendingReportFilters,approved=false)=>({
   date_from:filters.dateFrom||undefined,
@@ -28,11 +28,12 @@ const managerReportParams=(filters:PendingReportFilters,approved=false)=>({
   search:approved?filters.search?.trim()||undefined:filters.search?.trim(),
   page:filters.page || 1,
   page_size:filters.pageSize || 20,
+  count_only:approved&&filters.countOnly===true?1:undefined,
   include_meta:filters.includeMeta===false?0:1
 });
 export const getPendingReports=async(filters:PendingReportFilters={}):Promise<ManagerReportPage>=>{const res=await api.get("/production-temp/pending",{params:managerReportParams(filters),signal:filters.signal});return normalizeManagerReportPage(res.data);};
 export interface ApprovedReportFilters extends PendingReportFilters{}
-export const getApprovedReports=async(filters:ApprovedReportFilters={}):Promise<ManagerReportPage>=>{const key=["manager-approved-v3",filters.dateFrom||"",filters.dateTo||"",filters.shift||"",filters.processId||"",filters.processName||"",filters.search?.trim()||"",filters.page||1,filters.pageSize||20,filters.includeMeta===false?0:1].join(":");return getSessionCached(key,15000,async()=>{const res=await api.get("/production/",{params:managerReportParams(filters,true)});return normalizeManagerReportPage(res.data);});};
+export const getApprovedReports=async(filters:ApprovedReportFilters={}):Promise<ManagerReportPage>=>{const key=["manager-approved-v3",filters.dateFrom||"",filters.dateTo||"",filters.shift||"",filters.processId||"",filters.processName||"",filters.search?.trim()||"",filters.page||1,filters.pageSize||20,filters.includeMeta===false?0:1,filters.countOnly===true?1:0].join(":");return getSessionCached(key,15000,async()=>{const res=await api.get("/production/",{params:managerReportParams(filters,true)});return normalizeManagerReportPage(res.data);});};
 export const invalidatePendingReportCache=()=>clearSessionCache("manager-pending");
 export const invalidateApprovedReportCache=()=>{clearSessionCache("manager-approved-v3");};
 export const invalidateManagerReportCaches=()=>{clearSessionCache("manager-pending");clearSessionCache("manager-approved");clearSessionCache("manager-approved-v2");clearSessionCache("manager-approved-v3");};
