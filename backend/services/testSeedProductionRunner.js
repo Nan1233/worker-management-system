@@ -51,6 +51,11 @@ async function verifyCreateAudit(executor, rows, actorId) {
 async function runTestSeedProductionEntry(connection, plan, env = process.env) {
   await assertTestSeedIdentity(connection,env);
   if (!plan?.enabled || ['CAN','EP'].includes(plan.process_code)) return {status:'disabled'};
+  // Runtime schema repair can issue DDL from audit helpers and implicitly commit.
+  // Never enter the seed write path while repair is enabled.
+  if (process.env.KTC_RUNTIME_SCHEMA_REPAIR === '1' || env.KTC_RUNTIME_SCHEMA_REPAIR === '1') {
+    throw new Error('TEST_SEED_RUNTIME_SCHEMA_REPAIR_FORBIDDEN');
+  }
   const { WORKER_CODES } = require('./testSeedWorkers');
   if (!WORKER_CODES.includes(plan.worker_code)) throw new Error('TEST_SEED_WORKER_SCOPE');
   const { createTestSeedWriteExecutor } = require('./testSeedWriteExecutor');
