@@ -20,6 +20,7 @@ jobs:
       DB_HOST: ${{ secrets.TEST_DB_HOST }}
       DB_USER: ${{ secrets.TEST_DB_USER }}
       DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+      KTC_TEST_SEED_MANAGEMENT_PASSWORD: ${{ secrets.TEST_SEED_MANAGEMENT_PASSWORD }}
       DB_PORT: '4000'
       DB_SSL: 'true'
     steps:
@@ -35,7 +36,7 @@ jobs:
         working-directory: backend
       - name: Check TEST-only credentials
         run: |
-          test -n "$DB_HOST" && test -n "$DB_USER" && test -n "$DB_PASSWORD" || {
+          test -n "$DB_HOST" && test -n "$DB_USER" && test -n "$DB_PASSWORD" && test -n "$KTC_TEST_SEED_MANAGEMENT_PASSWORD" || {
             echo 'TEST database credentials not configured'; exit 1;
           }
       - name: One bounded checkpoint
