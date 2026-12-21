@@ -9,7 +9,7 @@ const { createMachineLineValidator } = require('./machineLineValidationService')
 const { getProcessMachinePolicy } = require('./processMachinePolicy');
 const { createProcessExtraDataValidator } = require('./processExtraDataValidationService');
 const { validateFactoryMachineRules } = require('./factoryMachineRuleService');
-const { validateMasterData } = require('./reportBusinessValidationService');
+const { createMasterDataValidator } = require('./reportBusinessValidationService');
 const { buildProductionTempReportPayload } = require('./productionTempReportPayloadService');
 const { validateWorkerWorkDate, machineModeError } = require('../controllers/productionTempControllerUtils');
 
@@ -28,10 +28,14 @@ async function prepareTestSeedProductionPayload(connection, plan, fixture, env =
   if (plan.process_code !== 'CVK' && !plan.standard_snapshot) throw new Error('TEST_SEED_STANDARD_REQUIRED');
   if (fixture == null) fixture = await loadTestSeedProductionFixture(connection, plan, env);
   if (!fixture || typeof fixture !== 'object') throw new Error('TEST_SEED_FIXTURE_REQUIRED');
+  for (const item of [...(fixture.defects ?? []), ...(fixture.deductions ?? []), ...(fixture.machine_deductions ?? [])]) {
+    if (item.custom_other === true) throw new Error("TEST_SEED_CUSTOM_CATEGORY_FORBIDDEN");
+  }
   const snapshot = plan.standard_snapshot;
   const operationMode = plan.machine_id == null ? 'MANUAL' : 'MACHINE';
   const query = async (sql, params = []) => (await connection.query(sql, params))[0];
   const resolver = createStandardResolver({query,cacheResults:false});
+  const validateMasterData = createMasterDataValidator({query,standardResolver:resolver});
   const validateMachineLines = createMachineLineValidator({query,standardResolver:resolver});
   const validateProcessExtraData = createProcessExtraDataValidator({query});
   const cvk = plan.process_code === 'CVK';
