@@ -32,8 +32,10 @@ async function provisionTestSeedLedger(pool, env = process.env) {
         try { await connection.query('ALTER TABLE notifications ADD COLUMN '+column+' '+definition); }
         catch(error) { if(error?.code!=='ER_DUP_FIELDNAME'&&Number(error?.errno)!==1060) throw error; }
       }
-      const [verifiedColumn]=await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME=?",[column]);
-      if(verifiedColumn.length!==1) throw new Error('TEST_SEED_NOTIFICATION_SCHEMA_INVALID:'+column);
+      const [verifiedColumn]=await connection.query("SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME=?",[column]);
+      const expectedType=definition.replace(/ NULL$/,'').toLowerCase();
+      const actualType=String(verifiedColumn[0]?.COLUMN_TYPE||'').toLowerCase().replace(/^bigint\(\d+\)$/,'bigint');
+      if(verifiedColumn.length!==1||actualType!==expectedType||verifiedColumn[0].IS_NULLABLE!=='YES') throw new Error('TEST_SEED_NOTIFICATION_SCHEMA_INVALID:'+column);
     }
     const [keys] = await connection.query("SELECT TABLE_NAME,COLUMN_NAME,SEQ_IN_INDEX FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('ktc_test_seed_runs','ktc_test_seed_leases') AND INDEX_NAME='PRIMARY'");
     for (const table of ['ktc_test_seed_runs','ktc_test_seed_leases']) {
