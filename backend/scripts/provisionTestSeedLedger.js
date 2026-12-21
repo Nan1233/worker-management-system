@@ -24,6 +24,17 @@ async function provisionTestSeedLedger(pool, env = process.env) {
     }
     const [verified] = await connection.query("SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ktc_test_seed_leases' AND COLUMN_NAME='write_seq'");
     if (verified.length!==1 || !/^bigint(?:\(\d+\))? unsigned$/i.test(verified[0].COLUMN_TYPE) || verified[0].IS_NULLABLE!=='NO' || String(verified[0].COLUMN_DEFAULT)!=='0') throw new Error('TEST_SEED_LEASE_SCHEMA_INVALID');
+    // Repair only the TEST notification columns required by the existing runtime contract.
+    for (const [column,definition] of [['link_url','VARCHAR(1000) NULL'],['entity_type','VARCHAR(80) NULL'],['entity_id','BIGINT NULL']]) {
+      await assertTestSeedIdentity(connection,env);
+      const [found]=await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME=?",[column]);
+      if (!found.length) {
+        try { await connection.query('ALTER TABLE notifications ADD COLUMN '+column+' '+definition); }
+        catch(error) { if(error?.code!=='ER_DUP_FIELDNAME'&&Number(error?.errno)!==1060) throw error; }
+      }
+      const [verifiedColumn]=await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME=?",[column]);
+      if(verifiedColumn.length!==1) throw new Error('TEST_SEED_NOTIFICATION_SCHEMA_INVALID:'+column);
+    }
     const [keys] = await connection.query("SELECT TABLE_NAME,COLUMN_NAME,SEQ_IN_INDEX FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('ktc_test_seed_runs','ktc_test_seed_leases') AND INDEX_NAME='PRIMARY'");
     for (const table of ['ktc_test_seed_runs','ktc_test_seed_leases']) {
       const primary=keys.filter(row=>row.TABLE_NAME===table);
