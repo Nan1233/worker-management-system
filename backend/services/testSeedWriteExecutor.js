@@ -22,7 +22,7 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
             error ? reject(error) : resolve([rows,fields])))
       },env);
       // Wrap each lease, never mutate a pooled physical connection.
-      let fenced = false, active = false, released = false;
+      let fenced = false, active = false, released = false, releaseTask;
       const rawQuery = (sql,params=[]) => new Promise((resolve,reject) =>
         connection.query(sql,params,(error,rows,fields)=>error?reject(error):resolve([rows,fields])));
       function native(method,args=[]) {
@@ -58,11 +58,19 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
         rollback(callback) {
           return finish((async()=>{try { if (active) await native('rollback'); active=false; } finally { fenced=false; }})(),callback);
         },
-        async release() {
-          if (released) return;
+        release() {
+          if (releaseTask) return releaseTask;
           released=true;
-          try { if (active) await native('rollback'); }
-          finally { active=false; fenced=false; await connection.release(); }
+          releaseTask=(async()=>{
+            try { if (active) await native('rollback'); }
+            catch(error) {
+              // Never return a connection with uncertain transaction state to the pool.
+              if (typeof connection.destroy==='function') await connection.destroy();
+              throw error;
+            } finally { active=false; fenced=false; }
+            await connection.release();
+          })();
+          return releaseTask;
         }
       };
       guarded.promise = () => ({
