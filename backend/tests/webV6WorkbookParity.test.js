@@ -230,3 +230,15 @@ test('Render-like clean Node subprocess loads private templates and exports real
     });
   } finally { fs.rmSync(privateRoot, { recursive: true, force: true }); }
 });
+
+// Static contract: repair-only columns must preserve missing versus zero and
+// immutable approved training snapshots across the shared Desktop/Web builder.
+test('V6 repair numeric fields preserve NULL versus zero and snapshot precedence in source', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/excelExportContractPatch.v6.cjs'), 'utf8');
+  assert.match(source, /const optionalNumber = \(value\) => value === null \|\| value === undefined/);
+  assert.match(source, /firstPresent\(report\.training_percent_snapshot, report\.training_percent\)/);
+  assert.match(source, /setIfMapped\(row, cols\.standard, optionalNumber\(report\.standard_output\)\)/);
+  assert.match(source, /setIfMapped\(row, cols\.ng, optionalNumber\(report\.tt_ng\)\)/);
+  assert.match(source, /firstPresent\(report\.calculationSnapshot\?\.achievement_rate, report\.achievement_rate\)/);
+  assert.doesNotMatch(source, /setIfMapped\(row, cols\.standard, Number\(report\.standard_output \?\? 0\)\)/);
+});
