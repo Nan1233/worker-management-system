@@ -165,11 +165,15 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
       && report.training_percent_snapshot !== undefined
       && String(report.training_percent_snapshot).trim() !== '';
     if (!hasTrainingSnapshot) {
-      report.training_percent = Number.isFinite(Number(report.worker_training_percent))
-        ? Number(report.worker_training_percent)
+      // A missing legacy master value is not zero: Number(null) and Number('')
+      // both equal zero. Preserve explicit 0, otherwise use legacy default 100.
+      const masterTraining = report.worker_training_percent;
+      const hasMasterTraining = masterTraining !== null && masterTraining !== undefined
+        && String(masterTraining).trim() !== '';
+      report.training_percent = hasMasterTraining && Number.isFinite(Number(masterTraining))
+        ? Number(masterTraining)
         : 100;
-      report.trainingSnapshotSource = report.worker_training_percent !== null
-        && report.worker_training_percent !== undefined
+      report.trainingSnapshotSource = hasMasterTraining && Number.isFinite(Number(masterTraining))
         ? 'LEGACY_WORKER_MASTER'
         : 'LEGACY_DEFAULT_100';
       delete report.training_percent_snapshot;

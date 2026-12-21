@@ -242,3 +242,12 @@ test('V6 repair numeric fields preserve NULL versus zero and snapshot precedence
   assert.match(source, /firstPresent\(report\.calculationSnapshot\?\.achievement_rate, report\.achievement_rate\)/);
   assert.doesNotMatch(source, /setIfMapped\(row, cols\.standard, Number\(report\.standard_output \?\? 0\)\)/);
 });
+
+test('approved legacy training fallback distinguishes missing master from explicit zero in source', () => {
+  const source = fs.readFileSync(path.join(root, 'backend/services/bulkCompanyExcelDataService.js'), 'utf8');
+  assert.match(source, /const hasMasterTraining = masterTraining !== null && masterTraining !== undefined/);
+  assert.match(source, /String\(masterTraining\)\.trim\(\) !== ''/);
+  assert.match(source, /report\.training_percent = hasMasterTraining && Number\.isFinite\(Number\(masterTraining\)\)/);
+  assert.match(source, /report\.trainingSnapshotSource = hasMasterTraining && Number\.isFinite\(Number\(masterTraining\)\)/);
+  assert.match(source, /COALESCE\(pr\.training_percent_snapshot, w\.training_percent, 100\)/);
+});
