@@ -32,7 +32,8 @@ if (require.main === module) {
       code: /^TEST_SEED_[A-Z0-9_]+$/.test(error.message || '') ? error.message : (error.code && /^[A-Z][A-Z0-9_]{2,80}$/.test(error.code) ? error.code : 'TEST_SEED_STEP_FAILED'),
       errno: Number.isInteger(error.errno) ? error.errno : null,
       sqlState: /^[A-Z0-9]{5}$/.test(error.sqlState || '') ? error.sqlState : null,
-      causeCode: error.cause && /^[A-Z][A-Z0-9_]{2,80}$/.test(error.cause.code || '') ? error.cause.code : null }));
+      causeCode: error.cause && /^[A-Z][A-Z0-9_]{2,80}$/.test(error.cause.code || '') ? error.cause.code : null,
+      missingColumn: error.code === 'ER_BAD_FIELD_ERROR' ? (/Unknown column '([A-Za-z_][A-Za-z0-9_.]{0,100})'/.exec(error.sqlMessage || error.message || '') || [])[1] || null : null }));
     process.exitCode = 1;
   }).finally(() => db.closePool());
 }
