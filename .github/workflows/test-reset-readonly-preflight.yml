@@ -1,0 +1,42 @@
+name: KTC TEST reset - read-only preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ktc-test-reset-preflight
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/fix/test-seed-outside-worker-20261221'
+    runs-on: ubuntu-latest
+    environment: TEST
+    timeout-minutes: 10
+    env:
+      KTC_ENVIRONMENT: test
+      DB_NAME: worker_management_test
+      KTC_TEST_SEED_ENABLED: 'false'
+      DB_HOST: ${{ secrets.TEST_DB_HOST }}
+      DB_USER: ${{ secrets.TEST_DB_USER }}
+      DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+      DB_PORT: '4000'
+      DB_SSL: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: backend
+      - name: Require TEST credentials
+        run: |
+          test -n "$DB_HOST" && test -n "$DB_USER" && test -n "$DB_PASSWORD" || {
+            echo 'TEST credentials missing'; exit 1;
+          }
+      - name: Inspect exact counts and seed collisions (SELECT only)
+        run: node scripts/inspectTestResetReadOnly.js
+        working-directory: backend
