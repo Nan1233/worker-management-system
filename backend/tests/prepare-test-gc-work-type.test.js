@@ -23,16 +23,16 @@ function fixture(options = {}) {
     queries: [], ddl: 0, updates: 0, begins: 0, commits: 0, rollbacks: 0, releases: 0,
     column: options.column === undefined ? validColumn() : options.column,
     existing: options.existing ?? null,
-    candidates: options.candidates || [{ id: 1, machine_name: 'Máy cắt số 1' }]
+    candidates: options.candidates ?? [{ id: 1, machine_name: 'Máy cắt số 1' }]
   };
   const connection = {
     async query(sql, params) {
       state.queries.push({ sql, params });
-      if (sql === 'SELECT DATABASE() AS db_name') return [[{ db_name: options.database || 'worker_management_test' }]];
+      if (sql === 'SELECT DATABASE() AS db_name') return [[{ db_name: options.database ?? 'worker_management_test' }]];
       if (sql.includes('FROM information_schema.TABLES')) return [options.tables || [{ TABLE_NAME:'machines' }, { TABLE_NAME:'processes' }]];
       if (sql.includes('FROM information_schema.COLUMNS') && sql.includes("COLUMN_NAME IN")) return [options.columns || baseColumns];
       if (sql.includes('FROM information_schema.COLUMNS') && sql.includes("COLUMN_NAME='gc_work_type'")) return [state.column ? [state.column] : []];
-      if (sql.startsWith('SELECT COUNT(*) AS total')) return [[{ total: options.invalidCount || 0 }]];
+      if (sql.startsWith('SELECT COUNT(*) AS total')) return [[{ total: options.invalidCount ?? 0 }]];
       if (sql.includes('AND m.gc_work_type IS NOT NULL')) return [options.conflicts || []];
       if (sql.includes('ORDER BY m.id FOR UPDATE')) return [options.locked || state.candidates.map(x => ({
         ...x, gc_work_type: state.existing, process_code:'GC'
@@ -42,7 +42,7 @@ function fixture(options = {}) {
         assert.equal(sql, 'ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL');
         state.ddl++;
         if (options.ddlError) throw options.ddlError;
-        state.column = validColumn();
+        state.column = options.columnAfterDdl === undefined ? validColumn() : options.columnAfterDdl;
         return [{ affectedRows: 0 }];
       }
       if (sql.startsWith('UPDATE machines')) {
@@ -57,7 +57,7 @@ function fixture(options = {}) {
     },
     async beginTransaction() { state.begins++; },
     async commit() { state.commits++; if (options.commitError) throw options.commitError; },
-    async rollback() { state.rollbacks++; },
+    async rollback() { state.rollbacks++; if (options.rollbackError) throw options.rollbackError; },
     async release() { state.releases++; }
   };
   return { state, pool: { async getConnection() { return connection; } } };
@@ -113,6 +113,7 @@ test('missing column is created only after approval and verified again', async (
   const { state, pool } = fixture({ column:null });
   assert.deepEqual(await prepareTestGcWorkType(pool,env), { status:'prepared',mapped:1 });
   assert.equal(state.ddl,1); assert.equal(state.updates,1); assert.equal(state.commits,1);
+  assert.equal(state.begins,1); assert.equal(state.rollbacks,0);
   assert.ok(state.queries.findIndex(q => q.sql.startsWith('ALTER TABLE')) < state.queries.findIndex(q => q.sql.startsWith('UPDATE machines')));
 });
 test('DDL error fails closed with no DML', async () => {
@@ -151,4 +152,25 @@ test('no mutation SQL targets MAIN or unrelated tables', async () => {
   assert.equal(mutations.length, 1);
   assert.match(mutations[0].sql, /^UPDATE machines m JOIN processes p /);
   assert.doesNotMatch(mutations[0].sql, /worker_management\.|production_reports|users|notifications/i);
+});
+
+test('rejects missing column after DDL if resulting schema is incompatible', async () => {
+  const s = await rejected({ column:null, columnAfterDdl:{ COLUMN_TYPE:'varchar(20)', IS_NULLABLE:'YES', COLUMN_DEFAULT:null } }, env, 'TEST_GC_MIGRATION_COLUMN_INCOMPATIBLE');
+  assert.equal(s.ddl,1); assert.equal(s.updates,0); assert.equal(s.begins,0);
+});
+test('deadlock during UPDATE rolls back without automatic retry', async () => {
+  const error = Object.assign(new Error('DEADLOCK'), { code:'ER_LOCK_DEADLOCK', errno:1213 });
+  const s = await rejected({ updateError:error }, env, 'DEADLOCK');
+  assert.equal(s.updates,1); assert.equal(s.begins,1); assert.equal(s.rollbacks,1); assert.equal(s.commits,0);
+});
+test('rollback failure surfaces aggregate error rather than hiding failure', async () => {
+  const { state, pool } = fixture({ updateError:new Error('WRITE_FAILED'), rollbackError:new Error('ROLLBACK_FAILED') });
+  await assert.rejects(prepareTestGcWorkType(pool,env), error =>
+    error instanceof AggregateError && error.message === 'TEST_GC_MIGRATION_ROLLBACK_FAILED' &&
+    error.errors.length === 2);
+  assert.equal(state.rollbacks,1); assert.equal(state.releases,1);
+});
+test('rejects empty runtime database identity instead of silently defaulting', async () => {
+  const s = await rejected({ database:'' }, env, 'TEST_SEED_DATABASE_MISMATCH');
+  assert.equal(s.ddl,0); assert.equal(s.updates,0);
 });
