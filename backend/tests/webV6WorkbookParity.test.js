@@ -265,3 +265,11 @@ test('V6 visible and hidden submission timestamps share the Vietnam wall-clock c
   assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at \?\? report\.entry_date\)\)/);
   assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \|\| report\.created_at \|\| report\.entry_date\)/);
 });
+
+test('V6 timezone-less MySQL fractional seconds remain local wall-clock source', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.match(source, /const plain = value\.trim\(\)\.match\(/);
+  assert.ok(source.includes(String.raw`(?:\.\d{1,6})?`));
+  assert.match(source, /if \(plain\) return new Date\(Date\.UTC\(/);
+  assert.match(source, /return new Date\(date\.getTime\(\) \+ 7 \* 3600 \* 1000\)/);
+});

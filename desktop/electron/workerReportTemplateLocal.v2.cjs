@@ -499,7 +499,7 @@ function writeDetailBlock(row, report, processData, assigned, kind) {
 function asDateTime(value) {
   if (!value) return null;
   if (typeof value === 'string') {
-    const plain = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
+    const plain = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?$/);
     if (plain) return new Date(Date.UTC(+plain[1], +plain[2] - 1, +plain[3], +plain[4], +plain[5], +(plain[6] || 0)));
   }
   const date = value instanceof Date ? value : new Date(value);
