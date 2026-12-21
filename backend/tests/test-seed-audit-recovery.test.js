@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
+// Close the imported DB pool after mocked tests; no real connection is needed.
+test.after(async()=>{await require('../config/db').closePool();});
 const {createSubmissionAuditWriter}=require('../services/productionTempSubmissionAuditService');
 test('seed audit recovery rejects mismatched report before any write',async()=>{
  const writes=[]; let rolledBack=0, released=0;
