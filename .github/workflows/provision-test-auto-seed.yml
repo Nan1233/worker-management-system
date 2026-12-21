@@ -2,7 +2,7 @@ name: Provision TEST Auto Seed ledger
 on:
   workflow_dispatch:
   push:
-    branches: [test]
+    branches: [test, fix/test-auto-seed]
 permissions:
   contents: read
 concurrency:
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   preflight:
-    if: github.ref == 'refs/heads/test'
+    if: (github.ref == 'refs/heads/test' || github.ref == 'refs/heads/fix/test-auto-seed')
     runs-on: ubuntu-latest
     outputs:
       accepted: ${{ steps.gate.outputs.accepted }}
@@ -25,7 +25,7 @@ jobs:
           fi
   provision:
     needs: preflight
-    if: github.ref == 'refs/heads/test' && needs.preflight.outputs.accepted == 'true'
+    if: (github.ref == 'refs/heads/test' || github.ref == 'refs/heads/fix/test-auto-seed') && needs.preflight.outputs.accepted == 'true'
     environment: TEST
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -41,10 +41,12 @@ jobs:
       DB_SSL: 'true'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: backend
       - name: Provision TEST only
         working-directory: backend
@@ -55,5 +57,5 @@ jobs:
           for(const key of ['DB_HOST','DB_USER','DB_PASSWORD']) if(!process.env[key]) throw new Error('Missing TEST credential: '+key);
           const db=require('./config/db');
           const {provisionTestSeedLedger}=require('./scripts/provisionTestSeedLedger');
-          (async()=>{try{await provisionTestSeedLedger(db.promise());}finally{await db.closePool();}})().catch(()=>{console.error('TEST seed provisioning failed');process.exitCode=1;});
+          (async()=>{try{await provisionTestSeedLedger(db.promise());console.log('TEST ledger and notification schema provisioned');}finally{await db.closePool();}})().catch(()=>{console.error('TEST seed provisioning failed');process.exitCode=1;});
           NODE
