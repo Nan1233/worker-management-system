@@ -19,15 +19,27 @@ function createTestSeedWriteExecutor(db, env = process.env) {
           connection.query(sql,params,(error,rows,fields) =>
             error ? reject(error) : resolve([rows,fields])))
       },env);
-      for (const method of ['query','execute']) {
-        if (typeof connection[method] !== 'function') continue;
-        const original = connection[method].bind(connection);
-        connection[method] = function(sql,...args) {
-          assertSql(sql);
-          return original(sql,...args);
-        };
-      }
-      return connection;
+      // Wrap each lease, never mutate a pooled physical connection.
+      const guarded = {
+        supportsBeginIsolation: connection.supportsBeginIsolation,
+        query(sql,...args) { assertSql(sql); return connection.query(sql,...args); },
+        execute(sql,...args) { assertSql(sql); return connection.execute(sql,...args); },
+        beginTransaction(...args) { return connection.beginTransaction(...args); },
+        commit(...args) { return connection.commit(...args); },
+        rollback(...args) { return connection.rollback(...args); },
+        release() { return connection.release(); }
+      };
+      guarded.promise = () => ({
+        query(sql,params=[]) {
+          return new Promise((resolve,reject) => guarded.query(sql,params,(error,rows,fields) =>
+            error ? reject(error) : resolve([rows,fields])));
+        },
+        execute(sql,params=[]) {
+          return new Promise((resolve,reject) => guarded.execute(sql,params,(error,rows,fields) =>
+            error ? reject(error) : resolve([rows,fields])));
+        }
+      });
+      return guarded;
     } catch (error) {
       await connection.release();
       throw error;
