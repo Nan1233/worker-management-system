@@ -3,7 +3,7 @@ import ApprovedReports from "./ApprovedReports";
 import ExcelWorkflowTools from "../../components/system/ExcelWorkflowTools";
 import { getAccessToken } from "../../utils/authStorage";
 import { usePermissions } from "../../hooks/usePermissions";
-import DesktopExcelNotice from "../../components/system/DesktopExcelNotice";
+import BrowserV6ExportActions from "./BrowserV6ExportActions";
 
 export default function ApprovedReportsDesktopActions() {
     const { can } = usePermissions();
@@ -90,7 +90,7 @@ export default function ApprovedReportsDesktopActions() {
 
     if (!canExport) return <ApprovedReports />;
     // In a browser there is no Excel button at all: say why and where to get the Desktop app.
-    if (!window.ktcDesktop?.isDesktop) return <><DesktopExcelNotice compact /><ApprovedReports /></>;
+    if (!window.ktcDesktop?.isDesktop) return <><BrowserV6ExportActions /><ApprovedReports /></>;
 
     return (
         <>

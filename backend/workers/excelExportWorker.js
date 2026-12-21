@@ -10,7 +10,7 @@ async function execute() {
   switch (type) {
     case 'process': {
       const { buildProcessWorkbook } = require('../services/processExcelExportService');
-      const result = await buildProcessWorkbook(payload.yearMonth, payload.processId); return { ...result, metrics: { ...(result.metrics||{}), heapBefore, heapAfter: process.memoryUsage().heapUsed, workerDurationMs: Date.now()-startedAt } }; 
+      const result = await buildProcessWorkbook(payload.yearMonth, payload.processId, { actor: payload.actor }); return { ...result, metrics: { ...(result.metrics||{}), heapBefore, heapAfter: process.memoryUsage().heapUsed, workerDurationMs: Date.now()-startedAt } }; 
     }
     case 'company': {
       const { buildCompanyWorkbook } = require('../services/companyExcelExportService');

@@ -2,7 +2,8 @@ const ExcelJS = require('exceljs');
 const { createPhysicalMachineMetadata } = require('./monthlyWorkbookPhysicalEvents.cjs');
 const { FORMS: ORIGINAL_KTC_FORMS, WORKBOOK1_FORMS, renderOriginalProcessTemplate } = require('./originalProcessExcelTemplate.cjs');
 const { calculateProductionMetrics, DEFAULT_SETTINGS, trainingFactor, calculateNg } = require('./productionCalculationEngine.cjs');
-const { EXCEL_SYNC_CONTRACT_VERSION } = require(typeof process.resourcesPath === 'string' && require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'shared', 'excelSyncContract.cjs')) ? require('node:path').join(process.resourcesPath, 'shared', 'excelSyncContract.cjs') : '../../shared/excelSyncContract.cjs');
+const { EXCEL_SYNC_CONTRACT_VERSION } = require('./excelSyncRuntimeContract.cjs');
+const { currentByKey, normalizeEditable, normalizeOperationMode } = require('./excelSyncEditable.cjs');
 
 const PROCESS_SHEETS = Object.freeze({
   CAN: { sheet: 'CÁN', title: 'CÁN', deductionGroup: 'CHI TIẾT THỜI GIAN TRỪ', defectGroup: 'CHI TIẾT NG' },
@@ -1114,6 +1115,17 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     }
     excelCol.width=Math.min(70,Math.ceil(needed));
   }
+  const compactFields = Object.fromEntries(columns.map((column,index)=>[index+1,column.key]));
+  const compactRows = [];
+  for (let r=dataStartRow;r<totalRowNumber;r++) {
+    const cell=sheet.getRow(r).getCell(1);
+    if (typeof cell.value === 'number' && !cell.isMerged) compactRows.push(r);
+  }
+  require('./compactWorksheetLayout.cjs').compactWorksheetLayout(sheet,{
+    headerRows:[5],dataRows:[...compactRows,totalRowNumber],lastColumn,fields:compactFields,
+    dateColumns:columns.flatMap((c,i)=>c.key==='entryDate'?[i+1]:[]),
+    timeColumns:columns.flatMap((c,i)=>c.group==='deduction'||/(?:time|hours|minutes|duration)/i.test(c.key)?[i+1]:[])
+  });
   sheet.getRow(totalRowNumber).height = 24;
   sheet.autoFilter = { from: { row: 5, column: 1 }, to: { row: Math.max(5, totalRowNumber - 1), column: lastColumn } };
   sheet.pageSetup = {
@@ -1362,7 +1374,6 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
     if (column.key.startsWith('defect:')) entry.typeId = typeIdFromSyncKey(column.key.slice('defect:'.length));
     return entry;
   });
-  const { currentByKey, normalizeEditable, normalizeOperationMode } = require('./excelDbSync.cjs')._private;
   const dataSheet = workbook.getWorksheet(processConfig.sheet);
   const idColumn = editable.find(column => column.key === 'id');
   const exportedRows = new Map();
@@ -1429,7 +1440,7 @@ async function buildMonthlyWorkbookLocal({ date, payload }) {
  * Tạo một workbook chỉ chứa đúng một sheet công đoạn.
  * Dùng cho Desktop để mỗi công đoạn là một file Excel độc lập, nhẹ và dễ mở/chỉnh.
  */
-async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded, beforeSerialize }) {
+async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplateLoaded, beforeSerialize, templateProvider }) {
   assertApprovedDatabasePayload(payload);
   const code = String(processCode || '').trim().toUpperCase();
   const config = PROCESS_SHEETS[code];
@@ -1441,7 +1452,7 @@ async function buildProcessWorkbookLocal({ date, payload, processCode, onTemplat
     const original = await renderOriginalProcessTemplate({
       ExcelJS, code, processData, yearMonth, settings: formulaSettingsFor(payload,code),
       helpers: { sortReports, dateKey, processDetailTypes, reportSnapshot, settingsForReport,
-        parseExtraData, detailMap, reportDetailItems }, onTemplateLoaded
+        parseExtraData, detailMap, reportDetailItems }, onTemplateLoaded, templateProvider
     });
     if (code === 'GC' && WORKBOOK1_FORMS[code]) {
       // Preserve the machine/manual editing helper for the new GC worksheet.
@@ -1511,16 +1522,8 @@ async function buildMonthlySummaryWorkbookLocal({ date, payload, streaming = fal
   assertApprovedDatabasePayload(payload);
   const yearMonth = String(payload.yearMonth || date || '').slice(0, 7);
   if (streaming) {
-    const { PassThrough } = require('node:stream');
-    const stream = new PassThrough();
-    const chunks = [];
-    stream.on('data', chunk => chunks.push(chunk));
-    const writer = new ExcelJS.stream.xlsx.WorkbookWriter({ ...require('./excelZipOptions.cjs').streamingZipOptions(), stream, useStyles: true, useSharedStrings: false, creator: 'KTC Production Control' });
-    addCover(writer, yearMonth, payload.diagnostics).commit();
-    addSummary(writer, payload, yearMonth).commit();
-    addReconciliationSheet(writer, payload, { streaming: true }).commit();
-    await writer.commit();
-    return { buffer: Buffer.concat(chunks), fileName: summaryWorkbookFileName(date, payload), formulaReplacementCount: 0 };
+    if (typeof process === 'undefined' || !process.versions?.node) throw new Error('Streaming summary requires Desktop runtime');
+    return require('./monthlyWorkbookDesktopStream.cjs').buildStreamingSummary({ExcelJS,date,payload,yearMonth,addCover,addSummary,addReconciliationSheet,summaryWorkbookFileName});
   }
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KTC Production Control';

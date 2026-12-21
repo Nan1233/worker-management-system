@@ -47,7 +47,7 @@ services:
   - type: web
     name: worker-management-system-2
     runtime: node
-    rootDir: backend
-    buildCommand: npm ci
-    startCommand: npm start
+    rootDir: .
+    buildCommand: npm ci --prefix backend
+    startCommand: export NODE_PATH="$PWD/backend/node_modules" && cd backend && npm start
     healthCheckPath: /api/health/ready

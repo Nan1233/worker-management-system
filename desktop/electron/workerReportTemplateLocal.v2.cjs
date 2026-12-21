@@ -2,8 +2,6 @@
 
 const ExcelJS = require('exceljs');
 const { resolveWorkerParticipationTimes } = require('./exportMachineTime.cjs');
-const fs = require('node:fs/promises');
-const path = require('node:path');
 
 const TEMPLATE_NAME = 'Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx';
 const PROCESS_FILE_PREFIXES = Object.freeze({
@@ -11,8 +9,6 @@ const PROCESS_FILE_PREFIXES = Object.freeze({
   MAI: '05_MAI', DO: '06_DO', K1: '07_KIEM_1', K2: '08_KIEM_2', SX3: '09_SAN_XUAT_3', CVK: '10_CONG_VIEC_KHAC'
 });
 
-let cachedTemplatePath = '';
-let cachedTemplateBuffer = null;
 
 const normalize = (value) => String(value ?? '')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -133,28 +129,16 @@ function canonicalDetailKey(value) {
   return normalize(DETAIL_ALIASES[normalize(value)] || normalize(value));
 }
 
-function templateCandidates(appPath) {
-  const candidates = [
-    path.resolve(appPath || process.cwd(), '..', 'backend', 'templates', TEMPLATE_NAME),
-    path.resolve(appPath || process.cwd(), 'backend', 'templates', TEMPLATE_NAME),
-    path.resolve(__dirname, '..', '..', 'backend', 'templates', TEMPLATE_NAME),
-    path.resolve(process.cwd(), 'backend', 'templates', TEMPLATE_NAME)
-  ];
-  if (process.resourcesPath) candidates.unshift(path.join(process.resourcesPath, 'templates', TEMPLATE_NAME));
-  return [...new Set(candidates)];
-}
-async function resolveTemplatePath(appPath) {
-  for (const candidate of templateCandidates(appPath)) {
-    try { await fs.access(candidate); return candidate; } catch (_) {}
+async function getTemplateBuffer(appPath, templateProvider) {
+  if (templateProvider) {
+    const bytes = await templateProvider.read(TEMPLATE_NAME);
+    if (!bytes?.byteLength) throw new Error('Missing worker Excel template: ' + TEMPLATE_NAME);
+    return { templatePath: TEMPLATE_NAME, buffer: Buffer.from(bytes) };
   }
-  throw Object.assign(new Error(`Không tìm thấy template ${TEMPLATE_NAME}`), { code: 'KTC_WORKER_TEMPLATE_MISSING' });
-}
-async function getTemplateBuffer(appPath) {
-  const templatePath = await resolveTemplatePath(appPath);
-  if (cachedTemplateBuffer && cachedTemplatePath === templatePath) return { templatePath, buffer: cachedTemplateBuffer };
-  cachedTemplatePath = templatePath;
-  cachedTemplateBuffer = await fs.readFile(templatePath);
-  return { templatePath, buffer: cachedTemplateBuffer };
+  if (typeof process === 'undefined' || !process.versions?.node) {
+    throw new Error('Browser Excel template provider is required');
+  }
+  return require('./workerReportTemplateDesktop.cjs').readDesktopWorkerTemplate(appPath, TEMPLATE_NAME);
 }
 
 function cellText(cell) {
@@ -648,7 +632,11 @@ function applyReportRow(row, report, contract, processData, index) {
   if (contract.cols.standard) {
     const cell = row.getCell(contract.cols.standard);
     const hoursColumn = contract.cols.time || contract.cols.actualTime;
-    if (perHour !== null && hoursColumn) {
+    if (perHour === 0) {
+      // ExcelJS may omit a zero cached formula result during serialization.
+      // Preserve an explicitly zero historical standard as a numeric zero.
+      cell.value = 0;
+    } else if (perHour !== null && hoursColumn) {
       const hoursRef = columnLetter(hoursColumn) + row.number;
       cell.value = { formula: 'IFERROR(' + String(perHour) + '*' + hoursRef + ',"")',
         result: planned ?? '' };
@@ -949,8 +937,8 @@ function normalizeGcDefectHeaders(sheet, headerRow) {
   return true;
 }
 
-async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {}, beforeSerialize }) {
-  const { templatePath, buffer: templateBuffer } = await getTemplateBuffer(appPath);
+async function buildWorkerProcessWorkbook({ appPath, processCode, processName, date, processData = {}, beforeSerialize, templateProvider }) {
+  const { templatePath, buffer: templateBuffer } = await getTemplateBuffer(appPath, templateProvider);
   const reports = Array.isArray(processData?.reports) ? [...processData.reports] : [];
   const [year, month] = String(date).slice(0, 7).split('-');
   const code = String(processCode || '').toUpperCase();
@@ -974,6 +962,10 @@ async function buildWorkerProcessWorkbook({ appPath, processCode, processName, d
   reports.sort((a, b) => String(a?.work_date || '').localeCompare(String(b?.work_date || '')) || number(a?.id) - number(b?.id));
   appendColumnsForUnmatchedTypes(sheet, headerRow, contract, reports, processData, code);
 
+  // Preserve report identity when the worker template has no mapped ID.
+  if (['SX3', 'CVK'].includes(code) && !contract.cols.id) {
+    contract.cols.id = insertContractColumn(sheet, headerRow, contract, sheet.columnCount, 'ID', { hidden: true });
+  }
   addDerivedColumns(sheet, headerRow, contract);
   const workTimeColumn = insertContractColumn(sheet, headerRow, contract, contract.cols.shift, 'Thời gian làm việc', { width: 14, hidden: true });
 contract.cols.workTime = workTimeColumn;
@@ -1058,6 +1050,17 @@ contract.cols.workTime = workTimeColumn;
     }
     column.width=Math.min(80,Math.ceil(required));
   }
+  const compactFields = Object.fromEntries(Object.entries(contract.cols).filter(([,col])=>Number.isInteger(col) && col>0).map(([key,col])=>[col,key]));
+  const compactRows = [];
+  for (let r=dataStartRow;r<=finalRowCount;r++) {
+    const stt = sheet.getRow(r).getCell(contract.cols.stt || 1).value;
+    if (typeof stt === 'number' && Number.isInteger(stt) && stt > 0) compactRows.push(r);
+  }
+  require('./compactWorksheetLayout.cjs').compactWorksheetLayout(sheet, {
+    headerRows:[headerRow], dataRows:compactRows, lastColumn:finalColumnCount,
+    fields:compactFields, dateColumns:[contract.cols.date,contract.cols.entryDate].filter(Boolean),
+    timeColumns:[...timeCols]
+  });
   workbook.calculation = { fullCalcOnLoad: true, forceFullCalc: true, calcMode: 'auto' };
   const preSerialized = typeof beforeSerialize === 'function'
     ? await beforeSerialize(workbook, {cols:contract.cols}) : undefined;

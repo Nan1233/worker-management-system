@@ -1,0 +1,26 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.resolve(__dirname,'../../desktop/electron/excelExportContractPatch.v6.cjs'),'utf8');
+test('V6 timing and optional GC run without Node globals', async () => {
+  const start = source.indexOf('  const clock =');
+  const end = source.indexOf('  const emit =',start);
+  const gcStart = source.indexOf("    if (typeof process !== 'undefined'");
+  const gcEnd = source.indexOf('\n    }',gcStart)+6;
+  assert.ok(start>=0 && end>start && gcStart>=0 && gcEnd>gcStart);
+  const snippet = '(async()=>{'+source.slice(start,end)+source.slice(gcStart,gcEnd)+';return clock();})()';
+  assert.equal(await vm.runInNewContext(snippet,{performance:{now:()=>42}}),42);
+  assert.equal(await vm.runInNewContext(snippet,{Date:{now:()=>99}}),99);
+  const events=[]; let collected=0;
+  const runtime={versions:{node:'22'},env:{KTC_EXCEL_GC_BETWEEN:'true'},memoryUsage:()=>({heapUsed:10,rss:20})};
+  await vm.runInNewContext(snippet,{performance:{now:()=>42},process:runtime,gc:()=>collected++,emit:(...args)=>events.push(args),item:{processCode:'GC'}});
+  assert.equal(collected,1);
+  assert.equal(events[0][0],'gc');
+  assert.equal(events[0][2].heapBefore,10);
+  runtime.env.KTC_EXCEL_GC_BETWEEN='false';
+  await vm.runInNewContext(snippet,{performance:{now:()=>42},process:runtime,gc:()=>collected++});
+  assert.equal(collected,1);
+});
