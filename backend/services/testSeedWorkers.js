@@ -28,7 +28,7 @@ async function seedTestWorkers(pool, env = process.env) {
         'INSERT INTO users (username,password,full_name,role,status) VALUES (?,?,?,?,?)',
         [code, passwordHash, 'Công nhân TEST ' + code, 'worker', 'active']
       );
-      if (!user.insertId || user.affectedRows !== 1) throw new Error('TEST_SEED_USER_INSERT_FAILED');
+      if (!Number.isSafeInteger(user.insertId) || user.insertId <= 0 || user.affectedRows !== 1) throw new Error('TEST_SEED_USER_INSERT_FAILED');
       const [worker] = await connection.query(
         'INSERT INTO workers (user_id,worker_code,phone,department,position,training_percent,status) VALUES (?,?,?,?,?,?,?)',
         [user.insertId, code, null, 'Sản xuất', 'Công nhân', 100, 'active']
