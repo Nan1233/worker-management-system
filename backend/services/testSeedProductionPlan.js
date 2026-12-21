@@ -31,10 +31,16 @@ async function buildTestSeedProductionPlan(connection, env = process.env, firstD
   });
   if (slice && (!PROCESS_CODES.includes(slice.processCode) || !days.includes(slice.workDate))) fail('INVALID_SLICE');
   const occupied = new Set(), workerDays = new Set(), existingSeeds = new Map();
-  const existing = await query("SELECT id,worker_id,process_id,DATE_FORMAT(work_date,'%Y-%m-%d') AS work_date,client_request_id,status FROM production_reports_temp WHERE work_date BETWEEN ? AND ? AND client_request_id LIKE ?",[days[0],days[6],'ktc-test-v1-%']);
+  const existing = await query("SELECT id,worker_id,process_id,DATE_FORMAT(work_date,'%Y-%m-%d') AS work_date,client_request_id,status,JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.machine_group_request_id')) AS machine_group_request_id,JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.gc_group_request_id')) AS gc_group_request_id FROM production_reports_temp WHERE work_date BETWEEN ? AND ? AND (client_request_id LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.machine_group_request_id')) LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.gc_group_request_id')) LIKE ?)",[days[0],days[6],'ktc-test-v1-%','ktc-test-v1-%','ktc-test-v1-%']);
   for (const row of existing) {
-    if (existingSeeds.has(row.client_request_id)) fail('DUPLICATE_REQUEST_ID');
-    existingSeeds.set(row.client_request_id,row);
+    const aliases = new Set([row.client_request_id,row.machine_group_request_id,row.gc_group_request_id].filter(value=>typeof value==='string' && /^ktc-test-v1-\d{4}-\d{4}-\d{2}-\d{2}$/.test(value)));
+    if (aliases.size!==1) fail('AMBIGUOUS_GROUP_REQUEST_ID');
+    const requestId = [...aliases][0];
+    const group = existingSeeds.get(requestId) || [];
+    if (group.some(prior=>id(prior.id)===id(row.id))) fail('DUPLICATE_REPORT_ID');
+    if (group.length && ![row.machine_group_request_id,row.gc_group_request_id].includes(requestId)) fail('DUPLICATE_REQUEST_ID');
+    group.push(row);
+    existingSeeds.set(requestId,group);
   }
   for (const [parent,child,fk,status] of [
     ['production_reports','production_report_machine_lines','report_id','approved'],
@@ -61,8 +67,8 @@ async function buildTestSeedProductionPlan(connection, env = process.env, firstD
       const requestId = 'ktc-test-v1-'+w.worker_code+'-'+workDate;
       const prior = existingSeeds.get(requestId);
       if (prior) {
-        if (OFF.has(code) || id(prior.worker_id)!==id(w.id) || id(prior.process_id)!==pid || prior.work_date!==workDate || !['pending','approved'].includes(prior.status)) fail('EXISTING_SEED_CONFLICT');
-        plan.push({worker_id:id(w.id),worker_code:w.worker_code,process_id:pid,process_code:code,work_date:workDate,client_request_id:requestId,enabled:true,existing_temp_id:id(prior.id),existing_status:prior.status,resume:true});
+        if (OFF.has(code) || prior.some(row=>id(row.worker_id)!==id(w.id) || id(row.process_id)!==pid || row.work_date!==workDate || !['pending','approved'].includes(row.status))) fail('EXISTING_SEED_CONFLICT');
+        plan.push({worker_id:id(w.id),worker_code:w.worker_code,process_id:pid,process_code:code,work_date:workDate,client_request_id:requestId,enabled:true,existing_temp_ids:prior.map(row=>id(row.id)),resume:true});
         continue;
       }
       if (workerDays.has(key(id(w.id),workDate))) fail('EXISTING_WORKER_DAY');
