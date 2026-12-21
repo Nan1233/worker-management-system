@@ -19,3 +19,13 @@ test('browser worker abort after listener registration terminates before posting
  assert.match(client,/addEventListener\('abort',abort,\{once:true\}\);\s*\/\/[^\n]*\n\s*if\(signal\?\.aborted\)\{abort\(\);return;\}/);
  assert.match(client,/if\(done\)return;\s*try\{worker\.postMessage/);
 });
+
+test('browser workbook worker rejects non-approved and cross-process payloads before builder import',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const worker=fs.readFileSync(path.join(__dirname,'../src/workers/browserV6.worker.js'),'utf8');
+ assert.match(worker,/dataSource !== 'tidb\.production_reports\.approved'/);
+ assert.match(worker,/Array\.isArray\(payload\.selectedProcessCodes\)/);
+ assert.match(worker,/reports\.some\(report => !report/);
+ assert.match(worker,/\.toLowerCase\(\) !== 'approved'/);
+ assert.ok(worker.indexOf('Unapproved workbook report') < worker.indexOf('await import('));
+});

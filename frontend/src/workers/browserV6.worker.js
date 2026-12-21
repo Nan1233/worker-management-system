@@ -6,7 +6,13 @@ self.onmessage = async ({data}) => {
   const {id,payload,templates} = data;
   try {
     const code = payload?.selectedProcessCodes?.[0];
-    if (payload?.partialProcessData !== true || payload.selectedProcessCodes.length !== 1 || Object.keys(payload.processes || {}).length !== 1 || !payload.processes[code]) throw new Error('Scoped payload required');
+    if (payload?.dataSource !== 'tidb.production_reports.approved' || payload?.partialProcessData !== true ||
+        !Array.isArray(payload.selectedProcessCodes) || payload.selectedProcessCodes.length !== 1 ||
+        !['CAN','EP','XLBV','GC','MAI','DO','K1','K2','SX3','CVK'].includes(code) ||
+        Object.keys(payload.processes || {}).length !== 1 || !payload.processes[code]) throw new Error('Scoped approved payload required');
+    const reports = payload.processes[code].reports;
+    if (!Array.isArray(reports) || reports.some(report => !report ||
+        String(report.status || '').trim().toLowerCase() !== 'approved')) throw new Error('Unapproved workbook report');
     const { default: builder } = await import('../../../desktop/electron/excelExportContractPatch.v6.cjs');
     const result = await builder.buildWorkerSplit({date:payload.yearMonth+'-01',payload,templateProvider:{async read(name){
       if (!allowed.has(name) || !Object.hasOwn(templates,name) || !templates[name]?.byteLength) throw new Error('Missing private template');
