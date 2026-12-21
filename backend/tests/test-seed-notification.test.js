@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
+// Close the imported DB pool after mocked tests; no real connection is needed.
+test.after(async()=>{await require('../config/db').closePool();});
 const {reconcileApprovedNotifications}=require('../services/testSeedProductionRunner');
 test('resume skips existing approval notification and rejects duplicates',async()=>{
  let count=1, commits=0, rollbacks=0; const queries=[];
