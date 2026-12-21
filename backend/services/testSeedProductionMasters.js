@@ -67,24 +67,50 @@ async function seedTestProductionMasters(pool, env = process.env) {
         if (result.affectedRows !== 1) fail('TEST_SEED_PRODUCT_INSERT_FAILED', code);
         products = await query('SELECT id,product_code,work_type FROM product_standards WHERE process_id=? AND status=? ORDER BY id', [pid,'active']);
       }
-      // Validate one deterministic candidate for all seven days. Do not fabricate
-      // history or silently bypass resolver conflicts. Later report seed must
-      // use the same validated identity or resolve its own candidates.
-      const machine = machines[0];
-      const product = code === 'GC' ? products.find(p => normalizeMachineGcWorkType(p.work_type) === normalizeMachineGcWorkType(machine.gc_work_type)) : products[0];
-      if (!product) fail('TEST_SEED_COMPATIBLE_PRODUCT_MISSING', code);
-      safeId(product.id);
-      for (let offset = 0; offset < 7; offset++) {
-        const date = new Date(first + 'T00:00:00Z');
-        date.setUTCDate(date.getUTCDate() + offset);
-        const snapshot = await resolver.resolveStandard({
-          processId: pid, productCode: product.product_code,
-          machineId: machine ? safeId(machine.id) : null,
-          workDate: date.toISOString().slice(0,10),
-          operationMode: machine && Number(machine.is_automatic) === 1 ? 'AUTO' : 'MANUAL'
-        });
-        if (!Number.isFinite(snapshot.standardOutput) || snapshot.standardOutput <= 0) fail('TEST_SEED_STANDARD_INVALID', code);
+      // Try compatible pairs in stable order; only expected business rejections
+      // may skip a candidate. Infrastructure errors abort the transaction.
+      let selected = false;
+      const rejected = new Set();
+      candidate: for (const machine of (machines.length ? machines : [null])) {
+        for (const product of products) {
+          if (code === 'GC' && normalizeMachineGcWorkType(product.work_type) !== normalizeMachineGcWorkType(machine.gc_work_type)) continue;
+          if (!String(product.product_code || '').trim()) continue;
+          if (/-AUTO$/i.test(product.product_code) && (!machine || Number(machine.is_automatic) !== 1)) continue;
+          const productId = safeId(product.id);
+          const machineId = machine ? safeId(machine.id) : null;
+          let valid = true;
+          for (let offset = 0; offset < 7; offset++) {
+            const date = new Date(first + 'T00:00:00Z');
+            date.setUTCDate(date.getUTCDate() + offset);
+            const workDate = date.toISOString().slice(0,10);
+            let snapshot;
+            try {
+              snapshot = await resolver.resolveStandard({
+                processId: pid, productCode: product.product_code,
+                machineId, workDate,
+                workType: code === 'GC' ? product.work_type : null,
+                operationMode: machine && Number(machine.is_automatic) === 1 ? 'AUTO' : 'MANUAL'
+              });
+            } catch (error) {
+              if (error.status !== 422 || !['HISTORICAL_STANDARD_NOT_FOUND','STANDARD_EFFECTIVE_RANGE_CONFLICT','STANDARD_WORK_TYPE_MISMATCH','GC_WORK_TYPE_MISMATCH','INVALID_STANDARD_VALUE'].includes(error.code)) throw error;
+              rejected.add(error.code);
+              valid = false;
+              break;
+            }
+            if (snapshot.processId !== pid || snapshot.workDate !== workDate ||
+                (snapshot.machineId ?? null) !== machineId ||
+                snapshot.productCode !== String(product.product_code).trim() ||
+                (snapshot.productStandardId != null && snapshot.productStandardId !== productId) ||
+                !Number.isFinite(snapshot.standardOutput) || snapshot.standardOutput <= 0) {
+              rejected.add('TEST_SEED_STANDARD_IDENTITY_MISMATCH');
+              valid = false;
+              break;
+            }
+          }
+          if (valid) { selected = true; break candidate; }
+        }
       }
+      if (!selected) fail('TEST_SEED_COMPATIBLE_STANDARD_MISSING', code + ':' + [...rejected].join(','));
     }
   }, env);
 }
