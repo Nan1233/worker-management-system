@@ -1,5 +1,21 @@
 'use strict';
 const { assertTestSeedIdentity } = require('./testSeedGuard');
+const { assertTestSeedFence } = require('./testSeedLease');
+async function fencedMutation(connection,lease,env,work) {
+  if (!lease) throw new Error('TEST_SEED_LEASE_REQUIRED');
+  await assertTestSeedIdentity(connection,env);
+  await connection.beginTransaction();
+  try {
+    await assertTestSeedFence(connection,lease,env);
+    const result = await work();
+    await connection.commit();
+    return result;
+  } catch(error) {
+    try { await connection.rollback(); }
+    catch(rollbackError) { throw new AggregateError([error,rollbackError],'TEST_SEED_ROLLBACK_FAILED'); }
+    throw error;
+  }
+}
 
 // Deliberately locked until B05 source acceptance is complete.
 // No environment variable may bypass this source gate.
@@ -23,7 +39,7 @@ async function runProductionBatch(pool, plan, env = process.env, lease = null) {
     // A crash before checkpoint commit re-enters the deterministic Runner.
     const result = await runTestSeedProductionEntry(connection,entries[index],env,lease);
     if (!['approved','pending'].includes(result.status)) throw new Error('TEST_SEED_BATCH_RESULT');
-    await connection.query('INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES (?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP)',[keys[index]]);
+    await fencedMutation(connection,lease,env,()=>connection.query('INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES (?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP)',[keys[index]]));
     const remaining = keys.length-completed.size-1;
     return {status:remaining?'partial':'completed',remaining};
   } finally {
@@ -32,11 +48,11 @@ async function runProductionBatch(pool, plan, env = process.env, lease = null) {
 }
 // Store the first date in the existing ledger's completed_at field under a
 // dedicated immutable window key. No schema changes or rolling date reset.
-async function loadFixedSeedWindow(pool, env = process.env) {
+async function loadFixedSeedWindow(pool, env = process.env, lease = null) {
   const connection = await pool.getConnection();
   try {
     await assertTestSeedIdentity(connection,env);
-    await connection.query("INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES ('window:ktc-test-v1',DATE_SUB(DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR)), INTERVAL 6 DAY)) ON DUPLICATE KEY UPDATE seed_key=seed_key");
+    await fencedMutation(connection,lease,env,()=>connection.query("INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES ('window:ktc-test-v1',DATE_SUB(DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR)), INTERVAL 6 DAY)) ON DUPLICATE KEY UPDATE seed_key=seed_key"));
     const [rows] = await connection.query("SELECT DATE_FORMAT(completed_at,'%Y-%m-%d') AS first_date FROM ktc_test_seed_runs WHERE seed_key='window:ktc-test-v1'");
     if (rows.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(rows[0].first_date || '')) throw new Error('TEST_SEED_WINDOW_INVALID');
     return rows[0].first_date;
@@ -72,7 +88,7 @@ async function advanceTestSeed(pool, env, seedLease) {
   } finally {
     await connection.release();
   }
-  const firstDate = await loadFixedSeedWindow(pool,env);
+  const firstDate = await loadFixedSeedWindow(pool,env,seedLease);
   const stages = [
     ['ktc-test-workers-v1',require('./testSeedWorkers').seedTestWorkers],
     ['ktc-test-management-v1',require('./testSeedManagement').seedTestManagement],
@@ -120,7 +136,7 @@ async function advanceTestSeed(pool, env, seedLease) {
     const checkpoint = await pool.getConnection();
     try {
       await assertTestSeedIdentity(checkpoint,env);
-      await checkpoint.query('INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES (?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP)',[selected.key]);
+      await fencedMutation(checkpoint,seedLease,env,()=>checkpoint.query('INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES (?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP)',[selected.key]));
     } finally { await checkpoint.release(); }
   } else if (result.status !== 'partial') throw new Error('TEST_SEED_SLICE_BLOCKED');
   return {status:'partial',firstDate,slice:selected.key,remainingInSlice:result.remaining};
