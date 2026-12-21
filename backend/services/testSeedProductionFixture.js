@@ -15,7 +15,7 @@ function buildTestSeedProductionFixture(plan, catalogue = {}) {
   if (!cvk && (!snapshot || !Number.isFinite(snapshot.standardOutput) || snapshot.standardOutput <= 0)) throw new Error('TEST_SEED_FIXTURE_STANDARD_REQUIRED');
   if (cvk && (machine || plan.product_code || snapshot)) throw new Error('TEST_SEED_CVK_IDENTITY');
   const gcMachine = code === 'GC' && machine;
-  const workType = code === 'GC' ? normalizeMachineGcWorkType(plan.work_type) : null;
+  const workType = code === 'GC' ? normalizeMachineGcWorkType(plan.work_type) : cvk ? 'KHO' : null;
   if (code === 'GC' && !workType) throw new Error('TEST_SEED_GC_WORK_TYPE_REQUIRED');
   const variant = Number(String(plan.worker_code).slice(-2)) + Number(String(plan.work_date).slice(-2));
   if (!Number.isSafeInteger(variant)) throw new Error('TEST_SEED_FIXTURE_VARIANT');
@@ -41,7 +41,7 @@ function buildTestSeedProductionFixture(plan, catalogue = {}) {
     machine_time_hours: machine ? 1 + deductionHours : null,
     tt_ok: ttOk, tt_ng: output.totalNg, actual_output: Number(output.actualOutput),
     defects, deductions, machine_deductions: machine ? deductions.map(row=>({...row})) : [],
-    extra_data: cvk ? {non_product_work:true} : {}
+    extra_data: cvk ? {non_product_work:true,work_type:workType} : {}
   };
 }
 async function loadTestSeedProductionFixture(connection, plan, env = process.env) {
