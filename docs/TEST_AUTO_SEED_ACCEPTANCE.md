@@ -23,3 +23,5 @@ Scheduler calls the existing coordinator once per event. TEST cron is configured
 SX3 scoped port references Integration commits `6410934edd946ce58fafa5ec2143cb9c3f51c9e0`, `1ddbd680c494456e4165a1ab327c89cd13ce927c`, `34115245beb95e106f28796e6c25cd30e8255c1c`. Monthly API adds SX3-only common_process_monthly_summary; existing legacy data response retained. Regression source covers 2 hours, rate 100, plan 200, output 40, percent 20, score null. NOT_RUN. No full branch merge. Other common processes are outside this port.
 
 Dashboard source adds a separate scoped SX3 monthly projection using the existing summary helper; legacy completion metrics unchanged. Dashboard integration regression NOT_WRITTEN; runtime NOT_RUN. B05 remains OPEN.
+
+Seed audit/notification: CREATE audit count verified on resume; missing audit fails closed (automatic repair not implemented). Approval notifications reconciled under fenced transaction (c36290e, e75c002); existing notification skipped, duplicate rejected. Regression source added, NOT_RUN. Transaction lifecycle source remediation 008558f, afd0638; runtime unverified. SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE.
