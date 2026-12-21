@@ -8,7 +8,7 @@ function safeId(value) {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('TEST_SEED_INVALID_ID');
   return id;
 }
-async function seedTestWorkerProcesses(pool, env = process.env) {
+async function seedTestWorkerProcesses(pool, env = process.env, lease = null) {
   return runTestSeedTransaction(pool, SEED_KEY, async connection => {
     const query = async (sql, params) => (await connection.query(sql, params))[0];
     if (WORKER_CODES.length !== 30 || PROCESS_CODES.length !== 10) throw new Error('TEST_SEED_FIXTURE_INVALID');
@@ -25,6 +25,6 @@ async function seedTestWorkerProcesses(pool, env = process.env) {
         if (result.affectedRows !== 1) throw new Error('TEST_SEED_ASSIGNMENT_INSERT_FAILED');
       }
     }
-  }, env);
+  }, env, lease);
 }
 module.exports = { seedTestWorkerProcesses, SEED_KEY };
