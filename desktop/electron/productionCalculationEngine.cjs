@@ -152,6 +152,11 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
 
 function calculateProductionMetrics(report = {}, settings = {}) {
   const resolved = resolveSettings(settings);
+  const sx3=normalizeCode(report.process_code)==='SX3'||Number(report.process_id)===9;
+  const savedQuantity=value=>{
+    if (!['number','string'].includes(typeof value)||!/^\d+(?:\.0+)?$/.test(String(value).trim())) return null;
+    const n=Number(value);return Number.isSafeInteger(n)?n:null;
+  };
 
   // These values are database columns. They are deliberately read directly
   // and are not recalculated for Excel. This keeps Desktop output identical to
@@ -159,9 +164,9 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = asNumber(report.actual_time);
-  const ok = asInteger(report.tt_ok);
-  const ng = calculateNg(report);
-  const enteredOutput = asInteger(report.actual_output);
+  const ok = sx3?savedQuantity(report.tt_ok):asInteger(report.tt_ok);
+  const ng = sx3?{allNg:savedQuantity(report.tt_ng),countedNg:savedQuantity(report.tt_ng)}:calculateNg(report);
+  const enteredOutput = sx3?savedQuantity(report.actual_output):asInteger(report.actual_output);
   const hasTrainingSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasTrainingSnapshot
     && (report.training_percent_snapshot === null
@@ -184,7 +189,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const adjustedOutput = calculateAdjustedOutput({
+  const adjustedOutput = sx3?enteredOutput:calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -211,6 +216,11 @@ function calculateProductionMetrics(report = {}, settings = {}) {
       : null;
   }
 
+  if(sx3){
+    plannedOutput=standard!==null&&actualTime!==null&&factor!==null&&standard>=0&&actualTime>=0?standard*actualTime*factor:null;
+    achievement=plannedOutput>0&&enteredOutput!==null?enteredOutput/plannedOutput:null;
+    outputPerHour=actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null;
+  }
   let ngRate = null;
   if (resolved.ng_rate_formula === 'NG_DIV_ENTERED_OUTPUT') {
     ngRate = enteredOutput ? ng.allNg / enteredOutput : null;
@@ -219,7 +229,9 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     ngRate = denominator ? ng.allNg / denominator : null;
   }
 
+  if(sx3) ngRate=enteredOutput>0&&ng.allNg!==null?ng.allNg/enteredOutput:null;
   return {
+    ...(sx3?{score:null}:{}),
     trainingPercent,
     trainingFactor: factor,
     trainingSnapshotAvailable: !(
