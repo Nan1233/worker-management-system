@@ -43,3 +43,5 @@ Overall source acceptance checkpoint:
 - SOURCE_FAIL corrected: CVK pending reports use their atomic CREATE audit path rather than regular version recovery (b6f8b2d).
 - NEED_REVIEW: full SQL/schema compatibility, all regression source assertions, transaction driver behavior, workflow availability and actual TEST master catalogue; no runtime evidence.
 - B05 remains OPEN; SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE. No tests, database writes or deployment performed.
+
+Further static acceptance: canonical production_reports/temp, report_versions, activity_logs and product_standards columns inspected; notification entity/link columns absent from base canonical DDL and require migration verification (NEED_REVIEW). Fixed CVK operation_type separation (ffefc91), SX3 legacy plan formula using saved training (221b674), regression ratio column derived from MAX_DEDUCTIONS (422ada5). Driver and remaining regression source coverage not fully closed. B05 OPEN; SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE; tests NOT_RUN.
