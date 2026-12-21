@@ -10,7 +10,7 @@ Seed default = OFF
 |---|---|---|
 | B05 grouped resume | SOURCE_IMPLEMENTED | 404e55f |
 | B05 audit/notification isolation | NEED_REVIEW | End-to-end helper traversal incomplete |
-| B05 SX3 NULL | SOURCE_IMPLEMENTED (monthly API only) | 453abe1, b0ef602, 3d94ebb; dashboard, persistence and Excel remain NEED_REVIEW |
+| B05 SX3 NULL | SOURCE_IMPLEMENTED (monthly API only) | 453abe1, b0ef602, 3d94ebb; dashboard scoped projection 51f2a30; frontend, persistence and Excel remain NEED_REVIEW |
 | B06 mandatory lease and checkpoint fencing | SOURCE_IMPLEMENTED | 98dd031, f865d34 |
 | B06 optimistic conflict fence | SOURCE_IMPLEMENTED | ef406c8 |
 | B06 legacy schema compatibility | SOURCE_IMPLEMENTED | 9713397 |
@@ -21,3 +21,5 @@ Seed default = OFF
 Scheduler calls the existing coordinator once per event. TEST cron is configured every minute; no production config changes in scheduler commits. The source gate remains false. No tests, migrations, database writes, deployment, publication or merge were performed in this execution. B05 and B06 remain OPEN. Readback confirms source persistence, not runtime correctness.
 
 SX3 scoped port references Integration commits `6410934edd946ce58fafa5ec2143cb9c3f51c9e0`, `1ddbd680c494456e4165a1ab327c89cd13ce927c`, `34115245beb95e106f28796e6c25cd30e8255c1c`. Monthly API adds SX3-only common_process_monthly_summary; existing legacy data response retained. Regression source covers 2 hours, rate 100, plan 200, output 40, percent 20, score null. NOT_RUN. No full branch merge. Other common processes are outside this port.
+
+Dashboard source adds a separate scoped SX3 monthly projection using the existing summary helper; legacy completion metrics unchanged. Dashboard integration regression NOT_WRITTEN; runtime NOT_RUN. B05 remains OPEN.
