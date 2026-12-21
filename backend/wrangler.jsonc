@@ -24,7 +24,7 @@
     "KTC_EXPOSE_SCHEMA_DIAGNOSTICS": "false",
     "KTC_ENVIRONMENT": "test",
     "KTC_TEST_SEED_ENABLED": "false",
-    "KTC_TEST_STARTUP_MIGRATION": "true",
+    "KTC_TEST_STARTUP_MIGRATION": "false",
     "KTC_TEST_SEED_DATABASE": "worker_management_test",
     "DB_NAME": "worker_management_test",
     "DB_HOST": "gateway01.ap-southeast-1.prod.aws.tidbcloud.com",
