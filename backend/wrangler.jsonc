@@ -11,7 +11,10 @@
   "workers_dev": true,
   "triggers": {"crons":["* * * * *"]},
   "previews": {},
-  // Preserve dashboard-managed DB_PASSWORD and other TEST runtime bindings on deploy.\n  // Do not copy dashboard-generated Wrangler snippets containing credentials.\n  "keep_vars": true,
+  // Preserve dashboard-managed DB_PASSWORD and other TEST runtime bindings on deploy.
+  // Do not copy dashboard-generated Wrangler snippets containing credentials.
+  // TEST seed/migration must remain disabled in Worker runtime; use manual workflow only.
+  "keep_vars": true,
   "secrets": {
     "required": ["JWT_SECRET", "GOOGLE_SERVICE_ACCOUNT"]
   },
@@ -59,5 +62,6 @@
 }
 
 // DB_PASSWORD and TIDB_DATABASE_URL are intentionally managed in the
-// Cloudflare dashboard, not committed here. Rotate any exposed TEST password\n// and store it as an encrypted Cloudflare secret. Keep both set on ktc-be-test
+// Cloudflare dashboard, not committed here. Rotate any exposed TEST password
+// and store it as an encrypted Cloudflare secret. Keep both set on ktc-be-test
 // Production and ensure the URL password exactly matches DB_PASSWORD.
