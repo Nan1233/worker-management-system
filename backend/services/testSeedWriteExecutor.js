@@ -22,7 +22,7 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
             error ? reject(error) : resolve([rows,fields])))
       },env);
       // Wrap each lease, never mutate a pooled physical connection.
-      let fenced = false, active = false, released = false, releaseTask, transition = Promise.resolve(), busy = 0;
+      let poisoned = false, fenced = false, active = false, released = false, releaseTask, transition = Promise.resolve(), busy = 0;
       function serialize(work) {
         if (released) return Promise.reject(new Error('TEST_SEED_CONNECTION_RELEASED'));
         busy++;
@@ -41,6 +41,7 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
       }
       function checkWrite(sql) {
         if (released) throw new Error('TEST_SEED_CONNECTION_RELEASED');
+        if (poisoned) throw new Error('TEST_SEED_CONNECTION_QUARANTINED');
         if (busy) throw new Error('TEST_SEED_TRANSACTION_BUSY');
         assertSql(sql);
         if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql) && !fenced) throw new Error('TEST_SEED_UNFENCED_WRITE');
@@ -52,11 +53,11 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
         beginTransaction(...args) {
           const callback = typeof args[args.length-1]==='function'?args.pop():null;
           const task = serialize(async()=>{
-            if (active) throw new Error('TEST_SEED_TRANSACTION_STATE');
+            if (active || poisoned) throw new Error('TEST_SEED_TRANSACTION_STATE');
             active=true;
             try { await native('beginTransaction',args); } catch(error) { active=false; throw error; }
             try { await assertTestSeedFence({query:rawQuery},lease,env); fenced=true; }
-            catch(error) { try { await native('rollback'); active=false; } catch(rollbackError) { throw new AggregateError([error,rollbackError],'TEST_SEED_ROLLBACK_FAILED'); } throw error; }
+            catch(error) { try { await native('rollback'); active=false; } catch(rollbackError) { poisoned=true; throw new AggregateError([error,rollbackError],'TEST_SEED_ROLLBACK_FAILED'); } throw error; }
           });
           return finish(task,callback);
         },
@@ -64,14 +65,14 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
           return finish(serialize(async()=>{ if (!fenced) throw new Error('TEST_SEED_UNFENCED_COMMIT'); try { await native('commit'); active=false; } finally { fenced=false; } }),callback);
         },
         rollback(callback) {
-          return finish(serialize(async()=>{try { if (active) await native('rollback'); active=false; } finally { fenced=false; }}),callback);
+          return finish(serialize(async()=>{try { if (active) await native('rollback'); active=false; } catch(error) { poisoned=true; throw error; } finally { fenced=false; }}),callback);
         },
         release() {
           if (releaseTask) return releaseTask;
           released=true;
           releaseTask=(async()=>{
             await transition;
-            try { if (active) await native('rollback'); }
+            try { if (poisoned) throw new Error('TEST_SEED_ROLLBACK_OUTCOME_UNKNOWN'); if (active) await native('rollback'); }
             catch(error) {
               // Never return a connection with uncertain transaction state to the pool.
               if (typeof connection.destroy==='function') await connection.destroy();
