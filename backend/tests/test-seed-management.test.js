@@ -20,6 +20,7 @@ function fixture(options = {}) {
       calls.push({sql,params});
       if (sql.startsWith('SELECT DATABASE')) return [[{db_name:options.database || env.KTC_TEST_SEED_DATABASE}]];
       if (sql.startsWith('SELECT seed_key FROM ktc_test_seed_leases')) return [[{seed_key:'ktc-test-v1'}]];
+      if (sql.startsWith('UPDATE ktc_test_seed_leases')) return [{affectedRows:1}];
       if (sql.startsWith('INSERT INTO ktc_test_seed_runs')) {
         assert.deepEqual(params,[SEED_KEY]); return [{affectedRows:1}];
       }
