@@ -11,7 +11,7 @@ test('Worker startup retains database, schema and Excel recovery before readines
  assert.match(body,/const fastStartup = isCloudflareWorker && process.env.KTC_ENVIRONMENT === "test"/);
  assert.match(body,/if \(fastStartup\) \{[^}]*await assertDatabaseSchemaReady\(\{ startupOnly: true \}\)/);
  assert.match(body,/await excelExportJobQueue\.initialize\(\);[\s\S]*?runtimeReadiness\.ready = true/);
- assert.match(body,/if \(process\.env\.KTC_ENVIRONMENT === "test" && process\.env\.KTC_TEST_SEED_ENABLED === "true"\) \{[\s\S]*?initializeTestSeed\(db\.promise\(\), process\.env\)/);
+ assert.doesNotMatch(body,/initializeTestSeed\s*\(/);\n assert.doesNotMatch(body,/require\(["\x27]\.\/services\/testSeedStartup["\x27]\)/);
  assert.match(body,/if \(!isCloudflareWorker\) \{ startDatabaseKeepAlive\(\); void warmFrequentlyUsedMasterData\(\); void logProductionIndexAudit\(db\); startProductionIndexAuditScheduler\(db\); \}/);
  assert.doesNotMatch(body,/createRuntimeInitializationGate/);
 });
