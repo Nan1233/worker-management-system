@@ -7,7 +7,7 @@ const SEED_KEY = 'ktc-test-workers-v1';
 const WORKER_CODES = Object.freeze(Array.from({ length: 30 }, (_, i) => String(9701 + i)));
 
 // Pass db.promise() (or a compatible promise pool). No startup side effects.
-async function seedTestWorkers(pool, env = process.env) {
+async function seedTestWorkers(pool, env = process.env, lease = null) {
   return runTestSeedTransaction(pool, SEED_KEY, async (connection) => {
     // Reject collisions with either login names or employee codes.
     // Worker login resolves both namespaces, including existing management users.
@@ -35,7 +35,7 @@ async function seedTestWorkers(pool, env = process.env) {
       );
       if (worker.affectedRows !== 1) throw new Error('TEST_SEED_WORKER_INSERT_FAILED');
     }
-  }, env);
+  }, env, lease);
 }
 
 module.exports = { seedTestWorkers, WORKER_CODES, SEED_KEY };
