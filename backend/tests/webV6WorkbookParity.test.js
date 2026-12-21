@@ -251,3 +251,10 @@ test('approved legacy training fallback distinguishes missing master from explic
   assert.match(source, /report\.trainingSnapshotSource = hasMasterTraining && Number\.isFinite\(Number\(masterTraining\)\)/);
   assert.match(source, /COALESCE\(pr\.training_percent_snapshot, w\.training_percent, 100\)/);
 });
+
+test('V6 submission timestamp source falls back to creation, never approval time', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at \?\? report\.entry_date\)\)/);
+  assert.doesNotMatch(source, /asSubmissionDateTime\(report\.approved_at\)/);
+  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \|\| report\.created_at \|\| report\.entry_date\)/);
+});

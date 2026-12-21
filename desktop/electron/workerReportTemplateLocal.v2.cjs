@@ -588,7 +588,9 @@ function applyReportRow(row, report, contract, processData, index) {
     ? { ...report, deductions: exportTimes.deductions }
     : report;
   set(contract.cols.stt, index + 1);
-  set(contract.cols.entryDate, asSubmissionDateTime(report.submitted_at));
+  // Keep the visible submission column populated for approved legacy rows with no temp source.
+  // Prefer the original submission timestamp; never substitute approval time.
+  set(contract.cols.entryDate, asSubmissionDateTime(report.submitted_at ?? report.created_at ?? report.entry_date));
   if (contract.cols.entryDate) row.getCell(contract.cols.entryDate).numFmt = 'dd/mm/yyyy hh:mm:ss';
   set(contract.cols.date, asDate(report.work_date));
   set(contract.cols.workerCode, report.worker_code);
