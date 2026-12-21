@@ -25,3 +25,5 @@ SX3 scoped port references Integration commits `6410934edd946ce58fafa5ec2143cb9c
 Dashboard source adds a separate scoped SX3 monthly projection using the existing summary helper; legacy completion metrics unchanged. Dashboard integration regression NOT_WRITTEN; runtime NOT_RUN. B05 remains OPEN.
 
 Seed audit/notification: CREATE audit count verified on resume; missing audit fails closed (automatic repair not implemented). Approval notifications reconciled under fenced transaction (c36290e, e75c002); existing notification skipped, duplicate rejected. Regression source added, NOT_RUN. Transaction lifecycle source remediation 008558f, afd0638; runtime unverified. SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE.
+
+Audit recovery update: pending seed reports can reconstruct missing CREATE audit via existing writer under fenced transaction (810be95, 4776db1). Complete audit skipped; partial audit or identity mismatch rejected. Approved historical audit is not reconstructed. Identity regression source added; NOT_RUN. B05 runtime acceptance remains OPEN.
