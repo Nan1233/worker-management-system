@@ -101,7 +101,9 @@ function validateCloudflareRuntimeSecrets(env = {}) {
     throw error;
   }
   if (proxyEnabled === 'true') {
-    require('../services/excelProxyIsolationContract').resolveTarget(env);
+    const contract = require('../services/excelProxyIsolationContract');
+    contract.resolveTarget(env);
+    contract.replayStoreConfig(env);
   }
   const missing = [];
   const jwtSecret = String(env.JWT_SECRET || '').trim();

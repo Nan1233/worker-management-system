@@ -13,9 +13,7 @@ const PATHS = Object.freeze([
   '/reports/export-excel/process/render-proxy',
 ]);
 const allowedPaths = new Set(PATHS);
-const replayCache = new Map();
 const REPLAY_WINDOW_MS = 60000;
-const MAX_REPLAY_ENTRIES = 10000;
 const fail = (code) => Object.assign(new Error(code), {
   code,
   status: code === ERROR_CODES.AUTH || code === ERROR_CODES.REPLAY ? 403 : 503,
@@ -50,8 +48,11 @@ function resolveTarget(env = process.env) {
       url.pathname !== '/api' || url.port || url.hostname.toLowerCase() !== expected ||
       url.href !== url.origin + '/api') throw fail(ERROR_CODES.MISMATCH);
   if (url.hostname.toLowerCase().includes('worker-management-system-2-5jqv.onrender.com')) throw fail(ERROR_CODES.MISMATCH);
-  // Explicit environment-specific hostname contract; no shared Render hostname.
-  if (!url.hostname.toLowerCase().includes(environment === 'test' ? 'test' : 'prod')) throw fail(ERROR_CODES.MISMATCH);
+  // Exact allowlist: the hostname is an immutable reviewed deployment identity.
+  const pinnedHost = environment === 'test'
+    ? String(env.KTC_EXCEL_TEST_RENDER_HOST || '').trim().toLowerCase()
+    : String(env.KTC_EXCEL_MAIN_RENDER_HOST || '').trim().toLowerCase();
+  if (!pinnedHost || expected !== pinnedHost || url.hostname.toLowerCase() !== pinnedHost) throw fail(ERROR_CODES.MISMATCH);
   proxySecret(env);
   return url.origin + '/api';
 }
@@ -69,23 +70,62 @@ function sign(method, path, body, timestamp, nonce, env = process.env) {
 
 function newNonce() { return randomUUID(); }
 
-function verify(req, path, env = process.env, now = Date.now(), cache = replayCache) {
-  if (!allowedPaths.has(path) || String(req.method || 'POST').toUpperCase() !== 'POST') throw fail(ERROR_CODES.AUTH);
+function verifySignature(req, path, env = process.env, now = Date.now()) {
+  if (!allowedPaths.has(path) || String(req.method || '').toUpperCase() !== 'POST') throw fail(ERROR_CODES.AUTH);
   const environment = identity(env);
   const stamp = String(req.get('X-KTC-Excel-Timestamp') || '');
   const nonce = String(req.get('X-KTC-Excel-Nonce') || '');
   const supplied = String(req.get('X-KTC-Excel-Signature') || '');
-  if (!/^\d{13}$/.test(stamp) || Math.abs(now - Number(stamp)) > REPLAY_WINDOW_MS ||
+  if (!/^\\d{13}$/.test(stamp) || Math.abs(now - Number(stamp)) > REPLAY_WINDOW_MS ||
       !/^[a-f0-9-]{36}$/.test(nonce) || !/^[a-f0-9]{64}$/.test(supplied)) throw fail(ERROR_CODES.AUTH);
   const expected = createHmac('sha256', proxySecret(env))
     .update(payload('POST', path, JSON.stringify(req.body || {}), stamp, nonce, environment)).digest('hex');
   if (!timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(supplied, 'hex'))) throw fail(ERROR_CODES.AUTH);
-  for (const [key, expiry] of cache) if (expiry <= now) cache.delete(key);
-  if (cache.size >= MAX_REPLAY_ENTRIES) throw fail(ERROR_CODES.REPLAY); // Fail closed under pressure.
-  const key = environment + ':' + nonce;
-  if (cache.has(key)) throw fail(ERROR_CODES.REPLAY);
-  cache.set(key, now + REPLAY_WINDOW_MS * 2);
+  return { environment, nonce };
+}
+
+// Every Render instance must use the SAME atomic nonce store. Local memory and
+// eventually-consistent KV cannot establish cross-instance replay protection.
+// Upstash Redis REST SET NX EX is atomic. Store failures fail closed.
+function replayStoreConfig(env = process.env) {
+  const raw = String(env.KTC_EXCEL_REPLAY_REDIS_REST_URL || '').trim();
+  const token = String(env.KTC_EXCEL_REPLAY_REDIS_REST_TOKEN || '');
+  if (!raw || token.length < 32) throw fail(ERROR_CODES.CONFIG);
+  let url;
+  try { url = new URL(raw); } catch { throw fail(ERROR_CODES.CONFIG); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+      url.search || url.hash || url.pathname !== '/' || url.origin !== raw.replace(/\\/$/, '')) throw fail(ERROR_CODES.CONFIG);
+  const expectedHost = String(env.KTC_EXCEL_REPLAY_REDIS_HOST || '').trim().toLowerCase();
+  if (!expectedHost || url.hostname.toLowerCase() !== expectedHost || !expectedHost.endsWith('.upstash.io')) throw fail(ERROR_CODES.CONFIG);
+  return { origin: url.origin, token };
+}
+
+async function claimNonce(environment, nonce, env = process.env, fetchImpl = fetch) {
+  const { origin, token } = replayStoreConfig(env);
+  const key = 'ktc:excel-proxy:' + environment + ':' + nonce;
+  let response;
+  try {
+    response = await fetchImpl(origin, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(['SET', key, '1', 'NX', 'EX', '120']),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(3000),
+    });
+  } catch { throw fail(ERROR_CODES.CONFIG); }
+  if (!response || response.status !== 200) throw fail(ERROR_CODES.CONFIG);
+  let result;
+  try { result = await response.json(); } catch { throw fail(ERROR_CODES.CONFIG); }
+  if (result && result.result === null) throw fail(ERROR_CODES.REPLAY);
+  if (!result || result.result !== 'OK') throw fail(ERROR_CODES.CONFIG);
   return true;
 }
 
-module.exports = { resolveTarget, sign, verify, newNonce, identity, ERROR_CODES, PATHS };
+async function verify(req, path, env = process.env, now = Date.now(), claim = claimNonce) {
+  const { environment, nonce } = verifySignature(req, path, env, now);
+  await claim(environment, nonce, env);
+  return true;
+}
+
+module.exports = { resolveTarget, sign, verify, verifySignature, claimNonce,
+  replayStoreConfig, newNonce, identity, ERROR_CODES, PATHS };

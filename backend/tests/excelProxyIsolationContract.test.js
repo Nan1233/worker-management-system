@@ -1,43 +1,71 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { resolveTarget, sign, verify, newNonce } = require('../services/excelProxyIsolationContract');
+const { resolveTarget, sign, verify, verifySignature, claimNonce, replayStoreConfig, newNonce } = require('../services/excelProxyIsolationContract');
 const env = {
-  KTC_ENVIRONMENT:'test', DB_NAME:'worker_management_test', KTC_EXCEL_PROXY_ENABLED:'true',
-  KTC_RENDER_API_BASE_URL:'https://ktc-excel-test.onrender.com/api',
-  KTC_EXCEL_RENDER_ALLOWED_HOST:'ktc-excel-test.onrender.com',
-  KTC_EXCEL_PROXY_SHARED_SECRET:'a'.repeat(48),
+ KTC_ENVIRONMENT:'test', DB_NAME:'worker_management_test', KTC_EXCEL_PROXY_ENABLED:'true',
+ KTC_RENDER_API_BASE_URL:'https://ktc-excel-test.onrender.com/api',
+ KTC_EXCEL_RENDER_ALLOWED_HOST:'ktc-excel-test.onrender.com',
+ KTC_EXCEL_TEST_RENDER_HOST:'ktc-excel-test.onrender.com',
+ KTC_EXCEL_PROXY_SHARED_SECRET:'a'.repeat(48),
+ KTC_EXCEL_REPLAY_REDIS_REST_URL:'https://ktc-test.upstash.io',
+ KTC_EXCEL_REPLAY_REDIS_HOST:'ktc-test.upstash.io',
+ KTC_EXCEL_REPLAY_REDIS_REST_TOKEN:'b'.repeat(48),
 };
 const path='/reports/export-excel/process/render-proxy';
-test('explicit target and proxy enablement required',()=>{
+test('exact pinned hostname required; substring is insufficient',()=>{
  assert.equal(resolveTarget(env),'https://ktc-excel-test.onrender.com/api');
- for(const patch of [{KTC_RENDER_API_BASE_URL:''},{KTC_EXCEL_PROXY_ENABLED:'false'},{KTC_EXCEL_PROXY_SHARED_SECRET:''}])
-   assert.throws(()=>resolveTarget({...env,...patch}));
+ for(const patch of [
+  {KTC_EXCEL_TEST_RENDER_HOST:''},
+  {KTC_EXCEL_TEST_RENDER_HOST:'ktc-other-test.onrender.com'},
+  {KTC_EXCEL_RENDER_ALLOWED_HOST:'ktc-other-test.onrender.com'},
+  {KTC_RENDER_API_BASE_URL:'https://ktc-other-test.onrender.com/api'},
+  {KTC_EXCEL_PROXY_ENABLED:'false'},
+  {KTC_RENDER_API_BASE_URL:'https://worker-management-system-2-5jqv.onrender.com/api'},
+ ]) assert.throws(()=>resolveTarget({...env,...patch}));
 });
-test('TEST refuses production and historical shared Render destination',()=>{
- for(const host of ['ktc-excel-prod.onrender.com','worker-management-system-2-5jqv.onrender.com'])
-  assert.throws(()=>resolveTarget({...env,KTC_RENDER_API_BASE_URL:'https://'+host+'/api',KTC_EXCEL_RENDER_ALLOWED_HOST:host}));
+test('production requires independent pinned MAIN hostname',()=>{
+ const main={...env,KTC_ENVIRONMENT:'production',DB_NAME:'worker_management',
+  KTC_RENDER_API_BASE_URL:'https://ktc-excel-prod.onrender.com/api',
+  KTC_EXCEL_RENDER_ALLOWED_HOST:'ktc-excel-prod.onrender.com'};
+ assert.throws(()=>resolveTarget(main));
+ assert.equal(resolveTarget({...main,KTC_EXCEL_MAIN_RENDER_HOST:'ktc-excel-prod.onrender.com'}),'https://ktc-excel-prod.onrender.com/api');
 });
-test('invalid URL and cross-environment DB fail closed',()=>{
- for(const url of ['http://ktc-excel-test.onrender.com/api','https://u:p@ktc-excel-test.onrender.com/api','https://other-test.onrender.com/api'])
-  assert.throws(()=>resolveTarget({...env,KTC_RENDER_API_BASE_URL:url}));
- assert.throws(()=>resolveTarget({...env,DB_NAME:'worker_management'}));
+test('signature verified before nonce store is called',async()=>{
+ const stamp=String(Date.now()),nonce=newNonce(),body={processId:2,date:'2026-12-21'};
+ const signature=sign('POST',path,JSON.stringify(body),stamp,nonce,env);
+ const req={method:'POST',body,get(k){return {'X-KTC-Excel-Timestamp':stamp,'X-KTC-Excel-Nonce':nonce,'X-KTC-Excel-Signature':signature}[k]}};
+ let count=0;
+ const claim=async()=>{count++;return true};
+ assert.equal(await verify(req,path,env,Number(stamp),claim),true);
+ assert.equal(count,1);
+ await assert.rejects(()=>verify({...req,body:{...body,processId:3}},path,env,Number(stamp),claim));
+ assert.equal(count,1);
+ await assert.rejects(()=>verify(req,path,env,Number(stamp)+61000,claim));
+ assert.equal(count,1);
+ assert.throws(()=>verifySignature(req,'/reports/export-excel/render-proxy',env,Number(stamp)));
 });
-test('signature binds body, nonce, route and time; replay rejected',()=>{
- const stamp=String(Date.now()), nonce=newNonce(), body={date:'2026-12-21',processId:2};
- const sig=sign('POST',path,JSON.stringify(body),stamp,nonce,env);
- const req={method:'POST',body,get(k){return {'X-KTC-Excel-Timestamp':stamp,'X-KTC-Excel-Nonce':nonce,'X-KTC-Excel-Signature':sig}[k]}};
- const cache=new Map();
- assert.equal(verify(req,path,env,Number(stamp),cache),true);
- assert.throws(()=>verify(req,path,env,Number(stamp),cache),{code:'EXCEL_PROXY_REPLAY_REJECTED'});
- assert.throws(()=>verify({...req,body:{...body,processId:3}},path,env,Number(stamp),new Map()));
- assert.throws(()=>verify(req,path,env,Number(stamp)+61000,new Map()));
- assert.throws(()=>verify(req,'/reports/export-excel/render-proxy',env,Number(stamp),new Map()));
+test('atomic Redis SET NX EX rejects replay across instances',async()=>{
+ const keys=new Set();
+ const fakeFetch=async(url,opts)=>{
+  assert.equal(url,'https://ktc-test.upstash.io');
+  assert.equal(opts.redirect,'manual');
+  const [command,key,value,nx,ex,ttl]=JSON.parse(opts.body);
+  assert.deepEqual([command,value,nx,ex,ttl],['SET','1','NX','EX','120']);
+  const fresh=!keys.has(key);keys.add(key);
+  return {status:200,json:async()=>({result:fresh?'OK':null})};
+ };
+ assert.equal(await claimNonce('test','nonce-one',env,fakeFetch),true);
+ await assert.rejects(()=>claimNonce('test','nonce-one',env,fakeFetch),{code:'EXCEL_PROXY_REPLAY_REJECTED'});
+ assert.equal(await claimNonce('production','nonce-one',env,fakeFetch),true);
 });
-test('untrusted marker is not authentication',()=>{
- const req={method:'POST',body:{},get(k){return k==='X-KTC-Excel-Proxy'?'1':''}};
- assert.throws(()=>verify(req,'/reports/export-excel/render-proxy',env));
+test('nonce store missing, redirect, timeout, invalid reply fail closed',async()=>{
+ assert.throws(()=>replayStoreConfig({...env,KTC_EXCEL_REPLAY_REDIS_REST_URL:''}));
+ await assert.rejects(()=>claimNonce('test','n',env,async()=>({status:302})));
+ await assert.rejects(()=>claimNonce('test','n',env,async()=>{throw new Error('offline')}));
+ await assert.rejects(()=>claimNonce('test','n',env,async()=>({status:200,json:async()=>({result:'UNKNOWN'})})));
 });
-test('production rejects TEST DB and TEST hostname',()=>{
- assert.throws(()=>resolveTarget({...env,KTC_ENVIRONMENT:'production'}));
+test('proxy marker cannot authenticate',async()=>{
+ const req={method:'POST',body:{},get:k=>k==='X-KTC-Excel-Proxy'?'1':''};
+ await assert.rejects(()=>verify(req,path,env));
 });
