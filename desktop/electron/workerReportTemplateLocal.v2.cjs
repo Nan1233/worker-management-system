@@ -200,21 +200,8 @@ function asDate(value) {
   return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
 }
 function asSubmissionDateTime(value) {
-  if (!value) return null;
-  if (value instanceof Date) {
-    const parts = {
-      year: value.getUTCFullYear(), month: value.getUTCMonth() + 1, day: value.getUTCDate(),
-      hour: value.getUTCHours(), minute: value.getUTCMinutes(), second: value.getUTCSeconds()
-    };
-    return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second));
-  }
-  const text = String(value).trim();
-  const mysql = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$/);
-  if (mysql) return new Date(Date.UTC(Number(mysql[1]), Number(mysql[2]) - 1, Number(mysql[3]), Number(mysql[4]), Number(mysql[5]), Number(mysql[6])));
-  const iso = new Date(text);
-  if (Number.isNaN(iso.getTime())) return null;
-  const vn = new Date(iso.getTime() + 7 * 3600 * 1000);
-  return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), vn.getUTCHours(), vn.getUTCMinutes(), vn.getUTCSeconds()));
+  // Share the Vietnam wall-clock converter with the hidden submission column.
+  return asDateTime(value);
 }
 
 function detailItems(report, kind) {

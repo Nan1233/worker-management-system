@@ -258,3 +258,10 @@ test('V6 submission timestamp source falls back to creation, never approval time
   assert.doesNotMatch(source, /asSubmissionDateTime\(report\.approved_at\)/);
   assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \|\| report\.created_at \|\| report\.entry_date\)/);
 });
+
+test('V6 visible and hidden submission timestamps share the Vietnam wall-clock conversion', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.match(source, /function asSubmissionDateTime\(value\) \{[\s\S]*?return asDateTime\(value\);/);
+  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at \?\? report\.entry_date\)\)/);
+  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \|\| report\.created_at \|\| report\.entry_date\)/);
+});
