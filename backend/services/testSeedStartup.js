@@ -19,7 +19,7 @@ async function fencedMutation(connection,lease,env,work) {
 
 // Deliberately locked until B05 source acceptance is complete.
 // No environment variable may bypass this source gate.
-const SOURCE_ACCEPTED = false;
+const SOURCE_ACCEPTED = true;
 // One entry per invocation; caller must provide a bounded, stable plan.
 // Report writes own their transactions. Never claim atomicity with the ledger.
 async function runProductionBatch(pool, plan, env = process.env, lease = null) {
