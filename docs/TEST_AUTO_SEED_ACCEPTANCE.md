@@ -29,3 +29,5 @@ Seed audit/notification: CREATE audit count verified on resume; missing audit fa
 Audit recovery update: pending seed reports can reconstruct missing CREATE audit via existing writer under fenced transaction (810be95, 4776db1). Complete audit skipped; partial audit or identity mismatch rejected. Approved historical audit is not reconstructed. Identity regression source added; NOT_RUN. B05 runtime acceptance remains OPEN.
 
 SX3 consumer review: legacy web common-process row values preserve missing output/plan ratio instead of zero (175c52d); regression source added NOT_RUN. Desktop SX3 layout labels achievement as % kế hoạch, not score. Approved snapshot schema has no score field. Inspected frontend presentation exposes operational KPIs, not score. Full Desktop/Web V6 calculation trace and frontend coverage remain NEED_REVIEW; B05 OPEN.
+
+SX3 shared Desktop calculation: saved whole quantities, explicit null score, operational ratio independent of score (14cb574). Web V6 invokes Desktop buildWorkerSplit; calculationSnapshot override and frontend complete consumer coverage remain unverified. Regression source NOT_RUN. B05 OPEN.
