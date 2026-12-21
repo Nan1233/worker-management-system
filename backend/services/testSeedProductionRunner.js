@@ -38,21 +38,49 @@ async function verifyApprovedLinks(connection, plan, rows) {
     positiveId(links[0].id);
   }
 }
-// Intentionally fail closed: the existing services use global DB connections.
-// A future connection-scoped adapter must enforce identity on every actual
-// write connection, including approval repairs, audit and CVK branches.
-// Do not expose a flag or caller-provided boolean that bypasses this boundary.
+// Only the guarded executor may acquire connections for the business services.
 async function runTestSeedProductionEntry(connection, plan, env = process.env) {
   await assertTestSeedIdentity(connection,env);
   if (!plan?.enabled || ['CAN','EP'].includes(plan.process_code)) return {status:'disabled'};
-  const existing = await findSeedReports(connection,plan);
+  const { WORKER_CODES } = require('./testSeedWorkers');
+  if (!WORKER_CODES.includes(plan.worker_code)) throw new Error('TEST_SEED_WORKER_SCOPE');
+  const { createTestSeedWriteExecutor } = require('./testSeedWriteExecutor');
+  const { createSubmissionService } = require('./productionTempSubmissionService');
+  const { createReviewService } = require('./productionTempReviewService');
+  const executor = createTestSeedWriteExecutor(require('../config/db'),env);
+  const options = {executor,acquireConnection:executor.acquireConnection};
+  const submission = createSubmissionService(options);
+  const review = createReviewService(options);
+  const [processes] = await executor.query("SELECT process_code FROM processes WHERE id=? AND status='active'",[plan.process_id]);
+  if (processes.length !== 1 || processes[0].process_code !== plan.process_code ||
+      !['GC','MAI','DO','K1','K2','XLBV','SX3','CVK'].includes(plan.process_code)) throw new Error('TEST_SEED_PROCESS_SCOPE');
+  let existing = await findSeedReports(executor,plan);
   if (plan.resume && !existing.length) throw new Error('TEST_SEED_RESUME_MISSING');
-  await verifyApprovedLinks(connection,plan,existing);
-  const actors = await resolveActors(connection,plan);
-  const payload = existing.length ? null : await prepareTestSeedProductionPayload(connection,plan,undefined,env);
-  if (payload) payload.audit = {userId:actors.workerId};
-  // No call to createCompleteReport or approveSelected until their actual
-  // executors are guarded. Preflight alone cannot authorize global pool writes.
-  throw Object.assign(new Error('TEST_SEED_WRITE_EXECUTOR_NOT_GUARDED'),{existingCount:existing.length});
+  await verifyApprovedLinks(executor,plan,existing);
+  let actors = await resolveActors(executor,plan);
+  if (!existing.length) {
+    const payload = await prepareTestSeedProductionPayload(executor,plan,undefined,env);
+    payload.audit = {userId:actors.workerId};
+    if (payload.data.force_create) throw new Error('TEST_SEED_FORCE_CREATE_FORBIDDEN');
+    const result = await submission.createCompleteReport(payload);
+    if (result.audit_warning) throw new Error('TEST_SEED_SUBMISSION_AUDIT_INCOMPLETE');
+    existing = await findSeedReports(executor,plan);
+    if (!existing.length) throw new Error('TEST_SEED_SUBMISSION_MISSING');
+    const ids = (result.ids || [result.id]).map(positiveId);
+    if (ids.length !== existing.length || existing.some(row => !ids.includes(positiveId(row.id)))) throw new Error('TEST_SEED_SUBMISSION_ID_MISMATCH');
+    await verifyApprovedLinks(executor,plan,existing);
+  }
+  // Stable 70% target: seven of every ten worker/date combinations.
+  const approve = (Number(plan.worker_code) + Number(plan.work_date.replace(/-/g,''))) % 10 < 7;
+  if (approve) {
+    actors = await resolveActors(executor,plan);
+    const pending = existing.filter(row => row.status === 'pending');
+    if (pending.length) await review.approveSelected(pending.map(row => ({id:positiveId(row.id)})),actors.reviewerId,false);
+  }
+  const finalRows = await findSeedReports(executor,plan);
+  if (finalRows.length !== existing.length || finalRows.some(row => !existing.some(old => positiveId(old.id) === positiveId(row.id)))) throw new Error('TEST_SEED_FINAL_ID_MISMATCH');
+  await verifyApprovedLinks(executor,plan,finalRows);
+  if (approve && finalRows.some(row => row.status !== 'approved')) throw new Error('TEST_SEED_APPROVAL_INCOMPLETE');
+  return {status:finalRows.every(row => row.status === 'approved')?'approved':'pending',ids:finalRows.map(row => positiveId(row.id))};
 }
 module.exports = {runTestSeedProductionEntry,findSeedReports,resolveActors,verifyApprovedLinks};
