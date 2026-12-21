@@ -12,6 +12,7 @@ function fixture({name=env.KTC_TEST_SEED_DATABASE, completed=null, conflict=fals
       calls.push(sql);
       if(sql.startsWith('SELECT DATABASE')) return [[{db_name:name}]];
       if(sql.includes('ktc_test_seed_leases') && sql.startsWith('SELECT')) return [stale?[]:[{seed_key:'ktc-test-v1'}]];
+      if(sql.startsWith('UPDATE ktc_test_seed_leases')) return [{affectedRows:1}];
       if(sql.includes('FOR UPDATE')) return [[{completed_at:completed}]];
       if(sql.startsWith('INSERT') && conflict) throw new Error('write conflict');
       return [[]];
@@ -26,8 +27,8 @@ function fixture({name=env.KTC_TEST_SEED_DATABASE, completed=null, conflict=fals
 test('success uses same connection and commits after ledger update',async()=>{
   const f=fixture();
   assert.deepEqual(await runTestSeedTransaction(f.pool,'v1',async c=>{assert.equal(c,f.connection);f.calls.push('seed');},env,lease),{status:'completed'});
-  assert.deepEqual(f.calls.map(s=>s.split(' ')[0]),['SELECT','begin','SELECT','SELECT','INSERT','SELECT','seed','UPDATE','commit','release']);
-  assert.match(f.calls[5],/FOR UPDATE/);
+  assert.deepEqual(f.calls.map(s=>s.split(' ')[0]),['SELECT','begin','SELECT','SELECT','UPDATE','INSERT','SELECT','seed','UPDATE','commit','release']);
+  assert.match(f.calls[6],/FOR UPDATE/);
 });
 test('completed seed is skipped',async()=>{
   const f=fixture({completed:'2026-12-21'});
