@@ -30,6 +30,20 @@ async function runProductionBatch(pool, plan, env = process.env) {
     await connection.release();
   }
 }
+// Store the first date in the existing ledger's completed_at field under a
+// dedicated immutable window key. No schema changes or rolling date reset.
+async function loadFixedSeedWindow(pool, env = process.env) {
+  const connection = await pool.getConnection();
+  try {
+    await assertTestSeedIdentity(connection,env);
+    await connection.query("INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES ('window:ktc-test-v1',DATE_SUB(DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR)), INTERVAL 6 DAY)) ON DUPLICATE KEY UPDATE seed_key=seed_key");
+    const [rows] = await connection.query("SELECT DATE_FORMAT(completed_at,'%Y-%m-%d') AS first_date FROM ktc_test_seed_runs WHERE seed_key='window:ktc-test-v1'");
+    if (rows.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(rows[0].first_date || '')) throw new Error('TEST_SEED_WINDOW_INVALID');
+    return rows[0].first_date;
+  } finally {
+    await connection.release();
+  }
+}
 async function initializeTestSeed(pool, env = process.env) {
   if (env.KTC_ENVIRONMENT !== 'test' || env.KTC_TEST_SEED_ENABLED !== 'true') return {status:'disabled'};
   if (!SOURCE_ACCEPTED) return {status:'blocked',reason:'B05_SOURCE_ACCEPTANCE_REQUIRED'};
@@ -46,4 +60,4 @@ async function initializeTestSeed(pool, env = process.env) {
   // Fail closed rather than start an unbounded Worker invocation.
   throw new Error('TEST_SEED_BATCH_SCHEDULER_REQUIRED');
 }
-module.exports = { initializeTestSeed, runProductionBatch };
+module.exports = { initializeTestSeed, runProductionBatch, loadFixedSeedWindow };
