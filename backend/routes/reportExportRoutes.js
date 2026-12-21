@@ -94,7 +94,11 @@ function isCloudflareWorker() {
 }
 
 function requireTrustedExcelProxy(path) {
-  return (req,res,next)=>{try{verifyExcelProxy(req,path,process.env);return next();}catch(error){return res.status(403).json({success:false,code:'EXCEL_PROXY_AUTH_FAILED'});}};
+  return (req,res,next)=>{
+    if (isCloudflareWorker()) return res.status(403).json({success:false,code:'EXCEL_PROXY_AUTH_FAILED'});
+    try { verifyExcelProxy(req,path,process.env); return next(); }
+    catch { return res.status(403).json({success:false,code:'EXCEL_PROXY_AUTH_FAILED'}); }
+  };
 }
 
 function callNodeExport(req, res, next, loadController, method) {
