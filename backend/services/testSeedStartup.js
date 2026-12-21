@@ -6,7 +6,7 @@ const { assertTestSeedIdentity } = require('./testSeedGuard');
 const SOURCE_ACCEPTED = false;
 // One entry per invocation; caller must provide a bounded, stable plan.
 // Report writes own their transactions. Never claim atomicity with the ledger.
-async function runProductionBatch(pool, plan, env = process.env) {
+async function runProductionBatch(pool, plan, env = process.env, lease = null) {
   if (!SOURCE_ACCEPTED) return {status:'blocked',reason:'B05_SOURCE_ACCEPTANCE_REQUIRED'};
   const { runTestSeedProductionEntry } = require('./testSeedProductionRunner');
   const connection = await pool.getConnection();
@@ -21,7 +21,7 @@ async function runProductionBatch(pool, plan, env = process.env) {
     const index = keys.findIndex(key=>!completed.has(key));
     if (index === -1) return {status:'completed',remaining:0};
     // A crash before checkpoint commit re-enters the deterministic Runner.
-    const result = await runTestSeedProductionEntry(connection,entries[index],env);
+    const result = await runTestSeedProductionEntry(connection,entries[index],env,lease);
     if (!['approved','pending'].includes(result.status)) throw new Error('TEST_SEED_BATCH_RESULT');
     await connection.query('INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES (?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP)',[keys[index]]);
     const remaining = keys.length-completed.size-1;
@@ -115,7 +115,7 @@ async function advanceTestSeed(pool, env, seedLease) {
     if (!selected) return {status:'completed',firstDate};
     plan = await buildTestSeedProductionPlan(planner,env,firstDate,selected);
   } finally { await planner.release(); }
-  const result = await runProductionBatch(pool,plan,env);
+  const result = await runProductionBatch(pool,plan,env,seedLease);
   if (result.status === 'completed') {
     const checkpoint = await pool.getConnection();
     try {
