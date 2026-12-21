@@ -48,7 +48,7 @@ async function verifyCreateAudit(executor, rows, actorId) {
   }
 }
 // Only the guarded executor may acquire connections for the business services.
-async function runTestSeedProductionEntry(connection, plan, env = process.env) {
+async function runTestSeedProductionEntry(connection, plan, env = process.env, lease = null) {
   await assertTestSeedIdentity(connection,env);
   if (!plan?.enabled || ['CAN','EP'].includes(plan.process_code)) return {status:'disabled'};
   // Runtime schema repair can issue DDL from audit helpers and implicitly commit.
@@ -61,7 +61,7 @@ async function runTestSeedProductionEntry(connection, plan, env = process.env) {
   const { createTestSeedWriteExecutor } = require('./testSeedWriteExecutor');
   const { createSubmissionService } = require('./productionTempSubmissionService');
   const { createReviewService } = require('./productionTempReviewService');
-  const executor = createTestSeedWriteExecutor(require('../config/db'),env);
+  const executor = createTestSeedWriteExecutor(require('../config/db'),env,lease);
   const options = {executor,acquireConnection:executor.acquireConnection};
   const submission = createSubmissionService(options);
   const review = createReviewService(options);
