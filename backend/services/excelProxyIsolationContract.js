@@ -23,6 +23,13 @@ function identity(env = process.env) {
   const environment = String(env.KTC_ENVIRONMENT || '').trim();
   if (!['test', 'production'].includes(environment)) throw fail(ERROR_CODES.MISMATCH);
   const database = String(env.DB_NAME || env.TIDB_DATABASE || '').trim();
+  const dbUrl = String(env.TIDB_DATABASE_URL || env.TIDB_URL || env.DATABASE_URL || env.DB_URL || '').trim();
+  if (dbUrl) {
+    let urlDatabase;
+    try { urlDatabase = decodeURIComponent(new URL(dbUrl).pathname.replace(/^\\/+/, '')).trim(); }
+    catch { throw fail(ERROR_CODES.MISMATCH); }
+    if (!urlDatabase || urlDatabase !== database) throw fail(ERROR_CODES.MISMATCH);
+  }
   if (!database || (environment === 'test' && database !== 'worker_management_test') ||
       (environment === 'production' && database === 'worker_management_test')) {
     throw fail(ERROR_CODES.MISMATCH);
@@ -52,7 +59,8 @@ function resolveTarget(env = process.env) {
   const pinnedHost = environment === 'test'
     ? String(env.KTC_EXCEL_TEST_RENDER_HOST || '').trim().toLowerCase()
     : String(env.KTC_EXCEL_MAIN_RENDER_HOST || '').trim().toLowerCase();
-  if (!pinnedHost || expected !== pinnedHost || url.hostname.toLowerCase() !== pinnedHost) throw fail(ERROR_CODES.MISMATCH);
+  if (!pinnedHost || expected !== pinnedHost || url.hostname.toLowerCase() !== pinnedHost ||
+      (environment === 'test' && pinnedHost === String(env.KTC_EXCEL_MAIN_RENDER_HOST || '').trim().toLowerCase())) throw fail(ERROR_CODES.MISMATCH);
   proxySecret(env);
   return url.origin + '/api';
 }

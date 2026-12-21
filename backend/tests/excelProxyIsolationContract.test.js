@@ -102,3 +102,13 @@ test('Render direct heavy Excel routes and job downloads are gated in source',()
   for(const line of matching) assert.match(line,/rejectDirectRenderExcel, authMiddleware/,route+' bypass');
  }
 });
+
+test('DB URL must match explicit environment database identity',()=>{
+ assert.throws(()=>resolveTarget({...env,TIDB_DATABASE_URL:'mysql://user:pass@host/worker_management'}),{code:'EXCEL_TARGET_ENV_MISMATCH'});
+ assert.equal(resolveTarget({...env,TIDB_DATABASE_URL:'mysql://user:pass@host/worker_management_test'}),env.KTC_RENDER_API_BASE_URL);
+});
+test('Render job download is also protected from direct access',()=>{
+ const fs=require('node:fs');
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../routes/reportExportRoutes.js'),'utf8');
+ assert.match(source,/router\.get\('\/export-excel\/jobs\/:jobId\/download', rejectDirectRenderExcel, authMiddleware/);
+});

@@ -198,6 +198,6 @@ router.post('/export-excel/company-file', rejectDirectRenderExcel, authMiddlewar
 router.post('/export-excel/jobs', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, nodeHandler(excelJobController, 'create', true));
 router.get('/export-excel/jobs', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'list'));
 router.get('/export-excel/jobs/:jobId', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'get'));
-router.get('/export-excel/jobs/:jobId/download', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'download'));
+router.get('/export-excel/jobs/:jobId/download', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'download'));
 
 module.exports = router;
