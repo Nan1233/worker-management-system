@@ -29,7 +29,12 @@ async function buildTestSeedProductionPlan(connection, env = process.env) {
   const days = Array.from({length:7},(_,i)=>{
     const d = new Date(first+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+i); return d.toISOString().slice(0,10);
   });
-  const occupied = new Set(), workerDays = new Set();
+  const occupied = new Set(), workerDays = new Set(), existingSeeds = new Map();
+  const existing = await query("SELECT id,worker_id,process_id,DATE_FORMAT(work_date,'%Y-%m-%d') AS work_date,client_request_id,status FROM production_reports_temp WHERE work_date BETWEEN ? AND ? AND client_request_id LIKE ?",[days[0],days[6],'ktc-test-v1-%']);
+  for (const row of existing) {
+    if (existingSeeds.has(row.client_request_id)) fail('DUPLICATE_REQUEST_ID');
+    existingSeeds.set(row.client_request_id,row);
+  }
   for (const [parent,child,fk,status] of [
     ['production_reports','production_report_machine_lines','report_id','approved'],
     ['production_reports_temp','production_temp_machine_lines','temp_report_id','pending']
@@ -51,6 +56,13 @@ async function buildTestSeedProductionPlan(connection, env = process.env) {
     const machines = MACHINE.has(code) ? await query('SELECT id,machine_code,is_automatic'+(code==='GC'?',gc_work_type':'')+' FROM machines WHERE process_id=? AND status=? ORDER BY id',[pid,'active']) : [null];
     const products = !OFF.has(code) && code !== 'CVK' ? await query('SELECT id,product_code,work_type FROM product_standards WHERE process_id=? AND status=? ORDER BY id',[pid,'active']) : [null];
     for (const workDate of days) for (const [index,w] of group.entries()) {
+      const requestId = 'ktc-test-v1-'+w.worker_code+'-'+workDate;
+      const prior = existingSeeds.get(requestId);
+      if (prior) {
+        if (OFF.has(code) || id(prior.worker_id)!==id(w.id) || id(prior.process_id)!==pid || prior.work_date!==workDate || !['pending','approved'].includes(prior.status)) fail('EXISTING_SEED_CONFLICT');
+        plan.push({worker_id:id(w.id),worker_code:w.worker_code,process_id:pid,process_code:code,work_date:workDate,client_request_id:requestId,enabled:true,existing_temp_id:id(prior.id),existing_status:prior.status,resume:true});
+        continue;
+      }
       if (workerDays.has(key(id(w.id),workDate))) fail('EXISTING_WORKER_DAY');
       let chosen;
       candidate: for (const shift of [...SHIFTS.slice(index),...SHIFTS.slice(0,index)]) for (const machine of machines) {
@@ -64,7 +76,7 @@ async function buildTestSeedProductionPlan(connection, env = process.env) {
             if (code==='GC' && normalizeMachineGcWorkType(product.work_type)!==normalizeMachineGcWorkType(machine.gc_work_type)) continue;
             if (/-AUTO$/i.test(product.product_code) && (!machine || Number(machine.is_automatic)!==1)) continue;
             try {
-              snapshot = await resolver.resolveStandard({processId:pid,productCode:product.product_code,machineId,workDate,workType:code==='GC'?product.work_type:null,operationMode:machine && Number(machine.is_automatic)===1?'AUTO':'MANUAL'});
+              snapshot = await resolver.resolveStandard({processId:pid,productCode:product.product_code,machineId,workDate,workType:code==='GC'?product.work_type:null,operationMode:machine?'MACHINE':'MANUAL'});
             } catch (error) {
               if (error.status===422 && ['HISTORICAL_STANDARD_NOT_FOUND','STANDARD_EFFECTIVE_RANGE_CONFLICT','STANDARD_WORK_TYPE_MISMATCH','GC_WORK_TYPE_MISMATCH','INVALID_STANDARD_VALUE'].includes(error.code)) continue;
               throw error;
