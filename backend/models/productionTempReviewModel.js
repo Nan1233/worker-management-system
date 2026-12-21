@@ -1,8 +1,9 @@
 const db = require("../config/db");
+function createReviewModel(executor = db.promise()) {
 
 async function findLegacyReports(normalized) {
   const placeholders = normalized.map(() => "?").join(",");
-  return db.promise().query(
+  return executor.query(
     `SELECT t.id,t.process_id,t.work_date,t.operation_type,t.operation_mode,t.machine_no,t.product_name,
             t.actual_time,t.standard_output,t.standard_version_id,t.machine_standard_id,
             t.actual_output,t.tt_ok,t.tt_ng,
@@ -19,11 +20,11 @@ async function findLegacyReports(normalized) {
 }
 
 async function findActiveMachines(processId, machineCode) {
-  return db.promise().query(`SELECT id,machine_code,gc_work_type FROM machines WHERE process_id=? AND status='active' AND UPPER(TRIM(machine_code))=UPPER(TRIM(?)) LIMIT 2`, [processId, machineCode]);
+  return executor.query(`SELECT id,machine_code,gc_work_type FROM machines WHERE process_id=? AND status='active' AND UPPER(TRIM(machine_code))=UPPER(TRIM(?)) LIMIT 2`, [processId, machineCode]);
 }
 
 async function insertLegacyMachineLine(params) {
-  return db.promise().query(
+  return executor.query(
         `INSERT INTO production_temp_machine_lines
          (temp_report_id,machine_event_id,machine_id,machine_code,product_standard_id,
           standard_version_id,machine_standard_id,product_code,machine_time_hours,
@@ -38,7 +39,7 @@ async function repairMachineLineReferences(ids) {
   // Resolve only unambiguous active machines in one joined UPDATE. The previous
   // implementation performed SELECT + UPDATE for every line, exhausting Worker
   // subrequests when a report contained multiple machine lines.
-  return db.promise().query(
+  return executor.query(
     `UPDATE production_temp_machine_lines ml
        JOIN production_reports_temp r ON r.id=ml.temp_report_id
        JOIN (
@@ -67,7 +68,7 @@ async function repairMachineLineReferences(ids) {
 
 async function findMachineLines(ids) {
   const placeholders = ids.map(() => "?").join(",");
-  return db.promise().query(
+  return executor.query(
     `SELECT ml.id,ml.machine_event_id,ml.machine_id,ml.machine_code,ml.product_code,
             r.process_id,r.work_date,r.shift,r.machine_no,r.product_name,p.process_code
        FROM production_temp_machine_lines ml
@@ -78,7 +79,7 @@ async function findMachineLines(ids) {
 }
 
 async function findApprovedEvents(processIds, workDates) {
-  return db.promise().query(
+  return executor.query(
     `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status
        FROM machine_production_events
       WHERE status='approved'
@@ -100,7 +101,7 @@ async function linkMachineEvents(links) {
   const machineCodeParams = params.splice(0);
   pairs((l) => l.productCode);
   const productCodeParams = params.splice(0);
-  return db.promise().query(
+  return executor.query(
     `UPDATE production_temp_machine_lines
         SET machine_id=COALESCE(${caseOf("NULL")},machine_id),
             machine_code=COALESCE(NULLIF(TRIM(machine_code),''),${caseOf("NULL")}),
@@ -112,10 +113,13 @@ async function linkMachineEvents(links) {
 
 async function findAlreadyApproved(ids) {
   const placeholders = ids.map(() => "?").join(",");
-  return db.promise().query(
+  return executor.query(
     `SELECT id,source_temp_id,work_date FROM production_reports
       WHERE source_temp_id IN (${placeholders})
       ORDER BY source_temp_id,id DESC`, ids);
 }
 
-module.exports = { findLegacyReports, findActiveMachines, insertLegacyMachineLine, repairMachineLineReferences, findMachineLines, findApprovedEvents, linkMachineEvents, findAlreadyApproved };
+return { findLegacyReports, findActiveMachines, insertLegacyMachineLine, repairMachineLineReferences, findMachineLines, findApprovedEvents, linkMachineEvents, findAlreadyApproved };
+
+}
+module.exports = { ...createReviewModel(), createReviewModel };
