@@ -49,3 +49,16 @@ Further static acceptance: canonical production_reports/temp, report_versions, a
 Source checkpoint: TEST-only notification column provisioning added (c645eb1), mock aligned (d59f98d). Cloudflare callback transaction signatures compared to config/db.js; failed explicit rollback now quarantines guarded connection (419f351), regression source added (d5d2a57). SOURCE_PASS scoped to inspected signatures and column presence provisioning; NEED_REVIEW remaining full regression assertions/imports and runtime schema type verification. B05 OPEN; SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE; NOT_RUN.
 
 Notification type acceptance: verifies nullable VARCHAR(1000), VARCHAR(80), signed BIGINT (including legacy display width); incompatible columns fail closed (16b83ec). Metadata mock aligned (d5cd534), negative regression added (534f5ee). Guard, scheduled, lease and lifecycle regression signatures inspected. Full regression assertion coverage and integration remain NEED_REVIEW; B05 OPEN. SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE; NOT_RUN.
+
+Regression source inventory (10 files; NOT_RUN):
+- test-seed-guard.test.js: SOURCE_PASS identity/disabled rejection assertions.
+- test-seed-scheduled.test.js: SOURCE_PASS dispatch guards and coordinator result.
+- test-seed-management.test.js: SOURCE_PASS fixture counts, scope, password and rollback assertions against management implementation.
+- test-seed-transaction.test.js: SOURCE_PASS ledger ordering, stale fence, schema metadata and rejection assertions.
+- test-seed-write-lifecycle.test.js: SOURCE_PASS callback mock, lease owner/fence, release ordering and quarantine assertions.
+- test-seed-audit-recovery.test.js: SOURCE_PASS mismatch rejection; rollback/release assertions strengthened (27dfcc5).
+- test-seed-notification.test.js: SOURCE_PASS existing/duplicate branch assertions; identity and lock assertions strengthened (2addeb5). Missing-notification insertion not covered.
+- sx3-desktop-metrics.test.js: SOURCE_PASS exported function and null/zero ratio assertions.
+- sx3-excel-null.test.js: SOURCE_PASS ratio index 11+MAX_DEDUCTIONS+3 and null/zero assertions.
+- sx3-monthly-summary.test.js: SOURCE_PASS approved scope, deduplication and quantity/score assertions.
+Existing regression assertions statically reviewed; this is not runtime acceptance or proof of complete coverage. Remaining overall source gate: actual TEST workflow availability/catalogue and full integration coverage not established; B05 OPEN. SOURCE_ACCEPTED=false; DO_NOT_RELEASE=TRUE. No test execution or deployment.
