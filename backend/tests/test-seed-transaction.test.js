@@ -11,6 +11,7 @@ function fixture({name=env.KTC_TEST_SEED_DATABASE, completed=null, conflict=fals
     async query(sql, params) {
       calls.push(sql);
       if(sql.includes('information_schema.STATISTICS')) return [[...['ktc_test_seed_runs','ktc_test_seed_leases'].map(TABLE_NAME=>({TABLE_NAME,COLUMN_NAME:'seed_key',SEQ_IN_INDEX:1}))]];
+      if(sql.includes("TABLE_NAME='notifications'")) return [[{COLUMN_NAME:params[0]}]];
       if(sql.startsWith('SELECT COLUMN_NAME')) return [[{COLUMN_NAME:'write_seq'}]];
       if(sql.startsWith('SELECT COLUMN_TYPE')) return [[{COLUMN_TYPE:'bigint unsigned',IS_NULLABLE:'NO',COLUMN_DEFAULT:'0'}]];
       if(sql.startsWith('SELECT DATABASE')) return [[{db_name:name}]];
