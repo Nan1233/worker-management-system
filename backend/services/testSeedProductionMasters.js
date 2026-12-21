@@ -24,7 +24,7 @@ function safeId(value) {
   if (!Number.isSafeInteger(id) || id <= 0) fail('TEST_SEED_INVALID_ID', value);
   return id;
 }
-async function seedTestProductionMasters(pool, env = process.env) {
+async function seedTestProductionMasters(pool, env = process.env, lease = null) {
   return runTestSeedTransaction(pool, SEED_KEY, async connection => {
     const query = async (sql, params = []) => (await connection.query(sql, params))[0];
     const resolver = createStandardResolver({ query, cacheResults: false });
@@ -112,6 +112,6 @@ async function seedTestProductionMasters(pool, env = process.env) {
       }
       if (!selected) fail('TEST_SEED_COMPATIBLE_STANDARD_MISSING', code + ':' + [...rejected].join(','));
     }
-  }, env);
+  }, env, lease);
 }
 module.exports = { seedTestProductionMasters, SEED_KEY };
