@@ -1,0 +1,86 @@
+# PR #415 — Migration 059 TEST-only acceptance dossier
+
+**Status:** PREPARED / NOT AUTHORIZED TO EXECUTE  
+**Release flag:** `DO_NOT_RELEASE = TRUE`  
+**PR:** #415 (Draft), branch `fix/test-seed-outside-worker-20261221`  
+**Source baseline:** `ca00677ac9c49a2a7300afb3f1485886553db16c`  
+**Scope:** `worker_management_test` only. No MAIN access, migration execution, SQL execution, seed, deploy, workflow dispatch, merge or publication is authorized by this document.
+
+## 1. Evidence register
+
+| Evidence | File / identity | Status |
+| --- | --- | --- |
+| Guarded manual preparation | `backend/scripts/prepareTestGcWorkType.js` — blob `7c448e55ca7bc5beb5a3b4727a3646b97c003cfc` | Source inspected |
+| Offline mock regression | `backend/tests/prepare-test-gc-work-type.test.js` — blob `2315d866a4691e27a69f3f10a1fe94b770cfa69b` | 22 PASS / 0 FAIL **reported in prior offline execution**; no new run for this dossier |
+| Database identity guard | `backend/services/testSeedGuard.js` — blob `d286984173bace999720657ae743b542cf031e55` | Source inspected |
+| Historical origin | `backend/migrations/059_gc_machine_work_type_20261021.sql`, historical commit `1bbfc615206380c5d64fdae6f82d3390065e2b10` | Historical reference only; not executed |
+| Real TiDB migration / restore rehearsal | TEST TiDB | **NOT_RUN / NO EVIDENCE** |
+| TEST backup and recovery point | Owner-supplied snapshot ID, timestamp, retention and restore proof | **MISSING** |
+| Approved GC mapping | Owner-signed exact `id`, `machine_name`, `gc_work_type` list | **MISSING** |
+
+The regression uses a mock connection, not TiDB. It does not establish live pessimistic locking behavior, deadlock handling, transaction isolation, DDL completion, runtime identity, recovery time, or schema parity. Do not label the migration READY, PASS or RELEASED based on mock tests.
+
+## 2. Exact proposed change and risk boundaries
+
+The manual helper adds `machines.gc_work_type VARCHAR(10) NULL` if absent, checks its schema, then assigns `CUT` or `LONG` only to matching GC machines with NULL type. Classification is based on exact names `^Máy cắt số [0-9]+$` and `^Máy lồng số [0-9]+$`; other names remain unclassified. It requires explicit approved mapping JSON, rechecks database identity, locks candidate GC rows using `SELECT ... FOR UPDATE`, refuses conflicts and verifies affected-row counts. It does **not** automatically run from Worker startup.
+
+**Partial DDL:** In TiDB/MySQL, DDL and DML do not form one atomic rollback unit. A failure after successful ADD COLUMN may leave the column present and NULL; rolling back the subsequent DML transaction does not remove that column. A duplicate-column race is handled by re-reading schema; this is not proof of successful backfill. Do not automatically drop the column during recovery.
+
+**Concurrent changes:** The helper checks a locked GC candidate snapshot but does not establish that no new GC machines can be inserted concurrently; DB transaction mode, `SELECT ... FOR UPDATE` semantics, process-code changes, deadlocks and schema-change races require separate TiDB validation. No blind retry after ambiguous commit.
+
+**Identity:** The guard requires `KTC_ENVIRONMENT=test`, `KTC_TEST_SEED_ENABLED=true`, `KTC_TEST_SEED_DATABASE=worker_management_test`, `DB_NAME=worker_management_test`, and `SELECT DATABASE() = worker_management_test`. Cloudflare Worker execution is prohibited. Connection credentials must be restricted to TEST; configuration checks alone do not replace DB grants.
+
+## 3. Execution gates — all must be explicitly closed by Owner
+
+- [ ] **G01 Owner authorization:** written approval for *this* branch/commit, manual TEST-only schema preparation, named operator, execution window, and exact target TiDB cluster/account.
+- [ ] **G02 Isolation:** independent evidence that credentials and endpoint can access only `worker_management_test`; MAIN access denied; Worker/startup has no auto-invocation path.
+- [ ] **G03 Backup:** completed TEST backup or export with immutable identifier, timestamp, retention beyond the change window, scope covering affected tables, and confirmed restore access. Backup status alone is insufficient; document a tested recovery procedure or Owner-accepted recovery risk.
+- [ ] **G04 Preflight schema:** read-only evidence of `DATABASE()`, `machines`/`processes` base tables, required columns, existing `gc_work_type` type/null/default, schema-change activity, and exact GC machine inventory.
+- [ ] **G05 Mapping approval:** Owner reviews all candidate `id`, *untrimmed* `machine_name`, expected `CUT`/`LONG`, pre-existing values, and unmapped GC machines; signs the exact JSON and records its checksum. Empty, ambiguous, duplicate, renamed or conflicting mappings require review, not automatic inference.
+- [ ] **G06 Data safety:** verify no invalid existing types, no conflicting mappings, and no concurrent GC edits/DDL for the window; capture before-state and expected affected-row counts.
+- [ ] **G07 TiDB compatibility:** independently validate transactional/locking behavior on disposable TEST-like TiDB, including `FOR UPDATE`, transaction mode, DDL and deadlock failure handling. Mock PASS does not close this gate.
+- [ ] **G08 Operator readiness:** separate human approval for the one-time manual invocation, explicit abort thresholds, observation owner, and rollback decision-maker.
+- [ ] **G09 Post-change acceptance:** capture schema, mapped/unmapped counts, exact changed IDs, NULL preservation, no MAIN change, application smoke evidence, and backup/recovery status.
+- [ ] **G10 Release isolation:** PR stays Draft; no merge, deploy, publish, Worker seed startup, or release authorization from this dossier.
+
+**Current disposition: G01–G10 not closed by this document. STOP / OWNER_ACTION_REQUIRED.**
+
+## 4. Preflight procedure (planning only; do not execute from this dossier)
+
+1. Owner selects TEST-only maintenance window and freezes concurrent GC machine edits and schema changes.
+2. Independent operator confirms account, TiDB cluster, endpoint, database grants and `SELECT DATABASE()` on a TEST-only read-only connection; save redacted evidence without credentials.
+3. Inventory `machines` and `processes`, column metadata, all GC candidate rows and existing `gc_work_type` values; compare to the exact Owner-approved mapping and expected NULL backfill count.
+4. Verify successful TEST backup, restore permissions, snapshot retention and recovery point; retain original machine records and schema snapshot.
+5. Confirm no unexpected machine names, duplicate IDs, conflicting values, pending DDL, concurrent updates or incomplete prior migration.
+6. Review source baseline, configuration guard and operator invocation mechanism. This helper exports a function; it has no automatic CLI execution entrypoint. An invocation requires a separately reviewed manual harness.
+7. If any gate lacks evidence, **do not run** migration or seed.
+
+## 5. Authorized-window change and verification plan (not executed)
+
+After a *separate* Owner approval, a designated operator may run the reviewed manual TEST-only helper with exact approved mapping and TEST-restricted credentials. Record start/end timestamps, commit SHA, redacted logs and DDL/DML results. If any error, timeout, deadlock, unexpected row count or ambiguous commit occurs, **stop**; do not auto-retry. Verify actual schema and data before deciding recovery. Post-check all mapped rows, unchanged pre-existing values, unmapped rows, NULL/zero semantics, and MAIN isolation. Obtain explicit Owner acceptance; do not infer approval from successful SQL.
+
+## 6. Recovery / rollback decision tree (planning only)
+
+| Observed state | Safe response |
+| --- | --- |
+| Failure before DDL | Confirm no schema/data change; record failure and stop. |
+| Column added, no backfill committed | Preserve column and evidence; decide with Owner whether to retain compatible schema or restore TEST backup. **Do not auto-drop**. |
+| DML transaction rejected/rolled back | Verify rollback on TEST and exact before/after rows; DDL may persist. Do not rerun without fresh mapping approval. |
+| Commit outcome unknown | Treat as **ambiguous**, freeze changes, independently inspect TEST schema/data and transaction evidence; never blindly retry. |
+| Partial or incorrect committed data | Stop writers, preserve forensic evidence, choose a reviewed compensating transaction from verified before-state or restore a validated TEST snapshot. Obtain Owner approval and verify no unrelated data loss. |
+| Backup/restore unavailable | Stop; escalate to Owner. No destructive rollback without a proven recovery path. |
+
+Restore is a separate, potentially destructive operation; choose the correct TEST recovery point and explicitly account for changes made after that point. Never restore or modify MAIN. Document actual RPO/RTO only after rehearsal.
+
+## 7. Approval record (blank until Owner acts)
+
+- Owner / approver: **PENDING**
+- Target TEST cluster and database evidence: **PENDING**
+- Approved branch and exact commit: **PENDING**
+- GC mapping JSON checksum and sign-off: **PENDING**
+- TEST backup snapshot / retention / restore rehearsal: **PENDING**
+- Window / operator / rollback authority: **PENDING**
+- Disposable TiDB compatibility evidence: **PENDING**
+- Decision: **NOT AUTHORIZED — DO_NOT_RELEASE TRUE**
+
+**Next single task:** obtain Owner review of the proposed exact GC mapping and preflight/backup evidence *without* executing migration. Do not close a gate without evidence.
