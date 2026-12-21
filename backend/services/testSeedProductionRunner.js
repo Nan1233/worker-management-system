@@ -11,11 +11,12 @@ async function findSeedReports(connection, plan) {
   const requestId = 'ktc-test-v1-'+plan.worker_code+'-'+plan.work_date;
   if (plan.client_request_id !== requestId) throw new Error('TEST_SEED_REQUEST_ID_MISMATCH');
   const [rows] = await connection.query(
-    "SELECT id,worker_id,process_id,DATE_FORMAT(work_date,'%Y-%m-%d') AS work_date,status FROM production_reports_temp WHERE client_request_id=? OR JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.machine_group_request_id'))=? OR JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.gc_group_request_id'))=? ORDER BY id",
+    "SELECT id,worker_id,process_id,DATE_FORMAT(work_date,'%Y-%m-%d') AS work_date,status,review_note FROM production_reports_temp WHERE client_request_id=? OR JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.machine_group_request_id'))=? OR JSON_UNQUOTE(JSON_EXTRACT(extra_data,'$.gc_group_request_id'))=? ORDER BY id",
     [requestId,requestId,requestId]);
   for (const row of rows) {
     if (positiveId(row.worker_id)!==positiveId(plan.worker_id) || positiveId(row.process_id)!==positiveId(plan.process_id) || row.work_date!==plan.work_date || !['pending','approved'].includes(row.status)) throw new Error('TEST_SEED_RESUME_CONFLICT');
     positiveId(row.id);
+    if (String(row.review_note || '').startsWith('Audit chưa hoàn tất:')) throw new Error('TEST_SEED_SUBMISSION_AUDIT_INCOMPLETE');
   }
   return rows;
 }
@@ -36,6 +37,14 @@ async function verifyApprovedLinks(connection, plan, rows) {
         positiveId(links[0].process_id) !== positiveId(plan.process_id) ||
         links[0].work_date !== plan.work_date) throw new Error('TEST_SEED_APPROVED_LINK_CONFLICT');
     positiveId(links[0].id);
+  }
+}
+async function verifyCreateAudit(executor, rows, actorId) {
+  for (const row of rows) {
+    const [actions] = await executor.query(
+      "SELECT COUNT(*) AS total FROM report_action_logs WHERE report_type='temp' AND report_id=? AND user_id=? AND action='CREATE'",
+      [positiveId(row.id),positiveId(actorId)]);
+    if (Number(actions[0]?.total) !== 1) throw new Error('TEST_SEED_CREATE_AUDIT_CONFLICT');
   }
 }
 // Only the guarded executor may acquire connections for the business services.
@@ -70,6 +79,7 @@ async function runTestSeedProductionEntry(connection, plan, env = process.env) {
     if (ids.length !== existing.length || existing.some(row => !ids.includes(positiveId(row.id)))) throw new Error('TEST_SEED_SUBMISSION_ID_MISMATCH');
     await verifyApprovedLinks(executor,plan,existing);
   }
+  await verifyCreateAudit(executor,existing,actors.workerId);
   // Stable 70% target: seven of every ten worker/date combinations.
   const approve = (Number(plan.worker_code) + Number(plan.work_date.replace(/-/g,''))) % 10 < 7;
   if (approve) {
@@ -80,6 +90,7 @@ async function runTestSeedProductionEntry(connection, plan, env = process.env) {
   const finalRows = await findSeedReports(executor,plan);
   if (finalRows.length !== existing.length || finalRows.some(row => !existing.some(old => positiveId(old.id) === positiveId(row.id)))) throw new Error('TEST_SEED_FINAL_ID_MISMATCH');
   await verifyApprovedLinks(executor,plan,finalRows);
+  await verifyCreateAudit(executor,finalRows,actors.workerId);
   if (approve && finalRows.some(row => row.status !== 'approved')) throw new Error('TEST_SEED_APPROVAL_INCOMPLETE');
   return {status:finalRows.every(row => row.status === 'approved')?'approved':'pending',ids:finalRows.map(row => positiveId(row.id))};
 }
