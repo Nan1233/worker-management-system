@@ -22,7 +22,7 @@ function fixture(options = {}) {
   const state = {
     queries: [], ddl: 0, updates: 0, begins: 0, commits: 0, rollbacks: 0, releases: 0,
     column: options.column === undefined ? validColumn() : options.column,
-    existing: options.existing || null,
+    existing: options.existing ?? null,
     candidates: options.candidates || [{ id: 1, machine_name: 'Máy cắt số 1' }]
   };
   const connection = {
@@ -39,12 +39,16 @@ function fixture(options = {}) {
       }))];
       if (sql.includes('ORDER BY m.id')) return [state.candidates];
       if (sql.startsWith('ALTER TABLE')) {
+        assert.equal(sql, 'ALTER TABLE machines ADD COLUMN gc_work_type VARCHAR(10) NULL');
         state.ddl++;
         if (options.ddlError) throw options.ddlError;
         state.column = validColumn();
         return [{ affectedRows: 0 }];
       }
       if (sql.startsWith('UPDATE machines')) {
+        assert.match(sql, /WHERE m\.id=\? AND m\.machine_name=\? AND UPPER\(TRIM\(p\.process_code\)\)='GC' AND m\.gc_work_type IS NULL/);
+        assert.deepEqual(params, ['CUT', 1, 'Máy cắt số 1']);
+        assert.equal(state.begins, 1, 'UPDATE must run after beginTransaction');
         state.updates++;
         if (options.updateError) throw options.updateError;
         return [{ affectedRows: options.affectedRows ?? (state.existing == null ? 1 : 0) }];
@@ -94,6 +98,7 @@ test('requires explicit Owner approval and exact mapping', async () => {
   const b = await rejected({}, { ...env, KTC_TEST_GC_APPROVED_MAPPING_JSON:'[]' }, 'TEST_GC_MIGRATION_MAPPING_MISMATCH');
   const c = await rejected({}, { ...env, KTC_TEST_GC_APPROVED_MAPPING_JSON:'{' }, 'TEST_GC_MIGRATION_MAPPING_INVALID_JSON');
   assert.equal(a.updates+b.updates+c.updates, 0);
+  assert.equal(a.ddl+b.ddl+c.ddl, 0);
 });
 test('rejects existing conflicting mapping before writes', async () => {
   const s = await rejected({ conflicts:[{ id:1,machine_name:'Máy cắt số 1',gc_work_type:'LONG' }] }, env, 'TEST_GC_MIGRATION_EXISTING_MAPPING_CONFLICT');
@@ -108,6 +113,7 @@ test('missing column is created only after approval and verified again', async (
   const { state, pool } = fixture({ column:null });
   assert.deepEqual(await prepareTestGcWorkType(pool,env), { status:'prepared',mapped:1 });
   assert.equal(state.ddl,1); assert.equal(state.updates,1); assert.equal(state.commits,1);
+  assert.ok(state.queries.findIndex(q => q.sql.startsWith('ALTER TABLE')) < state.queries.findIndex(q => q.sql.startsWith('UPDATE machines')));
 });
 test('DDL error fails closed with no DML', async () => {
   const s = await rejected({ column:null, ddlError:new Error('DDL_FAILED') }, env, 'DDL_FAILED');
@@ -128,4 +134,21 @@ test('DML failure rolls back the transaction', async () => {
 test('commit error is surfaced and never retried automatically', async () => {
   const s = await rejected({ commitError:new Error('COMMIT_UNKNOWN') }, env, 'COMMIT_UNKNOWN');
   assert.equal(s.commits,1); assert.equal(s.rollbacks,1); assert.equal(s.updates,1);
+});
+
+test('missing column with unapproved mapping never attempts DDL', async () => {
+  const s = await rejected({ column:null }, { ...env, KTC_TEST_GC_MAPPING_APPROVED:'false' }, 'TEST_GC_MIGRATION_MAPPING_APPROVAL_REQUIRED');
+  assert.equal(s.ddl,0); assert.equal(s.updates,0); assert.equal(s.begins,0);
+});
+test('invalid existing classification blocks DML and DDL', async () => {
+  const s = await rejected({ invalidCount:1 }, env, 'TEST_GC_MIGRATION_INVALID_EXISTING_VALUE');
+  assert.equal(s.ddl,0); assert.equal(s.updates,0);
+});
+test('no mutation SQL targets MAIN or unrelated tables', async () => {
+  const { state, pool } = fixture();
+  await prepareTestGcWorkType(pool, env);
+  const mutations = state.queries.filter(q => /^(UPDATE|ALTER|INSERT|DELETE|DROP|CREATE)\b/i.test(q.sql));
+  assert.equal(mutations.length, 1);
+  assert.match(mutations[0].sql, /^UPDATE machines m JOIN processes p /);
+  assert.doesNotMatch(mutations[0].sql, /worker_management\.|production_reports|users|notifications/i);
 });
