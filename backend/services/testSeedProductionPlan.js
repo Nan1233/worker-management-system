@@ -38,9 +38,12 @@ async function buildTestSeedProductionPlan(connection, env = process.env, firstD
     const requestId = [...aliases][0];
     const group = existingSeeds.get(requestId) || [];
     if (group.some(prior=>id(prior.id)===id(row.id))) fail('DUPLICATE_REPORT_ID');
-    if (group.length && ![row.machine_group_request_id,row.gc_group_request_id].includes(requestId)) fail('DUPLICATE_REQUEST_ID');
+
     group.push(row);
     existingSeeds.set(requestId,group);
+  }
+  for (const [requestId,group] of existingSeeds) {
+    if (group.length>1 && group.some(row=>![row.machine_group_request_id,row.gc_group_request_id].includes(requestId))) fail('DUPLICATE_REQUEST_ID');
   }
   for (const [parent,child,fk,status] of [
     ['production_reports','production_report_machine_lines','report_id','approved'],
