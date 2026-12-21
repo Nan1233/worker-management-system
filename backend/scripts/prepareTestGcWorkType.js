@@ -82,15 +82,45 @@ async function prepareTestGcWorkType(pool, env = process.env) {
       column = await getColumn(connection);
       assertColumn(column);
     }
-    // Revalidate the selected database and column before every write.
-    for (const entry of mapped) {
-      await assertIdentity(connection, env);
-      assertColumn(await getColumn(connection));
-      const [result] = await connection.query(
-        "UPDATE machines m JOIN processes p ON p.id=m.process_id SET m.gc_work_type=? WHERE m.id=? AND m.machine_name=? AND UPPER(TRIM(p.process_code))='GC' AND m.gc_work_type IS NULL",
-        [entry.type, entry.id, entry.name]
+    // DDL cannot share an atomic transaction with DML in TiDB/MySQL.
+    // All backfill writes below are transactional; a failed mapping check rolls them back.
+    await assertIdentity(connection, env);
+    await connection.beginTransaction();
+    try {
+      const [locked] = await connection.query(
+        "SELECT m.id,m.machine_name,m.gc_work_type,p.process_code FROM machines m JOIN processes p ON p.id=m.process_id WHERE UPPER(TRIM(p.process_code))='GC' ORDER BY m.id FOR UPDATE"
       );
-      if (Number(result.affectedRows) > 1) throw new Error('TEST_GC_MIGRATION_UNEXPECTED_WRITE_COUNT');
+      const current = locked.map(row => {
+        const name = String(row.machine_name ?? '').trim();
+        const type = NAME_CUT.test(name) ? 'CUT' : NAME_LONG.test(name) ? 'LONG' : null;
+        return { id: row.id, name, type, existing: row.gc_work_type };
+      }).filter(row => row.type);
+      if (current.length !== mapped.length || current.some((row, i) =>
+        String(row.id) !== String(mapped[i].id) || row.name !== mapped[i].name || row.type !== mapped[i].type)) {
+        throw new Error('TEST_GC_MIGRATION_CONCURRENT_MAPPING_CHANGE');
+      }
+      const [invalid] = await connection.query(
+        "SELECT COUNT(*) AS total FROM machines WHERE gc_work_type IS NOT NULL AND gc_work_type NOT IN ('CUT','LONG')"
+      );
+      if (Number(invalid[0]?.total) !== 0) throw new Error('TEST_GC_MIGRATION_INVALID_EXISTING_VALUE');
+      for (const entry of current) {
+        if (entry.existing != null) {
+          if (entry.existing !== entry.type) throw new Error('TEST_GC_MIGRATION_EXISTING_MAPPING_CONFLICT');
+          continue;
+        }
+        await assertIdentity(connection, env);
+        const [result] = await connection.query(
+          "UPDATE machines m JOIN processes p ON p.id=m.process_id SET m.gc_work_type=? WHERE m.id=? AND m.machine_name=? AND UPPER(TRIM(p.process_code))='GC' AND m.gc_work_type IS NULL",
+          [entry.type, entry.id, entry.name]
+        );
+        if (Number(result.affectedRows) !== 1) throw new Error('TEST_GC_MIGRATION_CONCURRENT_WRITE');
+      }
+      await assertIdentity(connection, env);
+      await connection.commit();
+    } catch (error) {
+      try { await connection.rollback(); }
+      catch (rollbackError) { throw new AggregateError([error, rollbackError], 'TEST_GC_MIGRATION_ROLLBACK_FAILED'); }
+      throw error;
     }
     return { status: 'prepared', mapped: mapped.length };
   } finally {
