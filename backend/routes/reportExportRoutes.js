@@ -10,6 +10,7 @@ const db = require('../config/db');
 const validate = require('../middleware/validateRequest');
 const companyExcelDataController = require('../controllers/companyExcelDataController');
 const cloudflareExcelExportController = require('../controllers/cloudflareExcelExportController');
+const {verify:verifyExcelProxy}=require('../services/excelProxyIsolationContract');
 const { anyEnvEnabled } = require('../utils/featureFlags');
 
 const roles = checkRole('admin', 'admin_ops', 'manager', 'lead');
@@ -92,8 +93,23 @@ function isCloudflareWorker() {
   return String(process.env.KTC_CLOUDFLARE_WORKER || '').toLowerCase() === 'true';
 }
 
-function isTrustedExcelProxyRequest(req) {
-  return String(req.get('X-KTC-Excel-Proxy') || '') === '1';
+function requireTrustedExcelProxy(path) {
+  return (req,res,next)=>{
+    if (isCloudflareWorker()) return res.status(403).json({success:false,code:'EXCEL_PROXY_AUTH_FAILED'});
+    return Promise.resolve().then(() => verifyExcelProxy(req,path,process.env))
+      .then(() => next())
+      .catch((error) => res.status(error.code === 'EXCEL_TARGET_NOT_CONFIGURED' ? 503 : 403)
+        .json({success:false,code:error.code === 'EXCEL_PROXY_REPLAY_REJECTED' ? 'EXCEL_PROXY_REPLAY_REJECTED' : 'EXCEL_PROXY_AUTH_FAILED'}));
+  };
+}
+
+function rejectDirectRenderExcel(req,res,next) {
+  // Render accepts Excel only through the signed, replay-protected private routes.
+  if (!isCloudflareWorker() && (process.env.RENDER || process.env.RENDER_SERVICE_ID ||
+      ['test','production'].includes(String(process.env.KTC_ENVIRONMENT || '')))) {
+    return res.status(403).json({success:false,code:'EXCEL_PROXY_REQUIRED'});
+  }
+  return next();
 }
 
 function callNodeExport(req, res, next, loadController, method) {
@@ -104,14 +120,14 @@ function callNodeExport(req, res, next, loadController, method) {
 function exportExcelController(req, res, next) {
   // Public Cloudflare request -> proxy to Render.
   // Private Worker -> Render request -> execute Node/ExcelJS locally on Render.
-  if (isCloudflareWorker() && !isTrustedExcelProxyRequest(req)) {
+  if (isCloudflareWorker()) {
     return cloudflareExcelExportController.exportGiaCongExcel(req, res, next);
   }
   return callNodeExport(req, res, next, legacyController, 'exportGiaCongExcel');
 }
 
 function exportProcessExcelController(req, res, next) {
-  if (isCloudflareWorker() && !isTrustedExcelProxyRequest(req)) {
+  if (isCloudflareWorker()) {
     return cloudflareExcelExportController.exportProcess(req, res, next);
   }
   return callNodeExport(req, res, next, desktopController, 'exportProcess');
@@ -155,33 +171,33 @@ router.get('/export-excel/company-status', authMiddleware, roles, canExport, den
 }));
 
 router.get('/export-excel/company-data', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, companyExcelDataController.get);
-router.get('/export-excel/processes', authMiddleware, roles, canExport, nodeHandler(desktopController, 'listProcesses'));
+router.get('/export-excel/processes', rejectDirectRenderExcel, authMiddleware, roles, canExport, nodeHandler(desktopController, 'listProcesses'));
 
 // Cloudflare Workers do not render XLSX locally. They proxy the authenticated
 // export request to the Node/Render backend, where ExcelJS and the template
 // filesystem are available.
-router.post('/export-excel', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, exportExcelController);
-router.post('/export-excel/process', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, exportProcessExcelController);
+router.post('/export-excel', rejectDirectRenderExcel, authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, exportExcelController);
+router.post('/export-excel/process', rejectDirectRenderExcel, authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, exportProcessExcelController);
 
 // Kept as explicit Node/Render targets for compatibility with older clients.
-// The same proxy marker is accepted by the main endpoints above.
-router.post('/export-excel/render-proxy', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, (req, res, next) => {
+// Only signed private endpoints are accepted on Render; marker alone is ignored.
+router.post('/export-excel/render-proxy', requireTrustedExcelProxy('/reports/export-excel/render-proxy'), authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, (req, res, next) => {
   try {
     return callNodeExport(req, res, next, legacyController, 'exportGiaCongExcel');
   } catch (error) { return next(error); }
 });
-router.post('/export-excel/process/render-proxy', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, (req, res, next) => {
+router.post('/export-excel/process/render-proxy', requireTrustedExcelProxy('/reports/export-excel/process/render-proxy'), authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, (req, res, next) => {
   try {
     return callNodeExport(req, res, next, desktopController, 'exportProcess');
   } catch (error) { return next(error); }
 });
 
-router.get('/export-excel/company-files', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(desktopController, 'listCompanyFiles'));
-router.post('/export-excel/company-build-all', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, validateExcelDate, nodeHandler(desktopController, 'buildAllCompanyFiles', true));
-router.post('/export-excel/company-file', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'}, groupCode:{required:true,type:'string'} }), nodeHandler(desktopController, 'exportCompanyFile', true));
-router.post('/export-excel/jobs', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, nodeHandler(excelJobController, 'create', true));
-router.get('/export-excel/jobs', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'list'));
-router.get('/export-excel/jobs/:jobId', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'get'));
-router.get('/export-excel/jobs/:jobId/download', authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'download'));
+router.get('/export-excel/company-files', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(desktopController, 'listCompanyFiles'));
+router.post('/export-excel/company-build-all', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, validateExcelDate, nodeHandler(desktopController, 'buildAllCompanyFiles', true));
+router.post('/export-excel/company-file', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, validate({ date:{required:true,type:'date'}, groupCode:{required:true,type:'string'} }), nodeHandler(desktopController, 'exportCompanyFile', true));
+router.post('/export-excel/jobs', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, exportRequestGuard, expensiveUserLimiter, nodeHandler(excelJobController, 'create', true));
+router.get('/export-excel/jobs', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'list'));
+router.get('/export-excel/jobs/:jobId', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'get'));
+router.get('/export-excel/jobs/:jobId/download', rejectDirectRenderExcel, authMiddleware, roles, canExport, denyAdminOpsCompanyWide, nodeHandler(excelJobController, 'download'));
 
 module.exports = router;

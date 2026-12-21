@@ -92,6 +92,19 @@ function resolveCloudflareDeploymentProfile(env = process.env) {
 }
 
 function validateCloudflareRuntimeSecrets(env = {}) {
+  // Excel proxy may be disabled until a dedicated destination and secret are provisioned.
+  // When enabled, validate the target before any outgoing request.
+  const proxyEnabled = String(env.KTC_EXCEL_PROXY_ENABLED || 'false').toLowerCase();
+  if (!['true','false'].includes(proxyEnabled)) {
+    const error = new Error('KTC_EXCEL_PROXY_ENABLED must be true or false');
+    error.code = 'CLOUDFLARE_PROFILE_INVALID';
+    throw error;
+  }
+  if (proxyEnabled === 'true') {
+    const contract = require('../services/excelProxyIsolationContract');
+    contract.resolveTarget(env);
+    contract.replayStoreConfig(env);
+  }
   const missing = [];
   const jwtSecret = String(env.JWT_SECRET || '').trim();
   if (jwtSecret.length < 32) missing.push('JWT_SECRET (at least 32 characters)');

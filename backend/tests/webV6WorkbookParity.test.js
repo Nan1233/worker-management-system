@@ -230,3 +230,55 @@ test('Render-like clean Node subprocess loads private templates and exports real
     });
   } finally { fs.rmSync(privateRoot, { recursive: true, force: true }); }
 });
+
+// Static contract: repair-only columns must preserve missing versus zero and
+// immutable approved training snapshots across the shared Desktop/Web builder.
+test('V6 repair numeric fields preserve NULL versus zero and snapshot precedence in source', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/excelExportContractPatch.v6.cjs'), 'utf8');
+  assert.match(source, /const optionalNumber = \(value\) => value === null \|\| value === undefined/);
+  assert.match(source, /firstPresent\(report\.training_percent_snapshot, report\.training_percent\)/);
+  assert.match(source, /setIfMapped\(row, cols\.standard, optionalNumber\(report\.standard_output\)\)/);
+  assert.match(source, /setIfMapped\(row, cols\.ng, optionalNumber\(report\.tt_ng\)\)/);
+  assert.match(source, /firstPresent\(report\.calculationSnapshot\?\.achievement_rate, report\.achievement_rate\)/);
+  assert.doesNotMatch(source, /setIfMapped\(row, cols\.standard, Number\(report\.standard_output \?\? 0\)\)/);
+});
+
+test('approved legacy training fallback distinguishes missing master from explicit zero in source', () => {
+  const source = fs.readFileSync(path.join(root, 'backend/services/bulkCompanyExcelDataService.js'), 'utf8');
+  assert.match(source, /const hasMasterTraining = masterTraining !== null && masterTraining !== undefined/);
+  assert.match(source, /String\(masterTraining\)\.trim\(\) !== ''/);
+  assert.match(source, /report\.training_percent = hasMasterTraining && Number\.isFinite\(Number\(masterTraining\)\)/);
+  assert.match(source, /report\.trainingSnapshotSource = hasMasterTraining && Number\.isFinite\(Number\(masterTraining\)\)/);
+  assert.match(source, /COALESCE\(pr\.training_percent_snapshot, w\.training_percent, 100\)/);
+});
+
+test('V6 submission timestamp source falls back to creation, never approval time', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)\)/);
+  assert.doesNotMatch(source, /asSubmissionDateTime\(report\.approved_at\)/);
+  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)/);
+});
+
+test('V6 visible and hidden submission timestamps share the Vietnam wall-clock conversion', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.match(source, /function asSubmissionDateTime\(value\) \{[\s\S]*?return asDateTime\(value\);/);
+  assert.match(source, /set\(contract\.cols\.entryDate, asSubmissionDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)\)/);
+  assert.match(source, /cell\.value = asDateTime\(report\.submitted_at \?\? report\.created_at_local \?\? report\.created_at \?\? report\.entry_date\)/);
+});
+
+test('V6 timezone-less MySQL fractional seconds remain local wall-clock source', () => {
+  const source = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.match(source, /const plain = value\.trim\(\)\.match\(/);
+  assert.ok(source.includes(String.raw`(?:\.\d{1,6})?`));
+  assert.match(source, /if \(plain\) return new Date\(Date\.UTC\(/);
+  assert.match(source, /return new Date\(date\.getTime\(\) \+ 7 \* 3600 \* 1000\)/);
+});
+
+test('approved legacy creation timestamp has DB-local string alias without overwriting raw created_at', () => {
+  const source = fs.readFileSync(path.join(root, 'backend/services/bulkCompanyExcelDataService.js'), 'utf8');
+  assert.ok(source.includes("DATE_FORMAT(pr.created_at, '%Y-%m-%d %H:%i:%s') AS created_at_local"));
+  assert.ok(source.includes('pr.approved_at, pr.created_at, pr.updated_at'));
+  const template = fs.readFileSync(path.join(root, 'desktop/electron/workerReportTemplateLocal.v2.cjs'), 'utf8');
+  assert.ok(template.includes('report.submitted_at ?? report.created_at_local ?? report.created_at ?? report.entry_date'));
+  assert.doesNotMatch(template, /asDateTime\(report\.approved_at\)/);
+});

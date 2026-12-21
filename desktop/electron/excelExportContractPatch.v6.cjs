@@ -171,6 +171,13 @@ function repairWorkerRows(buffer, built, processData) {
       if (column && value !== undefined && value !== null && value !== '') row.getCell(column).value = value;
     };
 
+    // Preserve absent approved values as blanks; an explicit zero remains zero.
+    // This repair pass must not replace immutable training snapshots with master data.
+    const optionalNumber = (value) => value === null || value === undefined ||
+      (typeof value === 'string' && value.trim() === '') ? null : Number(value);
+    const firstPresent = (...values) => values.find(value => value !== null &&
+      value !== undefined && !(typeof value === 'string' && value.trim() === ''));
+
     const reportList = [...processData.reports];
     reportList.sort((a, b) => String(a?.work_date || '').localeCompare(String(b?.work_date || '')) || Number(a?.id || 0) - Number(b?.id || 0));
 
@@ -191,17 +198,17 @@ function repairWorkerRows(buffer, built, processData) {
       setIfMapped(row, cols.product, productValue);
       setIfMapped(row, cols.operationType, report.operation_type);
       setIfMapped(row, cols.operationMode, report.operation_mode);
-      setIfMapped(row, cols.training, Number(report.training_percent ?? 0));
-      setIfMapped(row, cols.standard, Number(report.standard_output ?? 0));
-      setIfMapped(row, cols.totalTime, Number(report.total_time ?? report.actual_time ?? 0));
-      setIfMapped(row, cols.actualTime, Number(report.actual_time ?? report.total_time ?? 0));
-      setIfMapped(row, cols.deductionTotal, Number(report.deduction_time ?? 0));
-      setIfMapped(row, cols.ok, Number(report.tt_ok ?? report.actual_output ?? 0));
-      setIfMapped(row, cols.ng, Number(report.tt_ng ?? 0));
-      setIfMapped(row, cols.output, Number(report.actual_output ?? report.tt_ok ?? 0));
-      setIfMapped(row, cols.achievement, Number(report.calculationSnapshot?.achievement_rate ?? report.achievement_rate ?? 0));
-      setIfMapped(row, cols.outputPerHour, Number(report.calculationSnapshot?.actual_per_hour ?? report.actual_output_per_hour ?? 0));
-      setIfMapped(row, cols.ngRate, Number(report.calculationSnapshot?.ng_rate ?? report.ng_rate ?? 0));
+      setIfMapped(row, cols.training, optionalNumber(firstPresent(report.training_percent_snapshot, report.training_percent)));
+      setIfMapped(row, cols.standard, optionalNumber(report.standard_output));
+      setIfMapped(row, cols.totalTime, optionalNumber(firstPresent(report.total_time, report.actual_time)));
+      setIfMapped(row, cols.actualTime, optionalNumber(firstPresent(report.actual_time, report.total_time)));
+      setIfMapped(row, cols.deductionTotal, optionalNumber(report.deduction_time));
+      setIfMapped(row, cols.ok, optionalNumber(firstPresent(report.tt_ok, report.actual_output)));
+      setIfMapped(row, cols.ng, optionalNumber(report.tt_ng));
+      setIfMapped(row, cols.output, optionalNumber(firstPresent(report.actual_output, report.tt_ok)));
+      setIfMapped(row, cols.achievement, optionalNumber(firstPresent(report.calculationSnapshot?.achievement_rate, report.achievement_rate)));
+      setIfMapped(row, cols.outputPerHour, optionalNumber(firstPresent(report.calculationSnapshot?.actual_per_hour, report.actual_output_per_hour)));
+      setIfMapped(row, cols.ngRate, optionalNumber(firstPresent(report.calculationSnapshot?.ng_rate, report.ng_rate)));
       setIfMapped(row, cols.status, report.status);
       setIfMapped(row, cols.note, report.note || report.review_note);
 

@@ -165,6 +165,17 @@ exports.getApprovedReports = async (req, res) => {
       params,
     );
 
+    // KPI-only requests need the filtered count, not the costly machine-line
+    // aggregates or report rows. Keep the normal list response unchanged.
+    if (String(req.query?.count_only ?? '0') === '1') {
+      const total = Number(countRows[0]?.total || 0);
+      return res.json({
+        success: true,
+        data: [],
+        pagination: { page, page_size: pageSize, total, total_pages: Math.max(1, Math.ceil(total / pageSize)) },
+      });
+    }
+
     const [dataRows] = await db.promise().query(
       `SELECT pr.*, p.process_name, w.worker_code, u.full_name,
               COALESCE(pr.training_percent_snapshot, w.training_percent, 100) AS training_percent,

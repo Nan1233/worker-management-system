@@ -1,66 +1,47 @@
 'use strict';
+const { resolveTarget, sign, newNonce } = require('../services/excelProxyIsolationContract');
 
-/**
- * Cloudflare Worker compatibility layer for Excel export.
- * ExcelJS/template rendering runs on the Node/Render backend.
- */
-
-const DEFAULT_RENDER_API_BASE = 'https://worker-management-system-2-5jqv.onrender.com/api';
-
-function renderApiBase() {
-  return String(
-    process.env.KTC_RENDER_API_BASE_URL ||
-    process.env.EXCEL_RENDER_API_BASE_URL ||
-    DEFAULT_RENDER_API_BASE
-  ).trim().replace(/\/+$/, '');
-}
-
-async function proxyExcelRequest(req, res, path) {
-  const url = `${renderApiBase()}${path}`;
-  const headers = {
-    Authorization: req.get('Authorization') || '',
-    'Content-Type': req.get('Content-Type') || 'application/json',
-    Accept: req.get('Accept') || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json',
-    // Dedicated Render route: it bypasses the normal Cloudflare-compatibility
-    // branch even when the Render environment still exposes KTC_CLOUDFLARE_WORKER.
-    'X-KTC-Excel-Proxy': '1'
-  };
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(req.body || {})
-  });
-
-  const contentType = response.headers.get('content-type');
-  if (contentType) res.setHeader('Content-Type', contentType);
-  for (const header of ['content-disposition', 'content-length', 'cache-control', 'etag', 'x-ktc-excel-backend']) {
-    const value = response.headers.get(header);
-    if (value) res.setHeader(header, value);
-  }
-
-  const body = Buffer.from(await response.arrayBuffer());
-  return res.status(response.status).send(body);
-}
-
-function createProxyHandler(path, fallbackErrorCode) {
+function createProxyHandler(path) {
   return async (req, res, next) => {
     try {
-      return await proxyExcelRequest(req, res, path);
+      const base = resolveTarget(process.env); // Must validate before forwarding credentials.
+      const body = JSON.stringify(req.body || {});
+      const timestamp = String(Date.now());
+      const nonce = newNonce();
+      const headers = {
+        Authorization: req.get('Authorization') || '',
+        'Content-Type': 'application/json',
+        Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json',
+        'X-KTC-Excel-Timestamp': timestamp,
+        'X-KTC-Excel-Nonce': nonce,
+        'X-KTC-Excel-Signature': sign('POST', path, body, timestamp, nonce, process.env),
+      };
+      const response = await fetch(base + path, {
+        method: 'POST', headers, body, redirect: 'manual',
+        signal: AbortSignal.timeout(30000),
+      });
+      if (response.status >= 300 && response.status < 400) {
+        return res.status(502).json({ success: false, code: 'EXCEL_PROXY_REDIRECT_FORBIDDEN' });
+      }
+      const contentType = response.headers.get('content-type');
+      if (contentType) res.setHeader('Content-Type', contentType);
+      for (const header of ['content-disposition', 'cache-control', 'etag']) {
+        const value = response.headers.get(header);
+        if (value) res.setHeader(header, value);
+      }
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.status(response.status).send(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
-      error.code = error.code || fallbackErrorCode;
-      return next(error);
+      if (error.code === 'EXCEL_TARGET_NOT_CONFIGURED' || error.code === 'EXCEL_TARGET_ENV_MISMATCH') {
+        return res.status(503).json({ success: false, code: error.code });
+      }
+      if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+        return res.status(504).json({ success: false, code: 'EXCEL_PROXY_TIMEOUT' });
+      }
+      return res.status(502).json({ success: false, code: 'EXCEL_PROXY_UPSTREAM_FAILED' });
     }
   };
 }
 
-// Always target the explicit Node/Render endpoint, not the normal export route.
-exports.exportGiaCongExcel = createProxyHandler(
-  '/reports/export-excel/render-proxy',
-  'KTC_EXCEL_RENDER_PROXY_FAILED'
-);
-
-exports.exportProcess = createProxyHandler(
-  '/reports/export-excel/process/render-proxy',
-  'KTC_PROCESS_EXCEL_RENDER_PROXY_FAILED'
-);
+exports.exportGiaCongExcel = createProxyHandler('/reports/export-excel/render-proxy');
+exports.exportProcess = createProxyHandler('/reports/export-excel/process/render-proxy');
