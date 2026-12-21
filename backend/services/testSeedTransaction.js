@@ -1,11 +1,12 @@
 'use strict';
 const { assertTestSeedIdentity } = require('./testSeedGuard');
+const { assertTestSeedFence } = require('./testSeedLease');
 
 // Requires a pre-provisioned transactional ktc_test_seed_runs table:
 // seed_key VARCHAR(128) PRIMARY KEY, completed_at DATETIME NULL.
 // Provision separately in TEST deployment, never through this module.
 // All seed writes must use the supplied connection; no DDL or nested commits.
-async function runTestSeedTransaction(pool, seedKey, seed, env = process.env) {
+async function runTestSeedTransaction(pool, seedKey, seed, env = process.env, lease = null) {
   if (typeof seedKey !== 'string' || !/^[a-zA-Z0-9:_-]{1,128}$/.test(seedKey) || typeof seed !== 'function') {
     throw new Error('TEST_SEED_INVALID_ARGUMENT');
   }
@@ -15,6 +16,7 @@ async function runTestSeedTransaction(pool, seedKey, seed, env = process.env) {
     await assertTestSeedIdentity(connection, env);
     await connection.beginTransaction();
     started = true;
+    if (lease) await assertTestSeedFence(connection, lease, env);
     // Unique primary key serializes competing writers. A TiDB optimistic
     // write conflict must abort the entire transaction, not retry the callback.
     await connection.query(
