@@ -84,3 +84,27 @@ Restore is a separate, potentially destructive operation; choose the correct TES
 - Decision: **NOT AUTHORIZED — DO_NOT_RELEASE TRUE**
 
 **Next single task:** request the Owner's TEST-only backup/restore evidence and mapping-inventory approval prerequisites, without assuming an actual mapping exists or executing migration. Do not close a gate without evidence.
+
+## 8. G03 static source audit — documentation-only, no execution
+
+**Audit baseline:** `b53a3bb567abd5e3c1961193c8809214c8b0ca03`. This section records source properties only; **G03 remains BLOCKED / NOT_VERIFIED**. No backup, restore, migration, SQL, test or workflow was run.
+
+| G03 criterion | Classification | Source evidence / limitation |
+| --- | --- | --- |
+| Application logical backup implementation exists | **SOURCE_PASS** | `backend/scripts/createDatabaseBackup.js` writes compressed JSONL, manifest and checksum. Presence of code is not proof of a completed backup. |
+| Artifact integrity verification implementation exists | **SOURCE_PASS** | `backend/scripts/verifyDatabaseBackup.js` invokes `disasterBackupArtifactService.verifyBackupArtifact`, which checks digest and structural counts. No real artifact verified here. |
+| Encryption support exists | **SOURCE_PASS** | `createDatabaseBackup.js` supports AES-256-GCM when `KTC_BACKUP_ENCRYPTION_KEY` is provided. |
+| Encryption is mandatory for backups | **SOURCE_FAIL** | When no encryption key is set, `createDatabaseBackup.js` warns and writes unencrypted `.jsonl.gz`. Proposal: require encryption for TEST migration recovery artifacts and fail closed if key is absent. |
+| Backup entrypoint enforces TEST-only DB identity and MAIN denial | **SOURCE_FAIL** | `createDatabaseBackup.js` uses shared `../config/db`, with no call to `assertTestSeedIdentity`; manifest `database` comes from `process.env.DB_NAME`. Proposal: add dedicated TEST-only backup guard, verify `DATABASE()` on the backup connection, and independently restrict DB grants. This is a source gap for the **TEST-only workflow**, not a claim that the general backup tool must never support MAIN. |
+| Deterministic full-table extraction | **SOURCE_FAIL** | Backup uses `SELECT * ... LIMIT ? OFFSET ?` without `ORDER BY`; a transaction snapshot alone does not guarantee stable pagination order. Proposal: deterministic keyset or explicitly ordered pagination with unique key and coverage checks. |
+| Rehearsal restore entrypoint exists | **SOURCE_PASS** | `backend/scripts/rehearseDatabaseRestore.js` delegates to `restoreDatabaseBackup.js` with a separately named staging target; source presence is not a rehearsal result. |
+| Restore target safety checks exist | **SOURCE_PASS** | `backend/services/disasterRestorePolicyService.js` rejects matching active target identity under its specified comparison and requires explicit environment classification/confirmation for mutation. This does not prove actual cluster isolation or permissions. |
+| Low-level restore verifies artifact before writes | **SOURCE_PASS** | `backend/scripts/restoreDatabaseBackupIntoTarget.js` requires `KTC_RESTORE_LOW_LEVEL=YES` and invokes `verifyBackupArtifact` before schema/data writes. Its target connection permissions and correctness remain unverified. |
+| TEST snapshot ID, timestamps, retention, scope, restore grants and actual restore success | **NOT_VERIFIABLE** | No live TiDB, artifact, operator or restore evidence was accessed in this audit. Owner evidence is still required. |
+| Backup/restore compatibility with migration 059 on TEST | **NOT_VERIFIABLE** | No disposable TiDB rehearsal or post-restore schema/data comparison; no assurance of recovering `gc_work_type` state. |
+
+**Additional source risk:** `rehearseDatabaseRestore.js` permits `KTC_ALLOW_NON_TEST_RESTORE_DB=true` to override its target-name pattern and compares the configured active host/database to the rehearsal host/database. A target name or config comparison is not proof of distinct cluster privileges. Proposal: require independently verified disposable target identity and restricted credentials before any authorized rehearsal.
+
+**Scope boundary:** `backend/scripts/prepareTestGcWorkType.js` and `backend/services/testSeedGuard.js` guard the manual GC preparation, **not** the general-purpose backup/restore scripts. The migration helper's transaction rollback cannot undo a successful DDL column addition. Backup source code cannot close G03 without verified TEST snapshot and restore evidence.
+
+**G03 decision:** **BLOCKED / OWNER_ACTION_REQUIRED**. Do not mark PASS or authorize migration based on this static review. Source proposals above are **not implemented** by this docs-only audit.
