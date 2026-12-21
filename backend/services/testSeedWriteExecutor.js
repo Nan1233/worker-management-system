@@ -82,10 +82,24 @@ function createTestSeedWriteExecutor(db, env = process.env, lease = null) {
   function dispatch(method,sql,params=[],callback) {
     assertSql(sql);
     if (typeof params === 'function') { callback=params; params=[]; }
-    const task = withConnection(connection => new Promise((resolve,reject) => {
-      connection[method](sql,params,(error,rows,fields) =>
-        error ? reject(error) : resolve([rows,fields]));
-    }));
+    const task = withConnection(async connection => {
+      const write = /^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql);
+      const invoke = () => new Promise((resolve,reject) => {
+        connection[method](sql,params,(error,rows,fields) =>
+          error ? reject(error) : resolve([rows,fields]));
+      });
+      if (!write) return invoke();
+      await connection.beginTransaction();
+      try {
+        const result = await invoke();
+        await connection.commit();
+        return result;
+      } catch (error) {
+        try { await connection.rollback(); }
+        catch (rollbackError) { throw new AggregateError([error,rollbackError],'TEST_SEED_ROLLBACK_FAILED'); }
+        throw error;
+      }
+    });
     if (typeof callback === 'function') {
       task.then(([rows,fields])=>callback(null,rows,fields),error=>callback(error));
       return;
