@@ -15,7 +15,7 @@ function id(value) {
 }
 const norm = value => String(value ?? '').trim().toUpperCase();
 const key = (...parts) => JSON.stringify(parts);
-async function buildTestSeedProductionPlan(connection, env = process.env, firstDate = null) {
+async function buildTestSeedProductionPlan(connection, env = process.env, firstDate = null, slice = null) {
   await assertTestSeedIdentity(connection, env);
   const query = async (sql, params = []) => (await connection.query(sql, params))[0];
   const resolver = createStandardResolver({ query, cacheResults: false });
@@ -29,6 +29,7 @@ async function buildTestSeedProductionPlan(connection, env = process.env, firstD
   const days = Array.from({length:7},(_,i)=>{
     const d = new Date(first+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+i); return d.toISOString().slice(0,10);
   });
+  if (slice && (!PROCESS_CODES.includes(slice.processCode) || !days.includes(slice.workDate))) fail('INVALID_SLICE');
   const occupied = new Set(), workerDays = new Set(), existingSeeds = new Map();
   const existing = await query("SELECT id,worker_id,process_id,DATE_FORMAT(work_date,'%Y-%m-%d') AS work_date,client_request_id,status FROM production_reports_temp WHERE work_date BETWEEN ? AND ? AND client_request_id LIKE ?",[days[0],days[6],'ktc-test-v1-%']);
   for (const row of existing) {
@@ -50,12 +51,13 @@ async function buildTestSeedProductionPlan(connection, env = process.env, firstD
   }
   const plan = [];
   for (const code of PROCESS_CODES) {
+    if (slice && code !== slice.processCode) continue;
     const group = workers.filter(w=>w.process_code===code);
     const pid = id(group[0].process_id);
     if (group.some(w=>id(w.process_id)!==pid)) fail('PROCESS_ID');
     const machines = MACHINE.has(code) ? await query('SELECT id,machine_code,is_automatic'+(code==='GC'?',gc_work_type':'')+' FROM machines WHERE process_id=? AND status=? ORDER BY id',[pid,'active']) : [null];
     const products = !OFF.has(code) && code !== 'CVK' ? await query('SELECT id,product_code,work_type FROM product_standards WHERE process_id=? AND status=? ORDER BY id',[pid,'active']) : [null];
-    for (const workDate of days) for (const [index,w] of group.entries()) {
+    for (const workDate of (slice ? [slice.workDate] : days)) for (const [index,w] of group.entries()) {
       const requestId = 'ktc-test-v1-'+w.worker_code+'-'+workDate;
       const prior = existingSeeds.get(requestId);
       if (prior) {
@@ -93,7 +95,7 @@ async function buildTestSeedProductionPlan(connection, env = process.env, firstD
       plan.push(chosen);
     }
   }
-  if (plan.length!==210) fail('COUNT');
+  if (plan.length!==(slice ? 3 : 210)) fail('COUNT');
   // OFF entries are reservations only, never submission payloads.
   // Caller must revalidate occupancy and snapshots at write time under existing production locks.
   return plan;
