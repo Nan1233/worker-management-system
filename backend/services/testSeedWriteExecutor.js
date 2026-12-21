@@ -1,14 +1,18 @@
 'use strict';
 const { assertTestSeedIdentity } = require('./testSeedGuard');
 
-// Explicit dependency for seed-only callers. Never modifies the global pool.
-// Promise API works with mysql2 and the Cloudflare compatibility adapter.
+// Preserve the driver's native callback transaction API, including isolation
+// options and transaction markers. Guard the same acquired connection.
 function createTestSeedWriteExecutor(db, env = process.env) {
-  const pool = db.promise();
-  async function getConnection() {
-    const connection = await pool.getConnection();
+  async function acquireConnection() {
+    const connection = await new Promise((resolve,reject) =>
+      db.getConnection((error,value) => error ? reject(error) : resolve(value)));
     try {
-      await assertTestSeedIdentity(connection, env);
+      await assertTestSeedIdentity({
+        query: (sql,params=[]) => new Promise((resolve,reject) =>
+          connection.query(sql,params,(error,rows,fields) =>
+            error ? reject(error) : resolve([rows,fields])))
+      },env);
       return connection;
     } catch (error) {
       await connection.release();
@@ -16,18 +20,24 @@ function createTestSeedWriteExecutor(db, env = process.env) {
     }
   }
   async function withConnection(work) {
-    const connection = await getConnection();
+    const connection = await acquireConnection();
     try { return await work(connection); }
     finally { await connection.release(); }
   }
-  async function query(sql, params = []) {
-    return withConnection(connection => connection.query(sql, params));
+  function dispatch(method,sql,params=[],callback) {
+    if (typeof params === 'function') { callback=params; params=[]; }
+    const task = withConnection(connection => new Promise((resolve,reject) => {
+      connection[method](sql,params,(error,rows,fields) =>
+        error ? reject(error) : resolve([rows,fields]));
+    }));
+    if (typeof callback === 'function') {
+      task.then(([rows,fields])=>callback(null,rows,fields),error=>callback(error));
+      return;
+    }
+    return task;
   }
-  async function execute(sql, params = []) {
-    return withConnection(connection => connection.execute(sql, params));
-  }
-  // Transaction ownership remains with the existing business service.
-  // Its transaction must use a connection acquired through getConnection.
-  return Object.freeze({getConnection, withConnection, query, execute});
+  const query = (...args) => dispatch('query',...args);
+  const execute = (...args) => dispatch('execute',...args);
+  return Object.freeze({getConnection:acquireConnection,acquireConnection,withConnection,query,execute});
 }
 module.exports = {createTestSeedWriteExecutor};
