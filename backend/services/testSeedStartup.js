@@ -4,6 +4,32 @@ const { assertTestSeedIdentity } = require('./testSeedGuard');
 // Deliberately locked until B05 source acceptance is complete.
 // No environment variable may bypass this source gate.
 const SOURCE_ACCEPTED = false;
+// One entry per invocation; caller must provide a bounded, stable plan.
+// Report writes own their transactions. Never claim atomicity with the ledger.
+async function runProductionBatch(pool, plan, env = process.env) {
+  if (!SOURCE_ACCEPTED) return {status:'blocked',reason:'B05_SOURCE_ACCEPTANCE_REQUIRED'};
+  const { runTestSeedProductionEntry } = require('./testSeedProductionRunner');
+  const connection = await pool.getConnection();
+  try {
+    await assertTestSeedIdentity(connection,env);
+    const entries = plan.filter(entry => entry.enabled && !['CAN','EP'].includes(entry.process_code));
+    const keys = entries.map(entry => 'report:'+entry.client_request_id);
+    if (new Set(keys).size !== keys.length || keys.some(key => !/^[a-zA-Z0-9:_-]{1,128}$/.test(key))) throw new Error('TEST_SEED_BATCH_KEYS');
+    if (!keys.length) return {status:'completed',remaining:0};
+    const [rows] = await connection.query('SELECT seed_key FROM ktc_test_seed_runs WHERE completed_at IS NOT NULL AND seed_key IN ('+keys.map(()=>'?').join(',')+')',keys);
+    const completed = new Set(rows.map(row=>row.seed_key));
+    const index = keys.findIndex(key=>!completed.has(key));
+    if (index === -1) return {status:'completed',remaining:0};
+    // A crash before checkpoint commit re-enters the deterministic Runner.
+    const result = await runTestSeedProductionEntry(connection,entries[index],env);
+    if (!['approved','pending'].includes(result.status)) throw new Error('TEST_SEED_BATCH_RESULT');
+    await connection.query('INSERT INTO ktc_test_seed_runs (seed_key,completed_at) VALUES (?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP)',[keys[index]]);
+    const remaining = keys.length-completed.size-1;
+    return {status:remaining?'partial':'completed',remaining};
+  } finally {
+    await connection.release();
+  }
+}
 async function initializeTestSeed(pool, env = process.env) {
   if (env.KTC_ENVIRONMENT !== 'test' || env.KTC_TEST_SEED_ENABLED !== 'true') return {status:'disabled'};
   if (!SOURCE_ACCEPTED) return {status:'blocked',reason:'B05_SOURCE_ACCEPTANCE_REQUIRED'};
@@ -20,4 +46,4 @@ async function initializeTestSeed(pool, env = process.env) {
   // Fail closed rather than start an unbounded Worker invocation.
   throw new Error('TEST_SEED_BATCH_SCHEDULER_REQUIRED');
 }
-module.exports = { initializeTestSeed };
+module.exports = { initializeTestSeed, runProductionBatch };
