@@ -47,6 +47,25 @@ async function verifyCreateAudit(executor, rows, actorId) {
     if (Number(actions[0]?.total) !== 1) throw new Error('TEST_SEED_CREATE_AUDIT_CONFLICT');
   }
 }
+async function reconcileApprovedNotifications(executor, rows, actorId) {
+  const {buildApprovedPostCommitNotification}=require('./reviewNotificationService');
+  const AuditService=require('./auditService');
+  for(const row of rows.filter(r=>r.status==='approved')){
+    await executor.withConnection(async connection=>{
+      await connection.beginTransaction();
+      try {
+        const tx=connection.promise();
+        const [reports]=await tx.query("SELECT id,shift,product_name FROM production_reports WHERE source_temp_id=?",[positiveId(row.id)]);
+        if(reports.length!==1)throw new Error('TEST_SEED_APPROVED_LINK_CONFLICT');
+        const report=reports[0], id=positiveId(report.id);
+        const [existing]=await tx.query("SELECT id FROM notifications WHERE user_id=? AND type='report_approved' AND entity_type='approved_report' AND entity_id=? FOR UPDATE",[positiveId(actorId),id]);
+        if(existing.length>1)throw new Error('TEST_SEED_NOTIFICATION_DUPLICATE');
+        if(!existing.length)await AuditService.notifyBatch([buildApprovedPostCommitNotification({...report,worker_user_id:actorId},id,row.work_date)],connection);
+        await connection.commit();
+      }catch(error){await connection.rollback();throw error;}
+    });
+  }
+}
 // Only the guarded executor may acquire connections for the business services.
 async function runTestSeedProductionEntry(connection, plan, env = process.env, lease = null) {
   await assertTestSeedIdentity(connection,env);
@@ -64,7 +83,7 @@ async function runTestSeedProductionEntry(connection, plan, env = process.env, l
   const executor = createTestSeedWriteExecutor(require('../config/db'),env,lease);
   const options = {executor,acquireConnection:executor.acquireConnection};
   const submission = createSubmissionService(options);
-  const review = createReviewService(options);
+  const review = createReviewService({...options,deliverNotifications:async()=>{}});
   const [processes] = await executor.query("SELECT process_code FROM processes WHERE id=? AND status='active'",[plan.process_id]);
   if (processes.length !== 1 || processes[0].process_code !== plan.process_code ||
       !['GC','MAI','DO','K1','K2','XLBV','SX3','CVK'].includes(plan.process_code)) throw new Error('TEST_SEED_PROCESS_SCOPE');
@@ -97,6 +116,7 @@ async function runTestSeedProductionEntry(connection, plan, env = process.env, l
   await verifyApprovedLinks(executor,plan,finalRows);
   await verifyCreateAudit(executor,finalRows,actors.workerId);
   if (approve && finalRows.some(row => row.status !== 'approved')) throw new Error('TEST_SEED_APPROVAL_INCOMPLETE');
+  await reconcileApprovedNotifications(executor,finalRows,actors.workerId);
   return {status:finalRows.every(row => row.status === 'approved')?'approved':'pending',ids:finalRows.map(row => positiveId(row.id))};
 }
-module.exports = {runTestSeedProductionEntry,findSeedReports,resolveActors,verifyApprovedLinks};
+module.exports = {runTestSeedProductionEntry,findSeedReports,resolveActors,verifyApprovedLinks,reconcileApprovedNotifications};
