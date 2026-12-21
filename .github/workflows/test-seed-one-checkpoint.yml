@@ -1,0 +1,43 @@
+name: KTC TEST seed - one manual checkpoint
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ktc-test-manual-seed
+  cancel-in-progress: false
+jobs:
+  seed-one-step:
+    if: github.ref == 'refs/heads/fix/test-seed-outside-worker-20261221'
+    runs-on: ubuntu-latest
+    environment: TEST
+    timeout-minutes: 10
+    env:
+      KTC_ENVIRONMENT: test
+      KTC_TEST_SEED_ENABLED: 'true'
+      KTC_TEST_SEED_DATABASE: worker_management_test
+      DB_NAME: worker_management_test
+      DB_HOST: ${{ secrets.TEST_DB_HOST }}
+      DB_USER: ${{ secrets.TEST_DB_USER }}
+      DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+      DB_PORT: '4000'
+      DB_SSL: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: backend
+      - name: Check TEST-only credentials
+        run: |
+          test -n "$DB_HOST" && test -n "$DB_USER" && test -n "$DB_PASSWORD" || {
+            echo 'TEST database credentials not configured'; exit 1;
+          }
+      - name: One bounded checkpoint
+        run: node scripts/runOneTestSeedStep.js
+        working-directory: backend
