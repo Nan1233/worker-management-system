@@ -1,8 +1,7 @@
 name: Provision TEST Auto Seed ledger
 on:
   workflow_dispatch:
-  push:
-    branches: [test, fix/test-auto-seed]
+  # Legacy manual recovery only; TEST startup owns automatic provisioning.
 permissions:
   contents: read
 concurrency:
