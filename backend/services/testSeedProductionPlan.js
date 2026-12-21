@@ -49,7 +49,7 @@ async function buildTestSeedProductionPlan(connection, env = process.env) {
     const pid = id(group[0].process_id);
     if (group.some(w=>id(w.process_id)!==pid)) fail('PROCESS_ID');
     const machines = MACHINE.has(code) ? await query('SELECT id,machine_code,is_automatic'+(code==='GC'?',gc_work_type':'')+' FROM machines WHERE process_id=? AND status=? ORDER BY id',[pid,'active']) : [null];
-    const products = !OFF.has(code) && !['CVK','SX3'].includes(code) ? await query('SELECT id,product_code,work_type FROM product_standards WHERE process_id=? AND status=? ORDER BY id',[pid,'active']) : [null];
+    const products = !OFF.has(code) && code !== 'CVK' ? await query('SELECT id,product_code,work_type FROM product_standards WHERE process_id=? AND status=? ORDER BY id',[pid,'active']) : [null];
     for (const workDate of days) for (const [index,w] of group.entries()) {
       if (workerDays.has(key(id(w.id),workDate))) fail('EXISTING_WORKER_DAY');
       let chosen;
@@ -71,7 +71,7 @@ async function buildTestSeedProductionPlan(connection, env = process.env) {
             }
             if (snapshot.processId!==pid || snapshot.workDate!==workDate || (snapshot.machineId??null)!==machineId || snapshot.productCode!==String(product.product_code).trim() || (snapshot.productStandardId!=null && snapshot.productStandardId!==id(product.id)) || !Number.isFinite(snapshot.standardOutput) || snapshot.standardOutput<=0) continue;
           }
-          chosen = {worker_id:id(w.id),worker_code:w.worker_code,process_id:pid,process_code:code,work_date:workDate,shift,machine_id:machineId,machine_code:machine?.machine_code??null,product_code:product?.product_code??null,standard_snapshot:snapshot,training_percent_snapshot:w.training_percent,score:null,enabled:!OFF.has(code),client_request_id:'ktc-test-v1-'+w.worker_code+'-'+workDate};
+          chosen = {worker_id:id(w.id),worker_code:w.worker_code,process_id:pid,process_code:code,work_date:workDate,shift,machine_id:machineId,machine_code:machine?.machine_code??null,product_code:product?.product_code??null,work_type:product?.work_type??null,standard_snapshot:snapshot,training_percent_snapshot:w.training_percent,score:null,enabled:!OFF.has(code),client_request_id:'ktc-test-v1-'+w.worker_code+'-'+workDate};
           if (machine) { occupied.add(key(pid,workDate,shift,machineCode)); occupied.add(key('id',machineId,workDate,shift)); }
           break candidate;
         }
