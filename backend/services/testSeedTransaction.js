@@ -10,13 +10,14 @@ async function runTestSeedTransaction(pool, seedKey, seed, env = process.env, le
   if (typeof seedKey !== 'string' || !/^[a-zA-Z0-9:_-]{1,128}$/.test(seedKey) || typeof seed !== 'function') {
     throw new Error('TEST_SEED_INVALID_ARGUMENT');
   }
+  if (!lease) throw new Error('TEST_SEED_LEASE_REQUIRED');
   const connection = await pool.getConnection();
   let started = false;
   try {
     await assertTestSeedIdentity(connection, env);
     await connection.beginTransaction();
     started = true;
-    if (lease) await assertTestSeedFence(connection, lease, env);
+    await assertTestSeedFence(connection, lease, env);
     // Unique primary key serializes competing writers. A TiDB optimistic
     // write conflict must abort the entire transaction, not retry the callback.
     await connection.query(
