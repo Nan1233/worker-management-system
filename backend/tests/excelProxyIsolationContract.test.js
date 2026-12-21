@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {resolveTarget,sign,verify}=require('../services/excelProxyIsolationContract');
+const env={KTC_ENVIRONMENT:'test',DB_NAME:'worker_management_test',KTC_RENDER_API_BASE_URL:'https://ktc-excel-test.onrender.com/api',KTC_EXCEL_RENDER_ALLOWED_HOST:'ktc-excel-test.onrender.com',KTC_EXCEL_PROXY_SHARED_SECRET:'a'.repeat(48)};
+test('TEST fails closed without explicit target',()=>assert.throws(()=>resolveTarget({...env,KTC_RENDER_API_BASE_URL:''}),{code:'EXCEL_TARGET_NOT_CONFIGURED'}));
+test('TEST rejects production destination',()=>assert.throws(()=>resolveTarget({...env,KTC_RENDER_API_BASE_URL:'https://ktc-excel-prod.onrender.com/api',KTC_EXCEL_RENDER_ALLOWED_HOST:'ktc-excel-prod.onrender.com'}),{code:'EXCEL_TARGET_ENV_MISMATCH'}));
+test('TEST rejects legacy shared Render endpoint',()=>assert.throws(()=>resolveTarget({...env,KTC_RENDER_API_BASE_URL:'https://worker-management-system-2-5jqv.onrender.com/api',KTC_EXCEL_RENDER_ALLOWED_HOST:'worker-management-system-2-5jqv.onrender.com'}),{code:'EXCEL_TARGET_ENV_MISMATCH'}));
+test('TEST rejects HTTP, URL credentials and unexpected host',()=>{for(const url of ['http://ktc-excel-test.onrender.com/api','https://u:p@ktc-excel-test.onrender.com/api','https://other-test.onrender.com/api'])assert.throws(()=>resolveTarget({...env,KTC_RENDER_API_BASE_URL:url}));});
+test('signed proxy request verifies and tampering fails',()=>{const path='/reports/export-excel/process/render-proxy';const now=Date.now();const stamp=String(now);const body={date:'2026-12-21',processId:2};const signature=sign('POST',path,JSON.stringify(body),stamp,env);const req={body,get(k){return {'X-KTC-Excel-Timestamp':stamp,'X-KTC-Excel-Signature':signature}[k]}};assert.equal(verify(req,path,env,now),true);assert.throws(()=>verify({...req,body:{...body,processId:3}},path,env,now),{code:'EXCEL_PROXY_AUTH_FAILED'});assert.throws(()=>verify(req,path,env,now+61000),{code:'EXCEL_PROXY_AUTH_FAILED'});});
+test('marker alone cannot authenticate',()=>{const req={body:{},get(k){return k==='X-KTC-Excel-Proxy'?'1':''}};assert.throws(()=>verify(req,'/reports/export-excel/render-proxy',env),{code:'EXCEL_PROXY_AUTH_FAILED'});});

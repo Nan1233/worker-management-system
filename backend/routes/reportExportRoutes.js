@@ -10,6 +10,7 @@ const db = require('../config/db');
 const validate = require('../middleware/validateRequest');
 const companyExcelDataController = require('../controllers/companyExcelDataController');
 const cloudflareExcelExportController = require('../controllers/cloudflareExcelExportController');
+const {verify:verifyExcelProxy}=require('../services/excelProxyIsolationContract');
 const { anyEnvEnabled } = require('../utils/featureFlags');
 
 const roles = checkRole('admin', 'admin_ops', 'manager', 'lead');
@@ -92,8 +93,8 @@ function isCloudflareWorker() {
   return String(process.env.KTC_CLOUDFLARE_WORKER || '').toLowerCase() === 'true';
 }
 
-function isTrustedExcelProxyRequest(req) {
-  return String(req.get('X-KTC-Excel-Proxy') || '') === '1';
+function requireTrustedExcelProxy(path) {
+  return (req,res,next)=>{try{verifyExcelProxy(req,path,process.env);return next();}catch(error){return res.status(403).json({success:false,code:'EXCEL_PROXY_AUTH_FAILED'});}};
 }
 
 function callNodeExport(req, res, next, loadController, method) {
@@ -104,14 +105,14 @@ function callNodeExport(req, res, next, loadController, method) {
 function exportExcelController(req, res, next) {
   // Public Cloudflare request -> proxy to Render.
   // Private Worker -> Render request -> execute Node/ExcelJS locally on Render.
-  if (isCloudflareWorker() && !isTrustedExcelProxyRequest(req)) {
+  if (isCloudflareWorker()) {
     return cloudflareExcelExportController.exportGiaCongExcel(req, res, next);
   }
   return callNodeExport(req, res, next, legacyController, 'exportGiaCongExcel');
 }
 
 function exportProcessExcelController(req, res, next) {
-  if (isCloudflareWorker() && !isTrustedExcelProxyRequest(req)) {
+  if (isCloudflareWorker()) {
     return cloudflareExcelExportController.exportProcess(req, res, next);
   }
   return callNodeExport(req, res, next, desktopController, 'exportProcess');
@@ -165,12 +166,12 @@ router.post('/export-excel/process', authMiddleware, roles, canExport, requireRe
 
 // Kept as explicit Node/Render targets for compatibility with older clients.
 // The same proxy marker is accepted by the main endpoints above.
-router.post('/export-excel/render-proxy', authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, (req, res, next) => {
+router.post('/export-excel/render-proxy', requireTrustedExcelProxy('/reports/export-excel/render-proxy'), authMiddleware, roles, canExport, requireGcProcessScope, exportRequestGuard, expensiveUserLimiter, validateExcelDate, (req, res, next) => {
   try {
     return callNodeExport(req, res, next, legacyController, 'exportGiaCongExcel');
   } catch (error) { return next(error); }
 });
-router.post('/export-excel/process/render-proxy', authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, (req, res, next) => {
+router.post('/export-excel/process/render-proxy', requireTrustedExcelProxy('/reports/export-excel/process/render-proxy'), authMiddleware, roles, canExport, requireRequestedProcessScope, exportRequestGuard, expensiveUserLimiter, validateProcessExcelRequest, (req, res, next) => {
   try {
     return callNodeExport(req, res, next, desktopController, 'exportProcess');
   } catch (error) { return next(error); }
