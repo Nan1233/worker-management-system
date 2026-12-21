@@ -41,6 +41,11 @@ services:
         sync: false
       - key: KTC_EXCEL_PROXY_SHARED_SECRET
         sync: false
+      # Owner must pin the actual Render service ID and public hostname after creation.
+      # RENDER_SERVICE_ID and RENDER_EXTERNAL_HOSTNAME are checked at startup;
+      # never substitute an unverified hostname or the MAIN service identity.
+      - key: KTC_RENDER_EXCEL_TEST_SERVICE_ID
+        sync: false
       - key: KTC_EXCEL_TEST_RENDER_HOST
         sync: false
       - key: KTC_EXCEL_RENDER_ALLOWED_HOST

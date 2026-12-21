@@ -26,7 +26,7 @@ function identity(env = process.env) {
   const dbUrl = String(env.TIDB_DATABASE_URL || env.TIDB_URL || env.DATABASE_URL || env.DB_URL || '').trim();
   if (dbUrl) {
     let urlDatabase;
-    try { urlDatabase = decodeURIComponent(new URL(dbUrl).pathname.replace(/^\\/+/, '')).trim(); }
+    try { urlDatabase = decodeURIComponent(new URL(dbUrl).pathname.replace(/^\/+/, '')).trim(); }
     catch { throw fail(ERROR_CODES.MISMATCH); }
     if (!urlDatabase || urlDatabase !== database) throw fail(ERROR_CODES.MISMATCH);
   }
