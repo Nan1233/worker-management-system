@@ -16,7 +16,7 @@ async function findSeedReports(connection, plan) {
   for (const row of rows) {
     if (positiveId(row.worker_id)!==positiveId(plan.worker_id) || positiveId(row.process_id)!==positiveId(plan.process_id) || row.work_date!==plan.work_date || !['pending','approved'].includes(row.status)) throw new Error('TEST_SEED_RESUME_CONFLICT');
     positiveId(row.id);
-    if (String(row.review_note || '').startsWith('Audit chưa hoàn tất:')) throw new Error('TEST_SEED_SUBMISSION_AUDIT_INCOMPLETE');
+
   }
   return rows;
 }
@@ -96,12 +96,20 @@ async function runTestSeedProductionEntry(connection, plan, env = process.env, l
     payload.audit = {userId:actors.workerId};
     if (payload.data.force_create) throw new Error('TEST_SEED_FORCE_CREATE_FORBIDDEN');
     const result = await submission.createCompleteReport(payload);
-    if (result.audit_warning) throw new Error('TEST_SEED_SUBMISSION_AUDIT_INCOMPLETE');
+
     existing = await findSeedReports(executor,plan);
     if (!existing.length) throw new Error('TEST_SEED_SUBMISSION_MISSING');
     const ids = (result.ids || [result.id]).map(positiveId);
     if (ids.length !== existing.length || existing.some(row => !ids.includes(positiveId(row.id)))) throw new Error('TEST_SEED_SUBMISSION_ID_MISMATCH');
     await verifyApprovedLinks(executor,plan,existing);
+  }
+  const {createSubmissionAuditWriter}=require('./productionTempSubmissionAuditService');
+  const {rollback}=require('../models/productionTempModelShared');
+  const recover=createSubmissionAuditWriter(async(connection,error)=>{
+    try {await rollback(connection);} catch(cause){throw new AggregateError([error,cause],'TEST_SEED_AUDIT_ROLLBACK_FAILED');}
+  },options);
+  for(const row of existing.filter(r=>r.status==='pending')){
+    await recover({tempIds:[positiveId(row.id)],audit:{userId:actors.workerId,note:'Khôi phục audit Auto Seed TEST'},seedRecovery:plan});
   }
   await verifyCreateAudit(executor,existing,actors.workerId);
   // Stable 70% target: seven of every ten worker/date combinations.
