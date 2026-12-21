@@ -80,7 +80,7 @@ const createAuditAfterChildrenBatch = async ({ tempIds, audit, data, requestIds,
         await rollbackOrThrow(connection, error);
         throw error;
     } finally {
-        connection.release();
+        await connection.release();
     }
 };
 
