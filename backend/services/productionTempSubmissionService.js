@@ -321,7 +321,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 await commit(parentConnection);
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
-                if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data); if (existing) return idempotent(existing); }
+                if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data, executor); if (existing) return idempotent(existing); }
                 if (is1205(error)) return recoverAfter1205(data, executor);
                 const e = new Error(`Không thể lưu báo cáo: ${String(error?.message || error)}`);
                 e.status = Number(error?.status) >= 400 ? Number(error.status) : 422;
