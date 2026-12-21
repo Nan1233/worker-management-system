@@ -1,0 +1,53 @@
+# Dedicated opt-in Render TEST blueprint. Never apply to the existing MAIN blueprint.
+# Owner must create the isolated Render TEST service and provision dashboard secrets.
+# Source-only: no deployment is authorized by this file.
+services:
+  - type: web
+    name: ktc-excel-test
+    runtime: node
+    rootDir: backend
+    autoDeploy: false
+    buildCommand: npm install && npm prune --omit=dev
+    startCommand: node --require ./config/renderTestExcelStartup.cjs server.js
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: KTC_RENDER_EXCEL_TEST_SERVICE
+        value: "true"
+      - key: KTC_ENVIRONMENT
+        value: test
+      - key: NODE_ENV
+        value: test
+      - key: DB_NAME
+        value: worker_management_test
+      - key: KTC_EXCEL_PROXY_ENABLED
+        value: "true"
+      - key: KTC_TEST_SEED_ENABLED
+        value: "false"
+      - key: KTC_TEST_STARTUP_MIGRATION
+        value: "false"
+      - key: KTC_RUN_MASTER_DATA_BOOTSTRAP
+        value: "false"
+      - key: KTC_RUN_BUILD_DB_MIGRATIONS
+        value: "false"
+      - key: KTC_RUN_KQD_REPAIR
+        value: "false"
+      - key: JWT_SECRET
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: KTC_EXCEL_PROXY_SHARED_SECRET
+        sync: false
+      - key: KTC_EXCEL_TEST_RENDER_HOST
+        sync: false
+      - key: KTC_EXCEL_RENDER_ALLOWED_HOST
+        sync: false
+      - key: KTC_EXCEL_REPLAY_REDIS_REST_URL
+        sync: false
+      - key: KTC_EXCEL_REPLAY_REDIS_REST_TOKEN
+        sync: false
+      - key: KTC_EXCEL_REPLAY_REDIS_HOST
+        sync: false
