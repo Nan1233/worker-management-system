@@ -58,14 +58,28 @@ async function prepareTestGcWorkType(pool, env = process.env) {
     );
     const mapped = [];
     for (const row of candidates) {
-      const name = String(row.machine_name ?? '').trim();
+      const name = String(row.machine_name ?? '');
       const type = NAME_CUT.test(name) ? 'CUT' : NAME_LONG.test(name) ? 'LONG' : null;
       if (type) mapped.push({ id: row.id, name, type });
+    }
+    // Existing classifications must agree with the approved name-based mapping
+    // before any potentially irreversible DDL is attempted.
+    if (column) {
+      const [existing] = await connection.query(
+        "SELECT m.id,m.machine_name,m.gc_work_type FROM machines m JOIN processes p ON p.id=m.process_id WHERE UPPER(TRIM(p.process_code))='GC' AND m.gc_work_type IS NOT NULL"
+      );
+      for (const row of existing) {
+        const name = String(row.machine_name ?? '');
+        const expectedType = NAME_CUT.test(name) ? 'CUT' : NAME_LONG.test(name) ? 'LONG' : null;
+        if (expectedType && row.gc_work_type !== expectedType) throw new Error('TEST_GC_MIGRATION_EXISTING_MAPPING_CONFLICT');
+      }
     }
     // Require a reviewed, explicit mapping supplied by the owner. No inferred
     // classification or writes are permitted from this module without it.
     if (env.KTC_TEST_GC_MAPPING_APPROVED !== 'true') throw new Error('TEST_GC_MIGRATION_MAPPING_APPROVAL_REQUIRED');
-    const expected = JSON.parse(env.KTC_TEST_GC_APPROVED_MAPPING_JSON || 'null');
+    let expected;
+    try { expected = JSON.parse(env.KTC_TEST_GC_APPROVED_MAPPING_JSON || 'null'); }
+    catch { throw new Error('TEST_GC_MIGRATION_MAPPING_INVALID_JSON'); }
     if (!Array.isArray(expected) || expected.length !== mapped.length ||
         expected.some((entry, i) => !entry || String(entry.id) !== String(mapped[i].id) ||
           entry.machine_name !== mapped[i].name || entry.gc_work_type !== mapped[i].type)) {
@@ -85,13 +99,14 @@ async function prepareTestGcWorkType(pool, env = process.env) {
     // DDL cannot share an atomic transaction with DML in TiDB/MySQL.
     // All backfill writes below are transactional; a failed mapping check rolls them back.
     await assertIdentity(connection, env);
+    // No automatic retry: an ambiguous commit result must be inspected by Owner.
     await connection.beginTransaction();
     try {
       const [locked] = await connection.query(
         "SELECT m.id,m.machine_name,m.gc_work_type,p.process_code FROM machines m JOIN processes p ON p.id=m.process_id WHERE UPPER(TRIM(p.process_code))='GC' ORDER BY m.id FOR UPDATE"
       );
       const current = locked.map(row => {
-        const name = String(row.machine_name ?? '').trim();
+        const name = String(row.machine_name ?? '');
         const type = NAME_CUT.test(name) ? 'CUT' : NAME_LONG.test(name) ? 'LONG' : null;
         return { id: row.id, name, type, existing: row.gc_work_type };
       }).filter(row => row.type);
