@@ -156,3 +156,18 @@ test('GC MACHINE worker credit fails closed on malformed line and single-line fa
     assert.equal(result.achievement, null);
   }
 });
+
+test('GC MACHINE shared worker deduction uses canonical maximum, not detail-only override', () => {
+  const settings = { apply_training_percent: 0, ng_rate_formula: 'NG_DIV_OK_PLUS_NG' };
+  const base = { machine_time_hours: 8, deduction_time_hours: 2,
+    deductions_json: '[{"hours":0.5}]', ok_quantity: 10, ng_quantity: 0, standard_output: 100 };
+  const result = shared.calculateGcMachineLineMetrics({ machineLines: [base] }, settings, 100, 1, false);
+  assert.equal(result.deductionTime, 2);
+  assert.equal(result.actualTime, 6);
+  assert.equal(result.plannedOutput, 600);
+  const detailDominant = shared.calculateGcMachineLineMetrics({
+    machineLines: [{ ...base, deduction_time_hours: 0.5, deductions_json: '[{"hours":1},{"hours":0.75}]' }]
+  }, settings, 100, 1, false);
+  assert.equal(detailDominant.deductionTime, 1.75);
+  assert.equal(detailDominant.actualTime, 6.25);
+});
