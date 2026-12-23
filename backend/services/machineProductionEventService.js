@@ -536,6 +536,12 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
   const machine = context?.machineByCode?.get(String(line.machine_code||'').trim().toUpperCase())
     || (await q(executor,`SELECT max_workers_per_machine FROM machines WHERE process_id=? AND (? IS NULL OR id=?) AND UPPER(TRIM(machine_code))=UPPER(TRIM(?)) LIMIT 1`,[Number(report.process_id),Number(line.machine_id)||null,Number(line.machine_id)||null,String(line.machine_code||'').trim()]))[0];
   if(!isSharedEventManaged(processCode,line.machine_code,machine)) return true;
+  // A saved XLBV classification must never be relinked through a GC event,
+  // even if the report's process identity has drifted since submission.
+  const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+  if (Object.prototype.hasOwnProperty.call(parseExtraData(report.extra_data, true), 'xlbv_mapping_v1')) {
+    throw eventError(422, 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN', 'Báo cáo có mapping XLBV không được liên kết production event GC');
+  }
 
   const processId = Number(report.process_id);
   const machineId = Number(line.machine_id) || null;
