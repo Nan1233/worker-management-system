@@ -173,7 +173,7 @@ test('shared event loader and dashboard monthly accounting preserve identities a
   ];
   const db={promise:()=>({query:async(sql,params)=>{
     assert.deepEqual(params,[201,202]);
-    assert.match(sql,/LEFT JOIN machine_production_events/);
+    assert.match(sql,/LEFT JOIN machine_production_events pe ON pe.id=ml.machine_event_id AND pe.status='approved'/);
     return [[201,202].map((id,i)=>({id:i+1,report_id:id,machine_event_id:7,machine_time_hours:4,accounting_event_id:7,accounting_event_hours:8,accounting_event_deduction_hours:0.5}))];
   }})};
   const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,rows);
@@ -190,4 +190,13 @@ test('manager monthly response attaches scoped GC physical summary independently
  assert.ok(source.includes('await loadGcMonthlyMachineAccounting(db, rows)'));
  assert.ok(source.includes('buildGcMachineMonthlySummaries(gcMachineReports, machineEventsById)'));
  assert.ok(source.includes('gc_machine_monthly_summary: gcMachineSummaries'));
+});
+
+test('missing approved event is not replaced by participant machine duration',async()=>{
+ const {loadGcMonthlyMachineAccounting}=require('../services/gcMonthlyAccountingData');
+ const rows=[{...base,id:1,operation_mode:'MACHINE'}];
+ const db={promise:()=>({query:async()=>[[{report_id:1,machine_event_id:7,machine_time_hours:8,accounting_event_id:null}]]})};
+ const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,rows);
+ assert.equal(machineEventsById.size,0);
+ assert.equal(buildGcMachineMonthlySummaries(gcMachineReports,machineEventsById)[0].net_machine_hours,null);
 });

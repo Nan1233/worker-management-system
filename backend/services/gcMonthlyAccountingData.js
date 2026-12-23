@@ -17,7 +17,7 @@ async function loadGcMonthlyMachineAccounting(db, rows) {
                 pe.machine_time_hours AS accounting_event_hours,
                 pe.physical_deduction_hours AS accounting_event_deduction_hours
            FROM production_report_machine_lines ml
-           LEFT JOIN machine_production_events pe ON pe.id=ml.machine_event_id
+           LEFT JOIN machine_production_events pe ON pe.id=ml.machine_event_id AND pe.status='approved'
           WHERE ml.report_id IN (${placeholders})
           ORDER BY ml.report_id,ml.sort_order,ml.id`,
         reportIds,
