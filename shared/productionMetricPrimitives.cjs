@@ -186,7 +186,120 @@ function calculateGcMachineLineTarget(hourlyStandard, workedHours, factor) {
   return Math.round(hourlyStandard * workedHours * factor);
 }
 
+function positiveHours(value) {
+  return Math.max(0, asNumber(value) || 0);
+}
+
+// GC MACHINE stores Worker credit on machine lines and intentionally writes
+// zero to the parent report's time/output fields. Aggregate the line-level
+// Worker values here; never substitute shared physical event hours.
+function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor, snapshotMissing) {
+  const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
+  if (!lines.length) return null;
+
+  const positiveDetails = (value) => parseJsonArray(value)
+    .map((item) => ({ ...item, hours: positiveHours(item?.hours) }))
+    .filter((item) => item.hours > 0);
+  const reportDeductions = positiveDetails(report.deductions);
+  const allowReportFallback = lines.length === 1;
+  let workingTime = 0;
+  let deductionTime = 0;
+  let actualTime = 0;
+  let ok = 0;
+  let allNg = 0;
+  let countedNg = 0;
+  let enteredOutput = 0;
+  let adjustedOutput = 0;
+  let plannedOutput = 0;
+  let validLineStandards = true;
+  let validLineHours = true;
+  let validLineOk = true;
+  let validLineNg = true;
+
+  for (const line of lines) {
+    const rawMachineHours = asNumber(line.machine_time_hours);
+    if (rawMachineHours === null || rawMachineHours < 0) validLineHours = false;
+    const machineHours = positiveHours(line.machine_time_hours);
+    const lineDeductions = positiveDetails(
+      parseJsonArray(line.deductions).length ? line.deductions : line.deductions_json
+    );
+    const reportLineDeductions = lineDeductions.length
+      ? lineDeductions
+      : (allowReportFallback ? reportDeductions : []);
+    const detailHours = reportLineDeductions.reduce((sum, item) => sum + item.hours, 0);
+    const fallbackHours = Math.max(
+      positiveHours(line.deduction_time_hours),
+      positiveHours(line.adjustment_minutes) / 60,
+      allowReportFallback && !reportLineDeductions.length ? positiveHours(report.deduction_time) : 0
+    );
+    const deductionHours = reportLineDeductions.length ? detailHours : fallbackHours;
+    if (deductionHours > machineHours) validLineHours = false;
+    const workedHours = Math.max(0, machineHours - deductionHours);
+
+    const rawOk = asNumber(line.ok_quantity);
+    const rawNg = asNumber(line.ng_quantity);
+    if (rawOk === null || rawOk < 0) validLineOk = false;
+    if (rawNg === null || rawNg < 0) validLineNg = false;
+    const lineOk = Math.max(0, asInteger(line.ok_quantity) || 0);
+    const lineNg = Math.max(0, asInteger(line.ng_quantity) || 0);
+    const lineCountedNg = lineNg;
+    const lineStandard = asNumber(line.standard_output);
+    if (lineStandard === null || lineStandard < 0) validLineStandards = false;
+    const trainingMultiplier = resolved.apply_training_percent
+      ? (factor === null ? null : factor)
+      : 1;
+
+    workingTime += machineHours;
+    deductionTime += deductionHours;
+    actualTime += workedHours;
+    ok += lineOk;
+    allNg += lineNg;
+    countedNg += lineCountedNg;
+    enteredOutput += lineOk + lineNg;
+    adjustedOutput += lineOk + lineCountedNg;
+    if (trainingMultiplier !== null && lineStandard !== null && lineStandard >= 0) plannedOutput += calculateGcMachineLineTarget(lineStandard, workedHours, trainingMultiplier);
+  }
+
+  const validOutput = validLineOk && validLineNg;
+  if (!validLineOk) ok = null;
+  if (!validLineNg) { allNg = null; countedNg = null; }
+  if (!validOutput) { enteredOutput = null; adjustedOutput = null; }
+  const outputPerHour = actualTime > 0 && validOutput ? adjustedOutput / actualTime : null;
+  const plannedAvailable = validLineStandards && validLineHours && (!resolved.apply_training_percent || factor !== null);
+  const resolvedPlannedOutput = plannedAvailable ? plannedOutput : null;
+  const standard = actualTime > 0 && resolvedPlannedOutput !== null
+    ? resolvedPlannedOutput / actualTime
+    : null;
+  const achievement = resolvedPlannedOutput > 0 && validOutput ? adjustedOutput / resolvedPlannedOutput : null;
+  const ngDenominator = ok + allNg;
+  const ngRate = !validOutput ? null : resolved.ng_rate_formula === 'NG_DIV_ENTERED_OUTPUT'
+    ? (enteredOutput > 0 ? allNg / enteredOutput : null)
+    : (ngDenominator > 0 ? allNg / ngDenominator : null);
+
+  return {
+    trainingPercent,
+    trainingFactor: factor,
+    trainingSnapshotAvailable: !snapshotMissing,
+    workingTime,
+    deductionTime,
+    actualTime,
+    ok,
+    allNg,
+    countedNg,
+    enteredOutput,
+    adjustedOutput,
+    standard,
+    plannedOutput: resolvedPlannedOutput,
+    outputPerHour,
+    achievement,
+    ngRate,
+    hasMachinePerformance: false
+  };
+}
+
+
 module.exports = {
+  calculateGcMachineLineMetrics,
   calculateGcMachineLineTarget,
   calculateMaiDoTarget,
   calculateMaiDoMonthlyScore,

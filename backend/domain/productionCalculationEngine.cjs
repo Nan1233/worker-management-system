@@ -16,7 +16,8 @@ const {
   machineLineHours,
   resolveSettings,
   calculateAdjustedOutput,
-  calculateMaiDoTarget
+  calculateMaiDoTarget,
+  calculateGcMachineLineMetrics
 } = require('../../shared/productionMetricPrimitives.cjs');
 
 function isXlbvReport(report) {
@@ -132,6 +133,12 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     : normalizeTrainingPercent(hasSnapshotField ? report.training_percent_snapshot : report.training_percent);
   const factor = trainingPercent === null ? null : trainingPercent / 100;
   const standard = asNumber(report.standard_output);
+  if (code === 'GC' && String(report.operation_mode ?? '').trim().toUpperCase() === 'MACHINE' && !hasMachinePerformance) {
+    const raw = asNumber(report.training_percent_snapshot);
+    const percent = raw !== null && raw >= 0 && raw <= 100 ? raw : null;
+    const metrics = calculateGcMachineLineMetrics(report, resolved, percent, percent === null ? null : percent / 100, percent === null);
+    if (metrics) return {...metrics, physicalOutput:null, physicalCapacity:null};
+  }
 
   // Explicit worker-plan mode must not apply training to both numerator and denominator.
   const maiDoWorkerPlan = maiDo && hasMachinePerformance && resolved.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT';
