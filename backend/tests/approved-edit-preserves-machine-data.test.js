@@ -157,3 +157,46 @@ test('K2 approved edit counts NG by official catalogue and preserves excluded de
   assert.ok(sqls.includes('COMMIT'));
   assert.ok(!sqls.includes('ROLLBACK'));
 });
+
+test('K2 approved edit persists explicit shortage hours without replacing historical metadata', async () => {
+  for (const shortage of [0, 2]) {
+    const { svc, sqls, calls } = build({
+      mode: 'MANUAL', processId: 5, machineNo: 'M1', productName: 'P1',
+      extraData: JSON.stringify({ k2_shortage_hours: 0, historical_marker: 'keep' })
+    });
+    await run(svc, { actual_time: 8 - shortage, total_time: 8,
+      extra_data: { k2_shortage_hours: shortage, historical_marker: 'overwrite' } });
+    const update = calls.find(c => /^UPDATE production_reports SET/.test(c.sql));
+    assert.ok(update);
+    const columns = update.sql.split(' SET ')[1].split(' WHERE ')[0].split(',').map(c => c.trim());
+    assert.deepEqual(JSON.parse(update.params[columns.indexOf('extra_data=?')]), {
+      k2_shortage_hours: shortage, historical_marker: 'keep'
+    });
+    assert.equal(update.params[columns.indexOf('actual_time=?')], 8 - shortage);
+    assert.equal(update.params[columns.indexOf('total_time=?')], 8);
+    assert.equal(update.params[columns.indexOf('deduction_time=?')], 0);
+    assert.ok(sqls.includes('COMMIT'));
+    assert.ok(!sqls.includes('ROLLBACK'));
+  }
+});
+
+test('K2 legacy note edit does not invent shortage metadata', async () => {
+  const { svc, sqls } = build({ mode: 'MANUAL', processId: 5, machineNo: 'M1', productName: 'P1' });
+  await run(svc, { note: 'legacy' });
+  const update = sqls.find(s => /^UPDATE production_reports SET/.test(s));
+  assert.ok(update);
+  assert.doesNotMatch(update, /extra_data=/);
+  assert.ok(sqls.includes('COMMIT'));
+});
+
+test('K2 invalid shortage metadata rolls back before report writes', async () => {
+  for (const value of [-1, 13, '2', null]) {
+    const { svc, sqls } = build({ mode: 'MANUAL', processId: 5, machineNo: 'M1', productName: 'P1',
+      extraData: { k2_shortage_hours: 0 } });
+    await assert.rejects(() => run(svc, { extra_data: { k2_shortage_hours: value } }),
+      e => e.code === 'INVALID_K2_EXTRA_DATA');
+    assert.ok(sqls.includes('ROLLBACK'));
+    assert.ok(!sqls.includes('COMMIT'));
+    assert.ok(!sqls.some(s => /^(DELETE|UPDATE|INSERT)/.test(s)));
+  }
+});
