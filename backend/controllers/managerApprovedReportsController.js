@@ -133,8 +133,11 @@ exports.getApprovedReports = async (req, res) => {
          LEFT JOIN users u ON w.user_id=u.id
          LEFT JOIN processes p ON pr.process_id=p.id
          WHERE ${whereSql}`, params);
+      const savedRows = rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }));
+      const maiDoSummaries = buildMaiDoMonthlySummaries(savedRows);
       const totals = new Map();
       for (const report of rows) {
+        if (['MAI', 'DO'].includes(String(report.process_code || '').trim().toUpperCase())) continue;
         const code = String(report.worker_code || '').trim();
         const hours = Number(report.actual_time ?? report.actual_hours ?? 0);
         if (!code || !Number.isFinite(hours) || hours <= 0) continue;
@@ -151,9 +154,18 @@ exports.getApprovedReports = async (req, res) => {
         total.hours += hours;
         totals.set(code, total);
       }
-      // Monthly worker targets must use saved worker hours and standards, not machine-line totals.
-      const savedRows = rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }));
-      return res.json({ success: true, mai_do_monthly_summary: buildMaiDoMonthlySummaries(savedRows), common_process_monthly_summary: buildSx3MonthlySummaries(savedRows), data: Array.from(totals, ([worker_code, total]) => ({
+      // Keep the existing cross-process hours weighting; never sum unlike product quantities.
+      for (const summary of maiDoSummaries) {
+        const code = String(summary.worker_code || '').trim();
+        const hours = summary.actual_time;
+        const percent = summary.percent;
+        if (!code || !Number.isFinite(hours) || hours <= 0 || !Number.isFinite(percent) || percent < 0) continue;
+        const total = totals.get(code) || { weighted: 0, hours: 0 };
+        total.weighted += percent * hours;
+        total.hours += hours;
+        totals.set(code, total);
+      }
+      return res.json({ success: true, mai_do_monthly_summary: maiDoSummaries, common_process_monthly_summary: buildSx3MonthlySummaries(savedRows), data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, percent: total.weighted / total.hours, hours: total.hours
       })) });
     }
