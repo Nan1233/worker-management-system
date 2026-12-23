@@ -61,7 +61,14 @@ test('/daily-hours endpoint uses the shared query and validates the optional edi
 
 test('GC group joins must match shift, and only GC MACHINE may use grouped identity', () => {
   const sql = flat(buildDailyCountedHoursSql());
-  assert.equal((sql.match(/g\\.shift=pr\\.shift/g) || []).length, 2);
-  assert.equal((sql.match(/CASE WHEN p\\.process_code='GC' AND UPPER\\(COALESCE\\(pr\\.operation_mode,''\\)\\)='MACHINE' AND JSON_TYPE/g) || []).length, 2);
+  assert.equal(sql.split('g.shift=pr.shift').length - 1, 2);
+  assert.equal(sql.split("CASE WHEN p.process_code='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND JSON_TYPE").length - 1, 2);
   assert.equal((sql.match(/FROM gc_worker_report_groups g/g) || []).length, 2);
+});
+
+test('invalid GC worker deductions stay unknown instead of becoming zero hours', () => {
+  const sql=flat(buildDailyCountedHoursSql());
+  assert.equal(sql.split('g.worker_deduction_hours>g.worker_total_hours').length-1,2);
+  assert.equal(sql.split('THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END').length-1,2);
+  assert.doesNotMatch(sql,/GREATEST\\(0,g\\.worker_total_hours-g\\.worker_deduction_hours\\)/);
 });
