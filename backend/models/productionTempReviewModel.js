@@ -30,8 +30,22 @@ async function insertLegacyMachineLine(params) {
           standard_version_id,machine_standard_id,product_code,machine_time_hours,
           standard_output,standard_time_seconds,standard_source,
           ok_quantity,ng_quantity,maximum_output,counted_output,earned_standard_hours,
-          defects_json,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        params);
+          defects_json,sort_order)
+         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+         WHERE EXISTS (
+           SELECT 1 FROM production_reports_temp r
+           JOIN processes p ON p.id=r.process_id
+           WHERE r.id=?
+             AND r.status IN ('pending','need_fix')
+             AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
+             AND UPPER(TRIM(p.process_code))='GC'
+             AND COALESCE(CAST(r.extra_data AS CHAR),'') NOT LIKE '%"xlbv_mapping_v1"%'
+             AND NOT EXISTS (
+               SELECT 1 FROM production_temp_machine_lines existing
+               WHERE existing.temp_report_id=r.id
+             )
+         )`,
+        [...params, params[0]]);
 }
 
 async function repairMachineLineReferences(ids) {
