@@ -96,7 +96,9 @@ function buildGcMonthlyScoreSummaries(rows) {
         } catch (_) { return null; }
       };
       const direct = readDetails(line.deductions);
-      const stored = readDetails(line.deductions_json);
+      // Only parse the persisted fallback when the direct detail array is empty.
+      // An unused malformed fallback must not invalidate valid authoritative details.
+      const stored = direct && direct.length ? [] : readDetails(line.deductions_json);
       if (!direct || !stored || factor === null || gross === null || rate === null
         || gross < 0 || rate < 0 || (deduction !== null && deduction < 0) || (adjustment !== null && adjustment < 0)) return null;
       // Parent deductions represent worker credit, never machine physical time.
