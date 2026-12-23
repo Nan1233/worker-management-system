@@ -80,6 +80,19 @@ export function validateProcessForm(input: ValidationInput): string {
         isCvkMode,
     });
     if (sharedError) return sharedError;
+    if (processCode === "XLBV") {
+        const kind = String(extraData.xlbv_classification || "").trim().toUpperCase();
+        if (!["DIRECT", "INDIRECT", "OUTSIDE"].includes(kind)) return "XLBV: vui lòng chọn loại công việc.";
+        if (kind === "DIRECT") {
+            const raw = String(extraData.xlbv_eligible_hours ?? "").trim();
+            const eligible = Number(raw.replace(",", "."));
+            const actual = parseFlexibleTime(form.actualTime);
+            if (!raw || !Number.isFinite(eligible) || eligible < 0 || !Number.isFinite(actual) || eligible > actual)
+                return "XLBV: giờ đủ điều kiện phải từ 0 đến giờ làm thực tế.";
+        } else if (!String(extraData.xlbv_work_description || "").trim()) {
+            return "XLBV: công việc gián tiếp/bên ngoài phải có mô tả.";
+        }
+    }
     if (processCode === "GC" && usesMachineLineAccounting && !isCvkMode && !gcWorkerHours(form.gcWorkerTotalHours,form.gcWorkerDeductionHours)) return "Gia công: nhập tổng giờ công và khấu trừ công nhân từ 0 đến 12 giờ; khấu trừ không vượt tổng giờ.";
     if (selectedNg.includes("__otherNg") && !String(form.otherNgName || "").trim()) return "Vui lòng nhập tên NG khác trước khi nhập số lượng";
     if (selectedDeduction.includes("__otherDeduction") && !String(form.otherDeductionName || "").trim()) return "Vui lòng nhập lý do trừ giờ khác trước khi nhập số phút";
