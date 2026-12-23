@@ -67,7 +67,7 @@ const loadMonthReports = async (yearMonth) => {
          INNER JOIN workers AS w ON w.id = pr.worker_id
          INNER JOIN users AS u ON u.id = w.user_id
          LEFT JOIN processes AS p ON p.id = pr.process_id
-         LEFT JOIN gc_worker_report_groups wg ON wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND wg.work_date=pr.work_date AND wg.shift=pr.shift AND wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
+         LEFT JOIN gc_worker_report_groups wg ON UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND wg.work_date=pr.work_date AND wg.shift=pr.shift AND wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
          WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
            AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
            AND pr.work_date >= ?
