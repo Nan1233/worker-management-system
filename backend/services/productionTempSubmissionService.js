@@ -174,18 +174,29 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     // process_code (including extra_data.process_code) must never reroute an
     // XLBV report into the legacy CVK producer and bypass worker classification.
     const isLegacyCvkAlias = Number(data.process_id) === 60006;
-    const authoritativeProcess = await query(executor,
-        `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [isLegacyCvkAlias ? 30002 : Number(data.process_id)]);
+    const requestedProcess = await query(executor,
+        `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
+    // Legacy 60006 may alias CVK only when the ID is genuinely absent.
+    // If that ID has been reassigned (including to XLBV), use its real identity.
+    const legacyAliasMissing = isLegacyCvkAlias && !requestedProcess?.[0];
+    const authoritativeProcess = legacyAliasMissing
+        ? await query(executor, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [30002])
+        : requestedProcess;
     const authoritativeCode = String(authoritativeProcess?.[0]?.process_code || "").trim().toUpperCase();
     if (!authoritativeCode) {
         const error = new Error("Không xác định được công đoạn báo cáo");
         error.status = 422; error.code = "PROCESS_CODE_NOT_FOUND"; error.isPublic = true;
         throw error;
     }
+    if (authoritativeCode !== "XLBV" && Object.hasOwn(data.extra_data, "xlbv_mapping_v1")) {
+        const error = new Error("Mapping XLBV không khớp công đoạn được xác nhận");
+        error.status = 422; error.code = "XLBV_SUBMISSION_PROCESS_MAPPING_CONFLICT"; error.isPublic = true;
+        throw error;
+    }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
     if (authoritativeCode === "CVK") {
-        data.process_id = isLegacyCvkAlias ? 30002 : Number(data.process_id);
+        data.process_id = legacyAliasMissing ? 30002 : Number(data.process_id);
         await enforceDailyWorkerHours(data, executor);
         return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, { acquireConnection });
     }

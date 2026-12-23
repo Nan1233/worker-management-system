@@ -49,6 +49,16 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   const audit = payload?.audit && typeof payload.audit === "object" ? payload.audit : {};
   const workerId = Number(data?.worker_id);
   const workType = getWorkType(data);
+  // This producer is also callable directly: never let it relabel an XLBV
+  // request or carry an XLBV mapping into a CVK report.
+  const incomingExtra = data?.extra_data && typeof data.extra_data === "object"
+    ? data.extra_data : {};
+  if (Object.hasOwn(incomingExtra, "xlbv_mapping_v1")
+      || String(data?.process_code || "").trim().toUpperCase() === "XLBV") {
+    const error = new Error("Không hỗ trợ chuyển báo cáo XLBV sang CVK");
+    error.status = 422; error.code = "XLBV_NON_PRODUCT_ROUTE_CONFLICT"; error.isPublic = true;
+    throw error;
+  }
   if (!Number.isInteger(workerId) || workerId <= 0) { const error = new Error("Không xác định được nhân viên"); error.status = 422; error.code = "WORKER_REQUIRED"; error.isPublic = true; throw error; }
   if (!ALLOWED_WORK_TYPES.has(workType)) { const error = new Error("Loại công việc CVK không hợp lệ"); error.status = 422; error.code = "NON_PRODUCT_WORK_TYPE_INVALID"; error.isPublic = true; throw error; }
 
