@@ -180,3 +180,19 @@ test('SX3 backend preserves saved operational metrics without score or machine o
     assert.equal(calculateProductionMetrics({...row,standard_output:0}).achievement,null);
   }
 });
+
+test('CVK retains labor snapshots without manufacturing metrics', () => {
+  for (const identity of [{process_code:' cvk '},{process_id:30002},{process_id:60006}]) {
+    const row={...identity,total_time:8,actual_time:7.5,deduction_time:.5,standard_output:0,actual_output:0,tt_ok:0,tt_ng:0,training_percent_snapshot:50,machinePerformance:{machine_count:2,counted_output:999,maximum_output:999}};
+    const m=calculateProductionMetrics(row,{...DEFAULT,actual_time_formula:'MACHINE_LINES_SUM'});
+    assert.deepEqual([m.workingTime,m.actualTime,m.deductionTime,m.standard,m.enteredOutput,m.adjustedOutput,m.ok,m.allNg],[8,7.5,.5,0,0,0,0,0]);
+    for (const key of ['plannedOutput','achievement','score','ngRate','outputPerHour','physicalOutput','physicalCapacity']) assert.equal(m[key],null);
+    assert.equal(m.hasMachinePerformance,false);
+    assert.equal(m.trainingFactor,.5);
+    assert.equal(calculateProductionMetrics({...row,training_percent_snapshot:0}).trainingFactor,0);
+    assert.equal(calculateProductionMetrics({...row,training_percent_snapshot:null}).trainingFactor,null);
+    const missing=calculateProductionMetrics({...row,actual_time:null,actual_output:null,tt_ok:null,tt_ng:null,standard_output:null});
+    for (const key of ['actualTime','enteredOutput','adjustedOutput','ok','allNg','standard']) assert.equal(missing[key],null);
+    assert.equal(calculateProductionMetrics({...row,actual_output:10}).adjustedOutput,null);
+  }
+});
