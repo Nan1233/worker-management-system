@@ -53,7 +53,14 @@ function exportTimesForMachineLine(line, deductions) {
   };
 }
 
-function expandedMachineReport(report, line) {
+function physicalDeductionHours(event) {
+  const value = event?.physical_deduction_hours;
+  if (value == null || String(value).trim() === '') return null;
+  const hours = Number(value);
+  return Number.isFinite(hours) && hours >= 0 ? hours : null;
+}
+
+function expandedMachineReport(report, line, eventsById) {
   const deductions = normalizedLineDeductions(line);
   const ok = Math.max(0, num(line.ok_quantity));
   const ng = Math.max(0, num(line.ng_quantity));
@@ -68,7 +75,14 @@ function expandedMachineReport(report, line) {
     actual_output: ok + ng,
     defects: parseJsonArray(line.defects ?? line.defects_json),
     machineLines: [],
-    machineAccounting: null,
+    // Parent accounting is retained as provenance, not a per-line additive total.
+    machineAccounting: report.machineAccounting ?? null,
+    _gcParentAccounting: true,
+    _gcMachineEventId: line.machine_event_id ?? null,
+    _gcPhysicalHours: line.machine_event_id != null ? (line.excel_machine_time_hours ?? null) : null,
+    // Physical deductions are event facts, never worker participation deductions.
+    _gcPhysicalDeductionHours: Number(line.machine_event_id) > 0
+      ? physicalDeductionHours(eventsById.get(Number(line.machine_event_id))) : null,
     excelExportTimes: exportTimesForMachineLine(line, deductions),
     _gcMachineLineId: line.id ?? null
   };
@@ -76,6 +90,10 @@ function expandedMachineReport(report, line) {
 
 function expandGiaCongMachineLines(reports) {
   const expanded = [];
+
+  const physicalEvents = Array.isArray(reports?.physicalMachineEvents)
+    ? reports.physicalMachineEvents : [];
+  const sharedEventsById = new Map(physicalEvents.map(event => [Number(event.id), event]));
 
   for (const report of reports || []) {
     const lines = Array.isArray(report.machineLines) ? report.machineLines.slice() : [];
@@ -86,9 +104,14 @@ function expandGiaCongMachineLines(reports) {
       continue;
     }
 
+    const eventsById = new Map(sharedEventsById);
+    for (const event of Array.isArray(report.eventLines) ? report.eventLines : []) {
+      const id = Number(event.id);
+      if (Number.isSafeInteger(id) && id > 0) eventsById.set(id, event);
+    }
     lines.sort(compareMachineLines);
     for (const line of lines) {
-      expanded.push(expandedMachineReport(report, line));
+      expanded.push(expandedMachineReport(report, line, eventsById));
     }
   }
 
