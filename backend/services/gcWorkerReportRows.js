@@ -9,6 +9,8 @@ const { parseExcelDetailArray } = require('./excelDetailArray');
 // fallback when there is exactly one machine line, never copied across machines.
 
 const { trainingFactor } = require('../utils/trainingPercent');
+const { asNumber } = require('../../shared/productionMetricPrimitives.cjs');
+const nullableQuantity = value => { const n = asNumber(value); return n === null || n < 0 ? null : Math.round(n); };
 
 const toNumber = (value) => {
   const number = Number(String(value ?? 0).replace(/,/g, '').trim());
@@ -76,8 +78,8 @@ function machineLineRow(report, line, reportLevelDeductions = [], allowReportTot
   if (hasPhysicalEvent && (physicalMachineHours === null || physicalMachineHours <= 0)) warnings.push('PHYSICAL_MACHINE_EVENT_TIME_MISSING');
   const workedHours = machineHours === null || deductionHours > machineHours ? null : Math.max(0, machineHours - deductionHours);
   if (machineHours !== null && deductionHours > machineHours) warnings.push('WORKER_DEDUCTION_EXCEEDS_PARTICIPATION');
-  const ok = Math.max(0, Math.round(toNumber(line.ok_quantity)));
-  const ng = Math.max(0, Math.round(toNumber(line.ng_quantity)));
+  const ok = nullableQuantity(line.ok_quantity);
+  const ng = nullableQuantity(line.ng_quantity);
   const defects = normalizeDefects(line.defects ?? line.defects_json);
   if (ng > 0 && sum(defects, 'quantity') !== ng) warnings.push('DEFECT_TOTAL_DIFFERS_FROM_NG');
 
@@ -90,7 +92,7 @@ function machineLineRow(report, line, reportLevelDeductions = [], allowReportTot
     workedHours: workedHours === null ? null : round2(workedHours),
     deductionHours: round2(deductionHours),
     standard: workedHours === null ? null : Math.round(Math.max(0, toNumber(line.standard_output)) * workedHours * trainingFactor(report.training_percent)),
-    ok, ng, tt: ok + ng,
+    ok, ng, tt: ok === null || ng === null ? null : ok + ng,
     deductions, defects, warnings
   };
 }
