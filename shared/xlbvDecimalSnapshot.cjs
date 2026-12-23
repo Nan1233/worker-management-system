@@ -8,7 +8,7 @@ function sqlDecimal(value, digits) {
   if (!Number.isFinite(n) || !Number.isInteger(digits) || digits < 0 || digits > 12) return NaN;
   // Expand scientific notation without binary scaling or toFixed truncation.
   const raw = String(value).trim();
-  const match = raw.match(/^([+-]?)(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$/);
+  const match = raw.match(/^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/);
   if (!match) return NaN;
   const negative = match[1] === '-';
   const exp = Number(match[4] || 0);
