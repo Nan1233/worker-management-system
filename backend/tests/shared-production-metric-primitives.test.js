@@ -96,3 +96,14 @@ test('legacy machine snapshot remains authoritative without explicit planned-out
   assert.equal(result.plannedOutput,200);
   assert.equal(result.achievement,0.5);
 });
+
+test('EP backend preserves saved integer output and hourly plan independently of training', () => {
+  for (const identity of [{process_code:' ep '},{process_id:7},{process_id:60003}]) {
+    const row={...identity,actual_output:12,tt_ok:10,tt_ng:2,actual_time:2,standard_output:10,training_percent_snapshot:50,machinePerformance:{machine_count:1,counted_output:100,maximum_output:200}};
+    const m=backend.calculateProductionMetrics(row);
+    assert.equal(m.adjustedOutput,12); assert.equal(m.plannedOutput,20); assert.equal(m.achievement,0.6); assert.equal(m.physicalOutput,100);
+    assert.equal(backend.calculateProductionMetrics({...row,actual_output:1.5}).enteredOutput,null);
+    assert.equal(backend.calculateProductionMetrics({...row,actual_output:0}).achievement,0);
+    assert.equal(backend.calculateProductionMetrics({...row,actual_output:null}).achievement,null);
+  }
+});
