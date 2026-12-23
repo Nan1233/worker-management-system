@@ -49,10 +49,10 @@ test('create daily cap counts worker actual hours and locks the worker row', asy
     }),
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'
       && error.details?.projected_hours === 13
-      && error.details?.counted_field === 'actual_time_or_gc_machine_line_actual_time',
+      && error.details?.counted_field === 'worker_group_net_or_actual_time',
   );
   assert.ok(executor.statements.some(({ sql }) => /FROM workers[\s\S]*FOR UPDATE/i.test(sql)));
-  assert.ok(executor.statements.some(({ sql }) => /production_report_machine_lines/.test(sql)));
+  assert.ok(executor.statements.some(({ sql }) => /gc_worker_report_groups/.test(sql)));
   assert.ok(!executor.statements.some(({ sql }) => /SUM\(total_time\)/i.test(sql)));
 });
 
@@ -85,7 +85,7 @@ test('GC preflight counts the longest actual machine line, not zero parent actua
   );
 });
 
-test('existing GC reports are counted by max machine actual time per report', async () => {
+test('existing GC reports use independent group worker hours', async () => {
   const executor = callbackExecutor((sql) => {
     if (/FROM processes/.test(sql)) return [{ process_code: 'GC' }];
     if (gcAwareHoursQuery.test(sql)) return [{ counted_hours: 9 }];
@@ -98,7 +98,7 @@ test('existing GC reports are counted by max machine actual time per report', as
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'
       && error.details?.projected_hours === 13,
   );
-  assert.ok(executor.statements.some(({ sql }) => /MAX\(GREATEST\(0, ml\.machine_time_hours - ml\.deduction_time_hours\)\)/i.test(sql)));
+  assert.ok(executor.statements.some(({ sql }) => /g\.worker_total_hours-g\.worker_deduction_hours/i.test(sql)));
 });
 
 test('edit daily-hours guard excludes the report being edited and counts GC machine-line time', async () => {
@@ -113,8 +113,8 @@ test('edit daily-hours guard excludes the report being edited and counts GC mach
     }),
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'
       && error.details?.projected_hours === 13
-      && error.details?.counted_field === 'actual_time_or_gc_machine_line_actual_time',
+      && error.details?.counted_field === 'worker_group_net_or_actual_time',
   );
   assert.ok(executor.statements.some(({ sql, params }) =>
-    /production_temp_machine_lines/.test(sql) && /pr\.id <> \?/i.test(sql) && params.includes(44)));
+    /gc_worker_report_groups/.test(sql) && /pr\.id <> \?/i.test(sql) && params.includes(44)));
 });
