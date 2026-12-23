@@ -172,6 +172,18 @@ module.exports = {
             // an incorrect options.processCode must never bypass XLBV mapping.
             const processRows = await query(connection, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(current.process_id)]);
             const resolvedProcessCode = String(processRows?.[0]?.process_code || '').trim().toUpperCase();
+            const persistedExtra = parseExtraData(current.extra_data, true);
+            const patchExtra = Object.hasOwn(data, "extra_data") ? parseExtraData(data.extra_data, true) : {};
+            // A legacy or incorrectly reassigned row carrying an XLBV mapping
+            // must never be edited as an ordinary process. Do not infer a new
+            // classification or strip the historical snapshot.
+            if (resolvedProcessCode !== "XLBV"
+                && (Object.hasOwn(persistedExtra, "xlbv_mapping_v1")
+                    || Object.hasOwn(patchExtra, "xlbv_mapping_v1"))) {
+                throw Object.assign(new Error('Báo cáo chứa mapping XLBV nhưng công đoạn không khớp'), {
+                    status: 422, code: 'XLBV_TEMP_PROCESS_MAPPING_CONFLICT', isPublic: true
+                });
+            }
             // Rebuild XLBV v1 from the worker's explicit classification and the
             // final edited quantities, never accept a stale/client-injected snapshot.
             if (resolvedProcessCode === "XLBV") {
