@@ -15,7 +15,8 @@ const {
   defectQuantity,
   machineLineHours,
   resolveSettings,
-  calculateAdjustedOutput
+  calculateAdjustedOutput,
+  calculateMaiDoTarget
 } = require('../../shared/productionMetricPrimitives.cjs');
 
 function isXlbvReport(report) {
@@ -141,7 +142,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     factor,
     settings: resolved
   });
-  const { adjustedOutput, plannedOutput, outputPerHour, achievement, physicalOutput, physicalCapacity } = calculateProductionRates({
+  const { adjustedOutput, plannedOutput: ratePlannedOutput, outputPerHour, achievement: rateAchievement, physicalOutput, physicalCapacity } = calculateProductionRates({
     adjustedOutput: initialAdjustedOutput,
     enteredOutput,
     actualTime,
@@ -154,6 +155,10 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     machinePerformance,
     asNumber
   });
+
+  const { plannedOutput, achievement } = (maiDoWithoutMachine || maiDoWorkerPlan)
+    ? calculateMaiDoTarget({ hours: actualTime, hourlyStandard: standard, factor: resolved.apply_training_percent ? factor : 1, output: enteredOutput })
+    : { plannedOutput: ratePlannedOutput, achievement: rateAchievement };
 
   const ngRate = calculateProductionNgRate({
     formula: resolved.ng_rate_formula,
