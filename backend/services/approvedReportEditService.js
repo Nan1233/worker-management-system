@@ -64,8 +64,17 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     const before = await loadApprovedSnapshot(Number(reportId), connection);
     const [xlbvProcessRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [before.process_id]);
     const isXlbvProcess = String(xlbvProcessRows[0]?.process_code || '').trim().toUpperCase() === 'XLBV';
-    if (isXlbvProcess && !require('../../shared/xlbvSavedSummary.cjs').savedMapping(before)) {
-      throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Báo cáo XLBV thiếu mapping hợp lệ; không cho phép sửa trực tiếp');
+    const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+    const { savedMapping } = require('../../shared/xlbvSavedSummary.cjs');
+    const persistedExtra = parseExtraData(before.extra_data, true);
+    const hasXlbvMapping = Object.prototype.hasOwnProperty.call(persistedExtra, 'xlbv_mapping_v1');
+    const isXlbvReport = isXlbvProcess
+      || String(before.process_code || '').trim().toUpperCase() === 'XLBV'
+      || hasXlbvMapping;
+    // Fail closed for both historical unmapped XLBV and mapped rows whose
+    // process identity drifted. A valid mapping does not authorize remapping.
+    if (isXlbvReport && (!isXlbvProcess || !savedMapping(before))) {
+      throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Báo cáo XLBV thiếu mapping hợp lệ hoặc công đoạn không khớp; không cho phép sửa trực tiếp');
     }
     if (expectedUpdatedAt && !timestampsEqual(expectedUpdatedAt, before.updated_at || before.created_at)) {
       const conflictMessage = source === 'excel'
@@ -190,16 +199,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // Approved XLBV v1 metrics are bound to an immutable saved mapping.
     // Until an owner-approved remapping flow exists, fail closed instead of
     // silently changing columns while leaving extra_data.xlbv_mapping_v1 stale.
-    if (isXlbvProcess
-        || String(before.process_code || '').trim().toUpperCase() === 'XLBV'
-        || Object.prototype.hasOwnProperty.call(require('../../shared/productionMetricPrimitives.cjs').parseExtraData(before.extra_data, true), 'xlbv_mapping_v1')) {
-      const { savedMapping } = require('../../shared/xlbvSavedSummary.cjs');
-      const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
-      const extra = parseExtraData(before.extra_data, true);
-      if (extra.xlbv_mapping_v1 !== undefined) {
-        if (!savedMapping(before)) {
-          throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Snapshot XLBV đã duyệt không hợp lệ');
-        }
+    if (isXlbvReport) {
+      if (hasXlbvMapping) {
         const boundFields = ['work_date', 'shift', 'total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
         const numericBoundFields = new Set(['total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng']);
         const dateKey = (value) => value instanceof Date
