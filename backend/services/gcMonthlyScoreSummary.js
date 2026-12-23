@@ -75,7 +75,22 @@ function buildGcMonthlyScoreSummaries(rows) {
       const ng = asNumber(line.ng_quantity);
       return ok !== null && ng !== null && ok >= 0 && ng >= 0 ? ok + ng : null;
     })) : output;
-    groups.get(key).rows.push({ output: lineOutput, plannedOutput: zeroedMachineParent ? null : plannedOutput, workerHours, workerDeductionHours });
+    // Only derive a plan when each line has explicit, valid productivity inputs.
+    // Detailed deductions require separate resolution; do not guess their net time.
+    const linePlan = zeroedMachineParent ? sumNullable(lines.map(line => {
+      const gross = asNumber(line.machine_time_hours);
+      const deduction = asNumber(line.deduction_time_hours);
+      const adjustment = asNumber(line.adjustment_minutes);
+      const rate = asNumber(line.standard_output);
+      const hasDetails = [line.deductions, line.deductions_json, row.deductions].some(value =>
+        value != null && value !== '' && value !== '[]' && !(Array.isArray(value) && value.length === 0));
+      if (hasDetails || factor === null || gross === null || deduction === null || rate === null
+        || gross < 0 || deduction < 0 || rate < 0 || (adjustment !== null && adjustment < 0)) return null;
+      const deducted = Math.max(deduction, (adjustment ?? 0) / 60);
+      if (deducted > gross) return null;
+      return Math.round(rate * (gross - deducted) * factor);
+    })) : plannedOutput;
+    groups.get(key).rows.push({ output: lineOutput, plannedOutput: linePlan, workerHours, workerDeductionHours });
   }
 
   return [...groups.values()].map(({ rows: reportRows, ...identity }) => {

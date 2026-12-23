@@ -266,3 +266,10 @@ test('GC zeroed MACHINE parent reads credited line output without inventing a pl
  assert.equal(summary.planned_output,null);
  assert.equal(summary.score,null);
 });
+
+
+test('GC zeroed MACHINE parent computes explicit line plans with per-line rounding',()=>{
+ const [summary]=buildGcMonthlyScoreSummaries([{...base,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[{ok_quantity:90,ng_quantity:10,machine_time_hours:2,standard_output:100,deduction_time_hours:0},{ok_quantity:45,ng_quantity:5,machine_time_hours:1.01,standard_output:100,deduction_time_hours:0}]}]);
+ assert.equal(summary.actual_output,150);
+ assert.equal(summary.planned_output,151);
+});
