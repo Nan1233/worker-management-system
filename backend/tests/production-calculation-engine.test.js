@@ -164,3 +164,19 @@ test('MAI DO explicit worker plan separates machine capacity and applies trainin
     assert.equal(calculateProductionMetrics({...row,training_percent_snapshot:null},DEFAULT).achievement,230/400);
   }
 });
+
+test('SX3 backend preserves saved operational metrics without score or machine override', () => {
+  for (const identity of [{process_code:'SX3'},{process_id:9}]) {
+    const row={...identity,total_time:3,deduction_time:1,actual_time:2,standard_output:100,actual_output:40,tt_ok:38,tt_ng:2,training_percent_snapshot:100,machinePerformance:{machine_count:2,counted_output:999,maximum_output:999}};
+    for (const [training,plan,ratio] of [[0,0,null],[50,100,.4],[100,200,.2],[null,null,null],[101,null,null]]) {
+      const m=calculateProductionMetrics({...row,training_percent_snapshot:training});
+      assert.equal(m.adjustedOutput,40); assert.equal(m.plannedOutput,plan); assert.equal(m.achievement,ratio); assert.equal(m.score,null); assert.equal(m.ngRate,.05); assert.equal(m.physicalCapacity,null); assert.equal(m.physicalOutput,null);
+    }
+    for (const output of [null,1.5,-1]) { const m=calculateProductionMetrics({...row,actual_output:output}); assert.equal(m.adjustedOutput,null); assert.equal(m.plannedOutput,null); assert.equal(m.achievement,null); }
+    assert.equal(calculateProductionMetrics({...row,actual_output:0}).achievement,0);
+    assert.equal(calculateProductionMetrics({...row,tt_ng:null}).ngRate,null);
+    assert.equal(calculateProductionMetrics({...row,tt_ng:0}).ngRate,0);
+    assert.equal(calculateProductionMetrics({...row,actual_time:null}).plannedOutput,null);
+    assert.equal(calculateProductionMetrics({...row,standard_output:0}).achievement,null);
+  }
+});
