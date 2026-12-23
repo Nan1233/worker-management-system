@@ -89,3 +89,7 @@ Only source reading/changes were performed. No test, build, DB, SQL, deploy or M
 ## Source audit — GC Excel missing OK/NG snapshots (commit 170)
 
 The Web Excel row builder used the generic `num` coercion for GC OK/NG, silently replacing missing or invalid approved GC worker quantities with zero. It now preserves unknown GC OK/NG as null, consistent with the GC monthly saved-fact safety policy. Non-GC process behavior remains unchanged. This is a source-only fix; runtime has not been verified.
+
+## GC Excel dual deduction snapshot parity — source fix (commit 171)
+
+The Excel line parser previously read `deductions_json ?? deductions`, while the GC monthly calculator validates both independently and prioritizes nonempty `deductions`. This could hide malformed data in the unselected field or use a different deduction basis. GC Excel now validates both saved representations and applies the same precedence as GC Monthly; invalid snapshots leave net time unknown. No generic parser or unrelated process is changed.

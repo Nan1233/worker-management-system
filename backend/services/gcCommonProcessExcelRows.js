@@ -20,13 +20,20 @@ function compareMachineLines(left, right) {
 
 // Unlike the generic permissive JSON parser, saved physical deductions must
 // fail closed when the explicit stored detail is malformed or non-array.
-function gcLineDeductionDetails(line) {
-  const raw = line.deductions_json ?? line.deductions;
+function parseGcDeductionDetails(raw) {
   if (raw == null || raw === '') return [];
   if (Array.isArray(raw)) return raw;
   if (typeof raw !== 'string') return null;
   try { const value = JSON.parse(raw); return Array.isArray(value) ? value : null; }
   catch (_) { return null; }
+}
+function gcLineDeductionDetails(line) {
+  // Validate both persisted representations, even when the other is present.
+  // The monthly GC calculation uses the explicit array first when nonempty.
+  const direct = parseGcDeductionDetails(line.deductions);
+  const stored = parseGcDeductionDetails(line.deductions_json);
+  if (direct === null || stored === null) return null;
+  return direct.length ? direct : stored;
 }
 
 function normalizedLineDeductions(line) {
