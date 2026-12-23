@@ -191,3 +191,12 @@ for (const item of cases) {
     assert.equal(missingRow.getCell(columns[3]).value, null);
   });
 }
+
+for (const code of ['MAI','DO']) {
+  test(code + ': TT deduction total preserves saved hours rather than detail sum', () => {
+    const report = { actual_time: 8, total_time: 9, deduction_time: 1, deductions: [], standard_output: 100, training_percent_snapshot: 80, actual_output: 640 };
+    assert.equal(_private.getMetrics(report, code).deductionTotal, 1);
+    assert.equal(_private.getMetrics({...report, deduction_time: null}, code).deductionTotal, null);
+    assert.equal(_private.getMetrics({...report, deduction_time: -1}, code).deductionTotal, null);
+  });
+}

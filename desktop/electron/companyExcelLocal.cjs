@@ -667,7 +667,8 @@ function getMetrics(report, processCode = report.process_code) {
   const target = isMaiDo ? calculateMaiDoTarget({hours: actualTime, hourlyStandard: asNumber(report.standard_output), factor: trainingFactor, output: asNumber(report.actual_output)}) : null;
   const achievement = isMaiDo ? target.achievement : standardOutput > 0 ? outputPerHour / standardOutput : 0;
   const ngRate = (ok + totalNg) > 0 ? totalNg / (ok + totalNg) : 0;
-  const deductionTotal = isGiaCongMachine ? workerDeductionTime : sumDetails(report.deductions, 'hours');
+  const savedDeduction = asNumber(report.deduction_time);
+  const deductionTotal = isMaiDo ? (savedDeduction !== null && savedDeduction >= 0 ? savedDeduction : null) : isGiaCongMachine ? workerDeductionTime : sumDetails(report.deductions, 'hours');
   const changeCount = (report.deductions || []).filter((item) =>
     normalizeCode(item.deduction_type_code || item.deduction_code || item.code || item.deduction_name) === 'CHUYEN_MA' && num(item.hours) > 0
   ).length;
