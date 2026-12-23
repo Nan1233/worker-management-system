@@ -159,14 +159,21 @@ exports.getApprovedReports = async (req, res) => {
         const code = String(summary.worker_code || '').trim();
         const hours = summary.actual_time;
         const percent = summary.percent;
-        if (!code || !Number.isFinite(hours) || hours <= 0 || !Number.isFinite(percent) || percent < 0) continue;
+        if (!code) continue;
         const total = totals.get(code) || { weighted: 0, hours: 0 };
+        if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(percent) || percent < 0) {
+          total.incomplete = true;
+          if (Number.isFinite(hours) && hours > 0) total.hours += hours;
+          totals.set(code, total);
+          continue;
+        }
+        if (hours === 0) continue;
         total.weighted += percent * hours;
         total.hours += hours;
         totals.set(code, total);
       }
       return res.json({ success: true, mai_do_monthly_summary: maiDoSummaries, common_process_monthly_summary: buildSx3MonthlySummaries(savedRows), data: Array.from(totals, ([worker_code, total]) => ({
-        worker_code, percent: total.weighted / total.hours, hours: total.hours
+        worker_code, percent: total.incomplete || total.hours <= 0 ? null : total.weighted / total.hours, hours: total.hours, incomplete: Boolean(total.incomplete)
       })) });
     }
 

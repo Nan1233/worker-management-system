@@ -34,7 +34,9 @@ test('SOURCE_CONTRACT: monthly MAI DO summary uses scoped approved saved worker 
   assert.match(controller, /for \(const summary of maiDoSummaries\)/);
   assert.match(controller, /const hours = summary\.actual_time/);
   assert.match(controller, /total\.weighted \+= percent \* hours/);
-  assert.match(controller, /percent: total\.weighted \/ total\.hours/);
+  assert.match(controller, /percent: total\.incomplete \|\| total\.hours <= 0 \? null : total\.weighted \/ total\.hours/);
+  assert.match(controller, /total\.incomplete = true/);
+  assert.match(controller, /incomplete: Boolean\(total\.incomplete\)/);
   assert.match(controller, /common_process_monthly_summary: buildSx3MonthlySummaries\(savedRows\)/);
   const monthly = controller.slice(controller.indexOf("if (String(req.query?.monthly_worker_summary"), controller.indexOf("const [countRows]"));
   assert.match(monthly, /WHERE \$\{whereSql\}/);
