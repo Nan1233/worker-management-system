@@ -292,6 +292,10 @@ function reportSnapshot(report, settings = {}) {
   const sx3 = normalize(report.process_code) === 'SX3' || Number(report.process_id) === 9;
   // SX3 must use saved report fields, not a legacy derived calculation snapshot.
   const metrics = sx3 ? calculateProductionMetrics(report, settings) : report.calculationSnapshot || calculateProductionMetrics(report, settings);
+  const maiDo = ['MAI','DO'].includes(normalize(report.process_code));
+  // Recalculate only the derived worker plan from approved fields; preserve
+  // the historical calculation snapshot for all other exported metrics.
+  const workerPlan = maiDo ? calculateProductionMetrics(report, settings) : metrics;
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
   // unchanged, but make the exported total agree with those detail columns.
@@ -330,7 +334,8 @@ function reportSnapshot(report, settings = {}) {
     enteredOutput: metrics.enteredOutput,
     output: metrics.adjustedOutput,
     outputPerHour: metrics.outputPerHour,
-    achievement: metrics.achievement,
+    plannedOutput: workerPlan.plannedOutput,
+    achievement: workerPlan.achievement,
     ngRate: metrics.ngRate,
     status: asText(report.status),
     note: asText(report.note)
