@@ -374,3 +374,14 @@ test('GC zeroed MACHINE monthly summary refuses fractional and unsafe line quant
     }
   }
 });
+
+test('GC zeroed MACHINE monthly output rejects unsafe sum of individually safe quantities', () => {
+  const [summary] = buildGcMonthlyScoreSummaries([{
+    ...base, id: 99102, operation_mode: 'MACHINE', actual_time: 0, actual_output: 0,
+    machineLines: [{ machine_time_hours: 2, deduction_time_hours: 0, standard_output: 100,
+      ok_quantity: Number.MAX_SAFE_INTEGER, ng_quantity: 1, deductions_json: '[]' }]
+  }]);
+  assert.equal(summary.actual_output, null);
+  assert.equal(summary.percent, null);
+  assert.equal(summary.score, null);
+});
