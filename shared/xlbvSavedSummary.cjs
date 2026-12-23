@@ -9,7 +9,11 @@ function savedMapping(report){
  const fields={workerHours:'actual_time',hourlyRate:'standard_output',output:'actual_output',ok:'tt_ok',ng:'tt_ng'};
  for(const [k,f] of Object.entries(fields)){const v=report[f];if(v==null){if(m[k]!==null)return null;}else if(String(v).trim()===''||Number(v)!==m[k])return null;}
  const t=report.training_percent_snapshot;
- if(t==null||String(t).trim()===''||Number(t)/100!==m.trainingFactor)return null;
+ // Decimal training snapshots and JSON factors can differ by binary floating-point noise.
+ // Accept only representational noise, never a materially different approved snapshot.
+ const snapshotFactor=Number(t)/100;
+ if(t==null||String(t).trim()===''||!Number.isFinite(snapshotFactor)
+   ||Math.abs(snapshotFactor-m.trainingFactor)>1e-12)return null;
  return m;
  }catch{return null;}
 }
