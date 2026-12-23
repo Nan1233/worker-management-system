@@ -38,3 +38,11 @@ test('metric settings are shared but backend and Desktop calculation engines rem
   assert.equal(backend.calculateProductionMetrics === desktop.calculateProductionMetrics, false);
   assert.ok(Object.isFrozen(shared.DEFAULT_SETTINGS));
 });
+
+test('CAN defect aggregation normalizes process code without changing missing or zero semantics', () => {
+  for (const code of ['CAN', 'can', ' Can ']) {
+    assert.deepEqual(shared.commonHourlyNg({ defects: [{ quantity: '0.10' }, { quantity: '0.20' }] }, code), { allNg: 0.3, countedNg: 0.3, detailNg: 0.3 });
+    assert.deepEqual(shared.commonHourlyNg({ tt_ng: 0 }, code), { allNg: 0, countedNg: 0 });
+    assert.deepEqual(shared.commonHourlyNg({}, code), { allNg: null, countedNg: null });
+  }
+});
