@@ -144,7 +144,9 @@ exports.getApprovedReports = async (req, res) => {
       const gcMachineSummaries = buildGcMachineMonthlySummaries(gcMachineReports, machineEventsById);
       const totals = new Map();
       for (const report of rows) {
-        if (['MAI', 'DO'].includes(String(report.process_code || '').trim().toUpperCase())) continue;
+        // GC worker attendance and completion are authoritative in gcWorkerSummaries;
+        // do not use the legacy machine-line-adjusted report hours in this aggregate.
+        if (['MAI', 'DO', 'GC'].includes(String(report.process_code || '').trim().toUpperCase())) continue;
         const code = String(report.worker_code || '').trim();
         const hours = Number(report.actual_time ?? report.actual_hours ?? 0);
         if (!code || !Number.isFinite(hours) || hours <= 0) continue;
@@ -167,6 +169,25 @@ exports.getApprovedReports = async (req, res) => {
         const hours = summary.actual_time;
         const percent = summary.percent;
         if (!code) continue;
+        const total = totals.get(code) || { weighted: 0, hours: 0 };
+        if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(percent) || percent < 0) {
+          total.incomplete = true;
+          if (Number.isFinite(hours) && hours > 0) total.hours += hours;
+          totals.set(code, total);
+          continue;
+        }
+        if (hours === 0) continue;
+        total.weighted += percent * hours;
+        total.hours += hours;
+        totals.set(code, total);
+      }
+      // Rejoin GC once per worker/month from the independent approved worker
+      // accounting. Missing hours or productivity must not become zero percent.
+      for (const summary of gcWorkerSummaries) {
+        const code = String(summary.worker_code || '').trim();
+        if (!code) continue;
+        const hours = summary.worker_hours;
+        const percent = summary.percent;
         const total = totals.get(code) || { weighted: 0, hours: 0 };
         if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(percent) || percent < 0) {
           total.incomplete = true;
