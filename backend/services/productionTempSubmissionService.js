@@ -220,6 +220,41 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
 
         const training = await resolveInitialTrainingSnapshot({ executor, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
         data.training_percent_snapshot = Number(training);
+        // XLBV classification is explicitly selected by the worker, never inferred
+        // from product, hours or output. Persist the owner-approved v1 snapshot.
+        if (String(data._resolved_process_code || "").trim().toUpperCase() === "XLBV") {
+            const extra = data.extra_data || {};
+            const classification = String(extra.xlbv_classification || "").trim().toUpperCase();
+            if (classification) {
+                const { validate } = require('../../shared/xlbvMappingCandidate.cjs');
+                const eligibleInput = String(extra.xlbv_eligible_hours ?? "").trim();
+                const eligibleHours = classification === "DIRECT" && eligibleInput !== ""
+                    ? Number(eligibleInput) : classification === "DIRECT" ? NaN : 0;
+                const description = String(extra.xlbv_work_description || "").trim();
+                const mapping = {
+                    version: "xlbv-v1", maxReportHours: 12, classification,
+                    workerHours: Number(data.actual_time),
+                    eligibleHours, trainingFactor: Number(data.training_percent_snapshot) / 100,
+                    hourlyRate: data.standard_output == null ? null : Number(data.standard_output),
+                    output: data.actual_output == null ? null : Number(data.actual_output),
+                    ok: data.tt_ok == null ? null : Number(data.tt_ok),
+                    ng: data.tt_ng == null ? null : Number(data.tt_ng),
+                    description
+                };
+                if (!validate(mapping, { maxReportHours: mapping.maxReportHours })) {
+                    throw Object.assign(new Error('Thông tin phân loại XLBV chưa hợp lệ'), {
+                        status: 422, code: 'INVALID_XLBV_WORKER_MAPPING', isPublic: true
+                    });
+                }
+                data.extra_data = { ...extra, xlbv_mapping_v1: mapping };
+            } else if (extra.xlbv_mapping_v1 !== undefined) {
+                // Never trust an arbitrary client-supplied mapping without the
+                // explicit worker selection used to reconstruct it server-side.
+                throw Object.assign(new Error('Thiếu lựa chọn loại công việc XLBV'), {
+                    status: 422, code: 'XLBV_WORKER_CLASSIFICATION_REQUIRED', isPublic: true
+                });
+            }
+        }
         data.standard_version_id = data.standard_version_id || null;
         data.machine_standard_id = data.machine_standard_id || null;
 
