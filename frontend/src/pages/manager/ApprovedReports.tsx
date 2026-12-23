@@ -82,7 +82,7 @@ export default function ApprovedReports() {
         void Promise.allSettled(ranges.map(x => getApprovedReports({
             dateFrom: x.dateFrom, dateTo: x.dateTo,
             processName: process || undefined, shift: shift || undefined,
-            search: searchQuery || undefined, page: 1, pageSize: 1, includeMeta: false,
+            search: searchQuery || undefined, page: 1, pageSize: 1, includeMeta: false, countOnly: true,
         }))).then(values => {
             if (cancelled) return;
             setCounts(previous => {
