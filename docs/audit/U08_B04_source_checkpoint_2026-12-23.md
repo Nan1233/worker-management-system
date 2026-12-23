@@ -67,3 +67,9 @@ For approved MAI and DO, the common-process Excel row now uses saved historical 
 The later XLBV-specific dashboard pass could overwrite a GC worker's canonical mixed-process result if the legacy report count matched the XLBV row count. It now explicitly excludes any worker carrying `gc_source`, preserving the canonical mixed-process KPI or its null completeness guard. This fixes a concrete caller-order regression without changing XLBV-only workbook scoring.
 
 **Source review outcome:** The identified mixed-GC Dashboard blocker and subsequent XLBV overwrite are corrected at source level. Full U08 SOURCE_CLOSED is **not asserted** from these two corrections alone: the broader U08 acceptance inventory and Desktop/Web output contracts have not been exhaustively checked. Runtime remains unverified; DO_NOT_RELEASE.
+
+## Source audit follow-up — GC Excel malformed deduction details (commit 167)
+
+Reading the GC Excel expansion exposed a remaining fail-open path: malformed explicit `deductions_json` was parsed as an empty array, so missing deduction details could produce a numeric net duration and misleading output. The GC-only Excel expansion now distinguishes missing details (valid empty list) from malformed/non-array details (unknown net/deduction hours); empty/non-numeric individual hours also fail closed. This does not change the generic parser or non-GC behavior.
+
+**Acceptance policy:** Static source reading and cross-caller comparison only; no runtime tests or builds. The audit is not represented as exhaustive while newly identified source defects are being corrected. `DO_NOT_RELEASE` remains in force.

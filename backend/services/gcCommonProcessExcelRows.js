@@ -18,8 +18,19 @@ function compareMachineLines(left, right) {
     || num(left.id) - num(right.id);
 }
 
+// Unlike the generic permissive JSON parser, saved physical deductions must
+// fail closed when the explicit stored detail is malformed or non-array.
+function gcLineDeductionDetails(line) {
+  const raw = line.deductions_json ?? line.deductions;
+  if (raw == null || raw === '') return [];
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string') return null;
+  try { const value = JSON.parse(raw); return Array.isArray(value) ? value : null; }
+  catch (_) { return null; }
+}
+
 function normalizedLineDeductions(line) {
-  return parseJsonArray(line.deductions_json ?? line.deductions)
+  return (gcLineDeductionDetails(line) || [])
     .map((item) => ({
       deduction_type_id: Number(item?.deduction_type_id ?? item?.id) || undefined,
       deduction_code: String(item?.deduction_code ?? item?.deduction_type_code ?? item?.code ?? '').trim(),
@@ -37,8 +48,10 @@ function exportTimesForMachineLine(line, deductions) {
     : Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
   const stored = valid(direct);
   const adjusted = valid(minutes);
-  const invalidDetails = parseJsonArray(line.deductions_json ?? line.deductions)
-    .some(item => !Number.isFinite(Number(item?.hours)) || Number(item.hours) < 0);
+  const rawDetails = gcLineDeductionDetails(line);
+  const invalidDetails = rawDetails === null || rawDetails.some(item =>
+    item?.hours == null || String(item.hours).trim() === ''
+    || !Number.isFinite(Number(item.hours)) || Number(item.hours) < 0);
   const deductionHours = stored === null || adjusted === null || invalidDetails
     ? null : Math.max(detailHours, stored, adjusted / 60);
 
