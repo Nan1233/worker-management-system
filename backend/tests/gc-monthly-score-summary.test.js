@@ -225,3 +225,28 @@ test('dashboard GC selected-process KPI uses monthly output and plan',()=>{
  assert.ok(source.includes("item.planned_output=sumGc(months,'planned_output')"));
  assert.ok(source.includes('item.score=months.length===1?months[0].score:null'));
 });
+
+
+test('GC monthly facts isolate workers and calendar months and exclude pending reports',()=>{
+ const row={id:91001,worker_id:11,worker_code:'0011',process_code:'GC',status:'approved',work_date:'2026-11-30',actual_time:2,standard_output:100,training_percent_snapshot:50,actual_output:100};
+ const result=buildGcMonthlyScoreSummaries([row,{...row,id:91002,work_date:'2026-12-01',actual_output:50},{...row,id:91003,worker_id:12,worker_code:'0012',actual_output:200},{...row,id:91004,status:'pending',actual_output:999},row]);
+ assert.equal(result.length,3);
+ const nov=result.find(r=>r.worker_id===11&&r.year_month==='2026-11');
+ const dec=result.find(r=>r.worker_id===11&&r.year_month==='2026-12');
+ const other=result.find(r=>r.worker_id===12);
+ assert.equal(nov.report_count,1);
+ assert.equal(nov.actual_output,100);
+ assert.equal(nov.planned_output,100);
+ assert.equal(nov.percent,100);
+ assert.equal(dec.percent,50);
+ assert.equal(other.percent,200);
+});
+
+test('GC unknown training in one approved report preserves actual but invalidates monthly plan',()=>{
+ const row={id:92001,worker_id:11,process_code:'GC',status:'approved',work_date:'2026-12-01',actual_time:2,standard_output:100,training_percent_snapshot:50,actual_output:100};
+ const [result]=buildGcMonthlyScoreSummaries([row,{...row,id:92002,training_percent_snapshot:null,actual_output:25}]);
+ assert.equal(result.actual_output,125);
+ assert.equal(result.planned_output,null);
+ assert.equal(result.percent,null);
+ assert.equal(result.score,null);
+});
