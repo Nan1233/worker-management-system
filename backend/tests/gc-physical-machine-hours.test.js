@@ -39,3 +39,12 @@ test('invalid stored physical machine duration is unknown, not a zero-hour event
  const long=addGiaCongPhysicalMachineHours({line:{machine_event_id:7},events:new Map([[7,{machine_time_hours:18}]]),seenEvents:new Set(),grossHours:0});
  assert.equal(long.grossHours,18,'physical machine time may exceed 12 hours');
 });
+
+test('GC physical deduction blank is unknown while explicit zero remains valid', () => {
+  for (const value of [null, undefined, '', '  ', -1, 'invalid', 0, '0']) {
+    const result = buildGiaCongMachineAccounting({machineLines:[{machine_event_id:7,deduction_time_hours:1}]}, new Map([[7,{machine_time_hours:8,physical_deduction_hours:value}]]));
+    const valid = value === 0 || value === '0';
+    assert.equal(result.deductionHours, valid ? 0 : null);
+    assert.equal(result.netHours, valid ? 8 : null);
+  }
+});
