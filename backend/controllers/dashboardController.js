@@ -94,16 +94,35 @@ exports.getSummary = async (req, res, next) => {
       item.planned_quantity=sumGc(buildGcMonthlyScoreSummaries(scoped),'planned_output');
       // Preserve the existing machine-line-aware planned minutes projection.
     }
-    // Do not replace independently grouped attendance hours with report sums.
-    if(selectedProcessId!==null&&gcRows.length&&gcRows.every(row=>Number(row.process_id)===selectedProcessId)){
-      for(const item of payload.data.worker_summary){
-        const months=gcMonths.filter(row=>row.worker_id===item.worker_id);
-        if(!months.length)continue;
-        item.actual_output=sumGc(months,'actual_output');
-        item.planned_output=sumGc(months,'planned_output');
-        item.completion_percent=item.actual_output===null||!(item.planned_output>0)?null:item.actual_output/item.planned_output*100;
-        item.score=months.length===1?months[0].score:null;
-      }
+    // The SQL worker rollup includes a legacy GC machine-line plan which is
+    // not equivalent to the canonical worker monthly projection. Replace it
+    // for GC-only workers; fail closed for mixed-process workers rather than
+    // publish a misleading blended KPI without a process-level allocation.
+    const gcByWorker=new Map();
+    for(const row of gcMonths){
+      const id=Number(row.worker_id);
+      if(!gcByWorker.has(id))gcByWorker.set(id,[]);
+      gcByWorker.get(id).push(row);
+    }
+    const gcReportCounts=new Map();
+    const seenGcReportIds=new Set();
+    for(const row of gcRows){
+      const id=Number(row.id),workerId=Number(row.worker_id);
+      if(!Number.isSafeInteger(id)||id<=0||seenGcReportIds.has(id))continue;
+      seenGcReportIds.add(id);
+      gcReportCounts.set(workerId,(gcReportCounts.get(workerId)||0)+1);
+    }
+    for(const item of payload.data.worker_summary){
+      const months=gcByWorker.get(Number(item.worker_id));
+      if(!months?.length)continue;
+      const gcCount=gcReportCounts.get(Number(item.worker_id))||0;
+      const mixed=Number(item.report_count)>gcCount;
+      item.actual_output=mixed?null:sumGc(months,'actual_output');
+      item.planned_output=mixed?null:sumGc(months,'planned_output');
+      item.completion_percent=item.actual_output===null||!(item.planned_output>0)
+        ?null:item.actual_output/item.planned_output*100;
+      item.score=mixed||months.length!==1?null:months[0].score;
+      item.gc_source=mixed?'MIXED_PROCESS_UNALLOCATED':'GC_MONTHLY_CANONICAL';
     }
     const selectedCode=String(processes.find(p=>Number(p.id)===selectedProcessId)?.process_code||"").trim().toUpperCase();
     // Use the same approved, scoped and split-parent-filtered rows as other dashboard KPIs.

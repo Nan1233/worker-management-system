@@ -46,3 +46,10 @@ For approved MAI and DO, the common-process Excel row now uses saved historical 
 - Dashboard still exposes a separate legacy SQL worker_summary projection. Its line-derived plan is not yet proven equivalent to canonical GC monthly plan, and runtime/schema acceptance is deliberately deferred.
 
 **Gate: SOURCE_REVIEW_IN_PROGRESS / DO_NOT_RELEASE.** No tests, builds, SQL, migrations, deployment or MAIN/TEST writes were performed. Source-only inspection cannot establish Desktop/Web workbook output parity or live data correctness. Do not mark U08 SOURCE_CLOSED while the legacy Dashboard projection is still divergent.
+
+## Dashboard legacy blended KPI safeguard — commit 164
+
+- Dashboard `worker_summary` no longer publishes legacy SQL GC line plans as authoritative for GC-only workers. It replaces output/plan/% with `buildGcMonthlyScoreSummaries` for every GC-only worker regardless of selected-process filter.
+- Mixed GC/non-GC workers cannot be correctly separated using the preaggregated SQL row; output/plan/%/score are explicitly null with `gc_source=MIXED_PROCESS_UNALLOCATED`, preventing a fabricated blended KPI. Other process-only workers remain unchanged.
+- This closes the identified misleading mixed-view GC projection at source safety level, **not** full blended KPI feature parity. To provide a numeric mixed-process KPI, source must aggregate process-level non-GC facts separately and recombine canonical GC worker summaries.
+- U08 remains **SOURCE_REVIEW_IN_PROGRESS** pending complete cross-process feature parity; no runtime/test evidence is claimed.
