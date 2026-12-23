@@ -23,7 +23,8 @@ const approvalStage = async (name, task) => {
   }
 };
 
-async function ensureLegacyMachineLines(targets) {
+async function ensureLegacyMachineLines(targets, model = ReviewModel, resolverExecutor = executor) {
+  const ReviewModel = model;
   const normalized = (Array.isArray(targets) ? targets : [])
     .map((item) => typeof item === "object" ? item : { id: item })
     .map((item) => Number(item?.id))
@@ -88,7 +89,7 @@ async function ensureLegacyMachineLines(targets) {
     // The resolver also rejects a CUT/NEST operation that conflicts with machines.gc_work_type.
     let resolved;
     try {
-      const resolver = executor ? createStandardResolver({query: async (sql, params = []) => (await executor.query(sql, params))[0], cacheResults:false}) : createStandardResolver();
+      const resolver = resolverExecutor ? createStandardResolver({query: async (sql, params = []) => (await resolverExecutor.query(sql, params))[0], cacheResults:false}) : createStandardResolver();
       resolved = await resolver.resolveStandard({
         processId: Number(report.process_id),
         productCode,
@@ -154,7 +155,8 @@ async function ensureLegacyMachineLines(targets) {
 // Repair stale machine_id values on existing temporary machine lines before approval.
 // Older reports can contain a valid machine_code but an old/wrong machine_id; resolve the
 // canonical machine again from the process + machine code so approval can validate the snapshot.
-async function repairMachineLineReferences(targets) {
+async function repairMachineLineReferences(targets, model = ReviewModel) {
+  const ReviewModel = model;
   const ids = [...new Set((Array.isArray(targets) ? targets : [])
     .map((item) => typeof item === "object" ? item?.id : item)
     .map(Number)
@@ -163,7 +165,8 @@ async function repairMachineLineReferences(targets) {
   await ReviewModel.repairMachineLineReferences(ids);
 }
 
-async function linkMatchingApprovedMachineEvents(targets) {
+async function linkMatchingApprovedMachineEvents(targets, model = ReviewModel, sharedConnection = null) {
+  const ReviewModel = model;
   const ids = (Array.isArray(targets) ? targets : [])
     .map((item) => typeof item === "object" ? item?.id : item).map(Number)
     .filter((id) => Number.isInteger(id) && id > 0);
@@ -207,15 +210,8 @@ async function linkMatchingApprovedMachineEvents(targets) {
   // One UPDATE for all links; per-line values are picked with CASE on the line id.
   // The candidate read is advisory. Commit the guarded bulk UPDATE only if
   // every planned link was written; otherwise roll back even successful rows.
-  const connection = await (acquireConnection || getConnection)();
-  try {
-    await beginTransaction(connection);
-    // Production connections use callback-style mysql2; adapt to the
-    // promise-tuple contract expected by createReviewModel.
-    const transactionalModel = defaultReviewModel.createReviewModel({
-      query: async (sql, params = []) => [await transactionQuery(connection, sql, params)],
-    });
-    const [writeResult] = await transactionalModel.linkMachineEvents(links);
+  if (sharedConnection) {
+    const [writeResult] = await ReviewModel.linkMachineEvents(links);
     if (Number(writeResult?.affectedRows) !== links.length) {
       const error = new Error('Báo cáo hoặc liên kết máy đã thay đổi trong lúc chuẩn bị duyệt; vui lòng tải lại');
       error.status = 409;
@@ -223,12 +219,28 @@ async function linkMatchingApprovedMachineEvents(targets) {
       error.isPublic = true;
       throw error;
     }
-    await commit(connection);
-  } catch (error) {
-    await rollback(connection);
-    throw error;
-  } finally {
-    connection.release();
+  } else {
+    const connection = await (acquireConnection || getConnection)();
+    try {
+      await beginTransaction(connection);
+      const transactionalModel = defaultReviewModel.createReviewModel({
+        query: async (sql, params = []) => [await transactionQuery(connection, sql, params)],
+      });
+      const [writeResult] = await transactionalModel.linkMachineEvents(links);
+      if (Number(writeResult?.affectedRows) !== links.length) {
+        const error = new Error('Báo cáo hoặc liên kết máy đã thay đổi trong lúc chuẩn bị duyệt; vui lòng tải lại');
+        error.status = 409;
+        error.code = 'MACHINE_EVENT_LINK_STALE';
+        error.isPublic = true;
+        throw error;
+      }
+      await commit(connection);
+    } catch (error) {
+      await rollback(connection);
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
   console.log(`[KTC] Auto-linked ${links.length} approved machine event(s) to temp machine lines`);
 }
