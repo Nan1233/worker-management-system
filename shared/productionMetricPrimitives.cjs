@@ -45,7 +45,7 @@ function strictProcessQuantity(value, processCode) {
 }
 function commonHourlyNg(report, code) {
   const details = Array.isArray(report.defects) ? report.defects : [];
-  const scale = code === 'CAN' ? 100 : 1;
+  const scale = String(code ?? '').trim().toUpperCase() === 'CAN' ? 100 : 1;
   const units = details.every(item => validProcessQuantity(item?.quantity,code))
     ? details.reduce((sum,item)=>sum+quantityUnits(item.quantity,code),0) : NaN;
   const detailNg = Number.isSafeInteger(units) ? units/scale : null;
