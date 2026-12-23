@@ -91,6 +91,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   let adjustedOutput = 0;
   let plannedOutput = 0;
   let validLineStandards = true;
+  let validLineHours = true;
 
   for (const line of lines) {
     const machineHours = positiveHours(line.machine_time_hours);
@@ -107,6 +108,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
       allowReportFallback && !reportLineDeductions.length ? positiveHours(report.deduction_time) : 0
     );
     const deductionHours = reportLineDeductions.length ? detailHours : fallbackHours;
+    if (deductionHours > machineHours) validLineHours = false;
     const workedHours = Math.max(0, machineHours - deductionHours);
 
     const lineOk = Math.max(0, asInteger(line.ok_quantity) || 0);
@@ -130,7 +132,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   }
 
   const outputPerHour = actualTime > 0 ? adjustedOutput / actualTime : null;
-  const plannedAvailable = validLineStandards && (!resolved.apply_training_percent || factor !== null);
+  const plannedAvailable = validLineStandards && validLineHours && (!resolved.apply_training_percent || factor !== null);
   const resolvedPlannedOutput = plannedAvailable ? plannedOutput : null;
   const standard = actualTime > 0 && resolvedPlannedOutput !== null
     ? resolvedPlannedOutput / actualTime

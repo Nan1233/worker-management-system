@@ -42,3 +42,11 @@ test('GC MACHINE missing or negative line standard leaves plan and achievement u
     assert.equal(metrics.enteredOutput,150);
   }
 });
+
+
+test('GC MACHINE over-deducted line invalidates aggregate plan even with another valid line', () => {
+  const metrics = engine.calculateProductionMetrics({process_code:'GC',operation_mode:'MACHINE',training_percent_snapshot:100,machineLines:[{machine_time_hours:2,deduction_time_hours:3,standard_output:100,ok_quantity:10,ng_quantity:0},{machine_time_hours:8,deduction_time_hours:0,standard_output:100,ok_quantity:800,ng_quantity:0}]});
+  assert.equal(metrics.plannedOutput,null);
+  assert.equal(metrics.achievement,null);
+  assert.equal(metrics.enteredOutput,810);
+});
