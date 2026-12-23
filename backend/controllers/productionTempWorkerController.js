@@ -156,9 +156,10 @@ exports.createTempReport = async (req, res) => {
                 req.body?.process_id
             );
 
-        let extraDataInput = req.body?.extra_data && typeof req.body.extra_data === "object" && !Array.isArray(req.body.extra_data)
-            ? { ...req.body.extra_data }
-            : {};
+        // Preserve explicitly supplied XLBV classification for both object and
+        // JSON-string payloads; downstream submission rebuilds the saved mapping.
+        const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
+        let extraDataInput = parseExtraData(req.body?.extra_data, true);
         const implicitGcNonProductWork = isImplicitGcNonProductWork(req.body);
         const isNonProductWorkWithinProcess = (extraDataInput.non_product_work === true || implicitGcNonProductWork)
             && processId !== 30002 && processId !== 60006;
