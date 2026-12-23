@@ -17,6 +17,17 @@ const {
   calculateAdjustedOutput
 } = require('../../shared/productionMetricPrimitives.cjs');
 
+function isXlbvReport(report) {
+  return [6,60004].includes(Number(report?.process_id)) || String(report?.process_code??'').trim().toUpperCase()==='XLBV';
+}
+// Workbook I/K/L mappings are unresolved; preserve saved operational snapshots.
+function xlbvOperationalMetrics(report) {
+  const hours=value=>{const n=asNumber(value);return n!==null&&n>=0?n:null;};
+  const actualTime=hours(report.actual_time), enteredOutput=strictProcessQuantity(report.actual_output,'XLBV');
+  const ok=strictProcessQuantity(report.tt_ok,'XLBV'), ng=strictProcessQuantity(report.tt_ng,'XLBV');
+  return {workingTime:hours(report.total_time),deductionTime:hours(report.deduction_time),actualTime,ok,allNg:ng,countedNg:ng,enteredOutput,adjustedOutput:enteredOutput,standard:hours(report.standard_output),plannedOutput:null,achievement:null,score:null,outputPerHour:actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null,ngRate:enteredOutput>0&&ng!==null?ng/enteredOutput:null,hasMachinePerformance:false,physicalOutput:null,physicalCapacity:null,trainingPercent:null,trainingFactor:null,trainingSnapshotAvailable:false};
+}
+
 function isCanReport(report) {
   const code = String(report.process_code ?? '').trim().toUpperCase();
   return code === 'CAN' || (!code && [8, 60002].includes(Number(report.process_id)));
@@ -56,6 +67,7 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
+  if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
   const hourlyCode = hourlyProcessCode(report);
   const code = String(report.process_code ?? '').trim().toUpperCase();
   const inspection = ['K1','K2'].includes(code) || (!code && [4,5].includes(Number(report.process_id)));
