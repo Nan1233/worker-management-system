@@ -141,3 +141,20 @@ test('approved MAI DO Excel preserves missing historical standard and training a
   assert.equal(valid[29],180/160);
  }
 });
+
+test('approved K1 K2 Excel matches monthly worker plan from saved training',()=>{
+ for(const process_code of ['K1','K2']){
+  const base={process_code,status:'approved',total_time:3,actual_time:2,deduction_time:1,
+    standard_output:100,training_percent_snapshot:50,actual_output:80,tt_ok:78,tt_ng:2};
+  const values=buildCommonProcessExcelRowValues(base,[],[],0);
+  assert.equal(values[5],0.5);
+  assert.equal(values[27],100);
+  assert.equal(values[28],80);
+  assert.equal(values[29],0.8);
+  for(const patch of [{standard_output:null},{training_percent_snapshot:null},{training_percent_snapshot:120}]){
+   const missing=buildCommonProcessExcelRowValues({...base,...patch},[],[],0);
+   assert.equal(missing[27],null,process_code);
+   assert.equal(missing[29],null,process_code);
+  }
+ }
+});
