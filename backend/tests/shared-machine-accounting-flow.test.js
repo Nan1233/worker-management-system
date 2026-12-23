@@ -241,12 +241,12 @@ test('shared physical event is counted once when several Worker lines reference 
       { id: 2, machine_event_id: 501, machine_time_hours: 3, deductions_json: JSON.stringify([{ deduction_type_id: 7, deduction_code: 'STOP', hours: 0.5 }]) }
     ]
   };
-  const result = buildGiaCongMachineAccounting(report, new Map([[501, { id: 501, machine_time_hours: 6 }]]));
+  const result = buildGiaCongMachineAccounting(report, new Map([[501, { id: 501, machine_time_hours: 6, physical_deduction_hours: 0.5 }]]));
   assert.equal(result.source, 'MACHINE_EVENT');
   assert.equal(result.grossHours, 6, 'physical hours are counted once per event');
   assert.equal(result.deductionHours, 0.5, 'physical downtime is counted once per event');
   assert.equal(result.netHours, 5.5);
-  assert.equal(result.deductions.length, 1);
+  assert.equal(result.deductions.length, 0);
   assert.equal(result.deductions[0].hours, 0.5);
 });
 
@@ -259,14 +259,14 @@ test('different physical events are summed independently without merging Worker 
     ]
   };
   const result = buildGiaCongMachineAccounting(report, new Map([
-    [601, { id: 601, machine_time_hours: 4 }],
-    [602, { id: 602, machine_time_hours: 5 }]
+    [601, { id: 601, machine_time_hours: 4, physical_deduction_hours: 0.25 }],
+    [602, { id: 602, machine_time_hours: 5, physical_deduction_hours: 0.75 }]
   ]));
   assert.equal(result.source, 'MACHINE_EVENT');
   assert.equal(result.grossHours, 9);
   assert.equal(result.deductionHours, 1);
   assert.equal(result.netHours, 8);
-  assert.deepEqual(result.deductions.map((item) => item.hours), [0.25, 0.75]);
+  assert.deepEqual(result.deductions, []);
 });
 
 test('missing one linked physical event reports partial source and never invents its hours', () => {
@@ -282,7 +282,7 @@ test('missing one linked physical event reports partial source and never invents
   ]));
   assert.equal(result.source, 'MACHINE_EVENT_PARTIAL');
   assert.equal(result.grossHours, null, 'missing linked event is not replaced by Worker or Excel line hours');
-  assert.equal(result.deductionHours, 0);
+  assert.equal(result.deductionHours, null);
   assert.equal(result.netHours, null);
 });
 

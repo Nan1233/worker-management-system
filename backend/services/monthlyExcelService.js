@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { hasColumn } = require('./schemaCompatibilityService');
 const { calculateReportPerformance } = require("./machinePerformanceService");
 const { buildCommonProcessMonthlyWorkbook } = require("./commonProcessMonthlyExcelService");
 const { getMonthlyTarget } = require("./consolidatedExcelExportService");
@@ -28,8 +29,8 @@ const monthRange = (yearMonth) => {
 const { buildGiaCongMachineAccounting: buildSharedGiaCongMachineAccounting } = require("./giaCongMachineAccounting");
 
 // Keep monthly export on the same canonical accounting logic as company-data export.
-const buildGiaCongMachineAccounting = (report, machineLines, eventMap) => {
-    const accounting = buildSharedGiaCongMachineAccounting({ ...report, machineLines }, eventMap);
+const buildGiaCongMachineAccounting = (report, machineLines, eventMap, context) => {
+    const accounting = buildSharedGiaCongMachineAccounting({ ...report, machineLines }, eventMap, context);
     return {
         ...accounting,
         deductions: accounting.deductions.map((item) => ({
@@ -149,12 +150,14 @@ const loadMonthReports = async (yearMonth) => {
     let machineEventRows = [];
     if (machineEventIds.length) {
         const eventPlaceholders = machineEventIds.map(() => '?').join(',');
+        const physicalDeductionColumn = await hasColumn('machine_production_events', 'physical_deduction_hours') ? 'physical_deduction_hours' : 'NULL AS physical_deduction_hours';
         machineEventRows = await query(
-            `SELECT id,machine_time_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
+            `SELECT id,machine_time_hours,${physicalDeductionColumn} FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
             machineEventIds
         );
     }
     const machineEventMap = new Map(machineEventRows.map((row) => [Number(row.id), row]));
+    const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
     reports.forEach((report) => {
         const id = Number(report.id);
         report.deductions = deductions.get(id) || [];
@@ -169,10 +172,11 @@ const loadMonthReports = async (yearMonth) => {
             };
         });
         report.machineLines = lines;
-        Object.assign(report, calculateReportPerformance({ report, machineLines: lines }));
+        Object.assign(report, calculateReportPerformance({ report, machineLines: lines, physicalEvents: machineEventMap }));
         if (String(report.process_code || '').toUpperCase() === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE') {
-            report.machineAccounting = buildGiaCongMachineAccounting(report, lines, machineEventMap);
-            report.deductions = report.machineAccounting.deductions;
+            report.machineAccounting = buildGiaCongMachineAccounting(report, lines, machineEventMap, machineAccountingContext);
+            report.eventLines = [...new Set(lines.map(line => Number(line.machine_event_id)).filter(Boolean))].map(eventId => machineEventMap.get(eventId)).filter(Boolean);
+            report.machineDeductions = report.machineAccounting.deductions;
         }
     });
 

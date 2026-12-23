@@ -27,8 +27,7 @@ test('GC machine deduction details ignore nonpositive and invalid hours', () => 
 
 test('GC accounting deduplicates shared physical event deduction details', () => {
   const line = { machine_event_id: 42, deductions_json: '[{"deduction_type_id":12,"deduction_code":"BREAK","hours":1}]' };
-  const result = buildGiaCongMachineAccounting({ machineLines: [line, line] }, new Map([[42, { machine_time_hours: 8 }]]));
+  const result = buildGiaCongMachineAccounting({ machineLines: [line, line] }, new Map([[42, { machine_time_hours: 8, physical_deduction_hours: 1 }]]));
   assert.equal(result.deductionHours, 1);
-  assert.equal(result.deductions.length, 1);
-  assert.equal(result.deductions[0].hours, 1);
+  assert.deepEqual(result.deductions, [], 'participant details are not physical event details');
 });

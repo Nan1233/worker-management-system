@@ -46,7 +46,7 @@ test('GC shared physical event above 12 hours stays intact and counts once', () 
   const result = buildGiaCongMachineAccounting({ machineLines: [
     { machine_event_id: 7, machine_time_hours: 8 },
     { machine_event_id: 7, machine_time_hours: 7 }
-  ] }, new Map([[7, { machine_time_hours: 15 }]]));
+  ] }, new Map([[7, { machine_time_hours: 15, physical_deduction_hours: 0 }]]));
   assert.equal(result.grossHours, 15);
   assert.equal(result.netHours, 15);
 });

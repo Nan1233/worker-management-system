@@ -117,9 +117,10 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   if (!processIds.length) return { processData, processIds, scope };
 
   const processPlaceholders = processIds.map(() => '?').join(',');
-  const [supportsEntryDate, supportsExtraData] = await Promise.all([
+  const [supportsEntryDate, supportsExtraData, supportsPhysicalDeduction] = await Promise.all([
     hasColumn('production_reports', 'entry_date'),
-    hasColumn('production_reports', 'extra_data')
+    hasColumn('production_reports', 'extra_data'),
+    codes.includes('GC') ? hasColumn('machine_production_events', 'physical_deduction_hours') : Promise.resolve(false)
   ]);
   const entryDateSelect = supportsEntryDate
     ? 'COALESCE(pr.entry_date, DATE(pr.created_at), pr.work_date) AS entry_date'
@@ -185,7 +186,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     page ? Promise.resolve([]) : query(
       `SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,e.work_date,e.shift,
               e.physical_ok_quantity,e.physical_ng_quantity,e.physical_counted_output,e.physical_total_output,
-              e.machine_time_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id ,e.status
+              e.machine_time_hours,${supportsPhysicalDeduction ? 'e.physical_deduction_hours' : 'NULL AS physical_deduction_hours'},e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id ,e.status
          FROM machine_production_events e
         WHERE e.status='approved' AND e.process_id IN (${processPlaceholders})
           AND e.work_date>=? AND e.work_date<?
@@ -316,7 +317,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
     const p = ids.map(() => '?').join(',');
     const rows = await query(
-      `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,maximum_output,standard_output
+      `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,machine_time_hours,${supportsPhysicalDeduction ? 'physical_deduction_hours' : 'NULL AS physical_deduction_hours'},maximum_output,standard_output
          FROM machine_production_events
         WHERE status='approved' AND id IN (${p})`,
       ids
@@ -385,6 +386,30 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     const process = processByCode.get(code);
     data.processId = process ? Number(process.id) : null;
     data.processName = process?.process_name || code;
+    // Seed each page from earlier eligible reports in the same snapshot.
+    // No process-global state or client-supplied event IDs.
+    const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
+    if (page && page.afterId > 0 && code === 'GC' && eventIds.length) {
+      for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+        const prior = await query(
+          `SELECT DISTINCT ml.machine_event_id
+             FROM production_report_machine_lines ml
+             JOIN production_reports pr ON pr.id=ml.report_id
+            WHERE pr.id <= ? AND pr.process_id = ?
+              AND pr.work_date >= ? AND pr.work_date < ?
+              AND LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
+              AND UPPER(COALESCE(pr.operation_mode, '')) = 'MACHINE'
+              AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
+              AND ml.machine_event_id IN (${ids.map(() => '?').join(',')})`,
+          [page.afterId, data.processId, start, next, ...ids]
+        );
+        for (const row of prior) {
+          const id = Number(row.machine_event_id);
+          if (eventMap.has(id)) machineAccountingContext.seenEvents.add(id);
+          machineAccountingContext.seenDeductionKeys.add('EVENT:' + id);
+        }
+      }
+    }
     data.reports = (reportsByProcess.get(code) || [])
       .map((report) => {
         const reportId = Number(report.id);
@@ -426,7 +451,8 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
               actual_time: report.actual_time,
               deduction_time: report.deduction_time
             },
-            eventMap
+            eventMap,
+            machineAccountingContext
           );
         }
         return {
