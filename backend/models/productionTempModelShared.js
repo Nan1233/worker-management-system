@@ -60,7 +60,12 @@ const queryWithLockRetry = async (executor, sql, params = []) => {
             // A TiDB deadlock can abort the whole transaction. Never replay an
             // individual statement within that transaction: the owning caller
             // must roll back and retry the complete approval/submission unit.
-            if (executor?.__ktcTransactionActive || !isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
+            // Outside a transaction, only plain reads are safe to replay.
+            // A failed write acknowledgement does not prove the write failed;
+            // retrying INSERT/UPDATE/DELETE could duplicate its effects.
+            const readOnly = /^\s*SELECT\b/i.test(effectiveSql)
+                && !/\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b/i.test(effectiveSql);
+            if (executor?.__ktcTransactionActive || !readOnly || !isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
             // 250, 500, 1000, 1500, 2000, 2500 ms. Keep the final retry bounded.
             await sleep(Math.min(250 * (attempt + 1), 2500));
         }
