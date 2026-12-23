@@ -12,7 +12,11 @@ const calculateMachineLineDeductionHours = ({ line, lineDeductions, legacyMachin
     ...(Array.isArray(lineDeductions) ? lineDeductions.map(item => valid(item?.hours)) : [null])];
   if (parts.some(value => value === null)) return null;
   const [direct, minutes, legacy, ...details] = parts;
-  return Math.max(0, direct, minutes / 60, legacy, ...details);
+  // Detail entries are independent deductions: sum them before comparing
+  // with the alternate stored/minute/legacy representations.
+  const detailTotal = details.reduce((sum, hours) => sum + hours, 0);
+  return Number.isFinite(detailTotal)
+    ? Math.max(0, direct, minutes / 60, legacy, detailTotal) : null;
 };
 
 module.exports = { calculateMachineLineDeductionHours };

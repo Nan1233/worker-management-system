@@ -388,3 +388,14 @@ test('GC legacy single-machine deduction cannot erase invalid explicit report sn
   assert.equal(result.netHours,null);
  }
 });
+
+
+test('GC monthly physical accounting preserves summed detailed deductions',()=>{
+ const {buildGcMachineMonthlySummaries}=require('../services/gcMonthlyScoreSummary');
+ const rows=[{id:99001,process_code:'GC',status:'approved',operation_mode:'MACHINE',work_date:'2026-12-03',
+  machineLines:[{id:101,machine_time_hours:8,deduction_time_hours:0.5,deductions_json:'[{"hours":0.75},{"hours":0.5}]'}]}];
+ const [summary]=buildGcMachineMonthlySummaries(rows,new Map());
+ assert.equal(summary.machine_hours,8);
+ assert.equal(summary.machine_deduction_hours,1.25);
+ assert.equal(summary.net_machine_hours,6.75);
+});
