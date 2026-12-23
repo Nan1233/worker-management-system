@@ -16,8 +16,13 @@ function addGiaCongPhysicalMachineHours({ line, events, seenEvents, grossHours }
     // A broken physical-event reference is unknown, not zero or legacy labor.
     grossHours = null;
   } else {
+    // Missing or malformed legacy physical duration is not a measured zero.
+    // Do not substitute worker participation or silently omit this machine.
+    const hours = line.excel_machine_time_hours ?? line.machine_time_hours;
     if (grossHours !== null) {
-      grossHours += Math.max(0, Number(line.excel_machine_time_hours ?? line.machine_time_hours) || 0);
+      grossHours = hours == null || String(hours).trim() === ''
+        || !Number.isFinite(Number(hours)) || Number(hours) < 0
+        ? null : grossHours + Number(hours);
     }
   }
   return { grossHours, hasPhysicalEvent: Boolean(event), eventId };

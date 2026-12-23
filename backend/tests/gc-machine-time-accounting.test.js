@@ -337,3 +337,21 @@ test('GC monthly physical summary fails closed for approved MACHINE report witho
  assert.equal(result.machine_deduction_hours,null);
  assert.equal(result.net_machine_hours,null);
 });
+
+
+test('GC legacy physical line with unknown duration poisons monthly physical total, not worker credit',()=>{
+ const {buildGcMachineMonthlySummaries}=require('../services/gcMonthlyScoreSummary');
+ const rows=[{id:3001,process_code:'GC',status:'approved',operation_mode:'MACHINE',work_date:'2026-12-01',machineLines:[{id:1,machine_time_hours:null,deduction_time_hours:0,deductions_json:'[]'}]},
+ {id:3002,process_code:'GC',status:'approved',operation_mode:'MACHINE',work_date:'2026-12-02',machineLines:[{id:2,machine_time_hours:8,deduction_time_hours:0,deductions_json:'[]'}]}];
+ const [summary]=buildGcMachineMonthlySummaries(rows,new Map());
+ assert.equal(summary.machine_hours,null);
+ assert.equal(summary.net_machine_hours,null);
+});
+
+test('GC physical legacy line rejects negative and nonnumeric durations without inventing zero',()=>{
+ for(const hours of [null,'',-1,'bad']){
+  const result=buildGiaCongMachineAccounting({operation_mode:'MACHINE',machineLines:[{id:1,machine_time_hours:hours,deduction_time_hours:0,deductions_json:'[]'}]},new Map());
+  assert.equal(result.grossHours,null,String(hours));
+  assert.equal(result.netHours,null,String(hours));
+ }
+});
