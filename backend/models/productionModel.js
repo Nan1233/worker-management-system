@@ -9,10 +9,15 @@ async function assertNotXlbvLegacyWrite(processId, reportId = null) {
     const [rows] = await db.promise().query(
         reportId == null
             ? "SELECT p.process_code FROM processes p WHERE p.id=? LIMIT 1"
-            : "SELECT p.process_code FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE r.id=? LIMIT 1",
+            : "SELECT p.process_code, r.extra_data FROM production_reports r LEFT JOIN processes p ON p.id=r.process_id WHERE r.id=? LIMIT 1",
         [reportId == null ? processId : reportId]
     );
-    if (!rows.length || String(rows[0].process_code || '').trim().toUpperCase() === 'XLBV') {
+    const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+    const hasSavedXlbvMapping = reportId != null && rows.length > 0
+        && Object.prototype.hasOwnProperty.call(parseExtraData(rows[0].extra_data, true), 'xlbv_mapping_v1');
+    if (!rows.length || !rows[0].process_code
+        || String(rows[0].process_code || '').trim().toUpperCase() === 'XLBV'
+        || hasSavedXlbvMapping) {
         const error = new Error('Legacy approved write cannot modify XLBV or an unknown report');
         error.status = 422;
         error.code = 'XLBV_LEGACY_WRITE_BLOCKED';
