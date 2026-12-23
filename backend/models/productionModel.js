@@ -2,6 +2,33 @@ const db = require("../config/db");
 const { callbackQuery } = require("../utils/callbackQuery");
 
 
+
+// Legacy writes do not carry the validated XLBV mapping or approval snapshot.
+// Reject them rather than bypassing the canonical temp -> approval workflow.
+async function assertNotXlbvLegacyWrite(processId, reportId = null) {
+    const [rows] = await db.promise().query(
+        reportId == null
+            ? "SELECT p.process_code FROM processes p WHERE p.id=? LIMIT 1"
+            : "SELECT p.process_code FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE r.id=? LIMIT 1",
+        [reportId == null ? processId : reportId]
+    );
+    if (!rows.length || String(rows[0].process_code || '').trim().toUpperCase() === 'XLBV') {
+        const error = new Error('Legacy approved write cannot modify XLBV or an unknown report');
+        error.status = 422;
+        error.code = 'XLBV_LEGACY_WRITE_BLOCKED';
+        error.isPublic = true;
+        throw error;
+    }
+    if (reportId != null && processId != null) {
+        const [target] = await db.promise().query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [processId]);
+        if (!target.length || String(target[0].process_code || '').trim().toUpperCase() === 'XLBV') {
+            const error = new Error('Legacy approved write cannot change a report into XLBV');
+            error.status = 422; error.code = 'XLBV_LEGACY_WRITE_BLOCKED'; error.isPublic = true;
+            throw error;
+        }
+    }
+}
+
 const Production = {
 
 
@@ -9,7 +36,8 @@ const Production = {
 // TẠO BÁO CÁO ĐÃ DUYỆT
 // =================================
 
-create(data){
+async create(data){
+    await assertNotXlbvLegacyWrite(data.process_id);
 
     const sql = `
 
@@ -316,7 +344,8 @@ getById(id){
 // UPDATE
 // =================================
 
-update(id,data){
+async update(id,data){
+    await assertNotXlbvLegacyWrite(data.process_id, id);
 
 
     const sql = `
@@ -474,7 +503,8 @@ update(id,data){
 // DELETE
 // =================================
 
-delete(id){
+async delete(id){
+    await assertNotXlbvLegacyWrite(null, id);
 
 
     return callbackQuery(db, `
