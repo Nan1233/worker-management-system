@@ -294,21 +294,36 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
     const alreadyApproved = await loadAlreadyApproved(reportIds);
     if (alreadyApproved) return alreadyApproved;
 
-    // Keep preapproval writers inside the same per-batch queue as approval.
-    // Previously they ran before acquiring this queue, allowing two requests
-    // for the same report batch to interleave their legacy/event writes.
-    await approvalStage("ensureLegacyMachineLines", () => ensureLegacyMachineLines(targets));
-    await approvalStage("repairMachineLineReferences", () => repairMachineLineReferences(targets));
-    await approvalStage("linkMatchingApprovedMachineEvents", () => linkMatchingApprovedMachineEvents(targets));
-
+    // All preapproval writes and approved-report writes use ONE database
+    // transaction. The approval model supports an externally owned connection
+    // and defers notifications through postCommitCallbacks.
     for (const delay of [0, 250, 750]) {
       if (delay) await sleep(delay);
+      const connection = await (acquireConnection || getConnection)();
+      const postCommitCallbacks = [];
       try {
-        return await approvalModel.approveSelected(targets, reviewerId, isAdmin, options);
+        await beginTransaction(connection);
+        const transactionExecutor = {
+          query: async (sql, params = []) => [await transactionQuery(connection, sql, params)],
+        };
+        const transactionModel = defaultReviewModel.createReviewModel(transactionExecutor);
+        await approvalStage("ensureLegacyMachineLines", () => ensureLegacyMachineLines(targets, transactionModel, transactionExecutor));
+        await approvalStage("repairMachineLineReferences", () => repairMachineLineReferences(targets, transactionModel));
+        await approvalStage("linkMatchingApprovedMachineEvents", () => linkMatchingApprovedMachineEvents(targets, transactionModel, connection));
+        const result = await approvalModel.approveSelected(targets, reviewerId, isAdmin, {
+          ...options, connection, postCommitCallbacks,
+        });
+        await commit(connection);
+        // Notifications must never run before the owning transaction commits.
+        for (const callback of postCommitCallbacks) await callback();
+        return result;
       } catch (error) {
+        if (connection.__ktcTransactionActive) await rollback(connection);
         if (!isLockWaitTimeout(error)) throw error;
         const recovered = await loadAlreadyApproved(reportIds);
         if (recovered) return recovered;
+      } finally {
+        connection.release();
       }
     }
     const error = new Error("Yêu cầu duyệt báo cáo đang bị yêu cầu khác xử lý. Vui lòng thử lại.");
