@@ -2,6 +2,7 @@ const db = require("../config/db");
 const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require("../services/gcMonthlyScoreSummary");
 const { loadGcMonthlyMachineAccounting, gcMonthlyWorkerProjection } = require("../services/gcMonthlyAccountingData");
 const { buildSx3MonthlySummaries } = require("../services/sx3MonthlySummary");
+const { buildMaiDoMonthlySummaries, buildInspectionMonthlySummaries, buildCommonProcessMonthlySummaries } = require("../services/maiDoMonthlySummary");
 const { dashboardSummaryCache: dashboardCache, invalidateDashboardCache } = require("../services/dashboardSummaryCache");
 
 
@@ -67,6 +68,18 @@ exports.getSummary = async (req, res, next) => {
     // SX3 score is unavailable, independently of its operational completion ratio.
     const [sx3Rows] = await db.promise().query(`SELECT r.id,r.worker_id,w.worker_code,p.process_code,r.process_id,r.status,r.work_date,r.actual_time,r.total_time,r.deduction_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id WHERE p.process_code='SX3' AND r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports child WHERE JSON_UNQUOTE(JSON_EXTRACT(child.extra_data,'$.split_from_report_id'))=CAST(r.id AS CHAR)) ${scope.clause}`,[from,to,...scope.params]);
     payload.data.sx3_monthly_summary=buildSx3MonthlySummaries(sx3Rows);
+    // Reuse approved monthly worker summaries sourced from the same scoped reports.
+    // Keep SX3 and GC in their existing independent accounting services.
+    const [monthlyWorkerRows] = await db.promise().query(`SELECT r.*,p.process_code,w.worker_code
+      FROM production_reports r
+      JOIN processes p ON p.id=r.process_id
+      JOIN workers w ON w.id=r.worker_id
+      WHERE UPPER(p.process_code) IN ('MAI','DO','K1','K2','CAN','EP','XLBV')
+        AND r.work_date BETWEEN ? AND ?
+        ${officialReportSql("r")} ${scope.clause}`,[from,to,...scope.params]);
+    payload.data.mai_do_monthly_summary=buildMaiDoMonthlySummaries(monthlyWorkerRows);
+    payload.data.inspection_monthly_summary=buildInspectionMonthlySummaries(monthlyWorkerRows);
+    payload.data.common_process_monthly_summary=buildCommonProcessMonthlySummaries(monthlyWorkerRows);
     // Expose independent GC monthly facts without replacing attendance-group KPIs.
     const [gcRows] = await db.promise().query(`SELECT r.*,w.worker_code,p.process_code, ${gcMonthlyWorkerProjection('r')} FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id ${gcWorkerGroupJoin} WHERE UPPER(p.process_code)='GC' AND r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause}`,[from,to,...scope.params]);
     const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,gcRows);
