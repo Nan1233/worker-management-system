@@ -14,7 +14,7 @@ Module._load = function(name, ...rest) {
 let helpers;
 try { helpers = require('../controllers/userControllerExtras')._importTest; }
 finally { Module._load = load; }
-const {readImportSheet,parseImportRows,planImport} = helpers;
+const {readImportSheet,parseImportRows,planImport,MAX_IMPORT_DB_QUERIES} = helpers;
 const actor = {role:'manager',id:'90'};
 const processes = [{id:1,process_code:'MAI',process_name:'Mài'},{id:2,process_code:'DO',process_name:'Đo'}];
 const header = ['ID','Tên đăng nhập','Họ và tên','Vai trò','Mã công nhân','Số điện thoại','Bộ phận','Vị trí','% học việc','Công đoạn','Trạng thái','Mật khẩu'];
@@ -71,20 +71,29 @@ test('explicit parameter placeholders rather than mysql2 nested array syntax',()
 });
 
 async function runController(rows, options={}) {
-  const events=[]; let nextId=100;
+  const events=[]; let nextId=100; const insertedUsers=[], insertedWorkers=[]; let calls=0;
   const connection={
-    async beginTransaction(){events.push('begin')},
-    async commit(){events.push('commit')},
-    async rollback(){events.push('rollback')},
+    async beginTransaction(){events.push('begin');calls++},
+    async commit(){events.push('commit');calls++;if(options.commitFail)throw new Error('commit response lost')},
+    async rollback(){events.push('rollback');calls++;if(options.rollbackFail)throw new Error('rollback failure')},
     async release(){events.push('release')},
     async query(sql,params=[]){
       events.push({sql,params});
+      if(++calls>50)throw new Error('Too many subrequests');
+      if(sql.startsWith('SELECT id,username,role'))return[insertedUsers];
+      if(sql.startsWith('SELECT id,user_id,worker_code'))return[insertedWorkers];
       if(sql.startsWith('SELECT id,process_code'))return[processes];
       if(sql.startsWith('SELECT u.id,u.username'))return[options.users||[]];
       if(sql.startsWith('SELECT worker_id'))return[options.assignments||[]];
       if(sql.startsWith('SELECT manager_id'))return[[{manager_id:actor.id,process_id:1},{manager_id:actor.id,process_id:2}]];
       if(options.fail && sql.startsWith('INSERT INTO workers'))throw new Error('simulated failure');
-      if(sql.startsWith('INSERT INTO '))return[{insertId:nextId++}];
+      if(sql.startsWith('INSERT INTO users')) {
+        for(let i=0;i<params.length;i+=5)insertedUsers.push({id:String(nextId+=7),username:params[i],role:params[i+3]});
+      }
+      if(sql.startsWith('INSERT INTO workers')) {
+        for(let i=0;i<params.length;i+=7)insertedWorkers.push({id:String(nextId+=11),user_id:params[i],worker_code:params[i+1]});
+      }
+      if(options.failAt && sql.startsWith(options.failAt))throw new Error('simulated failure');
       return[{}];
     }
   };
@@ -103,7 +112,7 @@ async function runController(rows, options={}) {
   const sh=sheet(rows),bytes=await sh.workbook.xlsx.writeBuffer();
   const res={statusCode:200,status(n){this.statusCode=n;return this},json(body){this.body=body;return this}};
   await handler({user:actor,body:{file_base64:Buffer.from(bytes).toString('base64')}},res);
-  return {res,events};
+  return {res,events,calls,insertedUsers,insertedWorkers};
 }
 test('controller performs no writes for unchanged file; commits and releases',async()=>{
   const {res,events}=await runController([row()],{users:[current()],assignments:[{worker_id:'1',process_id:1}]});
@@ -123,4 +132,55 @@ test('controller creates one worker with generated bcrypt credential and explici
 test('controller rolls back on write error, never commits partial import',async()=>{
   const {res,events}=await runController([row('','w002','002')],{fail:true});
   assert.equal(res.statusCode,500);assert.ok(events.includes('rollback'));assert.ok(!events.includes('commit'));assert.equal(events.at(-1),'release');
+});
+
+
+test('14 new workers fit 50 subrequests and resolve non-consecutive IDs',async()=>{
+  const rows=Array.from({length:14},(_,i)=>row('','new'+i,String(7000+i)));
+  const {res,events,calls,insertedWorkers}=await runController(rows);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.created,14);
+  assert.ok(calls<=MAX_IMPORT_DB_QUERIES+2);
+  assert.equal(events.filter(e=>e.sql?.startsWith('INSERT INTO users')).length,1);
+  assert.equal(events.filter(e=>e.sql?.startsWith('INSERT INTO workers')).length,1);
+  const links=events.find(e=>e.sql?.startsWith('INSERT INTO worker_processes'));
+  assert.deepEqual(links.params,insertedWorkers.flatMap(w=>[w.id,1]));
+});
+test('100 existing changes use bounded CASE updates and bulk assignment/revocation',async()=>{
+  const users=Array.from({length:100},(_,i)=>current(String(i+1),'w'+i,String(8000+i)));
+  const rows=users.map(u=>row(u.id,u.username,u.worker_code,'Đo','inactive',70));
+  const assignments=users.map(u=>({worker_id:u.worker_id,process_id:1}));
+  const {res,events,calls}=await runController(rows,{users,assignments});
+  assert.equal(res.statusCode,200);assert.equal(res.body.updated,100);
+  assert.ok(calls<=MAX_IMPORT_DB_QUERIES+2);
+  assert.equal(events.filter(e=>e.sql?.startsWith('UPDATE users SET')).length,1);
+  assert.equal(events.filter(e=>e.sql?.startsWith('UPDATE workers SET')).length,1);
+  assert.equal(events.filter(e=>e.sql?.startsWith('UPDATE user_sessions SET')).length,1);
+  assert.equal(events.filter(e=>e.sql?.startsWith('DELETE FROM worker_processes')).length,1);
+});
+test('late failure rolls back; rollback failure exposes uncertain outcome',async()=>{
+  const rows=[row('','w002','002')];
+  for(const rollbackFail of [false,true]){
+    const {res,events}=await runController(rows,{failAt:'INSERT INTO worker_processes',rollbackFail});
+    assert.equal(res.statusCode,rollbackFail?503:500);
+    if(rollbackFail)assert.equal(res.body.code,'USER_IMPORT_OUTCOME_UNKNOWN');
+    assert.ok(events.includes('rollback'));assert.ok(!events.includes('commit'));
+  }
+});
+
+test('commit response loss never claims rollback or safe retry',async()=>{
+  const {res,events}=await runController([row('','w002','002')],{commitFail:true});
+  assert.equal(res.statusCode,503);
+  assert.equal(res.body.code,'USER_IMPORT_OUTCOME_UNKNOWN');
+  assert.ok(events.includes('rollback'));
+});
+test('representative 1831-row workbook: 1817 unchanged and 14 new',async()=>{
+  const users=Array.from({length:1817},(_,i)=>current(String(i+1),'w'+i,String(10000+i)));
+  const rows=users.map(u=>row(u.id,u.username,u.worker_code));
+  rows.push(...Array.from({length:14},(_,i)=>row('','new'+i,String(7000+i))));
+  const assignments=users.map(u=>({worker_id:u.worker_id,process_id:1}));
+  const {res,calls}=await runController(rows,{users,assignments});
+  assert.equal(res.statusCode,200);assert.equal(res.body.created,14);
+  assert.equal(res.body.unchanged,1817);
+  assert.equal(calls,11);
 });

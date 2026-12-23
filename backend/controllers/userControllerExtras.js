@@ -437,8 +437,100 @@ function planImport(rows, existing, workerAssignments, managerAssignments, actor
   return { changes, errors, unchanged, duplicates };
 }
 
+// With the existing 100-change cap, each bulk statement is bounded. Never
+// infer AUTO_INCREMENT IDs (TiDB does not guarantee consecutive allocation).
+const MAX_IMPORT_DB_QUERIES = 20;
+const placeholders = (n) => Array(n).fill('?').join(',');
+async function bulkInsert(connection, table, columns, rows) {
+  if (!rows.length) return;
+  const tuple = '(' + placeholders(columns.length) + ')';
+  await connection.query('INSERT INTO ' + table + ' (' + columns.join(',') + ') VALUES ' + rows.map(() => tuple).join(','), rows.flat());
+}
+async function bulkPatch(connection, table, key, fields, changes) {
+  const relevant = changes.filter(item => Object.keys(item.patch).length);
+  if (!relevant.length) return;
+  const clauses = [], params = [];
+  for (const field of fields) {
+    const items = relevant.filter(item => Object.hasOwn(item.patch, field));
+    if (!items.length) continue;
+    clauses.push(field + ' = CASE ' + key + ' ' + items.map(() => 'WHEN ? THEN ?').join(' ') + ' ELSE ' + field + ' END');
+    for (const item of items) params.push(item.id, item.patch[field]);
+  }
+  if (!clauses.length) return;
+  await connection.query('UPDATE ' + table + ' SET ' + clauses.join(',') + ' WHERE ' + key + ' IN (' + placeholders(relevant.length) + ')', [...params, ...relevant.map(item => item.id)]);
+}
+async function bulkAssignments(connection, table, key, changes) {
+  const replacements = changes.filter(item => item.replace);
+  if (replacements.length) await connection.query('DELETE FROM ' + table + ' WHERE ' + key + ' IN (' + placeholders(replacements.length) + ')', replacements.map(item => item.id));
+  await bulkInsert(connection, table, [key,'process_id'], changes.flatMap(item => item.processIds.map(id => [item.id,id])));
+}
+function uniqueLookup(rows, field, expected) {
+  const result = new Map();
+  for (const row of rows) {
+    const key = String(row[field]);
+    if (!expected.has(key)) continue;
+    if (result.has(key) || row.id == null) throw new Error('Import identity lookup is ambiguous');
+    result.set(key,row);
+  }
+  if (result.size !== expected.size) throw new Error('Import identity lookup is incomplete');
+  return result;
+}
+async function writeImportPlan(connection, changes) {
+  const fresh = changes.filter(item => !item.target);
+  const existing = changes.filter(item => item.target);
+  const userPatches = [], workerPatches = [], revokeIds = [];
+  // Finish all expensive credential work before the first SQL write.
+  const newUsers = [];
+  for (const item of fresh) {
+    const hash = await bcrypt.hash(item.password || crypto.randomBytes(32).toString('hex'),10);
+    newUsers.push([item.user.username,hash,item.user.full_name,item.role,item.user.status]);
+  }
+  for (const item of existing) {
+    const patch = {...item.userPatch};
+    if (item.password) patch.password = await bcrypt.hash(item.password,10);
+    userPatches.push({id:item.target.id,patch});
+    if (item.worker) workerPatches.push({id:item.target.worker_id,patch:item.workerPatch});
+    if (item.password || patch.status === 'inactive') revokeIds.push(item.target.id);
+  }
+  await bulkInsert(connection,'users',['username','password','full_name','role','status'],newUsers);
+  let usersByName = new Map(), workersByUser = new Map();
+  if (fresh.length) {
+    const names = fresh.map(item => item.user.username);
+    const [users] = await connection.query('SELECT id,username,role FROM users WHERE username IN (' + placeholders(names.length) + ')',names);
+    usersByName = uniqueLookup(users,'username',new Set(names));
+    for (const item of fresh) {
+      if (usersByName.get(item.user.username).role !== item.role) throw new Error('Import user role mismatch');
+    }
+    const workers = fresh.filter(item => item.worker);
+    const workerRows = workers.map(item => {
+      const w = item.worker;
+      return [usersByName.get(item.user.username).id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status];
+    });
+    if (workerRows.length) {
+      await bulkInsert(connection,'workers',['user_id','worker_code','phone','department','position','training_percent','status'],workerRows);
+      const ids = workerRows.map(row => row[0]);
+      const [found] = await connection.query('SELECT id,user_id,worker_code FROM workers WHERE user_id IN (' + placeholders(ids.length) + ')',ids);
+      workersByUser = uniqueLookup(found,'user_id',new Set(ids.map(String)));
+      for (const row of workerRows) if (String(workersByUser.get(String(row[0])).worker_code) !== row[1]) throw new Error('Import worker code mismatch');
+    }
+  }
+  await bulkPatch(connection,'users','id',['username','full_name','status','password'],userPatches);
+  await bulkPatch(connection,'workers','id',['worker_code','phone','department','position','training_percent','status'],workerPatches);
+  const workerLinks=[], managerLinks=[];
+  for (const item of changes) {
+    if (item.target && !item.assignmentsChanged) continue;
+    const userId = item.target?.id ?? usersByName.get(item.user.username).id;
+    const id = item.worker ? (item.target?.worker_id ?? workersByUser.get(String(userId)).id) : userId;
+    (item.worker ? workerLinks : managerLinks).push({id,replace:!!item.target,processIds:item.processIds});
+  }
+  await bulkAssignments(connection,'worker_processes','worker_id',workerLinks);
+  await bulkAssignments(connection,'manager_processes','manager_id',managerLinks);
+  if (revokeIds.length) await connection.query('UPDATE user_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id IN (' + placeholders(revokeIds.length) + ') AND revoked_at IS NULL',revokeIds);
+  return {created:fresh.length,updated:existing.length,invalidate:existing.map(item=>item.target.id)};
+}
+
 exports.importUsersExcel = async (req, res) => {
-  let connection;
+  let connection, commitAttempted = false;
   const invalidRows = (errors) => res.status(400).json({ success:false, code:'USER_IMPORT_VALIDATION_FAILED', message:'File Excel có dữ liệu không hợp lệ: ' + errors.slice(0, 3).join('; '), errors:errors.slice(0, 20), error_count:errors.length });
   try {
     const raw = String(req.body?.file_base64 || '');
@@ -452,13 +544,18 @@ exports.importUsersExcel = async (req, res) => {
     }
     if (!sheet) return res.status(400).json({ success:false, message:'File Excel không có sheet dữ liệu' });
     connection = await db.promise().getConnection();
+    let queries = 0;
+    const importExecutor = {query(sql,params) {
+      if (++queries > MAX_IMPORT_DB_QUERIES) throw Object.assign(new Error('Import SQL budget exceeded'),{isImportBudget:true});
+      return connection.query(sql,params);
+    }};
     await connection.beginTransaction();
-    const [processRows] = await connection.query("SELECT id,process_code,process_name FROM processes WHERE status='active'");
+    const [processRows] = await importExecutor.query("SELECT id,process_code,process_name FROM processes WHERE status='active'");
     const parsed = parseImportRows(sheet, processRows, req.user);
     if (parsed.errors.length) { await connection.rollback(); return invalidRows(parsed.errors); }
-    const [existing] = await connection.query('SELECT u.id,u.username,u.full_name,u.role,u.status,w.id worker_id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status worker_status FROM users u LEFT JOIN workers w ON w.user_id=u.id');
-    const [workerAssignments] = await connection.query('SELECT worker_id,process_id FROM worker_processes');
-    const [managerAssignments] = await connection.query('SELECT manager_id,process_id FROM manager_processes');
+    const [existing] = await importExecutor.query('SELECT u.id,u.username,u.full_name,u.role,u.status,w.id worker_id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status worker_status FROM users u LEFT JOIN workers w ON w.user_id=u.id');
+    const [workerAssignments] = await importExecutor.query('SELECT worker_id,process_id FROM worker_processes');
+    const [managerAssignments] = await importExecutor.query('SELECT manager_id,process_id FROM manager_processes');
     const actorProcesses = managerAssignments.filter(a => String(a.manager_id) === String(req.user.id)).map(a => Number(a.process_id));
     const plan = planImport(parsed.rows, existing, workerAssignments, managerAssignments, req.user, actorProcesses);
     if (plan.errors.length) { await connection.rollback(); return invalidRows(plan.errors); }
@@ -467,41 +564,25 @@ exports.importUsersExcel = async (req, res) => {
       await connection.rollback();
       return res.status(422).json({ success:false, code:'USER_IMPORT_CHANGE_LIMIT', message:'Có ' + plan.changes.length + ' dòng thay đổi. Mỗi lần chỉ nhập tối đa ' + MAX_IMPORT_CHANGES + ' thay đổi để bảo đảm an toàn; hãy chia file.', changed:plan.changes.length });
     }
-    let created = 0, updated = 0;
-    const invalidate = [];
-    for (const item of plan.changes) {
-      if (item.target) {
-        const target = item.target;
-        if (item.password) item.userPatch.password = await bcrypt.hash(item.password, 10);
-        const u = buildUpdateSet(item.userPatch), w = buildUpdateSet(item.workerPatch);
-        if (u) await connection.query('UPDATE users SET ' + u.sql + ' WHERE id=?', [...u.values,target.id]);
-        if (w) await connection.query('UPDATE workers SET ' + w.sql + ' WHERE user_id=?', [...w.values,target.id]);
-        if (item.assignmentsChanged) await replaceProcessAssignments(connection,item.role,target.id,target.worker_id,item.processIds);
-        if (item.password || item.userPatch.status === 'inactive') await revokeAllUserFamilies(target.id,{executor:connection});
-        invalidate.push(target.id); updated++;
-      } else {
-        const password = item.password || crypto.randomBytes(32).toString('hex');
-        const hash = await bcrypt.hash(password,10);
-        const [u] = await connection.query('INSERT INTO users (username,password,full_name,role,status) VALUES (?,?,?,?,?)',[item.user.username,hash,item.user.full_name,item.role,item.user.status]);
-        let workerId = null;
-        if (item.worker) {
-          const w = item.worker;
-          const [result] = await connection.query('INSERT INTO workers (user_id,worker_code,phone,department,position,training_percent,status) VALUES (?,?,?,?,?,?,?)',[u.insertId,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status]);
-          workerId = result.insertId;
-        }
-        await replaceProcessAssignments(connection,item.role,u.insertId,workerId,item.processIds); created++;
-      }
-    }
+    const {created,updated,invalidate} = await writeImportPlan(importExecutor,plan.changes);
+    commitAttempted = true;
     await connection.commit();
     for (const id of invalidate) { clearWorkerProfile(id); deleteCachedAuthUser(id); }
     return res.json({ success:true, message:'Đã nhập Excel: ' + created + ' thêm mới, ' + updated + ' cập nhật, ' + plan.unchanged + ' không thay đổi, ' + plan.duplicates + ' dòng lặp bỏ qua', created, updated, unchanged:plan.unchanged, duplicates:plan.duplicates });
   } catch (error) {
-    if (connection) try { await connection.rollback(); } catch (_) {}
+    let rollbackFailed = false;
+    if (connection) try { await connection.rollback(); } catch (_) { rollbackFailed = true; }
+    if (rollbackFailed || commitAttempted) {
+      console.error('[KTC][IMPORT] transaction outcome unknown; reconcile before retry', {requestId:req.id || req.requestId || null});
+      return res.status(503).json({success:false,code:'USER_IMPORT_OUTCOME_UNKNOWN',message:'Chưa xác nhận được trạng thái giao dịch. Vui lòng kiểm tra dữ liệu trước khi thử lại.'});
+    }
+    if (error.isSubrequestLimit || error.isImportBudget) return res.status(503).json({success:false,code:'USER_IMPORT_RESOURCE_LIMIT',message:'Vượt giới hạn xử lý nhập nhân sự; giao dịch chưa được lưu.'});
     if (error.status === 400 || error.status === 413) return res.status(error.status).json({success:false,message:error.message});
-    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({success:false,code:'USER_IMPORT_CONFLICT',message:'Tên đăng nhập hoặc mã công nhân đã tồn tại; không nhập dữ liệu'});
+    if (error.code === 'ER_DUP_ENTRY' || Number(error.errno) === 1062) return res.status(409).json({success:false,code:'USER_IMPORT_CONFLICT',message:'Tên đăng nhập hoặc mã công nhân đã tồn tại; không nhập dữ liệu'});
     return publicError(res,error,'Không thể nhập Excel nhân sự');
   } finally { if (connection) await connection.release(); }
 };
 
 // Internal pure helpers for regression tests; no route exposure.
-exports._importTest = { readImportSheet, parseImportRows, planImport, MAX_IMPORT_CHANGES };
+exports._importTest = { readImportSheet, parseImportRows, planImport, writeImportPlan, MAX_IMPORT_CHANGES, MAX_IMPORT_DB_QUERIES };
+
