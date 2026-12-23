@@ -19,11 +19,12 @@ const { validateEncodedGcMachineProduct } = require("../utils/productMachineElig
 const { queryWithOptionalGcWorkType } = require("../utils/gcMachineWorkType");
 const { createStandardResolver } = require("./standardResolutionService");
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
+const { shortageHours, validateK2Hours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
     const standardResolver = injectedStandardResolver || createStandardResolver({ query });
 
-    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false }) => {
+    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null }) => {
         // An empty machine-line list is valid when there is no machine data to
         // validate. The caller decides whether a process requires a machine.
         // This is important for edit flows: the update model may pass an empty
@@ -34,6 +35,8 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         }
 
         const errors = {};
+        const k2 = Number(processId) === 5 && report ? shortageHours(report.extra_data) : {present:false,valid:true};
+        if (!k2.valid || (k2.present && (!validateK2Hours(report).valid || machineLines.length !== 1))) return {valid:false,lines:[],totals:null,errors:{machine_lines:'Hợp đồng giờ Kiểm 2 không hợp lệ'}};
         if (machineLines.length > maxMachines) {
             errors.machine_lines = `Chỉ được chọn tối đa ${maxMachines} máy`;
             return { valid: false, lines: [], totals: null, errors };
@@ -274,7 +277,8 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             const actualTimeHours = Number.isFinite(rawActualTimeHours) && line.actual_time_hours !== undefined && line.actual_time_hours !== null
                 ? Math.max(0, rawActualTimeHours)
                 : Math.max(0, (Number(line.machine_time_hours) || 0) - deductionTimeHours);
-            const machineTimeHours = actualTimeHours + deductionTimeHours;
+            const machineTimeHours = k2.present ? actualTimeHours + k2.value : actualTimeHours + deductionTimeHours;
+            if (k2.present && [[line.machine_time_hours,machineTimeHours],[report.total_time,machineTimeHours],[report.actual_time,actualTimeHours],[report.deduction_time,deductionTimeHours],[line.deduction_time_hours,deductionTimeHours]].some(([a,b])=>a==null || a==='' || !Number.isFinite(Number(a)) || Math.abs(Number(a)-b)>0.02)) { errors[`machine_lines.${index}.hours`] = 'Giờ Kiểm 2 không khớp snapshot'; continue; }
 
             for (const item of rawDefects) {
                 const match = resolveDefect(item);
@@ -292,7 +296,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
 
             if (normalizedDefects.length !== rawDefects.length) continue;
-            const calculatedNgQuantity = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+            const calculatedNgQuantity = k2.present ? countedNg(normalizedDefects) : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
 
             if (!machineCode || !productCode) {
                 errors[`machine_lines.${index}`] = `Dòng máy ${index + 1} thiếu máy hoặc sản phẩm`;
@@ -381,7 +385,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 ok: okQuantity,
                 defects: normalizedDefects
             });
-            const countedOutput = outputMetrics.actualOutput;
+            const countedOutput = k2.present ? okQuantity + calculatedNgQuantity : outputMetrics.actualOutput;
             const earnedStandardHours = standardOutput > 0 ? countedOutput / standardOutput : 0;
             if (okQuantity > maximumOkOutput + 0.0001) {
                 errors[`machine_lines.${index}.output`] =
