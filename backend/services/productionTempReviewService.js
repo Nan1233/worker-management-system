@@ -301,6 +301,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       if (delay) await sleep(delay);
       const connection = await (acquireConnection || getConnection)();
       const postCommitCallbacks = [];
+      let retryableConflict = false;
       try {
         await beginTransaction(connection);
         const transactionExecutor = {
@@ -327,10 +328,15 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       } catch (error) {
         if (connection.__ktcTransactionActive) await rollback(connection);
         if (!isLockWaitTimeout(error)) throw error;
-        const recovered = await loadAlreadyApproved(reportIds);
-        if (recovered) return recovered;
+        retryableConflict = true;
       } finally {
         connection.release();
+      }
+      // Read recovery state only AFTER releasing the failed transaction's
+      // connection. A one-connection pool would otherwise deadlock here.
+      if (retryableConflict) {
+        const recovered = await loadAlreadyApproved(reportIds);
+        if (recovered) return recovered;
       }
     }
     const error = new Error("Yêu cầu duyệt báo cáo đang bị yêu cầu khác xử lý. Vui lòng thử lại.");
