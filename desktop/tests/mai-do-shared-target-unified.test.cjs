@@ -1,0 +1,21 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { calculateProductionMetrics } = require('../electron/productionCalculationEngine.cjs');
+
+for (const process_code of ['MAI', 'DO']) {
+  test(process_code + ' worker target uses historical training and net hours', () => {
+    const report = { process_code, total_time: 9, deduction_time: 1, actual_time: 8,
+      standard_output: 100, training_percent_snapshot: 80, actual_output: 640, tt_ok: 640, tt_ng: 0 };
+    const plain = calculateProductionMetrics(report);
+    assert.equal(plain.plannedOutput, 640);
+    assert.equal(plain.achievement, plain.adjustedOutput / 640);
+    const machine = calculateProductionMetrics({ ...report, actual_time: 0,
+      machinePerformance: { machine_count: 1, maximum_output: 900 } });
+    assert.equal(machine.plannedOutput, 640);
+    assert.equal(machine.achievement, machine.adjustedOutput / 640);
+    const missing = calculateProductionMetrics({ ...report, training_percent_snapshot: null });
+    assert.equal(missing.plannedOutput, null);
+    assert.equal(missing.achievement, null);
+  });
+}

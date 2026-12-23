@@ -1,6 +1,7 @@
 'use strict';
 
 const {
+  calculateMaiDoTarget,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
@@ -222,6 +223,15 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     plannedOutput = standard !== null && actualTime !== null && factor !== null
       ? standard * actualTime * factor
       : null;
+  }
+
+  if (['MAI','DO'].includes(normalizeCode(report.process_code))) {
+    const net = hasMachinePerformance && actualTime === 0 && workingTime !== null
+      && deductionTime !== null && workingTime >= deductionTime
+      ? workingTime - deductionTime : actualTime;
+    ({plannedOutput, achievement} = calculateMaiDoTarget({
+      hours: net, hourlyStandard: standard, factor, output: adjustedOutput
+    }));
   }
 
   if(sx3){
