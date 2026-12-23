@@ -70,9 +70,12 @@ function machineLineRow(report, line, reportLevelDeductions = [], allowReportTot
     : Math.max(0, toNumber(line.machine_time_hours));
   // Worker rows use canonical participation time. Physical event time is
   // stored once per event and must not replace or multiply worker credit.
-  const machineHours = Math.max(0, toNumber(line.machine_time_hours));
+  const hasWorkerHours = line.machine_time_hours !== null && line.machine_time_hours !== undefined && String(line.machine_time_hours).trim() !== '' && Number.isFinite(Number(line.machine_time_hours)) && Number(line.machine_time_hours) >= 0;
+  const machineHours = hasWorkerHours ? Number(line.machine_time_hours) : null;
+  if (!hasWorkerHours) warnings.push('WORKER_PARTICIPATION_HOURS_MISSING');
   if (hasPhysicalEvent && (physicalMachineHours === null || physicalMachineHours <= 0)) warnings.push('PHYSICAL_MACHINE_EVENT_TIME_MISSING');
-  const workedHours = Math.max(0, machineHours - deductionHours);
+  const workedHours = machineHours === null || deductionHours > machineHours ? null : Math.max(0, machineHours - deductionHours);
+  if (machineHours !== null && deductionHours > machineHours) warnings.push('WORKER_DEDUCTION_EXCEEDS_PARTICIPATION');
   const ok = Math.max(0, Math.round(toNumber(line.ok_quantity)));
   const ng = Math.max(0, Math.round(toNumber(line.ng_quantity)));
   const defects = normalizeDefects(line.defects ?? line.defects_json);
@@ -83,10 +86,10 @@ function machineLineRow(report, line, reportLevelDeductions = [], allowReportTot
     source: 'MACHINE_LINE',
     machine: String(line.machine_code ?? '').trim(),
     product: String(line.product_code ?? '').trim(),
-    totalHours: round2(machineHours),
-    workedHours: round2(workedHours),
+    totalHours: machineHours === null ? null : round2(machineHours),
+    workedHours: workedHours === null ? null : round2(workedHours),
     deductionHours: round2(deductionHours),
-    standard: Math.round(Math.max(0, toNumber(line.standard_output)) * workedHours * trainingFactor(report.training_percent)),
+    standard: workedHours === null ? null : Math.round(Math.max(0, toNumber(line.standard_output)) * workedHours * trainingFactor(report.training_percent)),
     ok, ng, tt: ok + ng,
     deductions, defects, warnings
   };
@@ -141,10 +144,10 @@ function missingMachineRow(report) {
   return {
     ...row,
     source: 'MACHINE_DATA_MISSING',
-    totalHours: 0,
-    workedHours: 0,
-    deductionHours: 0,
-    standard: 0,
+    totalHours: null,
+    workedHours: null,
+    deductionHours: null,
+    standard: null,
     deductions: [],
     warnings: [...row.warnings, 'MACHINE_TIME_UNAVAILABLE_NO_MACHINE_LINES']
   };

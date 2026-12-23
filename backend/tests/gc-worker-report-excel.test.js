@@ -213,8 +213,10 @@ test('GC machine report with no machine detail does not export worker hours as m
   });
   assert.equal(rows.length, 1);
   assert.equal(rows[0].source, 'MACHINE_DATA_MISSING');
-  assert.equal(rows[0].totalHours, 0);
-  assert.equal(rows[0].workedHours, 0);
+  assert.equal(rows[0].totalHours, null);
+  assert.equal(rows[0].workedHours, null);
+  assert.equal(rows[0].deductionHours, null);
+  assert.equal(rows[0].standard, null);
   assert.ok(rows[0].warnings.includes('MACHINE_TIME_UNAVAILABLE_NO_MACHINE_LINES'));
 });
 
@@ -300,4 +302,26 @@ test('linked GC machine event missing physical time does not fall back to partic
   });
   assert.equal(rows[0].totalHours, 9);
   assert.ok(rows[0].warnings.includes('PHYSICAL_MACHINE_EVENT_TIME_MISSING'));
+});
+
+test('GC machine missing lines keep blank Excel hours and achievement', async () => {
+  const missing = {...report2Machines, id:110, machineLines:[], machine_no:'GC01'};
+  const {sheet,result}=await render([missing]);
+  assert.equal(sheet.getCell('F5').value,null);
+  assert.equal(sheet.getCell('G5').value,null);
+  assert.equal(sheet.getCell('H5').value,null);
+  assert.equal(sheet.getCell('Z5').value,null);
+  assert.equal(sheet.getCell('AB5').value,null);
+  assert.ok(result.warnings.some(w=>w.code==='MACHINE_TIME_UNAVAILABLE_NO_MACHINE_LINES'));
+});
+test('GC machine line missing worker attendance does not manufacture zero credit',()=>{
+  const report={...report2Machines,deductions:[],deduction_time:0,machineLines:[{
+    id:901,machine_code:'GC01',product_code:'P1',machine_time_hours:null,
+    standard_output:100,deductions_json:'[]',ok_quantity:10,ng_quantity:0
+  }]};
+  const [row]=buildGcWorkerRows(report);
+  assert.equal(row.totalHours,null);
+  assert.equal(row.workedHours,null);
+  assert.equal(row.standard,null);
+  assert.ok(row.warnings.includes('WORKER_PARTICIPATION_HOURS_MISSING'));
 });
