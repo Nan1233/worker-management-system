@@ -17,3 +17,11 @@ test('GC worker Excel preserves missing standard and rounds valid line plan',()=
   assert.equal(row.tt,10);
  }
 });
+
+
+test('GC worker Excel prefers immutable training including zero and preserves legacy fallback',()=>{
+ for(const [snapshot,expected] of [[50,100],[0,0],[null,200]]){
+  const [row]=buildGcWorkerRows({operation_mode:'MACHINE',training_percent:100,training_percent_snapshot:snapshot,machineLines:[{machine_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity:10,ng_quantity:0}]});
+  assert.equal(row.standard,expected);
+ }
+});
