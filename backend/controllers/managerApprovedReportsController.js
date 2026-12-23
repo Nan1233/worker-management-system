@@ -90,82 +90,73 @@ exports.getApprovedReports = async (req, res) => {
     );
 
     const [dataRows] = await db.promise().query(
-      `SELECT pr.*, p.process_name, w.worker_code, u.full_name,
+      `WITH page_ids AS (
+        SELECT pr.id FROM production_reports pr
+        LEFT JOIN workers w ON pr.worker_id=w.id
+        LEFT JOIN users u ON w.user_id=u.id
+        LEFT JOIN processes p ON pr.process_id=p.id
+        WHERE ${whereSql}
+        ORDER BY pr.work_date DESC, pr.id DESC
+        LIMIT ${pageSize} OFFSET ${offset}
+      ), machine_metrics AS (
+        SELECT ml.report_id,
+          SUM(GREATEST(0,ml.machine_time_hours)) AS total_hours,
+          SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))) AS actual_hours,
+          SUM(GREATEST(0,COALESCE(ml.deduction_time_hours,0))) AS deduction_hours,
+          SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))*GREATEST(0,COALESCE(ml.standard_output,0))) AS standard_total
+        FROM production_report_machine_lines ml JOIN page_ids pi ON pi.id=ml.report_id GROUP BY ml.report_id
+      ), worker_ng AS (
+        SELECT d.report_id, COUNT(DISTINCT d.defect_type_id) AS n
+        FROM production_report_defects d JOIN page_ids pi ON pi.id=d.report_id WHERE d.quantity>0 GROUP BY d.report_id
+      ), machine_ng AS (
+        SELECT ml.report_id, COUNT(DISTINCT md.defect_type_id) AS n
+        FROM production_report_machine_lines ml JOIN page_ids pi ON pi.id=ml.report_id
+        JOIN production_report_machine_defects md ON md.machine_line_id=ml.id WHERE md.quantity>0 GROUP BY ml.report_id
+      )
+      SELECT pr.*, p.process_name, w.worker_code, u.full_name,
               COALESCE(pr.training_percent_snapshot, w.training_percent, 100) AS training_percent,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.total_time,0),(
-                  SELECT SUM(GREATEST(0,ml.machine_time_hours))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND machine_metrics.report_id IS NOT NULL
+                THEN COALESCE(NULLIF(pr.total_time,0),machine_metrics.total_hours,0)
                 ELSE pr.total_time
               END AS total_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.actual_time,0),(
-                  SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0)))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND machine_metrics.report_id IS NOT NULL
+                THEN COALESCE(NULLIF(pr.actual_time,0),machine_metrics.actual_hours,0)
                 ELSE pr.actual_time
               END AS actual_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.deduction_time,0),(
-                  SELECT SUM(GREATEST(0,COALESCE(ml.deduction_time_hours,0)))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND machine_metrics.report_id IS NOT NULL
+                THEN COALESCE(NULLIF(pr.deduction_time,0),machine_metrics.deduction_hours,0)
                 ELSE pr.deduction_time
               END AS deduction_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.tt_dinh_muc,0),(
-                  SELECT SUM(
-                    GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                    * GREATEST(0,COALESCE(ml.standard_output,0))
-                  )
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND machine_metrics.report_id IS NOT NULL
+                THEN COALESCE(NULLIF(pr.tt_dinh_muc,0),machine_metrics.standard_total,0)
                 ELSE pr.tt_dinh_muc
               END AS tt_dinh_muc,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                 AND machine_metrics.report_id IS NOT NULL
                  AND COALESCE(pr.standard_output,0)=0
-                THEN COALESCE((
-                  SELECT SUM(
-                           GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                           * GREATEST(0,COALESCE(ml.standard_output,0))
-                         )
-                         / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                THEN COALESCE(machine_metrics.standard_total / NULLIF(machine_metrics.actual_hours,0),0)
                 ELSE pr.standard_output
               END AS standard_output,
-              COALESCE((SELECT COUNT(DISTINCT d.defect_type_id)
-                          FROM production_report_defects d
-                         WHERE d.report_id=pr.id AND d.quantity>0), 0) AS worker_ng_type_count,
-              COALESCE((SELECT COUNT(DISTINCT md.defect_type_id)
-                          FROM production_report_machine_lines ml
-                          JOIN production_report_machine_defects md ON md.machine_line_id=ml.id
-                         WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS machine_ng_type_count,
-              COALESCE((SELECT COUNT(DISTINCT d.defect_type_id)
-                          FROM production_report_defects d
-                         WHERE d.report_id=pr.id AND d.quantity>0), 0)
-              + COALESCE((SELECT COUNT(DISTINCT md.defect_type_id)
-                            FROM production_report_machine_lines ml
-                            JOIN production_report_machine_defects md ON md.machine_line_id=ml.id
-                           WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS ng_defect_type_count
-         FROM production_reports pr
+              COALESCE(worker_ng.n,0) AS worker_ng_type_count,
+              COALESCE(machine_ng.n,0) AS machine_ng_type_count,
+              COALESCE(worker_ng.n,0)+COALESCE(machine_ng.n,0) AS ng_defect_type_count
+         FROM page_ids pi JOIN production_reports pr ON pr.id=pi.id
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
          LEFT JOIN processes p ON pr.process_id=p.id
-        WHERE ${whereSql}
-        ORDER BY pr.work_date DESC, pr.id DESC
-        LIMIT ${pageSize} OFFSET ${offset}`,
+         LEFT JOIN machine_metrics ON machine_metrics.report_id=pr.id
+         LEFT JOIN worker_ng ON worker_ng.report_id=pr.id
+         LEFT JOIN machine_ng ON machine_ng.report_id=pr.id
+         ORDER BY pr.work_date DESC, pr.id DESC`,
       params,
     );
 
