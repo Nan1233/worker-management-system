@@ -24,11 +24,12 @@ function workerExportTimes(report) {
 }
 
 function snapshotExportTimes(machineAccounting) {
+  const knownHours = value => value == null ? null : positiveHours(value);
   return {
     hasMachine: true,
-    totalHours: positiveHours(machineAccounting.grossHours),
-    actualHours: positiveHours(machineAccounting.netHours),
-    deductionHours: positiveHours(machineAccounting.deductionHours),
+    totalHours: knownHours(machineAccounting.grossHours),
+    actualHours: knownHours(machineAccounting.netHours),
+    deductionHours: knownHours(machineAccounting.deductionHours),
     deductions: Array.isArray(machineAccounting.deductions) ? machineAccounting.deductions : []
   };
 }

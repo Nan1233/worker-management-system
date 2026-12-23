@@ -12,6 +12,7 @@ function savedQuantity(value) {
   const n=savedNumber(value);return Number.isSafeInteger(n)?n:null;
 }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index) {
+  const gcUnknownTime = (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1) && (report.excelExportTimes || resolveReportExportTimes(report)).actualHours == null;
   const sx3=String(report.process_code||'').trim().toUpperCase()==='SX3'||Number(report.process_id)===9;
   const exportTimes = report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = exportTimes.totalHours;
@@ -29,8 +30,8 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const trainingPercent = Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent / 100;
   const savedTraining=savedNumber(report.training_percent_snapshot);
-  const standard = sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : standardRate * actualTime;
-  const achievement = sx3&&(standard===null||actual===null||standard<=0)?null:standard > 0 ? (actual / standard) * (sx3?1:trainingFactor) : 0;
+  const standard = gcUnknownTime ? null : sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : standardRate * actualTime;
+  const achievement = gcUnknownTime ? null : sx3&&(standard===null||actual===null||standard<=0)?null:standard > 0 ? (actual / standard) * (sx3?1:trainingFactor) : 0;
   const ok = sx3?savedQuantity(report.tt_ok):num(report.tt_ok);
   const ng = sx3?savedQuantity(report.tt_ng):num(report.tt_ng);
   const ngRate = actual > 0 && ng!==null ? ng / actual : sx3?null:0;
@@ -48,7 +49,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const values = [
     index + 1, report.worker_code ?? '', report.full_name ?? report.worker_name ?? '', report.machine_no ?? '', report.shift ?? '',
     trainingFactor, totalTime, actualTime,
-    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, sx3&&(standard===null||actual===null)?null:Math.max(0, standard - actual),
+    detailValue(deductions, null, 'Chuyển mã', 'hours'), deductionTime, (gcUnknownTime || sx3&&(standard===null||actual===null))?null:Math.max(0, standard - actual),
     ...deductionValues,
     report.product_name ?? '', standard, actual, achievement,
     workDate ? new Date(`${workDate}T00:00:00`) : null,

@@ -61,13 +61,13 @@ test('assignment replacement retains existing worker and manager SQL contracts',
   await replaceProcessAssignments(worker, 'worker', 10, 30, [1, 2]);
   assert.deepEqual(worker.calls, [
     { sql: 'DELETE FROM worker_processes WHERE worker_id=?', params: [30] },
-    { sql: 'INSERT INTO worker_processes (worker_id,process_id) VALUES ?', params: [[[30, 1], [30, 2]]] },
+    { sql: 'INSERT INTO worker_processes (worker_id,process_id) VALUES (?,?),(?,?)', params: [30, 1, 30, 2] },
   ]);
   const manager = fakeConnection();
   await replaceProcessAssignments(manager, 'manager', 10, null, [1]);
   assert.deepEqual(manager.calls, [
     { sql: 'DELETE FROM manager_processes WHERE manager_id=?', params: [10] },
-    { sql: 'INSERT INTO manager_processes (manager_id,process_id) VALUES ?', params: [[[10, 1]]] },
+    { sql: 'INSERT INTO manager_processes (manager_id,process_id) VALUES (?,?)', params: [10, 1] },
   ]);
   const empty = fakeConnection();
   await replaceProcessAssignments(empty, 'lead', 10, null, []);
