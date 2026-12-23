@@ -118,7 +118,7 @@ test('monthly Excel delegates GC accounting to the canonical shared implementati
     'utf8'
   );
   assert.match(source, /require\(["']\.\/giaCongMachineAccounting["']\)/);
-  assert.match(source, /buildSharedGiaCongMachineAccounting\(\{ \.\.\.report, machineLines \}, eventMap, context\)/);
+  assert.match(source, /buildSharedGiaCongMachineAccounting\(report, eventMap, context\)/);
   assert.match(source, /deduction_type_code:\s*item\.deduction_code/);
 });
 
@@ -284,9 +284,21 @@ for (const [grossHours, deductionHours, expected] of [
   [null,1,null],
   [4,null,null],
   [null,null,null],
-  [2,3,0]
+  [2,3,null]
 ]) {
   test(`GC physical net hours: ${grossHours} - ${deductionHours} => ${expected}`, () => {
     assert.strictEqual(calculateGiaCongMachineNetHours(grossHours, deductionHours), expected);
   });
 }
+
+test('GC physical deduction greater than physical time remains unknown even on a linked event',()=>{
+ const r=buildGiaCongMachineAccounting({machineLines:[{machine_event_id:42,machine_time_hours:2}]},new Map([[42,{machine_time_hours:2,physical_deduction_hours:3}]]));
+ assert.equal(r.grossHours,2);
+ assert.equal(r.deductionHours,3);
+ assert.equal(r.netHours,null);
+});
+test('GC physical deduction snapshot invalid number never turns into zero',()=>{
+ const r=buildGiaCongMachineAccounting({machineLines:[{machine_event_id:42,machine_time_hours:2}]},new Map([[42,{machine_time_hours:2,physical_deduction_hours:'oops'}]]));
+ assert.equal(r.deductionHours,null);
+ assert.equal(r.netHours,null);
+});

@@ -18,8 +18,8 @@ test('GC shared physical event hours and deductions are counted once', () => {
     { id: 2, machine_event_id: 7, deduction_time_hours: 0.5, adjustment_minutes: 90 },
   ] }, new Map([[7, { machine_time_hours: 8 }]]));
   assert.equal(result.grossHours, 8);
-  assert.equal(result.deductionHours, 1.5);
-  assert.equal(result.netHours, 6.5);
+  assert.equal(result.deductionHours, null);
+  assert.equal(result.netHours, null);
 });
 
 test('GC worker deductions do not leak into physical machine accounting', () => {

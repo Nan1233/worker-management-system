@@ -28,8 +28,10 @@ function hasMissingLinkedEvent(lines, events) {
 
 // Shared physical-machine net duration contract (never worker credit).
 function calculateGiaCongMachineNetHours(grossHours, deductionHours) {
-  return grossHours == null || deductionHours == null
-    ? null : Math.max(0, grossHours - deductionHours);
+  // Inconsistent physical deductions must remain unknown, not become a valid zero-hour event.
+  return grossHours == null || deductionHours == null || !Number.isFinite(Number(grossHours)) || !Number.isFinite(Number(deductionHours))
+    || Number(grossHours) < 0 || Number(deductionHours) < 0 || Number(deductionHours) > Number(grossHours)
+    ? null : Number(grossHours) - Number(deductionHours);
 }
 
 function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
@@ -78,7 +80,8 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
       : safeReportFallback;
     const event = eventId ? events.get(eventId) : null;
     const lineDeductionHours = eventId
-      ? (event?.physical_deduction_hours == null ? null : Math.max(0, Number(event.physical_deduction_hours)))
+      ? (event?.physical_deduction_hours == null || !Number.isFinite(Number(event.physical_deduction_hours)) || Number(event.physical_deduction_hours) < 0
+        ? null : Number(event.physical_deduction_hours))
       : calculateMachineLineDeductionHours({
       line,
       lineDeductions,
