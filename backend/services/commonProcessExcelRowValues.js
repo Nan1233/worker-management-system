@@ -46,7 +46,15 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const standardRate = gcMissingLines ? null : sx3 ? savedNumber(report.standard_output) : (workerPlan || approvedMaiDo || approvedInspection || processCode === 'GC') ? savedNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
   const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';
-  const actual = gcMissingLines || gcUnallocatedOutput ? null : sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : (approvedMaiDo || approvedInspection || processCode === 'GC') ? savedNumber(report.actual_output) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
+  // Historical GC PRODUCT reports may have no actual_output snapshot while
+  // retaining saved OK/NG or TT. Match the canonical GC Monthly fallback,
+  // but never replace an explicit invalid value or MACHINE line unknowns.
+  const gcSavedActual = savedNumber(report.actual_output);
+  const gcActualMissing = report.actual_output == null || String(report.actual_output).trim() === '';
+  const gcOk = savedNumber(report.tt_ok), gcNg = savedNumber(report.tt_ng);
+  const gcProductActual = gcSavedActual !== null || !gcActualMissing ? gcSavedActual
+    : gcOk !== null && gcNg !== null ? gcOk + gcNg : savedNumber(report.tt);
+  const actual = gcMissingLines || gcUnallocatedOutput ? null : sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : processCode === 'GC' ? (gcMachine ? gcSavedActual : gcProductActual) : (approvedMaiDo || approvedInspection) ? savedNumber(report.actual_output) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
   const savedTraining = asNumber(report.training_percent_snapshot);
   const trainingPercent = workerPlan || approvedMaiDo || approvedInspection || sx3 || processCode === 'GC'

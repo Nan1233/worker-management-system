@@ -113,3 +113,7 @@ A GC report with an unresolvable month could be counted in the scoped worker rep
 ## GC MACHINE training provenance — static Excel guard (commit 176)
 
 The GC line expansion now explicitly validates and carries the approved report training snapshot into each worker-machine Excel row, instead of permitting a missing/invalid training snapshot to be silently interpreted from another field. Invalid snapshots remain unknown, consistent with GC Monthly's factor gate. No current worker training fallback is introduced.
+
+## GC PRODUCT historical output snapshot fallback — source correction (commit 177)
+
+GC Monthly resolves historical PRODUCT worker output from approved `actual_output`, then saved OK+NG, then saved `tt` if the primary snapshot is absent. Web Excel previously read only `actual_output` and left valid historical PRODUCT rows unknown. Web Excel now applies the same saved-fact fallback for GC PRODUCT only, without coercing missing quantities to zero; explicit invalid primary values remain unknown, and GC MACHINE line output remains independent. This is static source parity only; no tests or runtime verification.
