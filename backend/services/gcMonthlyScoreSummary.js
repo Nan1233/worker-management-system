@@ -76,7 +76,8 @@ function buildGcMonthlyScoreSummaries(rows) {
       ? (linkedPhysicalOutput ? null : sumNullable(lines.map(line => {
         const ok = asNumber(line.ok_quantity);
         const ng = asNumber(line.ng_quantity);
-        return ok !== null && ng !== null && ok >= 0 && ng >= 0 ? ok + ng : null;
+        return Number.isSafeInteger(ok) && Number.isSafeInteger(ng) && ok >= 0 && ng >= 0
+          ? ok + ng : null;
       }))) : output;
     // Only derive a plan when each line has explicit, valid productivity inputs.
     // Detailed deductions require separate resolution; do not guess their net time.
