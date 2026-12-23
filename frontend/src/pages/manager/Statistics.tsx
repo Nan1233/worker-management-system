@@ -11,9 +11,9 @@ type Summary={
  process_summary:{process_id:number;process_code?:string;process_name:string;report_count:number;ok:number;ng:number}[];
  shift_summary:{shift:string;report_count:number;ok:number;ng:number}[];
  daily_summary:{work_date:string;report_count:number;ok:number;ng:number}[];
- worker_performance:{actual_worker_hours:number;earned_standard_hours:number;efficiency_percent:number};
+ worker_performance:{actual_worker_hours:number|null;earned_standard_hours:number;efficiency_percent:number|null};
  product_summary:{product_code:string;quantity:number;planned_quantity:number;ok:number;ng:number;report_count:number}[];
- worker_summary:{worker_id:number;worker_code:string;full_name:string;report_count:number;actual_output:number;planned_output:number;worker_hours:number;completion_percent:number}[];
+ worker_summary:{worker_id:number;worker_code:string;full_name:string;report_count:number;actual_output:number;planned_output:number;worker_hours:number|null;completion_percent:number}[];
  machine_performance:{machine_count:number;machine_line_count:number;total_machine_hours:number;maximum_output:number;counted_output:number;total_ok:number;total_ng:number;efficiency_percent:number};
  machine_summary:{machine_id:number;machine_code?:string;run_count:number;machine_hours:number;maximum_output:number;counted_output:number;ok:number;ng:number;efficiency_percent:number}[];
 };
@@ -23,8 +23,8 @@ const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+
 const monthStart=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-01";};
 const numberFormat=new Intl.NumberFormat("vi-VN",{maximumFractionDigits:1});
 const percentFormat=new Intl.NumberFormat("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2});
-const num=(v:number)=>numberFormat.format(Number(v||0));
-const pct=(v:number)=>percentFormat.format(Number(v||0))+"%";
+const num=(v:number|null)=>v==null?"—":numberFormat.format(Number(v||0));
+const pct=(v:number|null)=>v==null?"—":percentFormat.format(Number(v||0))+"%";
 const totalOf=(r:{ok:number;ng:number})=>Number(r.ok||0)+Number(r.ng||0);
 const rateOf=(r:{ok:number;ng:number})=>{const t=totalOf(r);return t?Number(r.ok||0)/t*100:0;};
 const dateLabel=(v:string)=>{const parts=String(v).slice(0,10).split("-");return parts.length===3?parts[2]+"/"+parts[1]+"/"+parts[0]:v;};

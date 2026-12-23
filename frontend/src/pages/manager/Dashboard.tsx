@@ -11,7 +11,7 @@ type DailyReport = { work_date: string; report_count: number; ok: number; ng: nu
 type DashboardSummary = {
   pending_count: number; approved_count: number; total_ok: number; total_ng: number;
   daily_summary?: DailyReport[];
-  worker_performance?: { actual_worker_hours: number };
+  worker_performance?: { actual_worker_hours: number | null };
 };
 type PendingReport = {
   id: number; work_date?: string; worker_name?: string; full_name?: string;
@@ -153,7 +153,7 @@ export default function Dashboard() {
   const ok = safeNumber(summary.total_ok);
   const ng = safeNumber(summary.total_ng);
   const total = ok + ng;
-  const hours = safeNumber(summary.worker_performance?.actual_worker_hours);
+  const hours = summary.worker_performance?.actual_worker_hours ?? null;
   const rangeLabel = `${dateText(from)} – ${dateText(to)}`;
   const refreshAll = () => { setRetryKey(value => value + 1); };
 
@@ -197,7 +197,7 @@ export default function Dashboard() {
     <section className="dashboard-kpi-row dashboard-kpi-row-compact" aria-label="Các chỉ số sản xuất">
       <article className="dashboard-kpi-card"><span><PackageCheck size={18}/></span><div><small>Sản lượng OK</small><strong>{fmt(ok)}</strong></div></article>
       <article className="dashboard-kpi-card"><span><AlertTriangle size={18}/></span><div><small>Sản lượng NG</small><strong>{fmt(ng)}</strong></div></article>
-      <article className="dashboard-kpi-card"><span><Clock3 size={18}/></span><div><small>Tổng giờ công</small><strong>{fmt(hours)} <em>giờ</em></strong></div></article>
+      <article className="dashboard-kpi-card"><span><Clock3 size={18}/></span><div><small>Tổng giờ công</small><strong>{hours===null?"—":fmt(hours)} <em>giờ</em></strong></div></article>
       <article className="dashboard-kpi-card"><span><ClipboardCheck size={18}/></span><div><small>Chờ duyệt</small><strong>{fmt(summary.pending_count)}</strong></div></article>
     </section>
     <section className="dashboard-compact-main">

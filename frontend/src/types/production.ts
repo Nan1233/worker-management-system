@@ -86,9 +86,9 @@ export interface ProductionReport {
         ng_rate_percent: number;
     };
     workerPerformance?: {
-        actual_worker_hours: number;
+        actual_worker_hours: number | null;
         earned_standard_hours: number;
-        efficiency_percent: number;
+        efficiency_percent: number | null;
     };
     training_percent?: number;
 

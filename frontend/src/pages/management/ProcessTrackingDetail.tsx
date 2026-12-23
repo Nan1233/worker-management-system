@@ -8,15 +8,15 @@ import "./ProcessTrackingDashboard.css";
 type Process = {id:number;process_code?:string;process_name:string};
 type Machine = {machine_id:number;machine_code:string;maximum_output:number;counted_output:number;ok:number;ng:number;machine_hours:number};
 type Product = {product_code:string;planned_quantity:number;quantity:number;ok:number;ng:number;report_count:number};
-type Worker = {worker_id:number;worker_code:string;full_name:string;planned_output:number;actual_output:number;worker_hours:number;report_count:number};
+type Worker = {worker_id:number;worker_code:string;full_name:string;planned_output:number;actual_output:number;worker_hours:number|null;report_count:number};
 type Daily = {work_date:string;ok:number;ng:number;report_count:number};
-type Summary = {processes:Process[];total_ok:number;total_ng:number;daily_summary:Daily[];machine_summary:Machine[];product_summary:Product[];worker_summary:Worker[];machine_performance?:{total_machine_hours:number;machine_count:number};worker_performance?:{worker_count:number;actual_worker_hours:number};plan_summary?:{process_id:number;planned_quantity:number}[]};
+type Summary = {processes:Process[];total_ok:number;total_ng:number;daily_summary:Daily[];machine_summary:Machine[];product_summary:Product[];worker_summary:Worker[];machine_performance?:{total_machine_hours:number;machine_count:number};worker_performance?:{worker_count:number;actual_worker_hours:number|null};plan_summary?:{process_id:number;planned_quantity:number}[]};
 type Tab = "machine"|"product"|"worker";
 const pad=(n:number)=>String(n).padStart(2,"0");
 const now=new Date();
 const years=Array.from({length:now.getFullYear()-2021+1},(_,i)=>now.getFullYear()-i);
 const range=(month:number,year:number)=>{const from=`${year}-${pad(month)}-01`;const end=new Date(year,month,0).getDate();const today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;const last=`${year}-${pad(month)}-${pad(end)}`;return {from,to:last>today?today:last};};
-const n=(v:number)=>Number(v||0).toLocaleString("vi-VN",{maximumFractionDigits:1});
+const n=(v:number|null)=>v==null?"—":Number(v||0).toLocaleString("vi-VN",{maximumFractionDigits:1});
 const p=(v:number,d:number)=>d>0?(v/d*100).toLocaleString("vi-VN",{maximumFractionDigits:1})+"%":"—";
 const escapeCsv=(value:unknown)=>{const raw=String(value??"");const safe=/^[=+@\-\t\r]/.test(raw)?"'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
 function exportCsv(rows:Record<string,unknown>[],filename:string){if(!rows.length)return;const keys=Object.keys(rows[0]);const csv=[keys.map(escapeCsv).join(","),...rows.map(r=>keys.map(k=>escapeCsv(r[k])).join(","))].join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);}
