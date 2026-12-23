@@ -85,6 +85,8 @@ function createApprovedReportRestoreService({
       if (!currentRow) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
 
       await assertProcessScope(actor, currentRow.process_id, { executor: connection, action: 'REPORT_VERSION_RESTORE' });
+      const [xlbvProcessRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [currentRow.process_id]);
+      const isXlbvProcess = String(xlbvProcessRows[0]?.process_code || '').trim().toUpperCase() === 'XLBV';
       if (expectedUpdatedAt && !timestampsEqual(expectedUpdatedAt, currentRow.updated_at || currentRow.created_at)) {
         throw restoreConflict(expectedUpdatedAt, currentRow);
       }
@@ -119,7 +121,7 @@ function createApprovedReportRestoreService({
       const targetXlbvExtra = parseExtraData(target.report.extra_data, true);
       const hasXlbvMapping = currentXlbvExtra.xlbv_mapping_v1 !== undefined
         || targetXlbvExtra.xlbv_mapping_v1 !== undefined;
-      if (hasXlbvMapping && !savedMapping(target.report)) {
+      if ((isXlbvProcess || hasXlbvMapping) && !savedMapping(target.report)) {
         throw httpError(422, 'INVALID_XLBV_RESTORE_MAPPING', 'Phiên bản XLBV khôi phục không khớp dữ liệu đã lưu');
       }
       require('./submissionRequestFingerprint').assertRestoreFingerprint(currentRow.extra_data, target.report.extra_data);
@@ -152,7 +154,7 @@ function createApprovedReportRestoreService({
       await replaceApprovedChildrenFromSnapshot({ reportId: id, snapshot: target, executor: connection });
 
       const after = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
-      if (hasXlbvMapping && !savedMapping(after.report)) {
+      if ((isXlbvProcess || hasXlbvMapping) && !savedMapping(after.report)) {
         throw httpError(422, 'INVALID_XLBV_RESTORE_MAPPING', 'Snapshot XLBV sau khôi phục không khớp dữ liệu');
       }
       const afterValidation = validateApprovedVersionSnapshot(after);

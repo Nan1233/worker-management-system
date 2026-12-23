@@ -62,6 +62,11 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     await assertProcessScope(actor, lockedRows[0].process_id, { executor: connection, action: source === 'excel' ? 'REPORT_APPROVED_EDIT_EXCEL' : 'REPORT_APPROVED_EDIT' });
 
     const before = await loadApprovedSnapshot(Number(reportId), connection);
+    const [xlbvProcessRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [before.process_id]);
+    const isXlbvProcess = String(xlbvProcessRows[0]?.process_code || '').trim().toUpperCase() === 'XLBV';
+    if (isXlbvProcess && !require('../../shared/xlbvSavedSummary.cjs').savedMapping(before)) {
+      throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Báo cáo XLBV thiếu mapping hợp lệ; không cho phép sửa trực tiếp');
+    }
     if (expectedUpdatedAt && !timestampsEqual(expectedUpdatedAt, before.updated_at || before.created_at)) {
       const conflictMessage = source === 'excel'
         ? 'Báo cáo đã thay đổi sau khi file Excel được tạo. Hãy đồng bộ Excel mới rồi sửa lại.'
@@ -185,7 +190,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // Approved XLBV v1 metrics are bound to an immutable saved mapping.
     // Until an owner-approved remapping flow exists, fail closed instead of
     // silently changing columns while leaving extra_data.xlbv_mapping_v1 stale.
-    if (String(before.process_code || '').trim().toUpperCase() === 'XLBV'
+    if (isXlbvProcess
+        || String(before.process_code || '').trim().toUpperCase() === 'XLBV'
         || [6, 60004].includes(Number(before.process_id))
         || Object.prototype.hasOwnProperty.call(require('../../shared/productionMetricPrimitives.cjs').parseExtraData(before.extra_data, true), 'xlbv_mapping_v1')) {
       const { savedMapping } = require('../../shared/xlbvSavedSummary.cjs');
