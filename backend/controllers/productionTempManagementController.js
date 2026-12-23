@@ -1,3 +1,5 @@
+const { shortageHours, FIELD } = require('../../shared/inspectionK2Workbook.cjs');
+const { parseExtraData: parseK2Extra } = require('../../shared/productionMetricPrimitives.cjs');
 const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
 const { omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
 const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
@@ -273,6 +275,11 @@ exports.updateTempReport = async (req, res) => {
 
         const payload = { ...current, ...(req.body || {}), defects: req.body?.defects ?? current.defects, deductions: req.body?.deductions ?? current.deductions };
         const hasExtraDataUpdate = Object.prototype.hasOwnProperty.call(req.body || {}, "extra_data");
+        if (Number(current.process_id) === 5 && hasExtraDataUpdate) {
+            const oldF = shortageHours(current.extra_data), nextF = shortageHours(payload.extra_data);
+            if (!oldF.valid || !nextF.valid) return sendValidationError(res, "Metadata Kiểm 2 không hợp lệ", {extra_data:"INVALID_K2_EXTRA_DATA"});
+            if (oldF.present || nextF.present) payload.extra_data = {...parseK2Extra(current.extra_data,true),...parseK2Extra(payload.extra_data,true),[FIELD]:nextF.present?nextF.value:oldF.value};
+        }
         if (hasExtraDataUpdate) {
             const extraDataValidation = await validateProcessExtraData({
                 processCode: current.process_code || getProcessMachinePolicy(current.process_id).code,

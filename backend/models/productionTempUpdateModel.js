@@ -1,3 +1,4 @@
+const { shortageHours, countedNg, FIELD, validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const gcAccounting = require("../services/gcAccountingSnapshotService");
 const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
@@ -72,6 +73,12 @@ module.exports = {
                 error.status = 409; error.code = "TEMP_REPORT_VERSION_CONFLICT"; throw error;
             }
             gcAccounting.assertIndividualGcEdit(current,data);
+            const k2 = Number(current.process_id) === 5;
+            const oldF = k2 ? shortageHours(current.extra_data) : {present:false,valid:true};
+            const nextF = k2 && Object.hasOwn(data,'extra_data') ? shortageHours(data.extra_data) : {present:false,valid:true};
+            if (!oldF.valid || !nextF.valid) throw Object.assign(new Error('Metadata Kiểm 2 không hợp lệ'),{status:422,isPublic:true});
+            const explicitK2 = k2 && (oldF.present || nextF.present);
+            if (explicitK2 && Object.hasOwn(data,'extra_data')) data.extra_data = {...parseExtraData(current.extra_data,true),...parseExtraData(data.extra_data,true),[FIELD]:nextF.present?nextF.value:oldF.value};
             if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
                 const extra=require('../services/submissionRequestFingerprint').preserveFingerprint(current.extra_data,data.extra_data);
                 data.extra_data = JSON.stringify(Number(current.process_id)===1?gcAccounting.preserveGroupIdentity(parseExtraData(current.extra_data,true),extra):extra);
@@ -153,14 +160,15 @@ module.exports = {
             const machineLinesOwnNg = (hasMachineLines && Array.isArray(data.machine_lines) && data.machine_lines.length > 0)
                 || (!hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE");
             if (hasDefects) {
-                if (!machineLinesOwnNg) data.tt_ng = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+                if (!machineLinesOwnNg) data.tt_ng = explicitK2 ? countedNg(normalizedDefects.map(item=>({...item,defect_name:defectById.get(Number(item.defect_type_id))?.defect_name}))) : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
                 if (!hasMachineLines) {
                     // The normalized defect ids all came from defectMaster above.
                     const calculationDefects = normalizedDefects.map((item) => ({ ...item, defect_code: defectById.get(Number(item.defect_type_id))?.defect_code || null, defect_name: defectById.get(Number(item.defect_type_id))?.defect_name || null }));
                     const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects });
-                    data.tt_ok = output.ttOk; data.actual_output = output.actualOutput;
+                    data.tt_ok = output.ttOk; data.actual_output = explicitK2 && !machineLinesOwnNg ? output.ttOk + data.tt_ng : output.actualOutput;
                 }
             }
+            if (explicitK2 && !validateK2Hours({...current,...data}).valid) throw Object.assign(new Error('Giờ Kiểm 2 không hợp lệ'),{status:422,isPublic:true});
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
             let normalizedMachineLines = null;

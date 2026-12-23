@@ -1,3 +1,4 @@
+const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 const db = require('../config/db');
 const AuditService = require('./auditService');
 const { validateProductionReport } = require('../utils/reportValidation');
@@ -34,7 +35,7 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   const deductions=Array.isArray(data.deductions)?data.deductions:[];
   const defects=Array.isArray(data.defects)?data.defects:[];
   const deductionTime=deductions.reduce((s,x)=>s+Number(x?.hours||0),0);
-  const ttNg=defects.reduce((s,x)=>s+Number(x?.quantity||0),0);
+  let ttNg=defects.reduce((s,x)=>s+Number(x?.quantity||0),0);
   const actualTime=Number(data.actual_time||0), ttOk=Number(data.tt_ok||0);
   const machineNo=text(data.machine_no)||null, productName=text(data.product_name)||null;
   if(machineNo && machineNo.includes(',')) throw httpError(422,'EXCEL_MULTI_MACHINE_NOT_SUPPORTED','Dòng Excel mới chỉ hỗ trợ một máy. Báo cáo nhiều máy hãy tạo trên màn hình chi tiết.');
@@ -44,16 +45,20 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   let standardOutput=Number(master.standardOutput||0);
   
   let actualOutput=calculateProductionOutput({ok:ttOk,defects:master.authoritativeDefects}).actualOutput;
+  const k2 = Number(processId)===5 ? shortageHours(data.extra_data) : {present:false,valid:true};
+  if (!k2.valid) throw httpError(422,'INVALID_K2_EXTRA_DATA','Metadata Kiểm 2 không hợp lệ');
+  const totalTime = k2.present ? actualTime+k2.value : actualTime+deductionTime;
+  if(k2.present){ttNg=countedNg(master.authoritativeDefects);actualOutput=ttOk+ttNg;}
   let machineLine=null;
   if(operationMode==='MACHINE') {
     if(!machineNo) throw httpError(422,'MACHINE_REQUIRED','Chế độ Máy phải nhập máy');
-    const mv=await validateMachineLines({processId,machineLines:[{machine_code:machineNo,product_code:productName,machine_time_hours:actualTime,ok_quantity:ttOk,ng_quantity:ttNg,defects}],operationType,operationMode:'MACHINE',maxMachines:1,workDate:data.work_date});
+    const mv=await validateMachineLines({processId,machineLines:[{machine_code:machineNo,product_code:productName,machine_time_hours:k2.present?totalTime:actualTime,ok_quantity:ttOk,ng_quantity:ttNg,defects,...(k2.present?{actual_time_hours:actualTime,deduction_time_hours:deductionTime,deductions}:{})}],operationType,operationMode:'MACHINE',maxMachines:1,workDate:data.work_date,report:{...data,total_time:totalTime,actual_time:actualTime,deduction_time:deductionTime}});
     if(!mv.valid) throw httpError(422,'MACHINE_DATA_INVALID','Thông tin máy không hợp lệ',mv.errors);
-    machineLine=mv.lines[0]; standardOutput=Number(machineLine.standard_output||standardOutput); actualOutput=Number(machineLine.counted_output||actualOutput)
+    machineLine=mv.lines[0]; standardOutput=Number(machineLine.standard_output||standardOutput); actualOutput=Number(machineLine.counted_output??actualOutput)
     const fr=await validateFactoryMachineRules({processCode,processId,machineLines:[machineLine]});
     if(!fr.valid) throw httpError(422,'FACTORY_MACHINE_RULE_INVALID','Cách sử dụng máy không đúng quy tắc xưởng',fr.errors);
   }
-  const candidate={...data,worker_id:workerId,process_id:processId,operation_type:operationType,operation_mode:operationMode,machine_no:operationMode==='MANUAL'?null:machineNo,product_name:master.productCode||productName,deduction_time:deductionTime,total_time:actualTime+deductionTime,standard_output:standardOutput,standard_version_id:operationMode==='MACHINE'?null:master.standardVersionId,machine_standard_id:operationMode==='MACHINE'?null:master.machineStandardId,actual_output:actualOutput,tt_ng:ttNg,defects,deductions};
+  const candidate={...data,worker_id:workerId,process_id:processId,operation_type:operationType,operation_mode:operationMode,machine_no:operationMode==='MANUAL'?null:machineNo,product_name:master.productCode||productName,deduction_time:deductionTime,total_time:totalTime,standard_output:standardOutput,standard_version_id:operationMode==='MACHINE'?null:master.standardVersionId,machine_standard_id:operationMode==='MACHINE'?null:master.machineStandardId,actual_output:actualOutput,tt_ng:ttNg,defects,deductions};
   const validation=validateProductionReport(candidate,{enforceBackDate:false});
   if(!validation.valid) throw httpError(422,'REPORT_VALIDATION_FAILED','Dữ liệu báo cáo không hợp lệ',validation.errors);
 
