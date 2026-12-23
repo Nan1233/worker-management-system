@@ -46,3 +46,18 @@ test('CVK lookup rejects incomplete selection before any database query', async 
   assert.equal(await findExistingCvkReport({ ...selection, workType: '' }, query), null);
   assert.equal(calls, 0);
 });
+
+test('CVK Xuất and Nhập lookup searches all historical work-type aliases in both tables',async()=>{
+ const calls=[];
+ const result=await findExistingCvkReport({...selection,workType:'Nhập'},async(sql,params)=>{
+  calls.push({sql,params});return [[]];
+ });
+ assert.equal(result,null);
+ assert.equal(calls.length,2);
+ for(const {sql,params} of calls){
+  assert.match(sql,/UPPER\\(TRIM\\(COALESCE/);
+  assert.match(sql,/ IN \\(/);
+  assert.deepEqual(params.slice(0,3),[49,'2026-11-11','A']);
+  assert.deepEqual(params.slice(3),['XUẤT NHẬP','XUẤT','NHẬP','XUẤT/NHẬP','XUAT NHAP','XUAT','NHAP','XUAT/NHAP']);
+ }
+});
