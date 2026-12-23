@@ -92,9 +92,60 @@ const calculateManualPerformance = (report = {}) => {
   };
 };
 
-const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => {
+const nullableNonNegative = value => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) || Number(value) < 0 ? null : Number(value);
+const sumKnown = (a, b) => a === null || b === null ? null : a + b;
+
+// Linked GC rows carry worker participation, not the event's physical output.
+// Keep physical KPI separate from worker-earned credit and never invent missing data.
+function calculateLinkedGcPerformance(report, rawLines, physicalEvents) {
+  const lines = rawLines.map(calculateMachineLinePerformance);
+  let hours = 0, ok = 0, ng = 0, maximum = 0;
+  const seen = new Set();
+  for (const line of lines) {
+    const id = Number(line.machine_event_id);
+    if (id > 0 && seen.has(id)) continue;
+    if (id > 0) seen.add(id);
+    const event = physicalEvents.get(id);
+    const gross = nullableNonNegative(event?.machine_time_hours);
+    const deduction = nullableNonNegative(event?.physical_deduction_hours);
+    const net = gross === null || deduction === null || deduction > gross ? null : gross - deduction;
+    const standard = nullableNonNegative(event?.standard_output);
+    hours = sumKnown(hours, net);
+    ok = sumKnown(ok, nullableNonNegative(event?.physical_ok_quantity));
+    ng = sumKnown(ng, nullableNonNegative(event?.physical_ng_quantity));
+    maximum = sumKnown(maximum, net === null || standard === null ? null : net * standard);
+  }
+  const output = sumKnown(ok, ng);
+  const earned = lines.reduce((sum, line) => sum + line.earned_standard_hours, 0);
+  const groupGross = nullableNonNegative(report.worker_group_total_hours);
+  const groupDeduction = nullableNonNegative(report.worker_group_deduction_hours);
+  const persisted = nullableNonNegative(report.actual_time);
+  const workerHours = groupGross !== null && groupDeduction !== null && groupDeduction <= groupGross
+    ? groupGross - groupDeduction : persisted > 0 ? persisted : null;
+  return {
+    performanceMode: "MACHINE",
+    machine_lines: lines,
+    machine_defects: aggregateMachineDefects(lines),
+    manualPerformance: null,
+    machinePerformance: {
+      machine_count: seen.size, total_machine_hours: hours, total_ok: ok, total_ng: ng,
+      physical_output: output, counted_output: output, maximum_output: maximum,
+      efficiency_percent: maximum === null || output === null ? null : maximum > 0 ? output / maximum * 100 : 0,
+      ok_rate_percent: output === null ? null : output > 0 ? ok / output * 100 : 0,
+      ng_rate_percent: output === null ? null : output > 0 ? ng / output * 100 : 0,
+    },
+    workerPerformance: {
+      actual_worker_hours: workerHours, earned_standard_hours: earned,
+      efficiency_percent: workerHours === null ? null : workerHours > 0 ? earned / workerHours * 100 : 0,
+    },
+  };
+}
+
+const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEvents } = {}) => {
   const rawLines = Array.isArray(machineLines) ? machineLines : [];
   const mode = String(report.operation_mode || "").trim().toUpperCase();
+  const linkedGc = mode === "MACHINE" && (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1) && rawLines.some(line => Number(line.machine_event_id) > 0);
+  if (linkedGc && physicalEvents instanceof Map) return calculateLinkedGcPerformance(report, rawLines, physicalEvents);
   if (mode === "MANUAL" || rawLines.length === 0) return calculateManualPerformance(report);
 
   const lines = rawLines.map(calculateMachineLinePerformance);

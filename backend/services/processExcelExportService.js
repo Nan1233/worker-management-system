@@ -216,8 +216,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
     }));
     if (String(report.process_code || '').trim().toUpperCase() === 'GC' && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
       report.machineAccounting = buildGiaCongMachineAccounting(report, physicalEventsById, machineAccountingContext);
-      report.machinePerformance = report.machinePerformance || null;
-      if (report.machinePerformance) report.machinePerformance.total_machine_hours = report.machineAccounting.netHours;
+      // Per-report KPI and deduplicated export totals have different scopes.
       report.machineDeductions = report.machineAccounting.deductions;
     }
     report.dataSource = 'production_reports';

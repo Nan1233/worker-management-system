@@ -152,7 +152,7 @@ const loadMonthReports = async (yearMonth) => {
         const eventPlaceholders = machineEventIds.map(() => '?').join(',');
         const physicalDeductionColumn = await hasColumn('machine_production_events', 'physical_deduction_hours') ? 'physical_deduction_hours' : 'NULL AS physical_deduction_hours';
         machineEventRows = await query(
-            `SELECT id,machine_time_hours,${physicalDeductionColumn} FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
+            `SELECT id,machine_time_hours,standard_output,physical_ok_quantity,physical_ng_quantity,${physicalDeductionColumn} FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
             machineEventIds
         );
     }
