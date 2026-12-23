@@ -121,8 +121,11 @@ function createApprovedReportRestoreService({
       const targetXlbvExtra = parseExtraData(target.report.extra_data, true);
       const hasXlbvMapping = currentXlbvExtra.xlbv_mapping_v1 !== undefined
         || targetXlbvExtra.xlbv_mapping_v1 !== undefined;
-      if ((isXlbvProcess || hasXlbvMapping) && !savedMapping(target.report)) {
-        throw httpError(422, 'INVALID_XLBV_RESTORE_MAPPING', 'Phiên bản XLBV khôi phục không khớp dữ liệu đã lưu');
+      const targetXlbvIdentity = String(target.report.process_code || '').trim().toUpperCase() === 'XLBV';
+      const currentXlbvIdentity = String(currentRow.process_code || '').trim().toUpperCase() === 'XLBV';
+      if ((isXlbvProcess || hasXlbvMapping || targetXlbvIdentity || currentXlbvIdentity)
+          && (!isXlbvProcess || !savedMapping(target.report))) {
+        throw httpError(422, 'INVALID_XLBV_RESTORE_MAPPING', 'Phiên bản XLBV khôi phục thiếu mapping hợp lệ hoặc công đoạn không khớp');
       }
       require('./submissionRequestFingerprint').assertRestoreFingerprint(currentRow.extra_data, target.report.extra_data);
       require('./gcAccountingSnapshotService').assertGcRestoreIdentity(currentRow,target.report);

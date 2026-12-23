@@ -201,7 +201,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // silently changing columns while leaving extra_data.xlbv_mapping_v1 stale.
     if (isXlbvReport) {
       if (hasXlbvMapping) {
-        const boundFields = ['work_date', 'shift', 'total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
+        const boundFields = ['work_date', 'shift', 'total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode', 'standard_version_id', 'machine_standard_id'];
         const numericBoundFields = new Set(['total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng']);
         const dateKey = (value) => value instanceof Date
           ? value.toISOString().slice(0, 10)
