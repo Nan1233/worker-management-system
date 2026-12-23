@@ -58,3 +58,10 @@ test('/daily-hours endpoint uses the shared query and validates the optional edi
   assert.match(readService, /limit_hours: 12/);
   assert.doesNotMatch(block, /SUM\(COALESCE\(actual_time/, 'must not sum parent actual_time only');
 });
+
+test('GC group joins must match shift, and only GC MACHINE may use grouped identity', () => {
+  const sql = flat(buildDailyCountedHoursSql());
+  assert.equal((sql.match(/g\\.shift=pr\\.shift/g) || []).length, 2);
+  assert.equal((sql.match(/CASE WHEN p\\.process_code='GC' AND UPPER\\(COALESCE\\(pr\\.operation_mode,''\\)\\)='MACHINE' AND JSON_TYPE/g) || []).length, 2);
+  assert.equal((sql.match(/FROM gc_worker_report_groups g/g) || []).length, 2);
+});
