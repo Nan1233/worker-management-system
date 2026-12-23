@@ -57,7 +57,10 @@ const queryWithLockRetry = async (executor, sql, params = []) => {
             return await executeRaw(executor, effectiveSql, params);
         } catch (error) {
             lastError = error;
-            if (!isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
+            // A TiDB deadlock can abort the whole transaction. Never replay an
+            // individual statement within that transaction: the owning caller
+            // must roll back and retry the complete approval/submission unit.
+            if (executor?.__ktcTransactionActive || !isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
             // 250, 500, 1000, 1500, 2000, 2500 ms. Keep the final retry bounded.
             await sleep(Math.min(250 * (attempt + 1), 2500));
         }
