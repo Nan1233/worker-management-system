@@ -217,3 +217,11 @@ test('dashboard exposes scoped GC monthly facts independently of attendance-grou
  assert.ok(source.includes('loadGcMonthlyMachineAccounting(db,gcRows)'));
  assert.ok(source.includes('gcWorkerHoursAggregateSql()'));
 });
+
+
+test('dashboard GC selected-process KPI uses monthly output and plan',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../controllers/dashboardController.js'),'utf8');
+ assert.ok(source.includes("item.actual_output=sumGc(months,'actual_output')"));
+ assert.ok(source.includes("item.planned_output=sumGc(months,'planned_output')"));
+ assert.ok(source.includes('item.score=months.length===1?months[0].score:null'));
+});

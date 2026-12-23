@@ -72,6 +72,26 @@ exports.getSummary = async (req, res, next) => {
     const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,gcRows);
     payload.data.gc_monthly_summary=buildGcMonthlyScoreSummaries(gcRows);
     payload.data.gc_machine_monthly_summary=buildGcMachineMonthlySummaries(gcMachineReports,machineEventsById);
+    const gcMonths=payload.data.gc_monthly_summary;
+    const sumGc=(items,key)=>items.length===0||items.some(item=>item[key]==null||!Number.isFinite(Number(item[key])))?null:items.reduce((n,item)=>n+Number(item[key]),0);
+    for(const item of payload.data.plan_summary){
+      const scoped=gcRows.filter(row=>Number(row.process_id)===item.process_id);
+      if(!scoped.length)continue;
+      item.planned_quantity=sumGc(buildGcMonthlyScoreSummaries(scoped),'planned_output');
+      const hours=sumGc(scoped,'actual_time');
+      item.planned_minutes=hours===null?null:hours*60;
+    }
+    // Do not replace independently grouped attendance hours with report sums.
+    if(selectedProcessId!==null&&gcRows.length&&gcRows.every(row=>Number(row.process_id)===selectedProcessId)){
+      for(const item of payload.data.worker_summary){
+        const months=gcMonths.filter(row=>row.worker_id===item.worker_id);
+        if(!months.length)continue;
+        item.actual_output=sumGc(months,'actual_output');
+        item.planned_output=sumGc(months,'planned_output');
+        item.completion_percent=item.actual_output===null||!(item.planned_output>0)?null:item.actual_output/item.planned_output*100;
+        item.score=months.length===1?months[0].score:null;
+      }
+    }
     dashboardCache.publish(cacheKey,payload,observedGeneration);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
   }catch(error){return next(error)}
 };
