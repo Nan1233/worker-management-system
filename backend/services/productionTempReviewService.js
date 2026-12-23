@@ -8,6 +8,8 @@ function createReviewService({ executor, acquireConnection, deliverNotifications
   const ReviewModel = executor ? defaultReviewModel.createReviewModel(executor) : defaultReviewModel;
   const options = executor ? { acquireConnection, deliverNotifications: deliverNotifications || createReviewNotificationDelivery({notifyBatch: entries => AuditService.notifyBatch(entries, executor)}).deliverApprovedPostCommitNotifications } : {};
 const approvalModel = require("../models/productionTempApprovalModel");
+const { buildApprovalSelection } = require("../domain/productionTempApprovalSelection");
+const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
 const { createStandardResolver } = require("./standardResolutionService");
 
 const approvalStage = async (name, task) => {
@@ -262,6 +264,10 @@ function approvalQueueIds(targets) {
 }
 
 async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
+  // Validate the complete selection before opening a transaction or performing
+  // legacy repairs. Invalid IDs/versions must never cause preapproval writes.
+  assertReviewBatchSize(targets);
+  buildApprovalSelection(targets);
   // Serialize overlapping batches by individual report ID, not the full
   // batch key: [1,2] and [2,3] must not interleave in the same isolate.
   const queueIds = approvalQueueIds(targets);
