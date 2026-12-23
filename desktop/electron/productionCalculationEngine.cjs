@@ -215,7 +215,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     // exists, otherwise use the DB report fields above.
     outputPerHour = actualTime && adjustedOutput !== null ? adjustedOutput / actualTime : null;
     plannedOutput = asNumber(machinePerformance.maximum_output);
-    achievement = plannedOutput ? adjustedOutput / plannedOutput : null;
+    achievement = plannedOutput && adjustedOutput !== null ? adjustedOutput / plannedOutput : null;
   } else {
     outputPerHour = actualTime && adjustedOutput !== null ? adjustedOutput / actualTime : null;
     achievement = outputPerHour !== null && standard ? outputPerHour / standard : null;
@@ -231,7 +231,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
   let ngRate = null;
   if (resolved.ng_rate_formula === 'NG_DIV_ENTERED_OUTPUT') {
-    ngRate = enteredOutput ? ng.allNg / enteredOutput : null;
+    ngRate = enteredOutput && ng.allNg !== null && Number.isFinite(ng.allNg) && ng.allNg >= 0 ? ng.allNg / enteredOutput : null;
   } else {
     const denominator = ok !== null && ng.allNg !== null ? ok + ng.allNg : null;
     ngRate = denominator ? ng.allNg / denominator : null;
