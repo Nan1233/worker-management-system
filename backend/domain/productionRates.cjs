@@ -32,7 +32,7 @@ function calculateProductionRates({
     outputPerHour = actualTime && adjustedOutput !== null
       ? adjustedOutput / actualTime
       : null;
-    achievement = plannedOutput ? adjustedOutput / plannedOutput : null;
+    achievement = plannedOutput && adjustedOutput !== null ? adjustedOutput / plannedOutput : null;
   } else {
     const perHourNumerator = outputPerHourFormula === 'ENTERED_OUTPUT_DIV_ACTUAL_TIME'
       ? enteredOutput
