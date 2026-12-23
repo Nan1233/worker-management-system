@@ -264,7 +264,7 @@ async function linkMatchingApprovedMachineEvents(targets, model = ReviewModel, s
       }
       throw error;
     } finally {
-      if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+      if ((discardConnection || connection.__ktcTransactionOutcomeUnknown) && typeof connection.destroy === 'function') connection.destroy();
       else connection.release();
     }
   }
@@ -386,7 +386,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       } finally {
         // Never return a connection with an unknown transaction state to
         // the pool: another request could inherit an open transaction.
-        if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+        if ((discardConnection || connection.__ktcTransactionOutcomeUnknown) && typeof connection.destroy === 'function') connection.destroy();
         else connection.release();
       }
       // After confirmed rollback and release, retry through the model's
