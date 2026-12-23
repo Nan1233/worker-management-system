@@ -69,3 +69,10 @@ test('monthly Excel accounting wrapper forwards report, event map and shared ded
  assert.match(source,/buildGiaCongMachineAccounting\(report, machineEventMap, machineAccountingContext\)/);
  assert.doesNotMatch(source,/buildGiaCongMachineAccounting = \(report, machineLines, eventMap, context\)/);
 });
+
+test('negative GC physical event duration and deduction remain unknown rather than zero KPI',()=>{
+ const badHours=calculate(8,0,new Map([[1,{machine_time_hours:-3,physical_deduction_hours:0}],[2,events.get(2)]]));
+ assert.equal(badHours.machinePerformance.total_machine_hours,null);
+ const badDeduction=calculate(8,0,new Map([[1,{machine_time_hours:8,physical_deduction_hours:-1}],[2,events.get(2)]]));
+ assert.equal(badDeduction.machinePerformance.total_machine_hours,null);
+});

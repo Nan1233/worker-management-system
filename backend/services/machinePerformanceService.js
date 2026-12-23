@@ -92,7 +92,7 @@ const calculateManualPerformance = (report = {}) => {
   };
 };
 
-const nullableHours = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value));
+const nullableHours = value => value == null || value === '' || !Number.isFinite(Number(value)) || Number(value)<0 ? null : Number(value);
 const netHours = (gross, deduction) => {
   const g = nullableHours(gross), d = nullableHours(deduction);
   // An impossible stored deduction is incomplete accounting, never zero worked hours.

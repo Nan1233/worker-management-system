@@ -167,7 +167,7 @@ const loadMonthReports = async (yearMonth) => {
             return {
                 ...line,
                 excel_machine_time_hours: Number(line.machine_event_id)
-                    ? (event?.machine_time_hours == null ? null : Math.max(0, Number(event.machine_time_hours)))
+                    ? (event?.machine_time_hours == null || String(event.machine_time_hours).trim()==='' || !Number.isFinite(Number(event.machine_time_hours)) || Number(event.machine_time_hours)<0 ? null : Number(event.machine_time_hours))
                     : Math.max(0, Number(line.machine_time_hours) || 0)
             };
         });
