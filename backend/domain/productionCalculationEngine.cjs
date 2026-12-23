@@ -57,7 +57,9 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 
 function calculateProductionMetrics(report = {}, settings = {}) {
   const hourlyCode = hourlyProcessCode(report);
-  const resolved = resolveSettings(hourlyCode ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
+  const code = String(report.process_code ?? '').trim().toUpperCase();
+  const inspection = ['K1','K2'].includes(code) || (!code && [4,5].includes(Number(report.process_id)));
+  const resolved = resolveSettings(hourlyCode ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : inspection ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:1, output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
@@ -75,7 +77,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const initialAdjustedOutput = hourlyCode ? enteredOutput : calculateAdjustedOutput({
+  const initialAdjustedOutput = (hourlyCode || inspection) ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -91,7 +93,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     applyTrainingPercent: resolved.apply_training_percent,
     outputPerHourFormula: resolved.output_per_hour_formula,
     achievementFormula: resolved.achievement_formula,
-    hasMachinePerformance,
+    hasMachinePerformance: inspection ? false : hasMachinePerformance,
     machinePerformance,
     asNumber
   });
