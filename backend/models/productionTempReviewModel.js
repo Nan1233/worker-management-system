@@ -42,6 +42,7 @@ async function repairMachineLineReferences(ids) {
   return executor.query(
     `UPDATE production_temp_machine_lines ml
        JOIN production_reports_temp r ON r.id=ml.temp_report_id
+       JOIN processes p ON p.id=r.process_id
        JOIN (
          SELECT process_id, UPPER(TRIM(machine_code)) AS normalized_code,
                 MIN(id) AS machine_id, MIN(machine_code) AS machine_code
@@ -58,6 +59,11 @@ async function repairMachineLineReferences(ids) {
           ml.machine_code=m.machine_code
       WHERE r.id IN (${placeholders})
         AND r.status IN ('pending','need_fix')
+        -- This legacy machine-reference repair is not an XLBV mutation path.
+        -- Never rewrite machine attribution for a classified XLBV report,
+        -- or for a drifted row still carrying its saved XLBV mapping.
+        AND UPPER(TRIM(COALESCE(p.process_code,''))) NOT IN ('XLBV','CVK','SX3')
+        AND COALESCE(CAST(r.extra_data AS CHAR), '') NOT LIKE '%"xlbv_mapping_v1"%'
         AND (
           ml.machine_id IS NULL OR ml.machine_id<>m.machine_id
           OR TRIM(COALESCE(ml.machine_code,''))<>TRIM(m.machine_code)
