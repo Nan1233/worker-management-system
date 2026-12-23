@@ -28,3 +28,8 @@ test('negative machine net hours are clamped to zero', () => {
   ];
   assert.equal(incomingDailyWorkHours({}, lines, 'MAI'), 1.5);
 });
+
+test('negative ordinary report hours cannot offset previously counted daily work',()=>{
+ assert.equal(incomingDailyWorkHours({actual_time:-10},[],'K1'),0);
+ assert.equal(incomingDailyWorkHours({actual_time:-10},[],'GC'),0);
+});

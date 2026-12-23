@@ -10,7 +10,8 @@ function incomingDailyWorkHours(data, machineLines = [], processCode = '') {
   }
   const isParallelMachineProcess = processCode === 'MAI';
   if (!isParallelMachineProcess || !machineLines.length) {
-    return Number(data?.actual_time) || 0;
+    // Never let a negative legacy/input duration reduce the already-counted day total.
+    return Math.max(0, Number(data?.actual_time) || 0);
   }
 
   const netHoursByMachine = new Map();
