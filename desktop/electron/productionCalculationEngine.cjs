@@ -24,7 +24,7 @@ function normalizeCode(value) {
 
 function isCanReport(report) {
   const code = String(report.process_code ?? '').trim().toUpperCase();
-  return code === 'CAN' || (!code && Number(report.process_id) === 8);
+  return code === 'CAN' || (!code && [8, 60002].includes(Number(report.process_id)));
 }
 
 function calculateNg(report = {}) {
