@@ -18,11 +18,11 @@ test('GC physical event time is counted once across shared worker lines', () => 
 test('GC missing linked event never falls back to worker machine hours', () => {
   const missing = addGiaCongPhysicalMachineHours({ line: { machine_event_id: 999, machine_time_hours: 8 },
     events: new Map(), seenEvents: new Set(), grossHours: 0 });
-  assert.equal(missing.grossHours, 0);
+  assert.equal(missing.grossHours, null);
   assert.equal(missing.hasPhysicalEvent, false);
   const result = buildGiaCongMachineAccounting({ machineLines: [{ machine_event_id: 999, machine_time_hours: 8 }] }, new Map());
   assert.equal(result.source, 'MACHINE_EVENT_MISSING');
-  assert.equal(result.grossHours, 0);
+  assert.equal(result.grossHours, null);
 });
 
 test('GC unlinked legacy line uses Excel machine hours when available', () => {
