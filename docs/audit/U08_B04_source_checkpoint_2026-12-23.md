@@ -61,3 +61,9 @@ For approved MAI and DO, the common-process Excel row now uses saved historical 
 - Cross-process completion is computed only from a complete, positive aggregate plan; score remains null for mixed processes because process-specific score tiers cannot be blended safely.
 - Existing GC-only output/plan and physical event deduplication remain unchanged. No new SQL, schema or migration is required.
 - This removes the previously recorded **mixed GC/non-GC KPI blocker at source level**. Source closure of the entire U08 still requires the broader owner acceptance scope; runtime gates remain unverified by design.
+
+## Final static caller review — Dashboard XLBV override (commit 166)
+
+The later XLBV-specific dashboard pass could overwrite a GC worker's canonical mixed-process result if the legacy report count matched the XLBV row count. It now explicitly excludes any worker carrying `gc_source`, preserving the canonical mixed-process KPI or its null completeness guard. This fixes a concrete caller-order regression without changing XLBV-only workbook scoring.
+
+**Source review outcome:** The identified mixed-GC Dashboard blocker and subsequent XLBV overwrite are corrected at source level. Full U08 SOURCE_CLOSED is **not asserted** from these two corrections alone: the broader U08 acceptance inventory and Desktop/Web output contracts have not been exhaustively checked. Runtime remains unverified; DO_NOT_RELEASE.

@@ -143,7 +143,17 @@ exports.getSummary = async (req, res, next) => {
       const unique=Array.from(new Map(xlbvRows.map(r=>[String(r.id),r])).values());
       payload.data.xlbv_summary=summarizeSaved(unique);
       for(const item of payload.data.plan_summary){const rows=unique.filter(r=>Number(r.process_id)===item.process_id);if(!rows.length)continue;const m=summarizeSaved(rows);item.planned_quantity=m.E4;}
-      for(const item of payload.data.worker_summary){const rows=unique.filter(r=>Number(r.worker_id)===item.worker_id);if(!rows.length||rows.length!==item.report_count)continue;const m=summarizeSaved(rows);item.planned_output=m.E4;item.completion_percent=m.G4===null?null:m.G4*100;item.score=m.H4;}
+      for(const item of payload.data.worker_summary){
+        // XLBV workbook scoring applies only to a worker whose selected
+        // report scope consists entirely of XLBV. Never overwrite canonical
+        // mixed GC/non-GC output, plan or completion with an XLBV-only ratio.
+        const rows=unique.filter(r=>Number(r.worker_id)===item.worker_id);
+        if(!rows.length||rows.length!==Number(item.report_count)||item.gc_source)continue;
+        const m=summarizeSaved(rows);
+        item.planned_output=m.E4;
+        item.completion_percent=m.G4===null?null:m.G4*100;
+        item.score=m.H4;
+      }
       if(selectedCode==='XLBV'&&Array.isArray(payload.data.product_summary)){for(const item of payload.data.product_summary){const rows=unique.filter(r=>String(r.product_name||'').trim()===item.product_code);if(rows.length)item.planned_quantity=summarizeSaved(rows).E4;}}
       payload.data.xlbv_monthly_summary=Array.from(groups.values(),g=>({worker_id:g.worker_id,month:g.month,...summarizeSaved(g.rows)}));
     }
