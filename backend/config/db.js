@@ -239,7 +239,7 @@ function createCloudflareConnection() {
   }
 
   async function queryPromise(sql, params) {
-    if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng");
+    if (closed || closePromise || uncertainTransaction) throw new Error("Database connection đang đóng hoặc có transaction chưa xác định");
     if (!sql) throw new Error("SQL query rỗng");
     const run = () => executeRaw(sql, params);
     const current = queryQueue.then(run, run);
@@ -266,7 +266,7 @@ function createCloudflareConnection() {
       const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
       const options = optionsOrCallback && typeof optionsOrCallback === "object" ? optionsOrCallback : null;
       const isolation = options?.isolation === "READ COMMITTED" || options?.isolation === "REPEATABLE READ" ? options.isolation : null;
-      const promise = (async () => { if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
+      const promise = (async () => { if (closed || closePromise || uncertainTransaction) throw new Error("Database connection đang đóng hoặc có transaction chưa xác định"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
       if (typeof callback === "function") { promise.then(() => callback(null), callback); return undefined; }
       return promise;
     },
@@ -289,6 +289,7 @@ function createCloudflareConnection() {
     },
     async rollback(callback) {
       const promise = (async () => {
+        if (uncertainTransaction) throw new Error("Transaction outcome chưa xác định; không được ROLLBACK lại");
         if (!transaction) return;
         const current = transaction;
         try {
