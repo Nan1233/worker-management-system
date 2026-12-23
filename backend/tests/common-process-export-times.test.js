@@ -86,3 +86,17 @@ test('CAN EP missing worker snapshots do not inherit physical machine hours', ()
     assert.equal(actual.hasMachine,true,code);
   }
 });
+
+test('approved MAI DO worker time follows monthly summary saved W and legacy zero rule',()=>{
+ for(const process_code of ['MAI','DO']){
+  const base={process_code,status:'approved',operation_mode:'MACHINE',total_time:8,
+   deduction_time:1,actual_time:6,machinePerformance:{machine_count:1,maximum_output:6000}};
+  const saved=resolveReportExportTimes(base);
+  assert.deepEqual([saved.totalHours,saved.actualHours,saved.deductionHours],[8,6,1]);
+  assert.equal(resolveReportExportTimes({...base,actual_time:0}).actualHours,7);
+  assert.equal(resolveReportExportTimes({...base,actual_time:null}).actualHours,null);
+  assert.equal(resolveReportExportTimes({...base,actual_time:null,total_time:null}).actualHours,null);
+  assert.equal(resolveReportExportTimes({...base,actual_time:0,total_time:0,deduction_time:0}).actualHours,0);
+  assert.equal(resolveReportExportTimes({...base,operation_mode:'MANUAL',machinePerformance:null,actual_time:0}).actualHours,0);
+ }
+});

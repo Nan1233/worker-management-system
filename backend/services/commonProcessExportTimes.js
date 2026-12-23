@@ -87,6 +87,22 @@ function legacyMachineExportTimes(lines, preserveMissingEvents = false) {
 }
 
 function resolveReportExportTimes(report) {
+  // Approved MAI/DO worker net-time must match the monthly worker summary.
+  // Missing W is unknown, not total-time or physical event hours. The saved
+  // zero-parent legacy MACHINE case alone permits V - E as in the monthly KPI.
+  const process = String(report.process_code || '').trim().toUpperCase();
+  if (['MAI','DO'].includes(process) && String(report.status || '').trim().toLowerCase() === 'approved') {
+    const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
+    const physical = hasMachineReference(report, lines)
+      || Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0;
+    const gross = nullablePositiveHours(report.total_time);
+    const deduction = nullablePositiveHours(report.deduction_time);
+    const storedNet = nullablePositiveHours(report.actual_time);
+    const net = physical && storedNet === 0 && gross !== null && deduction !== null
+      && gross >= deduction ? gross - deduction : storedNet;
+    return { hasMachine: physical, totalHours: gross, actualHours: net,
+      deductionHours: deduction, deductions: Array.isArray(report.deductions) ? report.deductions : [] };
+  }
   // Explicit K2 stores W independently of E; never derive W as V minus E.
   if ((Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present) {
     return { ...workerExportTimes(report), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
