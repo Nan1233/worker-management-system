@@ -279,5 +279,6 @@ module.exports = {
     buildMonthlyWorkbook,
     scheduleMonthlyRebuild,
     getMonthlyFile,
-    loadMonthReports
+    loadMonthReports,
+    __test: { loadPhysicalEventDefects }
 };

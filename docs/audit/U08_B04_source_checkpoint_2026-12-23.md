@@ -1,0 +1,23 @@
+# U08 / B04 — Source completion review (2026-12-23)
+
+Repository: Nan1233/worker-management-system  
+Working branch: release/ktc-unified  
+Gate: **SOURCE_REVIEW_IN_PROGRESS / RUNTIME_NOT_VERIFIED / DO_NOT_RELEASE**
+
+## Verified source connections
+
+- Shared business primitives: `shared/productionMetricPrimitives.cjs` supports GC machine line targets and worker/month score calculations.
+- Backend monthly: `backend/services/gcMonthlyScoreSummary.js` separates GC worker production credit from physical machine totals; `backend/services/gcMonthlyAccountingData.js` projects worker participation hours from independent group data.
+- Dashboard: `backend/controllers/dashboardController.js` consumes GC monthly summaries and the separate physical machine accounting source; general monthly summaries cover MAI/DO, K1/K2, CAN/EP/XLBV, SX3 independently.
+- Desktop: `desktop/electron/productionCalculationEngine.cjs` consumes shared primitives. Desktop template parity is not runtime-verified.
+- Excel: `backend/services/monthlyExcelService.js` hydrates approved machine events and official event-level defect details, passing them to `commonProcessMonthlyExcelService.js`. `gcCommonProcessExcelRows.js` preserves physical event IDs/hours/deductions as provenance while keeping worker participation on individual rows. `commonProcessExcelReportPreparation.js` deduplicates physical hours per event, and the workbook stores independent hidden reconciliation sheets. `commonProcessExcelRowValues.js` uses saved process-specific data; `commonProcessExcelGrouping.js` routes process codes and CAN reconciled defect catalogues.
+- Source regression contracts are authored in `backend/tests/common-process-excel-*.test.js`, `gc-common-process-excel-rows.test.js`, `common-process-gc-excel.test.js` and `monthly-physical-event-defects-source.test.js`; these have NOT been executed in this source-only workstream.
+
+## Remaining source and acceptance gates
+
+1. B04 should not be called SOURCE_CLOSED until caller/contract audit covers all GC worker/product/monthly pathways, especially legacy reporting and Desktop-versus-Web calculations, with explicit edge-case evidence.
+2. Existing legacy test expectations and newly authored regression checks require execution in a disposable environment. No results have been measured; no PASS status is claimed.
+3. Schema dependencies for GC group hours, physical event deductions and event-level defects remain unverified in MAIN/TEST. Do not infer migrations or tables exist.
+4. No Excel workbook has been generated and checked in this source-only session; hidden reconciliation metadata and actual sheet layout are unverified at runtime.
+
+No SQL, migration, test, build, merge, MAIN/TEST write or deploy was executed. This is a documentation checkpoint, not a release gate approval.
