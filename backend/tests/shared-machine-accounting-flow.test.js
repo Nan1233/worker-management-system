@@ -281,9 +281,9 @@ test('missing one linked physical event reports partial source and never invents
     [701, { id: 701, machine_time_hours: 4 }]
   ]));
   assert.equal(result.source, 'MACHINE_EVENT_PARTIAL');
-  assert.equal(result.grossHours, 4, 'missing linked event is not replaced by Worker or Excel line hours');
+  assert.equal(result.grossHours, null, 'missing linked event is not replaced by Worker or Excel line hours');
   assert.equal(result.deductionHours, 0);
-  assert.equal(result.netHours, 4);
+  assert.equal(result.netHours, null);
 });
 
 test('unlinked legacy machine lines use line-level physical-hour fallback only', () => {

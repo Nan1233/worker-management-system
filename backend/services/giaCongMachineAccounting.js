@@ -26,6 +26,12 @@ function hasMissingLinkedEvent(lines, events) {
   });
 }
 
+// Unknown physical hours must not be reported as zero net hours.
+function calculateGiaCongMachineNetHours(grossHours, deductionHours) {
+  return grossHours == null || deductionHours == null
+    ? null : Math.max(0, grossHours - deductionHours);
+}
+
 function buildGiaCongMachineAccounting(report, physicalEventsById) {
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
   const events = physicalEventsById instanceof Map ? physicalEventsById : new Map();
@@ -97,9 +103,9 @@ function buildGiaCongMachineAccounting(report, physicalEventsById) {
     source,
     grossHours,
     deductionHours,
-    netHours: Math.max(0, grossHours - deductionHours),
+    netHours: calculateGiaCongMachineNetHours(grossHours, deductionHours),
     deductions
   };
 }
 
-module.exports = { buildGiaCongMachineAccounting };
+module.exports = { buildGiaCongMachineAccounting, calculateGiaCongMachineNetHours };

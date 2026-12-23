@@ -105,8 +105,8 @@ test('linked machine event missing from map does not fall back to worker partici
     ]
   }, new Map());
 
-  assert.equal(result.grossHours, 0, 'missing physical event must not fall back to worker participation time');
-  assert.equal(result.netHours, 0);
+  assert.equal(result.grossHours, null, 'missing physical event must not fall back to worker participation time');
+  assert.equal(result.netHours, null);
   assert.equal(result.source, 'MACHINE_EVENT_MISSING');
 });
 
