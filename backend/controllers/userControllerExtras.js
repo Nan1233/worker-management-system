@@ -311,6 +311,82 @@ function parseImportRows(sheet, processRows, actor) {
   return { rows, errors };
 }
 
+function planImport(rows, existing, workerAssignments, managerAssignments, actor, actorProcesses) {
+  const byId = new Map(existing.map(u => [String(u.id), u]));
+  const byUsername = new Map(), byCode = new Map();
+  // Preserve historical case-distinct identities on ID-matched unchanged rows.
+  for (const u of existing) {
+    addIndex(byUsername, identityKey(u.username), u);
+    addIndex(byCode, identityKey(u.worker_code), u);
+  }
+  const assignmentMap = (list, key) => {
+    const result = new Map();
+    for (const item of list) {
+      const id = String(item[key]);
+      if (!result.has(id)) result.set(id, []);
+      result.get(id).push(Number(item.process_id));
+    }
+    return result;
+  };
+  const workerById = assignmentMap(workerAssignments, 'worker_id');
+  const managerById = assignmentMap(managerAssignments, 'manager_id');
+  const allowed = actor.role === 'admin' ? null : new Set(actorProcesses.map(Number));
+  const changes = [], errors = [], seen = new Map(), plannedNames = new Map(), plannedCodes = new Map();
+  let unchanged = 0, duplicates = 0;
+  for (const row of rows) {
+    try {
+      if (allowed && row.processIds.some(id => !allowed.has(id))) throw new Error('Công đoạn nằm ngoài phạm vi quản lý');
+      const nameKey = identityKey(row.user.username), codeKey = identityKey(row.worker?.worker_code);
+      const nameMatches = byUsername.get(nameKey) || [], codeMatches = byCode.get(codeKey) || [];
+      let target = row.id ? byId.get(row.id) : null;
+      if (row.id && !target) throw new Error('ID không tồn tại: hãy xuất lại danh sách mới nhất');
+      if (!row.id) {
+        const exact = [...new Map([...nameMatches.filter(u => comparable(u.username) === row.user.username), ...codeMatches.filter(u => comparable(u.worker_code) === row.worker?.worker_code)].map(u => [String(u.id),u])).values()];
+        const allMatches = [...new Set([...nameMatches, ...codeMatches])];
+        if (exact.length > 1 || (allMatches.length && exact.length !== 1)) throw new Error('Tên đăng nhập hoặc mã công nhân không xác định duy nhất');
+        target = exact[0] || null;
+      }
+      if (target && !row.id && (comparable(target.username) !== row.user.username || (row.worker && comparable(target.worker_code) !== row.worker.worker_code))) throw new Error('Danh tính không khớp: hãy dùng ID từ file xuất');
+      if (target && row.id && row.worker && comparable(target.username) !== row.user.username && comparable(target.worker_code) !== row.worker.worker_code) throw new Error('Không được thay đổi đồng thời tên đăng nhập và mã công nhân qua Excel');
+      if (target && target.role !== row.role) throw new Error('Không được thay đổi vai trò qua Excel');
+      if (target && row.role === 'worker' && !target.worker_id) throw new Error('Tài khoản thiếu hồ sơ công nhân');
+      const targetId = target ? String(target.id) : null;
+      const targetKey = targetId ? 'id:' + targetId : 'new:' + nameKey;
+      const signature = JSON.stringify([row.role,row.user,row.worker,row.password,[...row.processIds].sort((a,b)=>a-b)]);
+      if (seen.has(targetKey)) {
+        if (seen.get(targetKey) !== signature) throw new Error('Có nhiều dòng khác nhau cho cùng một tài khoản');
+        duplicates++; continue;
+      }
+      seen.set(targetKey, signature);
+      // Reject creating/changing ambiguous identities; unchanged legacy identities are not rewritten.
+      const nameChanged = !target || comparable(target.username) !== row.user.username;
+      const codeChanged = row.worker && (!target || comparable(target.worker_code) !== row.worker.worker_code);
+      if (nameChanged && (nameMatches.some(u => String(u.id) !== targetId) || plannedNames.has(nameKey))) throw new Error('Tên đăng nhập đã tồn tại');
+      if (codeChanged && (codeMatches.some(u => String(u.id) !== targetId) || plannedCodes.has(codeKey))) throw new Error('Mã công nhân đã tồn tại');
+      if (nameChanged) plannedNames.set(nameKey, targetKey);
+      if (codeChanged) plannedCodes.set(codeKey, targetKey);
+      if (!target) {
+        if (row.role !== 'worker' && !row.password) throw new Error('Tài khoản quản lý mới bắt buộc có mật khẩu');
+        changes.push({ ...row, target: null }); continue;
+      }
+      const currentIds = normalizeProcessIds(row.role === 'worker' ? workerById.get(String(target.worker_id)) : managerById.get(targetId));
+      if (allowed && !currentIds.some(id => allowed.has(id))) throw new Error('Không có quyền cập nhật tài khoản này');
+      // Managers see only their own process names in exported Excel; preserve all other assignments.
+      const processIds = normalizeProcessIds([...row.processIds, ...(allowed ? currentIds.filter(id => !allowed.has(id)) : [])]);
+      const userPatch = diffFields(target, row.user);
+      const workerPatch = row.worker ? diffFields({ ...target, status: target.worker_status }, row.worker) : {};
+      const assignmentsChanged = !sameIds(currentIds, processIds);
+      if (!Object.keys(userPatch).length && !Object.keys(workerPatch).length && !assignmentsChanged && !row.password) { unchanged++; continue; }
+      // Shared workers must not be globally renamed, locked or have credentials reset by a partial-scope manager.
+      if (allowed && currentIds.some(id => !allowed.has(id)) && (Object.keys(userPatch).length || Object.keys(workerPatch).length || row.password)) {
+        throw new Error('Thông tin dùng chung ngoài phạm vi quản lý; cần Admin cập nhật');
+      }
+      changes.push({ ...row, processIds, target, userPatch, workerPatch, assignmentsChanged });
+    } catch (error) { errors.push('Dòng ' + row.rowNumber + ': ' + error.message); }
+  }
+  return { changes, errors, unchanged, duplicates };
+}
+
 exports.importUsersExcel = async (req, res) => {
   const connection = await db.promise().getConnection();
   try {
