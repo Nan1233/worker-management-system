@@ -28,8 +28,8 @@ const monthRange = (yearMonth) => {
 const { buildGiaCongMachineAccounting: buildSharedGiaCongMachineAccounting } = require("./giaCongMachineAccounting");
 
 // Keep monthly export on the same canonical accounting logic as company-data export.
-const buildGiaCongMachineAccounting = (report, machineLines, eventMap, context) => {
-    const accounting = buildSharedGiaCongMachineAccounting({ ...report, machineLines }, eventMap, context);
+const buildGiaCongMachineAccounting = (report, eventMap, context) => {
+    const accounting = buildSharedGiaCongMachineAccounting(report, eventMap, context);
     return {
         ...accounting,
         deductions: accounting.deductions.map((item) => ({

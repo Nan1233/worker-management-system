@@ -60,3 +60,12 @@ test('physical and worker deductions greater than gross hours are unknown, not z
  assert.equal(worker.workerPerformance.actual_worker_hours,null);
  assert.equal(worker.workerPerformance.efficiency_percent,null);
 });
+
+test('monthly Excel accounting wrapper forwards report, event map and shared dedup context in correct order',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'../services/monthlyExcelService.js'),'utf8');
+ assert.match(source,/const buildGiaCongMachineAccounting = \(report, eventMap, context\) =>/);
+ assert.match(source,/buildSharedGiaCongMachineAccounting\(report, eventMap, context\)/);
+ assert.match(source,/buildGiaCongMachineAccounting\(report, machineEventMap, machineAccountingContext\)/);
+ assert.doesNotMatch(source,/buildGiaCongMachineAccounting = \(report, machineLines, eventMap, context\)/);
+});
