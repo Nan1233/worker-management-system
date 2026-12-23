@@ -302,6 +302,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       const connection = await (acquireConnection || getConnection)();
       const postCommitCallbacks = [];
       let retryableConflict = false;
+      let commitAttempted = false;
       try {
         await beginTransaction(connection);
         const transactionExecutor = {
@@ -314,6 +315,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         const result = await approvalModel.approveSelected(targets, reviewerId, isAdmin, {
           ...options, connection, postCommitCallbacks,
         });
+        commitAttempted = true;
         await commit(connection);
         // Notification failures after COMMIT are not approval failures and
         // must never trigger a retry of an already committed transaction.
@@ -326,7 +328,27 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         }
         return result;
       } catch (error) {
-        if (connection.__ktcTransactionActive) await rollback(connection);
+        // A failed COMMIT acknowledgment is ambiguous: the database may
+        // already have committed. Never retry this batch automatically.
+        if (commitAttempted) {
+          const conflict = new Error('Chưa xác nhận được kết quả COMMIT; cần kiểm tra trạng thái báo cáo trước khi duyệt lại.');
+          conflict.status = 409;
+          conflict.code = 'APPROVAL_COMMIT_OUTCOME_UNKNOWN';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
+        }
+        if (connection.__ktcTransactionActive) {
+          const rolledBack = await rollback(connection);
+          if (!rolledBack?.ok) {
+            const conflict = new Error('Không xác nhận được ROLLBACK; cần kiểm tra trạng thái báo cáo trước khi duyệt lại.');
+            conflict.status = 409;
+            conflict.code = 'APPROVAL_ROLLBACK_UNCONFIRMED';
+            conflict.isPublic = true;
+            conflict.cause = error;
+            throw conflict;
+          }
+        }
         if (!isLockWaitTimeout(error)) throw error;
         retryableConflict = true;
       } finally {
