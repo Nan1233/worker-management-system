@@ -32,3 +32,10 @@ Scope: `release/ktc-unified`, cumulative commits 200–203. This is a static ins
 - Scripts, migration SQL, administrative external SQL, dynamic SQL not matching the literal patterns, and direct DB access outside this repository remain outside the guarantee.
 - No tests, builds, SQL, migrations or deployments were executed. Static review does not establish runtime correctness.
 - Historical approved XLBV records lacking mapping remain unresolved and cannot be silently repaired through edit or restore.
+
+## Additional scripts inventory — 2026-12-23
+
+- Inspected **103** non-test JS/CJS files under `backend/scripts` and `scripts` on the recorded source branch.
+- The source scan found **no same-line statement** combining `production_reports` with `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, or `TRUNCATE`. This is a narrow negative finding, **not** proof that scripts contain no writes: multiline SQL, aliases, indirect calls and generated queries can evade it.
+- In particular, the known legacy split script contains an update of `production_reports_temp` (not approved parent), while `scripts/productionSmokeE2E.cjs` reads approved report counts. Do not confuse these with approved-parent mutation.
+- Remaining static gate: inspect SQL blocks spanning multiple lines, all migration/SQL artifacts, and dynamically generated table names. Do not mark repository-wide SOURCE_CLOSED from this narrow scan.
