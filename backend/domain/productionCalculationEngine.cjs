@@ -71,6 +71,18 @@ function calculateNg(report = {}) {
   const hourlyCode = hourlyProcessCode(report);
   if (hourlyCode) return commonHourlyNg(report, hourlyCode);
   const details = Array.isArray(report.defects) ? report.defects : [];
+  const code = String(report.process_code ?? '').trim().toUpperCase();
+  const k2 = code === 'K2' || (!code && Number(report.process_id) === 5);
+  if (k2) {
+    let extra = report.extra_data;
+    if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { extra = null; } }
+    if (extra && typeof extra === 'object' && !Array.isArray(extra) && Object.hasOwn(extra, 'k2_shortage_hours')) {
+      const shortage = extra.k2_shortage_hours;
+      const valid = typeof shortage === 'number' && Number.isFinite(shortage) && shortage >= 0 && shortage <= 12;
+      const total = valid ? strictProcessQuantity(report.tt_ng, 'K2') : null;
+      return {allNg:total,countedNg:total,...(details.length ? {detailNg:details.reduce((sum,item)=>sum+defectQuantity(item),0)} : {})};
+    }
+  }
   if (!details.length) {
     const total = asInteger(report.tt_ng);
     return { allNg: total, countedNg: total };
