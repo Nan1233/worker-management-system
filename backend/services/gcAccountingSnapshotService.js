@@ -40,4 +40,24 @@ function preserveGroupIdentity(previous,incoming){
  }
  return out;
 }
-module.exports={groupId,loadGcAccounting,assertSharedAccountingUnchanged,preserveGroupIdentity};
+
+function isGcMachine(report){
+ return Number(report?.process_id)===1&&String(report?.operation_mode??'').trim().toUpperCase()==='MACHINE';
+}
+const own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+const normalizedScope=(key,value)=>key==='work_date'?(value instanceof Date?value.toISOString().slice(0,10):String(value??'').slice(0,10)):String(value??'').trim().toUpperCase();
+function assertIndividualGcEdit(current,patch){
+ if(!isGcMachine(current))return;
+ const group=groupId(current);
+ if(['worker_total_hours','worker_deduction_hours','physical_deduction_hours'].some(k=>own(patch,k)))
+  throw Object.assign(new Error('GC: cần chỉnh sửa giờ công qua nhóm và giờ trừ máy qua event'),{status:409,code:'GC_SHARED_ACCOUNTING_EDIT_REQUIRED',isPublic:true});
+ if(group&&['worker_id','process_id','work_date','shift','operation_mode'].some(k=>own(patch,k)&&normalizedScope(k,patch[k])!==normalizedScope(k,current[k])))
+  throw Object.assign(new Error('GC: không đổi phạm vi nhóm qua báo cáo riêng'),{status:422,code:'GC_GROUP_SCOPE_INVALID',isPublic:true});
+}
+function assertGcRestoreIdentity(current,target){
+ if(!isGcMachine(current)&&!isGcMachine(target))return;
+ assertIndividualGcEdit(current,target);
+ if(isGcMachine(current)!==isGcMachine(target)||groupId(current)!==groupId(target))
+  throw Object.assign(new Error('GC: không thay đổi nhóm báo cáo qua khôi phục phiên bản riêng'),{status:409,code:'GC_SHARED_ACCOUNTING_CONFLICT',isPublic:true});
+}
+module.exports={isGcMachine,assertIndividualGcEdit,assertGcRestoreIdentity,groupId,loadGcAccounting,assertSharedAccountingUnchanged,preserveGroupIdentity};

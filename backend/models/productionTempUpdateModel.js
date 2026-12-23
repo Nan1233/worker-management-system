@@ -1,3 +1,5 @@
+const gcAccounting = require("../services/gcAccountingSnapshotService");
+const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
@@ -68,6 +70,10 @@ module.exports = {
             if (options.expectedUpdatedAt && new Date(options.expectedUpdatedAt).getTime() !== new Date(current.updated_at).getTime()) {
                 const error = new Error("Báo cáo đã thay đổi sau khi bạn mở. Hãy tải lại dữ liệu trước khi sửa hoặc gửi lại.");
                 error.status = 409; error.code = "TEMP_REPORT_VERSION_CONFLICT"; throw error;
+            }
+            gcAccounting.assertIndividualGcEdit(current,data);
+            if (Number(current.process_id) === 1 && Object.prototype.hasOwnProperty.call(data,"extra_data")) {
+                data.extra_data = JSON.stringify(gcAccounting.preserveGroupIdentity(parseExtraData(current.extra_data,true), parseExtraData(data.extra_data,true)));
             }
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
@@ -209,7 +215,20 @@ module.exports = {
                     : await query(connection, `SELECT machine_code, machine_time_hours, deduction_time_hours FROM production_temp_machine_lines WHERE temp_report_id=?`, [id]);
                 dailyHoursMachineLines = storedLines.map(line => ({ machine_code: line.machine_code, machine_time_hours: Number(line.machine_time_hours || 0), deduction_time_hours: Number(line.deduction_time_hours || 0) }));
             }
-            await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
+            if (gcAccounting.isGcMachine(current)) {
+                // A single machine child does not change independent worker-group hours.
+                // Re-admitting a rejected child can bring its group back into the daily total.
+                const groupId = gcAccounting.groupId(current);
+                if (resubmittingRejected && groupId) {
+                    const group = await require("./gcAccountingModel").readWorkerGroup(connection,current.worker_id,groupId,{lock:true});
+                    if (group) await require("../services/gcGroupHoursValidator").validateGcGroupHours(connection,{
+                        workerId:current.worker_id,requestId:groupId,workDate:nextWorkDate,shift:current.shift,
+                        workerTotalHours:group.worker_total_hours,workerDeductionHours:group.worker_deduction_hours
+                    });
+                }
+            } else {
+                await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
+            }
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => String(current[field] ?? "") !== String(data[field] ?? ""));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
             if (changes.length === 0 && !detailChanged) {

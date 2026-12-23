@@ -71,6 +71,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       });
     }
     const inputPatch = patch && typeof patch === 'object' ? patch : {};
+    require('./gcAccountingSnapshotService').assertIndividualGcEdit(before,inputPatch);
     if (Object.prototype.hasOwnProperty.call(inputPatch, 'process_id') && Number(inputPatch.process_id) !== Number(before.process_id)) {
       throw httpError(422, 'PROCESS_CHANGE_NOT_SUPPORTED', 'Không hỗ trợ chuyển báo cáo đã duyệt sang công đoạn khác');
     }
