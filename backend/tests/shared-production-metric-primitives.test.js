@@ -49,7 +49,7 @@ test('CAN defect aggregation normalizes process code without changing missing or
 
 test('CAN engines preserve approved decimal quantities and reject invalid snapshots', () => {
   for (const engine of [backend, desktop]) {
-    for (const identity of [{process_code:' can '}, {process_id:8}]) {
+    for (const identity of [{process_code:' can '}, {process_id:8}, {process_id:60002}]) {
       const report = {...identity, tt_ok:'1.25', tt_ng:'0.15', actual_output:'1.40', actual_time:2, standard_output:1};
       const metrics = engine.calculateProductionMetrics(report);
       assert.equal(metrics.ok, 1.25);
