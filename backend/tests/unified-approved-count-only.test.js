@@ -18,3 +18,20 @@ test('count-only cache keys differ from ordinary page keys', () => {
   assert.match(service, /count_only:filters\.countOnly===true\?1:undefined/);
   assert.match(page, /includeMeta: false, countOnly: true/);
 });
+
+test('machine aggregation is limited to scoped page and preserves legacy formulas', () => {
+  const sql = controller.slice(controller.indexOf('const [dataRows]'), controller.indexOf('// Populate'));
+  assert.match(sql, /WITH selected AS/);
+  assert.ok(sql.indexOf('WHERE ${whereSql}') < sql.indexOf('LIMIT ${pageSize} OFFSET ${offset}'));
+  assert.match(sql, /JOIN selected ON selected.id=ml.report_id/);
+  assert.match(sql, /GROUP BY ml.report_id/);
+  assert.match(sql, /COALESCE\(NULLIF\(pr.total_time,0\),ml_totals.gross_hours,0\)/);
+  assert.match(sql, /COALESCE\(NULLIF\(pr.actual_time,0\),ml_totals.net_hours,0\)/);
+  assert.match(sql, /COALESCE\(NULLIF\(pr.deduction_time,0\),ml_totals.deduction_hours,0\)/);
+  assert.match(sql, /ml_totals.target_output \/ NULLIF\(ml_totals.net_hours,0\)/);
+  assert.match(sql, /LEFT JOIN ml_totals ON ml_totals.report_id=pr.id/);
+  assert.doesNotMatch(sql, /EXISTS \(SELECT 1 FROM production_report_machine_lines/);
+});
+test('NG total is derived from the two original distinct counts', () => {
+  assert.match(controller, /ng_defect_type_count: Number\(row.worker_ng_type_count \|\| 0\) \+ Number\(row.machine_ng_type_count \|\| 0\)/);
+});
