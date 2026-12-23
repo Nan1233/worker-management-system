@@ -358,3 +358,19 @@ test('GC shared linked physical event does not duplicate worker plan or actual',
  for(const summary of summaries){assert.equal(summary.actual_output,null);
   assert.equal(summary.planned_output,null);assert.equal(summary.percent,null);assert.equal(summary.score,null);}
 });
+
+test('GC zeroed MACHINE monthly summary refuses fractional and unsafe line quantities', () => {
+  const line = { machine_time_hours: 2, deduction_time_hours: 0,
+    standard_output: 100, ok_quantity: 10, ng_quantity: 0, deductions_json: '[]' };
+  for (const field of ['ok_quantity', 'ng_quantity']) {
+    for (const value of [1.5, -1, Number.MAX_SAFE_INTEGER + 1]) {
+      const [summary] = buildGcMonthlyScoreSummaries([{
+        ...base, id: 99101, operation_mode: 'MACHINE', actual_time: 0, actual_output: 0,
+        machineLines: [{ ...line, [field]: value }]
+      }]);
+      assert.equal(summary.actual_output, null, field + ':' + value);
+      assert.equal(summary.percent, null, field + ':' + value);
+      assert.equal(summary.score, null, field + ':' + value);
+    }
+  }
+});
