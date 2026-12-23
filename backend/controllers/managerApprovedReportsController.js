@@ -95,6 +95,9 @@ exports.getApprovedReports = async (req, res) => {
       }
       const [rows] = await db.promise().query(
         `SELECT pr.*, w.worker_code, p.process_code, pr.actual_time AS sx3_saved_actual_time, pr.standard_output AS sx3_saved_standard_output,
+              g.id AS monthly_worker_group_id,
+              CASE WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' THEN CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END ELSE pr.actual_time END AS worker_participation_hours,
+              CASE WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' THEN g.worker_deduction_hours ELSE pr.deduction_time END AS worker_deduction_snapshot,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
@@ -134,6 +137,7 @@ exports.getApprovedReports = async (req, res) => {
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
          LEFT JOIN processes p ON pr.process_id=p.id
+         LEFT JOIN gc_worker_report_groups g ON UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.shift=pr.shift AND g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
          WHERE ${whereSql}`, params);
       const savedRows = rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }));
       const maiDoSummaries = buildMaiDoMonthlySummaries(savedRows);
