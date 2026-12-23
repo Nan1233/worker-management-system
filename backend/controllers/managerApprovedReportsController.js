@@ -94,7 +94,7 @@ exports.getApprovedReports = async (req, res) => {
         return res.status(400).json({ success: false, code: 'INVALID_DATE_RANGE', message: 'Chỉ tổng hợp tối đa 31 ngày' });
       }
       const [rows] = await db.promise().query(
-        `SELECT pr.*, w.worker_code, p.process_code, pr.actual_time AS sx3_saved_actual_time, pr.standard_output AS sx3_saved_standard_output,
+        `SELECT pr.*, DATE_FORMAT(pr.work_date,'%Y-%m-%d') AS work_date, w.worker_code, p.process_code, pr.actual_time AS sx3_saved_actual_time, pr.standard_output AS sx3_saved_standard_output,
               ${gcMonthlyWorkerProjection('pr')},
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'

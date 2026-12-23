@@ -82,7 +82,7 @@ exports.getSummary = async (req, res, next) => {
     payload.data.inspection_monthly_summary=buildInspectionMonthlySummaries(monthlyWorkerRows);
     payload.data.common_process_monthly_summary=buildCommonProcessMonthlySummaries(monthlyWorkerRows);
     // Expose independent GC monthly facts without replacing attendance-group KPIs.
-    const [gcRows] = await db.promise().query(`SELECT r.*,w.worker_code,p.process_code, ${gcMonthlyWorkerProjection('r')} FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id ${gcWorkerGroupJoin} WHERE UPPER(p.process_code)='GC' AND r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause}`,[from,to,...scope.params]);
+    const [gcRows] = await db.promise().query(`SELECT r.*,DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,w.worker_code,p.process_code, ${gcMonthlyWorkerProjection('r')} FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id ${gcWorkerGroupJoin} WHERE UPPER(p.process_code)='GC' AND r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause}`,[from,to,...scope.params]);
     const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,gcRows);
     payload.data.gc_monthly_summary=buildGcMonthlyScoreSummaries(gcRows);
     payload.data.gc_machine_monthly_summary=buildGcMachineMonthlySummaries(gcMachineReports,machineEventsById);
