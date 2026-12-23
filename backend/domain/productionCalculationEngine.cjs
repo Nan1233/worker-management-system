@@ -49,7 +49,7 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
-  const resolved = resolveSettings(settings);
+  const resolved = resolveSettings(isCanReport(report) ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
@@ -74,7 +74,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     factor,
     settings: resolved
   });
-  const { adjustedOutput, plannedOutput, outputPerHour, achievement } = calculateProductionRates({
+  const { adjustedOutput, plannedOutput, outputPerHour, achievement, physicalOutput, physicalCapacity } = calculateProductionRates({
     adjustedOutput: initialAdjustedOutput,
     enteredOutput,
     actualTime,
@@ -111,6 +111,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     plannedOutput,
     outputPerHour,
     achievement,
+    physicalOutput,
+    physicalCapacity,
     ngRate,
     hasMachinePerformance
   };
