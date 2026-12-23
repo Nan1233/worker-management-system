@@ -11,6 +11,11 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
     if (hours === null || !Number.isFinite(hours) || hours < 0) {
       return { hours: null, detailsJson: null, status: 'PHYSICAL_DEDUCTION_UNKNOWN' };
     }
+    const grossRaw = event?.machine_time_hours;
+    const gross = grossRaw == null || String(grossRaw).trim() === '' ? null : asNumber(grossRaw);
+    if (gross !== null && (!Number.isFinite(gross) || gross < 0 || hours > gross)) {
+      return { hours: null, detailsJson: null, status: 'PHYSICAL_DEDUCTION_UNKNOWN' };
+    }
     // The API has a physical total, not an authoritative physical breakdown.
     return { hours, detailsJson: null, status: hours === 0
       ? 'NO_DEDUCTION_RECORDED' : 'TOTAL_ONLY_NO_BREAKDOWN' };

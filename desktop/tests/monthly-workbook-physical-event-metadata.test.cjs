@@ -43,3 +43,9 @@ test("metadata emits one row per physical event regardless of participant lines"
   assert.equal(sheet.rows[1][14], 0.5);
   assert.equal(sheet.rows[1][16], "TOTAL_ONLY_NO_BREAKDOWN");
 });
+
+test("physical deduction cannot exceed known machine duration", () => {
+  assert.equal(machineEventDeductionSnapshot({machine_time_hours:2,physical_deduction_hours:3}).status,"PHYSICAL_DEDUCTION_UNKNOWN");
+  assert.equal(machineEventDeductionSnapshot({machine_time_hours:-1,physical_deduction_hours:0}).hours,null);
+  assert.equal(machineEventDeductionSnapshot({machine_time_hours:2,physical_deduction_hours:2}).hours,2);
+});
