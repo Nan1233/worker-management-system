@@ -73,7 +73,7 @@ function buildGcMonthlyScoreSummaries(rows) {
     // Linked physical-event output is shared; do not credit it to each worker.
     const linkedPhysicalOutput = lines.some(line => Number(line.machine_event_id) > 0);
     const lineOutput = zeroedMachineParent
-      ? (linkedPhysicalOutput ? null : sumNullable(lines.map(line => {
+      ? (linkedPhysicalOutput || !lines.length ? null : sumNullable(lines.map(line => {
         const ok = asNumber(line.ok_quantity);
         const ng = asNumber(line.ng_quantity);
         return Number.isSafeInteger(ok) && Number.isSafeInteger(ng) && ok >= 0 && ng >= 0
@@ -83,7 +83,7 @@ function buildGcMonthlyScoreSummaries(rows) {
     // Detailed deductions require separate resolution; do not guess their net time.
     // A linked physical event is not an allocation of production or plan to
     // each worker. Keep both unknown until worker-specific credit is stored.
-    const linePlan = zeroedMachineParent && linkedPhysicalOutput ? null
+    const linePlan = zeroedMachineParent && (linkedPhysicalOutput || !lines.length) ? null
       : zeroedMachineParent ? sumNullable(lines.map(line => {
       const gross = asNumber(line.machine_time_hours);
       const deduction = asNumber(line.deduction_time_hours);
