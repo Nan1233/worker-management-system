@@ -1,9 +1,19 @@
 'use strict';
 const {query}=require('../models/gcAccountingQuery');
 const {readWorkerGroup,netHours}=require('../models/gcAccountingModel');
+function parseGroupExtra(value){
+ if(value == null || value === '') return {valid:true,extra:{}};
+ if(typeof value === 'string'){
+  try { value=JSON.parse(value); } catch { return {valid:false,extra:null}; }
+ }
+ return value && typeof value === 'object' && !Array.isArray(value)
+  ? {valid:true,extra:value}
+  : {valid:false,extra:null};
+}
 function groupId(report){
- const extra=typeof report.extra_data==='string'?JSON.parse(report.extra_data):report.extra_data;
- return typeof extra?.gc_group_request_id==='string'?extra.gc_group_request_id:null;
+ const parsed=parseGroupExtra(report?.extra_data);
+ const id=parsed.extra?.gc_group_request_id;
+ return parsed.valid && typeof id==='string' && id.length>0 ? id : null;
 }
 async function loadGcAccounting(executor,report,lines,{lock=false}={}){
  if(Number(report.process_id)!==1||String(report.operation_mode).toUpperCase()!=='MACHINE')return undefined;
@@ -57,6 +67,8 @@ function assertIndividualGcEdit(current,patch){
 }
 function assertGcRestoreIdentity(current,target){
  if(!isGcMachine(current)&&!isGcMachine(target))return;
+ if(!parseGroupExtra(current?.extra_data).valid || !parseGroupExtra(target?.extra_data).valid)
+  throw Object.assign(new Error('GC: không thể xác minh metadata nhóm trong snapshot'),{status:422,code:'GC_GROUP_METADATA_INVALID',isPublic:true});
  assertIndividualGcEdit(current,target);
  if(isGcMachine(current)!==isGcMachine(target)||groupId(current)!==groupId(target))
   throw Object.assign(new Error('GC: không thay đổi nhóm báo cáo qua khôi phục phiên bản riêng'),{status:409,code:'GC_SHARED_ACCOUNTING_CONFLICT',isPublic:true});
