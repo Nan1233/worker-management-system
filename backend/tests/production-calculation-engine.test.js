@@ -131,3 +131,20 @@ test('XLBV backend saved operational metrics preserve unavailable plan',()=>{
  const invalid=engine({...row,actual_output:null,tt_ok:1.25,tt_ng:null,actual_time:null});assert.deepEqual([invalid.adjustedOutput,invalid.ok,invalid.allNg,invalid.actualTime,invalid.outputPerHour],[null,null,null,null,null]);
  }
 });
+
+test('MAI DO worker-only plan uses historical standard and training once', () => {
+  for (const identity of [{process_code:'MAI'},{process_code:'DO'},{process_id:2},{process_id:3},{process_id:60001}]) {
+    const row={...identity,actual_time:3,standard_output:100,actual_output:75,tt_ok:70,tt_ng:5,training_percent:100};
+    for (const [training,plan,achievement] of [[0,0,null],[50,150,0.5],[100,300,0.25],[null,null,null]]) {
+      const m=calculateProductionMetrics({...row,training_percent_snapshot:training});
+      assert.equal(m.adjustedOutput,75); assert.equal(m.plannedOutput,plan); assert.equal(m.achievement,achievement);
+    }
+    assert.equal(calculateProductionMetrics({...row,actual_output:0}).achievement,0);
+    assert.equal(calculateProductionMetrics({...row,standard_output:null}).plannedOutput,null);
+    assert.equal(calculateProductionMetrics({...row,actual_output:null,tt_ok:null,tt_ng:null}).achievement,null);
+    for (const count of [1,2]) {
+      const m=calculateProductionMetrics({...row,training_percent_snapshot:50,machinePerformance:{machine_count:count,counted_output:75,maximum_output:count*200}});
+      assert.equal(m.adjustedOutput,75); assert.equal(m.plannedOutput,count*200); assert.equal(m.achievement,75/(count*200));
+    }
+  }
+});
