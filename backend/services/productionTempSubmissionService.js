@@ -1,3 +1,5 @@
+const { prepareGcWorkerGroup, gcGroupMetadata, createWorkerGroup } = require('./gcSubmissionAccounting');
+const { validateGcGroupHours } = require('./gcGroupHoursValidator');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
@@ -164,7 +166,6 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
         return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, { acquireConnection });
     }
 
-    await enforceDailyWorkerHours(data, executor, machineLines);
     data._daily_hours_machine_lines = machineLines;
     // Resolve process BEFORE deciding whether to split. The daily-hours guard can
     // be disabled, and clients commonly send process_id without process_code.
@@ -180,6 +181,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
+    const gcWorkerGroup = authoritativeCode === "GC" && String(data.operation_mode ?? data.operationMode ?? "").toUpperCase() === "MACHINE" ? prepareGcWorkerGroup(data, requestId) : null;
+    if (!gcWorkerGroup) await enforceDailyWorkerHours(data, executor, machineLines);
+    else { data.extra_data = { ...data.extra_data, ...gcGroupMetadata(requestId, machineLines.length || 1) }; data._skip_daily_hours_enforcement = true; }
     // MAI records each entered production run as its own pending report, even when
     // machine and product repeat. DO/CAN/EP retain their existing grouping rules;
     // GC retains its shared-machine accounting and per-line split behavior.
@@ -276,13 +280,19 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 }
             }
             try {
+                if (gcWorkerGroup) {
+                    await query(parentConnection, "SELECT id FROM workers WHERE id=? FOR UPDATE", [workerId]);
+                    await validateGcGroupHours(parentConnection, gcWorkerGroup);
+                    await createWorkerGroup(parentConnection, gcWorkerGroup);
+                }
                 if (splitMachines) {
                     // Keep each production run as its own report (including repeated machine/product), but batch all
                     // parent INSERTs and ID resolution into two SQL statements.
                     const groupedChildren = reportMachineLines.map((line, index) => {
                         const childLines = line._source_machine_lines || [line];
                         const childData = splitMachineLinePayload(data, childLines, requestId, index, reportMachineLines.length);
-                        childData._skip_daily_hours_enforcement = index > 0;
+                        childData._skip_daily_hours_enforcement = Boolean(gcWorkerGroup) || index > 0;
+                        if (gcWorkerGroup) childData.extra_data = { ...childData.extra_data, ...gcGroupMetadata(requestId, reportMachineLines.length, index) };
                         return { childLines, childData };
                     });
                     const groupedIds = await createModel.createMany(
