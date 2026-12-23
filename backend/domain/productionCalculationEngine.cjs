@@ -71,7 +71,10 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const hourlyCode = hourlyProcessCode(report);
   const code = String(report.process_code ?? '').trim().toUpperCase();
   const inspection = ['K1','K2'].includes(code) || (!code && [4,5].includes(Number(report.process_id)));
-  const resolved = resolveSettings(hourlyCode ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : inspection ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:1, output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
+  const machinePerformance = report.machinePerformance || report.machine_performance || null;
+  const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
+  const maiDoWithoutMachine = !hasMachinePerformance && (['MAI','DO'].includes(code) || (!code && [2,3,60001].includes(Number(report.process_id))));
+  const resolved = resolveSettings(hourlyCode ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : (inspection || maiDoWithoutMachine) ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:1, output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
@@ -86,10 +89,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     : normalizeTrainingPercent(hasSnapshotField ? report.training_percent_snapshot : report.training_percent);
   const factor = trainingPercent === null ? null : trainingPercent / 100;
   const standard = asNumber(report.standard_output);
-  const machinePerformance = report.machinePerformance || report.machine_performance || null;
-  const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const initialAdjustedOutput = (hourlyCode || inspection) ? enteredOutput : calculateAdjustedOutput({
+  const initialAdjustedOutput = (hourlyCode || inspection || maiDoWithoutMachine) ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
