@@ -148,3 +148,19 @@ test('MAI DO worker-only plan uses historical standard and training once', () =>
     }
   }
 });
+
+test('MAI DO explicit worker plan separates machine capacity and applies training once', () => {
+  for (const process_code of ['MAI','DO']) {
+    const row={process_code,actual_time:3,standard_output:100,actual_output:75,tt_ok:70,tt_ng:5,machinePerformance:{machine_count:2,counted_output:230,maximum_output:400}};
+    const settings={...DEFAULT,achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'};
+    for (const [training,plan,achievement] of [[0,0,null],[50,150,0.5],[100,300,0.25],[null,null,null]]) {
+      const m=calculateProductionMetrics({...row,training_percent_snapshot:training},settings);
+      assert.equal(m.adjustedOutput,75); assert.equal(m.plannedOutput,plan); assert.equal(m.achievement,achievement);
+      assert.equal(m.physicalOutput,230); assert.equal(m.physicalCapacity,400);
+    }
+    assert.equal(calculateProductionMetrics(row,settings).trainingPercent,100);
+    assert.equal(calculateProductionMetrics({...row,training_percent:50},settings).achievement,0.5);
+    assert.equal(calculateProductionMetrics({...row,training_percent:50,training_percent_snapshot:null},settings).achievement,null);
+    assert.equal(calculateProductionMetrics({...row,training_percent_snapshot:null},DEFAULT).achievement,230/400);
+  }
+});
