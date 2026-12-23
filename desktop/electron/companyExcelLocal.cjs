@@ -837,7 +837,7 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
     setCell(row, fixed.relatedGrindingMachine, reportExtraValue(report, 'grinding_machine_no'));
   }
   setCell(row, fixed.shift, safeText(report.shift));
-  setCell(row, fixed.training, metrics.trainingPercent / 100, '0%');
+  setCell(row, fixed.training, metrics.trainingPercent === null ? null : metrics.trainingPercent / 100, '0%');
   setCell(row, fixed.totalTime, metrics.totalTime, '0.00');
   setCell(row, fixed.actualTime, metrics.actualTime, '0.00');
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
