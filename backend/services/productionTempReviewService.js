@@ -247,7 +247,11 @@ async function linkMatchingApprovedMachineEvents(targets, model = ReviewModel, s
 
 const approvalQueues = new Map();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const isLockWaitTimeout = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
+const isLockWaitTimeout = (error) => (
+  [1205, 1213].includes(Number(error?.errno))
+  || ['ER_LOCK_WAIT_TIMEOUT', 'ER_LOCK_DEADLOCK'].includes(String(error?.code || '').toUpperCase())
+  || /lock wait timeout exceeded|deadlock found|error 1205|error 1213/i.test(String(error?.message || ''))
+);
 
 function approvalQueueIds(targets) {
   return [...new Set((Array.isArray(targets) ? targets : [])
@@ -267,11 +271,6 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
   for (const id of queueIds) approvalQueues.set(id, current);
   await Promise.all(predecessors);
   try {
-    const reportIds = [...new Set((Array.isArray(targets) ? targets : [])
-      .map((item) => typeof item === "object" ? item?.id : item)
-      .map(Number)
-      .filter((id) => Number.isInteger(id) && id > 0))];
-
     // Never return approved IDs before the model validates the reviewer's
     // process scope and expected versions. A prior success is not proof that
     // this caller is authorized to inspect or re-approve those reports.
@@ -283,7 +282,6 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       if (delay) await sleep(delay);
       const connection = await (acquireConnection || getConnection)();
       const postCommitCallbacks = [];
-      let retryableConflict = false;
       let commitAttempted = false;
       let discardConnection = false;
       try {
@@ -335,17 +333,15 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
           }
         }
         if (!isLockWaitTimeout(error)) throw error;
-        retryableConflict = true;
       } finally {
         // Never return a connection with an unknown transaction state to
         // the pool: another request could inherit an open transaction.
         if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
         else connection.release();
       }
-      // Read recovery state only AFTER releasing the failed transaction's
-      // connection. A one-connection pool would otherwise deadlock here.
-      // A lock retry must re-enter the scoped, version-checked approval path.
-      // Do not turn an unscoped approved-report lookup into a success response.
+      // After confirmed rollback and release, retry through the model's
+      // scoped, version-checked approval path; never infer success from
+      // an unscoped approved-report lookup.
     }
     const error = new Error("Yêu cầu duyệt báo cáo đang bị yêu cầu khác xử lý. Vui lòng thử lại.");
     error.status = 409;
