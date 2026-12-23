@@ -385,3 +385,14 @@ test('GC zeroed MACHINE monthly output rejects unsafe sum of individually safe q
   assert.equal(summary.percent, null);
   assert.equal(summary.score, null);
 });
+
+test('GC zeroed MACHINE parent without worker lines has unknown monthly credit', () => {
+  const [summary] = buildGcMonthlyScoreSummaries([{
+    ...base, id: 99103, operation_mode: 'MACHINE',
+    actual_time: 0, actual_output: 0, machineLines: []
+  }]);
+  assert.equal(summary.actual_output, null);
+  assert.equal(summary.planned_output, null);
+  assert.equal(summary.percent, null);
+  assert.equal(summary.score, null);
+});
