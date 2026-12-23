@@ -39,3 +39,17 @@ test('legacy independent machine lines accumulate their physical hours', () => {
   assert.equal(times.deductionHours, 1.5);
   assert.equal(times.actualHours, 5.5);
 });
+
+test('GC legacy machine report without lines keeps physical duration unknown, not zero', () => {
+  const times = resolveReportExportTimes({ process_code: 'GC', operation_mode: 'MACHINE', total_time: 8, actual_time: 7, machineLines: [] });
+  assert.equal(times.totalHours, null);
+  assert.equal(times.actualHours, null);
+  assert.equal(times.deductionHours, null);
+});
+test('GC unknown physical event duration never falls back to worker participation', () => {
+  const source={process_code:'GC',operation_mode:'MACHINE',machineLines:[{machine_event_id:99,machine_time_hours:6,excel_machine_time_hours:null}]};
+  assert.equal(resolveReportExportTimes(source).totalHours,null);
+  assert.equal(resolveReportExportTimes(source).actualHours,null);
+  assert.equal(resolveReportExportTimes({...source,machineAccounting:{grossHours:null,netHours:null,deductionHours:null,deductions:[]}}).actualHours,null);
+  assert.equal(resolveReportExportTimes({process_code:'MAI',operation_mode:'MACHINE',machineAccounting:{grossHours:null,netHours:null,deductionHours:null,deductions:[]}}).actualHours,0);
+});

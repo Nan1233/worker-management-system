@@ -70,5 +70,5 @@ test('invalid GC worker deductions stay unknown instead of becoming zero hours',
   const sql=flat(buildDailyCountedHoursSql());
   assert.equal(sql.split('g.worker_deduction_hours>g.worker_total_hours').length-1,2);
   assert.equal(sql.split('THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END').length-1,2);
-  assert.doesNotMatch(sql,/GREATEST\\(0,g\\.worker_total_hours-g\\.worker_deduction_hours\\)/);
+  assert.equal(sql.includes('GREATEST(0,g.worker_total_hours-g.worker_deduction_hours)'),false);
 });

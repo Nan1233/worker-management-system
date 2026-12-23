@@ -23,12 +23,17 @@ function workerExportTimes(report) {
   };
 }
 
-function snapshotExportTimes(machineAccounting) {
+function nullablePositiveHours(value) {
+  if (value == null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0) return null;
+  return Number(value);
+}
+
+function snapshotExportTimes(machineAccounting, preserveUnknown = false) {
   return {
     hasMachine: true,
-    totalHours: positiveHours(machineAccounting.grossHours),
-    actualHours: positiveHours(machineAccounting.netHours),
-    deductionHours: positiveHours(machineAccounting.deductionHours),
+    totalHours: preserveUnknown ? nullablePositiveHours(machineAccounting.grossHours) : positiveHours(machineAccounting.grossHours),
+    actualHours: preserveUnknown ? nullablePositiveHours(machineAccounting.netHours) : positiveHours(machineAccounting.netHours),
+    deductionHours: preserveUnknown ? nullablePositiveHours(machineAccounting.deductionHours) : positiveHours(machineAccounting.deductionHours),
     deductions: Array.isArray(machineAccounting.deductions) ? machineAccounting.deductions : []
   };
 }
@@ -52,7 +57,7 @@ function lineDeductionHours(line, details) {
   );
 }
 
-function legacyMachineExportTimes(lines) {
+function legacyMachineExportTimes(lines, preserveMissingEvents = false) {
   let totalHours = 0;
   let deductionHours = 0;
   const seenEvents = new Set();
@@ -63,7 +68,10 @@ function legacyMachineExportTimes(lines) {
     if (eventId && seenEvents.has(eventId)) continue;
     if (eventId) seenEvents.add(eventId);
 
-    totalHours += positiveHours(line.excel_machine_time_hours ?? line.machine_time_hours);
+    // A linked physical event with no event duration is unknown. Never use
+    // the worker's participation hours as a substitute for physical machine time.
+    if (preserveMissingEvents && eventId && line.excel_machine_time_hours == null) totalHours = null;
+    else if (totalHours !== null) totalHours += positiveHours(line.excel_machine_time_hours ?? line.machine_time_hours);
     const details = parseJsonArray(line.deductions_json ?? line.deductions);
     deductionHours += lineDeductionHours(line, details);
     for (const item of details) appendDeduction(deductions, item);
@@ -73,19 +81,24 @@ function legacyMachineExportTimes(lines) {
     hasMachine: true,
     totalHours,
     deductionHours,
-    actualHours: Math.max(0, totalHours - deductionHours),
+    actualHours: totalHours === null ? null : Math.max(0, totalHours - deductionHours),
     deductions: deductions.map(({ _key, ...item }) => item)
   };
 }
 
 function resolveReportExportTimes(report) {
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
+  const gcMachine = (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1)
+    && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';
   if (!hasMachineReference(report, lines)) return workerExportTimes(report);
 
   if (report.machineAccounting && typeof report.machineAccounting === 'object') {
-    return snapshotExportTimes(report.machineAccounting);
+    return snapshotExportTimes(report.machineAccounting, gcMachine);
   }
-  return legacyMachineExportTimes(lines);
+  // A legacy GC MACHINE report without lines has no provable physical duration.
+  // Returning zero here would silently invent an actual 0-hour machine operation.
+  if (gcMachine && !lines.length) return { hasMachine: true, totalHours: null, actualHours: null, deductionHours: null, deductions: [] };
+  return legacyMachineExportTimes(lines, gcMachine);
 }
 
 module.exports = { resolveReportExportTimes };

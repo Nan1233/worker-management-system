@@ -13,6 +13,8 @@ function savedQuantity(value) {
 }
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index) {
   const sx3=String(report.process_code||'').trim().toUpperCase()==='SX3'||Number(report.process_id)===9;
+  const gcMachine=(String(report.process_code||'').trim().toUpperCase()==='GC'||Number(report.process_id)===1)
+    && String(report.operation_mode||'').trim().toUpperCase()==='MACHINE';
   const exportTimes = report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = exportTimes.totalHours;
   const actualTime = exportTimes.actualHours;
@@ -29,8 +31,8 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const trainingPercent = Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent / 100;
   const savedTraining=savedNumber(report.training_percent_snapshot);
-  const standard = sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : standardRate * actualTime;
-  const achievement = sx3&&(standard===null||actual===null||standard<=0)?null:standard > 0 ? (actual / standard) * (sx3?1:trainingFactor) : 0;
+  const standard = sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : gcMachine && actualTime===null ? null : standardRate * actualTime;
+  const achievement = (sx3&&(standard===null||actual===null||standard<=0)) || (gcMachine && standard===null) ? null : standard > 0 ? (actual / standard) * (sx3?1:trainingFactor) : 0;
   const ok = sx3?savedQuantity(report.tt_ok):num(report.tt_ok);
   const ng = sx3?savedQuantity(report.tt_ng):num(report.tt_ng);
   const ngRate = actual > 0 && ng!==null ? ng / actual : sx3?null:0;

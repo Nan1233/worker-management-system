@@ -71,3 +71,11 @@ test('approved historical training snapshot wins over mutable worker percentage'
   assert.equal(values[5], 0.5);
   assert.equal(values[29], 0.5);
 });
+
+test('GC Excel leaves unknown physical time, standard and achievement blank, not invented zero',()=>{
+ const values=buildCommonProcessExcelRowValues({process_code:'GC',operation_mode:'MACHINE',machineLines:[],actual_output:5,standard_output:10},[],[],0);
+ assert.equal(values[6],null);
+ assert.equal(values[7],null);
+ assert.equal(values[27],null);
+ assert.equal(values[29],null);
+});
