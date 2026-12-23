@@ -50,3 +50,16 @@ test('GC MACHINE over-deducted line invalidates aggregate plan even with another
   assert.equal(metrics.achievement,null);
   assert.equal(metrics.enteredOutput,810);
 });
+
+
+test('GC MACHINE incomplete quantities preserve plan but not total output or achievement', () => {
+  for (const [ok_quantity,ng_quantity] of [[100,null],[null,5],[100,-1]]) {
+    const metrics = engine.calculateProductionMetrics({process_code:'GC',operation_mode:'MACHINE',training_percent_snapshot:100,machineLines:[{machine_time_hours:2,deduction_time_hours:0,standard_output:100,ok_quantity,ng_quantity}]});
+    assert.equal(metrics.plannedOutput,200);
+    assert.equal(metrics.enteredOutput,null);
+    assert.equal(metrics.adjustedOutput,null);
+    assert.equal(metrics.achievement,null);
+    assert.equal(metrics.ngRate,null);
+    assert.equal(metrics.outputPerHour,null);
+  }
+});

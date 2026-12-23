@@ -92,6 +92,8 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   let plannedOutput = 0;
   let validLineStandards = true;
   let validLineHours = true;
+  let validLineOk = true;
+  let validLineNg = true;
 
   for (const line of lines) {
     const machineHours = positiveHours(line.machine_time_hours);
@@ -111,6 +113,10 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     if (deductionHours > machineHours) validLineHours = false;
     const workedHours = Math.max(0, machineHours - deductionHours);
 
+    const rawOk = asNumber(line.ok_quantity);
+    const rawNg = asNumber(line.ng_quantity);
+    if (rawOk === null || rawOk < 0) validLineOk = false;
+    if (rawNg === null || rawNg < 0) validLineNg = false;
     const lineOk = Math.max(0, asInteger(line.ok_quantity) || 0);
     const lineNg = Math.max(0, asInteger(line.ng_quantity) || 0);
     const lineCountedNg = lineNg;
@@ -131,15 +137,19 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     if (trainingMultiplier !== null && lineStandard !== null && lineStandard >= 0) plannedOutput += calculateGcMachineLineTarget(lineStandard, workedHours, trainingMultiplier);
   }
 
-  const outputPerHour = actualTime > 0 ? adjustedOutput / actualTime : null;
+  const validOutput = validLineOk && validLineNg;
+  if (!validLineOk) ok = null;
+  if (!validLineNg) { allNg = null; countedNg = null; }
+  if (!validOutput) { enteredOutput = null; adjustedOutput = null; }
+  const outputPerHour = actualTime > 0 && validOutput ? adjustedOutput / actualTime : null;
   const plannedAvailable = validLineStandards && validLineHours && (!resolved.apply_training_percent || factor !== null);
   const resolvedPlannedOutput = plannedAvailable ? plannedOutput : null;
   const standard = actualTime > 0 && resolvedPlannedOutput !== null
     ? resolvedPlannedOutput / actualTime
     : null;
-  const achievement = resolvedPlannedOutput > 0 ? adjustedOutput / resolvedPlannedOutput : null;
+  const achievement = resolvedPlannedOutput > 0 && validOutput ? adjustedOutput / resolvedPlannedOutput : null;
   const ngDenominator = ok + allNg;
-  const ngRate = resolved.ng_rate_formula === 'NG_DIV_ENTERED_OUTPUT'
+  const ngRate = !validOutput ? null : resolved.ng_rate_formula === 'NG_DIV_ENTERED_OUTPUT'
     ? (enteredOutput > 0 ? allNg / enteredOutput : null)
     : (ngDenominator > 0 ? allNg / ngDenominator : null);
 
