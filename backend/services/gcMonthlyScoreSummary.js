@@ -99,8 +99,9 @@ function buildGcMonthlyScoreSummaries(rows) {
         return hours !== null && hours >= 0 ? hours : null;
       })) : 0;
       if (detailHours === null || (detailHours === 0 && deduction === null && adjustment === null)) return null;
-      const deducted = detailHours > 0 ? detailHours : Math.max(deduction ?? 0, (adjustment ?? 0) / 60,
-        lines.length === 1 ? asNumber(row.deduction_time) ?? 0 : 0);
+      // Physical line plans must not inherit the parent's worker deduction.
+      // The two snapshots represent different accounting dimensions.
+      const deducted = detailHours > 0 ? detailHours : Math.max(deduction ?? 0, (adjustment ?? 0) / 60);
       if (deducted > gross) return null;
       return calculateGcMachineLineTarget(rate, gross - deducted, factor);
     })) : plannedOutput;

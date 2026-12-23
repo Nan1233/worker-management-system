@@ -299,3 +299,13 @@ test('GC monthly does not invent zero for missing OK or NG when no total snapsho
  const [r]=buildGcMonthlyScoreSummaries([{...base,actual_output:null,tt_ok:100,tt_ng:0}]);
  assert.equal(r.actual_output,100);
 });
+
+
+test('GC MACHINE monthly line plan never substitutes parent worker deduction for physical time',()=>{
+ const row={...base,id:99501,operation_mode:'MACHINE',actual_time:0,actual_output:0,
+  deduction_time:1.5,machineLines:[{ok_quantity:100,ng_quantity:0,machine_time_hours:2,standard_output:100,deduction_time_hours:0,deductions_json:'[]'}]};
+ const [summary]=buildGcMonthlyScoreSummaries([row]);
+ assert.equal(summary.planned_output,100);
+ assert.equal(summary.actual_output,100);
+ assert.equal(summary.percent,100);
+});
