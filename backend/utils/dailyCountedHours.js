@@ -11,7 +11,8 @@
 // Used by the read endpoint (/api/production-temp/daily-hours) and by every write guard
 // (submission pre-check, locked create, temp edit) so the form and the guard can never disagree.
 
-const buildDailyCountedHoursSql = ({ excludeTempReport = false } = {}) => `SELECT COALESCE(SUM(group_hours),0) AS counted_hours, COUNT(*)-COUNT(group_hours) AS unknown_groups FROM (
+const excludedGcGroup = " AND NOT (p.process_code='GC' AND COALESCE(UPPER(pr.operation_mode),'')='MACHINE' AND (BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id')) <=> ?))";
+const buildDailyCountedHoursSql = ({ excludeTempReport = false, excludeGcGroup = false } = {}) => `SELECT COALESCE(SUM(group_hours),0) AS counted_hours, COUNT(*)-COUNT(group_hours) AS unknown_groups FROM (
             SELECT group_key, MAX(counted_hours) AS group_hours FROM (
                 SELECT CASE WHEN JSON_TYPE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))='STRING' AND JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))<>''
                     THEN BINARY CONCAT('GC_GROUP:', pr.process_id, ':', JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id')))
@@ -20,7 +21,7 @@ const buildDailyCountedHoursSql = ({ excludeTempReport = false } = {}) => `SELEC
                         THEN (SELECT GREATEST(0,g.worker_total_hours-g.worker_deduction_hours) FROM gc_worker_report_groups g WHERE g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id')))
                         ELSE pr.actual_time END AS counted_hours
                 FROM production_reports pr JOIN processes p ON p.id=pr.process_id
-                WHERE pr.worker_id=? AND pr.work_date=? AND pr.status = 'approved'
+                WHERE pr.worker_id=? AND pr.work_date=? AND pr.status = 'approved'${excludeGcGroup ? excludedGcGroup : ""}
                 UNION ALL
                 SELECT CASE WHEN JSON_TYPE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))='STRING' AND JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))<>''
                     THEN BINARY CONCAT('GC_GROUP:', pr.process_id, ':', JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id')))
@@ -29,7 +30,7 @@ const buildDailyCountedHoursSql = ({ excludeTempReport = false } = {}) => `SELEC
                         THEN (SELECT GREATEST(0,g.worker_total_hours-g.worker_deduction_hours) FROM gc_worker_report_groups g WHERE g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id')))
                         ELSE pr.actual_time END AS counted_hours
                 FROM production_reports_temp pr JOIN processes p ON p.id=pr.process_id
-                WHERE pr.worker_id=? AND pr.work_date=?${excludeTempReport ? " AND pr.id <> ?" : ""} AND pr.status IN ('pending','need_fix')
+                WHERE pr.worker_id=? AND pr.work_date=?${excludeTempReport ? " AND pr.id <> ?" : ""} AND pr.status IN ('pending','need_fix')${excludeGcGroup ? excludedGcGroup : ""}
             ) daily_rows GROUP BY group_key
         ) daily_groups`;
 
@@ -39,14 +40,15 @@ const isValidWorkDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""
  * @param {(sql: string, params: unknown[]) => Promise<Array<{counted_hours: unknown, unknown_groups: unknown}>>} runQuery
  * @returns {Promise<{knownHours:number, unknownGroups:number, complete:boolean}|null>} known subtotal and completeness, or null for an invalid worker/date
  */
-async function queryCountedDailyHoursSummary(runQuery, { workerId, workDate, excludeTempReportId = null } = {}) {
+async function queryCountedDailyHoursSummary(runQuery, { workerId, workDate, excludeTempReportId = null, excludeGcGroupRequestId = null } = {}) {
     const worker = Number(workerId);
     const date = String(workDate || "").slice(0, 10);
     if (!Number.isInteger(worker) || worker <= 0 || !isValidWorkDate(date)) return null;
     const exclude = Number(excludeTempReportId);
     const excludeTempReport = Number.isInteger(exclude) && exclude > 0;
-    const params = excludeTempReport ? [worker, date, worker, date, exclude] : [worker, date, worker, date];
-    const rows = await runQuery(buildDailyCountedHoursSql({ excludeTempReport }), params);
+    const excludeGcGroup = excludeGcGroupRequestId !== null;
+    const params = [worker, date, ...(excludeGcGroup ? [excludeGcGroupRequestId] : []), worker, date, ...(excludeTempReport ? [exclude] : []), ...(excludeGcGroup ? [excludeGcGroupRequestId] : [])];
+    const rows = await runQuery(buildDailyCountedHoursSql({ excludeTempReport, excludeGcGroup }), params);
     const knownHours = Number(rows?.[0]?.counted_hours ?? 0);
     const unknownGroups = Number(rows?.[0]?.unknown_groups ?? 0);
     return { knownHours, unknownGroups, complete: unknownGroups === 0 };

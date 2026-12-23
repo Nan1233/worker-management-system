@@ -2,21 +2,23 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {validateGcGroupHours}=require('../services/gcGroupHoursValidator');
 const input={workerId:1,requestId:'r',workDate:'2026-12-13',shift:'A',workerTotalHours:8,workerDeductionHours:.5};
-test('known groups count once and exclude current identity',async()=>{
+test('shared daily total excludes current GC MACHINE group from approved and pending copies',async()=>{
  const connection={query:async(sql,args)=>{
-  assert.match(sql,/gc_group_request_id<>\?/);assert.match(sql,/EXISTS/);assert.match(sql,/FOR UPDATE/);
-  assert.deepEqual(args,[1,'2026-12-13',Buffer.from('r')]);
-  return [[{shift:'A',worker_total_hours:4,worker_deduction_hours:0}]];
+  assert.equal((sql.match(/<=> \?/g)||[]).length,2);
+  assert.match(sql,/GROUP BY group_key/);
+  assert.match(sql,/ELSE pr.actual_time/);
+  assert.deepEqual(args,[1,'2026-12-13',Buffer.from('r'),1,'2026-12-13',Buffer.from('r')]);
+  return [[{counted_hours:4,unknown_groups:0}]];
  }};
  const result=await validateGcGroupHours(connection,input);
  assert.equal(result.projectedDay,11.5);assert.equal(result.incoming,7.5);
 });
-test('daily cap spans shifts and rejects excess',async()=>{
- const connection={query:async()=>[[{shift:'B',worker_total_hours:5,worker_deduction_hours:0}]]};
+test('daily cap spans all shifts and processes and rejects known excess',async()=>{
+ const connection={query:async()=>[[{counted_hours:5,unknown_groups:1}]]};
  await assert.rejects(()=>validateGcGroupHours(connection,input),{code:'GC_WORKER_HOURS_LIMIT_EXCEEDED'});
 });
-test('unknown hours remain unknown and explicit zero is known',async()=>{
- const connection={query:async()=>[[{shift:'A',worker_total_hours:null,worker_deduction_hours:0}]]};
+test('unknown historical groups remain unknown and explicit zero is known',async()=>{
+ const connection={query:async()=>[[{counted_hours:3,unknown_groups:1}]]};
  const result=await validateGcGroupHours(connection,{...input,workerTotalHours:0,workerDeductionHours:0});
- assert.equal(result.incoming,0);assert.equal(result.projectedDay,null);assert.equal(result.complete,false);
+ assert.equal(result.incoming,0);assert.equal(result.projectedDay,null);assert.equal(result.complete,false);assert.equal(result.knownProjectedDay,3);
 });
