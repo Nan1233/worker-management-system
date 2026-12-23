@@ -103,7 +103,8 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
     if (lineDeductionHours !== null && lineDeductionHours > 0 && physicalDuration != null
       && Number.isFinite(Number(physicalDuration)) && Number(physicalDuration) >= 0
       && lineDeductionHours > Number(physicalDuration)) invalidPhysicalPair = true;
-    if (!eventId && lineDeductionHours <= 0) return;
+    // Unknown legacy deductions must propagate, not be dropped by JS null <= 0.
+    if (!eventId && lineDeductionHours !== null && lineDeductionHours <= 0) return;
 
     // Shared physical events contribute their hours and deductions only once.
     const deductionKey = eventId ? 'EVENT:' + eventId : 'LINE:' + (Number(line.id) || lineIndex);
