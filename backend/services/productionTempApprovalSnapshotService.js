@@ -143,6 +143,11 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     // at approval time. Historical unmapped rows remain unresolved rather
     // than being silently classified or backfilled.
     const extra=getExtraDataObject(item?.extra_data);
+    if (String(item?.process_code || '').trim().toUpperCase() === 'XLBV' && extra.xlbv_mapping_v1 === undefined) {
+      throw Object.assign(new Error('Báo cáo XLBV thiếu mapping phân loại được xác nhận'), {
+        status:422,code:'XLBV_APPROVAL_MAPPING_REQUIRED',isPublic:true
+      });
+    }
     if (extra.xlbv_mapping_v1 !== undefined) {
       const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
       if (!savedMapping(item)) {

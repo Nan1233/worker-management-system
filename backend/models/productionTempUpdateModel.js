@@ -168,9 +168,13 @@ module.exports = {
                     data.tt_ok = output.ttOk; data.actual_output = explicitK2 && !machineLinesOwnNg ? output.ttOk + data.tt_ng : output.actualOutput;
                 }
             }
+            const processRows = options.processCode
+                ? [{ process_code: options.processCode }]
+                : await query(connection, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(current.process_id)]);
+            const resolvedProcessCode = String(processRows?.[0]?.process_code || '').trim().toUpperCase();
             // Rebuild XLBV v1 from the worker's explicit classification and the
             // final edited quantities, never accept a stale/client-injected snapshot.
-            if ([6, 60004].includes(Number(current.process_id)) || String(options.processCode || "").trim().toUpperCase() === "XLBV") {
+            if (resolvedProcessCode === "XLBV" || [6, 60004].includes(Number(current.process_id))) {
                 const oldExtra = parseExtraData(current.extra_data, true);
                 const incomingExtra = Object.hasOwn(data, "extra_data") ? parseExtraData(data.extra_data, true) : {};
                 const extra = { ...oldExtra, ...incomingExtra };
@@ -215,9 +219,7 @@ module.exports = {
             let normalizedMachineLines = null;
             // The controller already resolved the process code from the same report row; only query when a
             // direct caller did not provide it.
-            const processRows = options.processCode
-                ? [{ process_code: options.processCode }]
-                : await query(connection, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(current.process_id)]);
+
             const isParallelMachineProcess = ["GC", "MAI"].includes(String(processRows?.[0]?.process_code || "").trim().toUpperCase());
             if (hasMachineLines) {
                 // The controller validated these exact lines moments ago in the same request (options.machineLinesValidated);
