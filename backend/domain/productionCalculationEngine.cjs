@@ -28,6 +28,21 @@ function xlbvOperationalMetrics(report) {
   return {workingTime:hours(report.total_time),deductionTime:hours(report.deduction_time),actualTime,ok,allNg:ng,countedNg:ng,enteredOutput,adjustedOutput:enteredOutput,standard:hours(report.standard_output),plannedOutput:null,achievement:null,score:null,outputPerHour:actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null,ngRate:enteredOutput>0&&ng!==null?ng/enteredOutput:null,hasMachinePerformance:false,physicalOutput:null,physicalCapacity:null,trainingPercent:null,trainingFactor:null,trainingSnapshotAvailable:false};
 }
 
+function cvkOperationalMetrics(report) {
+  const metrics = xlbvOperationalMetrics(report);
+  const zeroSnapshot = value => asNumber(value) === 0 ? 0 : null;
+  const hasSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
+  const raw = hasSnapshot ? report.training_percent_snapshot : report.training_percent;
+  const missing = hasSnapshot && (raw == null || String(raw).trim() === '');
+  const trainingPercent = missing ? null : normalizeTrainingPercent(raw);
+  const enteredOutput = zeroSnapshot(report.actual_output);
+  const ng = zeroSnapshot(report.tt_ng);
+  return {...metrics, ok:zeroSnapshot(report.tt_ok), allNg:ng, countedNg:ng,
+    enteredOutput, adjustedOutput:enteredOutput, standard:zeroSnapshot(report.standard_output),
+    trainingPercent, trainingFactor:trainingPercent === null ? null : trainingPercent / 100,
+    trainingSnapshotAvailable:!missing, outputPerHour:null, ngRate:null};
+}
+
 function sx3OperationalMetrics(report) {
   const metrics = xlbvOperationalMetrics(report);
   const raw = report.training_percent_snapshot;
@@ -82,6 +97,7 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 function calculateProductionMetrics(report = {}, settings = {}) {
   if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
   const sx3Code = String(report.process_code ?? '').trim().toUpperCase();
+  if (sx3Code === 'CVK' || (!sx3Code && [30002,60006].includes(Number(report.process_id)))) return cvkOperationalMetrics(report);
   if (sx3Code === 'SX3' || (!sx3Code && [9,60005].includes(Number(report.process_id)))) return sx3OperationalMetrics(report);
   const hourlyCode = hourlyProcessCode(report);
   const code = String(report.process_code ?? '').trim().toUpperCase();
