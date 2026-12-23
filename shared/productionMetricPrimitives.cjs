@@ -296,7 +296,12 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     if (trainingMultiplier !== null && lineStandard !== null && lineStandard >= 0) plannedOutput += calculateGcMachineLineTarget(lineStandard, workedHours, trainingMultiplier);
   }
 
-  const validOutput = validLineOk && validLineNg;
+  // Individual valid quantities can still overflow the exact integer range
+  // when multiple GC machine lines are combined.
+  if (!Number.isSafeInteger(ok)) validLineOk = false;
+  if (!Number.isSafeInteger(allNg)) validLineNg = false;
+  const validOutput = validLineOk && validLineNg
+    && Number.isSafeInteger(enteredOutput) && Number.isSafeInteger(adjustedOutput);
   if (!validLineOk) ok = null;
   if (!validLineNg) { allNg = null; countedNg = null; }
   if (!validOutput) { enteredOutput = null; adjustedOutput = null; }
