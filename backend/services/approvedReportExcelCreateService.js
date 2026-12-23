@@ -22,6 +22,10 @@ const opType=(v)=>{const x=text(v).toUpperCase(); return ['CẮT','CAT','CUT'].i
 async function createApprovedReportFromExcel({ data, userId, actor, req=null, sourceMeta=null }) {
   const workerCode=text(data?.worker_code), processCode=text(data?.process_code).toUpperCase();
   if(!workerCode || !processCode) throw httpError(422,'EXCEL_CREATE_IDENTITY_REQUIRED','Dòng mới thiếu Mã NV hoặc công đoạn');
+  // XLBV requires worker-selected classification and a server-validated mapping.
+  // Excel create bypasses the temp submission producer; fail closed rather than
+  // insert an approved report with no authoritative xlbv_mapping_v1.
+  if (processCode === 'XLBV') throw httpError(422, 'XLBV_EXCEL_CREATE_REQUIRES_WORKER_MAPPING', 'XLBV phải được công nhân nhập và phân loại trước khi phê duyệt; không hỗ trợ tạo mới trực tiếp từ Excel');
   const [[workers],[processes]] = await Promise.all([
     db.promise().query(`SELECT w.id FROM workers w WHERE TRIM(w.worker_code)=? AND COALESCE(w.status,'active')='active' LIMIT 2`,[workerCode]),
     db.promise().query(`SELECT id,process_code FROM processes WHERE UPPER(TRIM(process_code))=? AND COALESCE(status,'active')='active' LIMIT 2`,[processCode])
