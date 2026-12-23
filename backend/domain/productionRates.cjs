@@ -25,7 +25,9 @@ function calculateProductionRates({
   let outputPerHour = null;
   let achievement = null;
 
-  if (hasMachinePerformance) {
+  let physicalOutput = null;
+  let physicalCapacity = null;
+  if (hasMachinePerformance && achievementFormula !== 'OUTPUT_DIV_PLANNED_OUTPUT') {
     // Physical machine snapshots take precedence over worker-level formulas.
     adjustedOutput = asNumber(machinePerformance.counted_output);
     plannedOutput = asNumber(machinePerformance.maximum_output);
@@ -34,6 +36,10 @@ function calculateProductionRates({
       : null;
     achievement = plannedOutput && adjustedOutput !== null ? adjustedOutput / plannedOutput : null;
   } else {
+    if (hasMachinePerformance) {
+      physicalOutput = asNumber(machinePerformance.counted_output);
+      physicalCapacity = asNumber(machinePerformance.maximum_output);
+    }
     const perHourNumerator = outputPerHourFormula === 'ENTERED_OUTPUT_DIV_ACTUAL_TIME'
       ? enteredOutput
       : adjustedOutput;
@@ -46,10 +52,13 @@ function calculateProductionRates({
       && outputPerHour !== null
       && standard
       ? outputPerHour / standard
-      : null;
+      : achievementFormula === 'OUTPUT_DIV_PLANNED_OUTPUT'
+        && Number.isFinite(adjustedOutput) && adjustedOutput >= 0
+        && Number.isFinite(plannedOutput) && plannedOutput > 0
+        ? adjustedOutput / plannedOutput : null;
   }
 
-  return { adjustedOutput, plannedOutput, outputPerHour, achievement };
+  return { adjustedOutput, plannedOutput, outputPerHour, achievement, physicalOutput, physicalCapacity };
 }
 
 module.exports = { calculateProductionRates };
