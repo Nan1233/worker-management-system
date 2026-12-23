@@ -138,3 +138,27 @@ test('both active workbook writers use the same machine-row expansion helper', (
   assert.match(companyAllWriter, /buildMachineExcelRows\(reports\)/);
   assert.doesNotMatch(companyAllWriter, /dayReports\.slice\(0, rowNumbers\.length\)/);
 });
+
+test('GC MACHINE missing worker participation remains unknown in legacy Excel expansion', () => {
+  const r = report({ process_code: 'GC', operation_mode: 'MACHINE', machinePerformance: { maximum_output: 9999 },
+    machineLines: [{ id: 201, machine_code: 'C1', machine_event_id: 777,
+      excel_machine_time_hours: 12, machine_time_hours: null, deduction_time_hours: 0,
+      standard_output: 100, ok_quantity: 8, ng_quantity: 1 }] });
+  const [row] = buildMachineExcelRows([r]);
+  assert.equal(row.total_time, null);
+  assert.equal(row.actual_time, null);
+  assert.equal(row.standard_output, null);
+  assert.equal(row.actual_output, 9);
+  assert.equal(row.machinePerformance, null);
+});
+
+test('GC MACHINE invalid deduction or missing standard cannot manufacture worker target', () => {
+  for (const [hours, deduction, standard] of [[2, 3, 100], [2, 0, null], [-1, 0, 100]]) {
+    const [row] = buildMachineExcelRows([report({ process_code: 'GC', operation_mode: 'MACHINE',
+      machineLines: [{ machine_code: 'C1', machine_time_hours: hours,
+        deduction_time_hours: deduction, standard_output: standard,
+        ok_quantity: 1, ng_quantity: 0 }] })]);
+    assert.equal(row.actual_time, null === standard && hours === 2 ? 2 : null);
+    if (standard === null || hours < 0 || deduction > hours) assert.equal(row.standard_output, null);
+  }
+});

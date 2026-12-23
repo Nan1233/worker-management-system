@@ -292,7 +292,13 @@ function reportSnapshot(report, settings = {}) {
   const sx3 = normalize(report.process_code) === 'SX3' || Number(report.process_id) === 9;
   const maiDo = ['MAI','DO'].includes(normalize(report.process_code));
   // MAI/DO and SX3 derive all exported metrics consistently from saved report fields.
-  const metrics = sx3 || maiDo ? calculateProductionMetrics(report, settings) : report.calculationSnapshot || calculateProductionMetrics(report, settings);
+  const gcMachine = normalize(report.process_code) === 'GC'
+    && normalize(report.operation_mode) === 'MACHINE';
+  // A persisted parent calculation snapshot may predate worker-machine line
+  // accounting. Recalculate GC MACHINE from approved line inputs, not physical KPIs.
+  const metrics = sx3 || maiDo || gcMachine
+    ? calculateProductionMetrics(report, settings)
+    : report.calculationSnapshot || calculateProductionMetrics(report, settings);
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
   // unchanged, but make the exported total agree with those detail columns.

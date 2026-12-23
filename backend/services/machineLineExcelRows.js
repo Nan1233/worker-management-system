@@ -40,7 +40,23 @@ function buildMachineExcelRows(reports) {
         toNumber(line.adjustment_minutes) / 60
       );
       const deductionHours = deductions.length ? detailHours : fallbackHours;
-      const machineHours = Math.max(0, toNumber(line.machine_time_hours));
+      // For GC MACHINE, absent or invalid worker participation hours are
+      // unknown. Physical event runtime must never manufacture worker hours.
+      const isGcMachine = (String(report.process_code || '').trim().toUpperCase() === 'GC'
+        || Number(report.process_id) === 1)
+        && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';
+      const rawHours = line.machine_time_hours;
+      const machineHours = isGcMachine
+        ? (rawHours == null || String(rawHours).trim() === '' || !Number.isFinite(Number(rawHours))
+          || Number(rawHours) < 0 ? null : Number(rawHours))
+        : Math.max(0, toNumber(rawHours));
+      const workedHours = machineHours === null || (isGcMachine && deductionHours > machineHours)
+        ? null : Math.max(0, machineHours - deductionHours);
+      const rawStandard = line.standard_output;
+      const standard = isGcMachine && (workedHours === null || rawStandard == null
+        || String(rawStandard).trim() === '' || !Number.isFinite(Number(rawStandard))
+        || Number(rawStandard) < 0)
+        ? null : Math.max(0, toNumber(rawStandard));
       const performance = calculateMachineLinePerformance({ ...line, defects });
 
       // A row is the worker's saved credit for one machine line. Never copy
@@ -52,9 +68,9 @@ function buildMachineExcelRows(reports) {
         product_name: String(line.product_code ?? report.product_name ?? '').trim(),
         product_code: String(line.product_code ?? report.product_code ?? '').trim(),
         total_time: machineHours,
-        actual_time: Math.max(0, machineHours - deductionHours),
+        actual_time: workedHours,
         deduction_time: deductionHours,
-        standard_output: Math.max(0, toNumber(line.standard_output)),
+        standard_output: standard,
         actual_output: performance.counted_output,
         tt_ok: performance.ok_quantity,
         tt_ng: performance.ng_quantity,
