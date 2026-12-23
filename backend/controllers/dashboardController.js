@@ -1,8 +1,8 @@
 const db = require("../config/db");
 const { buildSx3MonthlySummaries } = require("../services/sx3MonthlySummary");
-const { TtlCache } = require("../utils/cache");
+const { dashboardSummaryCache: dashboardCache, invalidateDashboardCache } = require("../services/dashboardSummaryCache");
 
-const dashboardCache = new TtlCache({ maxEntries: 250 });
+
 const DASHBOARD_CACHE_TTL_MS = Number(process.env.DASHBOARD_CACHE_TTL_MS || 15_000);
 const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""));
 function officialReportSql(alias) { return `AND LOWER(TRIM(COALESCE(${alias}.status, ''))) = 'approved' AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(${alias}.id AS CHAR))`; }
@@ -21,9 +21,10 @@ function getMachineQueryScope(user, alias, selectedProcessId) {
 }
 function nullableNumber(value) { return value == null ? null : Number(value); }
 function mapNumber(value) { return Number(value || 0); }
-exports.clearDashboardCache = () => dashboardCache.clear();
+exports.clearDashboardCache = invalidateDashboardCache;
 exports.getSummary = async (req, res, next) => {
   const from=String(req.query.from||""),to=String(req.query.to||""),selectedProcessId=req.query.process_id==null||req.query.process_id===""?null:Number(req.query.process_id); if(!isIsoDate(from)||!isIsoDate(to)||from>to)return res.status(400).json({success:false,message:"Khoảng thời gian không hợp lệ"}); if(selectedProcessId!==null&&(!Number.isSafeInteger(selectedProcessId)||selectedProcessId<=0))return res.status(400).json({success:false,message:"Công đoạn không hợp lệ"}); if(selectedProcessId!==null){const processScope=getAssignmentScope(req.user,"p.id");const [allowed]=await db.promise().query(`SELECT p.id FROM processes p WHERE p.id=? AND p.status='active' ${processScope.clause} LIMIT 1`,[selectedProcessId,...processScope.params]);if(!allowed.length)return res.status(404).json({success:false,message:"Công đoạn không tồn tại hoặc nằm ngoài phạm vi được phân công"});req.user.__dashboardProcessId=selectedProcessId;}
+  const observedGeneration = dashboardCache.generation();
   const cacheKey=`dashboard:${req.user.role}:${req.user.id}:${selectedProcessId||"all"}:${from}:${to}`,cached=dashboardCache.get(cacheKey); if(cached){res.setHeader("X-KTC-Cache","HIT");return res.json(cached)}
   try{
     const scope=getScopeSql(req.user),processScope=getAssignmentScope(req.user,"p.id");
@@ -54,6 +55,6 @@ exports.getSummary = async (req, res, next) => {
     // SX3 score is unavailable, independently of its operational completion ratio.
     const [sx3Rows] = await db.promise().query(`SELECT r.id,r.worker_id,w.worker_code,p.process_code,r.process_id,r.status,r.work_date,r.actual_time,r.total_time,r.deduction_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id WHERE p.process_code='SX3' AND r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports child WHERE JSON_UNQUOTE(JSON_EXTRACT(child.extra_data,'$.split_from_report_id'))=CAST(r.id AS CHAR)) ${scope.clause}`,[from,to,...scope.params]);
     payload.data.sx3_monthly_summary=buildSx3MonthlySummaries(sx3Rows);
-    dashboardCache.set(cacheKey,payload,DASHBOARD_CACHE_TTL_MS);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
+    dashboardCache.publish(cacheKey,payload,observedGeneration);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
   }catch(error){return next(error)}
 };
