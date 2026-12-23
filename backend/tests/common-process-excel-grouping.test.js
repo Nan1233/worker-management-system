@@ -43,3 +43,11 @@ test('process-code routing wins over ambiguous display names', () => {
   assert.deepEqual(grouped.get('TT Kiểm 2'), [reports[1]]);
   assert.deepEqual(grouped.get('SẢN XUẤT 3'), [reports[2]]);
 });
+
+test('CAN defect header catalogue follows the same merged source as Excel rows', () => {
+  const report = { process_code: 'CAN', tt_ng: 2, defects: [],
+    machineLines: [{ defects: [{ defect_type_id: 7, defect_name: 'NG 7', quantity: 2 }] }]
+  };
+  const result = getProcessDetailTypes([report]);
+  assert.ok(result.processDefects.some(item => Number(item.defect_type_id) === 7));
+});

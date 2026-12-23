@@ -1,6 +1,7 @@
 'use strict';
 
 const { normalizeLabel } = require('./excelTemplateContractService');
+const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 
 const TEMPLATE_SHEETS = ['CÁN', 'EP', 'XLBV', 'Cắt lồng', 'TT Mài', 'TT Đo', 'TT Kiểm 1', 'TT Kiểm 2'];
 const PROCESS_ALIASES = [
@@ -57,7 +58,14 @@ function getProcessDetailTypes(items) {
       ? report.excelExportTimes.deductions
       : (report.deductions || [])
   );
-  const defects = items.flatMap((report) => report.defects || []);
+  // CAN rows already use merged defect sources; headers must use the same
+  // catalogue to avoid dropping reconciled NG detail values from the workbook.
+  const defects = items.flatMap((report) => {
+    const code = String(report.process_code || '').trim().toUpperCase();
+    return code === 'CAN' || [8, 60002].includes(Number(report.process_id))
+      ? mergeDefects(report, report.defects, report.machineLines || report.machine_lines)
+      : (report.defects || []);
+  });
 
   return {
     processDeductions: uniqueSortedDetailTypes(deductions, 'deduction_type_id'),
