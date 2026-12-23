@@ -4,6 +4,8 @@ const {
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
+  strictProcessQuantity,
+  commonHourlyNg,
   normalizeTrainingPercent,
   trainingFactor,
   defectQuantity,
@@ -20,7 +22,13 @@ function normalizeCode(value) {
   return String(value ?? '').trim().toUpperCase();
 }
 
+function isCanReport(report) {
+  const code = String(report.process_code ?? '').trim().toUpperCase();
+  return code === 'CAN' || (!code && Number(report.process_id) === 8);
+}
+
 function calculateNg(report = {}) {
+  if (isCanReport(report)) return commonHourlyNg(report, 'CAN');
   const details = Array.isArray(report.defects) ? report.defects : [];
   const databaseNg = asInteger(report.tt_ng);
   if (!details.length) return { allNg: databaseNg, countedNg: databaseNg };
@@ -164,9 +172,9 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = asNumber(report.actual_time);
-  const ok = sx3?savedQuantity(report.tt_ok):asInteger(report.tt_ok);
+  const ok = isCanReport(report) ? strictProcessQuantity(report.tt_ok, 'CAN') : sx3?savedQuantity(report.tt_ok):asInteger(report.tt_ok);
   const ng = sx3?{allNg:savedQuantity(report.tt_ng),countedNg:savedQuantity(report.tt_ng)}:calculateNg(report);
-  const enteredOutput = sx3?savedQuantity(report.actual_output):asInteger(report.actual_output);
+  const enteredOutput = isCanReport(report) ? strictProcessQuantity(report.actual_output, 'CAN') : sx3?savedQuantity(report.actual_output):asInteger(report.actual_output);
   const hasTrainingSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasTrainingSnapshot
     && (report.training_percent_snapshot === null
@@ -189,7 +197,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const adjustedOutput = sx3?enteredOutput:calculateAdjustedOutput({
+  const adjustedOutput = (sx3 || isCanReport(report))?enteredOutput:calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
