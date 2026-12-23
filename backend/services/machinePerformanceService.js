@@ -128,7 +128,7 @@ function calculateLinkedGcPerformance(report, rawLines, physicalEvents) {
     machine_defects: aggregateMachineDefects(lines),
     manualPerformance: null,
     machinePerformance: {
-      machine_count: seen.size, total_machine_hours: hours, total_ok: ok, total_ng: ng,
+      scope: 'PHYSICAL_EVENT', machine_count: seen.size, total_machine_hours: hours, total_ok: ok, total_ng: ng,
       physical_output: output, counted_output: output, maximum_output: maximum,
       efficiency_percent: maximum === null || output === null ? null : maximum > 0 ? output / maximum * 100 : 0,
       ok_rate_percent: output === null ? null : output > 0 ? ok / output * 100 : 0,

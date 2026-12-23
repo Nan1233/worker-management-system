@@ -66,7 +66,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     factor,
     settings: resolved
   });
-  const { adjustedOutput, plannedOutput, outputPerHour, achievement } = calculateProductionRates({
+  const { adjustedOutput, plannedOutput, outputPerHour, achievement, physicalOutput, physicalCapacity } = calculateProductionRates({
     adjustedOutput: initialAdjustedOutput,
     enteredOutput,
     actualTime,
@@ -104,6 +104,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     outputPerHour,
     achievement,
     ngRate,
+    physicalOutput,
+    physicalCapacity,
     hasMachinePerformance
   };
 }
