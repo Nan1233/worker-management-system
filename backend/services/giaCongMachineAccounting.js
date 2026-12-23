@@ -57,7 +57,7 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
   const reportLevelDeductions = parseJsonArray(report.machineDeductions);
   const isLegacySingleMachine = isLegacySingleMachineReport(report, lines);
   const hasLineBreakdown = lines.some((line) =>
-    hasPositiveDeduction(parseJsonArray(line.deductions_json))
+    parseJsonArray(line.deductions_json).length > 0
   );
 
   // Worker credit details (report.deductions / deduction_time) must never
@@ -82,7 +82,9 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
     if (physical.hasPhysicalEvent) hasPhysicalEvent = true;
 
     const storedLineDeductions = parseJsonArray(line.deductions_json);
-    const lineDeductions = hasPositiveDeduction(storedLineDeductions)
+    // Explicit line details take precedence even if zero or invalid; never
+    // hide malformed physical deductions behind a report-level fallback.
+    const lineDeductions = storedLineDeductions.length
       ? storedLineDeductions
       : safeReportFallback;
     const event = eventId ? events.get(eventId) : null;

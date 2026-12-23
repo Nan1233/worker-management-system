@@ -399,3 +399,15 @@ test('GC monthly physical accounting preserves summed detailed deductions',()=>{
  assert.equal(summary.machine_deduction_hours,1.25);
  assert.equal(summary.net_machine_hours,6.75);
 });
+
+
+test('GC legacy invalid explicit line deductions cannot be hidden by report fallback',()=>{
+ const {buildGiaCongMachineAccounting}=require('../services/giaCongMachineAccounting');
+ const report={operation_mode:'MACHINE',machineDeductions:[{hours:0.5}],machineLines:[{
+  id:901,machine_time_hours:8,deduction_time_hours:0,deductions_json:'[{"hours":-1}]'
+ }]};
+ const result=buildGiaCongMachineAccounting(report,new Map());
+ assert.equal(result.grossHours,8);
+ assert.equal(result.deductionHours,null);
+ assert.equal(result.netHours,null);
+});

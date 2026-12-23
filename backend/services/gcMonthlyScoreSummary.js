@@ -96,7 +96,8 @@ function buildGcMonthlyScoreSummaries(rows) {
       const parent = readDetails(row.deductions);
       if (!direct || !stored || !parent || factor === null || gross === null || rate === null
         || gross < 0 || rate < 0 || (deduction !== null && deduction < 0) || (adjustment !== null && adjustment < 0)) return null;
-      const details = direct.length ? direct : stored.length ? stored : lines.length === 1 ? parent : [];
+      // Parent deductions represent worker credit, never machine physical time.
+      const details = direct.length ? direct : stored;
       const detailHours = details.length ? sumNullable(details.map(item => {
         const hours = asNumber(item?.hours);
         return hours !== null && hours >= 0 ? hours : null;

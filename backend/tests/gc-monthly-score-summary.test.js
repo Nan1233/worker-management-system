@@ -335,3 +335,13 @@ test('GC machine monthly invalid date cannot reserve report ID ahead of valid ro
  const summaries=buildGcMachineMonthlySummaries([{...report,work_date:'not-a-date'},{...report,work_date:'2026-12-15'}],new Map());
  assert.equal(summaries.length,1);assert.equal(summaries[0].machine_hours,8);
 });
+
+
+test('GC zeroed MACHINE monthly plan does not use worker-level parent deduction details',()=>{
+ const row={...base,id:99503,operation_mode:'MACHINE',actual_time:0,actual_output:0,
+  deductions:[{hours:1.5}],machineLines:[{ok_quantity:100,ng_quantity:0,
+   machine_time_hours:2,standard_output:100,deduction_time_hours:0,deductions_json:'[]'}]};
+ const [summary]=buildGcMonthlyScoreSummaries([row]);
+ assert.equal(summary.planned_output,100);
+ assert.equal(summary.actual_output,100);
+});
