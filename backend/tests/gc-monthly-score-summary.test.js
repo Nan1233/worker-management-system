@@ -200,3 +200,11 @@ test('missing approved event is not replaced by participant machine duration',as
  assert.equal(machineEventsById.size,0);
  assert.equal(buildGcMachineMonthlySummaries(gcMachineReports,machineEventsById)[0].net_machine_hours,null);
 });
+
+
+test('manager GC monthly worker score uses saved report facts rather than machine-line projections',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../controllers/managerApprovedReportsController.js'),'utf8');
+ assert.ok(source.includes('buildGcMonthlyScoreSummaries(savedRows)'));
+ assert.ok(source.includes('gc_monthly_summary: gcWorkerSummaries'));
+ assert.ok(source.includes('actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output'));
+});
