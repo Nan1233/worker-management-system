@@ -85,3 +85,7 @@ Static source acceptance only; no tests, build, SQL, migration, deploy, merge, o
 Web Excel previously expanded a shared `machine_event_id` line into every worker's row with the same physical OK/NG and counted output, while GC Monthly correctly returned unknown worker output and plan for that shared event. The GC Excel expansion now flags linked physical events as unallocated and preserves null for worker-specific OK/NG/actual/plan/achievement, while retaining machine-event provenance and independently recorded worker participation hours. This prevents duplicate worker credit and aligns Web Excel with the existing GC Monthly safety contract. No physical-event totals are deleted or reassigned.
 
 Only source reading/changes were performed. No test, build, DB, SQL, deploy or MAIN/TEST writes; U08 full source closure remains subject to remaining caller inspection.
+
+## Source audit — GC Excel missing OK/NG snapshots (commit 170)
+
+The Web Excel row builder used the generic `num` coercion for GC OK/NG, silently replacing missing or invalid approved GC worker quantities with zero. It now preserves unknown GC OK/NG as null, consistent with the GC monthly saved-fact safety policy. Non-GC process behavior remains unchanged. This is a source-only fix; runtime has not been verified.
