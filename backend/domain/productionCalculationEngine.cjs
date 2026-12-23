@@ -82,7 +82,7 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 function calculateProductionMetrics(report = {}, settings = {}) {
   if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
   const sx3Code = String(report.process_code ?? '').trim().toUpperCase();
-  if (sx3Code === 'SX3' || (!sx3Code && Number(report.process_id) === 9)) return sx3OperationalMetrics(report);
+  if (sx3Code === 'SX3' || (!sx3Code && [9,60005].includes(Number(report.process_id)))) return sx3OperationalMetrics(report);
   const hourlyCode = hourlyProcessCode(report);
   const code = String(report.process_code ?? '').trim().toUpperCase();
   const inspection = ['K1','K2'].includes(code) || (!code && [4,5].includes(Number(report.process_id)));
