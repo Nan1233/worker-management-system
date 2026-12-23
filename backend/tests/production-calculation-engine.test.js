@@ -196,3 +196,16 @@ test('CVK retains labor snapshots without manufacturing metrics', () => {
     assert.equal(calculateProductionMetrics({...row,actual_output:10}).adjustedOutput,null);
   }
 });
+
+test('physical snapshots remain report-local and distinct from counted output in both modes',()=>{
+ const row={process_code:'MAI',actual_time:2,standard_output:100,actual_output:80,training_percent_snapshot:50,machinePerformance:{machine_count:2,physical_output:120,counted_output:80,maximum_output:200}};
+ for(const achievement_formula of ['OUTPUT_PER_HOUR_DIV_STANDARD','OUTPUT_DIV_PLANNED_OUTPUT']){
+  const settings={...DEFAULT,achievement_formula};
+  const m=calculateProductionMetrics(row,settings);
+  assert.equal(m.physicalOutput,120);assert.equal(m.physicalCapacity,200);
+  for(const value of [null,0]){
+   const n=calculateProductionMetrics({...row,machinePerformance:{...row.machinePerformance,physical_output:value,maximum_output:value}},settings);
+   assert.equal(n.physicalOutput,value);assert.equal(n.physicalCapacity,value);
+  }
+ }
+});
