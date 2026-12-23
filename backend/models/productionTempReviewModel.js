@@ -115,7 +115,18 @@ async function linkMachineEvents(links) {
             machine_code=COALESCE(NULLIF(TRIM(machine_code),''),${caseOf("NULL")}),
             product_code=COALESCE(NULLIF(TRIM(product_code),''),${caseOf("NULL")}),
             machine_event_id=${caseOf("machine_event_id")}
-      WHERE id IN (${links.map(() => "?").join(",")}) AND machine_event_id IS NULL`,
+      WHERE id IN (${links.map(() => "?").join(",")}) AND machine_event_id IS NULL
+        -- Re-check the report's saved classification at write time. The
+        -- preceding candidate SELECT alone cannot protect against drift.
+        AND EXISTS (
+          SELECT 1 FROM production_reports_temp r
+          JOIN processes p ON p.id=r.process_id
+          WHERE r.id=production_temp_machine_lines.temp_report_id
+            AND r.status IN ('pending','need_fix')
+            AND UPPER(TRIM(p.process_code))='GC'
+            AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
+            AND COALESCE(CAST(r.extra_data AS CHAR),'') NOT LIKE '%"xlbv_mapping_v1"%'
+        )`,
     [...machineIdParams, ...machineCodeParams, ...productCodeParams, ...eventParams, ...links.map((l) => l.lineId)]);
 }
 
