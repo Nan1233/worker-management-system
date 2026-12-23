@@ -303,6 +303,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       const postCommitCallbacks = [];
       let retryableConflict = false;
       let commitAttempted = false;
+      let discardConnection = false;
       try {
         await beginTransaction(connection);
         const transactionExecutor = {
@@ -331,6 +332,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         // A failed COMMIT acknowledgment is ambiguous: the database may
         // already have committed. Never retry this batch automatically.
         if (commitAttempted) {
+          discardConnection = true;
           const conflict = new Error('Chưa xác nhận được kết quả COMMIT; cần kiểm tra trạng thái báo cáo trước khi duyệt lại.');
           conflict.status = 409;
           conflict.code = 'APPROVAL_COMMIT_OUTCOME_UNKNOWN';
@@ -341,6 +343,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         if (connection.__ktcTransactionActive) {
           const rolledBack = await rollback(connection);
           if (!rolledBack?.ok) {
+            discardConnection = true;
             const conflict = new Error('Không xác nhận được ROLLBACK; cần kiểm tra trạng thái báo cáo trước khi duyệt lại.');
             conflict.status = 409;
             conflict.code = 'APPROVAL_ROLLBACK_UNCONFIRMED';
@@ -352,7 +355,10 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         if (!isLockWaitTimeout(error)) throw error;
         retryableConflict = true;
       } finally {
-        connection.release();
+        // Never return a connection with an unknown transaction state to
+        // the pool: another request could inherit an open transaction.
+        if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+        else connection.release();
       }
       // Read recovery state only AFTER releasing the failed transaction's
       // connection. A one-connection pool would otherwise deadlock here.
