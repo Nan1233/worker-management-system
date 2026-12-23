@@ -31,19 +31,24 @@ function normalizedLineDeductions(line) {
 
 function exportTimesForMachineLine(line, deductions) {
   const detailHours = deductions.reduce((sum, item) => sum + item.hours, 0);
-  const fallbackDeduction = Math.max(
-    0,
-    num(line.deduction_time_hours),
-    num(line.adjustment_minutes) / 60
-  );
-  const deductionHours = Math.max(detailHours, fallbackDeduction);
+  const direct = line.deduction_time_hours;
+  const minutes = line.adjustment_minutes;
+  const valid = value => value == null || value === '' ? 0
+    : Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+  const stored = valid(direct);
+  const adjusted = valid(minutes);
+  const invalidDetails = parseJsonArray(line.deductions_json ?? line.deductions)
+    .some(item => !Number.isFinite(Number(item?.hours)) || Number(item.hours) < 0);
+  const deductionHours = stored === null || adjusted === null || invalidDetails
+    ? null : Math.max(detailHours, stored, adjusted / 60);
 
   // Each row is a worker-machine pair. Never substitute the shared physical
   // event duration for this worker's participation time.
   const rawHours=line.machine_time_hours;
   const totalHours=rawHours == null || String(rawHours).trim()==='' || !Number.isFinite(Number(rawHours)) || Number(rawHours)<0
     ? null : Number(rawHours);
-  const actualHours=totalHours===null || deductionHours>totalHours ? null : Math.max(0,totalHours-deductionHours);
+  const actualHours=totalHours===null || deductionHours===null || deductionHours>totalHours
+    ? null : Math.max(0,totalHours-deductionHours);
   return {
     hasMachine: true,
     totalHours,

@@ -57,8 +57,8 @@ function prepareCommonProcessExcelReports(reports) {
     const duplicate = seenPhysicalEvents.has(eventId);
     seenPhysicalEvents.add(eventId);
     const hours = report._gcPhysicalHours;
-    const physicalHours = hours == null || hours === '' || !Number.isFinite(Number(hours))
-      ? null : Math.max(0, Number(hours));
+    const physicalHours = hours == null || hours === '' || !Number.isFinite(Number(hours)) || Number(hours)<0
+      ? null : Number(hours);
     reportList[index] = {
       ...report,
       _gcPhysicalEventDuplicate: duplicate,
