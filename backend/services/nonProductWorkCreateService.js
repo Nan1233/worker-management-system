@@ -50,10 +50,12 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   const audit = payload?.audit && typeof payload.audit === "object" ? payload.audit : {};
   const workerId = Number(data?.worker_id);
   const requestedProcessId = Number(data?.process_id);
-  const workType = getWorkType(data);
+  // Normalize the serialized and object forms identically before reading work
+  // type or checking for an embedded XLBV mapping.
+  const incomingExtra = parseExtraData(data?.extra_data, true);
+  const workType = getWorkType({ ...data, extra_data: incomingExtra });
   // This producer is also callable directly: never let it relabel an XLBV
   // request or carry an XLBV mapping into a CVK report.
-  const incomingExtra = parseExtraData(data?.extra_data, true);
   if (Object.hasOwn(incomingExtra, "xlbv_mapping_v1")
       || String(data?.process_code || "").trim().toUpperCase() === "XLBV") {
     const error = new Error("Không hỗ trợ chuyển báo cáo XLBV sang CVK");
