@@ -377,3 +377,14 @@ test('GC invalid legacy deduction invalidates net machine hours while retaining 
  assert.equal(result.deductionHours,null);
  assert.equal(result.netHours,null);
 });
+
+
+test('GC legacy single-machine deduction cannot erase invalid explicit report snapshot',()=>{
+ for(const machineDeductionTime of [-1,'invalid']){
+  const result=buildGiaCongMachineAccounting({operation_mode:'MACHINE',machineDeductionTime,
+    machineLines:[{id:5001,machine_time_hours:8,deduction_time_hours:0,deductions_json:'[]'}]},new Map());
+  assert.equal(result.grossHours,8);
+  assert.equal(result.deductionHours,null);
+  assert.equal(result.netHours,null);
+ }
+});

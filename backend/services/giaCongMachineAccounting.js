@@ -93,7 +93,7 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
       line,
       lineDeductions,
       legacyMachineDeductionTime: hasLegacySingleLineDeduction
-        ? Math.max(0, Number(report.machineDeductionTime) || 0)
+        ? report.machineDeductionTime
         : 0
     });
 
