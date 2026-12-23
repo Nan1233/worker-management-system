@@ -320,10 +320,29 @@ function isXlbvReport(report) {
 }
 // Workbook I/K/L mappings are unresolved; preserve saved operational snapshots.
 function xlbvOperationalMetrics(report) {
+  // XLBV workbook metrics are authoritative only when the approved v1
+  // mapping still matches every persisted snapshot field.
+  const {savedMapping}=require('./xlbvSavedSummary.cjs');
+  const {project}=require('./xlbvMappingCandidate.cjs');
+  const mapping=savedMapping(report);
+  const projection=mapping?project(mapping,{maxReportHours:mapping.maxReportHours}):null;
   const hours=value=>{const n=asNumber(value);return n!==null&&n>=0?n:null;};
-  const actualTime=hours(report.actual_time), enteredOutput=strictProcessQuantity(report.actual_output,'XLBV');
-  const ok=strictProcessQuantity(report.tt_ok,'XLBV'), ng=strictProcessQuantity(report.tt_ng,'XLBV');
-  return {workingTime:hours(report.total_time),deductionTime:hours(report.deduction_time),actualTime,ok,allNg:ng,countedNg:ng,enteredOutput,adjustedOutput:enteredOutput,standard:hours(report.standard_output),plannedOutput:null,achievement:null,score:null,outputPerHour:actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null,ngRate:enteredOutput>0&&ng!==null?ng/enteredOutput:null,hasMachinePerformance:false,physicalOutput:null,physicalCapacity:null,trainingPercent:null,trainingFactor:null,trainingSnapshotAvailable:false};
+  const actualTime=hours(report.actual_time);
+  const enteredOutput=mapping?mapping.output:null;
+  const ok=mapping?mapping.ok:null,ng=mapping?mapping.ng:null;
+  return {
+    workingTime:hours(report.total_time),deductionTime:hours(report.deduction_time),
+    actualTime,ok,allNg:ng,countedNg:ng,enteredOutput,
+    adjustedOutput:enteredOutput,standard:mapping?mapping.hourlyRate:null,
+    plannedOutput:projection?.plannedOutput??null,
+    achievement:projection?.achievement??null,score:null,
+    outputPerHour:actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null,
+    ngRate:enteredOutput>0&&ng!==null?ng/enteredOutput:null,
+    hasMachinePerformance:false,physicalOutput:null,physicalCapacity:null,
+    trainingPercent:mapping?mapping.trainingFactor*100:null,
+    trainingFactor:mapping?mapping.trainingFactor:null,
+    trainingSnapshotAvailable:Boolean(mapping)
+  };
 }
 module.exports = {
   isXlbvReport,

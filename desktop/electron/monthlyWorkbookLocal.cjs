@@ -296,7 +296,7 @@ function reportSnapshot(report, settings = {}) {
     && normalize(report.operation_mode) === 'MACHINE';
   // A persisted parent calculation snapshot may predate worker-machine line
   // accounting. Recalculate GC MACHINE from approved line inputs, not physical KPIs.
-  const metrics = sx3 || maiDo || gcMachine
+  const metrics = sx3 || maiDo || gcMachine || normalize(report.process_code) === 'XLBV'
     ? calculateProductionMetrics(report, settings)
     : report.calculationSnapshot || calculateProductionMetrics(report, settings);
   // Some approved legacy reports have deduction_time=0 even though their
