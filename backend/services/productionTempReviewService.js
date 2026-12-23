@@ -197,7 +197,16 @@ async function linkMatchingApprovedMachineEvents(targets) {
   }
   if (!links.length) return;
   // One UPDATE for all links; per-line values are picked with CASE on the line id.
-  await ReviewModel.linkMachineEvents(links);
+  const [writeResult] = await ReviewModel.linkMachineEvents(links);
+  // A parent may have changed after the candidate read. The guarded UPDATE
+  // deliberately skips such rows; never report a partial write as success.
+  if (Number(writeResult?.affectedRows) !== links.length) {
+    const error = new Error('Báo cáo hoặc liên kết máy đã thay đổi trong lúc chuẩn bị duyệt; vui lòng tải lại');
+    error.status = 409;
+    error.code = 'MACHINE_EVENT_LINK_STALE';
+    error.isPublic = true;
+    throw error;
+  }
   console.log(`[KTC] Auto-linked ${links.length} approved machine event(s) to temp machine lines`);
 }
 
