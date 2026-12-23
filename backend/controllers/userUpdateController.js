@@ -1,3 +1,4 @@
+const { replaceProcessAssignments } = require('../services/userProcessAssignmentService');
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
 const { clearWorkerProfile } = require('../utils/workerProfileCache');
@@ -6,8 +7,6 @@ const { revokeAllUserFamilies } = require('../services/refreshSessionService');
 const { assertUserManagementScope } = require('../services/processAuthorizationService');
 const AuditService = require('../services/auditService');
 
-const ROLE_CREATE_RULES = { admin: ['manager','lead','worker'], admin_ops: ['lead','worker'], manager: ['lead','worker'], lead: ['worker'] };
-const manageableRoles = (role) => ROLE_CREATE_RULES[role] || [];
 const normalizeStatus = (value) => value === 'inactive' ? 'inactive' : 'active';
 const normalizeProcessIds = (value) => [...new Set((Array.isArray(value) ? value : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
 const buildUpdateSet = (payload) => { const entries = Object.entries(payload || {}); if (!entries.length) return null; return { sql: entries.map(([field]) => `\`${field.replace(/`/g,'``')}\`=?`).join(','), values: entries.map(([,value]) => value) }; };
@@ -24,16 +23,7 @@ async function canManageTarget(connection, actor, target) {
   } catch (_) {
     return false;
   }
-  if (!manageableRoles(actor?.role).includes(target.role)) return false;
-  if (actor.role === 'admin') return true;
-  const actorProcessIds = await getActorProcessIds(connection, actor);
-  if (!actorProcessIds?.length) return false;
-  const table = target.role === 'worker' ? 'worker_processes' : 'manager_processes';
-  const idField = target.role === 'worker' ? 'worker_id' : 'manager_id';
-  const targetId = target.role === 'worker' ? target.worker_id : target.id;
-  if (!targetId) return false;
-  const [rows] = await connection.query(`SELECT 1 FROM ${table} WHERE ${idField}=? AND process_id IN (${actorProcessIds.map(()=>'?').join(',')}) LIMIT 1`,[targetId,...actorProcessIds]);
-  return rows.length > 0;
+
 }
 async function validateProcessAssignment(connection, actor, processIds) {
   if (!processIds.length) throw Object.assign(new Error('Phải phân ít nhất một công đoạn'),{status:400});
@@ -41,16 +31,6 @@ async function validateProcessAssignment(connection, actor, processIds) {
   if (new Set(valid.map(r=>Number(r.id))).size !== processIds.length) throw Object.assign(new Error('Có công đoạn không tồn tại hoặc đã ngừng sử dụng'),{status:400});
   const actorProcessIds = await getActorProcessIds(connection,actor);
   if (actorProcessIds && processIds.some(id=>!actorProcessIds.includes(id))) throw Object.assign(new Error('Bạn không được phân công đoạn ngoài phạm vi phụ trách'),{status:403});
-}
-async function replaceProcessAssignments(connection, role, userId, workerId, processIds) {
-  if (role === 'worker') {
-    if (!workerId) throw Object.assign(new Error('Tài khoản công nhân chưa có hồ sơ công nhân'),{status:400});
-    await connection.query('DELETE FROM worker_processes WHERE worker_id=?',[workerId]);
-    for (const processId of processIds) await connection.query('INSERT INTO worker_processes (worker_id, process_id) VALUES (?, ?)',[workerId,processId]);
-    return;
-  }
-  await connection.query('DELETE FROM manager_processes WHERE manager_id=?',[userId]);
-  for (const processId of processIds) await connection.query('INSERT INTO manager_processes (manager_id, process_id) VALUES (?, ?)',[userId,processId]);
 }
 
 exports.updateUser = async (req,res) => {
@@ -100,6 +80,7 @@ exports.updateUser = async (req,res) => {
     if(Object.keys(payload).length){const update=buildUpdateSet(payload);await connection.query(`UPDATE users SET ${update.sql} WHERE id=?`,[...update.values,id]);}
     if(found[0].role==='worker'&&'status'in payload)workerPayload.status=payload.status;
     if(found[0].role==='worker'&&Object.keys(workerPayload).length){const update=buildUpdateSet(workerPayload);await connection.query(`UPDATE workers SET ${update.sql} WHERE user_id=?`,[...update.values,id]);}
+    if(processIdsProvided && found[0].role==='worker' && !found[0].worker_id) throw Object.assign(new Error('Tài khoản công nhân chưa có hồ sơ công nhân'),{status:400});
     if(processIdsProvided)await replaceProcessAssignments(connection,found[0].role,id,found[0].worker_id,effectiveProcessIds);
     if(Object.prototype.hasOwnProperty.call(payload,'password')||payload.status==='inactive')await revokeAllUserFamilies(id,{executor:connection});
     if(updateTransaction) { await connection.commit(); updateTransaction = false; }
