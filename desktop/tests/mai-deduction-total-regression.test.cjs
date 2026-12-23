@@ -113,3 +113,24 @@ test('MAI MACHINE invalid effective time: do not infer productivity from negativ
   assert.equal(snapshot.outputPerHour, null);
   assert.equal(snapshot.achievement, null);
 });
+
+test('MAI Workbook1: target and achievement use saved training and net hours', async () => {
+  const report = fixture({ id: 4334, full_name: 'Test worker', shift: 'A', machine_no: '16',
+    work_date: '2026-11-06', created_at: '2026-11-06T12:00:00', product_code: '9276-15',
+    total_time: 9, actual_time: 8, deduction_time: 1, deductions: [],
+    standard_output: 100, training_percent_snapshot: 80, tt_ok: 640, tt_ng: 0, actual_output: 640,
+    status: 'approved', dataSource: 'production_reports', isApprovedDatabaseRecord: true });
+  const built = await buildProcessWorkbookLocal({ date: '2026-11-01', processCode: 'MAI',
+    payload: { yearMonth: '2026-11', dataSource: 'tidb.production_reports.approved', processes: { MAI: { reports: [report] } } } });
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(built.buffer);
+  const sheet = workbook.getWorksheet('Mài');
+  assert.ok(sheet);
+  assert.equal(sheet.getCell('I3').value, 0.8);
+  assert.equal(sheet.getCell('K3').value, 8);
+  const target = sheet.getCell('AH3').value;
+  assert.equal(target.result, 640);
+  assert.match(target.formula, /I3/);
+  assert.match(target.formula, /K3/);
+  assert.equal(sheet.getCell('AJ3').value.result, 1);
+});
