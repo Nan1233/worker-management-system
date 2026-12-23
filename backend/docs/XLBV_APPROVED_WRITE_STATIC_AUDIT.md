@@ -39,3 +39,13 @@ Scope: `release/ktc-unified`, cumulative commits 200–203. This is a static ins
 - The source scan found **no same-line statement** combining `production_reports` with `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, or `TRUNCATE`. This is a narrow negative finding, **not** proof that scripts contain no writes: multiline SQL, aliases, indirect calls and generated queries can evade it.
 - In particular, the known legacy split script contains an update of `production_reports_temp` (not approved parent), while `scripts/productionSmokeE2E.cjs` reads approved report counts. Do not confuse these with approved-parent mutation.
 - Remaining static gate: inspect SQL blocks spanning multiple lines, all migration/SQL artifacts, and dynamically generated table names. Do not mark repository-wide SOURCE_CLOSED from this narrow scan.
+
+## Multiline SQL / migration static inventory — 2026-12-23
+
+- Inspected all **18** `.sql` files present in the source tree (including 2 test fixtures), with whitespace-tolerant DML matching against the exact approved-parent table `production_reports` (not `production_reports_temp`).
+- `backend/database/KTC_FULL_DATABASE_CANONICAL_20260817.sql` contains one `UPDATE production_reports SET entry_date = COALESCE(DATE(created_at), work_date) WHERE entry_date IS NULL`. It changes only `entry_date`; no XLBV mapping/quantity fields.
+- `backend/tests/fixtures/local-sql-synthetic-schema.sql` contains fixture `INSERT INTO production_reports`; it is synthetic test data, not a runtime application writer.
+- `backend/tests/fixtures/prepare-group-migration.sql` mentions an approved update in a SQL comment, not executable DML.
+- No other direct approved-parent DML was identified in the inspected SQL files by the multiline pattern.
+- Re-inspected **103** non-test `backend/scripts` / `scripts` JS/CJS files with whitespace-tolerant multiline DML matching; no exact-table direct DML identified. This does not exclude dynamic table-name construction, aliases, imported execution helpers or external SQL.
+- No SQL or migration was executed. Historical unmapped XLBV rows remain explicitly unresolved. Do not classify repository-wide runtime correctness as proven by source-only review.
