@@ -59,15 +59,19 @@ function buildCanonicalLogicalDuplicateIdentity(input = {}) {
   const mode = normalizeMode(input.operationMode ?? input.operation_mode, Array.isArray(input.machineLines ?? input.machine_lines) && (input.machineLines ?? input.machine_lines).length > 0);
   const processCode = cleanText(input.processCode ?? input.process_code, { upper: true });
   const workType = normalizeNonProductWorkType(input.workType ?? input.work_type);
+  // Both historical CVK process IDs identify the same logical work stream.
+  // A legacy report must not evade duplicate detection after process-ID repair.
+  const cvk = processCode === 'CVK' || processId === 30002 || processId === 60006;
+  const canonicalProcessId = cvk ? 30002 : processId;
 
   return [
     `w=${workerId}`,
-    `p=${processId}`,
+    `p=${canonicalProcessId}`,
     `d=${normalizeDate(input.workDate ?? input.work_date)}`,
     `s=${cleanText(input.shift, { upper: true })}`,
     `m=${mode}`,
     `pairs=${pairs.join('\u001e')}`,
-    ...(processCode === 'CVK' || processId === 60006 ? [`wt=${cleanText(workType, { upper: true })}`] : []),
+    ...(cvk ? [`wt=${cleanText(workType, { upper: true })}`] : []),
   ].join('|');
 }
 
