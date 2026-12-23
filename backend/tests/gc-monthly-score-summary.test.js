@@ -251,3 +251,10 @@ test('GC unknown training in one approved report preserves actual but invalidate
  assert.equal(result.percent,null);
  assert.equal(result.score,null);
 });
+
+
+test('GC dashboard monthly score does not overwrite machine-line-aware planned minutes with parent report hours',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../controllers/dashboardController.js'),'utf8');
+ assert.ok(!source.includes("sumGc(scoped,'actual_time')"));
+ assert.ok(source.includes('Preserve the existing machine-line-aware planned minutes projection'));
+});

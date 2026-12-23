@@ -78,8 +78,7 @@ exports.getSummary = async (req, res, next) => {
       const scoped=gcRows.filter(row=>Number(row.process_id)===item.process_id);
       if(!scoped.length)continue;
       item.planned_quantity=sumGc(buildGcMonthlyScoreSummaries(scoped),'planned_output');
-      const hours=sumGc(scoped,'actual_time');
-      item.planned_minutes=hours===null?null:hours*60;
+      // Preserve the existing machine-line-aware planned minutes projection.
     }
     // Do not replace independently grouped attendance hours with report sums.
     if(selectedProcessId!==null&&gcRows.length&&gcRows.every(row=>Number(row.process_id)===selectedProcessId)){
