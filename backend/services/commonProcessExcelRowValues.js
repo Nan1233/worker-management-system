@@ -5,7 +5,7 @@ const { resolveReportExportTimes } = require('./commonProcessExportTimes');
 const { detailValue } = require('./commonProcessExcelDetailValue');
 const { dateKey } = require('./commonProcessExcelReportPreparation');
 const { MAX_DEDUCTIONS, MAX_DEFECTS, LAST_COLUMN } = require('./commonProcessExcelColumns');
-const { calculateMaiDoTarget, asNumber, strictProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
+const { calculateMaiDoTarget, calculateGcMachineLineTarget, asNumber, strictProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
 function savedNumber(value) {
@@ -60,9 +60,16 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const target = workerPlan
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
+  // GC MACHINE rounds each worker-machine target before aggregation. Match
+  // GC Monthly and the shared Desktop/Backend engine, not generic MAI/DO math.
+  const gcLinePlan = gcMachine && !gcMissingLines && !gcUnallocatedOutput
+    && standardRate !== null && actualTime !== null && actualTime >= 0
+    && trainingFactor !== null
+    ? calculateGcMachineLineTarget(standardRate, actualTime, trainingFactor)
+    : null;
   const gcUnknownTime = gcMachine && actualTime == null;
-  const standard = gcMissingLines || gcUnallocatedOutput ? null : sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = gcMissingLines ? null : sx3 ? (standard===null||actual===null||standard<=0?null:actual/standard) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (processCode === 'GC' && (standard === null || actual === null || trainingFactor === null || standard <= 0) ? null : standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const standard = gcMissingLines || gcUnallocatedOutput ? null : sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : gcMachine ? gcLinePlan : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const achievement = gcMissingLines ? null : sx3 ? (standard===null||actual===null||standard<=0?null:actual/standard) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : gcMachine ? (standard > 0 && actual !== null ? actual / standard : null) : workerPlan || useTrainingPlan ? target.achievement : (processCode === 'GC' && (standard === null || actual === null || trainingFactor === null || standard <= 0) ? null : standard > 0 ? (actual / standard) * trainingFactor : 0);
   // Missing/invalid GC worker OK/NG are unknown, not zero. This also keeps
   // the Excel NG ratio from implying a complete worker quantity snapshot.
   const ok = gcMissingLines || gcUnallocatedOutput ? null : sx3 ? strictProcessQuantity(report.tt_ok,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : processCode === 'GC' ? savedNumber(report.tt_ok) : num(report.tt_ok);

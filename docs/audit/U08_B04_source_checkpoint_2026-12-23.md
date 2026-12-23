@@ -93,3 +93,7 @@ The Web Excel row builder used the generic `num` coercion for GC OK/NG, silently
 ## GC Excel dual deduction snapshot parity — source fix (commit 171)
 
 The Excel line parser previously read `deductions_json ?? deductions`, while the GC monthly calculator validates both independently and prioritizes nonempty `deductions`. This could hide malformed data in the unselected field or use a different deduction basis. GC Excel now validates both saved representations and applies the same precedence as GC Monthly; invalid snapshots leave net time unknown. No generic parser or unrelated process is changed.
+
+## GC MACHINE line target rounding — static parity fix (commit 172)
+
+The Web Excel row used generic `calculateMaiDoTarget` without per-machine-line rounding, whereas the shared Desktop/Backend GC MACHINE primitive `calculateGcMachineLineTarget` rounds each line and GC Monthly uses that primitive for zeroed MACHINE parent lines. Web Excel now uses the shared GC line target for GC MACHINE rows and derives achievement from the same rounded denominator. GC PRODUCT and non-GC plans retain their existing formulas. Unknown physical-event worker allocation remains null. This is source-only; runtime not verified.
