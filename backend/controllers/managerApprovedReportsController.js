@@ -173,59 +173,54 @@ exports.getApprovedReports = async (req, res) => {
     }
 
     const [dataRows] = await db.promise().query(
-      `SELECT pr.*, p.process_name, w.worker_code, u.full_name,
+       `WITH selected AS (
+           SELECT pr.id FROM production_reports pr
+           LEFT JOIN workers w ON pr.worker_id=w.id
+           LEFT JOIN users u ON w.user_id=u.id
+           LEFT JOIN processes p ON pr.process_id=p.id
+           WHERE ${whereSql}
+           ORDER BY pr.work_date DESC, pr.id DESC
+           LIMIT ${pageSize} OFFSET ${offset}
+         ), ml_totals AS (
+           SELECT ml.report_id, COUNT(*) AS line_count,
+                  SUM(GREATEST(0,ml.machine_time_hours)) AS gross_hours,
+                  SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))) AS net_hours,
+                  SUM(GREATEST(0,COALESCE(ml.deduction_time_hours,0))) AS deduction_hours,
+                  SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))*GREATEST(0,COALESCE(ml.standard_output,0))) AS target_output
+             FROM production_report_machine_lines ml JOIN selected ON selected.id=ml.report_id
+             GROUP BY ml.report_id
+         )
+         SELECT pr.*, p.process_name, w.worker_code, u.full_name,
               COALESCE(pr.training_percent_snapshot, w.training_percent, 100) AS training_percent,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.total_time,0),(
-                  SELECT SUM(GREATEST(0,ml.machine_time_hours))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF(pr.total_time,0),ml_totals.gross_hours,0)
                 ELSE pr.total_time
               END AS total_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.actual_time,0),(
-                  SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0)))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF(pr.actual_time,0),ml_totals.net_hours,0)
                 ELSE pr.actual_time
               END AS actual_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.deduction_time,0),(
-                  SELECT SUM(GREATEST(0,COALESCE(ml.deduction_time_hours,0)))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF(pr.deduction_time,0),ml_totals.deduction_hours,0)
                 ELSE pr.deduction_time
               END AS deduction_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),(
-                  SELECT SUM(
-                    GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                    * GREATEST(0,COALESCE(ml.standard_output,0))
-                  )
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),ml_totals.target_output,0)
                 ELSE GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))
               END AS tt_dinh_muc,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                 AND ml_totals.line_count > 0
                  AND COALESCE(pr.standard_output,0)=0
-                THEN COALESCE((
-                  SELECT SUM(
-                           GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                           * GREATEST(0,COALESCE(ml.standard_output,0))
-                         )
-                         / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                THEN COALESCE((ml_totals.target_output / NULLIF(ml_totals.net_hours,0)),0)
                 ELSE pr.standard_output
               END AS standard_output,
               COALESCE((SELECT COUNT(DISTINCT d.defect_type_id)
@@ -235,13 +230,12 @@ exports.getApprovedReports = async (req, res) => {
                           FROM production_report_machine_lines ml
                           JOIN production_report_machine_defects md ON md.machine_line_id=ml.id
                          WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS machine_ng_type_count
-         FROM production_reports pr
+         FROM selected JOIN production_reports pr ON pr.id=selected.id
+         LEFT JOIN ml_totals ON ml_totals.report_id=pr.id
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
          LEFT JOIN processes p ON pr.process_id=p.id
-        WHERE ${whereSql}
-        ORDER BY pr.work_date DESC, pr.id DESC
-        LIMIT ${pageSize} OFFSET ${offset}`,
+        ORDER BY pr.work_date DESC, pr.id DESC`,
       params,
     );
 
