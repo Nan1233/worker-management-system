@@ -177,7 +177,13 @@ module.exports = {
                 const classification = String(extra.xlbv_classification || "").trim().toUpperCase();
                 if (classification) {
                     const { validate } = require('../../shared/xlbvMappingCandidate.cjs');
+                    const { canonicalXlbvDecimals } = require('../../shared/xlbvDecimalSnapshot.cjs');
                     const next = { ...current, ...data };
+                    const canonical = canonicalXlbvDecimals(next);
+                    for (const key of ['actual_time', 'standard_output', 'training_percent_snapshot']) {
+                        if (Object.prototype.hasOwnProperty.call(data, key)) data[key] = canonical[key];
+                        next[key] = canonical[key];
+                    }
                     const rawEligible = String(extra.xlbv_eligible_hours ?? "").trim();
                     const mapping = {
                         version: "xlbv-v1", maxReportHours: 12, classification,

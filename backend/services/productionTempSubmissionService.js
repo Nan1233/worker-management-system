@@ -227,6 +227,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             const classification = String(extra.xlbv_classification || "").trim().toUpperCase();
             if (classification) {
                 const { validate } = require('../../shared/xlbvMappingCandidate.cjs');
+                const { canonicalXlbvDecimals } = require('../../shared/xlbvDecimalSnapshot.cjs');
+                // Persist the same precision in SQL columns and the JSON mapping.
+                const canonical = canonicalXlbvDecimals(data);
+                data.actual_time = canonical.actual_time;
+                data.standard_output = canonical.standard_output;
+                data.training_percent_snapshot = canonical.training_percent_snapshot;
                 const eligibleInput = String(extra.xlbv_eligible_hours ?? "").trim();
                 const eligibleHours = classification === "DIRECT" && eligibleInput !== ""
                     ? Number(eligibleInput) : classification === "DIRECT" ? NaN : 0;
