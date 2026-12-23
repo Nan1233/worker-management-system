@@ -42,13 +42,13 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   //   Định mức = Định mức SP/h × số giờ thực tế
   //   % định mức = TT / Định mức × % học việc
   // The training percentage is the immutable snapshot captured at report time.
-  const standardRate = gcMissingLines ? null : sx3 ? savedNumber(report.standard_output) : (workerPlan || approvedMaiDo || approvedInspection) ? asNumber(report.standard_output) : num(report.standard_output);
+  const standardRate = gcMissingLines ? null : sx3 ? savedNumber(report.standard_output) : (workerPlan || approvedMaiDo || approvedInspection || processCode === 'GC') ? savedNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
   const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';
-  const actual = gcMissingLines ? null : sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : (approvedMaiDo || approvedInspection) ? asNumber(report.actual_output) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
+  const actual = gcMissingLines ? null : sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : (approvedMaiDo || approvedInspection || processCode === 'GC') ? savedNumber(report.actual_output) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
   const savedTraining = asNumber(report.training_percent_snapshot);
-  const trainingPercent = workerPlan || approvedMaiDo || approvedInspection || sx3
+  const trainingPercent = workerPlan || approvedMaiDo || approvedInspection || sx3 || processCode === 'GC'
     ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null)
     : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent === null ? null : trainingPercent / 100;

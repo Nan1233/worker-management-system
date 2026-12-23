@@ -67,17 +67,20 @@ function physicalDeductionHours(event) {
 
 function expandedMachineReport(report, line, eventsById) {
   const deductions = normalizedLineDeductions(line);
-  const ok = Math.max(0, num(line.ok_quantity));
-  const ng = Math.max(0, num(line.ng_quantity));
+  const validQuantity = value => value == null || String(value).trim()==='' || !Number.isFinite(Number(value)) || Number(value)<0
+    ? null : Number(value);
+  const ok = validQuantity(line.ok_quantity);
+  const ng = validQuantity(line.ng_quantity);
 
   return {
     ...report,
     machine_no: String(line.machine_code ?? '').trim(),
     product_name: String(line.product_code ?? '').trim(),
-    standard_output: Math.max(0, num(line.standard_output)),
+    standard_output: line.standard_output == null || String(line.standard_output).trim()==='' || !Number.isFinite(Number(line.standard_output)) || Number(line.standard_output)<0
+      ? null : Number(line.standard_output),
     tt_ok: ok,
     tt_ng: ng,
-    actual_output: ok + ng,
+    actual_output: ok === null || ng === null ? null : ok + ng,
     defects: parseJsonArray(line.defects ?? line.defects_json),
     machineLines: [],
     // Parent accounting is retained as provenance, not a per-line additive total.
