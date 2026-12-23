@@ -198,7 +198,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const adjustedOutput = (sx3 || isCanReport(report))?enteredOutput:calculateAdjustedOutput({
+  const adjustedOutput = ['MAI','DO'].includes(normalizeCode(report.process_code)) ? asNumber(report.actual_output) : (sx3 || isCanReport(report))?enteredOutput:calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -232,7 +232,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({
       hours: net, hourlyStandard: standard, factor, output: adjustedOutput
     }));
-    outputPerHour = net > 0 && adjustedOutput !== null ? adjustedOutput / net : null;
+    outputPerHour = net > 0 && adjustedOutput !== null && adjustedOutput >= 0 ? adjustedOutput / net : null;
   }
 
   if(sx3){

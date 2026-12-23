@@ -49,3 +49,13 @@ for (const process_code of ['MAI','DO']) {
     assert.equal(calculateProductionMetrics({...report, deduction_time: -1}).plannedOutput, 0);
   });
 }
+
+for (const process_code of ['MAI','DO']) {
+  test(process_code + ' missing saved output is not reconstructed from OK and NG', () => {
+    const report = { process_code, actual_time: 8, standard_output: 100, training_percent_snapshot: 80, actual_output: null, tt_ok: 640, tt_ng: 10 };
+    const metrics = calculateProductionMetrics(report, { output_formula: 'OK_PLUS_NG' });
+    assert.equal(metrics.adjustedOutput, null);
+    assert.equal(metrics.achievement, null);
+    assert.equal(metrics.outputPerHour, null);
+  });
+}

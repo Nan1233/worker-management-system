@@ -657,13 +657,13 @@ function getMetrics(report, processCode = report.process_code) {
     return sum + num(item.quantity);
   }, 0);
   const hasActualOutput = report.actual_output !== null && report.actual_output !== undefined && safeText(report.actual_output).trim() !== '';
-  const actualOutput = hasActualOutput ? num(report.actual_output) : ok + countedNg;
+  const actualOutput = isMaiDo ? asNumber(report.actual_output) : hasActualOutput ? num(report.actual_output) : ok + countedNg;
   if (isMaiDo) {
     actualTime = asNumber(report.actual_time);
     const gross = asNumber(report.total_time), deduction = asNumber(report.deduction_time);
     if (actualTime === 0 && (normalizeCode(report.operation_mode) === 'MACHINE' || Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0) && gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) actualTime = gross - deduction;
   }
-  const outputPerHour = actualTime > 0 ? actualOutput / actualTime : isMaiDo ? null : 0;
+  const outputPerHour = actualTime > 0 && (!isMaiDo || (actualOutput !== null && actualOutput >= 0)) ? actualOutput / actualTime : isMaiDo ? null : 0;
   const target = isMaiDo ? calculateMaiDoTarget({hours: actualTime, hourlyStandard: asNumber(report.standard_output), factor: trainingFactor, output: asNumber(report.actual_output)}) : null;
   const achievement = isMaiDo ? target.achievement : standardOutput > 0 ? outputPerHour / standardOutput : 0;
   const ngRate = (ok + totalNg) > 0 ? totalNg / (ok + totalNg) : 0;
