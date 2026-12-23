@@ -261,8 +261,9 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
 
     const rawOk = asNumber(line.ok_quantity);
     const rawNg = asNumber(line.ng_quantity);
-    if (rawOk === null || rawOk < 0) validLineOk = false;
-    if (rawNg === null || rawNg < 0) validLineNg = false;
+    // GC quantities are whole pieces. Never round fractional/unsafe inputs into valid output.
+    if (rawOk === null || !Number.isSafeInteger(rawOk) || rawOk < 0) validLineOk = false;
+    if (rawNg === null || !Number.isSafeInteger(rawNg) || rawNg < 0) validLineNg = false;
     const lineOk = Math.max(0, asInteger(line.ok_quantity) || 0);
     const lineNg = Math.max(0, asInteger(line.ng_quantity) || 0);
     const lineCountedNg = lineNg;
