@@ -158,3 +158,19 @@ test('approved K1 K2 Excel matches monthly worker plan from saved training',()=>
   }
  }
 });
+
+test('approved MAI DO Excel never uses prepared physical-machine hours as worker net time',()=>{
+ for(const process_code of ['MAI','DO']){
+  const row=buildCommonProcessExcelRowValues({process_code,status:'approved',operation_mode:'MACHINE',
+   total_time:8,actual_time:6,deduction_time:1,standard_output:100,
+   training_percent_snapshot:50,actual_output:300,tt_ok:300,tt_ng:0,
+   machinePerformance:{machine_count:1,maximum_output:9000},
+   excelExportTimes:{hasMachine:true,totalHours:12,actualHours:11,deductionHours:1,deductions:[]}},[],[],0);
+  assert.equal(row[6],8);
+  assert.equal(row[7],6);
+  assert.equal(row[9],1);
+  assert.equal(row[27],300);
+  assert.equal(row[28],300);
+  assert.equal(row[29],1);
+ }
+});

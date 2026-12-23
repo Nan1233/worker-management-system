@@ -29,7 +29,11 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const approvedInspection = ['K1','K2'].includes(processCode)
     && String(report.status || '').trim().toLowerCase() === 'approved';
   const explicitK2 = (Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
-  const exportTimes = workerPlan || explicitK2 || sx3 ? resolveReportExportTimes({...report,process_code:processCode}) : report.excelExportTimes || resolveReportExportTimes(report);
+  // Approved MAI/DO worker hours must use saved worker snapshots even if a
+  // prepared parent row carries physical-machine Excel export times.
+  const exportTimes = workerPlan || explicitK2 || sx3 || approvedMaiDo
+    ? resolveReportExportTimes({...report,process_code:processCode})
+    : report.excelExportTimes || resolveReportExportTimes(report);
   const totalTime = gcMissingLines ? null : exportTimes.totalHours;
   const actualTime = gcMissingLines ? null : exportTimes.actualHours;
   const deductionTime = gcMissingLines ? null : exportTimes.deductionHours;
