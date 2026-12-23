@@ -96,6 +96,8 @@ export interface ProductionReport {
 
     total_time: number;
     actual_time: number;
+    worker_total_hours?: number | null;
+    worker_deduction_hours?: number | null;
     deduction_time: number;
     stop_reason?: string | null;
 
