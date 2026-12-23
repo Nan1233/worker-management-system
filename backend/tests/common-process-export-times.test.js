@@ -53,3 +53,36 @@ test('GC unknown physical event duration never falls back to worker participatio
   assert.equal(resolveReportExportTimes({...source,machineAccounting:{grossHours:null,netHours:null,deductionHours:null,deductions:[]}}).actualHours,null);
   assert.equal(resolveReportExportTimes({process_code:'MAI',operation_mode:'MACHINE',machineAccounting:{grossHours:null,netHours:null,deductionHours:null,deductions:[]}}).actualHours,0);
 });
+
+// Independent Integration contracts: approved time snapshots are not machine capacity.
+test('K2 explicit shortage keeps saved worker W even with a linked machine event', () => {
+  const r={process_code:'K2',operation_mode:'MACHINE',total_time:8,actual_time:6,
+    deduction_time:0,extra_data:{k2_shortage_hours:2},machineLines:[{
+      machine_event_id:71,excel_machine_time_hours:12,machine_time_hours:8
+    }]};
+  const actual=resolveReportExportTimes(r);
+  assert.deepEqual([actual.totalHours,actual.actualHours,actual.deductionHours],[8,6,0]);
+  assert.equal(actual.hasMachine,true);
+});
+
+test('SX3 missing saved work hours stay unknown despite machine line hours', () => {
+  const r={process_code:'SX3',operation_mode:'MACHINE',total_time:8,actual_time:null,
+    deduction_time:null,machineLines:[{machine_time_hours:12}]};
+  const actual=resolveReportExportTimes(r);
+  assert.equal(actual.totalHours,8);
+  assert.equal(actual.actualHours,null);
+  assert.equal(actual.deductionHours,null);
+});
+
+test('CAN EP missing worker snapshots do not inherit physical machine hours', () => {
+  for(const code of ['CAN','EP']){
+    const actual=resolveReportExportTimes({process_code:code,operation_mode:'MACHINE',
+      total_time:8,actual_time:null,deduction_time:null,
+      machineAccounting:{grossHours:12,netHours:11,deductionHours:1},
+      machineLines:[{machine_time_hours:12}]});
+    assert.equal(actual.totalHours,8,code);
+    assert.equal(actual.actualHours,null,code);
+    assert.equal(actual.deductionHours,null,code);
+    assert.equal(actual.hasMachine,true,code);
+  }
+});

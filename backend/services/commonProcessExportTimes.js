@@ -87,6 +87,21 @@ function legacyMachineExportTimes(lines, preserveMissingEvents = false) {
 }
 
 function resolveReportExportTimes(report) {
+  // Explicit K2 stores W independently of E; never derive W as V minus E.
+  if ((Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present) {
+    return { ...workerExportTimes(report), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
+  }
+  if (Number(report.process_id) === 9 || String(report.process_code || '').trim().toUpperCase() === 'SX3') {
+    const {asNumber}=require('../../shared/productionMetricPrimitives.cjs');
+    const hours=value=>{const n=asNumber(value);return n!==null&&n>=0?n:null;};
+    return {...workerExportTimes(report),totalHours:hours(report.total_time),actualHours:hours(report.actual_time),deductionHours:hours(report.deduction_time)};
+  }
+  // CAN/EP approved exports must preserve missing worker-time snapshots.
+  if (['CAN','EP'].includes(String(report.process_code || '').trim().toUpperCase()) || [7,8,60002,60003].includes(Number(report.process_id))) {
+    const { asNumber } = require('../../shared/productionMetricPrimitives.cjs');
+    const hours = value => { const n = asNumber(value); return n !== null && n >= 0 ? n : null; };
+    return { ...workerExportTimes(report), totalHours: hours(report.total_time), actualHours: hours(report.actual_time), deductionHours: hours(report.deduction_time), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
+  }
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
   const gcMachine = (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1)
     && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';
