@@ -234,14 +234,7 @@ exports.getApprovedReports = async (req, res) => {
               COALESCE((SELECT COUNT(DISTINCT md.defect_type_id)
                           FROM production_report_machine_lines ml
                           JOIN production_report_machine_defects md ON md.machine_line_id=ml.id
-                         WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS machine_ng_type_count,
-              COALESCE((SELECT COUNT(DISTINCT d.defect_type_id)
-                          FROM production_report_defects d
-                         WHERE d.report_id=pr.id AND d.quantity>0), 0)
-              + COALESCE((SELECT COUNT(DISTINCT md.defect_type_id)
-                            FROM production_report_machine_lines ml
-                            JOIN production_report_machine_defects md ON md.machine_line_id=ml.id
-                           WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS ng_defect_type_count
+                         WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS machine_ng_type_count
          FROM production_reports pr
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
@@ -275,7 +268,7 @@ exports.getApprovedReports = async (req, res) => {
     const total = Number(countRows[0]?.total || 0);
     return res.json({
       success: true,
-      data: dataRows || [],
+      data: (dataRows || []).map(row => ({ ...row, ng_defect_type_count: Number(row.worker_ng_type_count || 0) + Number(row.machine_ng_type_count || 0) })),
       ...(processes !== undefined ? { processes } : {}),
       pagination: {
         page,
