@@ -1,3 +1,5 @@
+const { shortageHours, validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
+const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 'use strict';
 
 // Inject the transaction-bound line reader instead of importing the approval model.
@@ -137,6 +139,14 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
   }
 
   async function validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache = null) {
+    if (Number(item.process_id) === 5) {
+      const f = shortageHours(item.extra_data);
+      if (!f.valid || (f.present && (!validateK2Hours(item).valid ||
+        ![item.tt_ok,item.tt_ng,item.actual_output].every(v=>validProcessQuantity(v,'K2')) ||
+        Number(item.actual_output)!==Number(item.tt_ok)+Number(item.tt_ng)))) {
+        throw Object.assign(new Error('Snapshot Kiểm 2 không hợp lệ'),{status:422,code:'INVALID_K2_APPROVAL_SNAPSHOT',isPublic:true});
+      }
+    }
     const isMachineReport = isMachineApprovalReport(item);
     if (!isMachineReport && isParentProcessNonProductWork(item)) {
       assertNonProductWorkSnapshot(item);
