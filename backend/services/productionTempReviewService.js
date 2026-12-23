@@ -163,6 +163,11 @@ async function linkMatchingApprovedMachineEvents(targets) {
   // matched in memory (same rules as the former per-line queries: exact match first, then normalised
   // UPPER(TRIM()) match; exactly one match links, more than one is ambiguous), and all links are written
   // with a single UPDATE.
+  // mysql2 may return DATE columns as Date objects; String(date).slice(0,10)
+  // would produce a weekday prefix instead of YYYY-MM-DD and skip valid events.
+  const dateKey = (value) => value instanceof Date
+    ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
+    : String(value || "").slice(0, 10);
   const pending = [];
   for (const line of lines || []) {
     if (line.machine_event_id) continue;
@@ -170,16 +175,13 @@ async function linkMatchingApprovedMachineEvents(targets) {
     const machineCode = String(line.machine_code || line.machine_no || '').split(',')[0].trim();
     const productCode = String(line.product_code || line.product_name || '').split(",")[0].trim();
     if (!machineCode || !productCode) continue;
-    pending.push({ line, machineCode, productCode, workDate: String(line.work_date).slice(0, 10), shift: String(line.shift || '').trim() });
+    pending.push({ line, machineCode, productCode, workDate: dateKey(line.work_date), shift: String(line.shift || '').trim() });
   }
   if (!pending.length) return;
 
   const processIds = [...new Set(pending.map((p) => Number(p.line.process_id)))];
   const workDates = [...new Set(pending.map((p) => p.workDate))];
   const [candidateEvents] = await ReviewModel.findApprovedEvents(processIds, workDates);
-  const dateKey = (value) => value instanceof Date
-    ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
-    : String(value || "").slice(0, 10);
   const norm = (value) => String(value ?? "").trim().toUpperCase();
   const links = [];
   for (const { line, machineCode, productCode, workDate, shift } of pending) {
