@@ -168,9 +168,9 @@ module.exports = {
                     data.tt_ok = output.ttOk; data.actual_output = explicitK2 && !machineLinesOwnNg ? output.ttOk + data.tt_ng : output.actualOutput;
                 }
             }
-            const processRows = options.processCode
-                ? [{ process_code: options.processCode }]
-                : await query(connection, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(current.process_id)]);
+            // Resolve from the persisted process ID, not a caller-supplied hint:
+            // an incorrect options.processCode must never bypass XLBV mapping.
+            const processRows = await query(connection, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(current.process_id)]);
             const resolvedProcessCode = String(processRows?.[0]?.process_code || '').trim().toUpperCase();
             // Rebuild XLBV v1 from the worker's explicit classification and the
             // final edited quantities, never accept a stale/client-injected snapshot.
@@ -207,7 +207,7 @@ module.exports = {
                     }
                     extra.xlbv_mapping_v1 = mapping;
                     data.extra_data = JSON.stringify(extra);
-                } else if (oldExtra.xlbv_mapping_v1 !== undefined || incomingExtra.xlbv_mapping_v1 !== undefined) {
+                } else {
                     throw Object.assign(new Error('Thiếu phân loại XLBV khi chỉnh sửa'), {
                         status: 422, code: 'XLBV_EDIT_CLASSIFICATION_REQUIRED', isPublic: true
                     });
