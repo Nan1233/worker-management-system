@@ -235,7 +235,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     version: "xlbv-v1", maxReportHours: 12, classification,
                     workerHours: Number(data.actual_time),
                     eligibleHours, trainingFactor: Number(data.training_percent_snapshot) / 100,
-                    hourlyRate: data.standard_output == null ? null : Number(data.standard_output),
+                    hourlyRate: Number(data.standard_output) || 0,
                     output: data.actual_output == null ? null : Number(data.actual_output),
                     ok: data.tt_ok == null ? null : Number(data.tt_ok),
                     ng: data.tt_ng == null ? null : Number(data.tt_ng),

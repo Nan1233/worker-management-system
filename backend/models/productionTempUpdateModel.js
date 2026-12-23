@@ -170,7 +170,7 @@ module.exports = {
             }
             // Rebuild XLBV v1 from the worker's explicit classification and the
             // final edited quantities, never accept a stale/client-injected snapshot.
-            if (Number(current.process_id) === 6 || String(options.processCode || "").trim().toUpperCase() === "XLBV") {
+            if ([6, 60004].includes(Number(current.process_id)) || String(options.processCode || "").trim().toUpperCase() === "XLBV") {
                 const oldExtra = parseExtraData(current.extra_data, true);
                 const incomingExtra = Object.hasOwn(data, "extra_data") ? parseExtraData(data.extra_data, true) : {};
                 const extra = { ...oldExtra, ...incomingExtra };
@@ -184,7 +184,7 @@ module.exports = {
                         workerHours: Number(next.actual_time),
                         eligibleHours: classification === "DIRECT" ? (rawEligible === "" ? NaN : Number(rawEligible)) : 0,
                         trainingFactor: Number(next.training_percent_snapshot) / 100,
-                        hourlyRate: next.standard_output == null ? null : Number(next.standard_output),
+                        hourlyRate: Number(next.standard_output) || 0,
                         output: next.actual_output == null ? null : Number(next.actual_output),
                         ok: next.tt_ok == null ? null : Number(next.tt_ok),
                         ng: next.tt_ng == null ? null : Number(next.tt_ng),
