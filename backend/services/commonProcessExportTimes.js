@@ -127,6 +127,15 @@ function resolveReportExportTimes(report) {
     const hours = value => { const n = asNumber(value); return n !== null && n >= 0 ? n : null; };
     return { ...workerExportTimes(report), totalHours: hours(report.total_time), actualHours: hours(report.actual_time), deductionHours: hours(report.deduction_time), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
   }
+  // GC PRODUCT is a worker snapshot, even if auxiliary machine references
+  // exist. Do not let physical machine duration replace approved worker time.
+  if (process === 'GC' && String(report.operation_mode || '').trim().toUpperCase() !== 'MACHINE') {
+    return { hasMachine: false,
+      totalHours: nullablePositiveHours(report.total_time),
+      actualHours: nullablePositiveHours(report.actual_time),
+      deductionHours: nullablePositiveHours(report.deduction_time),
+      deductions: Array.isArray(report.deductions) ? report.deductions : [] };
+  }
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
   const gcMachine = (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1)
     && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';

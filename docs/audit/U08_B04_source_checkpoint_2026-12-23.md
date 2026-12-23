@@ -101,3 +101,7 @@ The Web Excel row used generic `calculateMaiDoTarget` without per-machine-line r
 ## GC PRODUCT vs MACHINE expansion boundary — source correction (commit 173)
 
 The Web Excel expansion previously expanded any GC report with `machineLines`, including GC PRODUCT parent worker reports carrying auxiliary machine references. This could duplicate an approved PRODUCT worker snapshot and contradict Desktop/Backend operation-mode routing. The expansion now applies only to explicit GC MACHINE; GC PRODUCT remains its parent report, while GC MACHINE missing-line handling is unchanged. This is static source review only, not runtime certification.
+
+## GC PRODUCT approved worker hours vs auxiliary machine references (commit 174)
+
+The Web Excel time resolver still switched GC PRODUCT to physical machine hours whenever auxiliary machine references existed, despite PRODUCT being a saved worker report. It now reads nullable saved worker total/actual/deduction snapshots for GC PRODUCT, preserving missing data as unknown. GC MACHINE and all non-GC branches retain their existing paths. This completes the identified PRODUCT expansion/time-routing pair of defects; it is not runtime certification.
