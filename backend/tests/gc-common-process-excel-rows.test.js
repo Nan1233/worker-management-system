@@ -32,3 +32,20 @@ test('GC Excel worker rows do not substitute physical event hours for participat
   ] }]);
   assert.equal(rows[0].excelExportTimes.totalHours, 3);
 });
+
+test('GC common-process Excel does not manufacture participation hours from physical event time',()=>{
+ const [row]=expandGiaCongMachineLines([{id:4,process_code:'GC',operation_mode:'MACHINE',machineLines:[{
+  id:40,machine_event_id:42,excel_machine_time_hours:9,machine_time_hours:null,
+  standard_output:100,ok_quantity:2,ng_quantity:0
+ }]}]);
+ assert.equal(row.excelExportTimes.totalHours,null);
+ assert.equal(row.excelExportTimes.actualHours,null);
+ assert.equal(row.excelExportTimes.deductionHours,0);
+});
+test('invalid worker deduction greater than participation leaves actual hours unknown',()=>{
+ const [row]=expandGiaCongMachineLines([{process_code:'GC',machineLines:[{
+  machine_time_hours:2,deduction_time_hours:3,ok_quantity:1,ng_quantity:0
+ }]}]);
+ assert.equal(row.excelExportTimes.totalHours,2);
+ assert.equal(row.excelExportTimes.actualHours,null);
+});

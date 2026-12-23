@@ -40,11 +40,14 @@ function exportTimesForMachineLine(line, deductions) {
 
   // Each row is a worker-machine pair. Never substitute the shared physical
   // event duration for this worker's participation time.
-  const totalHours = Math.max(0, num(line.machine_time_hours));
+  const rawHours=line.machine_time_hours;
+  const totalHours=rawHours == null || String(rawHours).trim()==='' || !Number.isFinite(Number(rawHours)) || Number(rawHours)<0
+    ? null : Number(rawHours);
+  const actualHours=totalHours===null || deductionHours>totalHours ? null : Math.max(0,totalHours-deductionHours);
   return {
     hasMachine: true,
     totalHours,
-    actualHours: Math.max(0, totalHours - deductionHours),
+    actualHours,
     deductionHours,
     deductions
   };
