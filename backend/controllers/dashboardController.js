@@ -176,6 +176,7 @@ exports.getSummary = async (req, res, next) => {
         if(!rows.length||rows.length!==Number(item.report_count)||item.gc_source)continue;
         const m=summarizeSaved(rows);
         item.planned_output=m.E4;
+        item.actual_output=m.F4;
         item.completion_percent=m.G4===null?null:m.G4*100;
         item.score=m.H4;
       }
