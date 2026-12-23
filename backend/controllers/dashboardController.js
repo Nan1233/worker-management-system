@@ -2,6 +2,7 @@ const db = require("../config/db");
 const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require("../services/gcMonthlyScoreSummary");
 const { loadGcMonthlyMachineAccounting, gcMonthlyWorkerProjection } = require("../services/gcMonthlyAccountingData");
 const { buildSx3MonthlySummaries } = require("../services/sx3MonthlySummary");
+const { summarizeSaved } = require("../../shared/xlbvSavedSummary.cjs");
 const { buildMaiDoMonthlySummaries, buildInspectionMonthlySummaries, buildCommonProcessMonthlySummaries } = require("../services/maiDoMonthlySummary");
 const { dashboardSummaryCache: dashboardCache, invalidateDashboardCache } = require("../services/dashboardSummaryCache");
 
@@ -103,6 +104,19 @@ exports.getSummary = async (req, res, next) => {
         item.completion_percent=item.actual_output===null||!(item.planned_output>0)?null:item.actual_output/item.planned_output*100;
         item.score=months.length===1?months[0].score:null;
       }
+    }
+    const selectedCode=String(processes.find(p=>Number(p.id)===selectedProcessId)?.process_code||"").trim().toUpperCase();
+    // Use the same approved, scoped and split-parent-filtered rows as other dashboard KPIs.
+    if(selectedCode==='XLBV'||selectedProcessId===null){
+      const [xlbvRows]=await db.promise().query(`SELECT r.id,r.worker_id,r.process_id,r.product_name,DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,r.actual_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng,r.extra_data FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE p.process_code='XLBV' AND r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id'))=CAST(r.id AS CHAR)) ${scope.clause}`,[from,to,...scope.params]);
+      const groups=new Map();
+      for(const row of Array.from(new Map(xlbvRows.map(r=>[String(r.id),r])).values())){const month=String(row.work_date instanceof Date?row.work_date.toISOString():row.work_date).slice(0,7);const key=String(row.worker_id)+':'+month;if(!groups.has(key))groups.set(key,{worker_id:Number(row.worker_id),month,rows:[]});groups.get(key).rows.push(row);}
+      const unique=Array.from(new Map(xlbvRows.map(r=>[String(r.id),r])).values());
+      payload.data.xlbv_summary=summarizeSaved(unique);
+      for(const item of payload.data.plan_summary){const rows=unique.filter(r=>Number(r.process_id)===item.process_id);if(!rows.length)continue;const m=summarizeSaved(rows);item.planned_quantity=m.E4;}
+      for(const item of payload.data.worker_summary){const rows=unique.filter(r=>Number(r.worker_id)===item.worker_id);if(!rows.length||rows.length!==item.report_count)continue;const m=summarizeSaved(rows);item.planned_output=m.E4;item.completion_percent=m.G4===null?null:m.G4*100;item.score=m.H4;}
+      if(selectedCode==='XLBV'&&Array.isArray(payload.data.product_summary)){for(const item of payload.data.product_summary){const rows=unique.filter(r=>String(r.product_name||'').trim()===item.product_code);if(rows.length)item.planned_quantity=summarizeSaved(rows).E4;}}
+      payload.data.xlbv_monthly_summary=Array.from(groups.values(),g=>({worker_id:g.worker_id,month:g.month,...summarizeSaved(g.rows)}));
     }
     dashboardCache.publish(cacheKey,payload,observedGeneration);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
   }catch(error){return next(error)}
