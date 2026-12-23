@@ -109,14 +109,27 @@ function buildGcMonthlyScoreSummaries(rows) {
 
   return [...groups.values()].map(({ rows: reportRows, ...identity }) => {
     const score = calculateMaiDoMonthlyScore(reportRows);
-    const seenWorkerGroups = new Set();
-    const attendanceRows = reportRows.filter(row => {
-      if (row.workerGroupId == null) return true;
+    // Repeated reports from one worker group share one attendance snapshot.
+    // Conflicting snapshots for the same group cannot be resolved by choosing
+    // whichever report happens to appear first in the query result.
+    const attendanceByGroup = new Map();
+    const attendanceRows = [];
+    let conflictingAttendance = false;
+    for (const row of reportRows) {
+      if (row.workerGroupId == null) {
+        attendanceRows.push(row);
+        continue;
+      }
       const id = String(row.workerGroupId);
-      if (seenWorkerGroups.has(id)) return false;
-      seenWorkerGroups.add(id);
-      return true;
-    });
+      const prior = attendanceByGroup.get(id);
+      if (prior) {
+        if (prior.workerHours !== row.workerHours
+          || prior.workerDeductionHours !== row.workerDeductionHours) conflictingAttendance = true;
+        continue;
+      }
+      attendanceByGroup.set(id, row);
+      attendanceRows.push(row);
+    }
     return {
       ...identity,
       report_count: reportRows.length,
@@ -126,8 +139,8 @@ function buildGcMonthlyScoreSummaries(rows) {
       planned_output: sumNullable(reportRows.map(row => row.plannedOutput !== null && row.plannedOutput >= 0 ? row.plannedOutput : null)),
       percent: score.achievement === null ? null : score.achievement * 100,
       score: score.score,
-      worker_hours: sumNullable(attendanceRows.map((row) => row.workerHours)),
-      worker_deduction_hours: sumNullable(attendanceRows.map((row) => row.workerDeductionHours)),
+      worker_hours: conflictingAttendance ? null : sumNullable(attendanceRows.map((row) => row.workerHours)),
+      worker_deduction_hours: conflictingAttendance ? null : sumNullable(attendanceRows.map((row) => row.workerDeductionHours)),
     };
   });
 }

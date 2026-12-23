@@ -23,3 +23,16 @@ test('GC monthly projection rejects impossible worker deduction independently of
   assert.match(clauses[1],/ELSE (?:r|pr)\.deduction_time END AS worker_deduction_snapshot/);
  }
 });
+
+
+test('GC shared worker group conflicting attendance snapshots fail closed regardless of row order',()=>{
+ const row={id:1,process_code:'GC',status:'approved',worker_id:1,work_date:'2026-12-01',operation_mode:'MACHINE',monthly_worker_group_id:7,worker_participation_hours:6,worker_deduction_snapshot:2,actual_time:2,actual_output:100,standard_output:100,training_percent_snapshot:100};
+ const conflict={...row,id:2,worker_participation_hours:5,worker_deduction_snapshot:1};
+ for(const rows of [[row,conflict],[conflict,row]]){
+  const [result]=buildGcMonthlyScoreSummaries(rows);
+  assert.equal(result.worker_hours,null);
+  assert.equal(result.worker_deduction_hours,null);
+  assert.equal(result.report_count,2);
+  assert.equal(result.actual_output,200);
+ }
+});
