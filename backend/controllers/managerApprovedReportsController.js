@@ -3,6 +3,8 @@
 const db = require('../config/db');
 const { buildSx3MonthlySummaries } = require('../services/sx3MonthlySummary');
 const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
+const { buildGcMachineMonthlySummaries } = require('../services/gcMonthlyScoreSummary');
+const { loadGcMonthlyMachineAccounting } = require('../services/gcMonthlyAccountingData');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 
 const clampInt = (value, fallback, min, max) => {
@@ -135,6 +137,8 @@ exports.getApprovedReports = async (req, res) => {
          WHERE ${whereSql}`, params);
       const savedRows = rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }));
       const maiDoSummaries = buildMaiDoMonthlySummaries(savedRows);
+      const {gcMachineReports, machineEventsById} = await loadGcMonthlyMachineAccounting(db, rows);
+      const gcMachineSummaries = buildGcMachineMonthlySummaries(gcMachineReports, machineEventsById);
       const totals = new Map();
       for (const report of rows) {
         if (['MAI', 'DO'].includes(String(report.process_code || '').trim().toUpperCase())) continue;
@@ -172,7 +176,7 @@ exports.getApprovedReports = async (req, res) => {
         total.hours += hours;
         totals.set(code, total);
       }
-      return res.json({ success: true, mai_do_monthly_summary: maiDoSummaries, common_process_monthly_summary: buildSx3MonthlySummaries(savedRows), data: Array.from(totals, ([worker_code, total]) => ({
+      return res.json({ success: true, mai_do_monthly_summary: maiDoSummaries, gc_machine_monthly_summary: gcMachineSummaries, common_process_monthly_summary: buildSx3MonthlySummaries(savedRows), data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, percent: total.incomplete || total.hours <= 0 ? null : total.weighted / total.hours, hours: total.hours, incomplete: Boolean(total.incomplete)
       })) });
     }
