@@ -162,3 +162,16 @@ test('GC MACHINE invalid deduction or missing standard cannot manufacture worker
     if (standard === null || hours < 0 || deduction > hours) assert.equal(row.standard_output, null);
   }
 });
+
+test('GC MACHINE missing saved OK or NG stays unknown rather than zero', () => {
+  for (const [ok_quantity, ng_quantity] of [[null, 2], [4, null], [-1, 2], [4, 1.5]]) {
+    const [row] = buildMachineExcelRows([report({
+      process_code: 'GC', operation_mode: 'MACHINE',
+      machineLines: [{ id: 204, machine_time_hours: 2, standard_output: 100,
+        ok_quantity, ng_quantity }]
+    })]);
+    assert.equal(row.actual_output, null);
+    assert.equal(row.tt_ok, ok_quantity === null || ok_quantity < 0 ? null : 4);
+    assert.equal(row.tt_ng, ng_quantity === null || ng_quantity === 1.5 ? null : 2);
+  }
+});

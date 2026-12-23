@@ -58,6 +58,12 @@ function buildMachineExcelRows(reports) {
         || Number(rawStandard) < 0)
         ? null : Math.max(0, toNumber(rawStandard));
       const performance = calculateMachineLinePerformance({ ...line, defects });
+      // GC worker quantities are saved line facts. Missing/invalid quantities
+      // must not become zero simply because a generic performance helper coerces them.
+      const workerQuantity = value => value == null || String(value).trim() === ''
+        || !Number.isSafeInteger(Number(value)) || Number(value) < 0 ? null : Number(value);
+      const workerOk = isGcMachine ? workerQuantity(line.ok_quantity) : performance.ok_quantity;
+      const workerNg = isGcMachine ? workerQuantity(line.ng_quantity) : performance.ng_quantity;
 
       // A row is the worker's saved credit for one machine line. Never copy
       // report-level aggregate output/time/defects onto each machine row.
@@ -71,9 +77,9 @@ function buildMachineExcelRows(reports) {
         actual_time: workedHours,
         deduction_time: deductionHours,
         standard_output: standard,
-        actual_output: performance.counted_output,
-        tt_ok: performance.ok_quantity,
-        tt_ng: performance.ng_quantity,
+        actual_output: isGcMachine ? (workerOk === null || workerNg === null ? null : workerOk + workerNg) : performance.counted_output,
+        tt_ok: workerOk,
+        tt_ng: workerNg,
         deductions,
         defects,
         // Prevent downstream aggregate KPI objects on the parent report from
