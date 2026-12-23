@@ -181,7 +181,10 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     && (report.training_percent_snapshot === null
       || report.training_percent_snapshot === undefined
       || String(report.training_percent_snapshot).trim() === '');
-  const trainingPercent = snapshotMissing
+  const maiDoTraining = asNumber(report.training_percent_snapshot);
+  const trainingPercent = ['MAI','DO'].includes(normalizeCode(report.process_code))
+    ? (maiDoTraining !== null && maiDoTraining >= 0 && maiDoTraining <= 100 ? maiDoTraining : null)
+    : snapshotMissing
     ? null
     : normalizeTrainingPercent(
       hasTrainingSnapshot ? report.training_percent_snapshot : report.training_percent

@@ -59,3 +59,17 @@ for (const process_code of ['MAI','DO']) {
     assert.equal(metrics.outputPerHour, null);
   });
 }
+
+for (const process_code of ['MAI','DO']) {
+  test(process_code + ' historical training is required and never clamped', () => {
+    const report = { process_code, actual_time: 8, standard_output: 100, actual_output: 640, training_percent: 100 };
+    for (const training_percent_snapshot of [undefined, null, '', -1, 101, 'invalid']) {
+      const metrics = calculateProductionMetrics({...report, training_percent_snapshot});
+      assert.equal(metrics.plannedOutput, null);
+      assert.equal(metrics.achievement, null);
+    }
+    assert.equal(calculateProductionMetrics(report).plannedOutput, null);
+    assert.equal(calculateProductionMetrics({...report, training_percent_snapshot: 0}).plannedOutput, 0);
+    assert.equal(calculateProductionMetrics({...report, training_percent_snapshot: 80}).plannedOutput, 640);
+  });
+}
