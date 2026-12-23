@@ -136,3 +136,21 @@ Web GC MACHINE expanded rows previously treated a completely absent machine dedu
 | Runtime/DB/CI/deploy | Excluded by SOURCE_ONLY / DO_NOT_RELEASE | **NOT_RUN** |
 
 **Decision:** The requested static Desktop/Web **V6 renderer parity check is SOURCE_PASS** because both entrypoints call the same V6 workbook builder. Do **not** conflate the separate legacy backend common-process workbook with V6 or claim full workbook/template parity. No additional code change is justified solely to make these distinct export contracts look identical. U08 B04 source-review findings have been dispositioned; release/runtime acceptance remains explicitly unverified. This is the terminal static-review checkpoint, not a request to repeat the audit.
+
+## U08 Fast Closure — consolidated evidence and remaining gates
+
+This section supersedes open-ended requests to re-audit already-reviewed B04 paths. It records **source-level evidence**, not runtime or owner acceptance.
+
+| Cluster | Actual source evidence | Source disposition | Remaining gate |
+| --- | --- | --- | --- |
+| GC MACHINE worker versus physical | Shared primitives, Backend/Desktop calculation engines, GC monthly accounting, Excel machine-line expansion and Dashboard canonical worker reconciliation reviewed in commits 158–179 | SOURCE_REVIEWED; identified discrepancies corrected | Runtime data/schema and workbook validation are separate |
+| GC PRODUCT historical snapshots | GC Monthly, common-process Excel and Desktop worker calculations compared; missing facts remain unknown | SOURCE_REVIEWED | Historical database coverage unknown |
+| MAI/DO, K1/K2, CAN/EP, SX3 | Process-specific saved snapshots and monthly/export callers reviewed in prior U08 source checkpoint | SOURCE_REVIEWED within documented paths, not exhaustive all callers | Owner scope and end-to-end data checks |
+| Desktop/Web V6 | Both call the same Desktop V6 workbook builder; scoped approved data required | SOURCE_PASS for shared renderer only | Template input and rendered bytes not verified |
+| XLBV new/edit/approve | Temp submission classification, SQL decimal canonicalization, temp edit remapping, approval snapshot validation and approved-edit immutable guard reviewed; unsafe legacy and CVK routing paths blocked | SOURCE_REVIEWED, fail-closed | Exhaustive indirect/dynamic writer graph not proven |
+| XLBV approved restore/export/Dashboard | Restore validates saved mapping, Web Excel and Desktop use saved mapping, Dashboard uses saved summary; historical missing mapping remains unresolved | SOURCE_REVIEWED, fail-closed | Historical owner-approved remediation evidence absent |
+| SQL/migration/script inventory | 18 SQL files, 103 scripts and backend literal DML were inventoried in XLBV approved-write audit | SOURCE_REVIEWED for inspected literal writers | Dynamic table names/external writers not exhaustively established |
+
+### Non-negotiable closure rule
+
+`U08 SOURCE_CLOSED` requires every **in-scope source writer and reader** to have an auditable caller/contract disposition; `SOURCE_PASS` of one renderer or one process does not close U08. No numeric completion percentage can be responsibly inferred from the number of commits. Source-only restrictions forbid claiming runtime, SQL, schema or exported workbook results. Historical XLBV missing mapping is handled **fail-closed without guessed backfill**; owner evidence is required for any actual data repair. Keep `DO_NOT_RELEASE`.
