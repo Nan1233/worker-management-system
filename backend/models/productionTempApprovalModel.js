@@ -558,6 +558,8 @@ module.exports = {
     const postCommitActivities = [];
     const approvedIds = [];
     const dates = new Set();
+    let commitAttempted = false;
+    let discardConnection = false;
 
     try {
       if (ownsTransaction) await beginTransaction(connection);
@@ -621,8 +623,13 @@ module.exports = {
 
       await AuditService.logActivities(postCommitActivities, connection);
       if (ownsTransaction) {
+        commitAttempted = true;
         await commit(connection);
-        await (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications);
+        try {
+          await (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications);
+        } catch (notificationError) {
+          console.error('[KTC] Approved post-commit notification failed', notificationError);
+        }
       } else if (Array.isArray(options.postCommitCallbacks)) {
         options.postCommitCallbacks.push(() => (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications));
       } else {
@@ -630,10 +637,29 @@ module.exports = {
       }
       return buildApprovalBatchResult(rows, approvedIds, dates);
     } catch (error) {
-      if (ownsTransaction) await rollbackReviewTransaction(connection, error);
+      if (ownsTransaction) {
+        if (commitAttempted) {
+          discardConnection = true;
+          const conflict = new Error('Chưa xác nhận được kết quả COMMIT duyệt; cần kiểm tra trạng thái trước khi thử lại.');
+          conflict.status = 409;
+          conflict.code = 'APPROVAL_COMMIT_OUTCOME_UNKNOWN';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
+        }
+        try {
+          await rollbackReviewTransaction(connection, error);
+        } catch (rollbackError) {
+          discardConnection = true;
+          throw rollbackError;
+        }
+      }
       throw error;
     } finally {
-      if (ownsTransaction) await connection.release();
+      if (ownsTransaction) {
+        if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+        else connection.release();
+      }
     }
   },
 
