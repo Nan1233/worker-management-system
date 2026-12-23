@@ -166,7 +166,7 @@ test('MAI DO explicit worker plan separates machine capacity and applies trainin
 });
 
 test('SX3 backend preserves saved operational metrics without score or machine override', () => {
-  for (const identity of [{process_code:'SX3'},{process_id:9}]) {
+  for (const identity of [{process_code:'SX3'},{process_id:9},{process_id:60005}]) {
     const row={...identity,total_time:3,deduction_time:1,actual_time:2,standard_output:100,actual_output:40,tt_ok:38,tt_ng:2,training_percent_snapshot:100,machinePerformance:{machine_count:2,counted_output:999,maximum_output:999}};
     for (const [training,plan,ratio] of [[0,0,null],[50,100,.4],[100,200,.2],[null,null,null],[101,null,null]]) {
       const m=calculateProductionMetrics({...row,training_percent_snapshot:training});
