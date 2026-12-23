@@ -2,6 +2,7 @@
 const { assertTestSeedIdentity } = require('../services/testSeedGuard');
 
 async function provisionTestSeedLedger(pool, env = process.env) {
+  if (env.DB_NAME !== 'worker_management_test' || env.KTC_TEST_SEED_DATABASE !== 'worker_management_test' || env.KTC_CLOUDFLARE_WORKER === 'true' || globalThis.__KTC_CLOUDFLARE_WORKER) throw new Error('TEST_SEED_LEDGER_IDENTITY_GUARD');
   const connection = await pool.getConnection();
   try {
     await assertTestSeedIdentity(connection, env);
@@ -47,3 +48,8 @@ async function provisionTestSeedLedger(pool, env = process.env) {
   }
 }
 module.exports = { provisionTestSeedLedger };
+
+if (require.main === module) {
+  const db = require('../config/db');
+  provisionTestSeedLedger(db.promise()).then(() => console.log('TEST seed ledger ready')).catch(error => { console.error(error.code || error.message); process.exitCode = 1; }).finally(() => db.closePool());
+}
