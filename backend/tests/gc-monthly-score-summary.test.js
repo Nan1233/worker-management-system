@@ -345,3 +345,16 @@ test('GC zeroed MACHINE monthly plan does not use worker-level parent deduction 
  assert.equal(summary.planned_output,100);
  assert.equal(summary.actual_output,100);
 });
+
+
+test('GC shared linked physical event does not duplicate worker plan or actual',()=>{
+ const physicalLine={machine_event_id:88001,ok_quantity:90,ng_quantity:10,
+  machine_time_hours:8,standard_output:100,deduction_time_hours:0,deductions_json:'[]'};
+ const summaries=buildGcMonthlyScoreSummaries([
+  {...base,id:88011,worker_id:9011,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[physicalLine]},
+  {...base,id:88012,worker_id:9012,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[physicalLine]}
+ ]);
+ assert.equal(summaries.length,2);
+ for(const summary of summaries){assert.equal(summary.actual_output,null);
+  assert.equal(summary.planned_output,null);assert.equal(summary.percent,null);assert.equal(summary.score,null);}
+});

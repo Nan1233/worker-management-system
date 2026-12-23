@@ -80,7 +80,10 @@ function buildGcMonthlyScoreSummaries(rows) {
       }))) : output;
     // Only derive a plan when each line has explicit, valid productivity inputs.
     // Detailed deductions require separate resolution; do not guess their net time.
-    const linePlan = zeroedMachineParent ? sumNullable(lines.map(line => {
+    // A linked physical event is not an allocation of production or plan to
+    // each worker. Keep both unknown until worker-specific credit is stored.
+    const linePlan = zeroedMachineParent && linkedPhysicalOutput ? null
+      : zeroedMachineParent ? sumNullable(lines.map(line => {
       const gross = asNumber(line.machine_time_hours);
       const deduction = asNumber(line.deduction_time_hours);
       const adjustment = asNumber(line.adjustment_minutes);
