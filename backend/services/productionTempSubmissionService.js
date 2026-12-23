@@ -1,3 +1,5 @@
+const {KEY:FINGERPRINT_KEY,fingerprint,assertFingerprint}=require("./submissionRequestFingerprint");
+const {parseExtraData}=require("../../shared/productionMetricPrimitives.cjs");
 const { prepareGcWorkerGroup, gcGroupMetadata, createWorkerGroup } = require('./gcSubmissionAccounting');
 const { validateGcGroupHours } = require('./gcGroupHoursValidator');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
@@ -66,6 +68,7 @@ const findExistingClientRequest = async (data, executor = db) => {
     // Exact child request IDs take precedence; a group retry returns every child report.
     const matches = await query(executor,
         `SELECT id, status, client_request_id,
+                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')) AS gc_group_request_id,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')) AS machine_group_request_id
            FROM production_reports_temp
@@ -76,14 +79,16 @@ const findExistingClientRequest = async (data, executor = db) => {
           ORDER BY id ASC`,
         [workerId, requestId, requestId, requestId]);
     const exact = matches.find((row) => String(row.client_request_id || "") === requestId);
-    if (exact) return exact;
+    if (exact) { assertFingerprint([exact],data.extra_data?.[FINGERPRINT_KEY]); const {request_fingerprint,...publicRow}=exact; return publicRow; }
     if (!matches.length) return null;
     const grouped = matches.filter((row) =>
         String(row.gc_group_request_id || "") === requestId
         || String(row.machine_group_request_id || "") === requestId
     );
     if (!grouped.length) return null;
-    return { ...grouped[0], machine_group_ids: grouped.map((row) => Number(row.id)) };
+    assertFingerprint(grouped,data.extra_data?.[FINGERPRINT_KEY]);
+    const {request_fingerprint,...publicRow}=grouped[0];
+    return { ...publicRow, machine_group_ids: grouped.map((row) => Number(row.id)) };
 };
 
 const idempotent = (row) => ({
@@ -147,6 +152,10 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const wrapped = payload && typeof payload === "object" && payload.data && typeof payload.data === "object";
     const raw = wrapped ? payload.data : payload;
     const data = { ...(raw || {}), worker_id: raw?.worker_id ?? raw?.workerId ?? null };
+    // All underscore-prefixed controls and group identities are server-owned.
+    for(const key of Object.keys(data))if(key.startsWith('_'))delete data[key];
+    data.extra_data=parseExtraData(data.extra_data,true);
+    for(const key of ['gc_group_request_id','gc_group_machine_count','gc_group_machine_index','gc_split_report','machine_group_request_id','machine_group_count','machine_group_index'])delete data.extra_data[key];
     const defectsInput = wrapped ? (Array.isArray(payload.defects) ? payload.defects : []) : (Array.isArray(legacyDefects) ? legacyDefects : []);
     const deductionsInput = wrapped ? (Array.isArray(payload.deductions) ? payload.deductions : []) : (Array.isArray(legacyDeductions) ? legacyDeductions : []);
     const machineLines = wrapped ? (Array.isArray(payload.machineLines) ? payload.machineLines : []) : (Array.isArray(legacyMachineLines) ? legacyMachineLines : []);
@@ -156,6 +165,8 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const requestId = String(data.client_request_id || "").trim();
     if (!requestId) { const e = new Error("Thiếu mã yêu cầu gửi báo cáo"); e.status = 400; e.code = "CLIENT_REQUEST_ID_REQUIRED"; e.isPublic = true; throw e; }
 
+    data.client_request_id=requestId;
+    data.extra_data[FINGERPRINT_KEY]=fingerprint(data,defectsInput,deductionsInput,machineLines);
     const existingRequest = await findExistingClientRequest(data, executor);
     if (existingRequest) return idempotent(existingRequest);
 

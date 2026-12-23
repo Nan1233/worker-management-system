@@ -83,7 +83,12 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
     // read-before-insert checks and create duplicate rows.
     await createModel.lockClientRequestId(workerId, clientRequestId, connection);
     const previousRequest = await createModel.findByClientRequest(workerId, clientRequestId, connection);
-    if (previousRequest) { await commit(connection); return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: previousRequest }; }
+    if (previousRequest) {
+      const {KEY,assertFingerprint}=require('./submissionRequestFingerprint');
+      assertFingerprint([previousRequest],data.extra_data?.[KEY]);
+      const {request_fingerprint,...publicRow}=previousRequest;
+      await commit(connection); return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: publicRow };
+    }
 
     // A different request ID can still represent the same logical CVK task.
     // Serialize that identity separately before checking pending/approved rows.

@@ -72,8 +72,9 @@ module.exports = {
                 error.status = 409; error.code = "TEMP_REPORT_VERSION_CONFLICT"; throw error;
             }
             gcAccounting.assertIndividualGcEdit(current,data);
-            if (Number(current.process_id) === 1 && Object.prototype.hasOwnProperty.call(data,"extra_data")) {
-                data.extra_data = JSON.stringify(gcAccounting.preserveGroupIdentity(parseExtraData(current.extra_data,true), parseExtraData(data.extra_data,true)));
+            if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
+                const extra=require('../services/submissionRequestFingerprint').preserveFingerprint(current.extra_data,data.extra_data);
+                data.extra_data = JSON.stringify(Number(current.process_id)===1?gcAccounting.preserveGroupIdentity(parseExtraData(current.extra_data,true),extra):extra);
             }
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
