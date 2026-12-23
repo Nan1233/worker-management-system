@@ -144,6 +144,12 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     outputPerHour = net > 0 && adjustedOutput !== null && adjustedOutput >= 0 ? adjustedOutput / net : null;
   }
 
+  // GC PRODUCT worker achievement is independent of physical machine capacity.
+  // The historical training factor applies to the worker plan exactly once.
+  if (normalizeCode(report.process_code) === 'GC' && !isGcMachineReport) {
+    ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
+  }
+
   if(sx3){
     plannedOutput=standard!==null&&actualTime!==null&&factor!==null&&standard>=0&&actualTime>=0?standard*actualTime*factor:null;
     achievement=plannedOutput>0&&enteredOutput!==null?enteredOutput/plannedOutput:null;
