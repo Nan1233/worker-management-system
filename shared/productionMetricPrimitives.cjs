@@ -237,9 +237,10 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     const rawMachineHours = asNumber(line.machine_time_hours);
     if (rawMachineHours === null || rawMachineHours < 0) validLineHours = false;
     const machineHours = positiveHours(line.machine_time_hours);
-    const lineDeductions = positiveDetails(
-      parseJsonArray(line.deductions).length ? line.deductions : line.deductions_json
-    );
+    const rawLineDeductions = parseJsonArray(line.deductions).length
+      ? parseJsonArray(line.deductions) : parseJsonArray(line.deductions_json);
+    const lineDeductions = positiveDetails(rawLineDeductions);
+    if (rawLineDeductions.some(item => asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
     const reportLineDeductions = lineDeductions.length
       ? lineDeductions
       : (allowReportFallback ? reportDeductions : []);
@@ -250,6 +251,11 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
       allowReportFallback && !reportLineDeductions.length ? positiveHours(report.deduction_time) : 0
     );
     const deductionHours = reportLineDeductions.length ? detailHours : fallbackHours;
+    // Do not silently turn malformed physical deductions into zero-hour deductions.
+    for (const value of [line.deduction_time_hours, line.adjustment_minutes]) {
+      if (value !== null && value !== undefined && String(value).trim() !== ''
+        && (asNumber(value) === null || asNumber(value) < 0)) validLineHours = false;
+    }
     if (deductionHours > machineHours) validLineHours = false;
     const workedHours = Math.max(0, machineHours - deductionHours);
 
@@ -297,9 +303,9 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     trainingPercent,
     trainingFactor: factor,
     trainingSnapshotAvailable: !snapshotMissing,
-    workingTime,
-    deductionTime,
-    actualTime,
+    workingTime: validLineHours ? workingTime : null,
+    deductionTime: validLineHours ? deductionTime : null,
+    actualTime: validLineHours ? actualTime : null,
     ok,
     allNg,
     countedNg,
