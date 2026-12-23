@@ -282,6 +282,13 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
     const alreadyApproved = await loadAlreadyApproved(reportIds);
     if (alreadyApproved) return alreadyApproved;
 
+    // Keep preapproval writers inside the same per-batch queue as approval.
+    // Previously they ran before acquiring this queue, allowing two requests
+    // for the same report batch to interleave their legacy/event writes.
+    await approvalStage("ensureLegacyMachineLines", () => ensureLegacyMachineLines(targets));
+    await approvalStage("repairMachineLineReferences", () => repairMachineLineReferences(targets));
+    await approvalStage("linkMatchingApprovedMachineEvents", () => linkMatchingApprovedMachineEvents(targets));
+
     for (const delay of [0, 250, 750]) {
       if (delay) await sleep(delay);
       try {
@@ -306,9 +313,6 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
 return {
   ...approvalModel,
   async approveSelected(targets, reviewerId, isAdmin = false) {
-    await approvalStage("ensureLegacyMachineLines", () => ensureLegacyMachineLines(targets));
-    await approvalStage("repairMachineLineReferences", () => repairMachineLineReferences(targets));
-    await approvalStage("linkMatchingApprovedMachineEvents", () => linkMatchingApprovedMachineEvents(targets));
     return approvalStage("approveSelectedSerialized", () => approveSelectedSerialized(targets, reviewerId, isAdmin));
   },
 };
