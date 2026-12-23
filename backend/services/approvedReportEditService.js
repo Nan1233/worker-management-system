@@ -200,11 +200,16 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         if (!savedMapping(before)) {
           throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Snapshot XLBV đã duyệt không hợp lệ');
         }
-        const boundFields = ['total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
+        const boundFields = ['work_date', 'shift', 'total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
         const numericBoundFields = new Set(['total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng']);
-        const boundFieldChanged = boundFields.some(key => numericBoundFields.has(key)
-          ? Number(validation.normalized[key]) !== Number(before[key])
-          : String(validation.normalized[key] ?? '') !== String(before[key] ?? ''));
+        const dateKey = (value) => value instanceof Date
+          ? value.toISOString().slice(0, 10)
+          : String(value ?? '').trim().slice(0, 10);
+        const boundFieldChanged = boundFields.some(key => key === 'work_date'
+          ? dateKey(validation.normalized[key]) !== dateKey(before[key])
+          : numericBoundFields.has(key)
+            ? Number(validation.normalized[key]) !== Number(before[key])
+            : String(validation.normalized[key] ?? '') !== String(before[key] ?? ''));
         if (boundFieldChanged
             || ['extra_data', 'defects', 'deductions'].some(key => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
           throw httpError(422, 'XLBV_APPROVED_REMAPPING_REQUIRED', 'Không thể thay đổi số liệu XLBV đã duyệt khi chưa có luồng tạo lại mapping');
