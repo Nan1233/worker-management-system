@@ -14,8 +14,8 @@ type Summary={
  worker_performance:{actual_worker_hours:number|null;earned_standard_hours:number;efficiency_percent:number|null};
  product_summary:{product_code:string;quantity:number;planned_quantity:number;ok:number;ng:number;report_count:number}[];
  worker_summary:{worker_id:number;worker_code:string;full_name:string;report_count:number;actual_output:number;planned_output:number;worker_hours:number|null;completion_percent:number}[];
- machine_performance:{machine_count:number;machine_line_count:number;total_machine_hours:number;maximum_output:number;counted_output:number;total_ok:number;total_ng:number;efficiency_percent:number};
- machine_summary:{machine_id:number;machine_code?:string;run_count:number;machine_hours:number;maximum_output:number;counted_output:number;ok:number;ng:number;efficiency_percent:number}[];
+ machine_performance:{machine_count:number;machine_line_count:number;total_machine_hours:number|null;maximum_output:number;counted_output:number;total_ok:number;total_ng:number;efficiency_percent:number};
+ machine_summary:{machine_id:number;machine_code?:string;run_count:number;machine_hours:number|null;maximum_output:number;counted_output:number;ok:number;ng:number;efficiency_percent:number}[];
 };
 const EMPTY:Summary={pending_count:0,approved_count:0,total_ok:0,total_ng:0,ng_rate:0,processes:[],process_summary:[],shift_summary:[],daily_summary:[],product_summary:[],worker_summary:[],worker_performance:{actual_worker_hours:0,earned_standard_hours:0,efficiency_percent:0},machine_performance:{machine_count:0,machine_line_count:0,total_machine_hours:0,maximum_output:0,counted_output:0,total_ok:0,total_ng:0,efficiency_percent:0},machine_summary:[]};
 const pad=(v:number)=>String(v).padStart(2,"0");
