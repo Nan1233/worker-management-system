@@ -8,3 +8,12 @@ test('GC worker Excel preserves incomplete line quantities',()=>{
   assert.equal(row.tt,expected);
  }
 });
+
+
+test('GC worker Excel preserves missing standard and rounds valid line plan',()=>{
+ for(const [standard_output,expected] of [[null,null],[-1,null],[0,0],[101,51]]){
+  const [row]=buildGcWorkerRows({operation_mode:'MACHINE',training_percent:100,machineLines:[{machine_time_hours:0.5,deduction_time_hours:0,standard_output,ok_quantity:10,ng_quantity:0}]});
+  assert.equal(row.standard,expected);
+  assert.equal(row.tt,10);
+ }
+});
