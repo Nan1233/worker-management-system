@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 const { createApprovedReportRestoreService } = require('./approvedReportRestoreService');
 const { withApprovedReportTransaction } = require('./approvedReportTransaction');
 const approvedReportData = require('../models/approvedReportSnapshotDataModel');
@@ -89,6 +90,21 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       defects: normalizedPatch.defects ?? before.defects,
       deductions: normalizedPatch.deductions ?? before.deductions
     };
+    const explicitK2 = Number(before.process_id) === 5 && shortageHours(payload.extra_data).present;
+    if (explicitK2 && isMachineReport && Object.hasOwn(normalizedPatch, 'extra_data') && shortageHours(before.extra_data).value !== shortageHours(payload.extra_data).value) {
+      throw httpError(422, 'MACHINE_AGGREGATE_READ_ONLY', 'Giờ thiếu Kiểm 2 phải sửa từ màn hình báo cáo chi tiết.');
+    }
+    if (explicitK2 && !isMachineReport && (Array.isArray(normalizedPatch.defects) || Object.hasOwn(normalizedPatch, 'tt_ok') || Object.hasOwn(normalizedPatch, 'tt_ng') || Object.hasOwn(normalizedPatch, 'actual_output') || !shortageHours(before.extra_data).present)) {
+      if (Array.isArray(normalizedPatch.defects) || !shortageHours(before.extra_data).present) {
+        const [catalogue] = await connection.query("SELECT id, defect_name FROM defect_types WHERE process_id=? AND status='active'", [before.process_id]);
+        const names = new Map(catalogue.map(item => [Number(item.id), item.defect_name]));
+        if (!Array.isArray(payload.defects) || payload.defects.some(item => !names.has(Number(item.defect_type_id)) || !Number.isFinite(Number(item.quantity)) || Number(item.quantity) < 0)) {
+          throw httpError(422, 'MASTER_DATA_INVALID', 'Loại lỗi hoặc số lượng lỗi Kiểm 2 không hợp lệ');
+        }
+        payload.tt_ng = countedNg(payload.defects.map(item => ({ ...item, defect_name: names.get(Number(item.defect_type_id)) })));
+      } else payload.tt_ng = before.tt_ng;
+      payload.actual_output = Number(payload.tt_ok) + Number(payload.tt_ng);
+    }
     if (isMachineReport) {
       // Machine reports keep their time/standards on production_report_machine_lines (GC stores parent
       // actual_time = 0). The validator only waives the parent-time rule when machine lines are present,
@@ -157,7 +173,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       || authorityChanged
     );
     if (needsOutputRecalculation) {
-      const output = recalculateReportOutput({
+      const output = explicitK2 ? { ttOk: validation.normalized.tt_ok, totalNg: validation.normalized.tt_ng, actualOutput: Number(validation.normalized.tt_ok) + Number(validation.normalized.tt_ng) } : recalculateReportOutput({
         ttOk: validation.normalized.tt_ok,
         defects: masterRelevant ? master.authoritativeDefects : validation.normalized.defects,
       });
@@ -211,6 +227,10 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       }
       updateColumns.push('extra_data=?');
       updateValues.push(JSON.stringify(extra));
+    }
+    if (explicitK2 && Object.hasOwn(normalizedPatch, 'extra_data')) {
+      updateColumns.push('extra_data=?');
+      updateValues.push(JSON.stringify(normalizedPatch.extra_data));
     }
     if (hasUpdatedBy) {
       updateColumns.push('updated_by=?');
