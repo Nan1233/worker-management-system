@@ -111,6 +111,17 @@ function createApprovedReportRestoreService({
         throw httpError(422, 'PROCESS_CHANGE_NOT_SUPPORTED', 'Không hỗ trợ đổi công đoạn qua khôi phục phiên bản');
       }
 
+      // A restored approved XLBV version must carry a mapping consistent with
+      // the exact persisted report values; never restore a stale v1 snapshot.
+      const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+      const { savedMapping } = require('../../shared/xlbvSavedSummary.cjs');
+      const currentXlbvExtra = parseExtraData(currentRow.extra_data, true);
+      const targetXlbvExtra = parseExtraData(target.report.extra_data, true);
+      const hasXlbvMapping = currentXlbvExtra.xlbv_mapping_v1 !== undefined
+        || targetXlbvExtra.xlbv_mapping_v1 !== undefined;
+      if (hasXlbvMapping && !savedMapping(target.report)) {
+        throw httpError(422, 'INVALID_XLBV_RESTORE_MAPPING', 'Phiên bản XLBV khôi phục không khớp dữ liệu đã lưu');
+      }
       require('./submissionRequestFingerprint').assertRestoreFingerprint(currentRow.extra_data, target.report.extra_data);
       require('./gcAccountingSnapshotService').assertGcRestoreIdentity(currentRow,target.report);
       const current = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
@@ -141,6 +152,9 @@ function createApprovedReportRestoreService({
       await replaceApprovedChildrenFromSnapshot({ reportId: id, snapshot: target, executor: connection });
 
       const after = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
+      if (hasXlbvMapping && !savedMapping(after.report)) {
+        throw httpError(422, 'INVALID_XLBV_RESTORE_MAPPING', 'Snapshot XLBV sau khôi phục không khớp dữ liệu');
+      }
       const afterValidation = validateApprovedVersionSnapshot(after);
       if (!afterValidation.valid) {
         throw httpError(422, 'ROLLBACK_RESTORE_MISMATCH', 'Aggregate sau khôi phục không còn là snapshot v2 hợp lệ', afterValidation.issues);
