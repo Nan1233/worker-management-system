@@ -139,6 +139,18 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
   }
 
   async function validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache = null) {
+    // An explicitly saved XLBV v1 mapping must still match the report fields
+    // at approval time. Historical unmapped rows remain unresolved rather
+    // than being silently classified or backfilled.
+    const extra=getExtraDataObject(item?.extra_data);
+    if (extra.xlbv_mapping_v1 !== undefined) {
+      const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
+      if (!savedMapping(item)) {
+        throw Object.assign(new Error('Snapshot mapping XLBV không khớp báo cáo'),{
+          status:422,code:'INVALID_XLBV_APPROVAL_MAPPING',isPublic:true
+        });
+      }
+    }
     if (Number(item.process_id) === 5) {
       const f = shortageHours(item.extra_data);
       if (!f.valid || (f.present && (!validateK2Hours(item).valid ||
