@@ -355,3 +355,25 @@ test('GC physical legacy line rejects negative and nonnumeric durations without 
   assert.equal(result.netHours,null,String(hours));
  }
 });
+
+
+test('GC physical legacy deductions reject explicit invalid numbers instead of erasing them',()=>{
+ const {calculateMachineLineDeductionHours}=require('../services/giaCongMachineDeductionHours');
+ for(const patch of [{deduction_time_hours:-1},{deduction_time_hours:'bad'},
+   {adjustment_minutes:-60},{adjustment_minutes:'bad'}]){
+  assert.equal(calculateMachineLineDeductionHours({line:patch,lineDeductions:[]}),null);
+ }
+ for(const hours of [-1,'bad']){
+  assert.equal(calculateMachineLineDeductionHours({line:{},lineDeductions:[{hours}]}),null);
+ }
+ assert.equal(calculateMachineLineDeductionHours({line:{},lineDeductions:[]}),0);
+ assert.equal(calculateMachineLineDeductionHours({line:{deduction_time_hours:1,adjustment_minutes:120},lineDeductions:[{hours:1.5}]}),2);
+});
+
+test('GC invalid legacy deduction invalidates net machine hours while retaining gross hours',()=>{
+ const report={operation_mode:'MACHINE',machineLines:[{id:9001,machine_time_hours:8,deduction_time_hours:-1,deductions_json:'[]'}]};
+ const result=buildGiaCongMachineAccounting(report,new Map());
+ assert.equal(result.grossHours,8);
+ assert.equal(result.deductionHours,null);
+ assert.equal(result.netHours,null);
+});
