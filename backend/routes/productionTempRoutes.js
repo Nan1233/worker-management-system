@@ -42,8 +42,8 @@ router.post("/reject-selected",authMiddleware,checkRole("admin","admin_ops","man
 router.post("/approve",authMiddleware,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_APPROVE"),controller.approveSelectedReports);
 router.post("/:id/request-edit",authMiddleware,checkRole("admin","manager","lead"),permission("REPORT_APPROVE"),proposalController.requestEdit);
 const gcGroupController=require("../controllers/gcGroupAccountingController");
-router.get("/gc-groups/:workerId",authMiddleware,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_PENDING_VIEW"),gcGroupController.get);
-router.put("/gc-groups/:workerId",authMiddleware,checkRole("admin","manager","lead"),permission("REPORT_PENDING_EDIT"),gcGroupController.update);
+router.get("/gc-groups/:workerId",authMiddleware,checkRole("admin","admin_ops","manager","lead"),permission("REPORT_PENDING_VIEW","REPORT_APPROVED_VIEW"),gcGroupController.get);
+router.put("/gc-groups/:workerId",authMiddleware,checkRole("admin","manager","lead"),permission("REPORT_PENDING_EDIT","REPORT_APPROVED_EDIT"),gcGroupController.update);
 router.get("/:id", authMiddleware, checkRole("admin", "admin_ops", "manager", "lead", "worker"), permission("WORKER_HISTORY", "REPORT_PENDING_VIEW"), controller.getTempReportDetail);
 router.get("/:id/logs",authMiddleware,checkRole("admin","admin_ops","manager","lead"),permission("AUDIT_VIEW"),controller.getReportActionLogs);
 
