@@ -4,6 +4,7 @@ const createModel = require("../models/productionTempCreateModel");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { buildLogicalDuplicateKey, normalizeNonProductWorkType } = require("../utils/logicalDuplicateReportIdentity");
 const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService");
+const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
 
 const PROCESS_CODE = "CVK";
 // DB hiện tại: processes.id = 30002 cho process_code = CVK.
@@ -52,8 +53,7 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   const workType = getWorkType(data);
   // This producer is also callable directly: never let it relabel an XLBV
   // request or carry an XLBV mapping into a CVK report.
-  const incomingExtra = data?.extra_data && typeof data.extra_data === "object"
-    ? data.extra_data : {};
+  const incomingExtra = parseExtraData(data?.extra_data, true);
   if (Object.hasOwn(incomingExtra, "xlbv_mapping_v1")
       || String(data?.process_code || "").trim().toUpperCase() === "XLBV") {
     const error = new Error("Không hỗ trợ chuyển báo cáo XLBV sang CVK");
@@ -79,7 +79,7 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   data.tt_ng = 0;
   data.deduction_time = Number(data.deduction_time) || 0;
   data.work_type = workType;
-  data.extra_data = { ...(data.extra_data && typeof data.extra_data === "object" ? data.extra_data : {}), work_type: workType, process_code: PROCESS_CODE, non_product_work: true };
+  data.extra_data = { ...incomingExtra, work_type: workType, process_code: PROCESS_CODE, non_product_work: true };
 
   const logicalDuplicateKey = buildLogicalDuplicateKey({ workerId, processId: PROCESS_ID, processCode: PROCESS_CODE, workDate: data.work_date, shift: data.shift, operationMode: "MANUAL", machineNo: null, productName: null, workType, machineLines: [] });
   data.logical_duplicate_key = logicalDuplicateKey;
