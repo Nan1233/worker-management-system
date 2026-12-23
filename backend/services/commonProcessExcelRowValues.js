@@ -39,10 +39,10 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const actualTime = gcMissingLines ? null : exportTimes.actualHours;
   const deductionTime = gcMissingLines ? null : exportTimes.deductionHours;
 
-  // Business rule for Excel:
-  //   Định mức = Định mức SP/h × số giờ thực tế
-  //   % định mức = TT / Định mức × % học việc
-  // The training percentage is the immutable snapshot captured at report time.
+  // GC worker planned output applies the approved training snapshot once:
+  // saved hourly standard × saved net worker hours × saved training factor.
+  // Achievement divides credited output by that training-adjusted plan.
+  // Non-GC process formulas retain their existing independent semantics.
   const standardRate = gcMissingLines ? null : sx3 ? savedNumber(report.standard_output) : (workerPlan || approvedMaiDo || approvedInspection || processCode === 'GC') ? savedNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
   const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';

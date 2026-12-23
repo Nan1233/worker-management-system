@@ -59,7 +59,11 @@ function exportTimesForMachineLine(line, deductions) {
   const invalidDetails = rawDetails === null || rawDetails.some(item =>
     item?.hours == null || String(item.hours).trim() === ''
     || !Number.isFinite(Number(item.hours)) || Number(item.hours) < 0);
-  const deductionHours = stored === null || adjusted === null || invalidDetails
+  // The GC monthly line plan requires a recorded deduction basis. An empty
+  // detail array plus missing direct/adjustment values is not evidence of 0.
+  const missingBasis = !invalidDetails && detailHours === 0
+    && (direct == null || direct === '') && (minutes == null || minutes === '');
+  const deductionHours = stored === null || adjusted === null || invalidDetails || missingBasis
     ? null : Math.max(detailHours, stored, adjusted / 60);
 
   // Each row is a worker-machine pair. Never substitute the shared physical

@@ -117,3 +117,7 @@ The GC line expansion now explicitly validates and carries the approved report t
 ## GC PRODUCT historical output snapshot fallback — source correction (commit 177)
 
 GC Monthly resolves historical PRODUCT worker output from approved `actual_output`, then saved OK+NG, then saved `tt` if the primary snapshot is absent. Web Excel previously read only `actual_output` and left valid historical PRODUCT rows unknown. Web Excel now applies the same saved-fact fallback for GC PRODUCT only, without coercing missing quantities to zero; explicit invalid primary values remain unknown, and GC MACHINE line output remains independent. This is static source parity only; no tests or runtime verification.
+
+## Final batch static review — GC missing deduction basis (commit 178)
+
+Web GC MACHINE expanded rows previously treated a completely absent machine deduction basis as zero, while GC Monthly requires at least one explicit saved basis (details, direct hours or adjustment minutes) before calculating a worker-machine plan. Web Excel now leaves deduction/net time and planned output unknown for the same missing-basis case. The Excel training comment was also aligned with the already-existing saved-snapshot calculation; no business formula was changed. Static-only review covered GC PRODUCT/MACHINE routing, monthly scoring, Dashboard reconciliation, Excel preparation and shared Desktop primitives. Runtime and complete template-render parity are not verified; do not infer release readiness from this review.
