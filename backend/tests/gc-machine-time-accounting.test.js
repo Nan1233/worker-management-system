@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildGiaCongMachineAccounting } = require('../services/giaCongMachineAccounting');
+const { buildGiaCongMachineAccounting, calculateGiaCongMachineNetHours } = require('../services/giaCongMachineAccounting');
 
 test('GC machine accounting uses each physical machine event once and moves deductions to machine time', () => {
   const report = {
@@ -26,7 +26,7 @@ test('GC machine accounting uses each physical machine event once and moves dedu
   };
 
   const physicalEvents = new Map([
-    [9001, { id: 9001, machine_time_hours: 8 }]
+    [9001, { id: 9001, machine_time_hours: 8, physical_deduction_hours: 1.5 }]
   ]);
 
   const result = buildGiaCongMachineAccounting(report, physicalEvents);
@@ -35,8 +35,7 @@ test('GC machine accounting uses each physical machine event once and moves dedu
   assert.equal(result.grossHours, 8);
   assert.equal(result.deductionHours, 1.5);
   assert.equal(result.netHours, 6.5);
-  assert.equal(result.deductions.length, 1);
-  assert.equal(result.deductions[0].hours, 1.5);
+  assert.deepEqual(result.deductions, [], 'participant breakdown must not become physical breakdown');
 });
 
 test('GC machine accounting falls back to machine-line time when no physical event is linked', () => {
@@ -105,8 +104,9 @@ test('linked machine event missing from map does not fall back to worker partici
     ]
   }, new Map());
 
-  assert.equal(result.grossHours, 0, 'missing physical event must not fall back to worker participation time');
-  assert.equal(result.netHours, 0);
+  assert.equal(result.grossHours, null, 'missing physical event must not fall back to worker participation time');
+  assert.equal(result.netHours, null);
+  assert.equal(result.deductionHours, null);
   assert.equal(result.source, 'MACHINE_EVENT_MISSING');
 });
 
@@ -118,7 +118,7 @@ test('monthly Excel delegates GC accounting to the canonical shared implementati
     'utf8'
   );
   assert.match(source, /require\(["']\.\/giaCongMachineAccounting["']\)/);
-  assert.match(source, /buildSharedGiaCongMachineAccounting\(\{ \.\.\.report, machineLines \}, eventMap\)/);
+  assert.match(source, /buildSharedGiaCongMachineAccounting\(\{ \.\.\.report, machineLines \}, eventMap, context\)/);
   assert.match(source, /deduction_type_code:\s*item\.deduction_code/);
 });
 
@@ -232,13 +232,12 @@ test('zero-hour deduction row on an earlier shared participant does not hide ano
         ])
       }
     ]
-  }, new Map([[9601, { id: 9601, machine_time_hours: 8 }]]));
+  }, new Map([[9601, { id: 9601, machine_time_hours: 8, physical_deduction_hours: 1.5 }]]));
 
   assert.equal(result.grossHours, 8);
   assert.equal(result.deductionHours, 1.5);
   assert.equal(result.netHours, 6.5);
-  assert.equal(result.deductions.length, 1);
-  assert.equal(result.deductions[0].deduction_code, 'BAO_TRI');
+  assert.deepEqual(result.deductions, [], 'participant maintenance detail is not an event snapshot');
 });
 
 test('zero-only machine deduction detail allows the guarded legacy report breakdown fallback', () => {
@@ -267,3 +266,27 @@ test('zero-only machine deduction detail allows the guarded legacy report breakd
   assert.equal(result.deductions.length, 1);
   assert.equal(result.deductions[0].deduction_code, 'CHO_HANG');
 });
+
+test('shared event explicit zero and unknown remain independent of participant deductions',()=>{
+ const report={machineLines:[{machine_event_id:7,machine_time_hours:3,deduction_time_hours:1},{machine_event_id:7,machine_time_hours:4,deduction_time_hours:2}]};
+ for(const physical of [null,0,1.5]){
+  const result=buildGiaCongMachineAccounting(report,new Map([[7,{machine_time_hours:8,physical_deduction_hours:physical}]]));
+  assert.equal(result.grossHours,8);assert.equal(result.deductionHours,physical);assert.equal(result.netHours,physical===null?null:8-physical);assert.deepEqual(result.deductions,[]);
+ }
+});
+
+// T08-B.1.7: strict equality distinguishes unknown duration from explicit zero.
+for (const [grossHours, deductionHours, expected] of [
+  [4,1,3],
+  [3,0.5,2.5],
+  [4,0,4],
+  [0,0,0],
+  [null,1,null],
+  [4,null,null],
+  [null,null,null],
+  [2,3,0]
+]) {
+  test(`GC physical net hours: ${grossHours} - ${deductionHours} => ${expected}`, () => {
+    assert.strictEqual(calculateGiaCongMachineNetHours(grossHours, deductionHours), expected);
+  });
+}
