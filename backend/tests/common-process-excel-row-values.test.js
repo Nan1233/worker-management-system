@@ -114,3 +114,11 @@ test('XLBV with no approved saved mapping leaves planned output unavailable', ()
   assert.equal(row[28], 800);
   assert.equal(row[29], null);
 });
+
+test('GC MACHINE without worker machine lines leaves parent and physical snapshots out of Excel',()=>{
+ const report={process_code:'GC',operation_mode:'MACHINE',machineLines:[],total_time:12,actual_time:0,
+  actual_output:700,tt_ok:690,tt_ng:10,standard_output:100,training_percent_snapshot:100,
+  machinePerformance:{machine_count:1,maximum_output:800}};
+ const values=buildCommonProcessExcelRowValues(report,[],[],0);
+ for(const i of [6,7,9,27,28,29,32,33,34,51,52]) assert.equal(values[i],null,i);
+});

@@ -17,24 +17,27 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const sx3 = processCode === 'SX3' || Number(report.process_id) === 9;
   const gcMachine=(processCode==='GC'||Number(report.process_id)===1)
     && String(report.operation_mode||'').trim().toUpperCase()==='MACHINE';
+  const gcMissingLines = gcMachine && (report._gcMachineLineMissing === true
+    || (!Object.prototype.hasOwnProperty.call(report, '_gcMachineLineId')
+      && (!Array.isArray(report.machineLines) || report.machineLines.length === 0)));
   const unresolvedXlbv = processCode === 'XLBV' || Number(report.process_id) === 6;
   const mapping=unresolvedXlbv?savedMapping(report):null;
   const projection=mapping?project(mapping,{maxReportHours:mapping.maxReportHours}):null;
   const workerPlan = ['CAN','EP'].includes(processCode);
   const explicitK2 = (Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present;
   const exportTimes = workerPlan || explicitK2 || sx3 ? resolveReportExportTimes({...report,process_code:processCode}) : report.excelExportTimes || resolveReportExportTimes(report);
-  const totalTime = exportTimes.totalHours;
-  const actualTime = exportTimes.actualHours;
-  const deductionTime = exportTimes.deductionHours;
+  const totalTime = gcMissingLines ? null : exportTimes.totalHours;
+  const actualTime = gcMissingLines ? null : exportTimes.actualHours;
+  const deductionTime = gcMissingLines ? null : exportTimes.deductionHours;
 
   // Business rule for Excel:
   //   Định mức = Định mức SP/h × số giờ thực tế
   //   % định mức = TT / Định mức × % học việc
   // The training percentage is the immutable snapshot captured at report time.
-  const standardRate = sx3 ? savedNumber(report.standard_output) : workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
+  const standardRate = gcMissingLines ? null : sx3 ? savedNumber(report.standard_output) : workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
   const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';
-  const actual = sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
+  const actual = gcMissingLines ? null : sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
   // Historical snapshot is authoritative; current worker training must not override it.
   const savedTraining = asNumber(report.training_percent_snapshot);
   const trainingPercent = workerPlan ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : sx3 ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
@@ -45,11 +48,11 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
   const gcUnknownTime = gcMachine && actualTime == null;
-  const standard = sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = sx3 ? (standard===null||actual===null||standard<=0?null:actual/standard) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
-  const ok = sx3 ? strictProcessQuantity(report.tt_ok,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
-  const ng = sx3 ? strictProcessQuantity(report.tt_ng,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
-  const ngRate = actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv || sx3 ? null : 0;
+  const standard = gcMissingLines ? null : sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const achievement = gcMissingLines ? null : sx3 ? (standard===null||actual===null||standard<=0?null:actual/standard) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const ok = gcMissingLines ? null : sx3 ? strictProcessQuantity(report.tt_ok,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
+  const ng = gcMissingLines ? null : sx3 ? strictProcessQuantity(report.tt_ng,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
+  const ngRate = gcMissingLines ? null : actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv || sx3 ? null : 0;
   const deductions = Array.isArray(exportTimes.deductions) ? exportTimes.deductions : [];
   const defects = processCode === 'CAN' ? mergeDefects(report,report.defects,report.machineLines || report.machine_lines) : Array.isArray(report.defects) ? report.defects : [];
 

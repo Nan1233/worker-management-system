@@ -65,3 +65,13 @@ test('GC Excel keeps event provenance and worker participation independent', () 
   assert.deepEqual(rows.map(r => r._gcPhysicalHours), [9, 9]);
   assert.deepEqual(rows.map(r => r._gcPhysicalDeductionHours), [1, 1]);
 });
+
+test('GC MACHINE no-line expansion never recycles physical parent figures into worker rows',()=>{
+ const [row]=expandGiaCongMachineLines([{id:91,process_code:'GC',operation_mode:'MACHINE',
+  machineLines:[],actual_output:900,tt_ok:800,tt_ng:100,actual_time:0,
+  machinePerformance:{machine_count:1,maximum_output:12000}}]);
+ assert.equal(row._gcMachineLineMissing,true);
+ assert.equal(row.excelExportTimes.totalHours,null);
+ assert.equal(row.excelExportTimes.actualHours,null);
+ assert.equal(row.excelExportTimes.deductionHours,null);
+});

@@ -54,3 +54,15 @@ test('GC MACHINE unknown worker line cannot fall through to physical capacity',(
  assert.equal(b.enteredOutput,1);
  assert.equal(b.physicalCapacity,null);
 });
+
+test('GC MACHINE missing worker lines is unknown in Backend and Desktop, not physical output',()=>{
+ const report={process_code:'GC',operation_mode:'MACHINE',actual_time:0,actual_output:0,tt_ok:0,tt_ng:0,
+  training_percent_snapshot:100,machinePerformance:{machine_count:1,maximum_output:9000,counted_output:7000}};
+ for(const engine of [backend,desktop]){
+  const metrics=engine.calculateProductionMetrics(report,{apply_training_percent:1});
+  for(const key of ['workingTime','deductionTime','actualTime','enteredOutput','adjustedOutput','ok','allNg','plannedOutput','achievement','physicalOutput','physicalCapacity']){
+   assert.equal(metrics[key],null,key);
+  }
+  assert.equal(metrics.hasMachinePerformance,false);
+ }
+});

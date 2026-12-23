@@ -193,6 +193,23 @@ function positiveHours(value) {
 // GC MACHINE stores Worker credit on machine lines and intentionally writes
 // zero to the parent report's time/output fields. Aggregate the line-level
 // Worker values here; never substitute shared physical event hours.
+// A legacy GC MACHINE parent without saved worker-machine lines cannot prove
+// worker credit. Zero placeholders and physical machine KPIs are not substitutes.
+function missingGcMachineWorkerMetrics(report = {}) {
+  const raw = asNumber(report.training_percent_snapshot);
+  const trainingPercent = raw !== null && raw >= 0 && raw <= 100 ? raw : null;
+  return {
+    trainingPercent,
+    trainingFactor: trainingPercent === null ? null : trainingPercent / 100,
+    trainingSnapshotAvailable: trainingPercent !== null,
+    workingTime: null, deductionTime: null, actualTime: null,
+    ok: null, allNg: null, countedNg: null,
+    enteredOutput: null, adjustedOutput: null, standard: null,
+    plannedOutput: null, outputPerHour: null, achievement: null, ngRate: null,
+    hasMachinePerformance: false, physicalOutput: null, physicalCapacity: null
+  };
+}
+
 function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor, snapshotMissing) {
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
   if (!lines.length) return null;
@@ -312,6 +329,7 @@ module.exports = {
   isXlbvReport,
   xlbvOperationalMetrics,
   calculateGcMachineLineMetrics,
+  missingGcMachineWorkerMetrics,
   calculateGcMachineLineTarget,
   calculateMaiDoTarget,
   calculateMaiDoMonthlyScore,

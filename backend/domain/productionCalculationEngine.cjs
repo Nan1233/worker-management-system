@@ -18,6 +18,7 @@ const {
   calculateAdjustedOutput,
   calculateMaiDoTarget,
   calculateGcMachineLineMetrics,
+  missingGcMachineWorkerMetrics,
   isXlbvReport,
   xlbvOperationalMetrics
 } = require('../../shared/productionMetricPrimitives.cjs');
@@ -131,6 +132,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     const percent = raw !== null && raw >= 0 && raw <= 100 ? raw : null;
     const metrics = calculateGcMachineLineMetrics(report, resolved, percent, percent === null ? null : percent / 100, percent === null);
     if (metrics) return {...metrics, physicalOutput:null, physicalCapacity:null};
+    return missingGcMachineWorkerMetrics(report);
   }
 
   // Explicit worker-plan mode must not apply training to both numerator and denominator.

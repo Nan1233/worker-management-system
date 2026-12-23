@@ -5,6 +5,7 @@ const {
   isXlbvReport,
   xlbvOperationalMetrics,
   calculateGcMachineLineMetrics,
+  missingGcMachineWorkerMetrics,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
@@ -138,6 +139,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     const gcMetrics = calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor, trainingPercent === null);
     // Keep physical event KPIs separate, matching the Backend GC worker contract.
     if (gcMetrics) return {...gcMetrics, physicalOutput:null, physicalCapacity:null};
+    return missingGcMachineWorkerMetrics(report);
   }
 
   const machinePerformance = report.machinePerformance || report.machine_performance || null;

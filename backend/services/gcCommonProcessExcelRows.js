@@ -99,8 +99,14 @@ function expandGiaCongMachineLines(reports) {
     const lines = Array.isArray(report.machineLines) ? report.machineLines.slice() : [];
 
     if (!isGiaCongProcess(report) || lines.length === 0) {
-      // Historical reports without machine lines retain a single original row.
-      expanded.push(report);
+      // Missing GC MACHINE worker lines must not adopt parent/physical totals.
+      const missingGcMachine = isGiaCongProcess(report)
+        && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';
+      expanded.push(missingGcMachine ? {
+        ...report, _gcMachineLineMissing: true,
+        excelExportTimes: { hasMachine: true, totalHours: null, actualHours: null,
+          deductionHours: null, deductions: [] }
+      } : report);
       continue;
     }
 
