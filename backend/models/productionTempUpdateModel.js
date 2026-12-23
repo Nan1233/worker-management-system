@@ -191,9 +191,9 @@ module.exports = {
                         eligibleHours: classification === "DIRECT" ? (rawEligible === "" ? NaN : Number(rawEligible)) : 0,
                         trainingFactor: Number(next.training_percent_snapshot) / 100,
                         hourlyRate: Number(next.standard_output) || 0,
-                        output: next.actual_output == null ? null : Number(next.actual_output),
-                        ok: next.tt_ok == null ? null : Number(next.tt_ok),
-                        ng: next.tt_ng == null ? null : Number(next.tt_ng),
+                        output: Number(next.actual_output) || 0,
+                        ok: Number(next.tt_ok) || 0,
+                        ng: Number(next.tt_ng) || 0,
                         description: String(extra.xlbv_work_description || "").trim()
                     };
                     if (!validate(mapping, { maxReportHours: mapping.maxReportHours })) {

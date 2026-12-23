@@ -242,9 +242,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     workerHours: Number(data.actual_time),
                     eligibleHours, trainingFactor: Number(data.training_percent_snapshot) / 100,
                     hourlyRate: Number(data.standard_output) || 0,
-                    output: data.actual_output == null ? null : Number(data.actual_output),
-                    ok: data.tt_ok == null ? null : Number(data.tt_ok),
-                    ng: data.tt_ng == null ? null : Number(data.tt_ng),
+                    output: Number(data.actual_output) || 0,
+                    ok: Number(data.tt_ok) || 0,
+                    ng: Number(data.tt_ng) || 0,
                     description
                 };
                 if (!validate(mapping, { maxReportHours: mapping.maxReportHours })) {
