@@ -143,7 +143,15 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     // at approval time. Historical unmapped rows remain unresolved rather
     // than being silently classified or backfilled.
     const extra=getExtraDataObject(item?.extra_data);
-    if (String(item?.process_code || '').trim().toUpperCase() === 'XLBV' && extra.xlbv_mapping_v1 === undefined) {
+    const approvedProcessCode = String(item?.process_code || '').trim().toUpperCase();
+    // A saved XLBV mapping must never be approved under a different process,
+    // even if the JSON numbers are internally consistent.
+    if (approvedProcessCode !== 'XLBV' && extra.xlbv_mapping_v1 !== undefined) {
+      throw Object.assign(new Error('Mapping XLBV không khớp công đoạn khi duyệt'), {
+        status:422,code:'XLBV_APPROVAL_PROCESS_MAPPING_CONFLICT',isPublic:true
+      });
+    }
+    if (approvedProcessCode === 'XLBV' && extra.xlbv_mapping_v1 === undefined) {
       throw Object.assign(new Error('Báo cáo XLBV thiếu mapping phân loại được xác nhận'), {
         status:422,code:'XLBV_APPROVAL_MAPPING_REQUIRED',isPublic:true
       });

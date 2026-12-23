@@ -85,6 +85,14 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   const connection = await acquireConnection();
   try {
     await beginReadCommittedTransaction(connection);
+    // This service can be called independently of submission routing. Verify
+    // the fixed CVK process ID against the database before relabeling a row.
+    const [cvkProcessRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [PROCESS_ID]);
+    if (String(cvkProcessRows?.[0]?.process_code || '').trim().toUpperCase() !== PROCESS_CODE) {
+      const error = new Error('Mã công đoạn CVK không khớp dữ liệu gốc');
+      error.status = 422; error.code = 'CVK_PROCESS_IDENTITY_CONFLICT'; error.isPublic = true;
+      throw error;
+    }
     const clientRequestId = String(data.client_request_id || "").trim();
     if (!clientRequestId) { const error = new Error("Thiếu mã yêu cầu gửi báo cáo"); error.status = 400; error.code = "CLIENT_REQUEST_ID_REQUIRED"; error.isPublic = true; throw error; }
 
