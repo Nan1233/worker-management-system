@@ -227,7 +227,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
 
   if (['MAI','DO'].includes(normalizeCode(report.process_code))) {
     const net = hasMachinePerformance && actualTime === 0 && workingTime !== null
-      && deductionTime !== null && workingTime >= deductionTime
+      && deductionTime !== null && deductionTime >= 0 && workingTime >= deductionTime
       ? workingTime - deductionTime : actualTime;
     ({plannedOutput, achievement} = calculateMaiDoTarget({
       hours: net, hourlyStandard: standard, factor, output: adjustedOutput

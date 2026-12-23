@@ -502,7 +502,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0) {
       const gross = asNumeric(report.total_time);
       const deduction = asNumeric(report.deduction_time);
-      if (gross !== null && deduction !== null && gross >= deduction) values.actualTime = gross - deduction;
+      if (gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) values.actualTime = gross - deduction;
     }
     if (unifiedTimeColumns) {
       // Export presentation only: J=K in MAI, H=I in GC, I=J in DO,

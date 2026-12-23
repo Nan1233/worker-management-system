@@ -46,3 +46,12 @@ test('MAI DO monthly operational totals preserve saved quantities and net hours'
  assert.equal(buildMaiDoMonthlySummaries([{...a,tt_ok:null}])[0].tt_ok,null);
  }
 });
+
+test('MAI DO negative deduction cannot manufacture net worker hours', () => {
+  for (const process_code of ['MAI', 'DO']) {
+    const [summary] = buildMaiDoMonthlySummaries([{worker_id: 1, worker_code: '1234', process_code, status: 'approved', operation_mode: 'MACHINE', work_date: '2026-12-01', actual_time: 0, total_time: 8, deduction_time: -1, standard_output: 100, training_percent_snapshot: 80, actual_output: 640}]);
+    assert.equal(summary.actual_time, 0);
+    assert.equal(summary.planned_output, 0);
+    assert.equal(summary.percent, null);
+  }
+});

@@ -23,7 +23,7 @@ function buildMaiDoMonthlySummaries(rows){
   const storedNet=asNumber(row.actual_time);
   const gross=asNumber(row.total_time), deduction=asNumber(row.deduction_time);
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
-  const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&gross>=deduction?gross-deduction:storedNet;
+  const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&deduction>=0&&gross>=deduction?gross-deduction:storedNet;
   const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});
   groups.get(key).rows.push({report:row,output,plannedOutput:target.plannedOutput,ok:row.tt_ok,ng:row.tt_ng,net,gross,deduction});
  }
