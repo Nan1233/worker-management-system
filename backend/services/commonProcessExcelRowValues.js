@@ -8,6 +8,10 @@ const { MAX_DEDUCTIONS, MAX_DEFECTS, LAST_COLUMN } = require('./commonProcessExc
 const { calculateMaiDoTarget, asNumber, strictProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 function num(value) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
+function savedNumber(value) {
+  if (value==null || !['number','string'].includes(typeof value) || String(value).trim()==='') return null;
+  const n=Number(value);return Number.isFinite(n)&&n>=0?n:null;
+}
 function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, index, calculationSettings = {}) {
   const processCode = [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : String(report.process_code || '').trim().toUpperCase();
   const sx3 = processCode === 'SX3' || Number(report.process_id) === 9;
@@ -27,7 +31,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   //   Định mức = Định mức SP/h × số giờ thực tế
   //   % định mức = TT / Định mức × % học việc
   // The training percentage is the immutable snapshot captured at report time.
-  const standardRate = workerPlan || sx3 ? asNumber(report.standard_output) : num(report.standard_output);
+  const standardRate = sx3 ? savedNumber(report.standard_output) : workerPlan ? asNumber(report.standard_output) : num(report.standard_output);
   // Zero is a legitimate approved snapshot. Do not replace it with OK + NG.
   const quantityCode = processCode === 'CAN' ? 'CAN' : 'EP';
   const actual = sx3 ? strictProcessQuantity(report.actual_output,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.actual_output,'XLBV') : workerPlan ? strictProcessQuantity(report.actual_output,quantityCode) : num(report.actual_output ?? (num(report.tt_ok) + num(report.tt_ng)));
@@ -41,7 +45,7 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
   const gcUnknownTime = gcMachine && actualTime == null;
-  const standard = sx3 ? (standardRate===null||asNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*asNumber(report.actual_time)*savedTraining/100) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
+  const standard = sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
   const achievement = sx3 ? (standard===null||actual===null||standard<=0?null:actual/standard) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
   const ok = sx3 ? strictProcessQuantity(report.tt_ok,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
   const ng = sx3 ? strictProcessQuantity(report.tt_ng,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
