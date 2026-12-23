@@ -18,7 +18,7 @@ function buildMaiDoMonthlySummaries(rows){
   if(!groups.has(key))groups.set(key,{worker_id:worker,worker_code:row.worker_code,process_code:code,year_month:month,rows:[]});
   const percent=asNumber(row.training_percent_snapshot);
   const factor=percent!==null&&percent>=0&&percent<=100?percent/100:null;
-  const machine=String(row.operation_mode||'').trim().toUpperCase()==='MACHINE';
+  const machine=String(row.operation_mode||'').trim().toUpperCase()==='MACHINE'||Number((row.machinePerformance||row.machine_performance)?.machine_count||0)>0;
   const output=asNumber(row.actual_output);
   const storedNet=asNumber(row.actual_time);
   const gross=asNumber(row.total_time), deduction=asNumber(row.deduction_time);

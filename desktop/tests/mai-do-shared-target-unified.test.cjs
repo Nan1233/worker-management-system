@@ -40,3 +40,12 @@ for (const process_code of ['MAI', 'DO']) {
     assert.equal(report.calculationSnapshot.actualTime, 99);
   });
 }
+
+for (const process_code of ['MAI','DO']) {
+  test(process_code + ' saved MACHINE mode recovers net hours without machine metadata', () => {
+    const report = { process_code, operation_mode: 'MACHINE', total_time: 9, deduction_time: 1, actual_time: 0, standard_output: 100, training_percent_snapshot: 80, actual_output: 640, tt_ok: 640, tt_ng: 0 };
+    assert.equal(calculateProductionMetrics(report).plannedOutput, 640);
+    assert.equal(calculateProductionMetrics({...report, operation_mode: 'MANUAL'}).plannedOutput, 0);
+    assert.equal(calculateProductionMetrics({...report, deduction_time: -1}).plannedOutput, 0);
+  });
+}
