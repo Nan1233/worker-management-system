@@ -287,3 +287,15 @@ test('GC zero-hour detail cannot conceal missing deduction inputs',()=>{
  assert.equal(buildGcMonthlyScoreSummaries([row])[0].planned_output,null);
  assert.equal(buildGcMonthlyScoreSummaries([{...row,machineLines:[{...row.machineLines[0],adjustment_minutes:60}]}])[0].planned_output,50);
 });
+
+
+test('GC monthly does not invent zero for missing OK or NG when no total snapshot exists',()=>{
+ for(const [ok,ng] of [[100,null],[null,5]]){
+  const [r]=buildGcMonthlyScoreSummaries([{...base,actual_output:null,tt_ok:ok,tt_ng:ng,tt:null}]);
+  assert.equal(r.actual_output,null);
+  assert.equal(r.planned_output,200);
+  assert.equal(r.score,null);
+ }
+ const [r]=buildGcMonthlyScoreSummaries([{...base,actual_output:null,tt_ok:100,tt_ng:0}]);
+ assert.equal(r.actual_output,100);
+});

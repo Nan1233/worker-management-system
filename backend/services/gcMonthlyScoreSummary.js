@@ -44,8 +44,8 @@ function buildGcMonthlyScoreSummaries(rows) {
     }
 
     const output = asNumber(row.actual_output)
-      ?? ((asNumber(row.tt_ok) !== null || asNumber(row.tt_ng) !== null)
-        ? (asNumber(row.tt_ok) ?? 0) + (asNumber(row.tt_ng) ?? 0)
+      ?? ((asNumber(row.tt_ok) !== null && asNumber(row.tt_ng) !== null)
+        ? asNumber(row.tt_ok) + asNumber(row.tt_ng)
         : asNumber(row.tt));
     const standard = asNumber(row.standard_output);
     const hours = asNumber(row.actual_time ?? row.actual_hours);
