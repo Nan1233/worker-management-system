@@ -25,3 +25,12 @@ test('GC worker Excel prefers immutable training including zero and preserves le
   assert.equal(row.standard,expected);
  }
 });
+
+test('GC worker Excel never rounds invalid fractional saved line output into a whole piece', () => {
+  for (const [ok, ng] of [[1.5, 0], [1, 0.5], [-1, 0], [null, 1]]) {
+    const [row] = buildGcWorkerRows({ operation_mode: 'MACHINE', training_percent_snapshot: 100,
+      machineLines: [{ machine_time_hours: 2, deduction_time_hours: 0,
+        standard_output: 100, ok_quantity: ok, ng_quantity: ng }] });
+    assert.equal(row.tt, null);
+  }
+});

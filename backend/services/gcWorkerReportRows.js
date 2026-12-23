@@ -13,7 +13,8 @@ const { asNumber, calculateGcMachineLineTarget } = require('../../shared/product
 
 // Immutable snapshots take precedence; preserve the existing legacy export fallback.
 const reportTrainingFactor = report => trainingFactor(report.training_percent_snapshot ?? report.training_percent);
-const nullableQuantity = value => { const n = asNumber(value); return n === null || n < 0 ? null : Math.round(n); };
+// GC saved worker quantities are whole pieces; fractional/unknown values are invalid, not rounded.
+const nullableQuantity = value => { const n = asNumber(value); return n === null || !Number.isSafeInteger(n) || n < 0 ? null : n; };
 
 const toNumber = (value) => {
   const number = Number(String(value ?? 0).replace(/,/g, '').trim());
