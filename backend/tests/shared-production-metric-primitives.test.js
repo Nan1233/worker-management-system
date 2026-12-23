@@ -107,3 +107,14 @@ test('EP backend preserves saved integer output and hourly plan independently of
     assert.equal(backend.calculateProductionMetrics({...row,actual_output:null}).achievement,null);
   }
 });
+
+test('inspection uses saved productive hours and training-adjusted plan, not physical machine credit', () => {
+  for (const identity of [{process_code:'K1'},{process_code:' k2 '},{process_id:4},{process_id:5}]) {
+    const row={...identity,total_time:8,deduction_time:1,actual_time:2,actual_output:12,tt_ok:12,tt_ng:0,standard_output:10,training_percent_snapshot:50,machinePerformance:{machine_count:1,counted_output:999,maximum_output:999}};
+    const m=backend.calculateProductionMetrics(row,{actual_time_formula:'WORKING_MINUS_DEDUCTION'});
+    assert.equal(m.actualTime,2); assert.equal(m.adjustedOutput,12); assert.equal(m.plannedOutput,10); assert.equal(m.achievement,1.2);
+    assert.equal(backend.calculateProductionMetrics({...row,training_percent_snapshot:0}).plannedOutput,0);
+    assert.equal(backend.calculateProductionMetrics({...row,training_percent_snapshot:0}).achievement,null);
+    assert.equal(backend.calculateProductionMetrics({...row,training_percent_snapshot:null}).plannedOutput,null);
+  }
+});
