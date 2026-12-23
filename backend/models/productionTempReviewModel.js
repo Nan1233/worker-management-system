@@ -82,6 +82,7 @@ async function findMachineLines(ids) {
        JOIN processes p ON p.id=r.process_id
       WHERE r.id IN (${placeholders}) AND r.status IN ('pending','need_fix')
         AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
+        AND UPPER(TRIM(p.process_code))='GC'
         -- A drifted XLBV mapping must never be linked to a GC event.
         AND COALESCE(CAST(r.extra_data AS CHAR), '') NOT LIKE '%"xlbv_mapping_v1"%'`, ids);
 }
