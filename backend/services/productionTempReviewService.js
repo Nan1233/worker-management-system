@@ -8,7 +8,7 @@ function createReviewService({ executor, acquireConnection, deliverNotifications
   const ReviewModel = executor ? defaultReviewModel.createReviewModel(executor) : defaultReviewModel;
   const options = executor ? { acquireConnection, deliverNotifications: deliverNotifications || createReviewNotificationDelivery({notifyBatch: entries => AuditService.notifyBatch(entries, executor)}).deliverApprovedPostCommitNotifications } : {};
 const approvalModel = require("../models/productionTempApprovalModel");
-const { buildApprovalSelection } = require("../domain/productionTempApprovalSelection");
+const { buildApprovalSelection, assertApprovalSelectionVisible, assertApprovalSelectionVersions } = require("../domain/productionTempApprovalSelection");
 const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
 const { createStandardResolver } = require("./standardResolutionService");
 
@@ -263,11 +263,30 @@ function approvalQueueIds(targets) {
     .sort((a, b) => a - b);
 }
 
+// Scope and version validation must precede every preapproval mutation.
+async function assertPreapprovalSelection(connection, reportIds, expectedById, reviewerId, isAdmin) {
+  const placeholders = reportIds.map(() => "?").join(",");
+  const scopeJoin = isAdmin ? "" : "JOIN manager_processes mp ON mp.process_id = temp.process_id";
+  const scopeWhere = isAdmin ? "" : "AND mp.manager_id = ?";
+  const params = isAdmin ? reportIds : [...reportIds, reviewerId];
+  const rows = await transactionQuery(connection,
+    `SELECT DISTINCT temp.id, temp.updated_at
+       FROM production_reports_temp temp
+       JOIN workers w ON w.id=temp.worker_id
+       ${scopeJoin}
+      WHERE temp.id IN (${placeholders})
+        AND temp.status IN ('pending','need_fix')
+        ${scopeWhere}
+      ORDER BY temp.id ASC`, params);
+  assertApprovalSelectionVisible(rows, reportIds);
+  assertApprovalSelectionVersions(rows, expectedById);
+}
+
 async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
   // Validate the complete selection before opening a transaction or performing
   // legacy repairs. Invalid IDs/versions must never cause preapproval writes.
   assertReviewBatchSize(targets);
-  buildApprovalSelection(targets);
+  const { reportIds, expectedById } = buildApprovalSelection(targets);
   // Serialize overlapping batches by individual report ID, not the full
   // batch key: [1,2] and [2,3] must not interleave in the same isolate.
   const queueIds = approvalQueueIds(targets);
@@ -296,6 +315,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
           query: async (sql, params = []) => [await transactionQuery(connection, sql, params)],
         };
         const transactionModel = defaultReviewModel.createReviewModel(transactionExecutor);
+        await approvalStage("assertPreapprovalSelection", () => assertPreapprovalSelection(connection, reportIds, expectedById, reviewerId, isAdmin));
         await approvalStage("ensureLegacyMachineLines", () => ensureLegacyMachineLines(targets, transactionModel, transactionExecutor));
         await approvalStage("repairMachineLineReferences", () => repairMachineLineReferences(targets, transactionModel));
         await approvalStage("linkMatchingApprovedMachineEvents", () => linkMatchingApprovedMachineEvents(targets, transactionModel, connection));
