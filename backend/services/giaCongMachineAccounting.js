@@ -46,6 +46,7 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
   let grossHours = 0;
   let deductionHours = 0;
   let hasPhysicalEvent = false;
+  let invalidPhysicalPair = false;
 
   const reportLevelDeductions = parseJsonArray(report.machineDeductions);
   const isLegacySingleMachine = isLegacySingleMachineReport(report, lines);
@@ -90,6 +91,12 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
         : 0
     });
 
+    // Validate each physical run independently. A valid second machine cannot
+    // conceal an excessive deduction on the first machine in an aggregate.
+    const physicalDuration = eventId ? event?.machine_time_hours : (line.excel_machine_time_hours ?? line.machine_time_hours);
+    if (lineDeductionHours !== null && lineDeductionHours > 0 && physicalDuration != null
+      && Number.isFinite(Number(physicalDuration)) && Number(physicalDuration) >= 0
+      && lineDeductionHours > Number(physicalDuration)) invalidPhysicalPair = true;
     if (!eventId && lineDeductionHours <= 0) return;
 
     // Shared physical events contribute their hours and deductions only once.
@@ -114,7 +121,7 @@ function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
     source,
     grossHours,
     deductionHours,
-    netHours: calculateGiaCongMachineNetHours(grossHours, deductionHours),
+    netHours: invalidPhysicalPair ? null : calculateGiaCongMachineNetHours(grossHours, deductionHours),
     deductions
   };
 }

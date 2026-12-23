@@ -312,3 +312,16 @@ test('one shared physical event is counted once across separate worker reports i
  assert.deepEqual([worker2.grossHours,worker2.deductionHours,worker2.netHours],[0,0,0]);
  assert.equal(worker1.deductionHours+worker2.deductionHours,2);
 });
+
+test('invalid deduction on one event cannot be masked by a second machine in the aggregate',()=>{
+ const r=buildGiaCongMachineAccounting({machineLines:[{machine_event_id:1},{machine_event_id:2}]},new Map([[1,{machine_time_hours:2,physical_deduction_hours:3}],[2,{machine_time_hours:10,physical_deduction_hours:0}]]));
+ assert.equal(r.grossHours,12);
+ assert.equal(r.deductionHours,3);
+ assert.equal(r.netHours,null);
+});
+test('legacy machine-line excessive deduction cannot be compensated by an unrelated line',()=>{
+ const r=buildGiaCongMachineAccounting({machineLines:[{machine_time_hours:2,deduction_time_hours:3},{machine_time_hours:10,deduction_time_hours:0}]},new Map());
+ assert.equal(r.grossHours,12);
+ assert.equal(r.deductionHours,3);
+ assert.equal(r.netHours,null);
+});

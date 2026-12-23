@@ -105,3 +105,10 @@ test('remote GC oracle counts a shared event once across two worker reports with
  assert.deepEqual([a.grossHours,a.deductionHours,a.netHours],[20,1,19]);
  assert.deepEqual([b.grossHours,b.deductionHours,b.netHours],[0,0,0]);
 });
+
+test('remote oracle detects per-event invalid deduction even when aggregate looks valid',()=>{
+ const actual=expectedAccounting({operation_mode:'MACHINE',machineLines:[{machine_event_id:1},{machine_event_id:2}],eventLines:[{id:1,machine_time_hours:2,physical_deduction_hours:3},{id:2,machine_time_hours:10,physical_deduction_hours:0}]});
+ assert.equal(actual.grossHours,12);
+ assert.equal(actual.deductionHours,3);
+ assert.equal(actual.netHours,null);
+});

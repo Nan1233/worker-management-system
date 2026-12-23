@@ -94,6 +94,7 @@ function expectedAccounting(report, context = {}) {
   let deductionHours = 0;
   let hasPhysicalEvent = false;
   let hasMissingLinkedEvent = false;
+  let invalidPhysicalPair = false;
 
   for (const [index, line] of lines.entries()) {
     const eventId = Number(line?.machine_event_id) || 0;
@@ -133,6 +134,8 @@ function expectedAccounting(report, context = {}) {
       ? eventDeduction
       : Math.max(0,positive(line?.deduction_time_hours),positive(line?.adjustment_minutes)/60,
           detailHours,hasLegacySingleLineDeduction?positive(report.machineDeductionTime):0);
+    const duration=eventId?event?.machine_time_hours:(line?.excel_machine_time_hours??line?.machine_time_hours);
+    if(lineDeductionHours!==null&&lineDeductionHours>0&&duration!=null&&Number.isFinite(Number(duration))&&Number(duration)>=0&&lineDeductionHours>Number(duration))invalidPhysicalPair=true;
     if (!eventId && lineDeductionHours <= 0) continue;
     seenDeductionKeys.add(deductionKey);
     deductionHours=deductionHours===null || lineDeductionHours===null ? null : deductionHours+lineDeductionHours;
@@ -144,7 +147,7 @@ function expectedAccounting(report, context = {}) {
       : (hasMissingLinkedEvent ? 'MACHINE_EVENT_MISSING' : (lines.length ? 'MACHINE_LINE' : 'MACHINE_DATA_MISSING')),
     grossHours: grossHours===null?null:Number(grossHours.toFixed(6)),
     deductionHours: deductionHours===null?null:Number(deductionHours.toFixed(6)),
-    netHours: grossHours===null||deductionHours===null||deductionHours>grossHours?null:Number((grossHours-deductionHours).toFixed(6))
+    netHours: invalidPhysicalPair||grossHours===null||deductionHours===null||deductionHours>grossHours?null:Number((grossHours-deductionHours).toFixed(6))
   };
 }
 
