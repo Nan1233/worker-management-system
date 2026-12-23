@@ -12,17 +12,20 @@ function defaultQuery(sql, params) {
 
 async function findExistingCvkReport({ workerId, workDate, shift, workType }, queryTuple = defaultQuery) {
   if (!Number.isInteger(workerId) || workerId <= 0
-      || !/^\d{4}-\d{2}-\d{2}$/.test(workDate) || !shift || !workType) {
+      || !/^\d{4}-\d{2}-\d{2}$/.test(workDate)
+      || typeof shift !== 'string' || !shift.trim()
+      || typeof workType !== 'string' || !workType.trim()) {
     return null;
   }
 
   // Historical CVK rows can store Xuất and Nhập separately, while the
   // canonical duplicate identity treats both as one Xuất nhập work type.
   const canonical = normalizeNonProductWorkType(workType);
+  const normalizedShift = shift.trim();
   const aliases = canonical === 'XUẤT NHẬP'
     ? ['XUẤT NHẬP','XUẤT','NHẬP','XUẤT/NHẬP','XUAT NHAP','XUAT','NHAP','XUAT/NHAP']
-    : [workType];
-  const params = [workerId, workDate, shift, ...aliases];
+    : [workType.trim()];
+  const params = [workerId, workDate, normalizedShift, ...aliases];
   const placeholders = aliases.map(() => '?').join(', ');
   const [tempRows] = await queryTuple(
     `SELECT id, status, work_date, shift, actual_time, deduction_time, total_time,
