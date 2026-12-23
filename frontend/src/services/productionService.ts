@@ -31,8 +31,8 @@ const managerReportParams=(filters:PendingReportFilters,approved=false)=>({
   include_meta:filters.includeMeta===false?0:1
 });
 export const getPendingReports=async(filters:PendingReportFilters={}):Promise<ManagerReportPage>=>{const res=await api.get("/production-temp/pending",{params:managerReportParams(filters),signal:filters.signal});return normalizeManagerReportPage(res.data);};
-export interface ApprovedReportFilters extends PendingReportFilters{}
-export const getApprovedReports=async(filters:ApprovedReportFilters={}):Promise<ManagerReportPage>=>{const key=["manager-approved-v3",filters.dateFrom||"",filters.dateTo||"",filters.shift||"",filters.processId||"",filters.processName||"",filters.search?.trim()||"",filters.page||1,filters.pageSize||20,filters.includeMeta===false?0:1].join(":");return getSessionCached(key,15000,async()=>{const res=await api.get("/production/",{params:managerReportParams(filters,true)});return normalizeManagerReportPage(res.data);});};
+export interface ApprovedReportFilters extends PendingReportFilters{countOnly?:boolean;}
+export const getApprovedReports=async(filters:ApprovedReportFilters={}):Promise<ManagerReportPage>=>{const key=["manager-approved-v3",filters.dateFrom||"",filters.dateTo||"",filters.shift||"",filters.processId||"",filters.processName||"",filters.search?.trim()||"",filters.page||1,filters.pageSize||20,filters.includeMeta===false?0:1,filters.countOnly===true?1:0].join(":");return getSessionCached(key,15000,async()=>{const res=await api.get("/production/",{params:{...managerReportParams(filters,true),count_only:filters.countOnly===true?1:undefined}});return normalizeManagerReportPage(res.data);});};
 export const invalidatePendingReportCache=()=>clearSessionCache("manager-pending");
 export const invalidateApprovedReportCache=()=>{clearSessionCache("manager-approved-v3");};
 export const invalidateManagerReportCaches=()=>{clearSessionCache("manager-pending");clearSessionCache("manager-approved");clearSessionCache("manager-approved-v2");clearSessionCache("manager-approved-v3");};
