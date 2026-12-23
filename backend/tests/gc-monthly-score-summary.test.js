@@ -208,3 +208,12 @@ test('manager GC monthly worker score uses saved report facts rather than machin
  assert.ok(source.includes('gc_monthly_summary: gcWorkerSummaries'));
  assert.ok(source.includes('actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output'));
 });
+
+
+test('dashboard exposes scoped GC monthly facts independently of attendance-group KPIs',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../controllers/dashboardController.js'),'utf8');
+ assert.ok(source.includes('payload.data.gc_monthly_summary=buildGcMonthlyScoreSummaries(gcRows)'));
+ assert.ok(source.includes('payload.data.gc_machine_monthly_summary=buildGcMachineMonthlySummaries(gcMachineReports,machineEventsById)'));
+ assert.ok(source.includes('loadGcMonthlyMachineAccounting(db,gcRows)'));
+ assert.ok(source.includes('gcWorkerHoursAggregateSql()'));
+});

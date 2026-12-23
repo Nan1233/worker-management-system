@@ -1,4 +1,6 @@
 const db = require("../config/db");
+const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require("../services/gcMonthlyScoreSummary");
+const { loadGcMonthlyMachineAccounting } = require("../services/gcMonthlyAccountingData");
 const { buildSx3MonthlySummaries } = require("../services/sx3MonthlySummary");
 const { dashboardSummaryCache: dashboardCache, invalidateDashboardCache } = require("../services/dashboardSummaryCache");
 
@@ -65,6 +67,11 @@ exports.getSummary = async (req, res, next) => {
     // SX3 score is unavailable, independently of its operational completion ratio.
     const [sx3Rows] = await db.promise().query(`SELECT r.id,r.worker_id,w.worker_code,p.process_code,r.process_id,r.status,r.work_date,r.actual_time,r.total_time,r.deduction_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id WHERE p.process_code='SX3' AND r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports child WHERE JSON_UNQUOTE(JSON_EXTRACT(child.extra_data,'$.split_from_report_id'))=CAST(r.id AS CHAR)) ${scope.clause}`,[from,to,...scope.params]);
     payload.data.sx3_monthly_summary=buildSx3MonthlySummaries(sx3Rows);
+    // Expose independent GC monthly facts without replacing attendance-group KPIs.
+    const [gcRows] = await db.promise().query(`SELECT r.*,w.worker_code,p.process_code FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id WHERE UPPER(p.process_code)='GC' AND r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause}`,[from,to,...scope.params]);
+    const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,gcRows);
+    payload.data.gc_monthly_summary=buildGcMonthlyScoreSummaries(gcRows);
+    payload.data.gc_machine_monthly_summary=buildGcMachineMonthlySummaries(gcMachineReports,machineEventsById);
     dashboardCache.publish(cacheKey,payload,observedGeneration);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
   }catch(error){return next(error)}
 };
