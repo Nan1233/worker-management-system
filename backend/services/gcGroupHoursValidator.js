@@ -1,5 +1,5 @@
 'use strict';
-const {query}=require('../models/productionTempModelShared');
+const {query}=require('../models/gcAccountingQuery');
 const {groupKey,netHours}=require('../models/gcAccountingModel');
 const {DAILY_HOURS_LIMIT,exceedsDailyHoursLimit}=require('../utils/dailyHoursLimit');
 const {queryCountedDailyHoursSummary}=require('../utils/dailyCountedHours');

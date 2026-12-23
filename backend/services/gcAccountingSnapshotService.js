@@ -1,5 +1,5 @@
-const {query}=require('../models/productionTempModelShared');
 'use strict';
+const {query}=require('../models/gcAccountingQuery');
 const {readWorkerGroup,netHours}=require('../models/gcAccountingModel');
 function groupId(report){
  const extra=typeof report.extra_data==='string'?JSON.parse(report.extra_data):report.extra_data;

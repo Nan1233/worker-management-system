@@ -1,5 +1,5 @@
 'use strict';
-const query=(...args)=>require('./productionTempModelShared').query(...args);
+const {query}=require('./gcAccountingQuery');
 // Transaction ownership and authorization belong to the caller.
 // Existing request identity is worker-scoped, not globally unique.
 // Use exact UTF-8 bytes so case-sensitive client request identities are not merged.
