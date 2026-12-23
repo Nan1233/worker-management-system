@@ -27,15 +27,15 @@ const aggregateMachineDefects = (lines = []) => {
   return [...merged.values()];
 };
 
-const calculateMachineLinePerformance = (line = {}) => {
+const calculateMachineLinePerformance = (line = {}, can = false) => {
   const ok = Math.max(0, safeNumber(line.ok_quantity));
   // Production quantity is authoritative from the saved report line.
   // Defect detail is a breakdown and must never rewrite the saved NG total.
   const defects = parseDefects(line.defects ?? line.defects_json);
   const ng = Math.max(0, safeNumber(line.ng_quantity));
   const countedNg = ng;
-  const physicalOutput = ok + ng;
-  const countedOutput = ok + countedNg;
+  const physicalOutput = can === true ? (Math.round(ok * 100) + Math.round(ng * 100)) / 100 : ok + ng;
+  const countedOutput = can === true ? physicalOutput : ok + countedNg;
   const machineHours = Math.max(0, safeNumber(line.machine_time_hours));
   const standardOutput = Math.max(0, safeNumber(line.standard_output));
   const maximumOutput = Math.max(0, safeNumber(line.maximum_output)) || standardOutput * machineHours;
@@ -87,17 +87,41 @@ const calculateManualPerformance = (report = {}) => {
     workerPerformance: {
       actual_worker_hours: actualWorkerHours,
       earned_standard_hours: earnedStandardHours,
-      efficiency_percent: actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
+      efficiency_percent: actualWorkerHours === null ? null : actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
     },
   };
 };
 
-const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => {
+const nullableHours = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value));
+const netHours = (gross, deduction) => {
+  const g = nullableHours(gross), d = nullableHours(deduction);
+  return g === null || d === null ? null : Math.max(0, g - d);
+};
+const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEvents = new Map() } = {}) => {
   const rawLines = Array.isArray(machineLines) ? machineLines : [];
   const mode = String(report.operation_mode || "").trim().toUpperCase();
-  if (mode === "MANUAL" || rawLines.length === 0) return calculateManualPerformance(report);
+  let extra = report.extra_data;
+  if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { extra = null; } }
+  const gcMachine = mode === 'MACHINE' && (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1);
+  const authoritativeGC = gcMachine && (Boolean(extra?.gc_group_request_id) || rawLines.some(line => Number(line.machine_event_id) > 0));
+  if (mode === "MANUAL" || (!gcMachine && rawLines.length === 0)) return calculateManualPerformance(report);
 
-  const lines = rawLines.map(calculateMachineLinePerformance);
+  const can = Number(report.process_id) === 8 || String(report.process_code || '').toUpperCase() === 'CAN';
+  const seen = new Set();
+  const lines = rawLines.map(line => {
+    const result = calculateMachineLinePerformance(line, can);
+    if (!authoritativeGC) return result;
+    const id = Number(line.machine_event_id);
+    const event = physicalEvents.get(id);
+    const hours = id > 0 ? netHours(event?.machine_time_hours, event?.physical_deduction_hours) : null;
+    const duplicate = id > 0 && seen.has(id);
+    if (id > 0) seen.add(id);
+    const physicalHours = duplicate ? 0 : hours;
+    const maximum = physicalHours === null ? null : Math.max(0, safeNumber(line.standard_output)) * physicalHours;
+    // Keep the original participation hours on the line.
+    return { ...result, physical_machine_hours: physicalHours, maximum_output: maximum,
+      machine_efficiency_percent: maximum === null ? null : maximum > 0 ? result.counted_output / maximum * 100 : 0 };
+  });
   const machineCount = lines.length;
   let totalOk = 0;
   let totalNg = 0;
@@ -111,18 +135,15 @@ const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => 
     totalNg += line.ng_quantity;
     physicalOutput += line.physical_output;
     countedOutput += line.counted_output;
-    maximumOutput += line.maximum_output;
+    maximumOutput = maximumOutput === null || line.maximum_output === null ? null : maximumOutput + line.maximum_output;
     earnedStandardHours += line.earned_standard_hours;
-    totalMachineHours += Math.max(0, safeNumber(line.machine_time_hours));
+    const hours = authoritativeGC ? line.physical_machine_hours : Math.max(0, safeNumber(line.machine_time_hours));
+    totalMachineHours = totalMachineHours === null || hours === null ? null : totalMachineHours + hours;
   }
-  // GC (Gia công) máy không còn thu thập actual_time cấp báo cáo (xem reportValidation.js:
-  // isGiaCongMachineReport); report.actual_time khi đó hợp lệ bằng 0. Dùng tổng giờ máy làm
-  // giờ công nhân trong trường hợp đó, cùng quy tắc với giaCongMachineAccounting.js và các
-  // service Excel (commonProcessMonthlyExcelService.js/companyExcelExportService.js) đã dùng.
-  // Các công đoạn máy khác (Mài, Đo, Ép, Cán) luôn có actual_time > 0 nên fallback này
-  // không ảnh hưởng tới chúng.
+  // Worker attendance is independent of machine hours, including historical GC rows without group data.
   const reportedActualHours = Math.max(0, safeNumber(report.actual_time));
-  const actualWorkerHours = reportedActualHours > 0 ? reportedActualHours : totalMachineHours;
+  const actualWorkerHours = gcMachine ? netHours(report.worker_group_total_hours, report.worker_group_deduction_hours) : reportedActualHours > 0 ? reportedActualHours : totalMachineHours;
+  if (gcMachine && !lines.length) { totalMachineHours = null; maximumOutput = null; }
   const machineDefects = aggregateMachineDefects(lines);
 
   return {
@@ -138,14 +159,14 @@ const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => 
       physical_output: physicalOutput,
       counted_output: countedOutput,
       maximum_output: maximumOutput,
-      efficiency_percent: maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
+      efficiency_percent: maximumOutput === null ? null : maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
       ok_rate_percent: physicalOutput > 0 ? (totalOk / physicalOutput) * 100 : 0,
       ng_rate_percent: physicalOutput > 0 ? (totalNg / physicalOutput) * 100 : 0,
     },
     workerPerformance: {
       actual_worker_hours: actualWorkerHours,
       earned_standard_hours: earnedStandardHours,
-      efficiency_percent: actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
+      efficiency_percent: actualWorkerHours === null ? null : actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
     },
   };
 };

@@ -97,6 +97,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
   const reports = await query(
     `SELECT
         pr.id, pr.source_temp_id, pr.worker_id, pr.process_id,
+        wg.worker_total_hours AS worker_group_total_hours, wg.worker_deduction_hours AS worker_group_deduction_hours,
         pr.work_date, ${entryDateSelect}, pr.shift, pr.operation_type,
         pr.operation_mode, pr.machine_no, pr.product_name,
         pr.total_time, pr.actual_time, pr.deduction_time,
@@ -112,6 +113,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
        INNER JOIN workers AS w ON w.id = pr.worker_id
        INNER JOIN users AS u ON u.id = w.user_id
        INNER JOIN processes AS p ON p.id = pr.process_id
+       LEFT JOIN gc_worker_report_groups wg ON wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND wg.work_date=pr.work_date AND wg.shift=pr.shift AND wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
       WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
         AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
         AND pr.work_date >= ?
@@ -211,13 +213,12 @@ async function loadProcessMonthReports(value, processId, options = {}) {
     });
     Object.assign(report, calculateReportPerformance({
       report,
-      machineLines: report.machineLines
+      machineLines: report.machineLines, physicalEvents: physicalEventsById
     }));
     if (String(report.process_code || '').trim().toUpperCase() === 'GC' && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
       report.machineAccounting = buildGiaCongMachineAccounting(report, physicalEventsById, machineAccountingContext);
       report.machinePerformance = report.machinePerformance || null;
-      if (report.machinePerformance) report.machinePerformance.total_machine_hours = report.machineAccounting.grossHours;
-      report.deductions = report.machineAccounting.deductions;
+      report.machineDeductions = report.machineAccounting.deductions;
     }
     report.dataSource = 'production_reports';
     report.isApprovedDatabaseRecord = true;

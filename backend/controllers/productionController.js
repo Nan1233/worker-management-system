@@ -175,7 +175,11 @@ exports.getReportById=async(req,res)=>{
 
     let performance={};
     try{
-      performance=calculateReportPerformance({report,machineLines:normalizedMachineLines});
+      const isGcMachine=Number(report.process_id)===1&&String(report.operation_mode).toUpperCase()==='MACHINE';
+      const groupRows=isGcMachine?await optionalQuery('worker-group', `SELECT wg.worker_total_hours AS worker_group_total_hours,wg.worker_deduction_hours AS worker_group_deduction_hours FROM production_reports pr JOIN gc_worker_report_groups wg ON wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND wg.work_date=pr.work_date AND wg.shift=pr.shift AND wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id')) WHERE pr.id=?`,[reportId]):[];
+      const uniqueEvents=[...new Set(eventIds.filter(id=>id>0))];
+      const physicalRows=isGcMachine&&uniqueEvents.length?await optionalQuery('physical-hours',`SELECT id,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE status='approved' AND process_id=? AND id IN (${uniqueEvents.map(()=>'?').join(',')})`,[report.process_id,...uniqueEvents]):[];
+      performance=calculateReportPerformance({report:{...report,...(groupRows.length===1?groupRows[0]:{})},machineLines:normalizedMachineLines,physicalEvents:new Map(physicalRows.map(row=>[Number(row.id),row]))});
     }catch(error){
       console.warn('GET APPROVED REPORT PERFORMANCE FALLBACK',error?.message||error);
       performance={performanceMode:'MANUAL',machine_lines:[],manualPerformance:null,machinePerformance:null,workerPerformance:null};
