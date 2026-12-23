@@ -38,7 +38,7 @@ async function insertLegacyMachineLine(params) {
            WHERE r.id=?
              AND r.status IN ('pending','need_fix')
              AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
-             AND UPPER(TRIM(p.process_code))='GC'
+             AND UPPER(TRIM(p.process_code)) NOT IN ('CVK','XLBV','SX3')
              AND COALESCE(CAST(r.extra_data AS CHAR),'') NOT LIKE '%"xlbv_mapping_v1"%'
              AND NOT EXISTS (
                SELECT 1 FROM production_temp_machine_lines existing
