@@ -10,3 +10,11 @@ test('dashboard counts official GC worker group once and keeps unknown attendanc
  assert.match(source,/worker_hours:nullableNumber\(/);
  assert.doesNotMatch(source,/THEN COALESCE\((?:x|ml)\.worker_hours,0\)/);
 });
+
+test('physical GC Dashboard machine totals and planned minutes keep inconsistent event deductions unknown',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../controllers/dashboardController.js'),'utf8');
+ assert.doesNotMatch(source,/GREATEST\(0,e\.machine_time_hours-e\.physical_deduction_hours\)/);
+ assert.ok(source.includes('e.physical_deduction_hours>e.machine_time_hours'));
+ assert.ok(source.includes('THEN NULL ELSE e.machine_time_hours-e.physical_deduction_hours END'));
+ assert.ok(source.includes('COUNT(*)>COUNT('));
+});
