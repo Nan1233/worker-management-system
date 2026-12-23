@@ -1,4 +1,4 @@
-const { getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
+const { query, getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const NonProductWorkModel = require("../models/nonProductWorkCreateModel");
 const createModel = require("../models/productionTempCreateModel");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
@@ -90,7 +90,7 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
     await beginReadCommittedTransaction(connection);
     // This service can be called independently of submission routing. Verify
     // the fixed CVK process ID against the database before relabeling a row.
-    const [cvkProcessRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [PROCESS_ID]);
+    const cvkProcessRows = await query(connection, 'SELECT process_code FROM processes WHERE id=? LIMIT 1', [PROCESS_ID]);
     if (String(cvkProcessRows?.[0]?.process_code || '').trim().toUpperCase() !== PROCESS_CODE) {
       const error = new Error('Mã công đoạn CVK không khớp dữ liệu gốc');
       error.status = 422; error.code = 'CVK_PROCESS_IDENTITY_CONFLICT'; error.isPublic = true;
@@ -100,7 +100,7 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
     // actually belongs to XLBV (or any other known process). Only the
     // documented missing legacy alias 60006 is accepted.
     if (Number.isInteger(requestedProcessId) && requestedProcessId > 0 && requestedProcessId !== PROCESS_ID) {
-      const [requestedRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [requestedProcessId]);
+      const requestedRows = await query(connection, 'SELECT process_code FROM processes WHERE id=? LIMIT 1', [requestedProcessId]);
       const requestedCode = String(requestedRows?.[0]?.process_code || '').trim().toUpperCase();
       if (requestedCode !== PROCESS_CODE && !(requestedProcessId === 60006 && !requestedRows?.length)) {
         const error = new Error('Yêu cầu CVK mang mã công đoạn khác');
