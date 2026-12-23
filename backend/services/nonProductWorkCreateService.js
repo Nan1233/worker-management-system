@@ -48,6 +48,7 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   const deductions = Array.isArray(payload?.deductions) ? payload.deductions : [];
   const audit = payload?.audit && typeof payload.audit === "object" ? payload.audit : {};
   const workerId = Number(data?.worker_id);
+  const requestedProcessId = Number(data?.process_id);
   const workType = getWorkType(data);
   // This producer is also callable directly: never let it relabel an XLBV
   // request or carry an XLBV mapping into a CVK report.
@@ -92,6 +93,18 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
       const error = new Error('Mã công đoạn CVK không khớp dữ liệu gốc');
       error.status = 422; error.code = 'CVK_PROCESS_IDENTITY_CONFLICT'; error.isPublic = true;
       throw error;
+    }
+    // Reject an independently invoked CVK producer when the incoming ID
+    // actually belongs to XLBV (or any other known process). Only the
+    // documented missing legacy alias 60006 is accepted.
+    if (Number.isInteger(requestedProcessId) && requestedProcessId > 0 && requestedProcessId !== PROCESS_ID) {
+      const [requestedRows] = await connection.query('SELECT process_code FROM processes WHERE id=? LIMIT 1', [requestedProcessId]);
+      const requestedCode = String(requestedRows?.[0]?.process_code || '').trim().toUpperCase();
+      if (requestedCode !== PROCESS_CODE && !(requestedProcessId === 60006 && !requestedRows?.length)) {
+        const error = new Error('Yêu cầu CVK mang mã công đoạn khác');
+        error.status = 422; error.code = 'CVK_REQUEST_PROCESS_CONFLICT'; error.isPublic = true;
+        throw error;
+      }
     }
     const clientRequestId = String(data.client_request_id || "").trim();
     if (!clientRequestId) { const error = new Error("Thiếu mã yêu cầu gửi báo cáo"); error.status = 400; error.code = "CLIENT_REQUEST_ID_REQUIRED"; error.isPublic = true; throw error; }
