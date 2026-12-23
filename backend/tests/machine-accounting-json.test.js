@@ -24,5 +24,4 @@ test('machine accounting deduplicates physical event time and deduction hours', 
   assert.equal(result.deductionHours, 1);
   assert.equal(result.netHours, 7);
   assert.equal(result.deductions.length, 0);
-  assert.equal(result.deductions[0].hours, 1);
 });

@@ -247,7 +247,6 @@ test('shared physical event is counted once when several Worker lines reference 
   assert.equal(result.deductionHours, 0.5, 'physical downtime is counted once per event');
   assert.equal(result.netHours, 5.5);
   assert.equal(result.deductions.length, 0);
-  assert.equal(result.deductions[0].hours, 0.5);
 });
 
 test('different physical events are summed independently without merging Worker participation', () => {

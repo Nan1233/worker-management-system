@@ -68,7 +68,10 @@ test('manager cannot silently alter shared global identity or remove outside ass
 test('explicit parameter placeholders rather than mysql2 nested array syntax',()=>{
   const source=require('node:fs').readFileSync(require.resolve('../controllers/userControllerExtras'),'utf8');
   assert.doesNotMatch(source,/INSERT INTO (worker_processes|manager_processes).*VALUES \?['"]/);
-  assert.match(source,/processIds\.flatMap/);
+  assert.match(source,/changes\.flatMap\(item => item\.processIds\.map/);
+  assert.match(source,/rows\.map\(\(\) => tuple\)\.join\(','\), rows\.flat\(\)/);
+  const assignment = require('../services/userProcessAssignmentService');
+  assert.equal(typeof assignment.replaceProcessAssignments, 'function');
 });
 
 async function runController(rows, options={}) {
