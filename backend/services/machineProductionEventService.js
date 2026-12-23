@@ -290,9 +290,9 @@ function assertExpectedEventVersion(event, expectedUpdatedAt) {
   const parse = (value) => {
     if (value instanceof Date) return value.getTime();
     const raw = String(value || '').trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:?\\d{2})?$/.test(raw)) return NaN;
+    if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?$/.test(raw)) return NaN;
     const iso = raw.replace(' ', 'T');
-    return Date.parse(/(?:Z|[+-]\\d{2}:?\\d{2})$/.test(iso) ? iso : iso + 'Z');
+    return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : iso + 'Z');
   };
   const expected = parse(expectedUpdatedAt);
   const current = parse(event.updated_at);
@@ -332,7 +332,7 @@ async function updateEvent({ id, actor, patch, req = null }) {
     if(linked.length){const participantIds=new Set(linked.map((r)=>Number(r.worker_id)));for(const d of defects)if(!participantIds.has(Number(d.responsible_worker_id)))throw eventError(422,'DEFECT_WORKER_NOT_PARTICIPANT','Công nhân chịu trách nhiệm NG phải tham gia event');}
     await connection.query(`UPDATE machine_production_events SET process_id=?,machine_id=?,machine_code=?,product_code=?,work_date=?,shift=?,
       physical_ok_quantity=?,physical_ng_quantity=?,physical_counted_output=?,physical_total_output=?,machine_time_hours=?,maximum_output=?,
-      standard_output=?,standard_version_id=?,machine_standard_id=?,standard_source=?,updated_by=?,updated_at=NOW() WHERE id=?`,[
+      standard_output=?,standard_version_id=?,machine_standard_id=?,standard_source=?,updated_by=?,updated_at=GREATEST(NOW(),updated_at+INTERVAL 1 SECOND) WHERE id=?`,[
       ctx.process.id,ctx.machine.id,ctx.machine.machine_code,ctx.resolved.productCode,isoDate(resulting.work_date),normalizeShift(resulting.shift),calc.physicalOkQuantity,calc.physicalNgQuantity,
       calc.physicalCountedOutput,calc.physicalTotalOutput,calc.machineTimeHours,calc.maximumOutput,ctx.resolved.standardOutput,ctx.resolved.standardVersionId,
       ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),Number(actor.id),before.id]);
@@ -369,7 +369,7 @@ async function approveEvent({ id, actor, req = null }) {
     const defectRows=await q(connection,'SELECT quantity FROM machine_production_event_defects WHERE machine_event_id=?',[event.id]);
     const defectTotal=defectRows.reduce((s,r)=>s+Number(r.quantity||0),0);
     if(defectTotal!==Number(event.physical_ng_quantity||0)) throw eventError(422,'MACHINE_EVENT_DEFECT_TOTAL_MISMATCH','Tổng NG event không khớp chi tiết NG');
-    const [transition] = await connection.query(`UPDATE machine_production_events SET status='approved',updated_by=?,updated_at=NOW() WHERE id=? AND status='pending'`,[Number(actor.id),event.id]);
+    const [transition] = await connection.query(`UPDATE machine_production_events SET status='approved',updated_by=?,updated_at=GREATEST(NOW(),updated_at+INTERVAL 1 SECOND) WHERE id=? AND status='pending'`,[Number(actor.id),event.id]);
     if (Number(transition.affectedRows) !== 1) {
       throw eventError(409, 'MACHINE_EVENT_ALREADY_REVIEWED', 'Production event đã được duyệt đồng thời');
     }
