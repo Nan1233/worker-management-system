@@ -28,3 +28,11 @@ No SQL, migration, test, build, merge, MAIN/TEST write or deploy was executed. T
 - Desktop `desktop/electron/productionCalculationEngine.cjs` applies the same line-first rule and now explicitly leaves `physicalOutput` and `physicalCapacity` null on the returned worker metric object; physical totals remain the responsibility of independent event accounting and Dashboard machine summaries.
 - Regression contracts in `backend/tests/gc-shared-worker-engine.test.js` cover physical snapshot conflicts and missing worker hours. **Authored only; not executed.**
 - This resolves one identified source parity defect but does **not** establish B04 SOURCE_CLOSED: historical GC reports lacking valid machine lines, legacy consumers and Desktop/Web workbook parity still require a complete caller audit; runtime/schema gates remain deferred.
+
+## GC MACHINE historical missing-line source guard
+
+The Backend and Desktop production metric engines now reuse `missingGcMachineWorkerMetrics` from the shared primitives. When an approved GC MACHINE report has no verifiable worker-machine lines, worker hours, output, plan and achievement remain unknown, regardless of physical machine KPIs or parent zero placeholders. The common-process Excel row builder and GC row expansion carry that same unknown rather than substituting physical totals. Synthetic regression contracts are authored but not executed. **B04 remains SOURCE_REVIEW_IN_PROGRESS** because legacy monthly score and all Desktop/Web caller parity have not been fully closed; this is not runtime acceptance.
+
+## Independent MAI/DO monthly-vs-Excel source parity
+
+For approved MAI and DO, the common-process Excel row now uses saved historical output, standard and training snapshots with null-preserving semantics, matching the existing Backend monthly summary. Missing standard/training/output is not silently replaced with zero or a 100% training fallback. Other process codes and unapproved/legacy synthetic rows retain their existing behavior. Regression authored only; no execution or DB change.

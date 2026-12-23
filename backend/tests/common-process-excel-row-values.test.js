@@ -122,3 +122,22 @@ test('GC MACHINE without worker machine lines leaves parent and physical snapsho
  const values=buildCommonProcessExcelRowValues(report,[],[],0);
  for(const i of [6,7,9,27,28,29,32,33,34,51,52]) assert.equal(values[i],null,i);
 });
+
+test('approved MAI DO Excel preserves missing historical standard and training as unknown',()=>{
+ for(const process_code of ['MAI','DO']){
+  const base={process_code,status:'approved',operation_mode:'MANUAL',actual_time:2,
+    actual_output:180,tt_ok:175,tt_ng:5,standard_output:100,training_percent_snapshot:80};
+  for(const patch of [{standard_output:null},{training_percent_snapshot:null},{training_percent_snapshot:110}]){
+   const row=buildCommonProcessExcelRowValues({...base,...patch},[],[],0);
+   assert.equal(row[27],null,process_code);
+   assert.equal(row[29],null,process_code);
+  }
+  const noOutput=buildCommonProcessExcelRowValues({...base,actual_output:null},[],[],0);
+  assert.equal(noOutput[28],null);
+  assert.equal(noOutput[29],null);
+  const valid=buildCommonProcessExcelRowValues(base,[],[],0);
+  assert.equal(valid[27],160);
+  assert.equal(valid[28],180);
+  assert.equal(valid[29],180/160);
+ }
+});
