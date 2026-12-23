@@ -30,3 +30,12 @@ test('GC unlinked legacy line uses Excel machine hours when available', () => {
     events: new Map(), seenEvents: new Set(), grossHours: 1 });
   assert.equal(result.grossHours, 7);
 });
+
+test('invalid stored physical machine duration is unknown, not a zero-hour event',()=>{
+ for(const value of [null,'',-2,'invalid']){
+  const result=addGiaCongPhysicalMachineHours({line:{machine_event_id:7,machine_time_hours:4},events:new Map([[7,{machine_time_hours:value}]]),seenEvents:new Set(),grossHours:0});
+  assert.equal(result.grossHours,null,String(value));
+ }
+ const long=addGiaCongPhysicalMachineHours({line:{machine_event_id:7},events:new Map([[7,{machine_time_hours:18}]]),seenEvents:new Set(),grossHours:0});
+ assert.equal(long.grossHours,18,'physical machine time may exceed 12 hours');
+});

@@ -8,9 +8,9 @@ function addGiaCongPhysicalMachineHours({ line, events, seenEvents, grossHours }
   if (event) {
     if (!seenEvents.has(eventId)) {
       seenEvents.add(eventId);
-      grossHours = grossHours === null || event.machine_time_hours == null
-        ? null
-        : grossHours + Math.max(0, Number(event.machine_time_hours) || 0);
+      const hours=event.machine_time_hours;
+      grossHours = grossHours === null || hours == null || String(hours).trim()==='' || !Number.isFinite(Number(hours)) || Number(hours)<0
+        ? null : grossHours + Number(hours);
     }
   } else if (eventId) {
     // A broken physical-event reference is unknown, not zero or legacy labor.

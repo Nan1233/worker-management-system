@@ -302,3 +302,13 @@ test('GC physical deduction snapshot invalid number never turns into zero',()=>{
  assert.equal(r.deductionHours,null);
  assert.equal(r.netHours,null);
 });
+
+test('one shared physical event is counted once across separate worker reports in an aggregation',()=>{
+ const events=new Map([[97,{machine_time_hours:20,physical_deduction_hours:2}]]);
+ const context={seenEvents:new Set(),seenDeductionKeys:new Set()};
+ const worker1=buildGiaCongMachineAccounting({machineLines:[{machine_event_id:97,machine_time_hours:3}]},events,context);
+ const worker2=buildGiaCongMachineAccounting({machineLines:[{machine_event_id:97,machine_time_hours:5}]},events,context);
+ assert.deepEqual([worker1.grossHours,worker1.deductionHours,worker1.netHours],[20,2,18]);
+ assert.deepEqual([worker2.grossHours,worker2.deductionHours,worker2.netHours],[0,0,0]);
+ assert.equal(worker1.deductionHours+worker2.deductionHours,2);
+});
