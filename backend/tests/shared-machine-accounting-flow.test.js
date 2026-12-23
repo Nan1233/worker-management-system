@@ -377,3 +377,27 @@ test('approval GC event relink fails closed for a saved XLBV mapping even after 
   );
   assert.equal(eventReads, 0, 'reject before looking up or writing any machine event');
 });
+
+
+test('approval GC relink rejects an object-form saved XLBV mapping without event lookup', async () => {
+  let calls = 0;
+  const executor = callbackExecutor(() => { calls += 1; return []; });
+  const report = { id: 991, process_id: 1, work_date: '2026-08-12', shift: 'A',
+    extra_data: { xlbv_mapping_v1: null } };
+  const line = { id: 992, machine_id: 5, machine_code: '5', product_code: 'PX', machine_event_id: 123 };
+  const context = { processCode: 'GC', machineByCode: new Map([['5', { max_workers_per_machine: 2 }]]),
+    prefetched: true, eventsById: new Map() };
+  await assert.rejects(
+    () => assertApprovedEventForTempLine(executor, { report, line, context }),
+    error => error.code === 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN' && error.status === 422,
+  );
+  assert.equal(calls, 0, 'presence of saved mapping is sufficient, even when its value is null');
+});
+
+test('approval source carries saved extra_data from locked temp row into event validation', () => {
+  const model = fs.readFileSync(path.join(root, 'models/productionTempApprovalModel.js'), 'utf8');
+  const snapshot = fs.readFileSync(path.join(root, 'services/productionTempApprovalSnapshotService.js'), 'utf8');
+  assert.match(model, /SELECT DISTINCT temp\.\*, w\.user_id AS worker_user_id/);
+  assert.match(model, /validateApprovalSnapshot\(item, connection, standardResolver, tempLinesCache\)/);
+  assert.match(snapshot, /assertApprovedEventForTempLine\(connection, \{ report: item, line, context: eventContext \}\)/);
+});
