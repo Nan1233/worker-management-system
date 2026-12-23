@@ -7,6 +7,8 @@ const {
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
+  strictProcessQuantity,
+  commonHourlyNg,
   normalizeTrainingPercent,
   trainingFactor,
   defectQuantity,
@@ -15,7 +17,13 @@ const {
   calculateAdjustedOutput
 } = require('../../shared/productionMetricPrimitives.cjs');
 
+function isCanReport(report) {
+  const code = String(report.process_code ?? '').trim().toUpperCase();
+  return code === 'CAN' || (!code && Number(report.process_id) === 8);
+}
+
 function calculateNg(report = {}) {
+  if (isCanReport(report)) return commonHourlyNg(report, 'CAN');
   const details = Array.isArray(report.defects) ? report.defects : [];
   if (!details.length) {
     const total = asInteger(report.tt_ng);
@@ -45,10 +53,10 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
-  const ok = asInteger(report.tt_ok);
+  const ok = isCanReport(report) ? strictProcessQuantity(report.tt_ok, 'CAN') : asInteger(report.tt_ok);
   const ng = calculateNg(report);
   const fallbackEnteredOutput = ok !== null && ng.countedNg !== null ? ok + ng.countedNg : null;
-  const enteredOutput = asInteger(report.actual_output ?? fallbackEnteredOutput);
+  const enteredOutput = isCanReport(report) ? strictProcessQuantity(report.actual_output, 'CAN') : asInteger(report.actual_output ?? fallbackEnteredOutput);
   const hasSnapshotField = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasSnapshotField && (report.training_percent_snapshot === null || report.training_percent_snapshot === undefined || String(report.training_percent_snapshot).trim() === '');
   const trainingPercent = snapshotMissing
@@ -59,7 +67,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const initialAdjustedOutput = calculateAdjustedOutput({
+  const initialAdjustedOutput = isCanReport(report) ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
