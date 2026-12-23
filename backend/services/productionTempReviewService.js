@@ -257,26 +257,6 @@ function approvalQueueIds(targets) {
     .sort((a, b) => a - b);
 }
 
-async function loadAlreadyApproved(reportIds) {
-  const ids = [...new Set((Array.isArray(reportIds) ? reportIds : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
-  if (!ids.length) return null;
-  const [rows] = await ReviewModel.findAlreadyApproved(ids);
-  const byTemp = new Map();
-  for (const row of rows || []) {
-    const key = Number(row.source_temp_id);
-    if (!byTemp.has(key)) byTemp.set(key, row);
-  }
-  if (byTemp.size !== ids.length) return null;
-  const approvedIds = ids.map((id) => Number(byTemp.get(id).id));
-  const dates = [...new Set(ids.map((id) => {
-    const value = byTemp.get(id).work_date;
-    return value instanceof Date
-      ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
-      : String(value || "").slice(0, 10);
-  }).filter(Boolean))];
-  return { count: ids.length, temp_ids: ids, approved_ids: approvedIds, dates };
-}
-
 async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
   // Serialize overlapping batches by individual report ID, not the full
   // batch key: [1,2] and [2,3] must not interleave in the same isolate.
@@ -292,8 +272,9 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       .map(Number)
       .filter((id) => Number.isInteger(id) && id > 0))];
 
-    const alreadyApproved = await loadAlreadyApproved(reportIds);
-    if (alreadyApproved) return alreadyApproved;
+    // Never return approved IDs before the model validates the reviewer's
+    // process scope and expected versions. A prior success is not proof that
+    // this caller is authorized to inspect or re-approve those reports.
 
     // All preapproval writes and approved-report writes use ONE database
     // transaction. The approval model supports an externally owned connection
@@ -363,10 +344,8 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       }
       // Read recovery state only AFTER releasing the failed transaction's
       // connection. A one-connection pool would otherwise deadlock here.
-      if (retryableConflict) {
-        const recovered = await loadAlreadyApproved(reportIds);
-        if (recovered) return recovered;
-      }
+      // A lock retry must re-enter the scoped, version-checked approval path.
+      // Do not turn an unscoped approved-report lookup into a success response.
     }
     const error = new Error("Yêu cầu duyệt báo cáo đang bị yêu cầu khác xử lý. Vui lòng thử lại.");
     error.status = 409;
