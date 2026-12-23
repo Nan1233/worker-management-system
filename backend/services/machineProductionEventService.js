@@ -180,10 +180,19 @@ async function lockTempLines(executor, tempLineIds = []) {
   if (!ids.length) return [];
   const placeholders = ids.map(() => '?').join(',');
   const rows = await q(executor, `SELECT ml.id, ml.machine_event_id, ml.machine_id, ml.machine_code, ml.product_code,
-       r.id report_id, r.worker_id, r.process_id, r.work_date, r.shift, r.status
-     FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
+       r.id report_id, r.worker_id, r.process_id, r.work_date, r.shift, r.status,
+       p.process_code, r.extra_data
+     FROM production_temp_machine_lines ml
+     JOIN production_reports_temp r ON r.id=ml.temp_report_id
+     LEFT JOIN processes p ON p.id=r.process_id
      WHERE ml.id IN (${placeholders}) ORDER BY ml.id FOR UPDATE`, ids);
   if (rows.length !== ids.length) throw eventError(422, 'MACHINE_LINE_NOT_FOUND', 'Có dòng máy chờ duyệt không tồn tại');
+  const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+  if (rows.some(row => !row.process_code
+    || String(row.process_code).trim().toUpperCase() === 'XLBV'
+    || Object.prototype.hasOwnProperty.call(parseExtraData(row.extra_data, true), 'xlbv_mapping_v1'))) {
+    throw eventError(422, 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN', 'Không liên kết production event vào báo cáo XLBV hoặc báo cáo không xác định công đoạn');
+  }
   return rows;
 }
 
