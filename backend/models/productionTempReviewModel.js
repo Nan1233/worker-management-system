@@ -14,7 +14,7 @@ async function findLegacyReports(normalized) {
       WHERE t.id IN (${placeholders})
         AND UPPER(COALESCE(t.operation_mode,''))='MACHINE'
         AND UPPER(TRIM(COALESCE(p.process_code,''))) NOT IN ('CVK','XLBV','SX3')
-        AND t.process_id NOT IN (30002,60006)
+        AND COALESCE(CAST(t.extra_data AS CHAR), '') NOT LIKE '%"xlbv_mapping_v1"%'
         AND t.status IN ('pending','need_fix')
         AND NOT EXISTS (SELECT 1 FROM production_temp_machine_lines ml WHERE ml.temp_report_id=t.id)`, normalized);
 }
