@@ -201,8 +201,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         if (!savedMapping(before)) {
           throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Snapshot XLBV đã duyệt không hợp lệ');
         }
-        const boundFields = ['actual_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
-        const numericBoundFields = new Set(['actual_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng']);
+        const boundFields = ['total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
+        const numericBoundFields = new Set(['total_time', 'actual_time', 'deduction_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng']);
         const boundFieldChanged = boundFields.some(key => numericBoundFields.has(key)
           ? Number(validation.normalized[key]) !== Number(before[key])
           : String(validation.normalized[key] ?? '') !== String(before[key] ?? ''));
