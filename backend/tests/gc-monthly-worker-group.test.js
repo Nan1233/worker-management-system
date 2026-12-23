@@ -9,3 +9,17 @@ test('GC monthly counts group attendance once without dropping credited output',
  assert.equal(result.worker_deduction_hours,2);
  assert.equal(result.report_count,2);
 });
+
+
+test('GC monthly projection rejects impossible worker deduction independently of physical events',()=>{
+ const {gcMonthlyWorkerProjection}=require('../services/gcMonthlyAccountingData');
+ for(const alias of ['r','pr']){
+  const sql=gcMonthlyWorkerProjection(alias);
+  const clauses=sql.split(' AS worker_participation_hours,');
+  assert.equal(clauses.length,2);
+  assert.match(clauses[1],/g\.worker_total_hours IS NULL/);
+  assert.match(clauses[1],/g\.worker_deduction_hours IS NULL/);
+  assert.match(clauses[1],/g\.worker_deduction_hours>g\.worker_total_hours/);
+  assert.match(clauses[1],/ELSE (?:r|pr)\.deduction_time END AS worker_deduction_snapshot/);
+ }
+});
