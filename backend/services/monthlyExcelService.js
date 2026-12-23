@@ -39,6 +39,19 @@ const buildGiaCongMachineAccounting = (report, eventMap, context) => {
     };
 };
 
+// Read official physical details once per batch, without participant joins or coercion.
+const loadPhysicalEventDefects = async (eventIds, read = query) => {
+    const ids = [...new Set(eventIds)];
+    if (!ids.length) return [];
+    const rows = await read(
+        `SELECT machine_event_id, defect_type_id, responsible_worker_id, quantity
+           FROM machine_production_event_defects
+          WHERE machine_event_id IN (${ids.map(() => '?').join(',')})
+          ORDER BY machine_event_id, id`, ids);
+    if (!Array.isArray(rows)) throw new TypeError('Physical event defect reader returned invalid rows');
+    return rows;
+};
+
 const mapDetails = (rows, reportIds, valueMapper) => {
     const result = new Map();
     reportIds.forEach((id) => result.set(Number(id), []));
@@ -105,6 +118,7 @@ const loadMonthReports = async (yearMonth) => {
 
     reports.deductionTypes = deductionTypes;
     reports.defectTypes = defectTypes;
+    reports.physicalEventDefects = [];
     if (!reportIds.length) return reports;
 
     const placeholders = reportIds.map(() => "?").join(",");
@@ -158,6 +172,10 @@ const loadMonthReports = async (yearMonth) => {
     }
     const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
     const machineEventMap = new Map(machineEventRows.map((row) => [Number(row.id), row]));
+    const gcReportIds = new Set(reports.filter(report => String(report.process_code || '').trim().toUpperCase() === 'GC').map(report => Number(report.id)));
+    const gcEventIds = machineLineRows.filter(line => gcReportIds.has(Number(line.report_id)))
+        .map(line => Number(line.machine_event_id)).filter(id => machineEventMap.has(id));
+    reports.physicalEventDefects = await loadPhysicalEventDefects(gcEventIds);
     reports.forEach((report) => {
         const id = Number(report.id);
         report.deductions = deductions.get(id) || [];
@@ -224,7 +242,8 @@ const buildMonthlyWorkbookInternal = async (yearMonth) => {
     const reports = await loadMonthReports(yearMonth);
     const result = await buildCommonProcessMonthlyWorkbook(reports, yearMonth, {
         deductionTypes: reports.deductionTypes || [],
-        defectTypes: reports.defectTypes || []
+        defectTypes: reports.defectTypes || [],
+        physicalEventDefects: reports.physicalEventDefects
     });
 
     if (process.env.KTC_DEBUG_EXPORTS === "true") console.log("[KTC] Monthly Excel updated", { archivePath: result.archivePath, layout: result.layout });
