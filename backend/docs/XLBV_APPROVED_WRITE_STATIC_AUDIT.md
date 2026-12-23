@@ -49,3 +49,25 @@ Scope: `release/ktc-unified`, cumulative commits 200–203. This is a static ins
 - No other direct approved-parent DML was identified in the inspected SQL files by the multiline pattern.
 - Re-inspected **103** non-test `backend/scripts` / `scripts` JS/CJS files with whitespace-tolerant multiline DML matching; no exact-table direct DML identified. This does not exclude dynamic table-name construction, aliases, imported execution helpers or external SQL.
 - No SQL or migration was executed. Historical unmapped XLBV rows remain explicitly unresolved. Do not classify repository-wide runtime correctness as proven by source-only review.
+
+## Follow-up disposition — source-only, commits 221–223
+
+The following additional paths were read against the current Unified branch:
+`backend/models/productionModel.js`, `backend/services/approvedReportExcelCreateService.js`,
+`backend/services/approvedReportEditService.js`, `backend/services/approvedReportRestoreService.js`,
+`backend/services/productionTempApprovalSnapshotService.js`,
+`backend/services/productionTempSubmissionService.js`,
+`backend/services/commonProcessExcelRowValues.js`,
+`backend/controllers/dashboardController.js`, and
+`backend/controllers/productionController.js`.
+
+- Approved edit now protects saved standard-version and machine-standard references as well as mapped hours, quantities, date and shift.
+- Approved restore rejects process identity drift and requires a target mapping consistent with the target approved snapshot.
+- Legacy approved writes now reject rows carrying `xlbv_mapping_v1` even when the joined process code is no longer XLBV, and reject missing process identity.
+- Common-process Excel no longer assumes process ID 6 is XLBV; it treats an explicit saved mapping as XLBV-sensitive, and invalid saved mappings remain unresolved rather than becoming ordinary numeric output.
+- Direct Excel approved creation of XLBV is rejected; new XLBV must enter through the classified temp submission and approval path.
+- The approved historical-data policy implemented in source is **fail closed, not backfill**: missing or inconsistent mappings are excluded from numeric XLBV saved summaries and rejected for mutation; they are not assigned a guessed DIRECT/INDIRECT/OUTSIDE class. A recovery or backfill requires separately approved historical source evidence and an explicit migration decision. This is a description of current safety behavior, **not** evidence that a business owner authorized any backfill.
+
+### Remaining evidence boundaries
+
+The earlier complete literal-SQL inspection covered backend runtime JS and SQL/script inventory, but not a formally complete dynamic-SQL call graph for every repo directory or external DB writers. Source-only review cannot establish live database state, historical row counts, or deployed runtime behavior. The U08 B04 source checkpoint records shared V6 renderer parity as SOURCE_PASS, not rendered-byte/template parity; U08 as a whole is not SOURCE_CLOSED. Do not equate this static inventory with full U01–U16 acceptance.
