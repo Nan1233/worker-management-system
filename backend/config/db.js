@@ -317,6 +317,14 @@ function createCloudflareConnection() {
       }
       return closePromise;
     },
+    // An ambiguous COMMIT/ROLLBACK must never cause release() to issue
+    // another rollback against an unknown remote transaction outcome.
+    // This Cloudflare connection is request-local, not a pooled mysql2 socket.
+    destroy() {
+      closed = true;
+      transaction = null;
+      closePromise = Promise.resolve();
+    },
     async end() {
       return connection.release();
     },
