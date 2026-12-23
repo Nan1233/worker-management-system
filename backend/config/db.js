@@ -208,7 +208,7 @@ function createCloudflareConnection() {
   let queryQueue = Promise.resolve();
 
   async function executeRaw(sql, params = []) {
-    if (closed) throw new Error("Database connection đã được đóng");
+    if (closed || uncertainTransaction) throw new Error("Database connection đã đóng hoặc transaction outcome chưa xác định");
     try {
       const control = String(sql || "").trim().replace(/;\s*$/, "").toUpperCase();
       if (["START TRANSACTION", "BEGIN", "COMMIT", "ROLLBACK"].includes(control)) {
@@ -272,6 +272,7 @@ function createCloudflareConnection() {
     },
     async commit(callback) {
       const promise = (async () => {
+        if (uncertainTransaction) throw new Error("Transaction outcome chưa xác định; không được COMMIT lại");
         if (!transaction) throw new Error("Không có transaction đang mở");
         const current = transaction;
         try {
