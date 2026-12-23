@@ -22,8 +22,15 @@ function isCanReport(report) {
   return code === 'CAN' || (!code && [8, 60002].includes(Number(report.process_id)));
 }
 
+function hourlyProcessCode(report) {
+  if (isCanReport(report)) return 'CAN';
+  const code = String(report.process_code ?? '').trim().toUpperCase();
+  return code === 'EP' || (!code && [7, 60003].includes(Number(report.process_id))) ? 'EP' : null;
+}
+
 function calculateNg(report = {}) {
-  if (isCanReport(report)) return commonHourlyNg(report, 'CAN');
+  const hourlyCode = hourlyProcessCode(report);
+  if (hourlyCode) return commonHourlyNg(report, hourlyCode);
   const details = Array.isArray(report.defects) ? report.defects : [];
   if (!details.length) {
     const total = asInteger(report.tt_ng);
@@ -49,14 +56,15 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 }
 
 function calculateProductionMetrics(report = {}, settings = {}) {
-  const resolved = resolveSettings(isCanReport(report) ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
+  const hourlyCode = hourlyProcessCode(report);
+  const resolved = resolveSettings(hourlyCode ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
   const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
-  const ok = isCanReport(report) ? strictProcessQuantity(report.tt_ok, 'CAN') : asInteger(report.tt_ok);
+  const ok = hourlyCode ? strictProcessQuantity(report.tt_ok, hourlyCode) : asInteger(report.tt_ok);
   const ng = calculateNg(report);
   const fallbackEnteredOutput = ok !== null && ng.countedNg !== null ? ok + ng.countedNg : null;
-  const enteredOutput = isCanReport(report) ? strictProcessQuantity(report.actual_output, 'CAN') : asInteger(report.actual_output ?? fallbackEnteredOutput);
+  const enteredOutput = hourlyCode ? strictProcessQuantity(report.actual_output, hourlyCode) : asInteger(report.actual_output ?? fallbackEnteredOutput);
   const hasSnapshotField = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasSnapshotField && (report.training_percent_snapshot === null || report.training_percent_snapshot === undefined || String(report.training_percent_snapshot).trim() === '');
   const trainingPercent = snapshotMissing
@@ -67,7 +75,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const initialAdjustedOutput = isCanReport(report) ? enteredOutput : calculateAdjustedOutput({
+  const initialAdjustedOutput = hourlyCode ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
