@@ -131,6 +131,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   const reports = await query(
     `SELECT
         pr.id, pr.source_temp_id, pr.worker_id, pr.process_id,
+        wg.worker_total_hours AS worker_group_total_hours, wg.worker_deduction_hours AS worker_group_deduction_hours,
         pr.work_date, ${entryDateSelect},
         temp.created_at AS submitted_at,
         pr.shift, pr.operation_type,
@@ -152,6 +153,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
        LEFT JOIN users u ON u.id = w.user_id
        LEFT JOIN processes p ON p.id = pr.process_id
        LEFT JOIN production_reports_temp temp ON temp.id = pr.source_temp_id
+       LEFT JOIN gc_worker_report_groups wg ON p.process_code='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND wg.work_date=pr.work_date AND wg.shift=pr.shift AND wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
       WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
         AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
         AND pr.work_date >= ? AND pr.work_date < ?
