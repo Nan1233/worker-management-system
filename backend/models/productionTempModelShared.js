@@ -194,7 +194,9 @@ const rollback = async (connection) => {
         // The original SQL error is already observed by its caller; rollback must still be attempted.
     }
     return new Promise((resolve) => connection.rollback((error) => {
-        connection.__ktcTransactionActive = false;
+        // A failed rollback acknowledgment leaves the transaction outcome
+        // unknown. Keep the active marker so callers can discard the handle.
+        if (!error) connection.__ktcTransactionActive = false;
         transactionQueues.delete(connection);
         resolve(error ? { ok: false, error } : { ok: true });
     }));
