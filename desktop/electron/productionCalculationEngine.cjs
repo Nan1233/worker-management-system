@@ -6,6 +6,7 @@ const {
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
+  asProcessQuantity,
   strictProcessQuantity,
   commonHourlyNg,
   normalizeTrainingPercent,
@@ -23,17 +24,39 @@ function normalizeCode(value) {
   return String(value ?? '').trim().toUpperCase();
 }
 
+function explicitK2Shortage(report) {
+  if (normalizeCode(report.process_code) !== 'K2' && Number(report.process_id) !== 5) return null;
+  let extra = report.extra_data;
+  if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { throw new Error('Invalid K2 metadata'); } }
+  if (!extra || !Object.prototype.hasOwnProperty.call(extra,'k2_shortage_hours')) return null;
+  const f = extra.k2_shortage_hours;
+  if (typeof f !== 'number' || !Number.isFinite(f) || f < 0 || f > 12) throw new Error('Invalid K2 shortage hours');
+  return f;
+}
+// Export and snapshot consumers may supply only the numeric process ID.
+function resolveHourlyProcessCode(report) {
+  const code = normalizeCode(report.process_code);
+  return [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : Number(report.process_id) === 5 ? 'K2' : Number(report.process_id) === 4 ? 'K1' : code;
+}
+
 function isCanReport(report) {
   const code = String(report.process_code ?? '').trim().toUpperCase();
   return code === 'CAN' || (!code && [8, 60002].includes(Number(report.process_id)));
 }
 
 function calculateNg(report = {}) {
-  if (isCanReport(report)) return commonHourlyNg(report, 'CAN');
+  const processCode = resolveHourlyProcessCode(report);
   const details = Array.isArray(report.defects) ? report.defects : [];
-  const databaseNg = asInteger(report.tt_ng);
-  if (!details.length) return { allNg: databaseNg, countedNg: databaseNg };
-  const detailNg = details.reduce((sum, item) => sum + defectQuantity(item), 0);
+  if (['CAN','EP'].includes(processCode)) return commonHourlyNg(report,processCode);
+  const databaseNg = asProcessQuantity(report.tt_ng,processCode);
+  if (!details.length) return { allNg: databaseNg, countedNg: databaseNg, ...(explicitK2Shortage(report)!==null ? {detailNg:0} : {}) };
+  const detailNg = processCode==='CAN'
+    ? details.reduce((sum,item)=>sum+Math.round(defectQuantity(item,'CAN')*100),0)/100
+    : details.reduce((sum,item)=>sum+defectQuantity(item,processCode),0);
+  if (explicitK2Shortage(report) !== null) {
+    const counted = details.reduce((sum,item)=>sum+(['TÁI ĐI CVN','KQD'].includes(String(item.defect_name ?? item.defect_type_name ?? '').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase()) ? 0 : defectQuantity(item)),0);
+    return {allNg: databaseNg === null ? counted : databaseNg, countedNg: databaseNg === null ? counted : databaseNg, detailNg};
+  }
   const allNg = databaseNg === null ? detailNg : databaseNg;
   return { allNg, countedNg: allNg, detailNg };
 }
@@ -42,6 +65,13 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
   // For approved database reports, actual_time is an immutable DB snapshot.
   // Never recompute it from working/deduction hours for Excel export.
   const databaseActualTime = asNumber(report.actual_time);
+  const f = explicitK2Shortage(report);
+  if (f !== null) {
+    const v = asNumber(report.total_time);
+    const w = v === null ? null : v-f;
+    if (w === null || w < 0 || v > 12 || (databaseActualTime !== null && Math.abs(databaseActualTime-w)>.02)) throw new Error('K2 V-F does not match stored W');
+    return w;
+  }
   if (databaseActualTime !== null) return databaseActualTime;
 
   const resolved = resolveSettings(settings);
@@ -67,6 +97,7 @@ function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, setting
 
 function calculateProductionMetrics(report = {}, settings = {}) {
   const resolved = resolveSettings(settings);
+  const processCode = resolveHourlyProcessCode(report);
   const sx3=normalizeCode(report.process_code)==='SX3'||Number(report.process_id)===9;
   const savedQuantity=value=>{
     if (!['number','string'].includes(typeof value)||!/^\d+(?:\.0+)?$/.test(String(value).trim())) return null;
@@ -78,10 +109,11 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   // the approved production_reports record.
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
-  const actualTime = asNumber(report.actual_time);
-  const ok = isCanReport(report) ? strictProcessQuantity(report.tt_ok, 'CAN') : sx3?savedQuantity(report.tt_ok):asInteger(report.tt_ok);
+  const actualTime = explicitK2Shortage(report) !== null ? calculateActualTime(report,settings) : asNumber(report.actual_time);
+  const commonHourly = ['CAN','EP'].includes(processCode);
+  const ok = commonHourly ? strictProcessQuantity(report.tt_ok,processCode) : sx3?savedQuantity(report.tt_ok):asProcessQuantity(report.tt_ok,processCode);
   const ng = sx3?{allNg:savedQuantity(report.tt_ng),countedNg:savedQuantity(report.tt_ng)}:calculateNg(report);
-  const enteredOutput = isCanReport(report) ? strictProcessQuantity(report.actual_output, 'CAN') : sx3?savedQuantity(report.actual_output):asInteger(report.actual_output);
+  const enteredOutput = commonHourly ? strictProcessQuantity(report.actual_output,processCode) : sx3?savedQuantity(report.actual_output):asProcessQuantity(report.actual_output,processCode);
   const hasTrainingSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasTrainingSnapshot
     && (report.training_percent_snapshot === null
@@ -107,7 +139,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
 
-  const adjustedOutput = ['MAI','DO'].includes(normalizeCode(report.process_code)) ? asNumber(report.actual_output) : (sx3 || isCanReport(report))?enteredOutput:calculateAdjustedOutput({
+  const isInspection = ['K1','K2'].includes(processCode);
+  const adjustedOutput = ['MAI','DO'].includes(normalizeCode(report.process_code)) ? asNumber(report.actual_output) : (sx3 || isInspection || commonHourly)?enteredOutput:calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -148,6 +181,15 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   // The historical training factor applies to the worker plan exactly once.
   if (normalizeCode(report.process_code) === 'GC' && !isGcMachineReport) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
+  }
+
+  if (isInspection) {
+    ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor,output:adjustedOutput}));
+  }
+
+  if (commonHourly) {
+    ({plannedOutput, achievement} = calculateMaiDoTarget({hours:actualTime,hourlyStandard:standard,factor:1,output:enteredOutput}));
+    outputPerHour = actualTime > 0 && enteredOutput !== null ? enteredOutput / actualTime : null;
   }
 
   if(sx3){
