@@ -97,3 +97,7 @@ The Excel line parser previously read `deductions_json ?? deductions`, while the
 ## GC MACHINE line target rounding — static parity fix (commit 172)
 
 The Web Excel row used generic `calculateMaiDoTarget` without per-machine-line rounding, whereas the shared Desktop/Backend GC MACHINE primitive `calculateGcMachineLineTarget` rounds each line and GC Monthly uses that primitive for zeroed MACHINE parent lines. Web Excel now uses the shared GC line target for GC MACHINE rows and derives achievement from the same rounded denominator. GC PRODUCT and non-GC plans retain their existing formulas. Unknown physical-event worker allocation remains null. This is source-only; runtime not verified.
+
+## GC PRODUCT vs MACHINE expansion boundary — source correction (commit 173)
+
+The Web Excel expansion previously expanded any GC report with `machineLines`, including GC PRODUCT parent worker reports carrying auxiliary machine references. This could duplicate an approved PRODUCT worker snapshot and contradict Desktop/Backend operation-mode routing. The expansion now applies only to explicit GC MACHINE; GC PRODUCT remains its parent report, while GC MACHINE missing-line handling is unchanged. This is static source review only, not runtime certification.

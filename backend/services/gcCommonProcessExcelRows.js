@@ -131,10 +131,14 @@ function expandGiaCongMachineLines(reports) {
   for (const report of reports || []) {
     const lines = Array.isArray(report.machineLines) ? report.machineLines.slice() : [];
 
-    if (!isGiaCongProcess(report) || lines.length === 0) {
+    // Only GC MACHINE has per-worker machine lines to expand. GC PRODUCT
+    // remains an approved parent worker report even if it carries auxiliary
+    // machine references; expanding those would duplicate its worker output.
+    const gcMachine = isGiaCongProcess(report)
+      && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';
+    if (!gcMachine || lines.length === 0) {
       // Missing GC MACHINE worker lines must not adopt parent/physical totals.
-      const missingGcMachine = isGiaCongProcess(report)
-        && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';
+      const missingGcMachine = gcMachine;
       expanded.push(missingGcMachine ? {
         ...report, _gcMachineLineMissing: true,
         excelExportTimes: { hasMachine: true, totalHours: null, actualHours: null,
