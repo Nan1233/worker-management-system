@@ -645,6 +645,8 @@ module.exports = {
 
     const connection = await getConnection();
     const postCommitNotifications = [];
+    let commitAttempted = false;
+    let discardConnection = false;
     try {
       await beginTransaction(connection);
       const { sql: selectionSql, params: selectionParams } = buildRejectionScopeQuery(reportIds, reviewerId, isAdmin);
@@ -660,14 +662,35 @@ module.exports = {
         await AuditService.logActivity(buildRejectedReportActivity(row, cleanReason, reviewerId), connection);
         postCommitNotifications.push(buildRejectedReportNotification(row, cleanReason));
       }
+      commitAttempted = true;
       await commit(connection);
-      await deliverRejectedPostCommitNotifications(postCommitNotifications);
+      try {
+        await deliverRejectedPostCommitNotifications(postCommitNotifications);
+      } catch (notificationError) {
+        // Notifications are not part of the committed rejection transaction.
+        console.error('[KTC] Rejected post-commit notification failed', notificationError);
+      }
       return buildRejectionBatchResult(rows);
     } catch (error) {
-      await rollbackReviewTransaction(connection, error);
+      if (commitAttempted) {
+        discardConnection = true;
+        const conflict = new Error('Chưa xác nhận được kết quả COMMIT từ chối; cần kiểm tra trạng thái trước khi thử lại.');
+        conflict.status = 409;
+        conflict.code = 'REJECTION_COMMIT_OUTCOME_UNKNOWN';
+        conflict.isPublic = true;
+        conflict.cause = error;
+        throw conflict;
+      }
+      try {
+        await rollbackReviewTransaction(connection, error);
+      } catch (rollbackError) {
+        discardConnection = true;
+        throw rollbackError;
+      }
       throw error;
     } finally {
-      await connection.release();
+      if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+      else connection.release();
     }
   },
 };
