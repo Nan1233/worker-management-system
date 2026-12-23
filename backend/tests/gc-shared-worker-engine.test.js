@@ -20,3 +20,35 @@ test('GC shared engine preserves unknown inputs and explicit zero',()=>{
   for(const engine of [backend,desktop]){const m=engine.calculateProductionMetrics(report,settings);assert.equal(m.plannedOutput,plan);assert.equal(m.enteredOutput,output);assert.equal(m.trainingSnapshotAvailable,snapshot!==null&&snapshot<=100);}
  }
 });
+
+// The physical machine snapshot is not the Worker credit source, even when present.
+test('GC MACHINE worker metrics win over unrelated physical machinePerformance snapshot',()=>{
+ const report={process_code:'GC',operation_mode:'MACHINE',training_percent_snapshot:50,
+  actual_time:0,actual_output:0,tt_ok:0,tt_ng:0,
+  machinePerformance:{machine_count:1,maximum_output:9999,counted_output:8888,machine_time_hours:12},
+  machineLines:[{machine_time_hours:2,deduction_time_hours:0.5,standard_output:100,ok_quantity:100,ng_quantity:5}]};
+ const settings={apply_training_percent:1};
+ const backendMetrics=backend.calculateProductionMetrics(report,settings);
+ const desktopMetrics=desktop.calculateProductionMetrics(report,settings);
+ for(const key of ['actualTime','enteredOutput','adjustedOutput','plannedOutput','achievement','outputPerHour','ok','allNg']){
+  assert.equal(backendMetrics[key],desktopMetrics[key],key);
+ }
+ assert.equal(backendMetrics.actualTime,1.5);
+ assert.equal(backendMetrics.enteredOutput,105);
+ assert.equal(backendMetrics.plannedOutput,75);
+ assert.equal(backendMetrics.hasMachinePerformance,false);
+ assert.equal(backendMetrics.physicalOutput,null);
+ assert.equal(backendMetrics.physicalCapacity,null);
+});
+
+test('GC MACHINE unknown worker line cannot fall through to physical capacity',()=>{
+ const report={process_code:'GC',operation_mode:'MACHINE',training_percent_snapshot:100,
+  machinePerformance:{machine_count:1,maximum_output:5000,counted_output:4000},
+  machineLines:[{machine_time_hours:null,deduction_time_hours:0,standard_output:100,ok_quantity:1,ng_quantity:0}]};
+ const b=backend.calculateProductionMetrics(report,{apply_training_percent:1});
+ const d=desktop.calculateProductionMetrics(report,{apply_training_percent:1});
+ assert.equal(b.plannedOutput,null);
+ assert.equal(b.plannedOutput,d.plannedOutput);
+ assert.equal(b.enteredOutput,1);
+ assert.equal(b.physicalCapacity,null);
+});
