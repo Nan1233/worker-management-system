@@ -184,3 +184,19 @@ test('GC MACHINE explicit line deductions take precedence over malformed unused 
   assert.equal(result.deductionTime, 1);
   assert.equal(result.plannedOutput, 700);
 });
+
+test('GC MACHINE rejects unsafe aggregate quantity across otherwise safe worker lines', () => {
+  const settings = { apply_training_percent: 0, ng_rate_formula: 'NG_DIV_OK_PLUS_NG' };
+  const line = { machine_time_hours: 8, deduction_time_hours: 0,
+    standard_output: 100, ok_quantity: Number.MAX_SAFE_INTEGER, ng_quantity: 0 };
+  for (const lines of [
+    [{ ...line, ng_quantity: 1 }],
+    [line, { ...line, ok_quantity: 1 }]
+  ]) {
+    const result = shared.calculateGcMachineLineMetrics({ machineLines: lines },
+      settings, 100, 1, false);
+    assert.equal(result.enteredOutput, null);
+    assert.equal(result.adjustedOutput, null);
+    assert.equal(result.achievement, null);
+  }
+});
