@@ -21,7 +21,8 @@ async function findExistingCvkReport({ workerId, workDate, shift, workType }, qu
   // Historical CVK rows can store Xuất and Nhập separately, while the
   // canonical duplicate identity treats both as one Xuất nhập work type.
   const canonical = normalizeNonProductWorkType(workType);
-  const normalizedShift = shift.trim();
+  // Align historical shift matching with canonical logical duplicate identity.
+  const normalizedShift = shift.trim().toUpperCase();
   const aliases = canonical === 'XUẤT NHẬP'
     ? ['XUẤT NHẬP','XUẤT','NHẬP','XUẤT/NHẬP','XUAT NHAP','XUAT','NHAP','XUAT/NHAP']
     : [workType.trim()];
@@ -31,7 +32,7 @@ async function findExistingCvkReport({ workerId, workDate, shift, workType }, qu
     `SELECT id, status, work_date, shift, actual_time, deduction_time, total_time,
             'temp' AS report_type
        FROM production_reports_temp
-      WHERE worker_id=? AND process_id IN (30002, 60006) AND work_date=? AND shift=?
+      WHERE worker_id=? AND process_id IN (30002, 60006) AND work_date=? AND UPPER(TRIM(shift))=?
         AND UPPER(TRIM(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.work_type')), ''))) IN (${placeholders})
         AND status IN ('pending','need_fix')
       ORDER BY id DESC LIMIT 1`,
@@ -43,7 +44,7 @@ async function findExistingCvkReport({ workerId, workDate, shift, workType }, qu
     `SELECT id, status, work_date, shift, actual_time, deduction_time, total_time,
             'approved' AS report_type
        FROM production_reports
-      WHERE worker_id=? AND process_id IN (30002, 60006) AND work_date=? AND shift=?
+      WHERE worker_id=? AND process_id IN (30002, 60006) AND work_date=? AND UPPER(TRIM(shift))=?
         AND UPPER(TRIM(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.work_type')), ''))) IN (${placeholders})
         AND status <> 'deleted'
       ORDER BY id DESC LIMIT 1`,
