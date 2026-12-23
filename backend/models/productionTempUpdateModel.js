@@ -227,7 +227,7 @@ module.exports = {
                     });
                 }
             } else {
-                await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
+                await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], processCode:String(processRows?.[0]?.process_code || '').trim().toUpperCase(), operationMode:String(data.operation_mode ?? current.operation_mode ?? ''), isParallelMachineProcess, excludeTempReportId: id });
             }
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => String(current[field] ?? "") !== String(data[field] ?? ""));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;

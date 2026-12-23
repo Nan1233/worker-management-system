@@ -69,7 +69,7 @@ test('create daily cap excludes deduction time when actual work is exactly 12 ho
   }));
 });
 
-test('GC preflight counts the longest actual machine line, not zero parent actual_time', async () => {
+test('GC preflight counts explicit worker net, not machine line duration', async () => {
   const executor = callbackExecutor((sql) => {
     if (/FROM processes/.test(sql)) return [{ process_code: 'GC' }];
     if (gcAwareHoursQuery.test(sql)) return [{ counted_hours: 10 }];
@@ -78,7 +78,7 @@ test('GC preflight counts the longest actual machine line, not zero parent actua
   await assert.rejects(
     submissionService.enforceDailyWorkerHours({
       worker_id: 17, process_id: 2, process_code: 'GC', work_date: '2026-10-14',
-      actual_time: 0, machine_lines: [],
+      actual_time: 0, worker_total_hours:5, worker_deduction_hours:1, machine_lines: [],
     }, executor, [{ machine_code: '5', actual_time_hours: 3 }, { machine_code: '6', actual_time_hours: 4 }]),
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'
       && error.details?.projected_hours === 14,
@@ -93,7 +93,7 @@ test('existing GC reports use independent group worker hours', async () => {
   });
   await assert.rejects(
     submissionService.enforceDailyWorkerHours({
-      worker_id: 17, process_id: 2, process_code: 'GC', work_date: '2026-10-14', actual_time: 0,
+      worker_id: 17, process_id: 2, process_code: 'GC', work_date: '2026-10-14', actual_time: 0, worker_total_hours:5, worker_deduction_hours:1,
     }, executor, [{ actual_time_hours: 4 }]),
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'
       && error.details?.projected_hours === 13,
@@ -101,7 +101,7 @@ test('existing GC reports use independent group worker hours', async () => {
   assert.ok(executor.statements.some(({ sql }) => /g\.worker_total_hours-g\.worker_deduction_hours/i.test(sql)));
 });
 
-test('edit daily-hours guard excludes the report being edited and counts GC machine-line time', async () => {
+test('edit daily-hours guard excludes the report being edited and counts GC worker attendance', async () => {
   const executor = callbackExecutor((sql) => {
     if (/FROM production_reports pr JOIN processes p/i.test(sql)) return [{ counted_hours: 10 }];
     return [];
@@ -109,7 +109,7 @@ test('edit daily-hours guard excludes the report being edited and counts GC mach
   await assert.rejects(
     updateModel._checkDailyHours(executor, {
       workerId: 17, workDate: '2026-10-14', incomingActualHours: 0,
-      incomingMachineLines: [{ actual_time_hours: 3 }], isGc: true, excludeTempReportId: 44,
+      incomingMachineLines: [{ actual_time_hours: 20 }], incomingWorkerTotalHours:4, incomingWorkerDeductionHours:1, isGc: true, excludeTempReportId: 44,
     }),
     (error) => error.code === 'DAILY_WORKING_HOURS_LIMIT_EXCEEDED'
       && error.details?.projected_hours === 13
