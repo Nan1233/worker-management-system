@@ -223,6 +223,8 @@ async function linkMatchingApprovedMachineEvents(targets, model = ReviewModel, s
     }
   } else {
     const connection = await (acquireConnection || getConnection)();
+    let commitAttempted = false;
+    let discardConnection = false;
     try {
       await beginTransaction(connection);
       const transactionalModel = defaultReviewModel.createReviewModel({
@@ -236,12 +238,34 @@ async function linkMatchingApprovedMachineEvents(targets, model = ReviewModel, s
         error.isPublic = true;
         throw error;
       }
+      commitAttempted = true;
       await commit(connection);
     } catch (error) {
-      await rollback(connection);
+      if (commitAttempted) {
+        discardConnection = true;
+        const conflict = new Error('Không xác nhận được COMMIT liên kết máy; cần kiểm tra dữ liệu trước khi thử lại.');
+        conflict.status = 409;
+        conflict.code = 'MACHINE_EVENT_LINK_COMMIT_UNKNOWN';
+        conflict.isPublic = true;
+        conflict.cause = error;
+        throw conflict;
+      }
+      if (connection.__ktcTransactionActive) {
+        const rolledBack = await rollback(connection);
+        if (!rolledBack?.ok) {
+          discardConnection = true;
+          const conflict = new Error('Không xác nhận được ROLLBACK liên kết máy; cần kiểm tra dữ liệu trước khi thử lại.');
+          conflict.status = 409;
+          conflict.code = 'MACHINE_EVENT_LINK_ROLLBACK_UNKNOWN';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
+        }
+      }
       throw error;
     } finally {
-      connection.release();
+      if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+      else connection.release();
     }
   }
   console.log(`[KTC] Auto-linked ${links.length} approved machine event(s) to temp machine lines`);
