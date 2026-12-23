@@ -231,8 +231,6 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   let plannedOutput = 0;
   let validLineStandards = true;
   let validLineHours = true;
-  if (allowReportFallback && rawReportDeductions.some(item =>
-    asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
   let validLineOk = true;
   let validLineNg = true;
 
@@ -244,9 +242,12 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
       ? parseJsonArray(line.deductions) : parseJsonArray(line.deductions_json);
     const lineDeductions = positiveDetails(rawLineDeductions);
     if (rawLineDeductions.some(item => asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
+    const usesReportFallback = allowReportFallback && !rawLineDeductions.length;
+    if (usesReportFallback && rawReportDeductions.some(item =>
+      asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
     const reportLineDeductions = lineDeductions.length
       ? lineDeductions
-      : (allowReportFallback ? reportDeductions : []);
+      : (usesReportFallback ? reportDeductions : []);
     const detailHours = reportLineDeductions.reduce((sum, item) => sum + item.hours, 0);
     const fallbackHours = Math.max(
       positiveHours(line.deduction_time_hours),
