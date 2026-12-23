@@ -36,3 +36,13 @@ test('duplicate approved reports are counted once and deleted rows excluded',()=
  const [m]=buildMaiDoMonthlySummaries([row,{...row},{...row,id:102,status:'deleted'}]);
  assert.equal(m.report_count,1);assert.equal(m.actual_output,80);
 });
+
+test('MAI DO monthly operational totals preserve saved quantities and net hours',()=>{
+ for(const process_code of ['MAI','DO']){
+ const a={...base,process_code,id:201,actual_time:0,total_time:2,deduction_time:1,tt_ok:78,tt_ng:2};
+ const b={...a,id:202,actual_time:2,total_time:3,actual_output:160,tt_ok:155,tt_ng:5};
+ const [m]=buildMaiDoMonthlySummaries([a,b,a]);
+ assert.deepEqual([m.report_count,m.actual_time,m.total_time,m.deduction_time,m.tt_ok,m.tt_ng,m.output_per_hour],[2,3,5,2,233,7,80]);
+ assert.equal(buildMaiDoMonthlySummaries([{...a,tt_ok:null}])[0].tt_ok,null);
+ }
+});
