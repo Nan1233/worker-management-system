@@ -52,8 +52,10 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
     ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null)
     : Math.min(100, Math.max(0, num(report.training_percent_snapshot ?? report.training_percent ?? 100)));
   const trainingFactor = trainingPercent === null ? null : trainingPercent / 100;
-  const useTrainingPlan = explicitK2 || approvedInspection || ['MAI','DO'].includes(processCode)
-    || (processCode === 'GC' && calculationSettings.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
+  // GC PRODUCT and worker-machine Excel must use the approved training
+  // snapshot in the denominator exactly once, regardless of UI settings.
+  // This is the same saved worker plan as GC Monthly and Desktop.
+  const useTrainingPlan = explicitK2 || approvedInspection || ['MAI','DO','GC'].includes(processCode);
   const target = workerPlan
     ? calculateMaiDoTarget({hours:asNumber(report.actual_time),hourlyStandard:asNumber(report.standard_output),factor:1,output:actual})
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;

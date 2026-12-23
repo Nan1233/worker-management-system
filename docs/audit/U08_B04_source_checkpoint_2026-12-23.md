@@ -73,3 +73,9 @@ The later XLBV-specific dashboard pass could overwrite a GC worker's canonical m
 Reading the GC Excel expansion exposed a remaining fail-open path: malformed explicit `deductions_json` was parsed as an empty array, so missing deduction details could produce a numeric net duration and misleading output. The GC-only Excel expansion now distinguishes missing details (valid empty list) from malformed/non-array details (unknown net/deduction hours); empty/non-numeric individual hours also fail closed. This does not change the generic parser or non-GC behavior.
 
 **Acceptance policy:** Static source reading and cross-caller comparison only; no runtime tests or builds. The audit is not represented as exhaustive while newly identified source defects are being corrected. `DO_NOT_RELEASE` remains in force.
+
+## Source audit follow-up — GC Excel training denominator (commit 168)
+
+Reading the Web Excel row builder against `gcMonthlyScoreSummary.js` and Desktop `productionCalculationEngine.cjs` revealed a source divergence: Web GC used a training-adjusted plan only when `achievement_formula` matched one setting, otherwise computed an untrained plan and multiplied achievement by training, producing a different ratio. GC Excel now always uses the saved training snapshot once in the plan denominator via the shared `calculateMaiDoTarget`, independent of UI calculation settings. This matches the GC worker monthly and Desktop PRODUCT plan contract. Invalid saved training remains unknown; no fallback is introduced.
+
+Static source acceptance only; no tests, build, SQL, migration, deploy, merge, or MAIN/TEST writes. Further caller inspection is needed before claiming exhaustive U08 closure.
