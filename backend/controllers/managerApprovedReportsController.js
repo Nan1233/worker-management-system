@@ -137,8 +137,8 @@ exports.getApprovedReports = async (req, res) => {
          WHERE ${whereSql}`, params);
       const savedRows = rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }));
       const maiDoSummaries = buildMaiDoMonthlySummaries(savedRows);
+      const {gcMachineReports, machineEventsById} = await loadGcMonthlyMachineAccounting(db, savedRows);
       const gcWorkerSummaries = buildGcMonthlyScoreSummaries(savedRows);
-      const {gcMachineReports, machineEventsById} = await loadGcMonthlyMachineAccounting(db, rows);
       const gcMachineSummaries = buildGcMachineMonthlySummaries(gcMachineReports, machineEventsById);
       const totals = new Map();
       for (const report of rows) {
