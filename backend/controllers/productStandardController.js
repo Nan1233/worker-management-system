@@ -8,7 +8,7 @@ const query = (sql, params = []) => db.promise().query(sql, params);
 const GC_NO_STANDARD_LONG_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
 // Cache-key versions deliberately invalidate stale master data after external DB updates.
-const PRODUCT_STANDARD_CACHE_VERSION = "v10";
+const PRODUCT_STANDARD_CACHE_VERSION = "v11";
 
 const loadGcProductStandardsDirect = async (processId, processCode) => {
   const where = processCode
@@ -33,6 +33,7 @@ const loadGcProductStandardsDirect = async (processId, processCode) => {
         END AS work_type,
         ps.product_code,
         ps.standard_output,
+        ps.gc_kqd_first_enabled,
         EXISTS(
           SELECT 1 FROM product_machine_standards pms
           WHERE pms.process_id = ps.process_id
