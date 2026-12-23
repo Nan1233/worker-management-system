@@ -5,6 +5,7 @@ export type ExtraFieldDefinition = {
   required?: boolean;
   placeholder?: string;
   unit?: string;
+  options?: Array<{ value: string; label: string }>;
 };
 
 /**
@@ -30,7 +31,15 @@ export const PROCESS_SPECIFIC_FIELDS: Record<string, ExtraFieldDefinition[]> = {
 
   ep: [],
 
-  bavia: [],
+  bavia: [
+    { key: "xlbv_classification", label: "Loại công việc XLBV", type: "select", required: true, options: [
+      { value: "DIRECT", label: "Trực tiếp (DIRECT)" },
+      { value: "INDIRECT", label: "Gián tiếp (INDIRECT)" },
+      { value: "OUTSIDE", label: "Bên ngoài (OUTSIDE)" },
+    ] },
+    { key: "xlbv_eligible_hours", label: "Giờ đủ điều kiện tính KH (DIRECT)", type: "number", unit: "giờ" },
+    { key: "xlbv_work_description", label: "Mô tả công việc (INDIRECT / OUTSIDE)", type: "text" },
+  ],
 
   sx3: [
     { key: "stop_reason", label: "Lý do dừng máy", type: "text" },
