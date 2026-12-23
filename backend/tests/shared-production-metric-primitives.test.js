@@ -118,3 +118,41 @@ test('inspection uses saved productive hours and training-adjusted plan, not phy
     assert.equal(backend.calculateProductionMetrics({...row,training_percent_snapshot:null}).plannedOutput,null);
   }
 });
+
+test('GC MACHINE worker line rejects fractional and unsafe whole-piece quantities', () => {
+  const base = { machineLines: [{ machine_time_hours: 8, deduction_time_hours: 1,
+    ok_quantity: 10, ng_quantity: 2, standard_output: 100 }] };
+  const settings = { apply_training_percent: 0, ng_rate_formula: 'NG_DIV_OK_PLUS_NG' };
+  const valid = shared.calculateGcMachineLineMetrics(base, settings, 100, 1, false);
+  assert.equal(valid.enteredOutput, 12);
+  assert.equal(valid.actualTime, 7);
+  for (const field of ['ok_quantity', 'ng_quantity']) {
+    for (const invalid of [1.5, -1, Number.MAX_SAFE_INTEGER + 1, 'invalid']) {
+      const result = shared.calculateGcMachineLineMetrics({
+        machineLines: [{ ...base.machineLines[0], [field]: invalid }]
+      }, settings, 100, 1, false);
+      assert.equal(result.enteredOutput, null, field + ':' + invalid);
+      assert.equal(result.achievement, null, field + ':' + invalid);
+    }
+  }
+});
+
+test('GC MACHINE worker credit fails closed on malformed line and single-line fallback deductions', () => {
+  const settings = { apply_training_percent: 0, ng_rate_formula: 'NG_DIV_OK_PLUS_NG' };
+  const line = { machine_time_hours: 8, deduction_time_hours: 1,
+    ok_quantity: 10, ng_quantity: 0, standard_output: 100 };
+  const metric = report => shared.calculateGcMachineLineMetrics(report, settings, 100, 1, false);
+  assert.equal(metric({ machineLines: [line] }).actualTime, 7);
+  for (const malformed of [
+    { machineLines: [{ ...line, deduction_time_hours: 'invalid' }] },
+    { machineLines: [{ ...line, adjustment_minutes: -10 }] },
+    { machineLines: [{ ...line, deductions_json: '[{"hours":-1}]' }] },
+    { machineLines: [{ ...line, deduction_time_hours: 0 }], deductions: [{ hours: 'invalid' }] },
+    { machineLines: [{ ...line, deduction_time_hours: 0 }], deduction_time: 'invalid' }
+  ]) {
+    const result = metric(malformed);
+    assert.equal(result.actualTime, null);
+    assert.equal(result.plannedOutput, null);
+    assert.equal(result.achievement, null);
+  }
+});
