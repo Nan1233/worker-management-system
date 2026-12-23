@@ -1,5 +1,7 @@
 const defaultReviewModel = require("../models/productionTempReviewModel");
 const AuditService = require("./auditService");
+const { getConnection, beginTransaction, commit, rollback, query: transactionQuery } = require("../models/productionTempModelShared");
+const { toDateKey } = require("../utils/dateKey");
 const { createReviewNotificationDelivery } = require("./reviewNotificationService");
 function createReviewService({ executor, acquireConnection, deliverNotifications } = {}) {
   if (Boolean(executor) !== Boolean(acquireConnection)) throw new Error("REVIEW_EXECUTOR_INCOMPLETE");
@@ -163,11 +165,7 @@ async function linkMatchingApprovedMachineEvents(targets) {
   // matched in memory (same rules as the former per-line queries: exact match first, then normalised
   // UPPER(TRIM()) match; exactly one match links, more than one is ambiguous), and all links are written
   // with a single UPDATE.
-  // mysql2 may return DATE columns as Date objects; String(date).slice(0,10)
-  // would produce a weekday prefix instead of YYYY-MM-DD and skip valid events.
-  const dateKey = (value) => value instanceof Date
-    ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
-    : String(value || "").slice(0, 10);
+  // Use the canonical DATE conversion shared with report approval.
   const pending = [];
   for (const line of lines || []) {
     if (line.machine_event_id) continue;
@@ -175,7 +173,7 @@ async function linkMatchingApprovedMachineEvents(targets) {
     const machineCode = String(line.machine_code || line.machine_no || '').split(',')[0].trim();
     const productCode = String(line.product_code || line.product_name || '').split(",")[0].trim();
     if (!machineCode || !productCode) continue;
-    pending.push({ line, machineCode, productCode, workDate: dateKey(line.work_date), shift: String(line.shift || '').trim() });
+    pending.push({ line, machineCode, productCode, workDate: toDateKey(line.work_date), shift: String(line.shift || '').trim() });
   }
   if (!pending.length) return;
 
@@ -185,7 +183,7 @@ async function linkMatchingApprovedMachineEvents(targets) {
   const norm = (value) => String(value ?? "").trim().toUpperCase();
   const links = [];
   for (const { line, machineCode, productCode, workDate, shift } of pending) {
-    const sameSlot = (candidateEvents || []).filter((event) => Number(event.process_id) === Number(line.process_id) && dateKey(event.work_date) === workDate);
+    const sameSlot = (candidateEvents || []).filter((event) => Number(event.process_id) === Number(line.process_id) && toDateKey(event.work_date) === workDate);
     let events = sameSlot.filter((event) => event.machine_code === machineCode && event.product_code === productCode && event.shift === shift).slice(0, 2);
     if (!events.length) {
       events = sameSlot.filter((event) => norm(event.machine_code) === norm(machineCode) && norm(event.product_code) === norm(productCode) && norm(event.shift) === norm(shift)).slice(0, 2);
@@ -201,10 +199,14 @@ async function linkMatchingApprovedMachineEvents(targets) {
   // One UPDATE for all links; per-line values are picked with CASE on the line id.
   // The candidate read is advisory. Commit the guarded bulk UPDATE only if
   // every planned link was written; otherwise roll back even successful rows.
-  const connection = await (acquireConnection || (() => require('../config/db').promise().getConnection()))();
+  const connection = await (acquireConnection || getConnection)();
   try {
-    await connection.beginTransaction();
-    const transactionalModel = defaultReviewModel.createReviewModel(connection);
+    await beginTransaction(connection);
+    // Production connections use callback-style mysql2; adapt to the
+    // promise-tuple contract expected by createReviewModel.
+    const transactionalModel = defaultReviewModel.createReviewModel({
+      query: async (sql, params = []) => [await transactionQuery(connection, sql, params)],
+    });
     const [writeResult] = await transactionalModel.linkMachineEvents(links);
     if (Number(writeResult?.affectedRows) !== links.length) {
       const error = new Error('Báo cáo hoặc liên kết máy đã thay đổi trong lúc chuẩn bị duyệt; vui lòng tải lại');
@@ -213,9 +215,9 @@ async function linkMatchingApprovedMachineEvents(targets) {
       error.isPublic = true;
       throw error;
     }
-    await connection.commit();
+    await commit(connection);
   } catch (error) {
-    await connection.rollback().catch(() => {});
+    await rollback(connection);
     throw error;
   } finally {
     connection.release();
