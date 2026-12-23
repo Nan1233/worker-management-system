@@ -182,6 +182,25 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       validation.normalized.actual_output = output.actualOutput;
     }
 
+    // Approved XLBV v1 metrics are bound to an immutable saved mapping.
+    // Until an owner-approved remapping flow exists, fail closed instead of
+    // silently changing columns while leaving extra_data.xlbv_mapping_v1 stale.
+    if (String(before.process_code || '').trim().toUpperCase() === 'XLBV'
+        || [6, 60004].includes(Number(before.process_id))) {
+      const { savedMapping } = require('../../shared/xlbvSavedSummary.cjs');
+      const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+      const extra = parseExtraData(before.extra_data, true);
+      if (extra.xlbv_mapping_v1 !== undefined) {
+        if (!savedMapping(before)) {
+          throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Snapshot XLBV đã duyệt không hợp lệ');
+        }
+        const boundFields = ['actual_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
+        if (boundFields.some(key => String(validation.normalized[key] ?? '') !== String(before[key] ?? ''))
+            || Object.prototype.hasOwnProperty.call(inputPatch, 'extra_data')) {
+          throw httpError(422, 'XLBV_APPROVED_REMAPPING_REQUIRED', 'Không thể thay đổi số liệu XLBV đã duyệt khi chưa có luồng tạo lại mapping');
+        }
+      }
+    }
     const allowed = ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];
     await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
     const values = allowed.map((key) => validation.normalized[key]);
