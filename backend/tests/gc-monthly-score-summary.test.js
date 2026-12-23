@@ -258,3 +258,11 @@ test('GC dashboard monthly score does not overwrite machine-line-aware planned m
  assert.ok(!source.includes("sumGc(scoped,'actual_time')"));
  assert.ok(source.includes('Preserve the existing machine-line-aware planned minutes projection'));
 });
+
+
+test('GC zeroed MACHINE parent reads credited line output without inventing a plan',()=>{
+ const [summary]=buildGcMonthlyScoreSummaries([{...base,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[{ok_quantity:90,ng_quantity:10},{ok_quantity:45,ng_quantity:5}]}]);
+ assert.equal(summary.actual_output,150);
+ assert.equal(summary.planned_output,null);
+ assert.equal(summary.score,null);
+});

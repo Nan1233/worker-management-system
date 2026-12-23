@@ -65,7 +65,17 @@ function buildGcMonthlyScoreSummaries(rows) {
     const plannedOutput = untrainedPlan !== null && factor !== null
       ? untrainedPlan * factor
       : null;
-    groups.get(key).rows.push({ output, plannedOutput, workerHours, workerDeductionHours });
+    // A zeroed MACHINE parent is not evidence of zero credited production.
+    // Keep nonzero historical snapshots; never infer worker credit from physical events.
+    const zeroedMachineParent = String(row.operation_mode || '').trim().toUpperCase() === 'MACHINE'
+      && hours === 0 && output === 0;
+    const lines = Array.isArray(row.machineLines) ? row.machineLines : [];
+    const lineOutput = zeroedMachineParent ? sumNullable(lines.map(line => {
+      const ok = asNumber(line.ok_quantity);
+      const ng = asNumber(line.ng_quantity);
+      return ok !== null && ng !== null && ok >= 0 && ng >= 0 ? ok + ng : null;
+    })) : output;
+    groups.get(key).rows.push({ output: lineOutput, plannedOutput: zeroedMachineParent ? null : plannedOutput, workerHours, workerDeductionHours });
   }
 
   return [...groups.values()].map(({ rows: reportRows, ...identity }) => {
