@@ -83,10 +83,24 @@ exports.updateUser = async (req,res) => {
     }
     if(processIdsProvided)await validateProcessAssignment(connection,req.user,processIds);
     await connection.beginTransaction(); updateTransaction = true;
+    let effectiveProcessIds = processIds;
+    if(req.user?.role !== 'admin') {
+      const actorIds = new Set(await getActorProcessIds(connection, req.user));
+      const isWorker = found[0].role === 'worker';
+      const targetId = isWorker ? found[0].worker_id : id;
+      const table = isWorker ? 'worker_processes' : 'manager_processes';
+      const field = isWorker ? 'worker_id' : 'manager_id';
+      const [assignments] = await connection.query(`SELECT process_id FROM ${table} WHERE ${field}=?`, [targetId]);
+      const outside = normalizeProcessIds(assignments.map(row => row.process_id)).filter(pid => !actorIds.has(pid));
+      if(outside.length && (Object.keys(payload).length || Object.keys(workerPayload).length)) {
+        throw Object.assign(new Error('Thông tin dùng chung ngoài phạm vi quản lý; cần Admin cập nhật'), {status:403});
+      }
+      if(processIdsProvided) effectiveProcessIds = normalizeProcessIds([...processIds, ...outside]);
+    }
     if(Object.keys(payload).length){const update=buildUpdateSet(payload);await connection.query(`UPDATE users SET ${update.sql} WHERE id=?`,[...update.values,id]);}
     if(found[0].role==='worker'&&'status'in payload)workerPayload.status=payload.status;
     if(found[0].role==='worker'&&Object.keys(workerPayload).length){const update=buildUpdateSet(workerPayload);await connection.query(`UPDATE workers SET ${update.sql} WHERE user_id=?`,[...update.values,id]);}
-    if(processIdsProvided)await replaceProcessAssignments(connection,found[0].role,id,found[0].worker_id,processIds);
+    if(processIdsProvided)await replaceProcessAssignments(connection,found[0].role,id,found[0].worker_id,effectiveProcessIds);
     if(Object.prototype.hasOwnProperty.call(payload,'password')||payload.status==='inactive')await revokeAllUserFamilies(id,{executor:connection});
     if(updateTransaction) { await connection.commit(); updateTransaction = false; }
     clearWorkerProfile(id);deleteCachedAuthUser(id);
