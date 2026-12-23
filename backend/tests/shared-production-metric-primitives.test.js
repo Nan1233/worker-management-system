@@ -46,3 +46,18 @@ test('CAN defect aggregation normalizes process code without changing missing or
     assert.deepEqual(shared.commonHourlyNg({}, code), { allNg: null, countedNg: null });
   }
 });
+
+test('CAN engines preserve approved decimal quantities and reject invalid snapshots', () => {
+  for (const engine of [backend, desktop]) {
+    for (const identity of [{process_code:' can '}, {process_id:8}]) {
+      const report = {...identity, tt_ok:'1.25', tt_ng:'0.15', actual_output:'1.40', actual_time:2, standard_output:1};
+      const metrics = engine.calculateProductionMetrics(report);
+      assert.equal(metrics.ok, 1.25);
+      assert.equal(metrics.allNg, 0.15);
+      assert.equal(metrics.enteredOutput, 1.4);
+      assert.equal(metrics.adjustedOutput, 1.4);
+      assert.equal(engine.calculateProductionMetrics({...report, actual_output:'invalid'}).enteredOutput, null);
+      assert.equal(engine.calculateProductionMetrics({...report, actual_output:0}).enteredOutput, 0);
+    }
+  }
+});
