@@ -19,3 +19,7 @@
 2. A blocker gets one evidence pass. If missing, record required evidence and move to next READY cluster; no speculative business rule changes.
 3. Each commit must fix a concrete source defect or close a defined contract slice. Verify branch HEAD with a non-forced expected-SHA update and re-fetch.
 4. Keep historical overall checkpoint **7/16 SOURCE_CLOSED** until the official Master Plan and full per-milestone source evidence are available. Runtime status remains **UNVERIFIED**.
+
+## SX3 Dashboard source caller closure — unified commit 180
+
+Static caller audit identified that `sx3_monthly_summary` preserved unknown output/target and unavailable score, but the top-level `worker_summary` still exposed legacy SQL zero-coerced quantities for SX3-only workers. Dashboard now projects SX3-only worker output, target and completion from the canonical monthly summaries, with `score:null`, only when monthly report-count coverage equals the worker's approved scoped report count. Mixed non-GC workers are intentionally not rewritten without a complete canonical reconciliation; mixed GC workers remain under the existing GC reconciliation. The Desktop engine and Web Excel already derive SX3 quantities and target from approved snapshots; no independent renderer change is justified. Static-only; runtime unverified.

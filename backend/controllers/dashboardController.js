@@ -136,6 +136,29 @@ exports.getSummary = async (req, res, next) => {
       item.gc_source=!covered?'MIXED_PROCESS_INCOMPLETE':mixed
         ?'MIXED_PROCESS_MONTHLY_CANONICAL':'GC_MONTHLY_CANONICAL';
     }
+    // SX3 has its own approved monthly target/quantity contract and no score.
+    // The legacy worker_summary SQL cannot represent its null/unknown values.
+    // Reconcile SX3-only workers; leave mixed non-GC workers untouched until
+    // every process in their scope has a canonical worker-month projection.
+    const sx3ByWorker=new Map();
+    for(const row of payload.data.sx3_monthly_summary){
+      const id=Number(row.worker_id);
+      if(!sx3ByWorker.has(id))sx3ByWorker.set(id,[]);
+      sx3ByWorker.get(id).push(row);
+    }
+    for(const item of payload.data.worker_summary){
+      if(item.gc_source)continue;
+      const months=sx3ByWorker.get(Number(item.worker_id));
+      if(!months?.length)continue;
+      const count=months.reduce((n,row)=>n+Number(row.report_count||0),0);
+      if(count!==Number(item.report_count))continue;
+      item.actual_output=sumGc(months,'actual_output');
+      item.planned_output=sumGc(months,'planned_output');
+      item.completion_percent=item.actual_output===null||!(item.planned_output>0)
+        ?null:item.actual_output/item.planned_output*100;
+      item.score=null;
+      item.sx3_source='SX3_MONTHLY_CANONICAL';
+    }
     const selectedCode=String(processes.find(p=>Number(p.id)===selectedProcessId)?.process_code||"").trim().toUpperCase();
     // Use the same approved, scoped and split-parent-filtered rows as other dashboard KPIs.
     if(selectedCode==='XLBV'||selectedProcessId===null){
