@@ -81,7 +81,9 @@ async function findMachineLines(ids) {
        JOIN production_reports_temp r ON r.id=ml.temp_report_id
        JOIN processes p ON p.id=r.process_id
       WHERE r.id IN (${placeholders}) AND r.status IN ('pending','need_fix')
-        AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'`, ids);
+        AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
+        -- A drifted XLBV mapping must never be linked to a GC event.
+        AND COALESCE(CAST(r.extra_data AS CHAR), '') NOT LIKE '%"xlbv_mapping_v1"%'`, ids);
 }
 
 async function findApprovedEvents(processIds, workDates) {
