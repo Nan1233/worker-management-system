@@ -10,6 +10,9 @@ const { parseExcelDetailArray } = require('./excelDetailArray');
 
 const { trainingFactor } = require('../utils/trainingPercent');
 const { asNumber, calculateGcMachineLineTarget } = require('../../shared/productionMetricPrimitives.cjs');
+
+// Immutable snapshots take precedence; preserve the existing legacy export fallback.
+const reportTrainingFactor = report => trainingFactor(report.training_percent_snapshot ?? report.training_percent);
 const nullableQuantity = value => { const n = asNumber(value); return n === null || n < 0 ? null : Math.round(n); };
 
 const toNumber = (value) => {
@@ -93,7 +96,7 @@ function machineLineRow(report, line, reportLevelDeductions = [], allowReportTot
     totalHours: machineHours === null ? null : round2(machineHours),
     workedHours: workedHours === null ? null : round2(workedHours),
     deductionHours: round2(deductionHours),
-    standard: workedHours === null || lineStandard === null || lineStandard < 0 ? null : calculateGcMachineLineTarget(lineStandard, workedHours, trainingFactor(report.training_percent)),
+    standard: workedHours === null || lineStandard === null || lineStandard < 0 ? null : calculateGcMachineLineTarget(lineStandard, workedHours, reportTrainingFactor(report)),
     ok, ng, tt: ok === null || ng === null ? null : ok + ng,
     deductions, defects, warnings
   };
@@ -121,7 +124,7 @@ function manualRow(report) {
     totalHours: round2(totalHours),
     workedHours: round2(workedHours),
     deductionHours: round2(deductionHours),
-    standard: Math.round(Math.max(0, toNumber(report.standard_output)) * workedHours * trainingFactor(report.training_percent)),
+    standard: Math.round(Math.max(0, toNumber(report.standard_output)) * workedHours * reportTrainingFactor(report)),
     ok, ng, tt: ok + ng,
     deductions, defects, warnings
   };
