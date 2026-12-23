@@ -36,3 +36,13 @@ The Backend and Desktop production metric engines now reuse `missingGcMachineWor
 ## Independent MAI/DO monthly-vs-Excel source parity
 
 For approved MAI and DO, the common-process Excel row now uses saved historical output, standard and training snapshots with null-preserving semantics, matching the existing Backend monthly summary. Missing standard/training/output is not silently replaced with zero or a 100% training fallback. Other process codes and unapproved/legacy synthetic rows retain their existing behavior. Regression authored only; no execution or DB change.
+
+## Source-only final review — 2026-12-23, unified commits 158–163
+
+- GC monthly zeroed MACHINE parent with linked physical event no longer attributes shared machine TT or KH to each worker. Without a worker-specific allocation both stay unknown, not zero.
+- GC monthly physical plan no longer parses worker-level parent deduction details; only explicit machine-line details contribute.
+- GC physical accounting preserves explicit invalid line deductions instead of replacing them with legacy report fallback.
+- Web common-process Excel now preserves unknown/invalid machine duration, deductions, line standard, output, and saved training snapshot; GC achievement and NG ratio do not silently become zero when inputs are unknown.
+- Dashboard still exposes a separate legacy SQL worker_summary projection. Its line-derived plan is not yet proven equivalent to canonical GC monthly plan, and runtime/schema acceptance is deliberately deferred.
+
+**Gate: SOURCE_REVIEW_IN_PROGRESS / DO_NOT_RELEASE.** No tests, builds, SQL, migrations, deployment or MAIN/TEST writes were performed. Source-only inspection cannot establish Desktop/Web workbook output parity or live data correctness. Do not mark U08 SOURCE_CLOSED while the legacy Dashboard projection is still divergent.

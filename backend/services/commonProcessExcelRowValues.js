@@ -59,10 +59,10 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
     : useTrainingPlan ? calculateMaiDoTarget({hours:actualTime,hourlyStandard:standardRate,factor:trainingFactor,output:actual}) : null;
   const gcUnknownTime = gcMachine && actualTime == null;
   const standard = gcMissingLines ? null : sx3 ? (standardRate===null||savedNumber(report.actual_time)===null||savedTraining===null||savedTraining>100?null:standardRate*savedNumber(report.actual_time)*savedTraining/100) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.plannedOutput??null) : workerPlan || useTrainingPlan ? target.plannedOutput : standardRate * actualTime;
-  const achievement = gcMissingLines ? null : sx3 ? (standard===null||actual===null||standard<=0?null:actual/standard) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (standard > 0 ? (actual / standard) * trainingFactor : 0);
+  const achievement = gcMissingLines ? null : sx3 ? (standard===null||actual===null||standard<=0?null:actual/standard) : gcUnknownTime ? null : unresolvedXlbv ? (projection?.achievement??null) : workerPlan || useTrainingPlan ? target.achievement : (processCode === 'GC' && (standard === null || actual === null || trainingFactor === null || standard <= 0) ? null : standard > 0 ? (actual / standard) * trainingFactor : 0);
   const ok = gcMissingLines ? null : sx3 ? strictProcessQuantity(report.tt_ok,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ok,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ok,quantityCode) : num(report.tt_ok);
   const ng = gcMissingLines ? null : sx3 ? strictProcessQuantity(report.tt_ng,'SX3') : unresolvedXlbv ? strictProcessQuantity(report.tt_ng,'XLBV') : workerPlan ? strictProcessQuantity(report.tt_ng,quantityCode) : num(report.tt_ng);
-  const ngRate = gcMissingLines ? null : actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv || sx3 ? null : 0;
+  const ngRate = gcMissingLines ? null : actual > 0 && ng !== null ? ng / actual : workerPlan || unresolvedXlbv || sx3 || processCode === 'GC' ? null : 0;
   const deductions = Array.isArray(exportTimes.deductions) ? exportTimes.deductions : [];
   const defects = processCode === 'CAN' ? mergeDefects(report,report.defects,report.machineLines || report.machine_lines) : Array.isArray(report.defects) ? report.defects : [];
 
