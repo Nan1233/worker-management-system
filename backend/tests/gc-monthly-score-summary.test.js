@@ -396,3 +396,18 @@ test('GC zeroed MACHINE parent without worker lines has unknown monthly credit',
   assert.equal(summary.percent, null);
   assert.equal(summary.score, null);
 });
+
+test('GC monthly score ignores malformed unused stored detail when direct detail is valid', () => {
+  const [summary] = buildGcMonthlyScoreSummaries([{
+    ...base, id: 99104, operation_mode: 'MACHINE',
+    actual_time: 0, actual_output: 0, training_percent_snapshot: 100,
+    machineLines: [{
+      machine_time_hours: 2, deduction_time_hours: 0, standard_output: 100,
+      ok_quantity: 100, ng_quantity: 0,
+      deductions: [{ hours: 0.5 }], deductions_json: '{malformed'
+    }]
+  }]);
+  assert.equal(summary.actual_output, 100);
+  assert.equal(summary.planned_output, 150);
+  assert.equal(summary.percent, 100 / 150 * 100);
+});
