@@ -87,6 +87,12 @@ function physicalDeductionHours(event) {
 
 function expandedMachineReport(report, line, eventsById) {
   const deductions = normalizedLineDeductions(line);
+  // The monthly GC worker summary uses the approved saved training snapshot.
+  // A machine line must not inherit a current worker profile percentage.
+  const savedTraining = report.training_percent_snapshot;
+  const validTraining = savedTraining != null && String(savedTraining).trim() !== ''
+    && Number.isFinite(Number(savedTraining)) && Number(savedTraining) >= 0
+    && Number(savedTraining) <= 100 ? Number(savedTraining) : null;
   const validQuantity = value => value == null || String(value).trim()==='' || !Number.isFinite(Number(value)) || Number(value)<0
     ? null : Number(value);
   const ok = validQuantity(line.ok_quantity);
@@ -94,6 +100,7 @@ function expandedMachineReport(report, line, eventsById) {
 
   return {
     ...report,
+    training_percent_snapshot: validTraining,
     machine_no: String(line.machine_code ?? '').trim(),
     product_name: String(line.product_code ?? '').trim(),
     standard_output: line.standard_output == null || String(line.standard_output).trim()==='' || !Number.isFinite(Number(line.standard_output)) || Number(line.standard_output)<0

@@ -109,3 +109,7 @@ The Web Excel time resolver still switched GC PRODUCT to physical machine hours 
 ## GC Dashboard incomplete monthly coverage — fail-closed correction (commit 175)
 
 A GC report with an unresolvable month could be counted in the scoped worker report totals yet omitted from `gc_monthly_summary`. Previously the worker loop skipped workers without monthly rows, exposing the legacy blended SQL KPI; partially covered GC-only workers could also retain a numeric monthly score. Dashboard now enters canonical reconciliation for every worker with an approved scoped GC report, and leaves output, plan, achievement and score unknown when monthly report-count coverage is incomplete. This prevents an XLBV override from silently replacing incomplete GC facts. No non-GC-only worker is changed. Source-only; no runtime certification.
+
+## GC MACHINE training provenance — static Excel guard (commit 176)
+
+The GC line expansion now explicitly validates and carries the approved report training snapshot into each worker-machine Excel row, instead of permitting a missing/invalid training snapshot to be silently interpreted from another field. Invalid snapshots remain unknown, consistent with GC Monthly's factor gate. No current worker training fallback is introduced.
