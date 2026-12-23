@@ -82,11 +82,25 @@ function buildGcMonthlyScoreSummaries(rows) {
       const deduction = asNumber(line.deduction_time_hours);
       const adjustment = asNumber(line.adjustment_minutes);
       const rate = asNumber(line.standard_output);
-      const hasDetails = [line.deductions, line.deductions_json, row.deductions].some(value =>
-        value != null && value !== '' && value !== '[]' && !(Array.isArray(value) && value.length === 0));
-      if (hasDetails || factor === null || gross === null || deduction === null || rate === null
-        || gross < 0 || deduction < 0 || rate < 0 || (adjustment !== null && adjustment < 0)) return null;
-      const deducted = Math.max(deduction, (adjustment ?? 0) / 60);
+      const readDetails = value => {
+        if (value == null || value === '') return [];
+        try { const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+          return Array.isArray(parsed) ? parsed : null;
+        } catch (_) { return null; }
+      };
+      const direct = readDetails(line.deductions);
+      const stored = readDetails(line.deductions_json);
+      const parent = readDetails(row.deductions);
+      if (!direct || !stored || !parent || factor === null || gross === null || rate === null
+        || gross < 0 || rate < 0 || (deduction !== null && deduction < 0) || (adjustment !== null && adjustment < 0)) return null;
+      const details = direct.length ? direct : stored.length ? stored : lines.length === 1 ? parent : [];
+      const detailHours = details.length ? sumNullable(details.map(item => {
+        const hours = asNumber(item?.hours);
+        return hours !== null && hours >= 0 ? hours : null;
+      })) : 0;
+      if (detailHours === null || (!details.length && deduction === null)) return null;
+      const deducted = detailHours > 0 ? detailHours : Math.max(deduction ?? 0, (adjustment ?? 0) / 60,
+        lines.length === 1 ? asNumber(row.deduction_time) ?? 0 : 0);
       if (deducted > gross) return null;
       return Math.round(rate * (gross - deducted) * factor);
     })) : plannedOutput;

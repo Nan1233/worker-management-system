@@ -273,3 +273,10 @@ test('GC zeroed MACHINE parent computes explicit line plans with per-line roundi
  assert.equal(summary.actual_output,150);
  assert.equal(summary.planned_output,151);
 });
+
+
+test('GC zeroed MACHINE parent uses explicit deduction details and rejects malformed details',()=>{
+ const row={...base,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[{ok_quantity:90,ng_quantity:10,machine_time_hours:3,standard_output:100,deduction_time_hours:0,deductions_json:'[{"hours":1}]'}]};
+ assert.equal(buildGcMonthlyScoreSummaries([row])[0].planned_output,100);
+ assert.equal(buildGcMonthlyScoreSummaries([{...row,machineLines:[{...row.machineLines[0],deductions_json:'invalid'}]}])[0].planned_output,null);
+});
