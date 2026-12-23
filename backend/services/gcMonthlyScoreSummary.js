@@ -104,11 +104,19 @@ function buildGcMonthlyScoreSummaries(rows) {
       if (deducted > gross) return null;
       return calculateGcMachineLineTarget(rate, gross - deducted, factor);
     })) : plannedOutput;
-    groups.get(key).rows.push({ output: lineOutput, plannedOutput: linePlan, workerHours, workerDeductionHours });
+    groups.get(key).rows.push({ output: lineOutput, plannedOutput: linePlan, workerHours, workerDeductionHours, workerGroupId: row.monthly_worker_group_id });
   }
 
   return [...groups.values()].map(({ rows: reportRows, ...identity }) => {
     const score = calculateMaiDoMonthlyScore(reportRows);
+    const seenWorkerGroups = new Set();
+    const attendanceRows = reportRows.filter(row => {
+      if (row.workerGroupId == null) return true;
+      const id = String(row.workerGroupId);
+      if (seenWorkerGroups.has(id)) return false;
+      seenWorkerGroups.add(id);
+      return true;
+    });
     return {
       ...identity,
       report_count: reportRows.length,
@@ -118,8 +126,8 @@ function buildGcMonthlyScoreSummaries(rows) {
       planned_output: sumNullable(reportRows.map(row => row.plannedOutput !== null && row.plannedOutput >= 0 ? row.plannedOutput : null)),
       percent: score.achievement === null ? null : score.achievement * 100,
       score: score.score,
-      worker_hours: sumNullable(reportRows.map((row) => row.workerHours)),
-      worker_deduction_hours: sumNullable(reportRows.map((row) => row.workerDeductionHours)),
+      worker_hours: sumNullable(attendanceRows.map((row) => row.workerHours)),
+      worker_deduction_hours: sumNullable(attendanceRows.map((row) => row.workerDeductionHours)),
     };
   });
 }

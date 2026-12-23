@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {buildGcMonthlyScoreSummaries}=require('../services/gcMonthlyScoreSummary');
+test('GC monthly counts group attendance once without dropping credited output',()=>{
+ const row={process_code:'GC',status:'approved',worker_id:1,work_date:'2026-12-01',operation_mode:'MACHINE',monthly_worker_group_id:7,worker_participation_hours:6,worker_deduction_snapshot:2,actual_time:2,actual_output:100,standard_output:100,training_percent_snapshot:100};
+ const [result]=buildGcMonthlyScoreSummaries([{...row,id:1},{...row,id:2}]);
+ assert.equal(result.worker_hours,6);
+ assert.equal(result.worker_deduction_hours,2);
+ assert.equal(result.report_count,2);
+});
