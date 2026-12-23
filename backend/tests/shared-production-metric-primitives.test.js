@@ -171,3 +171,16 @@ test('GC MACHINE shared worker deduction uses canonical maximum, not detail-only
   assert.equal(detailDominant.deductionTime, 1.75);
   assert.equal(detailDominant.actualTime, 6.25);
 });
+
+test('GC MACHINE explicit line deductions take precedence over malformed unused parent details', () => {
+  const settings = { apply_training_percent: 0, ng_rate_formula: 'NG_DIV_OK_PLUS_NG' };
+  const result = shared.calculateGcMachineLineMetrics({
+    deductions: [{ hours: 'invalid' }],
+    machineLines: [{ machine_time_hours: 8, deduction_time_hours: 1,
+      deductions_json: '[{"hours":0.5}]', ok_quantity: 10, ng_quantity: 0,
+      standard_output: 100 }]
+  }, settings, 100, 1, false);
+  assert.equal(result.actualTime, 7);
+  assert.equal(result.deductionTime, 1);
+  assert.equal(result.plannedOutput, 700);
+});
