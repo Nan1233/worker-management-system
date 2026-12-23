@@ -94,10 +94,8 @@ exports.getSummary = async (req, res, next) => {
       item.planned_quantity=sumGc(buildGcMonthlyScoreSummaries(scoped),'planned_output');
       // Preserve the existing machine-line-aware planned minutes projection.
     }
-    // The SQL worker rollup includes a legacy GC machine-line plan which is
-    // not equivalent to the canonical worker monthly projection. Replace it
-    // for GC-only workers; fail closed for mixed-process workers rather than
-    // publish a misleading blended KPI without a process-level allocation.
+    // Replace legacy GC SQL rollups with canonical per-process monthly facts.
+    // Mixed workers combine independently validated process summaries only.
     const gcByWorker=new Map();
     for(const row of gcMonths){
       const id=Number(row.worker_id);
@@ -117,12 +115,24 @@ exports.getSummary = async (req, res, next) => {
       if(!months?.length)continue;
       const gcCount=gcReportCounts.get(Number(item.worker_id))||0;
       const mixed=Number(item.report_count)>gcCount;
-      item.actual_output=mixed?null:sumGc(months,'actual_output');
-      item.planned_output=mixed?null:sumGc(months,'planned_output');
+      // Monthly summaries retain process identity, so combine their saved
+      // worker output and plans without subtracting legacy SQL aggregates.
+      const nonGcMonths=[...payload.data.mai_do_monthly_summary,
+        ...payload.data.inspection_monthly_summary,
+        ...payload.data.common_process_monthly_summary,
+        ...payload.data.sx3_monthly_summary]
+        .filter(row=>Number(row.worker_id)===Number(item.worker_id));
+      const allMonths=[...months,...nonGcMonths];
+      const covered=allMonths.reduce((n,row)=>n+Number(row.report_count||0),0)
+        ===Number(item.report_count);
+      item.actual_output=covered?sumGc(allMonths,'actual_output'):null;
+      item.planned_output=covered?sumGc(allMonths,'planned_output'):null;
       item.completion_percent=item.actual_output===null||!(item.planned_output>0)
         ?null:item.actual_output/item.planned_output*100;
+      // Score tiers are process-specific; never invent a cross-process score.
       item.score=mixed||months.length!==1?null:months[0].score;
-      item.gc_source=mixed?'MIXED_PROCESS_UNALLOCATED':'GC_MONTHLY_CANONICAL';
+      item.gc_source=!covered?'MIXED_PROCESS_INCOMPLETE':mixed
+        ?'MIXED_PROCESS_MONTHLY_CANONICAL':'GC_MONTHLY_CANONICAL';
     }
     const selectedCode=String(processes.find(p=>Number(p.id)===selectedProcessId)?.process_code||"").trim().toUpperCase();
     // Use the same approved, scoped and split-parent-filtered rows as other dashboard KPIs.

@@ -53,3 +53,11 @@ For approved MAI and DO, the common-process Excel row now uses saved historical 
 - Mixed GC/non-GC workers cannot be correctly separated using the preaggregated SQL row; output/plan/%/score are explicitly null with `gc_source=MIXED_PROCESS_UNALLOCATED`, preventing a fabricated blended KPI. Other process-only workers remain unchanged.
 - This closes the identified misleading mixed-view GC projection at source safety level, **not** full blended KPI feature parity. To provide a numeric mixed-process KPI, source must aggregate process-level non-GC facts separately and recombine canonical GC worker summaries.
 - U08 remains **SOURCE_REVIEW_IN_PROGRESS** pending complete cross-process feature parity; no runtime/test evidence is claimed.
+
+## Dashboard mixed-process worker blocker — source resolution
+
+- Dashboard `worker_summary` now recombines canonical GC, MAI/DO, K1/K2, CAN/EP/XLBV and SX3 monthly worker output and plan for workers with GC in their scoped reports.
+- A completeness guard requires the sum of per-process monthly `report_count` to match the approved SQL worker row count; incomplete or invalid source data remains null rather than presenting a fabricated result.
+- Cross-process completion is computed only from a complete, positive aggregate plan; score remains null for mixed processes because process-specific score tiers cannot be blended safely.
+- Existing GC-only output/plan and physical event deduplication remain unchanged. No new SQL, schema or migration is required.
+- This removes the previously recorded **mixed GC/non-GC KPI blocker at source level**. Source closure of the entire U08 still requires the broader owner acceptance scope; runtime gates remain unverified by design.
