@@ -29,3 +29,12 @@ test('individual child cannot change shared GC worker hours or group scope',()=>
  assert.throws(()=>assertGcRestoreIdentity(row,{...row,extra_data:{gc_group_request_id:'group-a'}}),{code:'GC_SHARED_ACCOUNTING_CONFLICT'});
  assert.doesNotThrow(()=>assertGcRestoreIdentity(row,{...row,note:'previous'}));
 });
+
+test('GC shared snapshot uses one batched event query for multiple distinct event ids',async()=>{
+ const calls=[],executor={query:async(sql,args)=>{calls.push({sql,args});return [[{id:42,machine_time_hours:18,physical_deduction_hours:null},{id:43,machine_time_hours:20,physical_deduction_hours:1}],[]]}};
+ const result=await loadGcAccounting(executor,{process_id:1,operation_mode:'MACHINE'},[{machine_event_id:43},{machine_event_id:42},{machine_event_id:42}],{lock:true});
+ assert.equal(calls.length,1);
+ assert.deepEqual(calls[0].args,[42,43]);
+ assert.equal(result.events[0].state.physical_deduction_hours,null);
+ assert.equal(result.events[1].state.machine_time_hours,20);
+});

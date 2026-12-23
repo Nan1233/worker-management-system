@@ -104,7 +104,9 @@ async function loadApprovedAggregateSnapshot({ reportId, executor = null, preloa
     });
   }
 
+  const accounting=await require('./gcAccountingSnapshotService').loadGcAccounting(activeExecutor.promise?activeExecutor.promise():activeExecutor,reports[0],machineLines);
   return {
+    ...(accounting===undefined?{}:{gc_accounting:accounting}),
     schemaVersion: APPROVED_SNAPSHOT_SCHEMA_VERSION,
     report: sanitizeReport(reports[0]),
     defects: defects.map((row) => ({
@@ -294,7 +296,7 @@ const SNAPSHOT_NUMERIC_COMPARE_FIELDS = new Set([
   'ok_quantity','ng_quantity','maximum_output','deduction_time_hours',
   // DECIMAL machine-line columns: TiDB returns '8.0000' / '12.500000' strings, the target snapshot
   // holds numbers, so these must be compared numerically (fixes false post-restore mismatches).
-  'machine_time_hours','standard_time_seconds',
+  'machine_time_hours','standard_time_seconds','group_version','worker_total_hours','worker_deduction_hours','physical_deduction_hours','physical_counted_output','physical_total_output','physical_ok_quantity','physical_ng_quantity',
   'counted_output','earned_standard_hours','sort_order'
 ]);
 

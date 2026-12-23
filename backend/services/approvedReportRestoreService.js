@@ -115,6 +115,9 @@ function createApprovedReportRestoreService({
       const current = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
       if (!current) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy aggregate báo cáo hiện tại');
 
+      const gc = require('./gcAccountingSnapshotService');
+      const lockedGcAccounting = await gc.loadGcAccounting(connection,currentRow,current.machineLines.map(entry=>entry.line),{lock:true});
+      gc.assertSharedAccountingUnchanged(target.gc_accounting,lockedGcAccounting);
       // Validate every F05 reference before any destructive child replacement.
       await validateRestoreEventLinks({ snapshot: target, executor: connection });
 

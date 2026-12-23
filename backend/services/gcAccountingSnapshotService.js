@@ -11,9 +11,10 @@ async function loadGcAccounting(executor,report,lines,{lock=false}={}){
  const group=id?await readWorkerGroup(executor,report.worker_id,id,{lock}):null;
  const events=[];
  const ids=[...new Set(lines.map(l=>Number(l.machine_event_id)).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>a-b);
+ const rows=ids.length?await query(executor,'SELECT id,machine_time_hours,physical_deduction_hours,physical_counted_output,physical_total_output,physical_ok_quantity,physical_ng_quantity,updated_at FROM machine_production_events WHERE process_id=1 AND id IN ('+ids.map(()=>'?').join(',')+') ORDER BY id'+(lock?' FOR UPDATE':''),ids):[];
+ const byId=new Map(rows.map(row=>[Number(row.id),row]));
  for(const eventId of ids){
-  const rows=await query(executor,'SELECT id,machine_time_hours,physical_deduction_hours,physical_counted_output,physical_total_output,physical_ok_quantity,physical_ng_quantity,updated_at FROM machine_production_events WHERE id=? AND process_id=1'+(lock?' FOR UPDATE':''),[eventId]);
-  const e=rows[0];
+  const e=byId.get(eventId);
   events.push({id:eventId,state:e?{machine_time_hours:e.machine_time_hours,physical_deduction_hours:e.physical_deduction_hours??null,physical_counted_output:e.physical_counted_output,physical_total_output:e.physical_total_output,physical_ok_quantity:e.physical_ok_quantity,physical_ng_quantity:e.physical_ng_quantity,version:e.updated_at instanceof Date?e.updated_at.toISOString():String(e.updated_at)}:null});
  }
  return {group_request_id:id,worker_group:group?{group_version:Number(group.group_version),worker_total_hours:group.worker_total_hours??null,worker_deduction_hours:group.worker_deduction_hours??null}:null,events};

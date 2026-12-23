@@ -91,6 +91,20 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     if (!tempLines.length) {
       throw createMissingMachineSnapshotError(item.id);
     }
+    const gc = require('./gcAccountingSnapshotService');
+    if (gc.isGcMachine(item)) {
+      const groupId = gc.groupId(item);
+      if (groupId) {
+        const { readWorkerGroup, netHours } = require('../models/gcAccountingModel');
+        const group = await readWorkerGroup(connection,item.worker_id,groupId,{lock:true});
+        if (group) {
+          const day = value=>value instanceof Date?value.toISOString().slice(0,10):String(value??'').slice(0,10);
+          if(Number(group.process_id)!==Number(item.process_id)||day(group.work_date)!==day(item.work_date)||group.shift!==item.shift)
+            throw Object.assign(new Error('GC: phạm vi nhóm giờ công không khớp báo cáo'),{status:409,code:'GC_GROUP_SCOPE_INVALID',isPublic:true});
+          netHours(group.worker_total_hours,group.worker_deduction_hours);
+        }
+      }
+    }
     const eventContext = await prepareApprovedEventContext(connection, { report: item, lines: tempLines });
     await standardResolver.warmUp({
       processId: item.process_id,
