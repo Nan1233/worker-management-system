@@ -246,6 +246,71 @@ exports.exportUsersExcel = async (req, res) => {
   } finally { connection.release(); }
 };
 
+async function readImportSheet(encoded) {
+  if (encoded.length > 8 * 1024 * 1024) throw Object.assign(new Error('File Excel quá lớn'), { status: 413 });
+  const Reader = globalThis.__KTC_CLOUDFLARE_WORKER || process.env.KTC_CLOUDFLARE_WORKER === 'true'
+    ? require('exceljs/dist/exceljs.min.js') : ExcelJS;
+  const workbook = new Reader.Workbook();
+  await workbook.xlsx.load(Buffer.from(encoded, 'base64'));
+  return workbook.worksheets[0];
+}
+
+const comparable = (value) => value == null ? '' : String(value);
+const identityKey = (value) => comparable(value).trim().toLowerCase();
+const sameIds = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
+const MAX_IMPORT_CHANGES = 100;
+const MAX_IMPORT_ROWS = 10000;
+function addIndex(index, key, user) {
+  if (!key) return;
+  if (!index.has(key)) index.set(key, []);
+  index.get(key).push(user);
+}
+function diffFields(current, desired) {
+  return Object.fromEntries(Object.entries(desired).filter(([key, value]) => {
+    if (key === 'training_percent') return Number(current[key]) !== Number(value);
+    return comparable(current[key]) !== comparable(value);
+  }));
+}
+function parseImportRows(sheet, processRows, actor) {
+  if (sheet.rowCount > MAX_IMPORT_ROWS + 1) throw Object.assign(new Error('File Excel vượt quá số dòng cho phép'), { status: 413 });
+  const headerMap = new Map();
+  sheet.getRow(1).eachCell((cell, column) => headerMap.set(normalizeHeader(cell.value), column));
+  for (const key of ['ten_dang_nhap', 'ho_va_ten', 'vai_tro', 'cong_doan']) {
+    if (!headerMap.has(key)) throw Object.assign(new Error('Thiếu cột bắt buộc: ' + key.replaceAll('_',' ')), { status: 400 });
+  }
+  const processByKey = new Map();
+  for (const p of processRows) for (const key of [p.id, p.process_code, p.process_name]) {
+    if (key != null) processByKey.set(identityKey(key), Number(p.id));
+  }
+  const rows = []; const errors = [];
+  for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
+    const row = sheet.getRow(rowNumber);
+    const get = (key, fallback = '') => headerMap.has(key) ? cellText(row.getCell(headerMap.get(key)).value) : fallback;
+    const username = get('ten_dang_nhap'), full_name = get('ho_va_ten');
+    if (!username && !full_name) continue;
+    try {
+      const rawRole = get('vai_tro').toLowerCase();
+      const role = rawRole.includes('công nhân') ? 'worker' : rawRole.includes('tổ trưởng') ? 'lead' : rawRole.includes('quản lý') ? 'manager' : rawRole;
+      if (!username || !full_name || !manageableRoles(actor.role).includes(role)) throw new Error('Tên, họ tên hoặc vai trò không hợp lệ');
+      const tokens = get('cong_doan').split(/[,;|]/).map(identityKey).filter(Boolean);
+      if (!tokens.length || tokens.some(k => !processByKey.has(k))) throw new Error('Công đoạn không tồn tại hoặc không hoạt động');
+      const processIds = normalizeProcessIds(tokens.map(k => processByKey.get(k)));
+      const rawStatus = get('trang_thai', 'active').toLowerCase();
+      const status = rawStatus.includes('ngừng') || rawStatus.includes('inactive') ? 'inactive' : 'active';
+      const password = get('mat_khau');
+      if (password && password.length < 6) throw new Error('Mật khẩu tối thiểu 6 ký tự');
+      const id = get('id');
+      if (id && !/^\d+$/.test(id)) throw new Error('ID không hợp lệ');
+      const workerCode = get('ma_cong_nhan');
+      if (role === 'worker' && !workerCode) throw new Error('Công nhân bắt buộc có mã công nhân');
+      const user = { username, full_name, status };
+      const worker = role === 'worker' ? { worker_code: workerCode, phone: get('so_dien_thoai') || null, department: get('bo_phan') || 'Sản xuất', position: get('vi_tri') || 'Công nhân', training_percent: parsePercent(get('hoc_viec', '100')), status } : null;
+      rows.push({ rowNumber, id, role, user, worker, password, processIds });
+    } catch (error) { errors.push('Dòng ' + rowNumber + ': ' + error.message); }
+  }
+  return { rows, errors };
+}
+
 exports.importUsersExcel = async (req, res) => {
   const connection = await db.promise().getConnection();
   try {
