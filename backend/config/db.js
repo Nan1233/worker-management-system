@@ -202,6 +202,7 @@ function createCloudflareConnection() {
   parsedUrl.searchParams.set("sslMode", "verify_identity");
   const conn = tidbConnect({ url: parsedUrl.toString() });
   let transaction = null;
+  let uncertainTransaction = false;
   let closed = false;
   let closePromise = null;
   let queryQueue = Promise.resolve();
@@ -277,7 +278,9 @@ function createCloudflareConnection() {
           await current.commit();
           if (transaction === current) transaction = null;
         } catch (error) {
-          // Keep the handle so the caller/release path can attempt rollback after a failed COMMIT.
+          // A lost COMMIT acknowledgment can mean the server already committed.
+          // Never issue an automatic rollback or reuse this handle.
+          uncertainTransaction = true;
           throw wrapCloudflareError(error, "COMMIT");
         }
       })();
@@ -291,6 +294,7 @@ function createCloudflareConnection() {
         try {
           await current.rollback();
         } catch (error) {
+          uncertainTransaction = true;
           throw wrapCloudflareError(error, "ROLLBACK");
         } finally {
           // A failed HTTP rollback must not be replayed again during release().
@@ -307,7 +311,7 @@ function createCloudflareConnection() {
         closePromise = (async () => {
           await queryQueue;
           closed = true;
-          if (transaction) {
+          if (transaction && !uncertainTransaction) {
             const current = transaction;
             try { await current.rollback(); }
             catch (error) { console.error("[KTC][DB] rollback during connection release failed", databaseErrorLogFields(error)); }
@@ -322,6 +326,7 @@ function createCloudflareConnection() {
     // This Cloudflare connection is request-local, not a pooled mysql2 socket.
     destroy() {
       closed = true;
+      uncertainTransaction = true;
       transaction = null;
       closePromise = Promise.resolve();
     },
