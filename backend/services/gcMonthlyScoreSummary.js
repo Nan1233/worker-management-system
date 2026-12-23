@@ -98,7 +98,7 @@ function buildGcMonthlyScoreSummaries(rows) {
         const hours = asNumber(item?.hours);
         return hours !== null && hours >= 0 ? hours : null;
       })) : 0;
-      if (detailHours === null || (!details.length && deduction === null)) return null;
+      if (detailHours === null || (detailHours === 0 && deduction === null && adjustment === null)) return null;
       const deducted = detailHours > 0 ? detailHours : Math.max(deduction ?? 0, (adjustment ?? 0) / 60,
         lines.length === 1 ? asNumber(row.deduction_time) ?? 0 : 0);
       if (deducted > gross) return null;

@@ -280,3 +280,10 @@ test('GC zeroed MACHINE parent uses explicit deduction details and rejects malfo
  assert.equal(buildGcMonthlyScoreSummaries([row])[0].planned_output,100);
  assert.equal(buildGcMonthlyScoreSummaries([{...row,machineLines:[{...row.machineLines[0],deductions_json:'invalid'}]}])[0].planned_output,null);
 });
+
+
+test('GC zero-hour detail cannot conceal missing deduction inputs',()=>{
+ const row={...base,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[{ok_quantity:100,ng_quantity:0,machine_time_hours:2,standard_output:100,deductions_json:'[{"hours":0}]'}]};
+ assert.equal(buildGcMonthlyScoreSummaries([row])[0].planned_output,null);
+ assert.equal(buildGcMonthlyScoreSummaries([{...row,machineLines:[{...row.machineLines[0],adjustment_minutes:60}]}])[0].planned_output,50);
+});
