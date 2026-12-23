@@ -284,15 +284,17 @@ function buildApprovedVersionPreloaded(machineLines, defects, deductions) {
 
 async function rollbackReviewTransaction(connection, error) {
   try {
-    const rollbackResult = await rollback(connection);
-    if (rollbackResult?.ok === false) {
-      error.rollbackError = rollbackResult.error;
-      console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackResult.error?.message || rollbackResult.error}`);
+    const result = await rollback(connection);
+    if (result?.ok === false) {
+      error.rollbackError = result.error;
+      console.error('[KTC][APPROVAL_ROLLBACK_FAILED]', result.error);
+      return false;
     }
+    return true;
   } catch (rollbackError) {
-    // Never replace the original approval/rejection failure with a rollback failure.
     error.rollbackError = rollbackError;
-    console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackError?.message || rollbackError}`);
+    console.error('[KTC][APPROVAL_ROLLBACK_FAILED]', rollbackError);
+    return false;
   }
 }
 
@@ -647,11 +649,15 @@ module.exports = {
           conflict.cause = error;
           throw conflict;
         }
-        try {
-          await rollbackReviewTransaction(connection, error);
-        } catch (rollbackError) {
+        const rollbackConfirmed = await rollbackReviewTransaction(connection, error);
+        if (!rollbackConfirmed) {
           discardConnection = true;
-          throw rollbackError;
+          const conflict = new Error('Không xác nhận được ROLLBACK; cần kiểm tra trạng thái trước khi thử lại.');
+          conflict.status = 409;
+          conflict.code = 'REVIEW_ROLLBACK_UNCONFIRMED';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
         }
       }
       throw error;
@@ -707,12 +713,16 @@ module.exports = {
         conflict.cause = error;
         throw conflict;
       }
-      try {
-        await rollbackReviewTransaction(connection, error);
-      } catch (rollbackError) {
-        discardConnection = true;
-        throw rollbackError;
-      }
+      const rollbackConfirmed = await rollbackReviewTransaction(connection, error);
+        if (!rollbackConfirmed) {
+          discardConnection = true;
+          const conflict = new Error('Không xác nhận được ROLLBACK; cần kiểm tra trạng thái trước khi thử lại.');
+          conflict.status = 409;
+          conflict.code = 'REVIEW_ROLLBACK_UNCONFIRMED';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
+        }
       throw error;
     } finally {
       if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
