@@ -21,3 +21,22 @@ for (const process_code of ['MAI', 'DO']) {
     assert.equal(missing.achievement, null);
   });
 }
+
+const { reportSnapshot } = require('../electron/monthlyWorkbookLocal.cjs')._private;
+for (const process_code of ['MAI', 'DO']) {
+  test(process_code + ' Excel snapshot ignores stale derived metrics without changing saved hours', () => {
+    const report = { process_code, status: 'approved', total_time: 9, deduction_time: 1, actual_time: 0,
+      standard_output: 100, training_percent_snapshot: 80, actual_output: 640, tt_ok: 640, tt_ng: 0,
+      machinePerformance: { machine_count: 1, maximum_output: 900 },
+      calculationSnapshot: { trainingFactor: 1, standard: 999, adjustedOutput: 999, actualTime: 99,
+        plannedOutput: 999, achievement: 1, outputPerHour: 999 } };
+    const metrics = calculateProductionMetrics(report);
+    const snapshot = reportSnapshot(report);
+    assert.deepEqual([snapshot.training, snapshot.standard, snapshot.output, snapshot.actualTime,
+      snapshot.plannedOutput, snapshot.achievement, snapshot.outputPerHour],
+      [metrics.trainingFactor, metrics.standard, metrics.adjustedOutput, 0, 640,
+        metrics.adjustedOutput / 640, metrics.adjustedOutput / 8]);
+    assert.equal(report.actual_time, 0);
+    assert.equal(report.calculationSnapshot.actualTime, 99);
+  });
+}
