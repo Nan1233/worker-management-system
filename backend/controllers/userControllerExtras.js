@@ -1,5 +1,6 @@
 const { getActorProcessIds, validateProcessAssignment, replaceProcessAssignments } = require('../services/userProcessAssignmentService');
 const bcrypt = require('bcrypt');
+const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
 const db = require('../config/db');
 const { clearWorkerProfile } = require('../utils/workerProfileCache');
@@ -388,101 +389,70 @@ function planImport(rows, existing, workerAssignments, managerAssignments, actor
 }
 
 exports.importUsersExcel = async (req, res) => {
-  const connection = await db.promise().getConnection();
+  let connection;
+  const invalidRows = (errors) => res.status(400).json({ success:false, code:'USER_IMPORT_VALIDATION_FAILED', message:'File Excel có dữ liệu không hợp lệ: ' + errors.slice(0, 3).join('; '), errors:errors.slice(0, 20), error_count:errors.length });
   try {
     const raw = String(req.body?.file_base64 || '');
     const encoded = raw.includes(',') ? raw.slice(raw.indexOf(',') + 1) : raw;
-    if (!encoded) return res.status(400).json({ success: false, message: 'Chưa chọn file Excel' });
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(Buffer.from(encoded, 'base64'));
-    const sheet = workbook.worksheets[0];
-    if (!sheet) return res.status(400).json({ success: false, message: 'File Excel không có sheet dữ liệu' });
-
-    const headerMap = new Map();
-    sheet.getRow(1).eachCell((cell, column) => headerMap.set(normalizeHeader(cell.value), column));
-    const required = ['ten_dang_nhap', 'ho_va_ten', 'vai_tro', 'cong_doan'];
-    for (const key of required) if (!headerMap.has(key)) return res.status(400).json({ success: false, message: `Thiếu cột bắt buộc: ${key.replaceAll('_',' ')}` });
-
-    const [processRows] = await connection.query('SELECT id,process_code,process_name FROM processes WHERE status="active" ORDER BY process_name');
-    const processByKey = new Map();
-    for (const row of processRows) {
-      processByKey.set(String(row.id), Number(row.id));
-      processByKey.set(String(row.process_code || '').trim().toLowerCase(), Number(row.id));
-      processByKey.set(String(row.process_name || '').trim().toLowerCase(), Number(row.id));
+    if (!encoded) return res.status(400).json({ success:false, message:'Chưa chọn file Excel' });
+    if (!['admin', 'manager'].includes(req.user?.role)) return res.status(403).json({ success:false, message:'Không có quyền nhập Excel' });
+    let sheet;
+    try { sheet = await readImportSheet(encoded); } catch (error) {
+      if (error.status === 413) throw error;
+      return res.status(400).json({ success:false, code:'USER_IMPORT_INVALID_XLSX', message:'Không đọc được file XLSX' });
     }
-
+    if (!sheet) return res.status(400).json({ success:false, message:'File Excel không có sheet dữ liệu' });
+    connection = await db.promise().getConnection();
     await connection.beginTransaction();
-    let created = 0; let updated = 0;
-    const errors = [];
-    for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber += 1) {
-      const row = sheet.getRow(rowNumber);
-      if (!cellText(row.getCell(headerMap.get('ten_dang_nhap')).value) && !cellText(row.getCell(headerMap.get('ho_va_ten')).value)) continue;
-      try {
-        const username = cellText(row.getCell(headerMap.get('ten_dang_nhap')).value);
-        const fullName = cellText(row.getCell(headerMap.get('ho_va_ten')).value);
-        const roleRaw = cellText(row.getCell(headerMap.get('vai_tro')).value).toLowerCase();
-        const role = roleRaw.includes('công nhân') || roleRaw === 'worker' ? 'worker' : roleRaw.includes('tổ trưởng') || roleRaw === 'lead' ? 'lead' : roleRaw === 'manager' || roleRaw.includes('quản lý') ? 'manager' : roleRaw;
-        if (!username || !fullName || !manageableRoles(req.user.role).includes(role)) throw new Error(`Vai trò ${role || 'trống'} không được phép`);
-        const processText = cellText(row.getCell(headerMap.get('cong_doan')).value);
-        const processIds = processText.split(/[,;|]/).map((name) => processByKey.get(name.trim().toLowerCase())).filter(Boolean);
-        const uniqueProcessIds = normalizeProcessIds(processIds);
-        await validateProcessAssignment(connection, req.user, uniqueProcessIds, true);
-        const statusRaw = headerMap.has('trang_thai') ? cellText(row.getCell(headerMap.get('trang_thai')).value).toLowerCase() : 'active';
-        const status = statusRaw.includes('ngừng') || statusRaw.includes('inactive') ? 'inactive' : 'active';
-        const password = headerMap.has('mat_khau') ? cellText(row.getCell(headerMap.get('mat_khau')).value) : '';
-        const workerCode = headerMap.has('ma_cong_nhan') ? cellText(row.getCell(headerMap.get('ma_cong_nhan')).value) : '';
-        const phone = headerMap.has('so_dien_thoai') ? cellText(row.getCell(headerMap.get('so_dien_thoai')).value) : '';
-        const department = headerMap.has('bo_phan') ? cellText(row.getCell(headerMap.get('bo_phan')).value) : 'Sản xuất';
-        const position = headerMap.has('vi_tri') ? cellText(row.getCell(headerMap.get('vi_tri')).value) : (role === 'worker' ? 'Công nhân' : 'Tổ trưởng');
-        const trainingPercent = role === 'worker' ? parsePercent(headerMap.has('hoc_viec') ? row.getCell(headerMap.get('hoc_viec')).value : 100) : 100;
-
-        const [existingRows] = await connection.query(
-          `SELECT u.id,u.role,w.id worker_id,w.worker_code FROM users u LEFT JOIN workers w ON w.user_id=u.id WHERE u.username=? OR (?<>'' AND w.worker_code=?) LIMIT 1`,
-          [username, workerCode, workerCode],
-        );
-        if (existingRows.length) {
-          const existing = existingRows[0];
-          if (existing.role !== role || !await canManageTarget(connection, req.user, existing)) throw new Error('Không có quyền cập nhật tài khoản này');
-          const payload = { username, full_name: fullName, status };
-          if (password) {
-            if (password.length < 6) throw new Error('Mật khẩu tối thiểu 6 ký tự');
-            payload.password = await bcrypt.hash(password, 10);
-          }
-          const userUpdate = buildUpdateSet(payload);
-          await connection.query(`UPDATE users SET ${userUpdate.sql} WHERE id=?`, [...userUpdate.values, existing.id]);
-          if (role === 'worker') {
-            const workerUpdate = buildUpdateSet({ worker_code: workerCode || null, phone: phone || null, department: department || 'Sản xuất', position: position || 'Công nhân', training_percent: trainingPercent, status });
-            await connection.query(`UPDATE workers SET ${workerUpdate.sql} WHERE user_id=?`, [...workerUpdate.values, existing.id]);
-          }
-          await replaceProcessAssignments(connection, role, existing.id, existing.worker_id, uniqueProcessIds);
-          if (password || status === 'inactive') await revokeAllUserFamilies(existing.id, { executor: connection });
-          clearWorkerProfile(existing.id); deleteCachedAuthUser(existing.id);
-          updated += 1;
-        } else {
-          if (!password || password.length < 6) throw new Error('Dòng mới bắt buộc có mật khẩu tối thiểu 6 ký tự');
-          if (role === 'worker' && !workerCode) throw new Error('Công nhân mới bắt buộc có mã công nhân');
-          const hash = await bcrypt.hash(password, 10);
-          const [userResult] = await connection.query('INSERT INTO users (username,password,full_name,role,status) VALUES (?,?,?,?,?)', [username, hash, fullName, role, status]);
-          let workerId = null;
-          if (role === 'worker') {
-            const [workerResult] = await connection.query('INSERT INTO workers (user_id,worker_code,phone,department,position,training_percent,status) VALUES (?,?,?,?,?,?,?)', [userResult.insertId, workerCode, phone || null, department || 'Sản xuất', position || 'Công nhân', trainingPercent, status]);
-            workerId = workerResult.insertId;
-          }
-          await replaceProcessAssignments(connection, role, userResult.insertId, workerId, uniqueProcessIds);
-          created += 1;
+    const [processRows] = await connection.query("SELECT id,process_code,process_name FROM processes WHERE status='active'");
+    const parsed = parseImportRows(sheet, processRows, req.user);
+    if (parsed.errors.length) { await connection.rollback(); return invalidRows(parsed.errors); }
+    const [existing] = await connection.query('SELECT u.id,u.username,u.full_name,u.role,u.status,w.id worker_id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status worker_status FROM users u LEFT JOIN workers w ON w.user_id=u.id');
+    const [workerAssignments] = await connection.query('SELECT worker_id,process_id FROM worker_processes');
+    const [managerAssignments] = await connection.query('SELECT manager_id,process_id FROM manager_processes');
+    const actorProcesses = managerAssignments.filter(a => String(a.manager_id) === String(req.user.id)).map(a => Number(a.process_id));
+    const plan = planImport(parsed.rows, existing, workerAssignments, managerAssignments, req.user, actorProcesses);
+    if (plan.errors.length) { await connection.rollback(); return invalidRows(plan.errors); }
+    // Bound actual changes, not input size. Large round-trip exports are cheap when unchanged.
+    if (plan.changes.length > MAX_IMPORT_CHANGES) {
+      await connection.rollback();
+      return res.status(422).json({ success:false, code:'USER_IMPORT_CHANGE_LIMIT', message:'Có ' + plan.changes.length + ' dòng thay đổi. Mỗi lần chỉ nhập tối đa ' + MAX_IMPORT_CHANGES + ' thay đổi để bảo đảm an toàn; hãy chia file.', changed:plan.changes.length });
+    }
+    let created = 0, updated = 0;
+    const invalidate = [];
+    for (const item of plan.changes) {
+      if (item.target) {
+        const target = item.target;
+        if (item.password) item.userPatch.password = await bcrypt.hash(item.password, 10);
+        const u = buildUpdateSet(item.userPatch), w = buildUpdateSet(item.workerPatch);
+        if (u) await connection.query('UPDATE users SET ' + u.sql + ' WHERE id=?', [...u.values,target.id]);
+        if (w) await connection.query('UPDATE workers SET ' + w.sql + ' WHERE user_id=?', [...w.values,target.id]);
+        if (item.assignmentsChanged) await replaceProcessAssignments(connection,item.role,target.id,target.worker_id,item.processIds);
+        if (item.password || item.userPatch.status === 'inactive') await revokeAllUserFamilies(target.id,{executor:connection});
+        invalidate.push(target.id); updated++;
+      } else {
+        const password = item.password || crypto.randomBytes(32).toString('hex');
+        const hash = await bcrypt.hash(password,10);
+        const [u] = await connection.query('INSERT INTO users (username,password,full_name,role,status) VALUES (?,?,?,?,?)',[item.user.username,hash,item.user.full_name,item.role,item.user.status]);
+        let workerId = null;
+        if (item.worker) {
+          const w = item.worker;
+          const [result] = await connection.query('INSERT INTO workers (user_id,worker_code,phone,department,position,training_percent,status) VALUES (?,?,?,?,?,?,?)',[u.insertId,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status]);
+          workerId = result.insertId;
         }
-      } catch (error) {
-        errors.push(`Dòng ${rowNumber}: ${error.message}`);
+        await replaceProcessAssignments(connection,item.role,u.insertId,workerId,item.processIds); created++;
       }
     }
-    if (errors.length) {
-      await connection.rollback();
-      return res.status(400).json({ success: false, message: 'File Excel có dữ liệu không hợp lệ', errors: errors.slice(0, 20) });
-    }
     await connection.commit();
-    return res.json({ success: true, message: `Đã nhập Excel: ${created} thêm mới, ${updated} cập nhật` });
+    for (const id of invalidate) { clearWorkerProfile(id); deleteCachedAuthUser(id); }
+    return res.json({ success:true, message:'Đã nhập Excel: ' + created + ' thêm mới, ' + updated + ' cập nhật, ' + plan.unchanged + ' không thay đổi, ' + plan.duplicates + ' dòng lặp bỏ qua', created, updated, unchanged:plan.unchanged, duplicates:plan.duplicates });
   } catch (error) {
-    try { await connection.rollback(); } catch (_) {}
-    return publicError(res, error, 'Không thể nhập Excel nhân sự');
-  } finally { connection.release(); }
+    if (connection) try { await connection.rollback(); } catch (_) {}
+    if (error.status === 400 || error.status === 413) return res.status(error.status).json({success:false,message:error.message});
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({success:false,code:'USER_IMPORT_CONFLICT',message:'Tên đăng nhập hoặc mã công nhân đã tồn tại; không nhập dữ liệu'});
+    return publicError(res,error,'Không thể nhập Excel nhân sự');
+  } finally { if (connection) await connection.release(); }
 };
+
+// Internal pure helpers for regression tests; no route exposure.
+exports._importTest = { readImportSheet, parseImportRows, planImport, MAX_IMPORT_CHANGES };
