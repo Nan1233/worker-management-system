@@ -162,3 +162,25 @@ test('monthly net hours cannot conceal an invalid physical event',()=>{
  const [summary]=buildGcMachineMonthlySummaries(rows,events);
  assert.equal(summary.net_machine_hours,null);
 });
+
+test('shared event loader and dashboard monthly accounting preserve identities and independent snapshots', async () => {
+  const {loadGcMonthlyMachineAccounting}=require('../services/gcMonthlyAccountingData');
+  const rows=[
+    {...base,id:201,worker_id:9001,operation_mode:'MACHINE',actual_time:3,worker_participation_hours:4,worker_deduction_snapshot:1},
+    {...base,id:202,worker_id:9002,operation_mode:'MACHINE',actual_time:2,worker_participation_hours:4,worker_deduction_snapshot:2},
+    {...base,id:203,process_code:'MAI',operation_mode:'MACHINE'},
+    {...base,id:204,status:'pending',operation_mode:'MACHINE'},
+  ];
+  const db={promise:()=>({query:async(sql,params)=>{
+    assert.deepEqual(params,[201,202]);
+    assert.match(sql,/LEFT JOIN machine_production_events/);
+    return [[201,202].map((id,i)=>({id:i+1,report_id:id,machine_event_id:7,machine_time_hours:4,accounting_event_id:7,accounting_event_hours:8,accounting_event_deduction_hours:0.5}))];
+  }})};
+  const {gcMachineReports,machineEventsById}=await loadGcMonthlyMachineAccounting(db,rows);
+  assert.equal(gcMachineReports.length,2);
+  assert.equal(machineEventsById.size,1);
+  assert.deepEqual(buildGcMonthlyScoreSummaries(rows).map(x=>[x.planned_output,x.worker_hours,x.worker_deduction_hours]),[[150,4,1],[100,4,2]]);
+  const [m]=buildGcMachineMonthlySummaries([...gcMachineReports,gcMachineReports[0]],machineEventsById);
+  assert.deepEqual([m.machine_hours,m.machine_deduction_hours,m.net_machine_hours],[8,0.5,7.5]);
+});
+
