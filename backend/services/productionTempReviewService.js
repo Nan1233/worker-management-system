@@ -126,12 +126,20 @@ async function ensureLegacyMachineLines(targets) {
     const maxOutput = standardOutput * actualTime;
     const earnedStandardHours = actualOutput / standardOutput;
     try {
-      await ReviewModel.insertLegacyMachineLine([Number(report.id),null,Number(machine.id),machine.machine_code, resolved.productStandardId || null,
+      const [insertResult] = await ReviewModel.insertLegacyMachineLine([Number(report.id),null,Number(machine.id),machine.machine_code, resolved.productStandardId || null,
          resolved.standardVersionId || null,resolved.machineStandardId || null,productCode,actualTime,standardOutput,
          resolved.standardTimeSeconds || null,resolved.source || "LEGACY",
          Number(report.tt_ok || 0),Number(report.tt_ng || 0),
          maxOutput,actualOutput,earnedStandardHours,"[]",1]);
+      if (Number(insertResult?.affectedRows) !== 1) {
+        const error = new Error(`Báo cáo #${report.id} đã thay đổi hoặc có dòng máy khác; không tự khôi phục dữ liệu`);
+        error.status = 409;
+        error.code = "LEGACY_MACHINE_LINE_REQUIRES_REVIEW";
+        error.isPublic = true;
+        throw error;
+      }
     } catch (cause) {
+      if (cause?.code === "LEGACY_MACHINE_LINE_REQUIRES_REVIEW") throw cause;
       console.error(`[KTC] Legacy machine-line backfill failed for temp #${report.id}: ${cause.message}`);
       const error = new Error(`Không thể khôi phục dòng máy cho báo cáo #${report.id}; chưa duyệt báo cáo để tránh sai dữ liệu.`);
       error.status = 409;
