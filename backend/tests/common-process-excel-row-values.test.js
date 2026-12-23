@@ -174,3 +174,26 @@ test('approved MAI DO Excel never uses prepared physical-machine hours as worker
   assert.equal(row[29],1);
  }
 });
+
+
+test('approved K1 K2 Excel uses saved worker time, never prepared physical event time',()=>{
+ for(const process_code of ['K1','K2']){
+  const row=buildCommonProcessExcelRowValues({process_code,status:'approved',operation_mode:'MACHINE',
+   total_time:8,actual_time:6,deduction_time:2,standard_output:100,
+   training_percent_snapshot:50,actual_output:300,tt_ok:299,tt_ng:1,
+   machineLines:[{machine_event_id:99,machine_time_hours:12}],
+   excelExportTimes:{hasMachine:true,totalHours:12,actualHours:11,deductionHours:1,deductions:[]}},[],[],0);
+  assert.equal(row[6],8);
+  assert.equal(row[7],6);
+  assert.equal(row[9],2);
+  assert.equal(row[27],300);
+  assert.equal(row[29],1);
+  const missing=buildCommonProcessExcelRowValues({process_code,status:'approved',
+   actual_time:null,total_time:null,deduction_time:null,standard_output:100,
+   training_percent_snapshot:50,actual_output:300,
+   excelExportTimes:{totalHours:12,actualHours:11,deductionHours:1}},[],[],0);
+  assert.equal(missing[7],null);
+  assert.equal(missing[27],null);
+  assert.equal(missing[29],null);
+ }
+});

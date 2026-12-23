@@ -103,6 +103,15 @@ function resolveReportExportTimes(report) {
     return { hasMachine: physical, totalHours: gross, actualHours: net,
       deductionHours: deduction, deductions: Array.isArray(report.deductions) ? report.deductions : [] };
   }
+  // Approved inspection worker hours are saved report facts, not physical
+  // machine event hours prepared for a different Excel accounting layer.
+  if (['K1','K2'].includes(process) && String(report.status || '').trim().toLowerCase() === 'approved') {
+    return { hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []),
+      totalHours: nullablePositiveHours(report.total_time),
+      actualHours: nullablePositiveHours(report.actual_time),
+      deductionHours: nullablePositiveHours(report.deduction_time),
+      deductions: Array.isArray(report.deductions) ? report.deductions : [] };
+  }
   // Explicit K2 stores W independently of E; never derive W as V minus E.
   if ((Number(report.process_id) === 5 || String(report.process_code || '').trim().toUpperCase() === 'K2') && require('../../shared/inspectionK2Workbook.cjs').shortageHours(report.extra_data).present) {
     return { ...workerExportTimes(report), hasMachine: hasMachineReference(report, Array.isArray(report.machineLines) ? report.machineLines : []) };
