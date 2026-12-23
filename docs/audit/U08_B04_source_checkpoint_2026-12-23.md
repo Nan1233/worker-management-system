@@ -79,3 +79,9 @@ Reading the GC Excel expansion exposed a remaining fail-open path: malformed exp
 Reading the Web Excel row builder against `gcMonthlyScoreSummary.js` and Desktop `productionCalculationEngine.cjs` revealed a source divergence: Web GC used a training-adjusted plan only when `achievement_formula` matched one setting, otherwise computed an untrained plan and multiplied achievement by training, producing a different ratio. GC Excel now always uses the saved training snapshot once in the plan denominator via the shared `calculateMaiDoTarget`, independent of UI calculation settings. This matches the GC worker monthly and Desktop PRODUCT plan contract. Invalid saved training remains unknown; no fallback is introduced.
 
 Static source acceptance only; no tests, build, SQL, migration, deploy, merge, or MAIN/TEST writes. Further caller inspection is needed before claiming exhaustive U08 closure.
+
+## GC linked physical event output attribution — source correction (commit 169)
+
+Web Excel previously expanded a shared `machine_event_id` line into every worker's row with the same physical OK/NG and counted output, while GC Monthly correctly returned unknown worker output and plan for that shared event. The GC Excel expansion now flags linked physical events as unallocated and preserves null for worker-specific OK/NG/actual/plan/achievement, while retaining machine-event provenance and independently recorded worker participation hours. This prevents duplicate worker credit and aligns Web Excel with the existing GC Monthly safety contract. No physical-event totals are deleted or reassigned.
+
+Only source reading/changes were performed. No test, build, DB, SQL, deploy or MAIN/TEST writes; U08 full source closure remains subject to remaining caller inspection.

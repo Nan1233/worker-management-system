@@ -91,15 +91,20 @@ function expandedMachineReport(report, line, eventsById) {
     product_name: String(line.product_code ?? '').trim(),
     standard_output: line.standard_output == null || String(line.standard_output).trim()==='' || !Number.isFinite(Number(line.standard_output)) || Number(line.standard_output)<0
       ? null : Number(line.standard_output),
-    tt_ok: ok,
-    tt_ng: ng,
-    actual_output: ok === null || ng === null ? null : ok + ng,
+    // Linked event output is a shared physical-machine fact. It has no
+    // approved per-worker allocation, so do not credit the same OK/NG to
+    // every worker's Excel row (GC Monthly uses the same null contract).
+    tt_ok: Number(line.machine_event_id) > 0 ? null : ok,
+    tt_ng: Number(line.machine_event_id) > 0 ? null : ng,
+    actual_output: Number(line.machine_event_id) > 0 || ok === null || ng === null
+      ? null : ok + ng,
     defects: parseJsonArray(line.defects ?? line.defects_json),
     machineLines: [],
     // Parent accounting is retained as provenance, not a per-line additive total.
     machineAccounting: report.machineAccounting ?? null,
     _gcParentAccounting: true,
     _gcMachineEventId: line.machine_event_id ?? null,
+    _gcUnallocatedPhysicalOutput: Number(line.machine_event_id) > 0,
     _gcPhysicalHours: line.machine_event_id != null ? (line.excel_machine_time_hours ?? null) : null,
     // Physical deductions are event facts, never worker participation deductions.
     _gcPhysicalDeductionHours: Number(line.machine_event_id) > 0
