@@ -264,7 +264,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   if (!validLineOk) ok = null;
   if (!validLineNg) { allNg = null; countedNg = null; }
   if (!validOutput) { enteredOutput = null; adjustedOutput = null; }
-  const outputPerHour = actualTime > 0 && validOutput ? adjustedOutput / actualTime : null;
+  const outputPerHour = validLineHours && actualTime > 0 && validOutput ? adjustedOutput / actualTime : null;
   const plannedAvailable = validLineStandards && validLineHours && (!resolved.apply_training_percent || factor !== null);
   const resolvedPlannedOutput = plannedAvailable ? plannedOutput : null;
   const standard = actualTime > 0 && resolvedPlannedOutput !== null

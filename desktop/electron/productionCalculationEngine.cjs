@@ -13,7 +13,6 @@ const {
   defectQuantity,
   machineLineHours,
   resolveSettings,
-  parseJsonArray: parseArray,
   calculateAdjustedOutput: calculateSharedAdjustedOutput
 } = (typeof process !== 'undefined' && process.versions?.node && typeof process.resourcesPath === 'string' ? require('./sharedDesktopResource.cjs').loadSharedResource('productionMetricPrimitives.cjs') : require('../../shared/productionMetricPrimitives.cjs'));
 
@@ -101,7 +100,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const isGcMachineReport = normalizeCode(report.process_code) === 'GC'
     && normalizeCode(report.operation_mode) === 'MACHINE';
   if (isGcMachineReport) {
-    const gcMetrics = calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor, snapshotMissing);
+    const gcMetrics = calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor, trainingPercent === null);
     if (gcMetrics) return gcMetrics;
   }
 
