@@ -262,6 +262,7 @@ function createCloudflareConnection() {
     },
     // The HTTP driver applies the isolation level only on BEGIN (TiDB-Isolation-Level header).
     supportsBeginIsolation: true,
+    get __ktcTransactionOutcomeUnknown() { return uncertainTransaction; },
     async beginTransaction(optionsOrCallback, maybeCallback) {
       const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
       const options = optionsOrCallback && typeof optionsOrCallback === "object" ? optionsOrCallback : null;
