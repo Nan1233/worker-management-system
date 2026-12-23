@@ -2,6 +2,7 @@
 
 const db = require('../config/db');
 const { buildSx3MonthlySummaries } = require('../services/sx3MonthlySummary');
+const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 
 const clampInt = (value, fallback, min, max) => {
@@ -150,7 +151,9 @@ exports.getApprovedReports = async (req, res) => {
         total.hours += hours;
         totals.set(code, total);
       }
-      return res.json({ success: true, common_process_monthly_summary: buildSx3MonthlySummaries(rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }))), data: Array.from(totals, ([worker_code, total]) => ({
+      // Monthly worker targets must use saved worker hours and standards, not machine-line totals.
+      const savedRows = rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }));
+      return res.json({ success: true, mai_do_monthly_summary: buildMaiDoMonthlySummaries(savedRows), common_process_monthly_summary: buildSx3MonthlySummaries(savedRows), data: Array.from(totals, ([worker_code, total]) => ({
         worker_code, percent: total.weighted / total.hours, hours: total.hours
       })) });
     }
