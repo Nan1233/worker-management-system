@@ -4,7 +4,7 @@ const db = require('../config/db');
 const { buildSx3MonthlySummaries } = require('../services/sx3MonthlySummary');
 const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
 const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require('../services/gcMonthlyScoreSummary');
-const { loadGcMonthlyMachineAccounting } = require('../services/gcMonthlyAccountingData');
+const { loadGcMonthlyMachineAccounting, gcMonthlyWorkerProjection } = require('../services/gcMonthlyAccountingData');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 
 const clampInt = (value, fallback, min, max) => {
@@ -95,9 +95,7 @@ exports.getApprovedReports = async (req, res) => {
       }
       const [rows] = await db.promise().query(
         `SELECT pr.*, w.worker_code, p.process_code, pr.actual_time AS sx3_saved_actual_time, pr.standard_output AS sx3_saved_standard_output,
-              g.id AS monthly_worker_group_id,
-              CASE WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' THEN CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END ELSE pr.actual_time END AS worker_participation_hours,
-              CASE WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' THEN g.worker_deduction_hours ELSE pr.deduction_time END AS worker_deduction_snapshot,
+              ${gcMonthlyWorkerProjection('pr')},
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
