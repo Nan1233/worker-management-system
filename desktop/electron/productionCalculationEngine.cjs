@@ -2,6 +2,7 @@
 
 const {
   calculateMaiDoTarget,
+  calculateGcMachineLineTarget,
   DEFAULT_SETTINGS,
   asNumber,
   asInteger,
@@ -123,7 +124,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     countedNg += lineCountedNg;
     enteredOutput += lineOk + lineNg;
     adjustedOutput += lineOk + lineCountedNg;
-    if (trainingMultiplier !== null) plannedOutput += Math.round(lineStandard * workedHours * trainingMultiplier);
+    if (trainingMultiplier !== null) plannedOutput += calculateGcMachineLineTarget(lineStandard, workedHours, trainingMultiplier);
   }
 
   const outputPerHour = actualTime > 0 ? adjustedOutput / actualTime : null;

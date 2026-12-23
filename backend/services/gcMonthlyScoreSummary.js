@@ -1,6 +1,6 @@
 'use strict';
 
-const { calculateMaiDoMonthlyScore, asNumber } = require('../../shared/productionMetricPrimitives.cjs');
+const { calculateMaiDoMonthlyScore, calculateGcMachineLineTarget, asNumber } = require('../../shared/productionMetricPrimitives.cjs');
 const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
 const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
 
@@ -102,7 +102,7 @@ function buildGcMonthlyScoreSummaries(rows) {
       const deducted = detailHours > 0 ? detailHours : Math.max(deduction ?? 0, (adjustment ?? 0) / 60,
         lines.length === 1 ? asNumber(row.deduction_time) ?? 0 : 0);
       if (deducted > gross) return null;
-      return Math.round(rate * (gross - deducted) * factor);
+      return calculateGcMachineLineTarget(rate, gross - deducted, factor);
     })) : plannedOutput;
     groups.get(key).rows.push({ output: lineOutput, plannedOutput: linePlan, workerHours, workerDeductionHours });
   }

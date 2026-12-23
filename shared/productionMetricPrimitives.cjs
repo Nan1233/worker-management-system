@@ -180,7 +180,14 @@ function calculateMaiDoMonthlyScore(rows) {
   return {output,plannedOutput,achievement,score};
 }
 
+// GC MACHINE: round each worker participation line before aggregation.
+// Callers resolve deductions and training policy; physical events are not inputs.
+function calculateGcMachineLineTarget(hourlyStandard, workedHours, factor) {
+  return Math.round(hourlyStandard * workedHours * factor);
+}
+
 module.exports = {
+  calculateGcMachineLineTarget,
   calculateMaiDoTarget,
   calculateMaiDoMonthlyScore,
   DEFAULT_SETTINGS,
