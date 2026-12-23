@@ -111,9 +111,11 @@ exports.getSummary = async (req, res, next) => {
       gcReportCounts.set(workerId,(gcReportCounts.get(workerId)||0)+1);
     }
     for(const item of payload.data.worker_summary){
-      const months=gcByWorker.get(Number(item.worker_id));
-      if(!months?.length)continue;
       const gcCount=gcReportCounts.get(Number(item.worker_id))||0;
+      if(!gcCount)continue;
+      // A GC report can lack a valid monthly date/identity and therefore
+      // have no canonical month. Never leave its legacy SQL KPI visible.
+      const months=gcByWorker.get(Number(item.worker_id))||[];
       const mixed=Number(item.report_count)>gcCount;
       // Monthly summaries retain process identity, so combine their saved
       // worker output and plans without subtracting legacy SQL aggregates.
@@ -130,7 +132,7 @@ exports.getSummary = async (req, res, next) => {
       item.completion_percent=item.actual_output===null||!(item.planned_output>0)
         ?null:item.actual_output/item.planned_output*100;
       // Score tiers are process-specific; never invent a cross-process score.
-      item.score=mixed||months.length!==1?null:months[0].score;
+      item.score=!covered||mixed||months.length!==1?null:months[0].score;
       item.gc_source=!covered?'MIXED_PROCESS_INCOMPLETE':mixed
         ?'MIXED_PROCESS_MONTHLY_CANONICAL':'GC_MONTHLY_CANONICAL';
     }

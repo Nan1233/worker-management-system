@@ -105,3 +105,7 @@ The Web Excel expansion previously expanded any GC report with `machineLines`, i
 ## GC PRODUCT approved worker hours vs auxiliary machine references (commit 174)
 
 The Web Excel time resolver still switched GC PRODUCT to physical machine hours whenever auxiliary machine references existed, despite PRODUCT being a saved worker report. It now reads nullable saved worker total/actual/deduction snapshots for GC PRODUCT, preserving missing data as unknown. GC MACHINE and all non-GC branches retain their existing paths. This completes the identified PRODUCT expansion/time-routing pair of defects; it is not runtime certification.
+
+## GC Dashboard incomplete monthly coverage — fail-closed correction (commit 175)
+
+A GC report with an unresolvable month could be counted in the scoped worker report totals yet omitted from `gc_monthly_summary`. Previously the worker loop skipped workers without monthly rows, exposing the legacy blended SQL KPI; partially covered GC-only workers could also retain a numeric monthly score. Dashboard now enters canonical reconciliation for every worker with an approved scoped GC report, and leaves output, plan, achievement and score unknown when monthly report-count coverage is incomplete. This prevents an XLBV override from silently replacing incomplete GC facts. No non-GC-only worker is changed. Source-only; no runtime certification.
