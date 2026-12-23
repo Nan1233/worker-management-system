@@ -174,7 +174,7 @@ module.exports = {
             const resolvedProcessCode = String(processRows?.[0]?.process_code || '').trim().toUpperCase();
             // Rebuild XLBV v1 from the worker's explicit classification and the
             // final edited quantities, never accept a stale/client-injected snapshot.
-            if (resolvedProcessCode === "XLBV" || [6, 60004].includes(Number(current.process_id))) {
+            if (resolvedProcessCode === "XLBV") {
                 const oldExtra = parseExtraData(current.extra_data, true);
                 const incomingExtra = Object.hasOwn(data, "extra_data") ? parseExtraData(data.extra_data, true) : {};
                 const extra = { ...oldExtra, ...incomingExtra };

@@ -192,7 +192,6 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // silently changing columns while leaving extra_data.xlbv_mapping_v1 stale.
     if (isXlbvProcess
         || String(before.process_code || '').trim().toUpperCase() === 'XLBV'
-        || [6, 60004].includes(Number(before.process_id))
         || Object.prototype.hasOwnProperty.call(require('../../shared/productionMetricPrimitives.cjs').parseExtraData(before.extra_data, true), 'xlbv_mapping_v1')) {
       const { savedMapping } = require('../../shared/xlbvSavedSummary.cjs');
       const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
