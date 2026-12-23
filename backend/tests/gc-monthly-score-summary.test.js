@@ -187,7 +187,8 @@ test('shared event loader and dashboard monthly accounting preserve identities a
 
 test('manager monthly response attaches scoped GC physical summary independently',()=>{
  const source=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../controllers/managerApprovedReportsController.js'),'utf8');
- assert.ok(source.includes('await loadGcMonthlyMachineAccounting(db, rows)'));
+ assert.ok(source.includes('await loadGcMonthlyMachineAccounting(db, savedRows)'));
+ assert.ok(source.indexOf('await loadGcMonthlyMachineAccounting(db, savedRows)') < source.indexOf('buildGcMonthlyScoreSummaries(savedRows)'));
  assert.ok(source.includes('buildGcMachineMonthlySummaries(gcMachineReports, machineEventsById)'));
  assert.ok(source.includes('gc_machine_monthly_summary: gcMachineSummaries'));
 });
