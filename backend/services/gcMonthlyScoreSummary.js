@@ -101,7 +101,9 @@ function buildGcMonthlyScoreSummaries(rows) {
       if (detailHours === null || (detailHours === 0 && deduction === null && adjustment === null)) return null;
       // Physical line plans must not inherit the parent's worker deduction.
       // The two snapshots represent different accounting dimensions.
-      const deducted = detailHours > 0 ? detailHours : Math.max(deduction ?? 0, (adjustment ?? 0) / 60);
+      // The three fields are alternate representations of physical deductions.
+      // Use the largest recorded basis, as in the canonical machine accounting.
+      const deducted = Math.max(detailHours, deduction ?? 0, (adjustment ?? 0) / 60);
       if (deducted > gross) return null;
       return calculateGcMachineLineTarget(rate, gross - deducted, factor);
     })) : plannedOutput;

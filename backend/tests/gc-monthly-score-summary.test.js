@@ -309,3 +309,13 @@ test('GC MACHINE monthly line plan never substitutes parent worker deduction for
  assert.equal(summary.actual_output,100);
  assert.equal(summary.percent,100);
 });
+
+
+test('GC zeroed MACHINE parent line plan reconciles detail total with larger stored deduction',()=>{
+ const row={...base,id:99502,operation_mode:'MACHINE',actual_time:0,actual_output:0,
+  machineLines:[{ok_quantity:80,ng_quantity:0,machine_time_hours:3,standard_output:100,
+   deduction_time_hours:1.5,adjustment_minutes:30,deductions_json:'[{"hours":0.25},{"hours":0.25}]'}]};
+ const [summary]=buildGcMonthlyScoreSummaries([row]);
+ assert.equal(summary.actual_output,80);
+ assert.equal(summary.planned_output,75);
+});
