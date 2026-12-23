@@ -124,7 +124,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
   reports.physicalMachineEvents = await query(
     `SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,e.work_date,e.shift,
             e.physical_ok_quantity,e.physical_ng_quantity,e.physical_counted_output,e.physical_total_output,
-            e.machine_time_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id,
+            e.machine_time_hours,e.physical_deduction_hours,e.maximum_output,e.standard_output,e.standard_version_id,e.machine_standard_id,
             e.status
        FROM machine_production_events e
       WHERE e.status='approved' AND e.process_id=? AND e.work_date>=? AND e.work_date<?
@@ -193,6 +193,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
     appendDetails(machineLines, machineBatch, (row) => row);
   }
   const physicalEventsById = new Map((reports.physicalMachineEvents || []).map((event) => [Number(event.id), event]));
+  const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
   reports.forEach((report) => {
     const id = Number(report.id);
     report.deductions = deductions.get(id) || [];
@@ -213,7 +214,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
       machineLines: report.machineLines
     }));
     if (String(report.process_code || '').trim().toUpperCase() === 'GC' && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
-      report.machineAccounting = buildGiaCongMachineAccounting(report, physicalEventsById);
+      report.machineAccounting = buildGiaCongMachineAccounting(report, physicalEventsById, machineAccountingContext);
       report.machinePerformance = report.machinePerformance || null;
       if (report.machinePerformance) report.machinePerformance.total_machine_hours = report.machineAccounting.grossHours;
       report.deductions = report.machineAccounting.deductions;
