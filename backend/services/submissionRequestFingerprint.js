@@ -25,4 +25,12 @@ function preserveFingerprint(previous,incoming){
  if(Object.prototype.hasOwnProperty.call(original,KEY))next[KEY]=original[KEY];
  return next;
 }
-module.exports={KEY,fingerprint,assertFingerprint,preserveFingerprint};
+// A historical version cannot replace or remove the original request identity.
+// Old snapshots remain restorable when neither current nor target has a fingerprint.
+function assertRestoreFingerprint(previous,target){
+ const original=parseExtraData(previous,true)[KEY]??null;
+ const restored=parseExtraData(target,true)[KEY]??null;
+ if(original!==restored)
+  throw Object.assign(new Error('Phiên bản không khớp định danh yêu cầu gửi báo cáo ban đầu.'),{status:422,code:'ROLLBACK_REQUEST_IDENTITY_MISMATCH',isPublic:true});
+}
+module.exports={KEY,fingerprint,assertFingerprint,preserveFingerprint,assertRestoreFingerprint};

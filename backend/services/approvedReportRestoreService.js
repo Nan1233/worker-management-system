@@ -111,6 +111,7 @@ function createApprovedReportRestoreService({
         throw httpError(422, 'PROCESS_CHANGE_NOT_SUPPORTED', 'Không hỗ trợ đổi công đoạn qua khôi phục phiên bản');
       }
 
+      require('./submissionRequestFingerprint').assertRestoreFingerprint(currentRow.extra_data, target.report.extra_data);
       require('./gcAccountingSnapshotService').assertGcRestoreIdentity(currentRow,target.report);
       const current = await loadApprovedAggregateSnapshot({ reportId: id, executor: connection });
       if (!current) throw httpError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy aggregate báo cáo hiện tại');
