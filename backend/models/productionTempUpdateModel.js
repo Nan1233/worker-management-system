@@ -168,6 +168,41 @@ module.exports = {
                     data.tt_ok = output.ttOk; data.actual_output = explicitK2 && !machineLinesOwnNg ? output.ttOk + data.tt_ng : output.actualOutput;
                 }
             }
+            // Rebuild XLBV v1 from the worker's explicit classification and the
+            // final edited quantities, never accept a stale/client-injected snapshot.
+            if (Number(current.process_id) === 6 || String(options.processCode || "").trim().toUpperCase() === "XLBV") {
+                const oldExtra = parseExtraData(current.extra_data, true);
+                const incomingExtra = Object.hasOwn(data, "extra_data") ? parseExtraData(data.extra_data, true) : {};
+                const extra = { ...oldExtra, ...incomingExtra };
+                const classification = String(extra.xlbv_classification || "").trim().toUpperCase();
+                if (classification) {
+                    const { validate } = require('../../shared/xlbvMappingCandidate.cjs');
+                    const next = { ...current, ...data };
+                    const rawEligible = String(extra.xlbv_eligible_hours ?? "").trim();
+                    const mapping = {
+                        version: "xlbv-v1", maxReportHours: 12, classification,
+                        workerHours: Number(next.actual_time),
+                        eligibleHours: classification === "DIRECT" ? (rawEligible === "" ? NaN : Number(rawEligible)) : 0,
+                        trainingFactor: Number(next.training_percent_snapshot) / 100,
+                        hourlyRate: next.standard_output == null ? null : Number(next.standard_output),
+                        output: next.actual_output == null ? null : Number(next.actual_output),
+                        ok: next.tt_ok == null ? null : Number(next.tt_ok),
+                        ng: next.tt_ng == null ? null : Number(next.tt_ng),
+                        description: String(extra.xlbv_work_description || "").trim()
+                    };
+                    if (!validate(mapping, { maxReportHours: mapping.maxReportHours })) {
+                        throw Object.assign(new Error('Dữ liệu phân loại XLBV sau chỉnh sửa không hợp lệ'), {
+                            status: 422, code: 'INVALID_XLBV_EDIT_MAPPING', isPublic: true
+                        });
+                    }
+                    extra.xlbv_mapping_v1 = mapping;
+                    data.extra_data = JSON.stringify(extra);
+                } else if (oldExtra.xlbv_mapping_v1 !== undefined || incomingExtra.xlbv_mapping_v1 !== undefined) {
+                    throw Object.assign(new Error('Thiếu phân loại XLBV khi chỉnh sửa'), {
+                        status: 422, code: 'XLBV_EDIT_CLASSIFICATION_REQUIRED', isPublic: true
+                    });
+                }
+            }
             if (explicitK2 && !validateK2Hours({...current,...data}).valid) throw Object.assign(new Error('Giờ Kiểm 2 không hợp lệ'),{status:422,isPublic:true});
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
