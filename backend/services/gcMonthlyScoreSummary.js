@@ -70,11 +70,14 @@ function buildGcMonthlyScoreSummaries(rows) {
     const zeroedMachineParent = String(row.operation_mode || '').trim().toUpperCase() === 'MACHINE'
       && hours === 0 && output === 0;
     const lines = Array.isArray(row.machineLines) ? row.machineLines : [];
-    const lineOutput = zeroedMachineParent ? sumNullable(lines.map(line => {
-      const ok = asNumber(line.ok_quantity);
-      const ng = asNumber(line.ng_quantity);
-      return ok !== null && ng !== null && ok >= 0 && ng >= 0 ? ok + ng : null;
-    })) : output;
+    // Linked physical-event output is shared; do not credit it to each worker.
+    const linkedPhysicalOutput = lines.some(line => Number(line.machine_event_id) > 0);
+    const lineOutput = zeroedMachineParent
+      ? (linkedPhysicalOutput ? null : sumNullable(lines.map(line => {
+        const ok = asNumber(line.ok_quantity);
+        const ng = asNumber(line.ng_quantity);
+        return ok !== null && ng !== null && ok >= 0 && ng >= 0 ? ok + ng : null;
+      }))) : output;
     // Only derive a plan when each line has explicit, valid productivity inputs.
     // Detailed deductions require separate resolution; do not guess their net time.
     const linePlan = zeroedMachineParent ? sumNullable(lines.map(line => {
@@ -158,13 +161,13 @@ function buildGcMachineMonthlySummaries(rows, physicalEventsById = new Map()) {
       || String(row.status || '').trim().toLowerCase() !== 'approved'
       || String(row.operation_mode || '').trim().toUpperCase() !== 'MACHINE') continue;
 
+    const month = normalizeDateKey(row.work_date).slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) continue;
     const reportId = Number(row.id);
     if (Number.isSafeInteger(reportId) && reportId > 0) {
       if (seenReportIds.has(reportId)) continue;
       seenReportIds.add(reportId);
     }
-    const month = normalizeDateKey(row.work_date).slice(0, 7);
-    if (!/^\d{4}-\d{2}$/.test(month)) continue;
 
     if (!months.has(month)) {
       months.set(month, { grossHours: 0, deductionHours: 0, netHours: 0, sources: new Set() });

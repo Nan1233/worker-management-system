@@ -319,3 +319,19 @@ test('GC zeroed MACHINE parent line plan reconciles detail total with larger sto
  assert.equal(summary.actual_output,80);
  assert.equal(summary.planned_output,75);
 });
+
+
+test('GC linked physical event quantity is not duplicated across worker monthly scores',()=>{
+ const line={machine_event_id:77001,ok_quantity:90,ng_quantity:10,machine_time_hours:8,standard_output:100,deduction_time_hours:0,deductions_json:'[]'};
+ const rows=[{...base,id:77011,worker_id:9011,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[line]},
+ {...base,id:77012,worker_id:9012,operation_mode:'MACHINE',actual_time:0,actual_output:0,machineLines:[line]}];
+ const summaries=buildGcMonthlyScoreSummaries(rows);
+ assert.equal(summaries.length,2);
+ for(const summary of summaries){assert.equal(summary.actual_output,null);assert.equal(summary.percent,null);assert.equal(summary.score,null);}
+});
+
+test('GC machine monthly invalid date cannot reserve report ID ahead of valid row',()=>{
+ const report={...base,id:77020,operation_mode:'MACHINE',machineLines:[{id:1,machine_time_hours:8,deduction_time_hours:0,deductions_json:'[]'}]};
+ const summaries=buildGcMachineMonthlySummaries([{...report,work_date:'not-a-date'},{...report,work_date:'2026-12-15'}],new Map());
+ assert.equal(summaries.length,1);assert.equal(summaries[0].machine_hours,8);
+});
