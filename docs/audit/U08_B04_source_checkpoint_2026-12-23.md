@@ -121,3 +121,18 @@ GC Monthly resolves historical PRODUCT worker output from approved `actual_outpu
 ## Final batch static review — GC missing deduction basis (commit 178)
 
 Web GC MACHINE expanded rows previously treated a completely absent machine deduction basis as zero, while GC Monthly requires at least one explicit saved basis (details, direct hours or adjustment minutes) before calculating a worker-machine plan. Web Excel now leaves deduction/net time and planned output unknown for the same missing-basis case. The Excel training comment was also aligned with the already-existing saved-snapshot calculation; no business formula was changed. Static-only review covered GC PRODUCT/MACHINE routing, monthly scoring, Dashboard reconciliation, Excel preparation and shared Desktop primitives. Runtime and complete template-render parity are not verified; do not infer release readiness from this review.
+
+## Final Desktop/Web Excel source contract decision — commit 179
+
+**Static review scope:** `backend/services/webV6ExcelExportAdapter.js`, `desktop/electron/excelExportContractPatch.v6.cjs`, `desktop/electron/monthlyWorkbookLocal.cjs`, `desktop/electron/originalProcessExcelTemplate.cjs`, `backend/services/monthlyExcelService.js`, `backend/services/commonProcessMonthlyExcelService.js`, `backend/services/commonProcessExcelRowValues.js`, `backend/services/gcCommonProcessExcelRows.js`, and GC Monthly/Dashboard sources.
+
+| Source contract | Static finding | Disposition |
+| --- | --- | --- |
+| Web V6 vs Desktop V6 workbook engine | Web V6 imports and calls Desktop `buildWorkerSplit` from the same `excelExportContractPatch.v6.cjs`; it does not independently reimplement the GC workbook | **SOURCE_PASS** for shared renderer, subject to different template-provider inputs |
+| V6 approved/scoped data gate | Web adapter requires scoped `tidb.production_reports.approved` and one selected process; V6 rejects non-approved report provenance | **SOURCE_PASS** |
+| GC multiple-machine parent | V6 filters verified split parents and rejects any remaining combined multi-machine report without trustworthy per-machine quantities | **SOURCE_PASS** (explicit export block, not invented allocation) |
+| GC PRODUCT/MACHINE and historical snapshots in legacy common-process workbook | Dedicated backend common-process export follows its own renderer; recent source fixes address PRODUCT routing, MACHINE worker/physical separation, training, deduction and quantity null handling | **SOURCE_REVIEWED**, not identical renderer |
+| Desktop/Web actual output bytes, style/formula results and template content | Shared renderer alone cannot establish equivalent output when template providers or input payloads differ | **NOT_VERIFIED** by source reading |
+| Runtime/DB/CI/deploy | Excluded by SOURCE_ONLY / DO_NOT_RELEASE | **NOT_RUN** |
+
+**Decision:** The requested static Desktop/Web **V6 renderer parity check is SOURCE_PASS** because both entrypoints call the same V6 workbook builder. Do **not** conflate the separate legacy backend common-process workbook with V6 or claim full workbook/template parity. No additional code change is justified solely to make these distinct export contracts look identical. U08 B04 source-review findings have been dispositioned; release/runtime acceptance remains explicitly unverified. This is the terminal static-review checkpoint, not a request to repeat the audit.
