@@ -77,3 +77,22 @@ test('missing NG and machine output remain unknown, while real zero remains zero
     assert.equal(engine.calculateProductionMetrics({...report,tt_ng:0},{ng_rate_formula:'NG_DIV_ENTERED_OUTPUT'}).ngRate,0);
   }
 });
+
+test('CAN backend uses hourly plan without training or physical snapshot override', () => {
+  const report = {process_code:'CAN',actual_output:'12.50',tt_ok:'12.50',tt_ng:0,actual_time:2,standard_output:10,training_percent_snapshot:50,machinePerformance:{machine_count:1,counted_output:100,maximum_output:200}};
+  const result = backend.calculateProductionMetrics(report);
+  assert.equal(result.adjustedOutput,12.5);
+  assert.equal(result.plannedOutput,20);
+  assert.equal(result.achievement,0.625);
+  assert.equal(result.physicalOutput,100);
+  assert.equal(result.physicalCapacity,200);
+  assert.equal(backend.calculateProductionMetrics({...report,actual_output:null}).achievement,null);
+  assert.equal(backend.calculateProductionMetrics({...report,actual_output:0}).achievement,0);
+  assert.equal(backend.calculateProductionMetrics({...report,standard_output:0}).achievement,null);
+});
+test('legacy machine snapshot remains authoritative without explicit planned-output formula', () => {
+  const result = backend.calculateProductionMetrics({process_code:'GC',actual_output:10,actual_time:2,standard_output:10,machinePerformance:{machine_count:1,counted_output:100,maximum_output:200}});
+  assert.equal(result.adjustedOutput,100);
+  assert.equal(result.plannedOutput,200);
+  assert.equal(result.achievement,0.5);
+});
