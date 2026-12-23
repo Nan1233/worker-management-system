@@ -405,10 +405,13 @@ test('approval source carries saved extra_data from locked temp row into event v
 test('process and monthly Excel loaders preserve unknown unlinked machine hours', () => {
   const processSource = fs.readFileSync(path.join(root, 'services/processExcelExportService.js'), 'utf8');
   const monthlySource = fs.readFileSync(path.join(root, 'services/monthlyExcelService.js'), 'utf8');
-  for (const source of [processSource, monthlySource]) {
+  const bulkSource = fs.readFileSync(path.join(root, 'services/bulkCompanyExcelDataService.js'), 'utf8');
+  for (const source of [processSource, monthlySource, bulkSource]) {
     assert.match(source, /excel_machine_time_hours:/);
     assert.match(source, /Number\.isFinite\(Number\(line\.machine_time_hours\)\)/);
     assert.match(source, /Number\(line\.machine_time_hours\)\s*<\s*0/);
   }
-  assert.doesNotMatch(processSource, /:\s*Math\.max\(0,\s*Number\(line\.machine_time_hours\)\s*\|\|\s*0\)/);
+  for (const source of [processSource, bulkSource]) {
+    assert.doesNotMatch(source, /:\s*Math\.max\(0,\s*Number\(line\.machine_time_hours\)\s*\|\|\s*0\)/);
+  }
 });
