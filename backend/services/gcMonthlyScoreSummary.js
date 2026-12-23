@@ -1,0 +1,130 @@
+'use strict';
+
+const { calculateMaiDoMonthlyScore, asNumber } = require('../../shared/productionMetricPrimitives.cjs');
+const { normalizeDateKey } = require('../../shared/excelDateKey.cjs');
+const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
+
+// GC PRODUCT's approved-report summary derives its untrained worker plan from
+// the approved standard and worker net-time snapshots, then applies the
+// immutable training snapshot exactly once.
+// Keep scoring thresholds shared with the workbook's existing monthly score
+// calculation; this does not alter MAI/DO target semantics.
+function sumNullable(values) {
+  const numbers = values.map((value) => asNumber(value));
+  if (!numbers.length || numbers.some((value) => value === null)) return null;
+  const total = numbers.reduce((sum, value) => sum + value, 0);
+  return Number.isFinite(total) ? total : null;
+}
+
+function buildGcMonthlyScoreSummaries(rows) {
+  const groups = new Map();
+  const seenReportIds = new Set();
+  for (const row of rows || []) {
+    if (String(row.process_code || '').trim().toUpperCase() !== 'GC'
+      || String(row.status || '').trim().toLowerCase() !== 'approved') continue;
+
+    const workerId = Number(row.worker_id);
+    const month = normalizeDateKey(row.work_date).slice(0, 7);
+    if (!Number.isSafeInteger(workerId) || workerId <= 0 || !/^\d{4}-\d{2}$/.test(month)) continue;
+
+    const reportId = Number(row.id);
+    if (Number.isSafeInteger(reportId) && reportId > 0) {
+      if (seenReportIds.has(reportId)) continue;
+      seenReportIds.add(reportId);
+    }
+    const key = JSON.stringify([workerId, month]);
+    if (!groups.has(key)) {
+      groups.set(key, {
+        worker_id: workerId,
+        worker_code: row.worker_code,
+        process_code: 'GC',
+        year_month: month,
+        rows: [],
+      });
+    }
+
+    const output = asNumber(row.actual_output)
+      ?? ((asNumber(row.tt_ok) !== null || asNumber(row.tt_ng) !== null)
+        ? (asNumber(row.tt_ok) ?? 0) + (asNumber(row.tt_ng) ?? 0)
+        : asNumber(row.tt));
+    const standard = asNumber(row.standard_output);
+    const hours = asNumber(row.actual_time ?? row.actual_hours);
+    const workerHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_participation_hours')
+      ? row.worker_participation_hours
+      : row.actual_time ?? row.actual_hours);
+    const workerDeductionHours = asNumber(Object.prototype.hasOwnProperty.call(row, 'worker_deduction_snapshot')
+      ? row.worker_deduction_snapshot
+      : row.deduction_time);
+    const untrainedPlan = standard !== null && hours !== null && standard >= 0 && hours >= 0
+      ? standard * hours
+      : null;
+    const trainingPercent = asNumber(row.training_percent_snapshot);
+    const factor = trainingPercent !== null && trainingPercent >= 0 && trainingPercent <= 100
+      ? trainingPercent / 100
+      : null;
+    const plannedOutput = untrainedPlan !== null && factor !== null
+      ? untrainedPlan * factor
+      : null;
+    groups.get(key).rows.push({ output, plannedOutput, workerHours, workerDeductionHours });
+  }
+
+  return [...groups.values()].map(({ rows: reportRows, ...identity }) => {
+    const score = calculateMaiDoMonthlyScore(reportRows);
+    return {
+      ...identity,
+      report_count: reportRows.length,
+      // Independent saved facts remain available even when the other side
+      // of the ratio is unknown. The shared score helper still fails closed.
+      actual_output: sumNullable(reportRows.map(row => row.output !== null && row.output >= 0 ? row.output : null)),
+      planned_output: sumNullable(reportRows.map(row => row.plannedOutput !== null && row.plannedOutput >= 0 ? row.plannedOutput : null)),
+      percent: score.achievement === null ? null : score.achievement * 100,
+      score: score.score,
+      worker_hours: sumNullable(reportRows.map((row) => row.workerHours)),
+      worker_deduction_hours: sumNullable(reportRows.map((row) => row.workerDeductionHours)),
+    };
+  });
+}
+
+function buildGcMachineMonthlySummaries(rows, physicalEventsById = new Map()) {
+  const months = new Map();
+  const contexts = new Map();
+  const seenReportIds = new Set();
+
+  for (const row of rows || []) {
+    if (String(row.process_code || '').trim().toUpperCase() !== 'GC'
+      || String(row.status || '').trim().toLowerCase() !== 'approved'
+      || String(row.operation_mode || '').trim().toUpperCase() !== 'MACHINE') continue;
+
+    const reportId = Number(row.id);
+    if (Number.isSafeInteger(reportId) && reportId > 0) {
+      if (seenReportIds.has(reportId)) continue;
+      seenReportIds.add(reportId);
+    }
+    const month = normalizeDateKey(row.work_date).slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) continue;
+
+    if (!months.has(month)) {
+      months.set(month, { grossHours: 0, deductionHours: 0, netHours: 0, sources: new Set() });
+      contexts.set(month, { seenEvents: new Set(), seenDeductionKeys: new Set() });
+    }
+    const accounting = buildGiaCongMachineAccounting(row, physicalEventsById, contexts.get(month));
+    const total = months.get(month);
+    total.grossHours = total.grossHours === null || accounting.grossHours === null
+      ? null : total.grossHours + accounting.grossHours;
+    total.deductionHours = total.deductionHours === null || accounting.deductionHours === null
+      ? null : total.deductionHours + accounting.deductionHours;
+    total.netHours = total.netHours === null || accounting.netHours === null ? null : total.netHours + accounting.netHours;
+    total.sources.add(accounting.source);
+  }
+
+  return [...months].sort(([left], [right]) => left.localeCompare(right)).map(([year_month, total]) => ({
+    process_code: 'GC',
+    year_month,
+    machine_hours: total.grossHours,
+    machine_deduction_hours: total.deductionHours,
+    net_machine_hours: total.netHours,
+    source: total.sources.size === 1 ? [...total.sources][0] : 'MIXED',
+  }));
+}
+
+module.exports = { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries };
