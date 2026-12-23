@@ -202,7 +202,11 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
           throw httpError(422, 'INVALID_XLBV_APPROVED_MAPPING', 'Snapshot XLBV đã duyệt không hợp lệ');
         }
         const boundFields = ['actual_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'product_name', 'machine_no', 'operation_type', 'operation_mode'];
-        if (boundFields.some(key => String(validation.normalized[key] ?? '') !== String(before[key] ?? ''))
+        const numericBoundFields = new Set(['actual_time', 'standard_output', 'actual_output', 'tt_ok', 'tt_ng']);
+        const boundFieldChanged = boundFields.some(key => numericBoundFields.has(key)
+          ? Number(validation.normalized[key]) !== Number(before[key])
+          : String(validation.normalized[key] ?? '') !== String(before[key] ?? ''));
+        if (boundFieldChanged
             || ['extra_data', 'defects', 'deductions'].some(key => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
           throw httpError(422, 'XLBV_APPROVED_REMAPPING_REQUIRED', 'Không thể thay đổi số liệu XLBV đã duyệt khi chưa có luồng tạo lại mapping');
         }
