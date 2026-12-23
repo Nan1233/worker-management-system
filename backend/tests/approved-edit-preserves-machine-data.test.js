@@ -200,3 +200,15 @@ test('K2 invalid shortage metadata rolls back before report writes', async () =>
     assert.ok(!sqls.some(s => /^(DELETE|UPDATE|INSERT)/.test(s)));
   }
 });
+
+test('K2 shortage-only edit rejects inconsistent total and actual hours before writes', async () => {
+  const { svc, sqls } = build({
+    mode: 'MANUAL', processId: 5, machineNo: 'M1', productName: 'P1',
+    extraData: { k2_shortage_hours: 0 }
+  });
+  await assert.rejects(() => run(svc, { extra_data: { k2_shortage_hours: 2 } }),
+    e => Number(e.status || e.statusCode) === 422 || Number(e.status || e.statusCode) === 400);
+  assert.ok(sqls.includes('ROLLBACK'));
+  assert.ok(!sqls.includes('COMMIT'));
+  assert.ok(!sqls.some(s => /^(DELETE|UPDATE|INSERT)/.test(s)));
+});
