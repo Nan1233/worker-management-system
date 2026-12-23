@@ -209,3 +209,15 @@ test('physical snapshots remain report-local and distinct from counted output in
   }
  }
 });
+
+test('explicit K2 reads counted NG without discarding excluded detail or changing legacy K1',()=>{
+ const row={process_id:5,total_time:5,actual_time:4,deduction_time:2,tt_ok:185,tt_ng:15,actual_output:200,standard_output:100,training_percent_snapshot:100,defects:[{defect_name:'Tái đi CVN',quantity:8},{defect_name:'KQD',quantity:4},{defect_name:'Normal',quantity:15}]};
+ for(const extra_data of [{k2_shortage_hours:1},'{"k2_shortage_hours":0}']){
+  const m=calculateProductionMetrics({...row,extra_data});assert.equal(m.allNg,15);assert.equal(m.countedNg,15);assert.equal(m.actualTime,4);assert.equal(m.achievement,.5);
+  assert.equal(calculateProductionMetrics({...row,extra_data,tt_ng:null}).allNg,null);
+  assert.equal(calculateProductionMetrics({...row,extra_data,tt_ng:0}).allNg,0);
+ }
+ assert.equal(calculateProductionMetrics({...row,extra_data:{}}).allNg,27);
+ assert.equal(calculateProductionMetrics({...row,process_id:4,extra_data:{k2_shortage_hours:1}}).allNg,27);
+ assert.equal(calculateProductionMetrics({...row,extra_data:{k2_shortage_hours:null}}).allNg,null);
+});
