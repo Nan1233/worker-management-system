@@ -166,7 +166,7 @@ export default function Workers() {
         for (const row of response.data.data) {
           const code = String(row.worker_code || "").trim();
           const hours = Number(row.hours);
-          const percent = Number(row.percent);
+          const percent = row.percent == null || row.percent === "" ? NaN : Number(row.percent);
           if (code && Number.isFinite(hours) && hours > 0 && Number.isFinite(percent) && percent >= 0) {
             result[code] = { percent, hours };
           }
