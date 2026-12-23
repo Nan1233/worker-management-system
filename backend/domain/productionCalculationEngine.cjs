@@ -28,6 +28,19 @@ function xlbvOperationalMetrics(report) {
   return {workingTime:hours(report.total_time),deductionTime:hours(report.deduction_time),actualTime,ok,allNg:ng,countedNg:ng,enteredOutput,adjustedOutput:enteredOutput,standard:hours(report.standard_output),plannedOutput:null,achievement:null,score:null,outputPerHour:actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null,ngRate:enteredOutput>0&&ng!==null?ng/enteredOutput:null,hasMachinePerformance:false,physicalOutput:null,physicalCapacity:null,trainingPercent:null,trainingFactor:null,trainingSnapshotAvailable:false};
 }
 
+function sx3OperationalMetrics(report) {
+  const metrics = xlbvOperationalMetrics(report);
+  const raw = report.training_percent_snapshot;
+  const percent = typeof raw === 'number' || typeof raw === 'string' ? (String(raw).trim() ? Number(raw) : NaN) : NaN;
+  const trainingPercent = Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent : null;
+  const factor = trainingPercent === null ? null : trainingPercent / 100;
+  const plan = metrics.enteredOutput !== null && metrics.actualTime !== null && metrics.standard !== null && factor !== null
+    ? metrics.actualTime * metrics.standard * factor : null;
+  const plannedOutput = Number.isFinite(plan) ? plan : null;
+  return {...metrics, trainingPercent, trainingFactor:factor, trainingSnapshotAvailable:factor !== null,
+    plannedOutput, achievement:plannedOutput > 0 ? metrics.enteredOutput / plannedOutput : null};
+}
+
 function isCanReport(report) {
   const code = String(report.process_code ?? '').trim().toUpperCase();
   return code === 'CAN' || (!code && [8, 60002].includes(Number(report.process_id)));
@@ -68,6 +81,8 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
 
 function calculateProductionMetrics(report = {}, settings = {}) {
   if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
+  const sx3Code = String(report.process_code ?? '').trim().toUpperCase();
+  if (sx3Code === 'SX3' || (!sx3Code && Number(report.process_id) === 9)) return sx3OperationalMetrics(report);
   const hourlyCode = hourlyProcessCode(report);
   const code = String(report.process_code ?? '').trim().toUpperCase();
   const inspection = ['K1','K2'].includes(code) || (!code && [4,5].includes(Number(report.process_id)));
