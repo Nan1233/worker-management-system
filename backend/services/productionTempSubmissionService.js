@@ -247,9 +247,9 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     });
                 }
                 data.extra_data = { ...extra, xlbv_mapping_v1: mapping };
-            } else if (extra.xlbv_mapping_v1 !== undefined) {
-                // Never trust an arbitrary client-supplied mapping without the
-                // explicit worker selection used to reconstruct it server-side.
+            } else {
+                // New XLBV submissions must be explicitly classified. Existing
+                // approved/historical rows are not modified by this guard.
                 throw Object.assign(new Error('Thiếu lựa chọn loại công việc XLBV'), {
                     status: 422, code: 'XLBV_WORKER_CLASSIFICATION_REQUIRED', isPublic: true
                 });
