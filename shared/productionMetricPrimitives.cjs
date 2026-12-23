@@ -253,7 +253,11 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
       positiveHours(line.adjustment_minutes) / 60,
       allowReportFallback && !reportLineDeductions.length ? positiveHours(report.deduction_time) : 0
     );
-    const deductionHours = reportLineDeductions.length ? detailHours : fallbackHours;
+    // Detailed hours and stored line hours are alternative representations
+    // of the same physical deduction, not mutually exclusive sources.
+    // Match the canonical backend accounting maximum; never discard a larger
+    // explicit deduction when detail rows also exist.
+    const deductionHours = Math.max(detailHours, fallbackHours);
     if (allowReportFallback && !reportLineDeductions.length
       && report.deduction_time !== null && report.deduction_time !== undefined
       && String(report.deduction_time).trim() !== ''
