@@ -14,6 +14,8 @@ for (const process_code of ['MAI', 'DO']) {
       machinePerformance: { machine_count: 1, maximum_output: 900 } });
     assert.equal(machine.plannedOutput, 640);
     assert.equal(machine.achievement, machine.adjustedOutput / 640);
+    assert.equal(machine.outputPerHour, machine.adjustedOutput / 8);
+    assert.equal(machine.actualTime, 0);
     const missing = calculateProductionMetrics({ ...report, training_percent_snapshot: null });
     assert.equal(missing.plannedOutput, null);
     assert.equal(missing.achievement, null);

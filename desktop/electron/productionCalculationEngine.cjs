@@ -232,6 +232,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     ({plannedOutput, achievement} = calculateMaiDoTarget({
       hours: net, hourlyStandard: standard, factor, output: adjustedOutput
     }));
+    outputPerHour = net > 0 && adjustedOutput !== null ? adjustedOutput / net : null;
   }
 
   if(sx3){
