@@ -71,3 +71,14 @@ The following additional paths were read against the current Unified branch:
 ### Remaining evidence boundaries
 
 The earlier complete literal-SQL inspection covered backend runtime JS and SQL/script inventory, but not a formally complete dynamic-SQL call graph for every repo directory or external DB writers. Source-only review cannot establish live database state, historical row counts, or deployed runtime behavior. The U08 B04 source checkpoint records shared V6 renderer parity as SOURCE_PASS, not rendered-byte/template parity; U08 as a whole is not SOURCE_CLOSED. Do not equate this static inventory with full U01–U16 acceptance.
+
+## U08 Batch A — legacy approval DML follow-up (commits 225–226)
+
+Additional direct writer discovered during the approval-caller review:
+- `backend/models/productionTempReviewModel.js::repairMachineLineReferences`: joined bulk `UPDATE production_temp_machine_lines` used by `productionTempReviewService::repairMachineLineReferences` before approval. Previously it did not exclude XLBV. Now excludes XLBV/CVK/SX3 by authoritative process code, requires a resolved process join, and refuses rows containing `xlbv_mapping_v1` in serialized `extra_data`.
+- `findLegacyReports` / `ensureLegacyMachineLines`: auto-generates missing machine lines for legacy MACHINE reports. Now also excludes saved XLBV mappings even when process identity has drifted. Removed historical numeric process-ID exclusion, relying on authoritative process codes instead.
+- `linkMachineEvents`: bulk machine-line update was inspected; its service caller only constructs links for GC process rows.
+- `productionTempApprovalModel`: identified approved parent insert and temp status updates; parent creation flows through the approval snapshot guard, and status-only updates do not rewrite XLBV metrics.
+- Other inspected writers: `productionModel` legacy create/update/delete, `approvedReportExcelCreateService`, `approvedReportEditService`, `approvedReportRestoreService`, `productionTempUpdateModel`, and `productionTempSubmissionService`.
+
+**Scope limit:** This is a static, targeted writer/caller audit, not a claim of an exhaustive scan of all repository files or dynamic SQL expressions. The GitHub API batch scan did not complete the full 267-file backend runtime set. Do not mark Batch A or U08 `SOURCE_CLOSED` until remaining runtime writers and script/migration entrypoints are dispositioned. No SQL, tests, builds, migrations or deployment were executed.
