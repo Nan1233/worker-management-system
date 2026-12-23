@@ -6,7 +6,7 @@ const { seedTestManagement, SEED_KEY } = require('../services/testSeedManagement
 
 const codes = ['GC','MAI','DO','K1','K2','XLBV','EP','CAN','SX3','CVK'];
 const env = { KTC_ENVIRONMENT:'test', KTC_TEST_SEED_ENABLED:'true',
-  KTC_TEST_SEED_DATABASE:'worker-management-test',
+  KTC_TEST_SEED_DATABASE:'worker_management_test', DB_NAME:'worker_management_test',
   KTC_TEST_SEED_MANAGEMENT_PASSWORD:'synthetic-test-only-password' };
 
 const lease = {owner:'synthetic-owner',fence:'1'};
