@@ -2,6 +2,8 @@
 
 const {
   calculateMaiDoTarget,
+  isXlbvReport,
+  xlbvOperationalMetrics,
   calculateGcMachineLineMetrics,
   DEFAULT_SETTINGS,
   asNumber,
@@ -96,6 +98,7 @@ function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, setting
 
 
 function calculateProductionMetrics(report = {}, settings = {}) {
+  if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
   const resolved = resolveSettings(settings);
   const processCode = resolveHourlyProcessCode(report);
   const sx3=normalizeCode(report.process_code)==='SX3'||Number(report.process_id)===9;
