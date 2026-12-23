@@ -90,6 +90,7 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   let enteredOutput = 0;
   let adjustedOutput = 0;
   let plannedOutput = 0;
+  let validLineStandards = true;
 
   for (const line of lines) {
     const machineHours = positiveHours(line.machine_time_hours);
@@ -111,7 +112,8 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     const lineOk = Math.max(0, asInteger(line.ok_quantity) || 0);
     const lineNg = Math.max(0, asInteger(line.ng_quantity) || 0);
     const lineCountedNg = lineNg;
-    const lineStandard = positiveHours(line.standard_output);
+    const lineStandard = asNumber(line.standard_output);
+    if (lineStandard === null || lineStandard < 0) validLineStandards = false;
     const trainingMultiplier = resolved.apply_training_percent
       ? (factor === null ? null : factor)
       : 1;
@@ -124,11 +126,11 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     countedNg += lineCountedNg;
     enteredOutput += lineOk + lineNg;
     adjustedOutput += lineOk + lineCountedNg;
-    if (trainingMultiplier !== null) plannedOutput += calculateGcMachineLineTarget(lineStandard, workedHours, trainingMultiplier);
+    if (trainingMultiplier !== null && lineStandard !== null && lineStandard >= 0) plannedOutput += calculateGcMachineLineTarget(lineStandard, workedHours, trainingMultiplier);
   }
 
   const outputPerHour = actualTime > 0 ? adjustedOutput / actualTime : null;
-  const plannedAvailable = !resolved.apply_training_percent || factor !== null;
+  const plannedAvailable = validLineStandards && (!resolved.apply_training_percent || factor !== null);
   const resolvedPlannedOutput = plannedAvailable ? plannedOutput : null;
   const standard = actualTime > 0 && resolvedPlannedOutput !== null
     ? resolvedPlannedOutput / actualTime

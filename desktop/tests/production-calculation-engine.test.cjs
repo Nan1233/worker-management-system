@@ -32,3 +32,13 @@ test('KQD is ordinary NG in Desktop metrics; a legacy exclude flag has no effect
   assert.equal(engine.calculateNg(base).countedNg, 5, 'KQD 3 + BAVIA 2 are all counted');
   assert.equal(engine.calculateNg(base).allNg, 5);
 });
+
+
+test('GC MACHINE missing or negative line standard leaves plan and achievement unknown', () => {
+  for (const standard_output of [null, -1]) {
+    const metrics = engine.calculateProductionMetrics({process_code:'GC',operation_mode:'MACHINE',training_percent_snapshot:100,machineLines:[{machine_time_hours:2,standard_output:100,ok_quantity:100,ng_quantity:0},{machine_time_hours:1,standard_output,ok_quantity:50,ng_quantity:0}]});
+    assert.equal(metrics.plannedOutput,null);
+    assert.equal(metrics.achievement,null);
+    assert.equal(metrics.enteredOutput,150);
+  }
+});
