@@ -21,7 +21,11 @@ function buildCommonProcessExcelRowValues(report, deductionTypes, defectTypes, i
   const gcMissingLines = gcMachine && (report._gcMachineLineMissing === true
     || (!Object.prototype.hasOwnProperty.call(report, '_gcMachineLineId')
       && (!Array.isArray(report.machineLines) || report.machineLines.length === 0)));
-  const unresolvedXlbv = processCode === 'XLBV' || Number(report.process_id) === 6;
+  // Process IDs are not stable across databases. A historical mapping on a
+  // reassigned row is still XLBV-sensitive and must fail closed in the export.
+  const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+  const unresolvedXlbv = processCode === 'XLBV'
+    || Object.prototype.hasOwnProperty.call(parseExtraData(report.extra_data, true), 'xlbv_mapping_v1');
   const mapping=unresolvedXlbv?savedMapping(report):null;
   const projection=mapping?project(mapping,{maxReportHours:mapping.maxReportHours}):null;
   const workerPlan = ['CAN','EP'].includes(processCode);
