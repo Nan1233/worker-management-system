@@ -228,6 +228,7 @@ async function linkMatchingApprovedMachineEvents(targets, model = ReviewModel, s
     try {
       await beginTransaction(connection);
       const transactionalModel = defaultReviewModel.createReviewModel({
+        get __ktcTransactionActive() { return connection.__ktcTransactionActive === true; },
         query: async (sql, params = []) => [await transactionQuery(connection, sql, params)],
       });
       const [writeResult] = await transactionalModel.linkMachineEvents(links);
@@ -336,6 +337,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
       try {
         await beginTransaction(connection);
         const transactionExecutor = {
+          get __ktcTransactionActive() { return connection.__ktcTransactionActive === true; },
           query: async (sql, params = []) => [await transactionQuery(connection, sql, params)],
         };
         const transactionModel = defaultReviewModel.createReviewModel(transactionExecutor);
