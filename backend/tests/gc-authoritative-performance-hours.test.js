@@ -51,3 +51,12 @@ test('monthly and process Excel callers preserve distinct worker and machine ded
   assert.doesNotMatch(source,/buildGiaCongMachineAccounting\(report, lines,/);
  }
 });
+
+test('physical and worker deductions greater than gross hours are unknown, not zero',()=>{
+ const physical=calculate(8,0,new Map([[1,{machine_time_hours:2,physical_deduction_hours:3}],[2,events.get(2)]]));
+ assert.equal(physical.machinePerformance.total_machine_hours,null);
+ assert.equal(physical.machinePerformance.maximum_output,null);
+ const worker=calculate(2,3,events);
+ assert.equal(worker.workerPerformance.actual_worker_hours,null);
+ assert.equal(worker.workerPerformance.efficiency_percent,null);
+});

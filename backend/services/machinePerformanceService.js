@@ -95,7 +95,8 @@ const calculateManualPerformance = (report = {}) => {
 const nullableHours = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value));
 const netHours = (gross, deduction) => {
   const g = nullableHours(gross), d = nullableHours(deduction);
-  return g === null || d === null ? null : Math.max(0, g - d);
+  // An impossible stored deduction is incomplete accounting, never zero worked hours.
+  return g === null || d === null || d > g ? null : g - d;
 };
 const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEvents = new Map() } = {}) => {
   const rawLines = Array.isArray(machineLines) ? machineLines : [];
