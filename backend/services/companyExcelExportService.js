@@ -109,15 +109,15 @@ const getReportMetrics = (report) => {
   const isGiaCongMachine = String(report.process_code || '').trim().toUpperCase() === 'GC'
     && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE';
   const machineAccounting = isGiaCongMachine ? report.machineAccounting : null;
-  const totalTime = machineAccounting ? toNumber(machineAccounting.grossHours) : toNumber(report.total_time);
-  const actualTime = machineAccounting ? toNumber(machineAccounting.netHours) : toNumber(report.actual_time);
+  const totalTime = machineAccounting ? machineAccounting.grossHours : toNumber(report.total_time);
+  const actualTime = machineAccounting ? machineAccounting.netHours : toNumber(report.actual_time);
   const plannedOutput = machineMetrics?.machine_count > 0
     ? toNumber(machineMetrics.maximum_output)
-    : standard * actualTime * trainingFactor(report.training_percent);
-  const outputPerHour = actualTime > 0 ? actualOutput / actualTime : 0;
+    : actualTime == null ? null : standard * actualTime * trainingFactor(report.training_percent);
+  const outputPerHour = actualTime == null ? null : actualTime > 0 ? actualOutput / actualTime : 0;
   return {
     ok, allNg, actualOutput, standard, totalTime, actualTime, plannedOutput, outputPerHour,
-    achievement: plannedOutput > 0 ? actualOutput / plannedOutput : 0,
+    achievement: plannedOutput == null ? null : plannedOutput > 0 ? actualOutput / plannedOutput : 0,
     ngRate: (ok + allNg) > 0 ? allNg / (ok + allNg) : 0
   };
 };
