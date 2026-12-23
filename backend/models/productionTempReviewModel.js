@@ -111,12 +111,15 @@ async function linkMachineEvents(links) {
     [...machineIdParams, ...machineCodeParams, ...productCodeParams, ...eventParams, ...links.map((l) => l.lineId)]);
 }
 
-async function findAlreadyApproved(ids) {
+async function findAlreadyApproved(ids, reviewerId, isAdmin = false) {
+  if (!ids.length) return [[]];
   const placeholders = ids.map(() => "?").join(",");
+  const scope = isAdmin === true ? "" : "AND EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.manager_id=? AND mp.process_id=a.process_id)";
   return executor.query(
-    `SELECT id,source_temp_id,work_date FROM production_reports
-      WHERE source_temp_id IN (${placeholders})
-      ORDER BY source_temp_id,id DESC`, ids);
+    `SELECT a.id,a.source_temp_id,a.work_date FROM production_reports a
+      JOIN production_reports_temp t ON t.id=a.source_temp_id AND t.status='approved' AND t.process_id=a.process_id
+      WHERE a.source_temp_id IN (${placeholders}) AND a.status='approved' ${scope}
+      ORDER BY a.source_temp_id,a.id DESC`, isAdmin === true ? ids : [...ids, reviewerId]);
 }
 
 return { findLegacyReports, findActiveMachines, insertLegacyMachineLine, repairMachineLineReferences, findMachineLines, findApprovedEvents, linkMachineEvents, findAlreadyApproved };
