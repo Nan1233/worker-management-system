@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
+const { calculateMaiDoTarget, asNumber } = require(typeof process.resourcesPath === 'string' && fs.existsSync(path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const GROUPS = Object.freeze({
   GIA_CONG: {
@@ -617,7 +618,8 @@ function sumDetails(items, valueKey) {
   return (items || []).reduce((sum, item) => sum + num(item?.[valueKey]), 0);
 }
 
-function getMetrics(report) {
+function getMetrics(report, processCode = report.process_code) {
+  const isMaiDo = ['MAI','DO'].includes(normalizeCode(processCode));
   const ok = num(report.tt_ok ?? report.ok_quantity ?? report.ok);
   const totalNg = sumDetails(report.defects, 'quantity');
   const isGiaCongMachine = normalizeCode(report.process_code) === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE';
@@ -636,7 +638,7 @@ function getMetrics(report) {
   const totalTime = isGiaCongMachine
     ? workerTotalTime
     : (num(report.total_time) || (num(report.actual_time ?? report.working_time ?? report.work_time) + sumDetails(report.deductions, 'hours')));
-  const actualTime = isGiaCongMachine
+  let actualTime = isGiaCongMachine
     ? (hasValue(report.actual_time) ? Math.max(0, num(report.actual_time)) : Math.max(0, workerTotalTime - workerDeductionTime))
     : num(report.actual_time ?? report.working_time ?? report.work_time);
   // Approved historical snapshot takes precedence over mutable worker master data.
@@ -645,8 +647,9 @@ function getMetrics(report) {
     ? snapshot : report.training_percent;
   const rawTraining = trainingSource === null || trainingSource === undefined || String(trainingSource).trim() === ''
     ? 100 : num(trainingSource);
-  const trainingPercent = Math.min(100, Math.max(0, rawTraining));
-  const trainingFactor = trainingPercent / 100;
+  const savedTraining = asNumber(snapshot);
+  const trainingPercent = isMaiDo ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, rawTraining));
+  const trainingFactor = trainingPercent === null ? null : trainingPercent / 100;
   // Không làm tròn định mức theo giờ. Nhiều mã có định mức thập phân
   // (ví dụ 6.315789 SP/giờ); làm tròn sẽ khiến TT và tỷ lệ đạt sai.
   const standardOutput = num(report.standard_output ?? report.standard_output_per_hour ?? report.standard);
@@ -655,8 +658,14 @@ function getMetrics(report) {
   }, 0);
   const hasActualOutput = report.actual_output !== null && report.actual_output !== undefined && safeText(report.actual_output).trim() !== '';
   const actualOutput = hasActualOutput ? num(report.actual_output) : ok + countedNg;
-  const outputPerHour = actualTime > 0 ? actualOutput / actualTime : 0;
-  const achievement = standardOutput > 0 ? outputPerHour / standardOutput : 0;
+  if (isMaiDo) {
+    actualTime = asNumber(report.actual_time);
+    const gross = asNumber(report.total_time), deduction = asNumber(report.deduction_time);
+    if (actualTime === 0 && normalizeCode(report.operation_mode) === 'MACHINE' && gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) actualTime = gross - deduction;
+  }
+  const outputPerHour = actualTime > 0 ? actualOutput / actualTime : isMaiDo ? null : 0;
+  const target = isMaiDo ? calculateMaiDoTarget({hours: actualTime, hourlyStandard: asNumber(report.standard_output), factor: trainingFactor, output: asNumber(report.actual_output)}) : null;
+  const achievement = isMaiDo ? target.achievement : standardOutput > 0 ? outputPerHour / standardOutput : 0;
   const ngRate = (ok + totalNg) > 0 ? totalNg / (ok + totalNg) : 0;
   const deductionTotal = isGiaCongMachine ? workerDeductionTime : sumDetails(report.deductions, 'hours');
   const changeCount = (report.deductions || []).filter((item) =>
@@ -670,6 +679,7 @@ function getMetrics(report) {
     totalTime,
     trainingPercent,
     standardOutput,
+    plannedOutput: target?.plannedOutput ?? null,
     actualOutput,
     outputPerHour,
     achievement,
@@ -810,7 +820,7 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   }
   const row = sheet.getRow(rowNumber);
   const fixed = layout.fixed;
-  const metrics = getMetrics(report);
+  const metrics = getMetrics(report, layout === LAYOUTS.MAI ? 'MAI' : 'DO');
 
   clearReportRow(row, layout.lastReportColumn);
 
@@ -833,7 +843,7 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
   setCell(row, fixed.deductionTotal, metrics.deductionTotal, '0.00');
   setCell(row, fixed.product, safeText(report.product_code || report.product_name));
-  setCell(row, fixed.standardOutput, metrics.standardOutput, '#,##0.000000');
+  setCell(row, fixed.standardOutput, metrics.plannedOutput, '#,##0.000000');
   setCell(row, fixed.actualOutput, metrics.actualOutput, '#,##0');
   setCell(row, fixed.achievement, metrics.achievement, '0.00%');
   setCell(row, fixed.workDate, toExcelDate(report.work_date), 'dd/mm/yyyy');

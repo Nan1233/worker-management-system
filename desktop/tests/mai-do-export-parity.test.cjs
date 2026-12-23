@@ -159,3 +159,15 @@ test('Mài và Đo phải dùng hai template khác nhau', () => {
   const doTemplate = fs.readFileSync(path.join(templateRoot, 'TT_DO_TEMPLATE.xlsx'));
   assert.notDeepEqual(mai, doTemplate, 'Template Mài và Đo không được dùng chung một workbook');
 });
+
+for (const code of ['MAI','DO']) {
+  test(code + ': TT metrics use approved training and worker target', () => {
+    const report = { actual_time: 8, total_time: 9, deduction_time: 1, operation_mode: 'MACHINE', standard_output: 100, training_percent_snapshot: 80, training_percent: 100, actual_output: 640, tt_ok: 640 };
+    const m = _private.getMetrics(report, code);
+    assert.equal(m.plannedOutput, 640);
+    assert.equal(m.achievement, 1);
+    assert.equal(m.outputPerHour, 80);
+    assert.equal(_private.getMetrics({...report, actual_time: 0}, code).plannedOutput, 640);
+    assert.equal(_private.getMetrics({...report, training_percent_snapshot: null}, code).achievement, null);
+  });
+}
