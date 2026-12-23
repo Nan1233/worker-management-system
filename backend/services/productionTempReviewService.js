@@ -314,8 +314,15 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
           ...options, connection, postCommitCallbacks,
         });
         await commit(connection);
-        // Notifications must never run before the owning transaction commits.
-        for (const callback of postCommitCallbacks) await callback();
+        // Notification failures after COMMIT are not approval failures and
+        // must never trigger a retry of an already committed transaction.
+        for (const callback of postCommitCallbacks) {
+          try {
+            await callback();
+          } catch (notificationError) {
+            console.error('[KTC] Approved post-commit notification failed', notificationError);
+          }
+        }
         return result;
       } catch (error) {
         if (connection.__ktcTransactionActive) await rollback(connection);
