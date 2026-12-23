@@ -288,3 +288,16 @@ test('two Worker lines on one shared event retain separate participation and out
   assert.deepEqual(rows.map((row) => row.standard), [175, 200]);
   assert.deepEqual(rows.map((row) => row.deductionHours), [0.25, 0.5]);
 });
+
+test('linked GC machine event missing physical time does not fall back to participation hours', () => {
+  const rows = buildGcWorkerRows({
+    ...report2Machines,
+    deductions: [],
+    deduction_time: 0,
+    machineLines: [{ id: 98, machine_event_id: 901, machine_code: 'GC02', product_code: 'P2',
+      machine_time_hours: 9, excel_machine_time_hours: null, standard_output: 100,
+      deductions_json: '[]', ok_quantity: 20, ng_quantity: 0, defects: [] }]
+  });
+  assert.equal(rows[0].totalHours, 9);
+  assert.ok(rows[0].warnings.includes('PHYSICAL_MACHINE_EVENT_TIME_MISSING'));
+});
