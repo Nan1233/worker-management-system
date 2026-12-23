@@ -170,20 +170,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const existingRequest = await findExistingClientRequest(data, executor);
     if (existingRequest) return idempotent(existingRequest);
 
-    const processCode = String(data.process_code || data.extra_data?.process_code || "").trim().toUpperCase();
-    if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || processCode === "CVK") {
-        data.process_id = 30002; data.process_code = "CVK";
-        await enforceDailyWorkerHours(data, executor);
-        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, { acquireConnection });
-    }
-
-    data._daily_hours_machine_lines = machineLines;
-    // Resolve process BEFORE deciding whether to split. The daily-hours guard can
-    // be disabled, and clients commonly send process_id without process_code.
-    // Resolving only later in the transaction silently saved all MAI lines under
-    // one parent. Reuse this lookup in the existing transaction preflight.
+    // Resolve the authoritative process before any CVK dispatch. A client-supplied
+    // process_code (including extra_data.process_code) must never reroute an
+    // XLBV report into the legacy CVK producer and bypass worker classification.
+    const isLegacyCvkAlias = Number(data.process_id) === 60006;
     const authoritativeProcess = await query(executor,
-        `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
+        `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [isLegacyCvkAlias ? 30002 : Number(data.process_id)]);
     const authoritativeCode = String(authoritativeProcess?.[0]?.process_code || "").trim().toUpperCase();
     if (!authoritativeCode) {
         const error = new Error("Không xác định được công đoạn báo cáo");
@@ -192,6 +184,12 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
+    if (authoritativeCode === "CVK") {
+        data.process_id = isLegacyCvkAlias ? 30002 : Number(data.process_id);
+        await enforceDailyWorkerHours(data, executor);
+        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, { acquireConnection });
+    }
+    data._daily_hours_machine_lines = machineLines;
     const gcWorkerGroup = authoritativeCode === "GC" && String(data.operation_mode ?? data.operationMode ?? "").toUpperCase() === "MACHINE" ? prepareGcWorkerGroup(data, requestId) : null;
     if (!gcWorkerGroup) await enforceDailyWorkerHours(data, executor, machineLines);
     else { data.extra_data = { ...data.extra_data, ...gcGroupMetadata(requestId, machineLines.length || 1) }; data._skip_daily_hours_enforcement = true; }
