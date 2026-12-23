@@ -249,13 +249,12 @@ const approvalQueues = new Map();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const isLockWaitTimeout = (error) => Number(error?.errno) === 1205 || /lock wait timeout exceeded|error 1205/i.test(String(error?.message || ""));
 
-function approvalQueueKey(targets) {
+function approvalQueueIds(targets) {
   return [...new Set((Array.isArray(targets) ? targets : [])
     .map((item) => typeof item === "object" ? item?.id : item)
     .map(Number)
     .filter((id) => Number.isInteger(id) && id > 0))]
-    .sort((a, b) => a - b)
-    .join(",");
+    .sort((a, b) => a - b);
 }
 
 async function loadAlreadyApproved(reportIds) {
@@ -279,12 +278,14 @@ async function loadAlreadyApproved(reportIds) {
 }
 
 async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
-  const key = approvalQueueKey(targets);
-  const previous = approvalQueues.get(key) || Promise.resolve();
+  // Serialize overlapping batches by individual report ID, not the full
+  // batch key: [1,2] and [2,3] must not interleave in the same isolate.
+  const queueIds = approvalQueueIds(targets);
+  const predecessors = queueIds.map((id) => approvalQueues.get(id) || Promise.resolve());
   let release;
   const current = new Promise((resolve) => { release = resolve; });
-  approvalQueues.set(key, current);
-  await previous;
+  for (const id of queueIds) approvalQueues.set(id, current);
+  await Promise.all(predecessors);
   try {
     const reportIds = [...new Set((Array.isArray(targets) ? targets : [])
       .map((item) => typeof item === "object" ? item?.id : item)
@@ -374,7 +375,9 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
     throw error;
   } finally {
     release();
-    if (approvalQueues.get(key) === current) approvalQueues.delete(key);
+    for (const id of queueIds) {
+      if (approvalQueues.get(id) === current) approvalQueues.delete(id);
+    }
   }
 }
 
