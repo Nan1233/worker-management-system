@@ -79,3 +79,38 @@ test('GC Excel leaves unknown physical time, standard and achievement blank, not
  assert.equal(values[27],null);
  assert.equal(values[29],null);
 });
+
+// Newly inherited Integration contracts, written as source-only regression cases.
+test('CAN monthly Excel uses saved kg quantity with no extra training multiplier', () => {
+  const row = buildCommonProcessExcelRowValues({ process_code: 'CAN', process_id: 8,
+    total_time: 2, actual_time: 2, deduction_time: 0,
+    standard_output: 10, training_percent_snapshot: 40,
+    actual_output: 10.25, tt_ok: 10, tt_ng: 0.25
+  }, [], [], 0);
+  assert.equal(row.length, 53);
+  assert.equal(row[5], 0.4);
+  assert.equal(row[27], 20);
+  assert.equal(row[28], 10.25);
+  assert.equal(row[29], 10.25 / 20);
+});
+
+test('EP monthly Excel uses saved whole-piece output with no extra training multiplier', () => {
+  const row = buildCommonProcessExcelRowValues({ process_code: 'EP', process_id: 7,
+    total_time: 2, actual_time: 2, deduction_time: 0,
+    standard_output: 10, training_percent_snapshot: 50,
+    actual_output: 15, tt_ok: 14, tt_ng: 1
+  }, [], [], 0);
+  assert.equal(row[27], 20);
+  assert.equal(row[28], 15);
+  assert.equal(row[29], 0.75);
+});
+
+test('XLBV with no approved saved mapping leaves planned output unavailable', () => {
+  const row = buildCommonProcessExcelRowValues({ process_code: 'XLBV', process_id: 6,
+    total_time: 8, actual_time: 8, standard_output: 100,
+    training_percent_snapshot: 100, actual_output: 800, tt_ok: 800, tt_ng: 0
+  }, [], [], 0);
+  assert.equal(row[27], null);
+  assert.equal(row[28], 800);
+  assert.equal(row[29], null);
+});
