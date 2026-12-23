@@ -61,3 +61,19 @@ test('CAN engines preserve approved decimal quantities and reject invalid snapsh
     }
   }
 });
+
+test('missing NG and machine output remain unknown, while real zero remains zero', () => {
+  const rates = require('../domain/productionRates.cjs');
+  const ngRate = require('../domain/productionNgRate.cjs');
+  for (const allNg of [null, undefined, NaN, -1]) assert.equal(ngRate.calculateProductionNgRate({formula:'NG_DIV_ENTERED_OUTPUT',enteredOutput:10,allNg}), null);
+  assert.equal(ngRate.calculateProductionNgRate({formula:'NG_DIV_ENTERED_OUTPUT',enteredOutput:10,allNg:0}), 0);
+  for (const counted_output of [null, 0]) {
+    const result = rates.calculateProductionRates({adjustedOutput:5,enteredOutput:5,actualTime:2,standard:10,factor:1,hasMachinePerformance:true,machinePerformance:{counted_output,maximum_output:10},asNumber:shared.asNumber});
+    assert.equal(result.achievement, counted_output);
+  }
+  for (const engine of [backend, desktop]) {
+    const report = {process_code:'MAI',actual_output:10,tt_ok:10,tt_ng:null,actual_time:2};
+    assert.equal(engine.calculateProductionMetrics(report,{ng_rate_formula:'NG_DIV_ENTERED_OUTPUT'}).ngRate,null);
+    assert.equal(engine.calculateProductionMetrics({...report,tt_ng:0},{ng_rate_formula:'NG_DIV_ENTERED_OUTPUT'}).ngRate,0);
+  }
+});
