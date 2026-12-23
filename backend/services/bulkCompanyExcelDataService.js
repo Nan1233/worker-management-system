@@ -385,6 +385,30 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     const process = processByCode.get(code);
     data.processId = process ? Number(process.id) : null;
     data.processName = process?.process_name || code;
+    // Seed each page from earlier eligible reports in the same snapshot.
+    // No process-global state or client-supplied event IDs.
+    const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
+    if (page && page.afterId > 0 && code === 'GC' && eventIds.length) {
+      for (const ids of chunkArray(eventIds, Number(globalThis.process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
+        const prior = await query(
+          `SELECT DISTINCT ml.machine_event_id
+             FROM production_report_machine_lines ml
+             JOIN production_reports pr ON pr.id=ml.report_id
+            WHERE pr.id <= ? AND pr.process_id = ?
+              AND pr.work_date >= ? AND pr.work_date < ?
+              AND LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
+              AND UPPER(COALESCE(pr.operation_mode, '')) = 'MACHINE'
+              AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
+              AND ml.machine_event_id IN (${ids.map(() => '?').join(',')})`,
+          [page.afterId, data.processId, start, next, ...ids]
+        );
+        for (const row of prior) {
+          const id = Number(row.machine_event_id);
+          if (eventMap.has(id)) machineAccountingContext.seenEvents.add(id);
+          if (eventMap.has(id)) machineAccountingContext.seenDeductionKeys.add('EVENT:' + id);
+        }
+      }
+    }
     data.reports = (reportsByProcess.get(code) || [])
       .map((report) => {
         const reportId = Number(report.id);
@@ -396,7 +420,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
               ...line,
               // Export-only physical time; do not overwrite the worker participation field.
               excel_machine_time_hours: Number(line.machine_event_id)
-                ? (event ? Math.max(0, Number(event.machine_time_hours) || 0) : 0)
+                ? (event?.machine_time_hours == null ? null : Math.max(0, Number(event.machine_time_hours)))
                 : Math.max(0, Number(line.machine_time_hours) || 0)
             };
           });
@@ -426,7 +450,8 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
               actual_time: report.actual_time,
               deduction_time: report.deduction_time
             },
-            eventMap
+            eventMap,
+            machineAccountingContext
           );
         }
         return {
