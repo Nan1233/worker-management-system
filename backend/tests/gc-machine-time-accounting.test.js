@@ -65,13 +65,13 @@ test('GC machine accounting does not substitute worker time when machine lines a
     total_time: 4.5,
     actual_time: 3.5,
     deduction_time: 1,
-    machineLines: []
+    machineLines: [], operation_mode: 'MACHINE'
   }, new Map());
 
   assert.equal(result.source, 'MACHINE_DATA_MISSING');
-  assert.equal(result.grossHours, 0);
-  assert.equal(result.deductionHours, 0);
-  assert.equal(result.netHours, 0);
+  assert.equal(result.grossHours, null);
+  assert.equal(result.deductionHours, null);
+  assert.equal(result.netHours, null);
 });
 
 test('GC machine accounting does not substitute worker deduction when machine line has no deduction rows', () => {
@@ -324,4 +324,16 @@ test('legacy machine-line excessive deduction cannot be compensated by an unrela
  assert.equal(r.grossHours,12);
  assert.equal(r.deductionHours,3);
  assert.equal(r.netHours,null);
+});
+
+
+test('GC monthly physical summary fails closed for approved MACHINE report without lines',()=>{
+ const {buildGcMachineMonthlySummaries}=require('../services/gcMonthlyScoreSummary');
+ const rows=[{id:901,process_code:'GC',status:'approved',operation_mode:'MACHINE',work_date:'2026-12-01',machineLines:[],total_time:4,actual_time:3},
+ {id:902,process_code:'GC',status:'approved',operation_mode:'MACHINE',work_date:'2026-12-02',machineLines:[{id:1,machine_time_hours:8,deduction_time_hours:0,deductions_json:'[]'}]}];
+ const [result]=buildGcMachineMonthlySummaries(rows,new Map());
+ assert.equal(result.source,'MIXED');
+ assert.equal(result.machine_hours,null);
+ assert.equal(result.machine_deduction_hours,null);
+ assert.equal(result.net_machine_hours,null);
 });

@@ -36,6 +36,12 @@ function calculateGiaCongMachineNetHours(grossHours, deductionHours) {
 
 function buildGiaCongMachineAccounting(report, physicalEventsById, context) {
   const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
+  // An approved GC MACHINE report without physical lines has unknown machine
+  // duration, not a measured zero-hour run. Keep all physical totals unknown.
+  if (!lines.length && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
+    return { source: 'MACHINE_DATA_MISSING', grossHours: null,
+      deductionHours: null, netHours: null, deductions: [] };
+  }
   const events = physicalEventsById instanceof Map ? physicalEventsById : new Map();
   // Share event identity only within a single aggregation; old callers remain isolated.
   const seenEvents = context?.seenEvents instanceof Set ? context.seenEvents : new Set();
