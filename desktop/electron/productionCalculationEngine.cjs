@@ -96,6 +96,8 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   let validLineNg = true;
 
   for (const line of lines) {
+    const rawMachineHours = asNumber(line.machine_time_hours);
+    if (rawMachineHours === null || rawMachineHours < 0) validLineHours = false;
     const machineHours = positiveHours(line.machine_time_hours);
     const lineDeductions = positiveDetails(
       parseArray(line.deductions).length ? line.deductions : line.deductions_json
