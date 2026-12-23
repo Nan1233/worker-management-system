@@ -10,6 +10,7 @@ Scope: `release/ktc-unified`. SOURCE_ONLY=TRUE; DO_NOT_RELEASE=TRUE. This regist
 | GC MACHINE missing physical machine lines do not produce fabricated zero machine KPI quantities | `backend/services/machinePerformanceService.js` | `backend/tests/gc-multi-machine-worker-performance-fallback.test.js` | SOURCE_PASS (narrow) |
 | GC MACHINE unsafe aggregate worker OK/NG cannot be used as valid entered output | `shared/productionMetricPrimitives.cjs` | `backend/tests/shared-production-metric-primitives.test.js` | SOURCE_PASS (narrow) |
 | Three backend Excel loaders preserve invalid/missing unlinked physical machine hours as unknown, rather than coerce to zero | `backend/services/monthlyExcelService.js`, `backend/services/processExcelExportService.js`, `backend/services/bulkCompanyExcelDataService.js` | `backend/tests/shared-machine-accounting-flow.test.js` | SOURCE_PASS (narrow) |
+| GC MACHINE monthly plan uses valid direct deduction details without rejecting an unused malformed persisted fallback | `backend/services/gcMonthlyScoreSummary.js` | `backend/tests/gc-monthly-score-summary.test.js` | SOURCE_PASS (narrow) |
 
 These entries are **not** a claim that their entire parent modules, end-to-end callers, Excel templates, or Dashboard are closed. The listed regression cases have been authored but **not executed**.
 
