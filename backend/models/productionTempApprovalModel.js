@@ -23,8 +23,10 @@ const { validateApprovalSnapshot } = createApprovalSnapshotValidator({ getTempMa
 const { serializeExtraData: serializeExtraDataValue } = require("../utils/serializeReportExtraData");
 
 function serializeExtraData(value) {
-  const serialized = JSON.stringify(value);
-  return serialized === undefined ? serializeExtraDataValue(value) : serialized;
+  // Temp rows return extra_data as JSON text. Stringifying that text again
+  // stores a JSON string instead of an object and makes approved XLBV mapping
+  // unreadable to Dashboard, Desktop and Excel consumers.
+  return serializeExtraDataValue(value);
 }
 const { createApprovedReportVersion } = require("../services/approvedVersionSnapshotService");
 const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
