@@ -357,3 +357,23 @@ test('dashboard worker-hour metrics use GC MACHINE worker participation lines, n
   assert.ok(source.includes('SUM(CASE WHEN COALESCE(machine_time_hours,0)>0 THEN machine_time_hours ELSE 0 END) AS worker_hours'));
   assert.ok(source.includes("COALESCE(ml.worker_hours,0) ELSE COALESCE(r.actual_time,0) END"));
 });
+
+
+test('approval GC event relink fails closed for a saved XLBV mapping even after process drift', async () => {
+  let eventReads = 0;
+  const executor = callbackExecutor((sql) => {
+    if (/machine_production_events/.test(sql)) eventReads += 1;
+    return [];
+  });
+  const report = {
+    id: 991, process_id: 1, work_date: '2026-08-12', shift: 'A',
+    extra_data: JSON.stringify({ xlbv_mapping_v1: { classification: 'DIRECT' } }),
+  };
+  const line = { id: 992, machine_id: 5, machine_code: '5', product_code: 'PX', machine_event_id: null };
+  const context = { processCode: 'GC', machineByCode: new Map([['5', { max_workers_per_machine: 2 }]]), prefetched: true, eventsById: new Map() };
+  await assert.rejects(
+    () => assertApprovedEventForTempLine(executor, { report, line, context }),
+    error => error.code === 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN' && error.status === 422,
+  );
+  assert.equal(eventReads, 0, 'reject before looking up or writing any machine event');
+});
