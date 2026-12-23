@@ -136,7 +136,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     && normalizeCode(report.operation_mode) === 'MACHINE';
   if (isGcMachineReport) {
     const gcMetrics = calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor, trainingPercent === null);
-    if (gcMetrics) return gcMetrics;
+    // Keep physical event KPIs separate, matching the Backend GC worker contract.
+    if (gcMetrics) return {...gcMetrics, physicalOutput:null, physicalCapacity:null};
   }
 
   const machinePerformance = report.machinePerformance || report.machine_performance || null;

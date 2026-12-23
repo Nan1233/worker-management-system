@@ -21,3 +21,10 @@ Gate: **SOURCE_REVIEW_IN_PROGRESS / RUNTIME_NOT_VERIFIED / DO_NOT_RELEASE**
 4. No Excel workbook has been generated and checked in this source-only session; hidden reconciliation metadata and actual sheet layout are unverified at runtime.
 
 No SQL, migration, test, build, merge, MAIN/TEST write or deploy was executed. This is a documentation checkpoint, not a release gate approval.
+
+## Source parity correction — GC MACHINE with machinePerformance
+
+- Backend `backend/domain/productionCalculationEngine.cjs` now prioritizes approved worker-machine lines for **all GC MACHINE reports with lines**, whether or not a physical `machinePerformance.machine_count` snapshot is present. The previous guard caused physical capacity to override worker output for reports that carried both sources.
+- Desktop `desktop/electron/productionCalculationEngine.cjs` applies the same line-first rule and now explicitly leaves `physicalOutput` and `physicalCapacity` null on the returned worker metric object; physical totals remain the responsibility of independent event accounting and Dashboard machine summaries.
+- Regression contracts in `backend/tests/gc-shared-worker-engine.test.js` cover physical snapshot conflicts and missing worker hours. **Authored only; not executed.**
+- This resolves one identified source parity defect but does **not** establish B04 SOURCE_CLOSED: historical GC reports lacking valid machine lines, legacy consumers and Desktop/Web workbook parity still require a complete caller audit; runtime/schema gates remain deferred.

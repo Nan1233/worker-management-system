@@ -39,6 +39,8 @@ test('GC MACHINE worker metrics win over unrelated physical machinePerformance s
  assert.equal(backendMetrics.hasMachinePerformance,false);
  assert.equal(backendMetrics.physicalOutput,null);
  assert.equal(backendMetrics.physicalCapacity,null);
+ assert.equal(desktopMetrics.physicalOutput,null);
+ assert.equal(desktopMetrics.physicalCapacity,null);
 });
 
 test('GC MACHINE unknown worker line cannot fall through to physical capacity',()=>{
