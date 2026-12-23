@@ -266,7 +266,7 @@ function createCloudflareConnection() {
       const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
       const options = optionsOrCallback && typeof optionsOrCallback === "object" ? optionsOrCallback : null;
       const isolation = options?.isolation === "READ COMMITTED" || options?.isolation === "REPEATABLE READ" ? options.isolation : null;
-      const promise = (async () => { if (closed || closePromise || uncertainTransaction) throw new Error("Database connection đang đóng hoặc có transaction chưa xác định"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
+      const promise = (async () => { if (closed || closePromise || uncertainTransaction) throw new Error("Database connection đang đóng hoặc có transaction chưa xác định"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { uncertainTransaction = true; throw wrapCloudflareError(error, "BEGIN"); } })();
       if (typeof callback === "function") { promise.then(() => callback(null), callback); return undefined; }
       return promise;
     },
