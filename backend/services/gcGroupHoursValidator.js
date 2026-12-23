@@ -15,7 +15,17 @@ async function validateGcGroupHours(connection,input){
  OR EXISTS (SELECT 1 FROM production_reports p WHERE p.worker_id=g.worker_id AND p.process_id=1
  AND p.status='approved' AND BINARY JSON_UNQUOTE(JSON_EXTRACT(p.extra_data,'$.gc_group_request_id'))=g.gc_group_request_id))
  ORDER BY g.gc_group_request_id FOR UPDATE`,[worker,input.workDate,key]);
+ const otherRows=await query(connection,`SELECT shift,actual_time FROM production_reports p
+ WHERE worker_id=? AND work_date=? AND process_id<>1 AND status='approved'
+ AND NOT EXISTS (SELECT 1 FROM production_reports sc WHERE JSON_UNQUOTE(JSON_EXTRACT(sc.extra_data,'$.split_from_report_id'))=CAST(p.id AS CHAR))
+ UNION ALL SELECT shift,actual_time FROM production_reports_temp
+ WHERE worker_id=? AND work_date=? AND process_id<>1 AND status IN ('pending','need_fix')`,[worker,input.workDate,worker,input.workDate]);
  let knownDay=0,knownShift=0,unknownGroups=0;
+ for(const row of otherRows){
+  if(row.actual_time==null||!Number.isFinite(Number(row.actual_time))||Number(row.actual_time)<0){unknownGroups++;continue;}
+  const net=Number(row.actual_time);knownDay+=net;
+  if(row.shift===input.shift)knownShift+=net;
+ }
  for(const row of rows){
   const net=netHours(row.worker_total_hours,row.worker_deduction_hours);
   if(net===null){unknownGroups++;continue;}
