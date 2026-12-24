@@ -1171,15 +1171,29 @@ function addSummary(workbook, payload, yearMonth) {
     const totals = reports.reduce((sum, report) => {
       const itemSettings = settingsForReport(report, settings, processData.formulaSettingsByDate || {});
       const item = reportSnapshot(report, itemSettings);
-      sum.working += item.workingTime || 0;
-      sum.actual += item.actualTime || 0;
-      sum.deduction += item.deductionTime || 0;
-      sum.ok += item.ok || 0;
-      sum.ng += item.ng || 0;
-      sum.output += item.output || 0;
+      if (code === 'XLBV' || code === 'SX3') {
+        // A missing approved value is not zero. An unresolved XLBV mapping
+        // invalidates the whole monthly projection, including its time totals.
+        const unresolved = code === 'XLBV' && item.training === null;
+        for (const [key, field] of Object.entries({
+          working: 'workingTime', actual: 'actualTime', deduction: 'deductionTime',
+          ok: 'ok', ng: 'ng', output: 'output'
+        })) {
+          const value = item[field];
+          sum[key] = unresolved || sum[key] === null || !Number.isFinite(value)
+            ? null : sum[key] + value;
+        }
+      } else {
+        sum.working += item.workingTime || 0;
+        sum.actual += item.actualTime || 0;
+        sum.deduction += item.deductionTime || 0;
+        sum.ok += item.ok || 0;
+        sum.ng += item.ng || 0;
+        sum.output += item.output || 0;
+      }
       return sum;
     }, { working: 0, actual: 0, deduction: 0, ok: 0, ng: 0, output: 0 });
-    const values = [config.title, reports.length, employees.size, totals.working, totals.actual, totals.deduction, totals.ok, totals.ng, totals.output, totals.ok + totals.ng > 0 ? totals.ng / (totals.ok + totals.ng) : null];
+    const values = [config.title, reports.length, employees.size, totals.working, totals.actual, totals.deduction, totals.ok, totals.ng, totals.output, totals.ok !== null && totals.ng !== null && totals.ok + totals.ng > 0 ? totals.ng / (totals.ok + totals.ng) : null];
     values.forEach((value, index) => {
       const cell = sheet.getCell(rowNumber, index + 1);
       cell.value = value;
