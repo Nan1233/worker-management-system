@@ -1021,6 +1021,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
       if (isPercent) cell.numFmt = '0%';
       else if (isDuration) cell.numFmt = '#,##0.00';
       else if (column.format === NUMBER_FORMATS.DATE) cell.numFmt = NUMBER_FORMATS.DATE;
+      else if (code === 'CAN' && (['enteredOutput','output','ok','ng'].includes(column.key) || column.group === 'defect')) cell.numFmt = NUMBER_FORMATS.DECIMAL;
       else if (typeof value === 'number' || cell.value?.formula) cell.numFmt = '#,##0';
       else if (column.format) cell.numFmt = resolvedNumberFormat(value, column.format);
       const numericValue = typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -1370,7 +1371,7 @@ function typeIdFromSyncKey(key) {
   return match ? Number(match[1]) : null;
 }
 
-function syncOriginalPatch(report) {
+function syncOriginalPatch(report, code) {
   return {
     work_date: dateKey(report.work_date),
     worker_code: asText(report.worker_code),
@@ -1381,7 +1382,7 @@ function syncOriginalPatch(report) {
     product_name: asText(report.product_name),
     training_percent: Number.isFinite(Number(report.training_percent)) ? Number(report.training_percent) : 100,
     actual_time: asNumber(report.actual_time),
-    tt_ok: asInteger(report.tt_ok),
+    tt_ok: code === 'CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
     note: asText(report.note),
     deductions: (report.deductions || []).map((item) => ({
       deduction_type_id: detailId(item, 'deduction'),
@@ -1433,7 +1434,7 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
   });
   sheet.addRow(['report_id', 'expected_updated_at', 'operation_mode', 'original_json']);
   for (const report of processData?.reports || []) {
-    const original = syncOriginalPatch(report);
+    const original = syncOriginalPatch(report, code);
     const row = exportedRows.get(Number(report.id));
     if (!row) throw new Error(`Không tìm thấy dòng Excel của báo cáo ${report.id}`);
     const current = currentByKey(dataSheet, row, editable);
