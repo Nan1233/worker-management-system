@@ -209,7 +209,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     // GC retains its shared-machine accounting and per-line split behavior.
     const reportMachineLines = String(data.process_code || "").trim().toUpperCase() === "MAI"
         ? machineLines
-        : isMaiProcess(data) ? groupMaiMachineProductLines(machineLines) : machineLines;
+        : isMaiProcess(data) ? groupMaiMachineProductLines(machineLines, data) : machineLines;
     const splitMachines = shouldSplitMachineReports(data, reportMachineLines);
     return runSerializedSubmission(submissionQueueKey(data, machineLines), async () => {
         // No second pre-transaction idempotency lookup here: sequential retries already returned above,
