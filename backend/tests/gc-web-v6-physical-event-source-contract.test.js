@@ -35,3 +35,17 @@ test('Web V6 refuses unsplit multi-machine GC worker report rows', () => {
   assert.match(patch, /lineNames.length > 1/);
   assert.match(patch, /Không thể xuất GC/);
 });
+
+test('bulk linked-event hydration includes physical counted quantity independently of worker credit', () => {
+  const bulk = read('backend/services/bulkCompanyExcelDataService.js');
+  assert.match(bulk, /status,physical_ok_quantity,physical_ng_quantity,physical_counted_output,physical_total_output,machine_time_hours/);
+  assert.match(bulk, /gcPhysicalEventOutput = calculateGcPhysicalEventOutput\(machineLines, eventMap, physicalOutputContext\)/);
+});
+
+test('paged bulk export does not falsely claim complete physical event audit metadata', () => {
+  const bulk = read('backend/services/bulkCompanyExcelDataService.js');
+  assert.match(bulk, /page \? Promise\.resolve\(\[\]\) : query\(/);
+  // A page contains approved worker rows, not the entire month's physical events.
+  // Full physical event metadata is only loaded for the unpaged export.
+  assert.match(bulk, /data\.physicalMachineEvents = physicalEventsByProcess\.get\(processKey\) \|\| \[\]/);
+});
