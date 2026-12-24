@@ -24,7 +24,13 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
   // Missing physical snapshots must remain blank in the audit worksheet.
   // Number(null) === 0 would otherwise manufacture an approved zero quantity.
   const physicalNumber = value => value == null || String(value).trim() === ''
-    ? null : (() => { const number = asNumber(value); return Number.isFinite(number) ? number : null; })();
+    ? null : (() => { const number = asNumber(value); return Number.isFinite(number) && number >= 0 ? number : null; })();
+  // Production quantities are nonnegative whole units. Hours and standards may
+  // be fractional, but negative/unsafe values are not approved physical facts.
+  const physicalQuantity = value => {
+    const number = physicalNumber(value);
+    return number !== null && Number.isSafeInteger(number) ? number : null;
+  };
 
   function addPhysicalMachineEventsMetadata(workbook, processData) {
     const existing = workbook.getWorksheet('_KTC_MACHINE_EVENTS');
@@ -54,8 +60,8 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
       sheet.addRow([
         id, event.work_date || null, asText(event.shift), Number(event.machine_id || 0) || null,
         asText(event.machine_code), asText(event.product_code),
-        physicalNumber(event.physical_ok_quantity), physicalNumber(event.physical_ng_quantity),
-        physicalNumber(event.physical_counted_output), physicalNumber(event.physical_total_output),
+        physicalQuantity(event.physical_ok_quantity), physicalQuantity(event.physical_ng_quantity),
+        physicalQuantity(event.physical_counted_output), physicalQuantity(event.physical_total_output),
         physicalNumber(event.machine_time_hours), physicalNumber(event.maximum_output),
         physicalNumber(event.standard_output),
         asText(event.status), deduction.hours, deduction.detailsJson, deduction.status,
