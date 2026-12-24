@@ -115,7 +115,7 @@ async function logActivity(
   },
   executor = db,
 ) {
-  await ensureSchema(executor);
+  // Notification schema repair is unrelated to activity logs and may implicitly commit a caller transaction.
   await query(
     executor,
     `INSERT INTO activity_logs
