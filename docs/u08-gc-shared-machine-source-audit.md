@@ -62,3 +62,13 @@ Status: **SOURCE_OPEN (P0 quantity parity)**; previously closed narrow machine-h
 - `desktop/electron/monthlyWorkbookPhysicalEvents.cjs` writes `_KTC_MACHINE_EVENTS` as a very-hidden audit worksheet and de-duplicates by event ID. Its previous direct `asNumber` calls could interpret NULL/blank physical OK, NG, counted output, total output, machine hours, maximum output or standard as numeric zero, depending on converter. Source now uses `physicalNumber` so missing/blank/non-finite snapshots remain blank, while explicit numeric zero remains zero.
 - Added `backend/tests/gc-desktop-physical-event-metadata.test.js` for null/blank vs explicit zero and repeated physical event ID; regression authored but not run.
 - **SOURCE_PASS narrow:** Desktop physical metadata preserves unknown values and unique event rows by source inspection. **SOURCE_OPEN:** original process workbook visible cells and Web V6 export consumer parity, physical event metadata completeness on paginated exports, and U08 full acceptance.
+
+## Workbook1 visible GC cells / source semantics — 2026-12-24
+
+Static trace of `desktop/electron/originalProcessExcelTemplate.cjs`:
+- Workbook1 GC visible columns: H workingTime, I actualTime, J deductionTime, AA product, AB standard, AC output, AD achievement, AF OK, AG NG, AH NG rate.
+- Each visible row is generated from `helpers.reportSnapshot(report,...)`, then maps `snapshot` to cells. The AB target is recomputed as `snapshot.standard * visibleHours` (non-MAI/DO), and AD is `AC / AB`. This is a **report/worker presentation** and does not read `gcPhysicalEventOutput` or the event-unique physical production projection.
+- `gcPhysicalEventOutput` is attached by the three Backend loaders, but this adapter does not consume it. Do not claim Workbook1 visible KH/TT/%TT are physical-machine totals; the approved worker-report semantics must remain independent of the physical event sheet `_KTC_MACHINE_EVENTS`.
+- Physical event audit sheet is event-ID deduplicated and preserves unknown physical quantities as blank. It does not by itself change visible Workbook1 formulas.
+- Source hardening: `calculateGcPhysicalEventOutput` now rejects present malformed `machine_event_id` values rather than silently treating them as unlinked legacy lines; null/blank links retain legacy semantics. Regression source added, not executed.
+- **Acceptance still open:** identify the actual user-facing Web V6/desktop workbook consumer, verify worker participation rows vs physical totals for two linked reports, and compare formulas and rounding. No runtime execution.
