@@ -4,7 +4,7 @@ const db = require('../config/db');
 const { getActorProcessScope, assertProcessScope, scopeSql } = require('./processAuthorizationService');
 const { assertReportVolume, chunkArray } = require('./excelExportGuards');
 const { hasColumn } = require('./schemaCompatibilityService');
-const { calculateReportPerformance } = require('./machinePerformanceService');
+const { calculateReportPerformance, calculateGcPhysicalEventOutput } = require('./machinePerformanceService');
 const { assertTrainingSnapshotAvailable } = require('./trainingSnapshotService');
 const { buildTemplateDrivenProcessWorkbook } = require('./templateDrivenProcessExcelExportService');
 
@@ -196,6 +196,7 @@ async function loadProcessMonthReports(value, processId, options = {}) {
   }
   const physicalEventsById = new Map((reports.physicalMachineEvents || []).map((event) => [Number(event.id), event]));
   const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
+  const physicalOutputContext = { seenEvents: new Set() };
   reports.forEach((report) => {
     const id = Number(report.id);
     report.deductions = deductions.get(id) || [];
@@ -219,6 +220,8 @@ async function loadProcessMonthReports(value, processId, options = {}) {
     }));
     if (String(report.process_code || '').trim().toUpperCase() === 'GC' && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
       report.machineAccounting = buildGiaCongMachineAccounting(report, physicalEventsById, machineAccountingContext);
+      // Separate event-unique physical output from per-worker participation metrics.
+      report.gcPhysicalEventOutput = calculateGcPhysicalEventOutput(report.machineLines, physicalEventsById, physicalOutputContext);
       report.machinePerformance = report.machinePerformance || null;
       report.machineDeductions = report.machineAccounting.deductions;
     }
