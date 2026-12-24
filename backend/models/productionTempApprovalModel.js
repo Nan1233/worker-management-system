@@ -577,6 +577,14 @@ module.exports = {
       const tempLinesCache = new Map();
       for (const item of rows) {
         await validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache);
+        if (Number(item.process_id) === 8) {
+          const { validProcessQuantity } = require("../../shared/productionMetricPrimitives.cjs");
+          const parentDefects = await qRows(connection, "SELECT quantity FROM production_temp_defects WHERE temp_report_id=?", [item.id]);
+          const machineDefects = (tempLinesCache.get(Number(item.id)) || []).flatMap(line => line.defects || []);
+          if (![...parentDefects, ...machineDefects].every(defect => validProcessQuantity(defect.quantity, "CAN"))) {
+            throw Object.assign(new Error("Chi tiết NG Cán không hợp lệ khi duyệt"), {status:422,code:"INVALID_CAN_APPROVAL_SNAPSHOT",isPublic:true});
+          }
+        }
 
         const { sql: parentInsertSql, params: parentInsertParams } = buildApprovedParentInsertQuery(item, reviewerId);
         const insertResult = await query(connection, parentInsertSql, parentInsertParams);
