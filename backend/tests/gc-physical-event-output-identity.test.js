@@ -1,0 +1,49 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { calculateGcPhysicalEventOutput } = require('../services/machinePerformanceService');
+
+const event = { id: 71, status: 'approved', physical_ok_quantity: 90,
+  physical_ng_quantity: 10, physical_total_output: 100 };
+const lines = [{ machine_event_id: 71 }, { machine_event_id: 71 }];
+
+test('two participation lines referencing one physical event count output once', () => {
+  assert.deepEqual(calculateGcPhysicalEventOutput(lines, new Map([[71, event]])), {
+    total_ok: 90, total_ng: 10, total_output: 100, event_count: 1
+  });
+});
+
+test('one physical event across two reports counts once with shared context', () => {
+  const context = { seenEvents: new Set() };
+  const events = new Map([[71, event]]);
+  const first = calculateGcPhysicalEventOutput([{ machine_event_id: 71 }], events, context);
+  const second = calculateGcPhysicalEventOutput([{ machine_event_id: 71 }], events, context);
+  assert.equal(first.total_output, 100);
+  assert.equal(second.total_output, 0);
+  assert.equal(second.event_count, 0);
+});
+
+test('missing or unapproved event is unknown, never fabricated as zero', () => {
+  for (const events of [new Map(), new Map([[71, { ...event, status: 'pending' }]])]) {
+    const result = calculateGcPhysicalEventOutput(lines, events);
+    assert.equal(result.total_output, null);
+    assert.equal(result.total_ok, null);
+  }
+});
+
+test('invalid and unsafe event quantity is rejected', () => {
+  for (const changes of [
+    { physical_ng_quantity: 1.5 },
+    { physical_total_output: 99 },
+    { physical_ok_quantity: Number.MAX_SAFE_INTEGER, physical_ng_quantity: 10, physical_total_output: Number.MAX_SAFE_INTEGER + 10 }
+  ]) {
+    const result = calculateGcPhysicalEventOutput(lines, new Map([[71, { ...event, ...changes }]]));
+    assert.equal(result.total_output, null);
+  }
+});
+
+test('unlinked legacy line does not become an invented physical event', () => {
+  assert.deepEqual(calculateGcPhysicalEventOutput([{ machine_event_id: null }], new Map()), {
+    total_ok: 0, total_ng: 0, total_output: 0, event_count: 0
+  });
+});
