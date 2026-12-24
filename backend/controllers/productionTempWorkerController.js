@@ -228,10 +228,14 @@ exports.createTempReport = async (req, res) => {
         // VALIDATE DỮ LIỆU NGHIỆP VỤ
         // =================================================
 
+        const xlbvNonProduct = getProcessMachinePolicy(processId).code === "XLBV" &&
+            ["INDIRECT", "OUTSIDE"].includes(String(extraDataInput.xlbv_classification || "").trim().toUpperCase()) &&
+            !String(req.body.product_name || "").trim() &&
+            String(extraDataInput.xlbv_work_description || "").trim().length > 0;
         const validation =
             validateProductionReport(
-                req.body,
-                { skipActualOutputFormula: true }
+                { ...req.body, extra_data: extraDataInput },
+                { skipActualOutputFormula: true, xlbvNonProduct }
             );
 
 
@@ -348,7 +352,8 @@ exports.createTempReport = async (req, res) => {
                 operationType: validation.normalized.operation_type ?? req.body.operation_type,
                 workDate: req.body.work_date,
                 workType: req.body.work_type || extraDataInput.work_type,
-                nonProductWork: isNonProductWorkWithinProcess
+                nonProductWork: isNonProductWorkWithinProcess,
+                xlbvNonProduct
             });
 
 

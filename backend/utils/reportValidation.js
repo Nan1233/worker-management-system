@@ -116,7 +116,8 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const workTypeForPolicy = normalizeWorkCode(payload.work_type || payload.workType || payload.extra_data?.work_type || payload.extra_data?.workType);
     const productWorkCode = normalizeWorkCode(productCodeForPolicy);
     const isGcNonProductWork = isImplicitGcNonProductWork(payload);
-    const isNonProductWork = Number(payload.process_id) === 60006 || Number(payload.process_id) === 30002 ||
+    const isXlbvNonProduct = options.xlbvNonProduct === true && getProcessMachinePolicy(payload.process_id).code === 'XLBV';
+    const isNonProductWork = isXlbvNonProduct || Number(payload.process_id) === 60006 || Number(payload.process_id) === 30002 ||
         String(payload.process_code || payload.extra_data?.process_code || '').trim().toUpperCase() === 'CVK' ||
         payload.extra_data?.non_product_work === true || payload.non_product_work === true ||
         isGcNonProductWork;
