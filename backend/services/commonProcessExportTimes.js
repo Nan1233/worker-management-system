@@ -24,7 +24,7 @@ function workerExportTimes(report) {
 }
 
 function nullablePositiveHours(value) {
-  if (value == null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0) return null;
+  if (value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) || Number(value) < 0) return null;
   return Number(value);
 }
 
@@ -110,6 +110,12 @@ function resolveReportExportTimes(report) {
       totalHours: nullablePositiveHours(report.total_time),
       actualHours: nullablePositiveHours(report.actual_time),
       deductionHours: nullablePositiveHours(report.deduction_time),
+      deductions: Array.isArray(report.deductions) ? report.deductions : [] };
+  }
+  // CVK is non-product worker time; missing saved hours are not zero or machine time.
+  if (process === 'CVK' || [30002,60006].includes(Number(report.process_id))) {
+    return { hasMachine: false, totalHours: nullablePositiveHours(report.total_time),
+      actualHours: nullablePositiveHours(report.actual_time), deductionHours: nullablePositiveHours(report.deduction_time),
       deductions: Array.isArray(report.deductions) ? report.deductions : [] };
   }
   // Explicit K2 stores W independently of E; never derive W as V minus E.
