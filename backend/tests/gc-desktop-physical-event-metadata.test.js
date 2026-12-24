@@ -82,3 +82,25 @@ test('physical audit metadata labels paged events and full monthly ledger distin
     assert.equal(values[header.indexOf('physical_ledger_scope')], scope);
   }
 });
+
+test('physical deduction cannot be claimed without valid gross machine hours', () => {
+  for (const gross of [null, '', undefined, -1, 'bad', 0.5]) {
+    const book = workbook();
+    metadata.addPhysicalMachineEventsMetadata(book, { physicalMachineEvents: [{
+      id: 17, status: 'approved', machine_time_hours: gross, physical_deduction_hours: 1
+    }] });
+    const header = book.rows[0], row = book.rows[1];
+    assert.equal(row[header.indexOf('machine_deduction_hours')], null, String(gross));
+    assert.equal(row[header.indexOf('machine_deduction_status')], 'PHYSICAL_DEDUCTION_UNKNOWN');
+  }
+});
+
+test('valid physical gross hours and deduction remain authoritative', () => {
+  const book = workbook();
+  metadata.addPhysicalMachineEventsMetadata(book, { physicalMachineEvents: [{
+    id: 18, status: 'approved', machine_time_hours: 12, physical_deduction_hours: 1
+  }] });
+  const header = book.rows[0], row = book.rows[1];
+  assert.equal(row[header.indexOf('machine_deduction_hours')], 1);
+  assert.equal(row[header.indexOf('machine_deduction_status')], 'TOTAL_ONLY_NO_BREAKDOWN');
+});
