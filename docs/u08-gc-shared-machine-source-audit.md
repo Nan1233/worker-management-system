@@ -29,3 +29,9 @@ Scope: `release/ktc-unified`, HEAD baseline `e0ffd2424e13e1b45ac2c8b180800af109a
 Do **not** simply zero duplicate line OK/NG inside `calculateReportPerformance` without tracing its callers: per-report line quantities may be used as participation records. Introduce physical-event-scoped aggregation at the physical KPI reader and preserve worker-specific semantics. No business-rule change or source closure is justified until caller evidence and regression cases cover the above scenarios.
 
 Status: **SOURCE_OPEN (P0 quantity parity)**; previously closed narrow machine-hour and worker-credit slices remain closed. SOURCE_ONLY=TRUE; DO_NOT_RELEASE=TRUE.
+
+## Source remediation checkpoint — 2026-12-24
+
+- Added `calculateGcPhysicalEventOutput` in `backend/services/machinePerformanceService.js` as a **separate physical-event projection**. It deduplicates approved event IDs with optional shared context, validates event-level physical OK/NG/TT, and fails closed for missing/invalid events. It does **not** modify worker credit or the existing report-level machinePerformance response.
+- Added source regression `backend/tests/gc-physical-event-output-identity.test.js` for duplicate lines, cross-report shared identity, missing/unapproved events, unsafe quantities and legacy unlinked lines.
+- **SOURCE_PARTIAL**: physical output projection is available but is not yet wired into Dashboard, Web/Desktop Excel or the physical KPI aggregation readers. No runtime tests were executed. Do not mark quantity parity SOURCE_CLOSED.
