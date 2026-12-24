@@ -5,7 +5,7 @@ import axios from "axios";
 import { getMyTempReports } from "../../services/productionService";
 import type { ProductionReport } from "../../types/production";
 
-const num = (v: number) => new Intl.NumberFormat("vi-VN").format(Math.round(v));
+const num = (v: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(v);
 const pct = (v: number) => `${v.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 const dateText = (v: string) => { const [y,m,d] = v.slice(0,10).split("-"); return `${d}/${m}/${y}`; };
 
