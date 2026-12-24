@@ -35,7 +35,9 @@ function buildMonthlySummaries(rows,processes){
   if(identity.process_code==='XLBV'){
    const units=rows.every(row=>validProcessQuantity(row.output,'XLBV'))?rows.reduce((sum,row)=>sum+quantityUnits(row.output,'XLBV'),0):NaN;
    const mapped=summarizeSaved(rows.map(row=>row.report));
-   score={output:Number.isSafeInteger(units)?units:null,plannedOutput:mapped.E4,achievement:mapped.G4,score:mapped.H4};
+   // Do not publish numeric worker quantity for a month containing an
+   // unmapped historical XLBV report: the verified subset is not the full month.
+   score={output:!mapped.unresolvedCount&&Number.isSafeInteger(units)?units:null,plannedOutput:mapped.E4,achievement:mapped.G4,score:mapped.H4};
   }
   if(identity.process_code==='SX3'){
    // Saved whole-piece output is independent of an unavailable target.
@@ -56,6 +58,8 @@ function buildMonthlySummaries(rows,processes){
   {
    const code=identity.process_code;
    const quantityTotal=key=>{
+    // XLBV approved quantities require a valid saved mapping for every row.
+    if(code==='XLBV' && rows.some(row=>!require('../../shared/xlbvSavedSummary.cjs').savedMapping(row.report)))return null;
     if(!['CAN','EP','XLBV','SX3'].includes(code)){
      const values=rows.map(row=>asNumber(row[key]));
      return values.every(v=>v!==null&&v>=0)&&Number.isFinite(values.reduce((a,b)=>a+b,0))?values.reduce((a,b)=>a+b,0):null;
