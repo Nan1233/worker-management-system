@@ -201,10 +201,11 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         // The persisted line schema stores gross V and deductions E, not W.
         // Derive W independently from stored V and F, never from parent W.
         const line = storedLines[0];
-        const gross = line.machine_time_hours == null ? NaN : Number(line.machine_time_hours);
-        const deduction = line.deduction_time_hours == null ? NaN : Number(line.deduction_time_hours);
+        const numeric = value => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+        const gross = numeric(line.machine_time_hours);
+        const deduction = numeric(line.deduction_time_hours);
         const actual = gross - f.value;
-        const same = (value, expected) => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value)) && Math.abs(Number(value)-expected)<=.02;
+        const same = (value, expected) => Number.isFinite(numeric(value)) && Math.abs(numeric(value)-expected)<=.02;
         if (![gross,deduction,actual].every(n=>Number.isFinite(n)&&n>=0&&n<=12) ||
             actual<=0 || !same(payload.total_time,gross) ||
             !same(payload.actual_time,actual) || !same(payload.deduction_time,deduction)) {
