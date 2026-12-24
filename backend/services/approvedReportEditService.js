@@ -280,6 +280,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     if (needsOutputRecalculation) {
       const output = explicitK2 ? { ttOk: validation.normalized.tt_ok, totalNg: validation.normalized.tt_ng, actualOutput: Number(validation.normalized.tt_ok) + Number(validation.normalized.tt_ng) } : recalculateReportOutput({
         ttOk: validation.normalized.tt_ok,
+        processId: before.process_id,
         defects: masterRelevant ? master.authoritativeDefects : validation.normalized.defects,
       });
       validation.normalized.tt_ok = output.ttOk;
