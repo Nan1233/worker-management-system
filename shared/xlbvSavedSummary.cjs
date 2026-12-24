@@ -28,6 +28,12 @@ function summarizeSaved(rows){
  if(m.classification==='DIRECT')direct.push({sheet:'tt',...project(m,{maxReportHours:m.maxReportHours}).cells});
  }
  const metrics=calculateMonthly(direct);
+ // An unclassified report might belong to any class; verified subset totals
+ // are not the complete month. Keep counts for diagnosis, not partial KPIs.
+ if(unresolvedCount) for(const key of Object.keys(hours)){
+   hours[key]=null;
+   quantities[key]={output:null,ok:null,ng:null};
+ }
  return {hours,quantities,unresolvedCount,directCount:direct.length,...metrics,...(unresolvedCount?{E4:null,F4:null,G4:null,H4:null}: {})};
 }
 module.exports={savedMapping,summarizeSaved};

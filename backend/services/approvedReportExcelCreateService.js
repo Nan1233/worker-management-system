@@ -75,6 +75,9 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   const conn=await db.promise().getConnection();
   try{
     await conn.beginTransaction();
+    const trainingSnapshot = await require('./trainingSnapshotService').resolveInitialTrainingSnapshot({
+      workerId, query: async (sql, params) => { const [rows] = await conn.query(sql, params); return rows; }
+    });
     const logicalDuplicateKey = buildLogicalDuplicateKey({
       workerId, processId, workDate: validation.normalized.work_date, shift: validation.normalized.shift,
       operationMode, machineNo: validation.normalized.machine_no, productName: validation.normalized.product_name,
@@ -98,8 +101,8 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     }
     const [dups]=await conn.query(`SELECT id FROM production_reports WHERE worker_id=? AND process_id=? AND work_date=? AND shift=? AND machine_no <=> ? AND product_name <=> ? AND status <> 'deleted' LIMIT 1`,[workerId,processId,validation.normalized.work_date,validation.normalized.shift,validation.normalized.machine_no,validation.normalized.product_name]);
     if(dups.length) throw httpError(409,'DUPLICATE_PRODUCTION_REPORT',`Đã có báo cáo #${dups[0].id} cùng công nhân/ngày/ca/máy/sản phẩm`);
-    const [ins]=await conn.query(`INSERT INTO production_reports (source_temp_id,worker_id,process_id,work_date,entry_date,shift,operation_type,operation_mode,machine_no,product_name,total_time,actual_time,deduction_time,standard_output,standard_version_id,machine_standard_id,actual_output,tt_ok,tt_ng,note,extra_data,status,reviewed_by,approved_at,updated_by) VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',?,NOW(),?)`,[
-      workerId,processId,validation.normalized.work_date,new Date().toISOString().slice(0,10),validation.normalized.shift,operationType,operationMode,validation.normalized.machine_no,validation.normalized.product_name,validation.normalized.total_time,validation.normalized.actual_time,validation.normalized.deduction_time,validation.normalized.standard_output,candidate.standard_version_id||null,candidate.machine_standard_id||null,validation.normalized.actual_output,validation.normalized.tt_ok,validation.normalized.tt_ng,validation.normalized.note,JSON.stringify(data.extra_data||{}),userId,userId]);
+    const [ins]=await conn.query(`INSERT INTO production_reports (source_temp_id,worker_id,process_id,work_date,entry_date,shift,operation_type,operation_mode,machine_no,product_name,total_time,actual_time,deduction_time,standard_output,standard_version_id,machine_standard_id,actual_output,tt_ok,tt_ng,note,extra_data,training_percent_snapshot,status,reviewed_by,approved_at,updated_by) VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',?,NOW(),?)`,[
+      workerId,processId,validation.normalized.work_date,new Date().toISOString().slice(0,10),validation.normalized.shift,operationType,operationMode,validation.normalized.machine_no,validation.normalized.product_name,validation.normalized.total_time,validation.normalized.actual_time,validation.normalized.deduction_time,validation.normalized.standard_output,candidate.standard_version_id||null,candidate.machine_standard_id||null,validation.normalized.actual_output,validation.normalized.tt_ok,validation.normalized.tt_ng,validation.normalized.note,JSON.stringify(data.extra_data||{}),trainingSnapshot,userId,userId]);
     const id=Number(ins.insertId);
     if (validation.normalized.defects.length) {
       const values = validation.normalized.defects.flatMap((d) => [id, d.defect_type_id, d.quantity]);

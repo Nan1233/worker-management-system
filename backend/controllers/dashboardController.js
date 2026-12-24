@@ -185,6 +185,31 @@ exports.getSummary = async (req, res, next) => {
       item.gc_source=!covered?'MIXED_PROCESS_INCOMPLETE':mixed
         ?'MIXED_PROCESS_MONTHLY_CANONICAL':'GC_MONTHLY_CANONICAL';
     }
+    // MAI/DO and inspection worker plans are canonical net-hour/training
+    // snapshots, not the legacy machine-capacity SQL rollup.
+    const canonicalWorkerMonths=[...payload.data.mai_do_monthly_summary,
+      ...payload.data.inspection_monthly_summary];
+    const canonicalWorkerIds=new Set(monthlyWorkerRows.filter(row=>
+      ['MAI','DO','K1','K2'].includes(String(row.process_code||'').trim().toUpperCase()))
+      .map(row=>Number(row.worker_id)));
+    for(const item of payload.data.worker_summary){
+      if(item.gc_source||!canonicalWorkerIds.has(Number(item.worker_id)))continue;
+      const months=canonicalWorkerMonths.filter(row=>Number(row.worker_id)===Number(item.worker_id));
+      const covered=months.reduce((sum,row)=>sum+row.report_count,0)===Number(item.report_count);
+      item.actual_output=covered?sumGc(months,'actual_output'):null;
+      item.planned_output=covered?sumGc(months,'planned_output'):null;
+      item.worker_hours=covered?sumGc(months,'actual_time'):null;
+      item.completion_percent=item.actual_output===null||!(item.planned_output>0)?null:item.actual_output/item.planned_output*100;
+      item.score=covered&&months.length===1?months[0].score:null;
+    }
+    for(const item of payload.data.plan_summary){
+      const rows=monthlyWorkerRows.filter(row=>Number(row.process_id)===item.process_id &&
+        ['MAI','DO','K1','K2'].includes(String(row.process_code||'').trim().toUpperCase()));
+      if(!rows.length)continue;
+      const months=[...buildMaiDoMonthlySummaries(rows),...buildInspectionMonthlySummaries(rows)];
+      const covered=months.reduce((sum,row)=>sum+row.report_count,0)===rows.length;
+      item.planned_quantity=covered?sumGc(months,'planned_output'):null;
+    }
     // SX3 has its own approved monthly target/quantity contract and no score.
     // The legacy worker_summary SQL cannot represent its null/unknown values.
     // Reconcile SX3-only workers; leave mixed non-GC workers untouched until

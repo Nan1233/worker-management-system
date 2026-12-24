@@ -1193,6 +1193,8 @@ function addSummary(workbook, payload, yearMonth) {
       }
       return sum;
     }, { working: 0, actual: 0, deduction: 0, ok: 0, ng: 0, output: 0 });
+    // Dedicated CVK records are attendance/work types, not product totals.
+    if (code === 'CVK') { totals.ok = null; totals.ng = null; totals.output = null; }
     const values = [config.title, reports.length, employees.size, totals.working, totals.actual, totals.deduction, totals.ok, totals.ng, totals.output, totals.ok !== null && totals.ng !== null && totals.ok + totals.ng > 0 ? totals.ng / (totals.ok + totals.ng) : null];
     values.forEach((value, index) => {
       const cell = sheet.getCell(rowNumber, index + 1);
