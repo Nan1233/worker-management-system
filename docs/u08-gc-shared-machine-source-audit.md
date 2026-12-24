@@ -113,3 +113,9 @@ Source regression: `backend/tests/gc-web-v6-physical-event-source-contract.test.
 **SOURCE_CLOSED (narrow subtask):** unpaged versus paged physical event provenance is now explicit end-to-end. Bulk export sets `physicalMachineEventsComplete` and `physicalMachineEventsScope`; the very-hidden Excel audit sheet includes a `physical_ledger_scope` column for each event. A paged linked-event subset is no longer indistinguishable from the complete monthly approved ledger. Static regression source added; not executed.
 
 **NOT CLOSED:** actual paged/full-month ledger equivalence, unlinked approved events in page mode, end-to-end runtime and Excel workbook validation. This closure is for the provenance **labeling contract only**, not all U08. No percent change is claimed for U08's 12 parent items.
+
+## Physical machine deduction gross-hours prerequisite — 2026-12-24
+
+- **Source subcriterion closed:** physical deduction audit metadata no longer accepts a deduction as valid when the corresponding gross machine time is NULL/blank/invalid. Previously a positive deduction could appear with no physical gross-hour basis. `machineEventDeductionSnapshot` now requires finite nonnegative gross hours and deduction <= gross; otherwise returns NULL deduction and `PHYSICAL_DEDUCTION_UNKNOWN`.
+- Regression authored in `backend/tests/gc-desktop-physical-event-metadata.test.js` for absent, malformed, negative and insufficient gross hours, plus a valid gross/deduction pair. **Not run.**
+- This is one additional **source-level physical deduction validation subcriterion**, not closure of GC/Excel or U08. Existing U08 top-level closed count remains unchanged until its acceptance matrix is satisfied.
