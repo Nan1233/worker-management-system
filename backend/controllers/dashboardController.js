@@ -209,6 +209,27 @@ exports.getSummary = async (req, res, next) => {
       const months=[...buildMaiDoMonthlySummaries(rows),...buildInspectionMonthlySummaries(rows)];
       const covered=months.reduce((sum,row)=>sum+row.report_count,0)===rows.length;
       item.planned_quantity=covered?sumGc(months,'planned_output'):null;
+      if(rows.every(row=>String(row.process_code||'').trim().toUpperCase()==='K2')){
+        const hours=covered?sumGc(months,'actual_time'):null;
+        item.planned_minutes=hours===null?null:hours*60;
+        const plans=rows.map(row=>buildInspectionMonthlySummaries([row])[0]?.planned_output ?? null);
+        item.plan_count=covered&&plans.every(value=>value!==null)?plans.filter(value=>value>0).length:null;
+      }
+    }
+    // Worker performance has assignment-wide scope, unlike the selected-process summaries.
+    // Reuse the K2 monthly hour contract for that exact scope; never infer labor from machine hours.
+    const [performanceK2Rows]=await db.promise().query(`SELECT r.*,p.process_code FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE UPPER(TRIM(p.process_code))='K2' AND r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${machineScope.clause}`,[from,to,...machineScope.params]);
+    if(performanceK2Rows.length){
+      const months=buildInspectionMonthlySummaries(performanceK2Rows);
+      const covered=months.reduce((sum,row)=>sum+row.report_count,0)===performanceK2Rows.length;
+      const hours=covered?sumGc(months,'actual_time'):null;
+      const performance=payload.data.worker_performance;
+      // The SQL denominator already includes saved K2 actual_time. Only mask
+      // an incomplete denominator; do not change the earned-hours numerator.
+      if(hours===null){
+        performance.actual_worker_hours=null;
+        performance.efficiency_percent=null;
+      }
     }
     // SX3 has its own approved monthly target/quantity contract and no score.
     // The legacy worker_summary SQL cannot represent its null/unknown values.
