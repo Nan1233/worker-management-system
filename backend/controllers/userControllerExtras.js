@@ -93,6 +93,11 @@ exports.updateUser = async (req, res) => {
     if (!Object.keys(payload).length && !Object.keys(workerPayload).length && !processIdsProvided) return res.status(400).json({ success: false, message: 'Không có dữ liệu cập nhật' });
 
     await connection.beginTransaction();
+    const [locked] = await connection.query('SELECT u.id,u.role,w.id AS worker_id FROM users u LEFT JOIN workers w ON w.user_id=u.id WHERE u.id=? FOR UPDATE', [id]);
+    if (!locked.length || locked[0].role !== found[0].role || String(locked[0].worker_id) !== String(found[0].worker_id) || !await canManageTarget(connection, req.user, locked[0])) {
+      await connection.rollback();
+      return res.status(409).json({success:false,code:'USER_UPDATE_CONFLICT',message:'Người dùng hoặc phạm vi quản lý đã thay đổi; vui lòng tải lại.'});
+    }
     if (processIdsProvided) await validateProcessAssignment(connection, req.user, processIds, true);
     if (Object.keys(payload).length) {
       const update = buildUpdateSet(payload);
@@ -404,12 +409,14 @@ exports.importUsersExcel = async (req, res) => {
     if (!sheet) return res.status(400).json({ success:false, message:'File Excel không có sheet dữ liệu' });
     connection = await db.promise().getConnection();
     await connection.beginTransaction();
+    // Lock parent identities before reading assignments and planning changes.
+    await connection.query('SELECT id FROM users ORDER BY id FOR UPDATE');
     const [processRows] = await connection.query("SELECT id,process_code,process_name FROM processes WHERE status='active'");
     const parsed = parseImportRows(sheet, processRows, req.user);
     if (parsed.errors.length) { await connection.rollback(); return invalidRows(parsed.errors); }
-    const [existing] = await connection.query('SELECT u.id,u.username,u.full_name,u.role,u.status,w.id worker_id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status worker_status FROM users u LEFT JOIN workers w ON w.user_id=u.id');
-    const [workerAssignments] = await connection.query('SELECT worker_id,process_id FROM worker_processes');
-    const [managerAssignments] = await connection.query('SELECT manager_id,process_id FROM manager_processes');
+    const [existing] = await connection.query('SELECT u.id,u.username,u.full_name,u.role,u.status,w.id worker_id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status worker_status FROM users u LEFT JOIN workers w ON w.user_id=u.id ORDER BY u.id FOR UPDATE');
+    const [workerAssignments] = await connection.query('SELECT worker_id,process_id FROM worker_processes ORDER BY worker_id,process_id FOR UPDATE');
+    const [managerAssignments] = await connection.query('SELECT manager_id,process_id FROM manager_processes ORDER BY manager_id,process_id FOR UPDATE');
     const actorProcesses = managerAssignments.filter(a => String(a.manager_id) === String(req.user.id)).map(a => Number(a.process_id));
     const plan = planImport(parsed.rows, existing, workerAssignments, managerAssignments, req.user, actorProcesses);
     if (plan.errors.length) { await connection.rollback(); return invalidRows(plan.errors); }
