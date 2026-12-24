@@ -53,3 +53,10 @@ test('paged bulk export includes each linked approved physical event only on its
   assert.match(bulk, /data\.physicalMachineEvents = page \? pagePhysicalEvents/);
   assert.match(bulk, /page \? Promise\.resolve\(\[\]\) : query\(/);
 });
+
+test('bulk export declares complete monthly ledger only for unpaged mode', () => {
+  const bulk = read('backend/services/bulkCompanyExcelDataService.js');
+  assert.match(bulk, /data\.physicalMachineEventsComplete = !page/);
+  assert.match(bulk, /PAGE_LINKED_APPROVED_EVENTS/);
+  assert.match(bulk, /MONTH_APPROVED_EVENTS/);
+});
