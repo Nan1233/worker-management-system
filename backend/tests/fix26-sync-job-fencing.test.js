@@ -8,11 +8,12 @@ test('FIX26 stale claim cannot finalize a reclaimed job', async () => {
   const oldDb = require.cache[dbPath];
   const oldModel = require.cache[modelPath];
   let token, attempts = 0, status = 'pending';
+  let stale = false;
   const calls = [];
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
     query(sql, params, cb) {
       calls.push({sql, params});
-      if (/SELECT \*/.test(sql)) return cb(null, [{id: 7, attempts}]);
+      if (/SELECT \*/.test(sql)) return cb(null, status === 'processing' ? [] : [{id: 7, attempts}]);
       if (/SET status='processing'/.test(sql)) {
         assert.match(sql, /AND attempts=\?/);
         assert.match(sql, /payload_json IS NULL OR JSON_TYPE\(payload_json\) = 'OBJECT'/);
@@ -22,8 +23,9 @@ test('FIX26 stale claim cannot finalize a reclaimed job', async () => {
       }
       if (/locked_at < DATE_SUB/.test(sql)) {
         assert.match(sql, /IF\(attempts>=max_attempts,NULL,NOW\(\)\)/);
-        status = 'failed';
-        return cb(null, {affectedRows: 1});
+        const recovered = status === 'processing' && stale;
+        if (recovered) status = 'failed';
+        return cb(null, {affectedRows: Number(recovered)});
       }
       assert.match(sql, /status='processing'/);
       assert.match(sql, /JSON_UNQUOTE\(JSON_EXTRACT\(payload_json/);
@@ -36,6 +38,8 @@ test('FIX26 stale claim cannot finalize a reclaimed job', async () => {
   try {
     const model = require(modelPath);
     const [first] = await model.claimReady();
+    assert.equal((await model.claimReady()).length, 0);
+    stale = true;
     const [second] = await model.claimReady();
     assert.notEqual(first.claimToken, second.claimToken);
     assert.equal(second.attempts, 2);

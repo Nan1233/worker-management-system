@@ -13,17 +13,17 @@ This matrix records recovered conversation criteria, not an independently authen
 | B03 | 07,08,09,10,12,16,39 | Inherited closed |
 | B04 | 15,17,18,22,23,28,36,37 | Inherited closed |
 | B05 | 19,20,25,29 | Closed against recovered criteria |
-| B05 | 26 | Provisional; JSON contract and mock compatibility pending |
-| B06 | 21,27 | Open; cache scope/invalidation and permission context (recovered criteria) |
-| B07 | 40,41,42,44,45,46,47 | Open; recover exact criteria before patch |
+| B05 | 26 | Patched; callback mock checked, non-object payload blocked; external side effects unverified |
+| B06 | 21,27 | Patched; 7f88acc, e518a9b, 05c2a6b; caller acceptance pending |
+| B07 | 40,41,42,44,45,46,47 | Patched against provisional criteria; 606ae1d, 64a80bb; original specification unverified |
 | Blocked | 06,11,13,14,24,31,32,33,34,35,38,43 | Original contracts/traces pending |
 
 ## B05 evidence
 - FIX19: invalid workbook cannot deactivate master; 9d5d9ba, 5a9c406.
 - FIX20: scoped master mutations and conflict rollback; 26b42b6, 1ac35dc.
 - FIX25: exhausted stale job recovery; 1ae3601.
-- FIX26: claim fencing; 7d24c38, 7ea5867. Regression not executed; JSON object assumption unverified.
+- FIX26: claim fencing; 7d24c38, 7ea5867. Regression not executed; 7c7814f blocks non-object payloads; those jobs require remediation.
 - FIX29: preserve differing workbook content; 9913eb5, a73831d. Residual concurrent file change window remains.
 
 ## Totals
-25/35 source closures including 21 inherited; 26/35 including provisional FIX26. Nine open executable fixes and twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
+25/35 recorded source closures including 21 inherited; 35/35 patch coverage against provisional criteria. Ten pending acceptance; twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
