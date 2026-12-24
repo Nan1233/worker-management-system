@@ -390,7 +390,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 ok: okQuantity,
                 defects: normalizedDefects
             });
-            const countedOutput = k2.present ? okQuantity + calculatedNgQuantity : outputMetrics.actualOutput;
+            const countedOutput = can ? (quantityUnits(okQuantity, "CAN") + quantityUnits(calculatedNgQuantity, "CAN")) / 100 : k2.present ? okQuantity + calculatedNgQuantity : outputMetrics.actualOutput;
             const earnedStandardHours = standardOutput > 0 ? countedOutput / standardOutput : 0;
             if (okQuantity > maximumOkOutput + 0.0001) {
                 errors[`machine_lines.${index}.output`] =
@@ -420,8 +420,8 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 maximum_output: maximumOutput,
                 defects: normalizedDefects
             });
-            totalOk += okQuantity;
-            totalNg += ngQuantity;
+            totalOk = can ? (quantityUnits(totalOk, "CAN") + quantityUnits(okQuantity, "CAN")) / 100 : totalOk + okQuantity;
+            totalNg = can ? (quantityUnits(totalNg, "CAN") + quantityUnits(ngQuantity, "CAN")) / 100 : totalNg + ngQuantity;
             totalMaximum += maximumOutput;
         }
 
@@ -433,9 +433,9 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             totals: {
                 totalOk,
                 totalNg,
-                totalActual: totalOk + totalNg,
+                totalActual: can ? (quantityUnits(totalOk, "CAN") + quantityUnits(totalNg, "CAN")) / 100 : totalOk + totalNg,
                 totalMaximum,
-                totalCounted: normalized.reduce((sum, line) => sum + Number(line.counted_output || 0), 0),
+                totalCounted: can ? normalized.reduce((sum, line) => sum + quantityUnits(line.counted_output, "CAN"), 0) / 100 : normalized.reduce((sum, line) => sum + Number(line.counted_output || 0), 0),
                 totalEarnedStandardHours: normalized.reduce((sum, line) => sum + Number(line.earned_standard_hours || 0), 0),
                 totalMachineHours: normalized.reduce((sum, line) => sum + Number(line.machine_time_hours || 0), 0)
             }
