@@ -105,7 +105,8 @@ exports.updateUser = async (req,res) => {
       await AuditService.logActivity({userId:req.user?.id,action:payload.status==='inactive'?'USER_LOCKED':'USER_UNLOCKED',entityType:'user',entityId:id,description:`${payload.status==='inactive'?'Khóa':'Mở khóa'} tài khoản #${id} (${found[0].role})`,metadata:{before:{status:found[0].status??null},after:{status:payload.status},target_role:found[0].role,reversible:true,actor_role:req.user?.role||null,request_id:req.requestId||null},req},connection);
     }
     if(updateTransaction) { await connection.commit(); updateTransaction = false; }
-    if (statusChanged) { clearWorkerProfile(id); deleteCachedAuthUser(id); }
+    clearWorkerProfile(id);
+    deleteCachedAuthUser(id);
     return res.json({success:true,...(controlAudit ? { changed: statusChanged } : {}),message:payload.status==='inactive'?'Đã khóa tài khoản (có thể mở lại)':'Cập nhật người dùng thành công'});
   } catch(error){
     if(updateTransaction) { try { await connection.rollback(); } catch (_) {} }
