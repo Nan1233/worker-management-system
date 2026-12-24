@@ -117,8 +117,8 @@ function cvkOperationalMetrics(report) {
 
 function calculateProductionMetrics(report = {}, settings = {}) {
   if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
-  const processCode = normalizeCode(report.process_code);
-  if (processCode === 'CVK' || (!processCode && [30002,60006].includes(Number(report.process_id)))) {
+  const rawProcessCode = normalizeCode(report.process_code);
+  if (rawProcessCode === 'CVK' || (!rawProcessCode && [30002,60006].includes(Number(report.process_id)))) {
     return cvkOperationalMetrics(report);
   }
   const resolved = resolveSettings(settings);
