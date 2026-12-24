@@ -122,8 +122,9 @@ export function buildProductionReportPayload(args: {
   // not the aggregate form shared by all runs.
   const isDoRun = String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() === "DO" && lines.length === 1;
 
-  const workerNg = Math.max(0, Math.trunc(num(args.form.ttNg)));
-  const formDefectTotal = formDefects.reduce((sum, item) => sum + Math.max(0, Math.trunc(num(item.quantity))), 0);
+  const isCan = String(args.processCode || args.extraData?.process_code || '').trim().toUpperCase() === 'CAN';
+  const workerNg = isCan ? Math.max(0, num(args.form.ttNg)) : Math.max(0, Math.trunc(num(args.form.ttNg)));
+  const formDefectTotal = isCan ? formDefects.reduce((sum, item) => sum + Math.round(num(item.quantity) * 100), 0) / 100 : formDefects.reduce((sum, item) => sum + Math.max(0, Math.trunc(num(item.quantity))), 0);
   if (!isDoRun && String(args.processCode || args.extraData?.process_code || "").trim().toUpperCase() !== "DO" && (args.usesMultiMachineLines || args.usesSingleMachine) && workerNg > 0 && formDefects.length === 1 && formDefectTotal !== workerNg) {
     defects = [{ ...formDefects[0], quantity: workerNg }];
   }
