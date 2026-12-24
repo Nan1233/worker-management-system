@@ -56,3 +56,9 @@ Status: **SOURCE_OPEN (P0 quantity parity)**; previously closed narrow machine-h
 - `backend/tests/gc-dashboard-physical-product-source.test.js` records static regression for event-granular SQL, scoped approved events and UI source separation. Authored, not executed.
 - `calculateGcPhysicalEventOutput` now commits `seenEvents` only after the whole batch validates; an invalid later event cannot consume a valid earlier event ID. Regression in `backend/tests/gc-physical-event-output-identity.test.js` authored, not executed.
 - **Narrow SOURCE_PASS by source reading:** new Dashboard physical-product projection uses event-granular source rather than worker participation lines. **SOURCE_OPEN:** global dashboard cards/daily/process/shift/worker summaries still follow report-credit semantics; machine plan/legacy fallback, all template consumers, and end-to-end acceptance need separate review.
+
+## Desktop physical event worksheet — 2026-12-24
+
+- `desktop/electron/monthlyWorkbookPhysicalEvents.cjs` writes `_KTC_MACHINE_EVENTS` as a very-hidden audit worksheet and de-duplicates by event ID. Its previous direct `asNumber` calls could interpret NULL/blank physical OK, NG, counted output, total output, machine hours, maximum output or standard as numeric zero, depending on converter. Source now uses `physicalNumber` so missing/blank/non-finite snapshots remain blank, while explicit numeric zero remains zero.
+- Added `backend/tests/gc-desktop-physical-event-metadata.test.js` for null/blank vs explicit zero and repeated physical event ID; regression authored but not run.
+- **SOURCE_PASS narrow:** Desktop physical metadata preserves unknown values and unique event rows by source inspection. **SOURCE_OPEN:** original process workbook visible cells and Web V6 export consumer parity, physical event metadata completeness on paginated exports, and U08 full acceptance.
