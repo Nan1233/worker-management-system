@@ -319,7 +319,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   for (const ids of chunkArray(eventIds, Number(process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
     const p = ids.map(() => '?').join(',');
     const rows = await query(
-      `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,physical_ok_quantity,physical_ng_quantity,physical_total_output,machine_time_hours,physical_deduction_hours,maximum_output,standard_output
+      `SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,physical_ok_quantity,physical_ng_quantity,physical_counted_output,physical_total_output,machine_time_hours,physical_deduction_hours,maximum_output,standard_output
          FROM machine_production_events
         WHERE status='approved' AND id IN (${p})`,
       ids
