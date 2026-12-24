@@ -392,6 +392,9 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     // No process-global state or client-supplied event IDs.
     const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
     const physicalOutputContext = { seenEvents: new Set() };
+    // In paged mode, attach each linked event to its first eligible page only.
+    // Earlier pages seed seenEvents; never duplicate a shared physical event.
+    const pagePhysicalEvents = [];
     if (page && page.afterId > 0 && code === 'GC' && eventIds.length) {
       for (const ids of chunkArray(eventIds, Number(globalThis.process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
         const prior = await query(
@@ -463,7 +466,21 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
             eventMap,
             machineAccountingContext
           );
+          const newEventIds = page
+            ? [...new Set(machineLines.map(line => Number(line.machine_event_id))
+              .filter(id => Number.isSafeInteger(id) && id > 0
+                && !physicalOutputContext.seenEvents.has(id)))]
+            : [];
           gcPhysicalEventOutput = calculateGcPhysicalEventOutput(machineLines, eventMap, physicalOutputContext);
+          // An invalid batch does not contribute a partial physical audit sheet.
+          if (page && gcPhysicalEventOutput.total_output !== null) {
+            for (const id of newEventIds) {
+              const event = eventMap.get(id);
+              if (event && physicalOutputContext.seenEvents.has(id)) {
+                pagePhysicalEvents.push(event);
+              }
+            }
+          }
         }
         return {
           ...report,
@@ -481,7 +498,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
         };
       });
     const processKey = String(data.processId);
-    data.physicalMachineEvents = physicalEventsByProcess.get(processKey) || [];
+    data.physicalMachineEvents = page ? pagePhysicalEvents : (physicalEventsByProcess.get(processKey) || []);
     data.deductionTypes = deductionTypesByProcess.get(processKey) || [];
     data.defectTypes = defectTypesByProcess.get(processKey) || [];
   }
