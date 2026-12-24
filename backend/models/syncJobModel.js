@@ -26,11 +26,10 @@ const recoverStale = async () => query(
     `UPDATE integration_sync_jobs
      SET status='failed', locked_at=NULL,
          last_error=COALESCE(last_error, 'Job processing bị gián đoạn; hệ thống tự đưa vào retry'),
-         next_retry_at=NOW()
+         next_retry_at=IF(attempts>=max_attempts,NULL,NOW())
      WHERE status='processing'
        AND locked_at IS NOT NULL
-       AND locked_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-       AND attempts < max_attempts`
+       AND locked_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)`
 );
 
 const claimReady = async (limit = 5) => {
