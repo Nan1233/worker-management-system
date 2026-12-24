@@ -4,6 +4,7 @@ const { assertReportVolume, chunkArray } = require('./excelExportGuards');
 const { hasColumn } = require('./schemaCompatibilityService');
 const { assertTrainingSnapshotAvailable } = require('./trainingSnapshotService');
 const { buildGiaCongMachineAccounting } = require('./giaCongMachineAccounting');
+const { calculateGcPhysicalEventOutput } = require('./machinePerformanceService');
 const { resolveReportDefects } = require('../domain/gcWorkerDefectResolver.cjs');
 
 const PROCESS_CODES = ['CAN','EP','XLBV','GC','MAI','DO','K1','K2','SX3','CVK'];
@@ -390,6 +391,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     // Seed each page from earlier eligible reports in the same snapshot.
     // No process-global state or client-supplied event IDs.
     const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
+    const physicalOutputContext = { seenEvents: new Set() };
     if (page && page.afterId > 0 && code === 'GC' && eventIds.length) {
       for (const ids of chunkArray(eventIds, Number(globalThis.process.env.EXCEL_DETAIL_BATCH_SIZE || 1000))) {
         const prior = await query(
@@ -406,7 +408,10 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
         );
         for (const row of prior) {
           const id = Number(row.machine_event_id);
-          if (eventMap.has(id)) machineAccountingContext.seenEvents.add(id);
+          if (eventMap.has(id)) {
+            machineAccountingContext.seenEvents.add(id);
+            physicalOutputContext.seenEvents.add(id);
+          }
           if (eventMap.has(id)) machineAccountingContext.seenDeductionKeys.add('EVENT:' + id);
         }
       }
@@ -445,6 +450,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
           machineDefectsByLine
         });
         let machineAccounting = null;
+        let gcPhysicalEventOutput = null;
         if (code === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE') {
           machineAccounting = buildGiaCongMachineAccounting(
             {
@@ -457,6 +463,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
             eventMap,
             machineAccountingContext
           );
+          gcPhysicalEventOutput = calculateGcPhysicalEventOutput(machineLines, eventMap, physicalOutputContext);
         }
         return {
           ...report,
@@ -469,7 +476,8 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
           defects,
           machineLines,
           eventLines,
-          machineAccounting
+          machineAccounting,
+          gcPhysicalEventOutput
         };
       });
     const processKey = String(data.processId);
