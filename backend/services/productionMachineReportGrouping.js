@@ -94,7 +94,7 @@ const splitMachineLinePayload = (data, lineOrLines, requestId, index, totalCount
         standard_output: sumLineNumber(lines, "standard_output"),
         standard_version_id: lines.every((item) => String(item?.standard_version_id || "") === String(line?.standard_version_id || "")) ? (line.standard_version_id || null) : null,
         machine_standard_id: lines.every((item) => String(item?.machine_standard_id || "") === String(line?.machine_standard_id || "")) ? (line.machine_standard_id || null) : null,
-        actual_output: sumLineNumber(lines, "counted_output"),
+        actual_output: sumLineQuantity(lines, "counted_output", data),
         tt_ok: sumLineQuantity(lines, "ok_quantity", data),
         tt_ng: sumLineQuantity(lines, "ng_quantity", data),
         defects,
