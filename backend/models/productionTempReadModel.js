@@ -3,6 +3,21 @@ const { mergeDefects, normalizeDeductions, workerDeclaredDefects } = require("..
 const { query } = require("./productionTempModelShared");
 const { paginationMeta } = require("../utils/paginationMeta");
 
+// Match the persisted logical identity used by the create model. Legacy
+// rows without a key retain the null-safe machine/product fallback.
+const pendingDuplicateCountSql = `(SELECT COUNT(*) FROM production_reports_temp dup
+    WHERE dup.status IN ('pending','need_fix')
+      AND dup.worker_id=pr.worker_id AND dup.process_id=pr.process_id
+      AND dup.work_date=pr.work_date AND dup.shift=pr.shift
+      AND ((pr.logical_duplicate_key IS NOT NULL AND dup.logical_duplicate_key=pr.logical_duplicate_key)
+        OR ((pr.logical_duplicate_key IS NULL OR dup.logical_duplicate_key IS NULL)
+          AND dup.machine_no <=> pr.machine_no AND dup.product_name <=> pr.product_name)))`;
+
+function attachDuplicateFlag(row) {
+    const count = Number(row.duplicate_count);
+    return { ...row, duplicate_count: count, is_duplicate: count > 1 ? 1 : 0 };
+}
+
 function buildListFilters(managerId, filters, isAdmin, statusSql) {
     const conditions = [statusSql];
     const params = [];
@@ -207,11 +222,11 @@ module.exports = {
         const includeMeta = filters.include_meta !== false && filters.include_meta !== 0;
         const [countRows, items, processes, previousCount] = await Promise.all([
             query(db, `SELECT COUNT(*) AS total FROM production_reports_temp pr JOIN workers w ON pr.worker_id=w.id JOIN users u ON w.user_id=u.id JOIN processes p ON pr.process_id=p.id WHERE ${where}`, params),
-            query(db, `SELECT pr.*,w.user_id,w.worker_code,u.full_name,p.process_name,p.process_code FROM production_reports_temp pr JOIN workers w ON pr.worker_id=w.id JOIN users u ON w.user_id=u.id JOIN processes p ON pr.process_id=p.id WHERE ${where} ORDER BY pr.work_date DESC, pr.created_at ASC, pr.id ASC LIMIT ? OFFSET ?`, [...params, pageSize, offset]),
+            query(db, `SELECT pr.*,w.user_id,w.worker_code,u.full_name,p.process_name,p.process_code,${pendingDuplicateCountSql} AS duplicate_count FROM production_reports_temp pr JOIN workers w ON pr.worker_id=w.id JOIN users u ON w.user_id=u.id JOIN processes p ON pr.process_id=p.id WHERE ${where} ORDER BY pr.work_date DESC, pr.created_at ASC, pr.id ASC LIMIT ? OFFSET ?`, [...params, pageSize, offset]),
             includeMeta ? getProcessOptions(managerId, isAdmin) : Promise.resolve([]),
             includeMeta ? getPreviousPendingCount(managerId, isAdmin) : Promise.resolve(0)
         ]);
-        const enrichedItems = await attachPendingChildren(items);
+        const enrichedItems = await attachPendingChildren(items.map(attachDuplicateFlag));
         return { items: enrichedItems, pagination: paginationMeta({page,pageSize,total:Number(countRows?.[0]?.total||0)}), processes, previous_count: previousCount };
     },
     async getApproved(managerId, filters = {}, isAdmin = false) {
@@ -251,28 +266,20 @@ module.exports = {
         return query(db, `SELECT DISTINCT DATE(work_date) AS date FROM production_reports_temp WHERE status IN ('pending','need_fix') ORDER BY date DESC`);
     },
     async getByDate(date, managerId = null) {
-        const params = [date, date];
+        const params = [date];
         const scope = managerId
             ? "AND EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.process_id=pr.process_id AND mp.manager_id=?)"
             : "";
         if (managerId) params.push(managerId);
-        return query(db, `SELECT pr.*,w.worker_code,u.full_name,p.process_name,
-                                CASE WHEN dup.duplicate_count>1 THEN 1 ELSE 0 END AS is_duplicate,
-                                COALESCE(dup.duplicate_count,1) AS duplicate_count
+        const rows = await query(db, `SELECT pr.*,w.worker_code,u.full_name,p.process_name,
+                                ${pendingDuplicateCountSql} AS duplicate_count
                            FROM production_reports_temp pr
                            JOIN workers w ON pr.worker_id=w.id
                            JOIN users u ON w.user_id=u.id
                            JOIN processes p ON pr.process_id=p.id
-                           LEFT JOIN (
-                               SELECT worker_id,work_date,shift,machine_no,product_name,COUNT(*) AS duplicate_count
-                                 FROM production_reports_temp
-                                WHERE work_date=? AND status IN ('pending','need_fix')
-                                GROUP BY worker_id,work_date,shift,machine_no,product_name
-                           ) dup ON dup.worker_id=pr.worker_id AND dup.work_date=pr.work_date AND dup.shift=pr.shift
-                                AND COALESCE(dup.machine_no,'')=COALESCE(pr.machine_no,'')
-                                AND COALESCE(dup.product_name,'')=COALESCE(pr.product_name,'')
                           WHERE pr.work_date=? AND pr.status IN ('pending','need_fix') ${scope}
                           ORDER BY pr.created_at ASC`, params);
+        return rows.map(attachDuplicateFlag);
     },
     // options.skipChildRows: the caller supplies its own defects/deductions (edit payload) and does not read these two
     // child lists, so they are not fetched (two fewer TiDB subrequests on Cloudflare Workers).
