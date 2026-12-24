@@ -1,0 +1,46 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createPhysicalMachineMetadata } = require('../../desktop/electron/monthlyWorkbookPhysicalEvents.cjs');
+
+function workbook() {
+  const rows = [];
+  return {
+    rows,
+    getWorksheet() { return null; },
+    addWorksheet() {
+      return { state: 'visible', addRow(row) { rows.push(row); } };
+    }
+  };
+}
+const metadata = createPhysicalMachineMetadata({
+  asText: value => value == null ? '' : String(value),
+  asNumber: value => Number(value)
+});
+
+test('Desktop physical event metadata keeps missing quantities and hours unknown', () => {
+  const book = workbook();
+  metadata.addPhysicalMachineEventsMetadata(book, { physicalMachineEvents: [
+    { id: 7, status: 'approved', physical_ok_quantity: null,
+      physical_ng_quantity: '', physical_counted_output: undefined,
+      physical_total_output: 0, machine_time_hours: null,
+      maximum_output: '', standard_output: '100' }
+  ] });
+  const header = book.rows[0], values = book.rows[1];
+  const get = name => values[header.indexOf(name)];
+  assert.equal(get('physical_ok'), null);
+  assert.equal(get('physical_ng'), null);
+  assert.equal(get('physical_counted_output'), null);
+  assert.equal(get('physical_total_output'), 0);
+  assert.equal(get('machine_time_hours'), null);
+  assert.equal(get('maximum_output'), null);
+  assert.equal(get('standard_output'), 100);
+});
+
+test('Desktop physical event metadata writes one row per physical event ID', () => {
+  const book = workbook();
+  metadata.addPhysicalMachineEventsMetadata(book, { physicalMachineEvents: [
+    { id: 7, status: 'approved' }, { id: 7, status: 'approved' }
+  ] });
+  assert.equal(book.rows.length, 2);
+});
