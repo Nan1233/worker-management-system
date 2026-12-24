@@ -101,7 +101,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         throw httpError(422, 'CVK_APPROVED_IDENTITY_INVALID', 'Snapshot công việc CVK không đủ thông tin xác thực');
       }
       const immutable = ['work_date','shift','operation_type','operation_mode','machine_no','product_name',
-        'total_time','actual_time','deduction_time','standard_output','standard_version_id',
+        'deduction_time','standard_output','standard_version_id',
         'machine_standard_id','actual_output','tt_ok','tt_ng','training_percent_snapshot','training_percent'];
       const dateKey = v => v instanceof Date ? v.toISOString().slice(0,10) : String(v ?? '').slice(0,10);
       const changed = immutable.some(key => {
@@ -113,7 +113,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
           || (v != null && old != null && String(v).trim() !== String(old).trim() && Number(v) !== Number(old));
       });
       if (changed || ['extra_data','defects','deductions'].some(key => Object.hasOwn(inputPatch,key))) {
-        throw httpError(422, 'CVK_APPROVED_WORK_IMMUTABLE', 'Chỉ cho phép sửa ghi chú CVK đã duyệt; không thay đổi loại công việc hoặc số liệu phi sản phẩm');
+        throw httpError(422, 'CVK_APPROVED_WORK_IMMUTABLE', 'CVK chỉ cho phép sửa ghi chú và giờ làm hợp lệ; không thay đổi loại công việc hoặc số liệu phi sản phẩm');
       }
     }
     const isMachineReport = String(before.operation_mode || '').toUpperCase() === 'MACHINE';
@@ -124,9 +124,18 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
 
     const normalizedPatch = normalizeApprovedReportPatch(inputPatch, before, isMachineReport);
     if (isCvkReport) {
-      // Normalizer otherwise derives total_time = actual_time + deduction_time;
-      // historical approved CVK time snapshots must remain unchanged on note edits.
-      for (const key of ['total_time','actual_time','deduction_time','actual_output','tt_ok','tt_ng',
+      // CVK attendance hours may change, but deductions and output remain immutable.
+      const cvkTimeEdit = ['actual_time','total_time'].some(key => Object.hasOwn(inputPatch, key)
+        && Number(inputPatch[key]) !== Number(before[key]));
+      if (cvkTimeEdit && Object.hasOwn(inputPatch, 'total_time') &&
+          Math.abs(Number(inputPatch.total_time) - (Number(inputPatch.actual_time ?? before.actual_time) + Number(before.deduction_time))) > 0.02) {
+        throw httpError(422, 'CVK_TIME_MISMATCH', 'Tổng giờ CVK phải bằng giờ thực tế cộng giờ khấu trừ đã duyệt');
+      }
+      if (!cvkTimeEdit) {
+        normalizedPatch.total_time = before.total_time;
+        normalizedPatch.actual_time = before.actual_time;
+      }
+      for (const key of ['deduction_time','actual_output','tt_ok','tt_ng',
         'operation_mode','operation_type','machine_no','product_name']) normalizedPatch[key] = before[key];
     }
 
@@ -192,6 +201,8 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     // multi-machine "M05, M06" list or a product whose standard has since ended) no longer resolve today.
     const MASTER_RELEVANT_KEYS = ['product_name', 'machine_no', 'work_date', 'operation_type', 'operation_mode', 'defects', 'deductions', 'tt_ok', 'tt_ng', 'actual_output', 'actual_time', 'total_time', 'deduction_time', 'standard_output'];
     const masterRelevant = MASTER_RELEVANT_KEYS.some((key) => {
+      // CVK attendance hours do not depend on current product standards.
+      if (isCvkReport && ['actual_time','total_time'].includes(key)) return false;
       if (!Object.prototype.hasOwnProperty.call(inputPatch, key)) return false;
       // An unchanged full-form field must not force a historical report to resolve
       // against today's master data. Collections are validated when explicitly edited.
@@ -250,9 +261,9 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     }
 
     if (isCvkReport) {
-      // Keep the original approved non-product snapshot, including legacy NULLs.
+      // Preserve non-product identity, deductions, and output; keep validated hours.
       for (const key of ['machine_no','product_name','shift','work_date','operation_type','operation_mode',
-        'total_time','actual_time','deduction_time','standard_output','standard_version_id',
+        'deduction_time','standard_output','standard_version_id',
         'machine_standard_id','actual_output','tt_ok','tt_ng']) validation.normalized[key] = before[key];
     }
 
