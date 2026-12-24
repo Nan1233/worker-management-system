@@ -499,6 +499,11 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
       });
     const processKey = String(data.processId);
     data.physicalMachineEvents = page ? pagePhysicalEvents : (physicalEventsByProcess.get(processKey) || []);
+    // The full approved machine ledger is only available on unpaged exports.
+    // Explicit provenance prevents a linked-event page from being mistaken for
+    // the complete month/process physical ledger.
+    data.physicalMachineEventsComplete = !page;
+    data.physicalMachineEventsScope = page ? 'PAGE_LINKED_APPROVED_EVENTS' : 'MONTH_APPROVED_EVENTS';
     data.deductionTypes = deductionTypesByProcess.get(processKey) || [];
     data.defectTypes = defectTypesByProcess.get(processKey) || [];
   }
