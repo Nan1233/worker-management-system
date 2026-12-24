@@ -168,7 +168,7 @@ module.exports = {
                 if (!hasMachineLines) {
                     // The normalized defect ids all came from defectMaster above.
                     const calculationDefects = normalizedDefects.map((item) => ({ ...item, defect_code: defectById.get(Number(item.defect_type_id))?.defect_code || null, defect_name: defectById.get(Number(item.defect_type_id))?.defect_name || null }));
-                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects });
+                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects, processId: current.process_id });
                     data.tt_ok = output.ttOk; data.actual_output = explicitK2 && !machineLinesOwnNg ? output.ttOk + data.tt_ng : output.actualOutput;
                 }
             }
