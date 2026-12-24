@@ -58,12 +58,16 @@ function maskUnknownQuantities(data, rows, isKnown) {
 }
 exports.clearDashboardCache = invalidateDashboardCache;
 exports.getSummary = async (req, res, next) => {
+  try {
   const from=String(req.query.from||""),to=String(req.query.to||""),selectedProcessId=req.query.process_id==null||req.query.process_id===""?null:Number(req.query.process_id); if(!isIsoDate(from)||!isIsoDate(to)||from>to)return res.status(400).json({success:false,message:"Khoảng thời gian không hợp lệ"}); if(selectedProcessId!==null&&(!Number.isSafeInteger(selectedProcessId)||selectedProcessId<=0))return res.status(400).json({success:false,message:"Công đoạn không hợp lệ"}); if(selectedProcessId!==null){const processScope=getAssignmentScope(req.user,"p.id");const [allowed]=await db.promise().query(`SELECT p.id FROM processes p WHERE p.id=? AND p.status='active' ${processScope.clause} LIMIT 1`,[selectedProcessId,...processScope.params]);if(!allowed.length)return res.status(404).json({success:false,message:"Công đoạn không tồn tại hoặc nằm ngoài phạm vi được phân công"});req.user.__dashboardProcessId=selectedProcessId;}
   const observedGeneration = dashboardCache.generation();
-  const [assignmentRows] = req.user.role === "admin" ? [[]] : await db.promise().query("SELECT DISTINCT process_id FROM manager_processes WHERE manager_id = ? ORDER BY process_id", [req.user.id]);
-  const assignmentKey = req.user.role === "admin" ? "admin" : JSON.stringify(assignmentRows.map(row => String(row.process_id)));
+  const readAssignmentKey = async () => {
+    if (req.user.role === "admin") return "admin";
+    const [assignmentRows] = await db.promise().query("SELECT DISTINCT process_id FROM manager_processes WHERE manager_id = ? ORDER BY process_id", [req.user.id]);
+    return JSON.stringify(assignmentRows.map(row => String(row.process_id)));
+  };
+  const assignmentKey = await readAssignmentKey();
   const cacheKey=`dashboard:${req.user.role}:${req.user.id}:${assignmentKey}:${selectedProcessId||"all"}:${from}:${to}`,cached=dashboardCache.get(cacheKey); if(cached){res.setHeader("X-KTC-Cache","HIT");return res.json(cached)}
-  try{
     const scope=getScopeSql(req.user),processScope=getAssignmentScope(req.user,"p.id");
     const reportPlanScope=getScopeSql(req.user,"plan_report");
     const machinePlanScope=getAssignmentScope(req.user,"plan_report.process_id");
@@ -303,6 +307,7 @@ exports.getSummary = async (req, res, next) => {
       if(selectedCode==='XLBV'&&Array.isArray(payload.data.product_summary)){for(const item of payload.data.product_summary){const rows=unique.filter(r=>String(r.product_name||'').trim()===item.product_code);if(rows.length)item.planned_quantity=summarizeSaved(rows).E4;}}
       payload.data.xlbv_monthly_summary=Array.from(groups.values(),g=>({worker_id:g.worker_id,month:g.month,...summarizeSaved(g.rows)}));
     }
+    if (await readAssignmentKey() !== assignmentKey) return res.status(409).json({success:false,message:"Phạm vi công đoạn đã thay đổi, vui lòng tải lại"});
     dashboardCache.publish(cacheKey,payload,observedGeneration);res.setHeader("X-KTC-Cache","MISS");return res.json(payload);
   }catch(error){return next(error)}
 };

@@ -20,3 +20,9 @@ test('FIX21 invalidation prevents stale publication', () => {
   assert.equal(cache.publish('scope-A', {value:2}, generation), false);
   assert.equal(cache.get('scope-A'), undefined);
 });
+
+test('FIX21 rechecks assignment before publishing computed summary', () => {
+  const source = fs.readFileSync(path.join(__dirname,'../controllers/dashboardController.js'),'utf8');
+  const recheck = source.indexOf('await readAssignmentKey() !== assignmentKey');
+  assert.ok(recheck > 0 && recheck < source.indexOf('dashboardCache.publish(cacheKey'));
+});
