@@ -47,3 +47,10 @@ test('unlinked legacy line does not become an invented physical event', () => {
     total_ok: 0, total_ng: 0, total_output: 0, event_count: 0
   });
 });
+
+test('null physical event quantity remains unknown rather than zero', () => {
+  for (const field of ['physical_ok_quantity', 'physical_ng_quantity', 'physical_total_output']) {
+    const result = calculateGcPhysicalEventOutput(lines, new Map([[71, { ...event, [field]: null }]]));
+    assert.equal(result.total_output, null, field);
+  }
+});
