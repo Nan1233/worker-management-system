@@ -172,12 +172,14 @@ async function apply(payload, actor) {
         change.entityId = Number(inserted.insertId);
       } else if (change.action === 'UPDATE' || change.action === 'REACTIVATE') {
         const assignments = config.fields.map((field) => `${field} = ?`);
-        await connection.query(
-          `UPDATE ${config.table} SET ${assignments.join(', ')}, status = 'active', source_hash = ?, source_updated_at = NOW() WHERE id = ?`,
-          [...config.fields.map((field) => change.newData[field]), change.hash, change.entityId]
+        const [updated] = await connection.query(
+          `UPDATE ${config.table} SET ${assignments.join(', ')}, status = 'active', source_hash = ?, source_updated_at = NOW() WHERE id = ? AND process_id = ?`,
+          [...config.fields.map((field) => change.newData[field]), change.hash, change.entityId, change.oldData.process_id]
         );
+        if (updated.affectedRows !== 1) throw Object.assign(new Error('Master identity changed during sync'), { statusCode: 409, code: 'MASTER_SYNC_CONFLICT' });
       } else if (change.action === 'DEACTIVATE') {
-        await connection.query(`UPDATE ${config.table} SET status = 'inactive', source_updated_at = NOW() WHERE id = ?`, [change.entityId]);
+        const [updated] = await connection.query(`UPDATE ${config.table} SET status = 'inactive', source_updated_at = NOW() WHERE id = ? AND process_id = ?`, [change.entityId, change.oldData.process_id]);
+        if (updated.affectedRows !== 1) throw Object.assign(new Error('Master identity changed during sync'), { statusCode: 409, code: 'MASTER_SYNC_CONFLICT' });
       }
       await logChange(connection, batchId, payload.entityType, change, payload.sheetName);
     }
