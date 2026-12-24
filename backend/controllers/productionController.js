@@ -193,7 +193,7 @@ exports.getReportById=async(req,res)=>{
       data:{
         ...report,
         defects:mergedDefects,
-        worker_defects:workerDeclaredDefects(defects),
+        worker_defects:workerDeclaredDefects(defects, report),
         deductions:normalizedDeductions,
         machine_lines:normalizedMachineLines,
         ...(machineLinesLoadFailed?{machine_lines_load_failed:true}:{}),
