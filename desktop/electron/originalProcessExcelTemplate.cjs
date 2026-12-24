@@ -226,7 +226,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const outputPerHourColumn = Object.entries(config.fields).find(([, key]) => key === "outputPerHour")?.[0] || null;
   const maiDo = code === "MAI" || code === "DO";
   const trainingColumn = Object.entries(config.fields).find(([, key]) => key === "training")?.[0] || null;
-  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn) && !maiDo;
+  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn) && !maiDo && code !== "K2";
   const mapping = [];
   const putMap = (letter,key) => mapping.push({index:toNumber(letter),key,header:templateCellText(sheet.getCell(config.header,toNumber(letter)))});
   Object.entries(config.fields).forEach(([c,k])=>putMap(c,k));
@@ -239,7 +239,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     return list;
   };
-  const detailCols=buildDetailColumns("deduction",config.deductions,config.deductionHeader);
+  const detailCols=buildDetailColumns("deduction",config.deductions,config.deductionHeader)
+    .filter(item => code !== "K2" || item.col !== toNumber("F"));
   // Preserve every named NG category in the company's form, including zero-count types.
   // Resolve its display label from the FE/API master list, never from sample daily totals.
   const defectCols=buildDetailColumns("defect",config.defects);
@@ -633,6 +634,20 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       },0);
       if(displayedDetail>0 && (!Number.isFinite(originalTotal)||Math.abs(originalTotal)<0.000001)) {
         totalCell.value=displayedDetail;
+      }
+    }
+    // Owner-approved workbook metrics must not be overwritten by the generic
+    // visible-hours formula. XLBV uses eligible hours + saved mapping/training;
+    // K2 uses the independent V/W/E/F snapshot (F is not an E detail).
+    if (code === "XLBV" || code === "K2") {
+      for (const [letter, value] of [[targetColumn,snapshot.plannedOutput],
+        [achievementColumn,snapshot.achievement],[outputPerHourColumn,snapshot.outputPerHour]]) {
+        if (letter) row.getCell(toNumber(letter)).value = value ?? null;
+      }
+      if (code === "K2") {
+        const shortage = require("../../shared/inspectionK2Workbook.cjs").shortageHours(report.extra_data);
+        row.getCell(toNumber("F")).value = shortage.valid && shortage.present ? shortage.value : null;
+        row.getCell(toNumber("F")).numFmt = "#,##0.00";
       }
     }
     const defectDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"defect"),"defect");

@@ -296,7 +296,7 @@ function reportSnapshot(report, settings = {}) {
     && normalize(report.operation_mode) === 'MACHINE';
   // A persisted parent calculation snapshot may predate worker-machine line
   // accounting. Recalculate GC MACHINE from approved line inputs, not physical KPIs.
-  const metrics = sx3 || maiDo || gcMachine || normalize(report.process_code) === 'XLBV'
+  const metrics = sx3 || maiDo || gcMachine || ['XLBV','K2'].includes(normalize(report.process_code))
     ? calculateProductionMetrics(report, settings)
     : report.calculationSnapshot || calculateProductionMetrics(report, settings);
   // Some approved legacy reports have deduction_time=0 even though their
@@ -309,7 +309,7 @@ function reportSnapshot(report, settings = {}) {
   const detailDeductionHours = isGcMachine ? 0 : reportDetailItems(report, report.process_code, 'deduction')
     .reduce((sum, item) => sum + Math.max(0, detailValue(item, 'deduction') || 0), 0);
   const reportedDeductionHours = asNumber(metrics.deductionTime);
-  const exportDeductionHours = !isGcMachine && detailDeductionHours > 0
+  const exportDeductionHours = normalize(report.process_code) !== 'K2' && !isGcMachine && detailDeductionHours > 0
     && (reportedDeductionHours === null || Math.abs(reportedDeductionHours) < 0.000001)
     ? detailDeductionHours : reportedDeductionHours;
   // Source-of-truth rule: effective work time, output, and the hourly
@@ -1231,12 +1231,8 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       const item = reportSnapshot(report, itemSettings);
       const detailDeduction = reportDetailItems(report, code, 'deduction')
         .reduce((sum, value) => sum + (detailValue(value, 'deduction') || 0), 0);
-      const defectItems = reportDetailItems(report, code, 'defect');
-      const strictNg = code === 'XLBV' || code === 'SX3';
-      const validNg = require('../../shared/productionMetricPrimitives.cjs').validProcessQuantity;
-      const detailNg = strictNg && defectItems.some(value => !validNg(
-        value?.defect_quantity ?? value?.ng_quantity ?? value?.quantity ?? value?.qty ?? value?.value, code))
-        ? null : defectItems.reduce((sum, value) => sum + (detailValue(value, 'defect') || 0), 0);
+      const detailNg = reportDetailItems(report, code, 'defect')
+        .reduce((sum, value) => sum + (detailValue(value, 'defect') || 0), 0);
       // The reconciliation sheet audits approved DB snapshots, not the
       // corrected display total in the process sheet. Surface legacy
       // inconsistencies so they can be repaired at their source.
@@ -1245,9 +1241,9 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       const deductionDiff = approvedDeduction - detailDeduction;
       // Unknown approved NG must not reconcile as zero even when details sum to zero.
       const approvedNg = item.ng == null || !Number.isFinite(item.ng) ? null : item.ng;
-      const ngDiff = approvedNg === null || detailNg === null ? null : approvedNg - detailNg;
+      const ngDiff = approvedNg === null ? null : approvedNg - detailNg;
       const ok = ngDiff !== null && Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
-      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,approvedNg,detailNg,ngDiff,ok?'OK':ngDiff===null?'CHƯA XĐ':'LỆCH'];
+      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,item.ng,detailNg,ngDiff,ok?'OK':'LỆCH'];
       values.forEach((value, index) => {
         const cell = sheet.getCell(rowNumber, index + 1);
         cell.value = value;

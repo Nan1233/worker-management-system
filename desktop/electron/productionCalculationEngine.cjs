@@ -51,14 +51,15 @@ function calculateNg(report = {}) {
   const processCode = resolveHourlyProcessCode(report);
   const details = Array.isArray(report.defects) ? report.defects : [];
   if (['CAN','EP'].includes(processCode)) return commonHourlyNg(report,processCode);
-  const databaseNg = asProcessQuantity(report.tt_ng,processCode);
+  const databaseNg = processCode === 'K2' ? strictProcessQuantity(report.tt_ng,processCode) : asProcessQuantity(report.tt_ng,processCode);
   if (!details.length) return { allNg: databaseNg, countedNg: databaseNg, ...(explicitK2Shortage(report)!==null ? {detailNg:0} : {}) };
   const detailNg = processCode==='CAN'
     ? details.reduce((sum,item)=>sum+Math.round(defectQuantity(item,'CAN')*100),0)/100
     : details.reduce((sum,item)=>sum+defectQuantity(item,processCode),0);
-  if (explicitK2Shortage(report) !== null) {
-    const counted = details.reduce((sum,item)=>sum+(['TÁI ĐI CVN','KQD'].includes(String(item.defect_name ?? item.defect_type_name ?? '').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase()) ? 0 : defectQuantity(item)),0);
-    return {allNg: databaseNg === null ? counted : databaseNg, countedNg: databaseNg === null ? counted : databaseNg, detailNg};
+  if (processCode === 'K2') {
+    // Stored counted NG was validated against the official catalogue by the writer.
+    // A missing approved snapshot must not be inferred from detail rows.
+    return {allNg: databaseNg, countedNg: databaseNg, detailNg};
   }
   const allNg = databaseNg === null ? detailNg : databaseNg;
   return { allNg, countedNg: allNg, detailNg };
@@ -70,10 +71,8 @@ function calculateActualTime(report = {}, settings = {}, workingTime = null, ded
   const databaseActualTime = asNumber(report.actual_time);
   const f = explicitK2Shortage(report);
   if (f !== null) {
-    const v = asNumber(report.total_time);
-    const w = v === null ? null : v-f;
-    if (w === null || w < 0 || v > 12 || (databaseActualTime !== null && Math.abs(databaseActualTime-w)>.02)) throw new Error('K2 V-F does not match stored W');
-    return w;
+    if (!require('../../shared/inspectionK2Workbook.cjs').validateK2Hours(report).valid) throw new Error('K2 V-F does not match stored W');
+    return databaseActualTime;
   }
   if (databaseActualTime !== null) return databaseActualTime;
 
@@ -115,16 +114,16 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const deductionTime = asNumber(report.deduction_time);
   let actualTime = explicitK2Shortage(report) !== null ? calculateActualTime(report,settings) : asNumber(report.actual_time);
   const commonHourly = ['CAN','EP'].includes(processCode);
-  const ok = commonHourly ? strictProcessQuantity(report.tt_ok,processCode) : sx3?savedQuantity(report.tt_ok):asProcessQuantity(report.tt_ok,processCode);
+  const ok = commonHourly || processCode==='K2' ? strictProcessQuantity(report.tt_ok,processCode) : sx3?savedQuantity(report.tt_ok):asProcessQuantity(report.tt_ok,processCode);
   const ng = sx3?{allNg:savedQuantity(report.tt_ng),countedNg:savedQuantity(report.tt_ng)}:calculateNg(report);
-  const enteredOutput = commonHourly ? strictProcessQuantity(report.actual_output,processCode) : sx3?savedQuantity(report.actual_output):asProcessQuantity(report.actual_output,processCode);
+  const enteredOutput = commonHourly || processCode==='K2' ? strictProcessQuantity(report.actual_output,processCode) : sx3?savedQuantity(report.actual_output):asProcessQuantity(report.actual_output,processCode);
   const hasTrainingSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasTrainingSnapshot
     && (report.training_percent_snapshot === null
       || report.training_percent_snapshot === undefined
       || String(report.training_percent_snapshot).trim() === '');
   const maiDoTraining = asNumber(report.training_percent_snapshot);
-  const trainingPercent = ['MAI','DO','GC'].includes(normalizeCode(report.process_code))
+  const trainingPercent = sx3 || processCode==='K2' || ['MAI','DO','GC'].includes(normalizeCode(report.process_code))
     ? (maiDoTraining !== null && maiDoTraining >= 0 && maiDoTraining <= 100 ? maiDoTraining : null)
     : snapshotMissing
     ? null
@@ -200,7 +199,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
 
   if(sx3){
-    plannedOutput=standard!==null&&actualTime!==null&&factor!==null&&standard>=0&&actualTime>=0?standard*actualTime*factor:null;
+    plannedOutput=enteredOutput!==null&&standard!==null&&actualTime!==null&&factor!==null&&standard>=0&&actualTime>=0?standard*actualTime*factor:null;
     achievement=plannedOutput>0&&enteredOutput!==null?enteredOutput/plannedOutput:null;
     outputPerHour=actualTime>0&&enteredOutput!==null?enteredOutput/actualTime:null;
   }

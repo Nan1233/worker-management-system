@@ -337,15 +337,18 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       [...updateValues, Number(reportId)]
     );
 
-    await connection.query('DELETE FROM production_report_defects WHERE report_id=?', [Number(reportId)]);
-    for (const item of validation.normalized.defects) {
-      await connection.query('INSERT INTO production_report_defects(report_id,defect_type_id,quantity) VALUES(?,?,?)', [Number(reportId), item.defect_type_id, item.quantity]);
-    }
-    await connection.query('DELETE FROM production_report_deductions WHERE report_id=?', [Number(reportId)]);
-    for (const item of validation.normalized.deductions) {
-      await connection.query('INSERT INTO production_report_deductions(report_id,deduction_type_id,hours) VALUES(?,?,?)', [Number(reportId), item.deduction_type_id, item.hours]);
-    }
+    // These guarded reports allow no child-detail mutation; preserve the saved rows.
+    if (!isXlbvReport && !isCvkReport) {
+      await connection.query('DELETE FROM production_report_defects WHERE report_id=?', [Number(reportId)]);
+      for (const item of validation.normalized.defects) {
+        await connection.query('INSERT INTO production_report_defects(report_id,defect_type_id,quantity) VALUES(?,?,?)', [Number(reportId), item.defect_type_id, item.quantity]);
+      }
+      await connection.query('DELETE FROM production_report_deductions WHERE report_id=?', [Number(reportId)]);
+      for (const item of validation.normalized.deductions) {
+        await connection.query('INSERT INTO production_report_deductions(report_id,deduction_type_id,hours) VALUES(?,?,?)', [Number(reportId), item.deduction_type_id, item.hours]);
+      }
 
+    }
     const after = await loadApprovedSnapshot(Number(reportId), connection);
     const versionNo = await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
     const changedFields = getApprovedReportChangedFields(before, after);

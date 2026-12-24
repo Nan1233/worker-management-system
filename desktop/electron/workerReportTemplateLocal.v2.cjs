@@ -2,6 +2,7 @@
 
 const ExcelJS = require('exceljs');
 const { resolveWorkerParticipationTimes } = require('./exportMachineTime.cjs');
+const { asNumber, strictProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 
 const TEMPLATE_NAME = 'Mau_Bao_Cao_Cong_Nhan_DB_day_du_chi_tiet_STT_FIX.xlsx';
 const PROCESS_FILE_PREFIXES = Object.freeze({
@@ -37,7 +38,7 @@ function cvkWorkTypeCode(report) {
   const raw = extraData.work_type ?? report?.work_type ?? extraData.workType ?? report?.workType;
   const code = String(raw ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const labels = { TAIPP: 'TPP', TPP: 'TPP', KTCD: 'KTCD', XUATNHAP: 'XN', XN: 'XN' };
+  const labels = { TAIPP: 'TPP', TPP: 'TPP', KTCD: 'KTCD', XUATNHAP: 'XN', XUAT: 'XN', NHAP: 'XN', XN: 'XN', HOTRO: 'HỖ TRỢ', KHO: 'KHO', VESINH: 'VỆ SINH', CONGVIECKHAC: 'CÔNG VIỆC KHÁC' };
   return labels[code] || '';
 }
 
@@ -701,6 +702,40 @@ function applyReportRow(row, report, contract, processData, index) {
   // Ghi chú báo cáo không còn là cột xuất; dữ liệu lịch sử vẫn lưu trong DB.
   set(contract.cols.id, Number(report.id) || null);
 
+  // These are the actual V6 renderer paths for SX3 and CVK. Do not
+  // reuse the generic worker-form gross-hour plan or quantity fallback.
+  if (contract.processCode === 'SX3' || contract.processCode === 'CVK') {
+    const hours = value => { const h = asNumber(value); return h !== null && h >= 0 ? h : null; };
+    const gross = hours(report.total_time), net = hours(report.actual_time);
+    const deduction = hours(report.deduction_time);
+    const training = asNumber(report.training_percent_snapshot);
+    const factor = training !== null && training >= 0 && training <= 100 ? training / 100 : null;
+    set(contract.cols.training, factor);
+    set(contract.cols.time, contract.timeKind === 'TOTAL' ? gross : net);
+    if (contract.cols.actualTime !== contract.cols.time) set(contract.cols.actualTime, net);
+    set(contract.cols.workTime, gross);
+    set(contract.cols.deductionTotal, deduction);
+    if (contract.processCode === 'SX3') {
+      const output = strictProcessQuantity(report.actual_output, 'SX3');
+      const ok = strictProcessQuantity(report.tt_ok, 'SX3');
+      const ng = strictProcessQuantity(report.tt_ng, 'SX3');
+      const standard = hours(report.standard_output);
+      const target = output !== null && standard !== null && net !== null && factor !== null
+        ? standard * net * factor : null;
+      set(contract.cols.standard, target);
+      set(contract.cols.output, output);
+      set(contract.cols.ok, ok);
+      set(contract.cols.ng, ng);
+      set(contract.cols.achievement, target > 0 ? output / target : null);
+      set(contract.cols.outputPerHour, output !== null && net > 0 ? output / net : null);
+      set(contract.cols.ngRate, output > 0 && ng !== null ? ng / output : null);
+    } else {
+      // CVK has attendance and a work type, not a product standard or KPI.
+      set(contract.cols.machine, null);
+      set(contract.cols.product, workTypeCode || null);
+      for (const key of ['standard','output','ok','ng','achievement','outputPerHour','ngRate']) set(contract.cols[key], null);
+    }
+  }
   writeDetailBlock(row, reportForDetails, processData, contract.deductions, 'deduction');
   writeDetailBlock(row, report, processData, contract.defects, 'defect');
 }
@@ -837,6 +872,7 @@ function writeGroupedByDate(sheet, reports, contract, processData, dateRowNumber
       const row = sheet.getRow(rowNumber);
       applySnapshot(row, dataSnapshot, columnCount);
       applyReportRow(row, report, contract, processData, index);
+      if (['SX3','CVK'].includes(contract.processCode)) { rowNumber += 1; return; }
       const exportTimes = resolveWorkerParticipationTimes(report);
       const totalMinutes = exportTimes.hasMachine
         ? exportTimes.totalHours * 60
@@ -954,6 +990,7 @@ async function buildWorkerProcessWorkbook({ appPath, processCode, processName, d
   if (code === 'GC') normalizeGcDefectHeaders(sheet, headerRow);
   const columnMap = findColumnMap(sheet, headerRow);
   const contract = buildColumnContract(columnMap, processData);
+  contract.processCode = code;
   // Reuse the existing audit column to preserve template layout.
   if (Number(contract.cols.stt) === 1 && Number(contract.cols.entryDate) === 2) {
     sheet.getRow(headerRow).getCell(2).value = 'Thời gian nộp báo cáo';
