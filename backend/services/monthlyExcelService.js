@@ -1,5 +1,5 @@
 const db = require("../config/db");
-const { calculateReportPerformance } = require("./machinePerformanceService");
+const { calculateReportPerformance, calculateGcPhysicalEventOutput } = require("./machinePerformanceService");
 const { buildCommonProcessMonthlyWorkbook } = require("./commonProcessMonthlyExcelService");
 const { getMonthlyTarget } = require("./consolidatedExcelExportService");
 
@@ -166,11 +166,12 @@ const loadMonthReports = async (yearMonth) => {
     if (machineEventIds.length) {
         const eventPlaceholders = machineEventIds.map(() => '?').join(',');
         machineEventRows = await query(
-            `SELECT id,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
+            `SELECT id,status,physical_ok_quantity,physical_ng_quantity,physical_total_output,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
             machineEventIds
         );
     }
     const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
+    const physicalOutputContext = { seenEvents: new Set() };
     const machineEventMap = new Map(machineEventRows.map((row) => [Number(row.id), row]));
     const gcReportIds = new Set(reports.filter(report => String(report.process_code || '').trim().toUpperCase() === 'GC').map(report => Number(report.id)));
     const gcEventIds = machineLineRows.filter(line => gcReportIds.has(Number(line.report_id)))
@@ -196,6 +197,8 @@ const loadMonthReports = async (yearMonth) => {
             report.eventLines = [...new Set(lines.map(line => Number(line.machine_event_id)).filter(Boolean))]
                 .map(eventId => machineEventMap.get(eventId)).filter(Boolean);
             report.machineAccounting = buildGiaCongMachineAccounting(report, machineEventMap, machineAccountingContext);
+            // Event-unique physical quantities; do not overwrite worker-credit output.
+            report.gcPhysicalEventOutput = calculateGcPhysicalEventOutput(lines, machineEventMap, physicalOutputContext);
             report.machineDeductions = report.machineAccounting.deductions;
         }
     });
