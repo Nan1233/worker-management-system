@@ -63,7 +63,7 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     ttNg = master.authoritativeDefects.reduce((s,x)=>s+quantityUnits(x.quantity,'CAN'),0)/100;
     actualOutput = (quantityUnits(ttOk,'CAN')+quantityUnits(ttNg,'CAN'))/100;
   }
-  const k2 = Number(processId)===5 ? shortageHours(data.extra_data) : {present:false,valid:true};
+  const k2 = processCode === 'K2' ? shortageHours(data.extra_data) : {present:false,valid:true};
   if (!k2.valid) throw httpError(422,'INVALID_K2_EXTRA_DATA','Metadata Kiểm 2 không hợp lệ');
   if (processCode === 'K2' && !k2.present) throw httpError(422,'K2_SHORTAGE_HOURS_REQUIRED','Thiếu thời gian thiếu sản lượng Kiểm 2 (F)');
   const totalTime = k2.present ? actualTime+k2.value : actualTime+deductionTime;
