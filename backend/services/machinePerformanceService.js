@@ -98,6 +98,37 @@ const netHours = (gross, deduction) => {
   // An impossible stored deduction is incomplete accounting, never zero worked hours.
   return g === null || d === null || d > g ? null : g - d;
 };
+// Physical production is event-scoped, never the sum of worker participation lines.
+// This separate projection does not rewrite worker-credit or legacy line metrics.
+const calculateGcPhysicalEventOutput = (machineLines = [], physicalEvents = new Map(), context) => {
+  const lines = Array.isArray(machineLines) ? machineLines : [];
+  const events = physicalEvents instanceof Map ? physicalEvents : new Map();
+  const seen = context?.seenEvents instanceof Set ? context.seenEvents : new Set();
+  let totalOk = 0, totalNg = 0, totalOutput = 0, eventCount = 0;
+  for (const line of lines) {
+    const id = Number(line?.machine_event_id);
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    if (seen.has(id)) continue;
+    const event = events.get(id);
+    if (!event || String(event.status || '').toLowerCase() !== 'approved') {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
+    const ok = Number(event.physical_ok_quantity);
+    const ng = Number(event.physical_ng_quantity);
+    const output = Number(event.physical_total_output);
+    if (![ok, ng, output].every(v => Number.isSafeInteger(v) && v >= 0)
+      || !Number.isSafeInteger(ok + ng) || ok + ng !== output
+      || !Number.isSafeInteger(totalOk + ok)
+      || !Number.isSafeInteger(totalNg + ng)
+      || !Number.isSafeInteger(totalOutput + output)) {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
+    seen.add(id);
+    totalOk += ok; totalNg += ng; totalOutput += output; eventCount += 1;
+  }
+  return { total_ok: totalOk, total_ng: totalNg, total_output: totalOutput, event_count: eventCount };
+};
+
 const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEvents = new Map() } = {}) => {
   const rawLines = Array.isArray(machineLines) ? machineLines : [];
   const mode = String(report.operation_mode || "").trim().toUpperCase();
@@ -172,4 +203,4 @@ const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEv
   };
 };
 
-module.exports = { parseDefects, calculateMachineLinePerformance, calculateManualPerformance, calculateReportPerformance };
+module.exports = { parseDefects, calculateMachineLinePerformance, calculateManualPerformance, calculateReportPerformance, calculateGcPhysicalEventOutput };
