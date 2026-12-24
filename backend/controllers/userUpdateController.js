@@ -66,7 +66,8 @@ exports.updateUser = async (req,res) => {
     }
     await connection.beginTransaction(); updateTransaction = true;
     const [locked] = await connection.query('SELECT u.id,u.role,u.status,w.id AS worker_id FROM users u LEFT JOIN workers w ON w.user_id=u.id WHERE u.id=? FOR UPDATE',[id]);
-    if (!locked.length || locked[0].role !== found[0].role || String(locked[0].worker_id) !== String(found[0].worker_id)) throw Object.assign(new Error('Người dùng đã thay đổi; vui lòng tải lại'),{status:409});
+    if (!locked.length) throw Object.assign(new Error('Người dùng không tồn tại'),{status:404});
+    if (locked[0].role !== found[0].role || String(locked[0].worker_id) !== String(found[0].worker_id)) throw Object.assign(new Error('Người dùng đã thay đổi; vui lòng tải lại'),{status:409});
     found[0] = locked[0];
     if (!await canManageTarget(connection,req.user,found[0])) throw Object.assign(new Error('Bạn không có quyền sửa người dùng này'),{status:403});
     if(processIdsProvided)await validateProcessAssignment(connection,req.user,processIds);
@@ -83,6 +84,10 @@ exports.updateUser = async (req,res) => {
         throw Object.assign(new Error('Thông tin dùng chung ngoài phạm vi quản lý; cần Admin cập nhật'), {status:403});
       }
       if(processIdsProvided) effectiveProcessIds = normalizeProcessIds([...processIds, ...outside]);
+    }
+    if (req._masterControlStatusAudit && payload.status === String(found[0].status || '')) {
+      await connection.commit(); updateTransaction = false;
+      return res.json({success:true,changed:false,message:'Trạng thái tài khoản không thay đổi'});
     }
     if(Object.keys(payload).length){const update=buildUpdateSet(payload);await connection.query(`UPDATE users SET ${update.sql} WHERE id=?`,[...update.values,id]);}
     if(found[0].role==='worker'&&'status'in payload)workerPayload.status=payload.status;
