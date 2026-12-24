@@ -215,7 +215,11 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       }
       payload.machine_lines = Array.isArray(storedLines) ? storedLines : [];
     }
-    const validation = validateProductionReport(payload, { enforceBackDate: false, skipActualOutputFormula: true });
+    const xlbvClassification = isXlbvProcess ? savedMapping(before)?.classification : null;
+    const validation = validateProductionReport(payload, {
+      enforceBackDate: false, skipActualOutputFormula: true,
+      xlbvNonProduct: ['INDIRECT', 'OUTSIDE'].includes(xlbvClassification)
+    });
     if (!validation.valid) throw httpError(422, 'REPORT_VALIDATION_FAILED', 'Dữ liệu báo cáo không hợp lệ', validation.errors);
     await require("./customReportCategoryService").ensureCustomReportCategories({
       processId: Number(before.process_id),
