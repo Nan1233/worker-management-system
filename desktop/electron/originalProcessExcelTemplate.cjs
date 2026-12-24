@@ -906,6 +906,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if (!isNumeric) continue;
         if (ratioCols.has(col)) cell.numFmt="0%";
         else if (sourceMappedTimeCols.has(col)) cell.numFmt="#,##0.00";
+        else if (code==="CAN" && (["output","ok","ng","enteredOutput"].includes(config.fields[Object.keys(config.fields).find(letter=>toNumber(letter)===col)]) || (config.defects && col>=toNumber(config.defects[0]) && col<=toNumber(config.defects[1])))) cell.numFmt="#,##0.##";
         else cell.numFmt="#,##0";
       }
     }
@@ -1019,6 +1020,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if(typeof raw==="number"||formula){
           if(pctCols.has(col))cell.numFmt="0%";
           else if(timeCols.has(col))cell.numFmt="#,##0.00";
+          else if (code==="CAN" && (["output","ok","ng","enteredOutput"].includes(config.fields[Object.keys(config.fields).find(letter=>toNumber(letter)===col)]) || (config.defects && col>=toNumber(config.defects[0]) && col<=toNumber(config.defects[1])))) cell.numFmt="#,##0.##";
           else cell.numFmt="#,##0";
         }
         const v=formula?raw.result:raw;
@@ -1027,7 +1029,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if(v instanceof Date)shown="00/00/0000";
         else if(typeof v==="number"){
           if(pctCols.has(col))shown=String(Math.round(v*100))+"%";
-          else if(timeCols.has(col))shown=widthDecimalFormatter.format(v);
+          else if(timeCols.has(col) || (code==="CAN" && (["output","ok","ng","enteredOutput"].includes(config.fields[Object.keys(config.fields).find(letter=>toNumber(letter)===col)]) || (config.defects && col>=toNumber(config.defects[0]) && col<=toNumber(config.defects[1])))))shown=widthDecimalFormatter.format(v);
           else shown=widthIntegerFormatter.format(v);
         }else if(typeof v==="object")continue;
         else shown=String(v);
