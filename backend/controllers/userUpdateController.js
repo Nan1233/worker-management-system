@@ -90,14 +90,23 @@ exports.updateUser = async (req,res) => {
     if(processIdsProvided && found[0].role==='worker' && !found[0].worker_id) throw Object.assign(new Error('Tài khoản công nhân chưa có hồ sơ công nhân'),{status:400});
     if(processIdsProvided)await replaceProcessAssignments(connection,found[0].role,id,found[0].worker_id,effectiveProcessIds);
     if(Object.prototype.hasOwnProperty.call(payload,'password')||payload.status==='inactive')await revokeAllUserFamilies(id,{executor:connection});
-    // Semantic audit for reversible lock/unlock (the generic activity middleware only records "UPDATE").
-    // Master Control writes its own CONTROL_USER_* record and sets _statusAuditHandled.
-    if('status'in payload&&payload.status!==String(found[0].status||'')&&!req._statusAuditHandled){
+    const statusChanged = 'status' in payload && payload.status !== String(found[0].status || '');
+    const controlAudit = req._masterControlStatusAudit;
+    if (statusChanged && controlAudit) {
+      await AuditService.logActivity({
+        userId: req.user.id,
+        action: payload.status === 'inactive' ? 'CONTROL_USER_LOCKED' : 'CONTROL_USER_UNLOCKED',
+        entityType: 'user', entityId: id,
+        description: `${payload.status === 'inactive' ? 'Khóa' : 'Mở khóa'} tài khoản #${id} (${found[0].role}) từ Master Control`,
+        metadata: { before: { status: found[0].status }, after: { status: payload.status }, target_role: found[0].role, reason: controlAudit.reason, actor_is_super_admin: req.user?.is_super_admin === true, request_id: req.requestId || null, reversible: true },
+        req,
+      }, connection);
+    } else if (statusChanged && !req._statusAuditHandled) {
       await AuditService.logActivity({userId:req.user?.id,action:payload.status==='inactive'?'USER_LOCKED':'USER_UNLOCKED',entityType:'user',entityId:id,description:`${payload.status==='inactive'?'Khóa':'Mở khóa'} tài khoản #${id} (${found[0].role})`,metadata:{before:{status:found[0].status??null},after:{status:payload.status},target_role:found[0].role,reversible:true,actor_role:req.user?.role||null,request_id:req.requestId||null},req},connection);
     }
     if(updateTransaction) { await connection.commit(); updateTransaction = false; }
     clearWorkerProfile(id);deleteCachedAuthUser(id);
-    return res.json({success:true,message:payload.status==='inactive'?'Đã khóa tài khoản (có thể mở lại)':'Cập nhật người dùng thành công'});
+    return res.json({success:true,...(controlAudit ? { changed: statusChanged } : {}),message:payload.status==='inactive'?'Đã khóa tài khoản (có thể mở lại)':'Cập nhật người dùng thành công'});
   } catch(error){
     if(updateTransaction) { try { await connection.rollback(); } catch (_) {} }
     if(error?.code==='ER_DUP_ENTRY')return res.status(409).json({success:false,message:'Tên đăng nhập hoặc mã công nhân đã tồn tại'});
