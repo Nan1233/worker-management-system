@@ -371,7 +371,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                         // in preflight. Re-querying defect_types/deduction_types for every child
                         // exhausted Cloudflare's 50-subrequest budget on four-line MAI reports.
                         const resolved = preResolvedChildren[index];
-                        defectGroups.push({ tempReportId: tempId, items: resolved.defects });
+                        defectGroups.push({ tempReportId: tempId, processId: data.process_id, items: resolved.defects });
                         deductionGroups.push({ tempReportId: tempId, items: resolved.deductions });
                         // Persist the original line for each MAI run. Other supported
                         // processes may still provide grouped machine/product rows.
