@@ -154,6 +154,7 @@ export default function Workers() {
     const loadMonthlyTT = async () => {
       if (!alive || monthlyRequestRunning || document.hidden) return;
       monthlyRequestRunning = true;
+      setMonthlyTTByWorkerCode({});
       const now = new Date();
       const dateTo = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
       const dateFrom = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), "01"].join("-");
@@ -171,9 +172,10 @@ export default function Workers() {
             result[code] = { percent, hours };
           }
         }
-        if (alive) setMonthlyTTByWorkerCode(result);
+        const current = new Date();
+        if (alive && current.getFullYear() === now.getFullYear() && current.getMonth() === now.getMonth()) setMonthlyTTByWorkerCode(result);
       } catch {
-        // Preserve the last successful result on transient network failures.
+        if (alive) setMonthlyTTByWorkerCode({});
       } finally {
         monthlyRequestRunning = false;
       }

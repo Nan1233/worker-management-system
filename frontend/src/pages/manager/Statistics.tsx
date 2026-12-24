@@ -37,18 +37,19 @@ export default function Statistics(){
  const [draftFrom,setDraftFrom]=useState(monthStart()),[draftTo,setDraftTo]=useState(today());
  const [period,setPeriod]=useState("custom"),[process,setProcess]=useState(""),[draftProcess,setDraftProcess]=useState("");
  const [tab,setTab]=useState<TabKey>("day"),[summary,setSummary]=useState<Summary>(EMPTY),[loading,setLoading]=useState(true),[page,setPage]=useState(1),[processOptions,setProcessOptions]=useState<Summary["processes"]>([]);
+ const [loadError,setLoadError]=useState("");
  useEffect(()=>{
   const controller=new AbortController();
-  setLoading(true);
+  setLoading(true);setLoadError("");
   void api.get("/dashboard/summary",{params:{from,to,...(process?{process_id:process}:{})},signal:controller.signal})
    .then(r=>{if(controller.signal.aborted)return;setSummary({...EMPTY,...(r.data?.data||{})});if(!process)setProcessOptions(r.data?.data?.processes||[]);})
-   .catch(e=>{if(controller.signal.aborted)return;toast.showToast(e?.response?.data?.message||"Không thể tải thống kê","error");setSummary(EMPTY);})
+   .catch(e=>{if(controller.signal.aborted)return;toast.showToast(e?.response?.data?.message||"Không thể tải thống kê","error");setSummary(EMPTY);setLoadError(e?.response?.data?.message||"Không thể tải thống kê");})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
   return ()=>controller.abort();
  },[from,to,process,toast]);
  const processRows=summary.process_summary;
  const shiftRows=summary.shift_summary;
- const dayRows=useMemo(()=>summary.daily_summary.filter(r=>r.ok+r.ng>0).reverse(),[summary.daily_summary]);
+ const dayRows=useMemo(()=>summary.daily_summary.filter(r=>r.report_count>0).reverse(),[summary.daily_summary]);
 
 
  const totals={ok:summary.total_ok,ng:summary.total_ng,reports:summary.approved_count};
@@ -67,7 +68,7 @@ export default function Statistics(){
    
    <button className="statistics-filter-btn" onClick={apply}><Filter size={15}/> Lọc dữ liệu</button>
   </section>
-  {loading?<section className="statistics-loading"><div/><div/><div/><div/><div/></section>:<>
+  {loading?<section className="statistics-loading"><div/><div/><div/><div/><div/></section>:loadError?<section role="alert" className="statistics-card">{loadError}</section>:<>
    <section className="statistics-kpis"><Kpi icon={<FileText/>} label="Tổng số báo cáo" value={num(totals.reports)} note="Báo cáo" kind="blue"/><Kpi icon={<CheckCircle2/>} label="Tổng sản lượng OK" value={num(totals.ok)} note="Sản phẩm" kind="green"/><Kpi icon={<XCircle/>} label="Tổng sản lượng NG" value={num(totals.ng)} note="Sản phẩm" kind="red"/><Kpi icon={<BarChart3/>} label="Tỷ lệ OK trung bình" value={pct(total?totals.ok/total*100:0)} note="Tỷ lệ" kind="blue"/><Kpi icon={<Clock3/>} label="Tổng giờ làm" value={num(summary.worker_performance.actual_worker_hours)} note="Giờ" kind="orange"/></section>
    <section className="statistics-card statistics-tabs-card"><div className="statistics-tabs">{([["day","Theo ngày"],["process","Theo công đoạn"],["shift","Theo ca làm việc"],["product","Theo sản phẩm (báo cáo)"],["physical-product","Sản phẩm máy vật lý"],["machine","Theo máy móc"],["worker","Thành tích công nhân"]] as [TabKey,string][]).map(([k,t])=><button key={k} className={tab===k?"active":""} onClick={()=>{setTab(k);setPage(1)}}>{t}</button>)}</div>
     {tab==="day"&&<DailyTable rows={pagedDays}/>} {tab==="process"&&<ProcessTable rows={processRows}/>} {tab==="shift"&&<ShiftTable rows={shiftRows}/>} {tab==="worker"&&<WorkerTable summary={summary}/>} {tab==="machine"&&<MachineTable rows={summary.machine_summary}/>} {tab==="product"&&<ProductTable rows={summary.product_summary}/>} {tab==="physical-product"&&<PhysicalProductTable rows={summary.physical_product_summary}/>} 
