@@ -375,7 +375,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                         deductionGroups.push({ tempReportId: tempId, items: resolved.deductions });
                         // Persist the original line for each MAI run. Other supported
                         // processes may still provide grouped machine/product rows.
-                        machineLineGroups.push({ tempReportId: tempId, machineLines: [reportMachineLines[index]] });
+                        machineLineGroups.push({ tempReportId: tempId, processId: data.process_id, machineLines: [reportMachineLines[index]] });
                     }
                     await createModel.createDefectsBatch(defectGroups, parentConnection);
                     await createModel.createDeductionsBatch(deductionGroups, parentConnection);
@@ -387,7 +387,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     createdIds.push(Number(tempId));
                     await createModel.createDefects(tempId, data.process_id, defects, parentConnection);
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
-                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true }); // inserted in this transaction: no old lines to read/delete
+                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
                 await commit(parentConnection);
             } catch (error) {
