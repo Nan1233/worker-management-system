@@ -1,10 +1,11 @@
 'use strict';
 
 // Temporary KTC business policy. Set true only when the customer approves
-// restoring the 10-minute worker self-edit window. Only pending reports are editable.
+// restoring the 10-minute worker self-edit window. The canonical lifecycle allows
+// worker edits while pending and after rejection so the same report can be resubmitted.
 const WORKER_EDIT_TIME_LIMIT_ENABLED = false;
 const WORKER_EDIT_WINDOW_MS = 10 * 60 * 1000;
-const WORKER_EDITABLE_STATUSES = Object.freeze(['pending']);
+const WORKER_EDITABLE_STATUSES = Object.freeze(['pending', 'rejected']);
 
 const parseDbTimestampMs = (value) => {
     if (!value) return NaN;
