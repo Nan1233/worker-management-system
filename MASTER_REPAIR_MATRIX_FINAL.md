@@ -2,6 +2,7 @@
 
 Baseline: a73831daa7bb4cf3bf7d6c8dc20d39db0a165fd9
 Branch: release/ktc-unified
+Master plan U01–U16: 16/16 completed per owner confirmation; do not reopen.
 SOURCE_ONLY=TRUE; DO_NOT_RELEASE=TRUE.
 
 This matrix records recovered conversation criteria, not an independently authenticated original specification. Runtime acceptance remains pending. Inherited closures are not re-audited here.
@@ -14,7 +15,7 @@ This matrix records recovered conversation criteria, not an independently authen
 | B04 | 15,17,18,22,23,28,36,37 | Inherited closed |
 | B05 | 19,20,25,29 | Closed against recovered criteria |
 | B05 | 26 | Patched; callback mock checked, non-object payload blocked; external side effects unverified |
-| B06 | 21,27 | Patched; 7f88acc, e518a9b, 05c2a6b; caller acceptance pending |
+| B06 | 21,27 | FIX21 patched; FIX27 source closed against recovered client-cache criterion; 7f88acc, e518a9b, 05c2a6b |
 | B07 | 40,41,42,44,45,46,47 | Patched against provisional criteria; 606ae1d, 64a80bb; original specification unverified |
 | Blocked | 06,11,13,14,24,31,32,33,34,35,38,43 | Original contracts/traces pending |
 
@@ -26,4 +27,9 @@ This matrix records recovered conversation criteria, not an independently authen
 - FIX29: preserve differing workbook content; 9913eb5, a73831d. Residual concurrent file change window remains.
 
 ## Totals
-25/35 recorded source closures including 21 inherited; 35/35 patch coverage against provisional criteria. Ten pending acceptance; twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
+26/35 recorded source closures including 21 inherited; 35/35 patch coverage against provisional criteria. Nine pending acceptance; twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
+
+## FIX27 source acceptance
+- productionRoutes GET / binds verifyToken, checkRole, REPORT_APPROVED_VIEW and managerApprovedReportsController.getApprovedReports.
+- Controller uses getActorProcessScope and scopeSql; no direct manager list cache reference. Frontend requests server directly and preserves AbortSignal. Runtime and permission middleware behavior remain untested.
+- B07 static regression anchors: 81ab40b; not behavioral acceptance.
