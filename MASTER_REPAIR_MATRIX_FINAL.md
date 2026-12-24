@@ -17,7 +17,7 @@ This matrix records recovered conversation criteria, not an independently authen
 | B05 | 26 | Closed against recovered database claim-fencing criterion; external side effects excluded from closure |
 | B06 | 21,27 | FIX21 source closed within local cache scope; FIX27 source closed against recovered client-cache criterion; distributed consistency not accepted |
 | B07 | 40,41,44,45 | Source closed against recovered defect descriptions; 606ae1d, 1fdad70 |
-| B07 | 42,46,47 | Pending acceptance against recovered defect descriptions |
+| B07 | 42,46,47 | Source closed against recovered defect descriptions |
 | Blocked | 06,11,13,14,24,31,32,33,34,35,38,43 | Original contracts/traces pending |
 
 ## B05 evidence
@@ -28,7 +28,7 @@ This matrix records recovered conversation criteria, not an independently authen
 - FIX29: preserve differing workbook content; 9913eb5, a73831d. Residual concurrent file change window remains.
 
 ## Totals
-32/35 recorded source closures including 21 inherited; 35/35 patch coverage against provisional criteria. Three pending acceptance; twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
+35/35 recorded source closures including 21 inherited; 35/35 patch coverage against provisional criteria. Zero pending acceptance; twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
 
 ## FIX27 source acceptance
 - productionRoutes GET / binds verifyToken, checkRole, REPORT_APPROVED_VIEW and managerApprovedReportsController.getApprovedReports.
@@ -52,3 +52,9 @@ This matrix records recovered conversation criteria, not an independently authen
 - FIX44: unknown profile status displays unknown, not active.
 - FIX45: approved report count resets on filter request, failed totals are null, cancelled requests ignored; actual zero preserved.
 - Acceptance is source-only against recovered continuation defect descriptions, not independently authenticated detailed original contracts. Runtime not executed.
+
+## B07 final scoped acceptance
+- FIX42: monthly KPI clears before request and on failure; successful response accepted only for current month and mounted component.
+- FIX46: Cloudflare install page omits unsupported download action; non-Cloudflare behavior unchanged.
+- FIX47: optional theme localStorage write is caught before React mount; durable journal unchanged.
+- All 35 executable fixes recorded closed against recovered descriptions; 12 blocked remain unchanged. Runtime and full original specification verification remain outstanding.
