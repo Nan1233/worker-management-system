@@ -349,7 +349,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         if (value.length > 500) throw httpError(422, 'INVALID_K1_EXTRA_DATA', 'Thông tin riêng Kiểm 1 quá dài');
         if (key === 'press_date' && value) {
           const date = new Date(value + 'T00:00:00Z');
-          if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== value) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== value) {
             throw httpError(422, 'INVALID_K1_EXTRA_DATA', 'Ngày tháng Ép không hợp lệ');
           }
         }
