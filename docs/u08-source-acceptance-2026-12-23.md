@@ -16,7 +16,7 @@ These entries are **not** a claim that their entire parent modules, end-to-end c
 
 ## Open U08 acceptance gates
 
-1. Dashboard: inspect all KH/TT/%TT readers and compare worker-credit vs physical-event accounting; prove no shared machine event double-credit.
+1. Dashboard: **P0 SOURCE_OPEN for quantity identity**. Source audit `docs/u08-gc-shared-machine-source-audit.md` confirms shared-event hour/deduction guards but `calculateReportPerformance` still sums per-line OK/NG/output; trace Dashboard and export consumers before asserting no double-count.
 2. Monthly Score: inspect all readers and month grouping, training, deduction, overflow, and missing-data behavior; close only with complete caller evidence.
 3. Excel: inspect Web V6, Desktop and all 10 process templates; check writer and importer parity beyond the three loader-hour expressions above.
 4. Production write/edit/approve/reject/restore and transaction paths: audit remaining affected caller/writer paths against prior SOURCE_PASS without repeating unchanged checks.
