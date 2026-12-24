@@ -176,7 +176,7 @@ function comparable(patch) {
     output.deductions = normalizeDetailList(output.deductions, 'deduction_type_id', 'hours', false);
   }
   if (Object.prototype.hasOwnProperty.call(output, 'defects')) {
-    output.defects = normalizeDetailList(output.defects, 'defect_type_id', 'quantity', true);
+    output.defects = normalizeDetailList(output.defects, 'defect_type_id', 'quantity', meta.config.processCode !== 'CAN');
   }
   return stableValue(output);
 }
@@ -271,7 +271,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
       product_name: asText(reportMeta.original.product_name) || null,
       training_percent: Number(reportMeta.original.training_percent ?? 100),
       actual_time: asNumber(reportMeta.original.actual_time),
-      tt_ok: asInteger(reportMeta.original.tt_ok),
+      tt_ok: meta.config.processCode === 'CAN' ? asNumber(reportMeta.original.tt_ok) : asInteger(reportMeta.original.tt_ok),
       note: asText(reportMeta.original.note),
       deductions: normalizeDetailList(reportMeta.original.deductions, 'deduction_type_id', 'hours', false),
       defects: normalizeDetailList(reportMeta.original.defects, 'defect_type_id', 'quantity', true)
@@ -279,7 +279,7 @@ async function readExcelChanges(filePath, { readOnly = false } = {}) {
     if (gcHelper) {
       helperDirty = upsertGcHelperRow(gcHelper, { sourceRow: row, reportId: id, workerCode: asText(current.workerCode), shift: asText(current.shift || original.shift), product: asText(current.product || original.product_name), operationType: normalizeOperationType(current.operationType) || normalizeOperationType(original.operation_type), operationMode: normalizeOperationMode(current.operationMode) || normalizeOperationMode(original.operation_mode), machine: asText(current.machine || original.machine_no) || null }) || helperDirty;
     }
-    const candidate = normalizeEditable(current, meta.config.columns, normalizeOperationMode(current.operationMode) || reportMeta.operationMode, original);
+    const candidate = normalizeEditable(current, meta.config.columns, normalizeOperationMode(current.operationMode) || reportMeta.operationMode, original, meta.config.processCode);
 
     const preview = [];
     const changedPatch = {};
