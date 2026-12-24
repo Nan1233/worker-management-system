@@ -7,6 +7,7 @@ const { query } = require("./productionTempModelShared");
 const { buildLogicalDuplicateKey } = require("../utils/logicalDuplicateReportIdentity");
 
 const { storedStandardSource } = require('../utils/standardSourceCode');
+const { quantityUnits } = require("../../shared/productionMetricPrimitives.cjs");
 const getStoredWorkType = (value) => {
     if (value && typeof value === "object") return String(value.work_type || "").trim();
     if (typeof value === "string") {
@@ -364,6 +365,7 @@ module.exports = {
 
 
     async replaceMachineLines(tempReportId, machineLines = [], executor = db, options = {}) {
+        const can = Number(options.processId) === 8;
         // Subrequest budget (Cloudflare Worker: 50 per invocation, every TiDB HTTP statement counts):
         // the number of statements here is CONSTANT in the number of machines.
         //  - old lines are taken from `options.oldLines` when the caller already read them in the same
@@ -413,8 +415,8 @@ module.exports = {
                 Number(line.standard_output) || 0,
                 Number(line.standard_time_seconds) || null,
                 storedStandardSource(line.standard_source),
-                Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
-                Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
+                can ? quantityUnits(line.ok_quantity ?? 0, "CAN") / 100 : can ? quantityUnits(line.ok_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
+                can ? quantityUnits(line.ng_quantity ?? 0, "CAN") / 100 : can ? quantityUnits(line.ng_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
                 Number(line.maximum_output) || 0,
                 Number(line.deduction_time_hours) || 0,
                 JSON.stringify(Array.isArray(line.deductions) ? line.deductions : []),
@@ -424,7 +426,7 @@ module.exports = {
                 index + 1
             ]);
             for (const item of (Array.isArray(line.defects) ? line.defects : [])) {
-                const quantity = Math.trunc(Number(item?.quantity) || 0);
+                const quantity = can ? quantityUnits(item?.quantity, "CAN") / 100 : Math.trunc(Number(item?.quantity) || 0);
                 if (quantity <= 0) continue;
                 defectRows.push([
                     index + 1,
@@ -463,6 +465,7 @@ module.exports = {
         const defectRows = [];
         for (const group of (Array.isArray(reportGroups) ? reportGroups : [])) {
             const reportId = Number(group?.tempReportId);
+            const can = Number(group?.processId) === 8;
             const machineLines = Array.isArray(group?.machineLines) ? group.machineLines : [];
             if (!Number.isInteger(reportId) || reportId <= 0) continue;
             for (let index = 0; index < Math.min(machineLines.length, 4); index += 1) {
@@ -482,7 +485,7 @@ module.exports = {
                     JSON.stringify(Array.isArray(line.defects) ? line.defects : []), index + 1
                 ]);
                 for (const item of (Array.isArray(line.defects) ? line.defects : [])) {
-                    const quantity = Math.trunc(Number(item?.quantity) || 0);
+                    const quantity = can ? quantityUnits(item?.quantity, "CAN") / 100 : Math.trunc(Number(item?.quantity) || 0);
                     if (quantity <= 0) continue;
                     defectRows.push([
                         reportId, index + 1, Number(item?.defect_type_id) || null,
