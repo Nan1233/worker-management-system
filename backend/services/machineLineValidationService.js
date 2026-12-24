@@ -21,6 +21,8 @@ const { createStandardResolver } = require("./standardResolutionService");
 const { calculateProductionOutput } = require("../../shared/productionOutput.cjs");
 const { shortageHours, validateK2Hours, countedNg } = require("../../shared/inspectionK2Workbook.cjs");
 
+const { validProcessQuantity, quantityUnits } = require("../../shared/productionMetricPrimitives.cjs");
+
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
     const standardResolver = injectedStandardResolver || createStandardResolver({ query });
 
@@ -35,6 +37,9 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         }
 
         const errors = {};
+        const can = Number(processId) === 8;
+        const quantityCode = can ? "CAN" : "";
+        const quantityLabel = can ? "số không âm, tối đa 2 chữ số thập phân" : "số nguyên không âm";
         const k2 = Number(processId) === 5 && report ? shortageHours(report.extra_data) : {present:false,valid:true};
         if (!k2.valid || (k2.present && (!validateK2Hours(report).valid || machineLines.length !== 1))) return {valid:false,lines:[],totals:null,errors:{machine_lines:'Hợp đồng giờ Kiểm 2 không hợp lệ'}};
         if (machineLines.length > maxMachines) {
@@ -60,13 +65,13 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             const validQuantity = (value) => {
                 if (value == null || (typeof value === "string" && !value.trim())) return true;
                 if (typeof value !== "number" && typeof value !== "string") return false;
-                return Number.isSafeInteger(Number(value)) && Number(value) >= 0;
+                return can ? validProcessQuantity(value, quantityCode) : Number.isSafeInteger(Number(value)) && Number(value) >= 0;
             };
             if (!validQuantity(line.ok_quantity) || !validQuantity(line.ng_quantity)) {
-                errors[`machine_lines.${index}.quantity`] = "OK và NG phải là số nguyên không âm";
+                errors[`machine_lines.${index}.quantity`] = `OK và NG phải là ${quantityLabel}`;
             }
             if (Array.isArray(line.defects) && line.defects.some(item => !validQuantity(item?.quantity))) {
-                errors[`machine_lines.${index}.defects`] = "Số lượng từng lỗi NG phải là số nguyên không âm";
+                errors[`machine_lines.${index}.defects`] = `Số lượng từng lỗi NG phải là ${quantityLabel}`;
             }
         }
         if (Object.keys(errors).length) return { valid: false, lines: [], totals: null, errors };
@@ -296,7 +301,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
 
             if (normalizedDefects.length !== rawDefects.length) continue;
-            const calculatedNgQuantity = k2.present ? countedNg(normalizedDefects) : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+            const calculatedNgQuantity = can ? normalizedDefects.reduce((sum,item) => sum + quantityUnits(item.quantity, "CAN"), 0) / 100 : k2.present ? countedNg(normalizedDefects) : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
 
             if (!machineCode || !productCode) {
                 errors[`machine_lines.${index}`] = `Dòng máy ${index + 1} thiếu máy hoặc sản phẩm`;
@@ -315,8 +320,8 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 continue;
             }
 
-            if (!Number.isInteger(okQuantity) || okQuantity < 0 || !Number.isInteger(ngQuantity) || ngQuantity < 0) {
-                errors[`machine_lines.${index}.quantity`] = `OK và NG của máy ${index + 1} phải là số nguyên không âm`;
+            if (can ? (!validProcessQuantity(okQuantity, "CAN") || !validProcessQuantity(ngQuantity, "CAN")) : (!Number.isInteger(okQuantity) || okQuantity < 0 || !Number.isInteger(ngQuantity) || ngQuantity < 0)) {
+                errors[`machine_lines.${index}.quantity`] = `OK và NG của máy ${index + 1} phải là ${quantityLabel}`;
                 continue;
             }
             if (ngQuantity !== calculatedNgQuantity) {
