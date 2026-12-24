@@ -109,8 +109,14 @@ const calculateGcPhysicalEventOutput = (machineLines = [], physicalEvents = new 
   // Otherwise an invalid second event would suppress a valid first event on retry.
   const pendingIds = new Set();
   for (const line of lines) {
-    const id = Number(line?.machine_event_id);
-    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    const rawId = line?.machine_event_id;
+    // A present but malformed link is broken physical provenance, not legacy
+    // unlinked production. Do not silently turn it into a zero-event batch.
+    if (rawId == null || String(rawId).trim() === '') continue;
+    const id = Number(rawId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
     if (seen.has(id) || pendingIds.has(id)) continue;
     const event = events.get(id);
     if (!event || String(event.status || '').toLowerCase() !== 'approved') {
