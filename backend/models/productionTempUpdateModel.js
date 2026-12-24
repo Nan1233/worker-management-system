@@ -341,7 +341,7 @@ module.exports = {
             if (hasMachineLines) {
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const preserveEventLinks = String(nextWorkDate).slice(0,10) === String(current.work_date).slice(0,10) && String(nextShift || "").trim() === String(current.shift || "").trim();
-                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { preserveEventLinks, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
+                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { preserveEventLinks, processId: current.process_id, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
             }
             // Rows this edit did not touch (or touched from empty to empty) are identical to the "before" snapshot read in
             // this same transaction under the report row lock, so they are not read a second time.
