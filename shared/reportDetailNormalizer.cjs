@@ -243,12 +243,13 @@ function mergeDefects(report, rows = [], machineLines = []) {
   if (String(report?.process_code || '').trim().toUpperCase() === 'CAN' || Number(report?.process_id) === 8) {
     const { quantityUnits, validProcessQuantity } = require('./productionMetricPrimitives.cjs');
     const units = value => validProcessQuantity(value, 'CAN') ? quantityUnits(value, 'CAN') : 0;
-    const child = rows.map(item => ({ ...item, quantity: units(item.quantity) }));
+    const child = (Array.isArray(rows) ? rows : []).map(item => ({ ...item, quantity: units(item?.quantity) }));
     const machine = [];
     for (const line of machineLines || []) {
       let details = line?.defects;
       if (!Array.isArray(details)) details = parseJson(line?.defects_json);
-      if (details && !Array.isArray(details)) details = details.defects;
+      if (details && !Array.isArray(details) && Array.isArray(details.defects)) details = details.defects;
+      if (details && !Array.isArray(details) && typeof details === 'object') details = Object.entries(details).filter(([key]) => !['selectedDefects','selectedNg','total','ngQuantity'].includes(key)).map(([key,value]) => { const raw = value && typeof value === 'object' ? value : {}; return { ...raw, defect_code: raw.defect_code || raw.defect_type_code || raw.code || key, quantity: raw.quantity ?? raw.qty ?? raw.ng_quantity ?? value }; });
       if (Array.isArray(details)) machine.push(...parseMachineDefects([{ defects: details.map(item => ({ ...item, quantity: units(item.quantity ?? item.qty ?? item.ng_quantity) })) }]));
     }
     const expected = units(report.tt_ng);
